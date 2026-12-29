@@ -6,7 +6,7 @@
 <title>Hassette UI direction: Apps and App Detail</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist+Mono:wght@400;500;600&family=Schibsted+Grotesk:wght@400;500;600;700&display=swap">
 <style>
 /* The approved look. Everything a redesigned page needs a token for is in these two blocks. */
 :root {
@@ -151,6 +151,15 @@ input::placeholder { color: var(--ink-dim); opacity: 1; }
 .jobs p { display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: center; justify-content: space-between; padding: 6px 0; font-size: 15px; }
 .jobs button { background: var(--panel); border: 1px solid var(--edge); border-radius: 8px; padding: 5px 13px; min-height: 36px; font-size: 15px; font-weight: 600; box-shadow: var(--raise-small); }
 
+/* Names inside a sentence: code is anything written in Python or as a service, .ent is a device or its value. */
+code { font: inherit; }
+[data-names="weight"] :is(.dim, .what, .opened) :is(code, .ent) { font-weight: 600; color: var(--ink); }
+:is([data-names="mono"], [data-names="tint"]) :is(.page, .options, .menu) code { font-family: "Geist Mono", ui-monospace, monospace; font-size: .92em; letter-spacing: -.02em; }
+:is([data-names="mono"], [data-names="tint"]) :is(.dim, .what, .opened) :is(code, .ent) { color: var(--ink); }
+:is([data-names="mono"], [data-names="tint"]) .ent { font-weight: 500; }
+[data-names] .headline h1 code { font: inherit; letter-spacing: inherit; }
+[data-names="tint"] :is(.dim, .what, .opened, .headline p) code { background: color-mix(in srgb, var(--accent) 11%, transparent); border-radius: 5px; padding: 1px 5px; }
+
 /* Activity log */
 .event { position: relative; }
 .event::before { content: ""; position: absolute; inset-inline-start: 157px; top: 0; bottom: 0; width: 2px; background: var(--line); }
@@ -261,6 +270,7 @@ const CONTROLS = {
   situation: ["Situation", { 0: "Refused call", 1: "Failure", 2: "All fine" }],
   look: ["Theme", { light: "Light", dark: "Dark" }],
   width: ["Width", { desktop: "Desktop", phone: "Phone" }],
+  names: ["Names in text", { plain: "As it was", weight: "Bolder", mono: "Code font", tint: "Code font, tinted" }],
 };
 // Stand-ins. The site uses lucide-react.
 const SHAPES = {
@@ -273,10 +283,15 @@ const SHAPES = {
 };
 SHAPES.bad = SHAPES.warn;
 
-const state = { view: "action", order: "newest", page: "apps", situation: "0", look: "light", width: "desktop", handler: null, open: null, search: "", only: [], find: "", allCalls: false, menu: null };
+const state = { view: "action", order: "newest", page: "apps", situation: "0", look: "light", width: "desktop", names: "mono", handler: null, open: null, search: "", only: [], find: "", allCalls: false, menu: null };
 const UNFILTERED = { handler: null, only: [], find: "" };
 const $ = (selector) => document.querySelector(selector);
 const esc = (text) => String(text ?? "").replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+// Stand-in: finds names by their shape. The page knows which parts are names, so it won't need to guess.
+const rich = (text) => esc(text)
+  .replace(/\b(?:[a-z0-9]+(?:_[a-z0-9]+)+|[a-z_]+)\.[a-z0-9_]+\b|\b[a-z0-9]+(?:_[a-z0-9]+)+\b|\b[A-Z]\w+Error\b|\b(?:True|False)\b/g, "<code>$&</code>")
+  .replace(/(^|\. )([A-Z][\w ]*?) (\S+) → (\w+)/g, '$1<span class="ent">$2</span> <span class="ent">$3 → $4</span>')
+  .replace(/(<\/code> on )([A-Z][\w ]*)/g, '$1<span class="ent">$2</span>');
 const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
 const icon = (kind) => `<span class="icon" style="--c:var(--icon-${kind});--b:var(--icon-${kind}-bg)" aria-hidden="true"><svg viewBox="0 0 24 24">${SHAPES[kind]}</svg></span>`;
 
@@ -292,7 +307,7 @@ function kindOf(thing) {
 function callLine([operation, target, outcome, error, ms]) {
   const accepted = outcome === "success";
   const bad = !accepted && outcome !== "pending";
-  return `<div class="call"><span>${esc(operation)}<br><span class="dim">${esc(target)}</span></span>
+  return `<div class="call"><span><code>${esc(operation)}</code><br><span class="dim"><code>${esc(target)}</code></span></span>
     <span class="${accepted ? "good" : bad ? "bad" : "dim"}">${OUTCOME[outcome]}${accepted ? `, ${ms} ms` : ""}</span>
     ${!bad ? "" : `<span class="why bad">${esc(error)}</span>`}</div>`;
 }
@@ -300,22 +315,22 @@ function callLine([operation, target, outcome, error, ms]) {
 function openedRun(run) {
   const section = (title, body) => `<section><h4>${title}</h4>${body}</section>`;
   const lines = (items) => items.map((item) => `<p>${item}</p>`).join("");
-  const cause = section(run.d.length > 1 ? "What set them off" : "What set it off", lines(run.d.map(esc)));
-  if (run.k === "t") return `<div class="opened"><div>${cause}</div><div>${section("Why it didn't run", lines([esc(run.why)]))}</div></div>`;
+  const cause = section(run.d.length > 1 ? "Triggers" : "Trigger", lines(run.d.map(rich)));
+  if (run.k === "t") return `<div class="opened"><div>${cause}</div><div>${section("Filter", lines([rich(run.why)]))}</div></div>`;
   const logs = run.logs.length ? lines(run.logs.map(([time, , text]) => `<span class="dim">${esc(time)}</span> ${esc(text)}`)) : '<p class="dim">Nothing.</p>';
   // Calls that weren't accepted come first.
   const ordered = [...run.calls].sort((a, b) => (a[2] === "success") - (b[2] === "success"));
   const calls = ordered.slice(0, 8).map(callLine).join("") + (ordered.length > 8 ? `<p class="dim">and ${ordered.length - 8} more</p>` : "") || '<p class="dim">None.</p>';
-  return `<div class="opened"><div>${cause}${section("What it logged", logs)}</div><div>${section("Calls to Home Assistant", calls)}</div></div>`;
+  return `<div class="opened"><div>${cause}${section("Logs", logs)}</div><div>${section("Calls to Home Assistant", calls)}</div></div>`;
 }
 
 function runRow(run, index) {
   const title = run.k === "s" ? run.d[0] : run.k === "t" ? `${run.h} did not pass filter` : run.h;
   const cause = run.k === "t" ? `${run.d[0]}. ${run.why}` : run.d.length > 1 ? `${run.d[0]}, and ${run.d.length - 1} more` : run.d[0];
   const calls = run.calls?.length ? `. ${plural(run.calls.length, "call")} to Home Assistant` : "";
-  const flag = run.k === "f" ? `<span class="flag bad">${esc(run.err)}</span>` : run.k === "w" ? `<span class="flag warn">${plural(run.ref, "call")} refused</span>` : "";
+  const flag = run.k === "f" ? `<span class="flag bad">${rich(run.err)}</span>` : run.k === "w" ? `<span class="flag warn">${plural(run.ref, "call")} refused</span>` : "";
   const inner = `<span class="time">${esc(run.t)}</span><span class="dot"></span>
-    <span class="what"><b>${run.k === "f" ? "Failed: " : ""}${esc(title)}${run.n > 1 ? ` ×${run.n}` : ""}</b>${run.k === "s" ? "" : `<br><span class="dim">${esc(cause)}${calls}</span>`}</span>${flag}`;
+    <span class="what"><b>${run.k === "f" ? "Failed: " : ""}${rich(title)}${run.n > 1 ? ` ×${run.n}` : ""}</b>${run.k === "s" ? "" : `<br><span class="dim">${rich(cause)}${calls}</span>`}</span>${flag}`;
   if (run.k === "s") return `<div class="event k-s"><div class="run">${inner}</div></div>`;
   const open = state.open === index;
   return `<div class="event k-${run.k}"><button class="run" data-run="${index}" aria-expanded="${open}">${inner}</button>${open ? openedRun(run) : ""}</div>`;
@@ -341,9 +356,9 @@ function menu(name, label, chosen, options, one) {
   const summary = !texts.length ? "All" : texts.length > 2 ? `${texts.length} kinds` : texts.join(", ");
   const rows = options.map(([value, text, count]) => {
     const on = value ? chosen.includes(value) : !chosen.length;
-    return `<button role="${one ? "menuitemradio" : "menuitemcheckbox"}" aria-checked="${on}" data-pick="${name}" data-value="${esc(value)}" class="${count ? "" : "zero"}"><i></i><span>${esc(text)}</span><span class="n">${count}</span></button>`;
+    return `<button role="${one ? "menuitemradio" : "menuitemcheckbox"}" aria-checked="${on}" data-pick="${name}" data-value="${esc(value)}" class="${count ? "" : "zero"}"><i></i><span>${rich(text)}</span><span class="n">${count}</span></button>`;
   });
-  return `<div class="menu"><button data-menu="${name}" aria-haspopup="true" aria-expanded="${open}" class="${texts.length ? "set" : ""}"><span>${label}: <b>${esc(summary)}</b></span></button>
+  return `<div class="menu"><button data-menu="${name}" aria-haspopup="true" aria-expanded="${open}" class="${texts.length ? "set" : ""}"><span>${label}: <b>${rich(summary)}</b></span></button>
     ${open ? `<div class="options ${one ? "one" : ""}" role="menu">${rows.join("")}</div>` : ""}</div>`;
 }
 
@@ -356,11 +371,11 @@ function filterBar(app, byHandler) {
   const active = state.handler || state.only.length || state.find;
   return `<div class="filters">${menu("handler", "Handler", state.handler ? [state.handler] : [], handlers, true)}
     ${menu("only", "Show", state.only, kinds)}${active ? '<button class="plain" data-all>Clear</button>' : ""}
-    <input id="find" type="search" aria-label="Search the activity log" placeholder="Search the log" value="${esc(state.find)}"></div>`;
+    <input id="find" type="search" aria-label="Search the activity log" placeholder="Search" value="${esc(state.find)}"></div>`;
 }
 
 function headline(title, detail, worst) {
-  return `<div class="headline ${worst ? `is-${worst}` : ""}"><h1>${esc(title)}</h1><p>${esc(detail)}</p></div>`;
+  return `<div class="headline ${worst ? `is-${worst}` : ""}"><h1>${rich(title)}</h1><p>${rich(detail)}</p></div>`;
 }
 
 function detailPage() {
@@ -373,7 +388,7 @@ function detailPage() {
     const jobs = state.handler === thing.m && thing.jobs ? `<div class="jobs">${thing.jobs.map(([name, next]) =>
       `<p><span>${esc([name, next && `Next run ${next}`].filter(Boolean).join(". "))}</span><button data-picture>Run now</button></p>`).join("")}</div>` : "";
     return `<button class="row" data-handler="${esc(thing.m)}" aria-pressed="${state.handler === thing.m}">${icon(kindOf(thing))}
-      <span><b>${esc(thing.m)}</b><span class="dim">${esc(thing.w)}${thing.next ? `. Next ${esc(thing.next)}` : ""}</span></span>
+      <span><b>${rich(thing.m)}</b><span class="dim">${rich(thing.w)}${thing.next ? `. Next ${esc(thing.next)}` : ""}</span></span>
       <span class="status">${thing.last ? `Ran ${esc(thing.last)}` : "No runs on record"}${flag}</span></button>${jobs}`;
   });
   const shown = (handler) => !state.handler || handler === state.handler;
@@ -398,10 +413,10 @@ function detailPage() {
     <div class="panel">${things.join("")}</div>
     <div class="section"><h2>Activity log</h2></div>
     ${filterBar(app, byHandler)}
-    <div class="panel">${runs.join("")}${empty}${counted ? `<p class="counted">${esc(counted)}</p>` : ""}</div>`;
+    <div class="panel">${runs.join("")}${empty}${counted ? `<p class="counted">${rich(counted)}</p>` : ""}</div>`;
 }
 
-const appRow = (app) => `<div class="row">${icon(app.k)}<span><b>${esc(app.n)}</b><span class="dim">${esc(app.d)}</span></span>
+const appRow = (app) => `<div class="row">${icon(app.k)}<span><b>${esc(app.n)}</b><span class="dim">${rich(app.d)}</span></span>
   <span class="status">${app.s ? `<span class="${app.k}">${esc(app.s)}</span><br> ` : ""}${esc(app.t)}</span></div>`;
 
 /** One app as the row for the chosen view: which run it describes, and the group it goes in. */
@@ -409,7 +424,7 @@ function rowFor(app) {
   const newest = app.recent === undefined ? app.action : app.recent;
   const run = state.view === "action" ? app.action ?? newest : newest;
   if (app.stopped) return { n: app.n, d: "Autostart is off.", t: "Stopped", k: "none", at: "", day: "Not running" };
-  if (!run) return { n: app.n, d: "Waiting for something to set it off.", t: "", k: "none", at: "", day: "No runs recorded" };
+  if (!run) return { n: app.n, d: "Waiting for a trigger.", t: "", k: "none", at: "", day: "No runs recorded" };
   const [date, time] = run.at.split(" ");
   const day = DAYS[date] ?? "Earlier";
   const idle = state.view === "action" && !app.action;
@@ -442,7 +457,7 @@ function callList(query) {
   const names = [...new Set(calls.map((call) => call.on))];
   const list = state.allCalls ? calls : calls.slice(0, CALLS_SHOWN);
   const rows = list.map((call) => `<div class="row">${icon(call.refused ? "warn" : "event")}<span><b>${esc(call.app)}</b>
-    <span class="dim">Called ${esc(call.op)}${names.length > 1 ? ` on ${esc(call.on)}` : ""}. ${esc(call.why)}.</span></span>
+    <span class="dim">${rich(`Called ${call.op}${names.length > 1 ? ` on ${call.on}` : ""}. ${call.why}.`)}</span></span>
     <span class="status">${call.refused ? '<span class="warn">Refused</span><br> ' : ""}${esc(call.t)}</span></div>`);
   const more = calls.length > list.length ? `<button class="row" data-calls><span></span><span style="color:var(--accent)">Show all ${calls.length} calls</span></button>` : "";
   return `<h3>Calls to ${esc(names.length > 1 ? `devices matching “${state.search.trim()}”` : names[0])}, last 24 hours</h3><div class="panel">${rows.join("")}${more}</div>`;
@@ -483,6 +498,7 @@ function appsPage() {
 
 function draw() {
   document.documentElement.dataset.look = state.look;
+  document.documentElement.dataset.names = state.names;
   $("#frame").className = state.width === "phone" ? "phone" : "";
   $("#frame").innerHTML = `<div class="shell"><div class="sidebar"><b>Hassette</b><span class="on">Apps</span><span>Logs</span><span>Config</span><span>Diagnostics</span><span class="connected"><i class="live"></i>Connected</span></div>
     <div><div class="bar">${state.page === "detail" ? '<span class="back">‹ Apps</span>' : ""}<div class="range"><span>Since restart</span><span>1h</span><span class="on">24h</span><span>7d</span></div></div>
