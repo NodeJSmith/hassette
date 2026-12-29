@@ -65,3 +65,24 @@ Decide whether `unresolved` should be counted apart from calls Home Assistant re
 
 Acceptance criteria:
 - An app isn't shown as needing a look only because a recorded answer was lost.
+
+## KI-004: Reusing a removed handler's name for a wait hides that handler's runs from the newest run
+
+Status: open
+Recorded: 2026-12-29 (app-grid-last-useful-run)
+Source: other
+Reason not fixed now: accepted-limitation
+Affected files:
+- src/hassette/core/database/telemetry/execution_queries.py
+
+Issue:
+`newest_run` recognizes a wait by its listener's stored `handler_method`. If an app removes a handler and then calls `bus.wait_for` with the same `name=` on the same topic, the listener row is updated in place, so the handler's older successful runs are taken for waits.
+
+Why deferred:
+It needs a wait given the exact name and topic of a removed handler. The fix is to store what each run was with the run itself, a schema change for a very unlikely case.
+
+Recommended follow-up:
+Store it on the run if executions ever gain a column that says what kind of listener ran.
+
+Acceptance criteria:
+- A handler's runs still count after a wait takes over its name and topic.

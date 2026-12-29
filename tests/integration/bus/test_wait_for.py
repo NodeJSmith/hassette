@@ -7,13 +7,18 @@ with the actual dispatch pipeline, not a mocked one.
 """
 
 import asyncio
+from typing import TYPE_CHECKING
 
 from hassette.bus.bus import WAIT_FOR_HANDLER_METHOD
-from hassette.testing import create_state_change_event, wait_for
+from hassette.testing import HassetteHarness, create_state_change_event, wait_for
 from tests.support.factories import make_fake_api
 from tests.support.helpers import entity_topic
 
 from .conftest import ASYNC_SAFETY_TIMEOUT
+
+if TYPE_CHECKING:
+    from hassette import Hassette
+    from hassette.bus import Bus
 
 ENTITY_ID = "light.kitchen"
 
@@ -35,7 +40,9 @@ async def test_wait_for_resolves_on_real_bus_dispatch(bus_harness) -> None:
     assert result.payload.data.new_state["state"] == "on"
 
 
-async def test_wait_for_listener_carries_the_shared_handler_method(bus_harness) -> None:
+async def test_wait_for_listener_carries_the_shared_handler_method(
+    bus_harness: tuple[HassetteHarness, "Hassette", "Bus"],
+) -> None:
     """Every wait's listener carries WAIT_FOR_HANDLER_METHOD, named or not: the app grid recognizes waits by it.
 
     A listener's ``handler_name`` is what registration stores as ``handler_method``.
