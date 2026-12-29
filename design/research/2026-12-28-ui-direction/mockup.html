@@ -154,7 +154,6 @@ input::placeholder { color: var(--ink-dim); opacity: 1; }
 .rule li { padding: 1px 0; overflow-wrap: anywhere; }
 .rules .src { padding-top: 9px; border-top: 1px solid var(--line-page); }
 .rules .src span { color: var(--accent); }
-[data-names="tint"] .rules code { background: none; padding: 0; }
 
 /* What opens under a job's line */
 .jobs { background: var(--accent-bg); padding: 0 8px 10px 62px; }
@@ -163,17 +162,16 @@ input::placeholder { color: var(--ink-dim); opacity: 1; }
 
 /* Names inside a sentence: code is anything written in Python or as a service, .ent is a device or its value. */
 code { font: inherit; }
-[data-names="weight"] :is(.dim, .what, .opened) :is(code, .ent) { font-weight: 600; color: var(--ink); }
-:is([data-names="mono"], [data-names="tint"]) :is(.page, .options, .menu) code { font-family: "Geist Mono", ui-monospace, monospace; font-size: .92em; letter-spacing: -.02em; }
-:is([data-names="mono"], [data-names="tint"]) :is(.dim, .what, .opened) :is(code, .ent) { color: var(--ink); }
-:is([data-names="mono"], [data-names="tint"]) .ent { font-weight: 500; }
-/* The device a run acted on stands out more than the one that triggered it. */
-[data-names] .ent.acted { font-weight: 600; color: var(--ink); }
-.did { display: block; }
-[data-names] .headline h1 code { font: inherit; letter-spacing: inherit; }
-[data-names="tint"] :is(.dim, .what, .opened, .headline p) code { background: color-mix(in srgb, var(--accent) 11%, transparent); border-radius: 5px; padding: 1px 5px; }
+:is(.page, .options, .menu) code { font-family: "Geist Mono", ui-monospace, monospace; font-size: .92em; letter-spacing: -.02em; }
+:is(.dim, .what, .opened) :is(code, .ent) { color: var(--ink); }
+.ent { font-weight: 500; }
+.page .headline h1 code { font: inherit; letter-spacing: inherit; }
+:is(.dim, .what, .opened, .headline p) code { background: color-mix(in srgb, var(--accent) 11%, transparent); border-radius: 5px; padding: 1px 5px; }
 /* No tint where nearly everything is a name: it stops picking anything out. */
-[data-names="tint"] .opened .call code { background: none; padding: 0; }
+.opened .call code, .rules code { background: none; padding: 0; }
+/* The device a run acted on stands out more than the one that triggered it. */
+.ent.acted, .call .ent { font-weight: 600; color: var(--ink); }
+.did { display: block; }
 
 /* Activity */
 .event { position: relative; }
@@ -195,7 +193,6 @@ code { font: inherit; }
 .call { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 14px; padding: 6px 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
 .call .on { grid-column: 1 / -1; display: flex; gap: 6px; font-size: 15px; color: var(--ink-dim); }
 .call .on > span > span { display: block; }
-.call .ent { font-weight: 600; }
 .call .why { grid-column: 1 / -1; font-weight: 400; }
 .counted { color: var(--ink-dim); font-size: 15px; padding: 16px 8px 14px 188px; max-width: 86ch; }
 
@@ -304,7 +301,6 @@ const CONTROLS = {
   situation: ["Situation", { 0: "Refused call", 1: "Failure", 2: "All fine", 3: "Complex triggers" }],
   look: ["Theme", { light: "Light", dark: "Dark" }],
   width: ["Width", { desktop: "Desktop", phone: "Phone" }],
-  names: ["Names in text", { plain: "As it was", weight: "Bolder", mono: "Code font", tint: "Code font, tinted" }],
 };
 // Stand-ins. The site uses lucide-react.
 const SHAPES = {
@@ -317,7 +313,7 @@ const SHAPES = {
 };
 SHAPES.bad = SHAPES.warn;
 
-const state = { view: "action", order: "newest", page: "apps", situation: "0", look: "light", width: "desktop", names: "tint", handler: null, open: null, search: "", only: [], find: "", allCalls: false, menu: null };
+const state = { view: "action", order: "newest", page: "apps", situation: "0", look: "light", width: "desktop", handler: null, open: null, search: "", only: [], find: "", allCalls: false, menu: null };
 const UNFILTERED = { handler: null, only: [], find: "" };
 const $ = (selector) => document.querySelector(selector);
 const esc = (text) => String(text ?? "").replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -395,13 +391,14 @@ function openedRun(run) {
   return `<div class="opened"><div>${cause}${section("Logs", logs)}</div><div>${section("Calls to Home Assistant", calls)}</div></div>`;
 }
 
+// A run that did not pass its filter gets one line, so real runs stand out. Opening it says why.
 function runRow(run, index) {
   const title = run.k === "s" ? run.d[0] : run.k === "t" ? `${run.h} did not pass filter` : run.h;
-  const cause = run.k === "t" ? `${run.d[0]}. ${run.why}` : run.d.length > 1 ? `${run.d[0]}, and ${run.d.length - 1} more` : run.d[0];
+  const cause = run.d.length > 1 ? `${run.d[0]}, and ${run.d.length - 1} more` : run.d[0];
   const line = run.calls ? runLine(rich(cause), run.calls) : rich(cause);
   const flag = run.k === "f" ? `<span class="flag bad">${rich(run.err)}</span>` : run.k === "w" ? `<span class="flag warn">${plural(run.ref, "call")} refused</span>` : "";
   const inner = `<span class="time">${esc(run.t)}</span><span class="dot"></span>
-    <span class="what"><b>${run.k === "f" ? "Failed: " : ""}${rich(title)}${run.n > 1 ? ` ×${run.n}` : ""}</b>${run.k === "s" ? "" : `<br><span class="dim">${line}</span>`}</span>${flag}`;
+    <span class="what"><b>${run.k === "f" ? "Failed: " : ""}${rich(title)}${run.n > 1 ? ` ×${run.n}` : ""}</b>${"st".includes(run.k) ? "" : `<br><span class="dim">${line}</span>`}</span>${flag}`;
   if (run.k === "s") return `<div class="event k-s"><div class="run">${inner}</div></div>`;
   const open = state.open === index;
   return `<div class="event k-${run.k}"><button class="run" data-run="${index}" aria-expanded="${open}">${inner}</button>${open ? openedRun(run) : ""}</div>`;
@@ -578,7 +575,6 @@ function appsPage() {
 
 function draw() {
   document.documentElement.dataset.look = state.look;
-  document.documentElement.dataset.names = state.names;
   $("#frame").className = state.width === "phone" ? "phone" : "";
   $("#frame").innerHTML = `<div class="shell"><div class="sidebar"><b>Hassette</b><span class="on">Apps</span><span>Logs</span><span>Config</span><span>Diagnostics</span><span class="connected"><i class="live"></i>Connected</span></div>
     <div><div class="bar">${state.page === "detail" ? '<button class="back" data-set="page" data-value="apps">‹ Apps</button>' : ""}<div class="range"><span>Since restart</span><span>1h</span><span class="on">24h</span><span>7d</span></div></div>
