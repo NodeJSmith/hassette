@@ -10,17 +10,23 @@ The default address is `http://127.0.0.1:8126`, the loopback address of the mach
 
 ```console
 $ hassette status
-╭────────────────────── System Status ──────────────────────╮
-│  status               ok                                  │
-│  websocket_connected  true                                │
-│  uptime_seconds       17s                                 │
-│  entity_count         103                                 │
-│  app_count            3 tracked instances                 │
-│  services             EventStreamService, BusService,     │
-│                       SchedulerService, WebApiService      │
-│  version              0.32.0                              │
-│  boot_issues          —                                   │
-╰───────────────────────────────────────────────────────────╯
+╭─────────────────────── System Status ────────────────────────╮
+│  status                  ok                                  │
+│  websocket_connected     true                                │
+│  bootstrap_released      true                                │
+│  uptime_seconds          17s                                 │
+│  entity_count            103                                 │
+│  app_count               3 tracked instances                 │
+│  services                EventStreamService, BusService,     │
+│                          SchedulerService, WebApiService     │
+│  version                 0.72.0                              │
+│  api_schema_version      8                                   │
+│  boot_issues             —                                   │
+│  log_queue_drops         0                                   │
+│  db_write_queue_drops    0                                   │
+│  log_persistence_active  true                                │
+│  pending_wait_for_count  0                                   │
+╰──────────────────────────────────────────────────────────────╯
 ```
 
 `hassette status` shows connection state, uptime, and app count. `app_count` counts tracked app instances, not apps: one app configured with two instances counts as 2. `websocket_connected` shows whether Hassette has a live connection to Home Assistant — when `false`, no events fire. `services` lists internal services currently running. `boot_issues` lists apps that failed or were blocked at startup; check `hassette log --app <key>` for the error. It also warns when apps are still waiting on Home Assistant before they can start. When an app instance needs a Hassette restart, a table below the panel names each one with its reason.
@@ -55,7 +61,7 @@ If Hassette isn't running, every command gives the same error:
 
 ```console
 $ hassette status
-Network error: Connection refused: http://127.0.0.1:8126 (All connection attempts failed)
+Network error: Connection refused: http://127.0.0.1:8126 ([Errno 111] Connection refused)
 ```
 
 This error has two common causes: Hassette isn't running, or the CLI is pointed at the wrong address. Start Hassette with `hassette run` (covered in [Getting Started](../getting-started/index.md)), then retry. If Hassette is already running, check the address in the error against where Hassette listens. [Configuration](configuration.md#discovery-order) explains where the CLI gets its address and how to change it.
