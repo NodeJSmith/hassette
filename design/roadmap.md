@@ -47,9 +47,10 @@ milestone that turned out not to be needed out of it, then close the milestone.
 
 ## Now
 
-**Web UI redesign** (milestone *Web UI Redesign*). Apps comes first because it's smaller and creates
-the shared pieces, then App Detail, then the sidebar and status bar, then the other four pages, each
-of which needs an approved mock-up. Direction: `design/context.md`, Target Direction.
+**Web UI redesign** (milestone *Web UI Redesign*). Every page gets an approved mock-up before any is
+built (#5251), so the shared pieces fit all of them. Then the build: Apps first, because it's smaller
+and creates the shared pieces, then App Detail, then the sidebar and status bar, then the other four
+pages. Direction: `design/context.md`, Target Direction.
 
 *App Reload Without Restart* is all on `main` and is being tried in a downstream app before it's
 released. If the trial finds a problem, fixing it comes first. Once the release is out, close that
@@ -84,9 +85,9 @@ all breaking changes ──> v1.0 tag
 #2992, #1446, #2991 job timing, #2555 apps cleanup ──> #2993 apps from DB ──> #2996 snapshot mode
 #1446 projector ──> #2890 mixed-instance scenario ──> #2996 snapshot mode
 #2989 seed anchor ──> #2996 snapshot mode
-#5231 app grid data, #2897 failing handler id, #1837 since-restart window ──> #5232 Apps page
+#5251 design every page ──> #5232 Apps page
 #4084 timeline, #5233 App Detail data, #5232 Apps page ──> #5234 App Detail ──> #5235 sidebar and status bar
-#5232 Apps page ──> #5236 remaining pages
+#5251 design every page, #5232 Apps page ──> #5236 remaining pages
 ```
 
 Remove a chain once every step on it has closed.
