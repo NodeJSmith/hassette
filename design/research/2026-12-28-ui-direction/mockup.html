@@ -160,7 +160,7 @@ code { font: inherit; }
 [data-names] .headline h1 code { font: inherit; letter-spacing: inherit; }
 [data-names="tint"] :is(.dim, .what, .opened, .headline p) code { background: color-mix(in srgb, var(--accent) 11%, transparent); border-radius: 5px; padding: 1px 5px; }
 
-/* Activity log */
+/* Activity */
 .event { position: relative; }
 .event::before { content: ""; position: absolute; inset-inline-start: 157px; top: 0; bottom: 0; width: 2px; background: var(--line); }
 .run { width: 100%; display: grid; grid-template-columns: 124px 20px minmax(0, 1fr) auto; gap: 0 14px; padding: 8px; position: relative; }
@@ -213,7 +213,7 @@ code { font: inherit; }
 </head>
 <body>
 <div class="controls">
-  <p>Approved direction for the Apps and App Detail pages, with made-up data. On Apps, the two switches and the search work. Searching also lists calls to a matching device: try “stair” or “valve”. On App Detail, pick a handler, or use the dropdowns above the activity log, to filter it, and pick a run to open it. App rows, tabs, time ranges and the reload and stop buttons are only pictures.</p>
+  <p>Approved direction for the Apps and App Detail pages, with made-up data. On Apps, the two switches and the search work. Searching also lists calls to a matching device: try “stair” or “valve”. On App Detail, pick a handler, or use the dropdowns above Activity, to filter it, and pick a run to open it. App rows, tabs, time ranges and the reload and stop buttons are only pictures.</p>
 </div>
 <div class="stage"><div id="frame"></div></div>
 <script>
@@ -371,7 +371,7 @@ function filterBar(app, byHandler) {
   const active = state.handler || state.only.length || state.find;
   return `<div class="filters">${menu("handler", "Handler", state.handler ? [state.handler] : [], handlers, true)}
     ${menu("only", "Show", state.only, kinds)}${active ? '<button class="plain" data-all>Clear</button>' : ""}
-    <input id="find" type="search" aria-label="Search the activity log" placeholder="Search" value="${esc(state.find)}"></div>`;
+    <input id="find" type="search" aria-label="Search activity" placeholder="Search" value="${esc(state.find)}"></div>`;
 }
 
 function headline(title, detail, worst) {
@@ -411,7 +411,7 @@ function detailPage() {
     <div class="tabs"><span class="on">Activity</span><span>Logs</span><span>Code</span><span>Config</span></div>
     ${headline(...app.head, worst)}
     <div class="panel">${things.join("")}</div>
-    <div class="section"><h2>Activity log</h2></div>
+    <div class="section"><h2>Activity</h2></div>
     ${filterBar(app, byHandler)}
     <div class="panel">${runs.join("")}${empty}${counted ? `<p class="counted">${rich(counted)}</p>` : ""}</div>`;
 }
