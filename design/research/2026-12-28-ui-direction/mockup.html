@@ -172,6 +172,9 @@ code { font: inherit; }
 /* The device a run acted on stands out more than the one that triggered it. */
 .ent.acted, .call .ent { font-weight: 600; color: var(--ink); }
 .did { display: block; }
+/* Mock-up only: three ways to style a handler's trigger line. */
+[data-lines="fewer"] .page .val, [data-lines="one"] .page :is(.trig, .opened) .val { font: inherit; letter-spacing: inherit; background: none; padding: 0; color: inherit; }
+[data-lines="one"] .page .trig :is(code, .ent, .val) { font: inherit; font-weight: 600; letter-spacing: inherit; background: none; padding: 0; color: var(--ink); }
 
 /* Activity */
 .event { position: relative; }
@@ -299,6 +302,7 @@ const OUTCOME = { success: "Accepted", pending: "Waiting", rejected: "Refused", 
 const CONTROLS = {
   page: ["Page", { apps: "Apps", detail: "App Detail" }],
   situation: ["Situation", { 0: "Refused call", 1: "Failure", 2: "All fine", 3: "Complex triggers" }],
+  lines: ["Handler lines", { fewer: "Devices bold, code in code font", one: "All bold", now: "As it was" }],
   look: ["Theme", { light: "Light", dark: "Dark" }],
   width: ["Width", { desktop: "Desktop", phone: "Phone" }],
 };
@@ -313,22 +317,24 @@ const SHAPES = {
 };
 SHAPES.bad = SHAPES.warn;
 
-const state = { view: "action", order: "newest", page: "apps", situation: "0", look: "light", width: "desktop", handler: null, open: null, search: "", only: [], find: "", allCalls: false, menu: null };
+const state = { view: "action", order: "newest", page: "apps", situation: "0", look: "light", lines: "fewer", width: "desktop", handler: null, open: null, search: "", only: [], find: "", allCalls: false, menu: null };
 const UNFILTERED = { handler: null, only: [], find: "" };
 const $ = (selector) => document.querySelector(selector);
 const esc = (text) => String(text ?? "").replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 // Stand-in: finds names by their shape. The page knows which parts are names, so it won't need to guess.
 const rich = (text) => esc(text)
-  .replace(/\b(?:[a-z0-9]+(?:_[a-z0-9]+)+|[a-z_]+)\.[a-z0-9_]+\b|\b[a-z0-9]+(?:_[a-z0-9]+)+\b|\b[A-Z]\w+Error\b|\b(?:True|False)\b/g, "<code>$&</code>")
+  .replace(/\b(?:[a-z0-9]+(?:_[a-z0-9]+)+|[a-z_]+)\.[a-z0-9_]+\b|\b[a-z0-9]+(?:_[a-z0-9]+)+\b|\b[A-Z]\w+Error\b/g, "<code>$&</code>")
+  .replace(/\b(?:True|False)\b/g, '<code class="val">$&</code>')
   .replace(/(^|\. )([A-Z][\w ]*?) (\S+) → ([\w:]+)/g, '$1<span class="ent">$2</span> <span class="ent">$3 → $4</span>')
   .replace(/(<\/code> on )([A-Z][\w ]*)/g, '$1<span class="ent">$2</span>');
 // Every part of a trigger that has to hold looks the same, whether Hassette or the app's own function checks it.
 const ent = (text) => `<span class="ent">${text}</span>`;
+const val = (text) => `<span class="ent val">${text}</span>`;
 const trigger = (text) => rich(text)
   .replace(/([Ww])hen ([A-Z][^<]*?) (changes?)(?=,| |$)/g, (_, w, devices, change) => `${w}hen ${devices.split(/(, | or )/).map((part) => (/^[A-Z]/.test(part) ? ent(part) : part)).join("")} ${change}`)
-  .replace(/^When ([A-Z][\w ]*?) (goes (?:down|up))/, (_, device, change) => `When ${ent(device)} ${ent(change)}`)
-  .replace(/ changes to (\w+)/, (_, value) => ` changes to ${ent(value)}`)
-  .replace(/(for |^Every |^At )(\d+ minutes|\d\d:\d\d)/, (_, before, time) => before + ent(time));
+  .replace(/^When ([A-Z][\w ]*?) (goes (?:down|up))/, (_, device, change) => `When ${ent(device)} ${val(change)}`)
+  .replace(/ changes to (\w+)/, (_, value) => ` changes to ${val(value)}`)
+  .replace(/(for |^Every |^At )(\d+ minutes|\d\d:\d\d)/, (_, before, time) => before + val(time));
 // Stand-in: the page uses the friendly name Home Assistant gives the entity.
 const nameOf = (id) => id.split(".").pop().replaceAll("_", " ").replace(/^./, (c) => c.toUpperCase()).replace(/\btv\b/i, "TV");
 const refused = (outcome) => outcome !== undefined && outcome !== "success" && outcome !== "pending";
@@ -374,9 +380,9 @@ function callLine([operation, target, outcome, error, ms]) {
   const unlisted = devices.length - DEVICES_SHOWN;
   const list = unlisted > 1 ? [...devices.slice(0, DEVICES_SHOWN), `<span>and ${unlisted} more</span>`] : devices;
   return `<div class="call"><code>${esc(operation)}</code>
-    <span class="${accepted ? "good" : bad ? "bad" : "dim"}">${OUTCOME[outcome]}${accepted ? `, ${ms} ms` : ""}</span>
+    <span class="${accepted ? "good" : bad ? "warn" : "dim"}">${OUTCOME[outcome]}${accepted ? `, ${ms} ms` : ""}</span>
     <span class="on">${list.length ? `<span>on</span><span>${list.join("")}</span>` : "No device"}</span>
-    ${!bad ? "" : `<span class="why bad">${esc(error)}</span>`}</div>`;
+    ${!bad ? "" : `<span class="why warn">${esc(error)}</span>`}</div>`;
 }
 
 function openedRun(run) {
@@ -456,10 +462,10 @@ function detailPage() {
     const jobs = state.handler === thing.m && thing.jobs ? `<div class="jobs">${thing.jobs.map(([name, next]) =>
       `<p><span>${esc([name, next && `Next run ${next}`].filter(Boolean).join(". "))}</span><button data-picture>Run now</button></p>`).join("")}</div>` : "";
     const rule = ([devices, change, filters]) => `<div class="rule"><div><h4>${change === "sent" ? "Event" : `Any of these ${change}`.replace("Any of these change", devices.length > 1 ? "Any of these changes" : "Changes to")}</h4><ul>${devices.map((name) => `<li>${rich(name)}</li>`).join("")}</ul></div>
-      <div><h4>${filters.length > 1 ? "Filters, all must pass" : "Filter"}</h4><ul>${filters.map((filter) => `<li>${rich(filter)}</li>`).join("") || '<li class="dim">None</li>'}</ul></div></div>`;
+      <div><h4>${filters.length > 1 ? "Filters, all must pass" : "Filter"}</h4><ul>${filters.map((filter) => `<li>${esc(filter)}</li>`).join("") || '<li class="dim">None</li>'}</ul></div></div>`;
     const rules = state.handler === thing.m && thing.src ? `<div class="rules">${(thing.rules ?? []).map(rule).join("")}<p class="src"><code>${esc(thing.src)}</code> <span>View code</span></p></div>` : "";
     return `<button class="row" data-handler="${esc(thing.m)}" aria-pressed="${state.handler === thing.m}">${icon(kindOf(thing))}
-      <span><b>${rich(thing.m)}</b><span class="dim">${trigger(thing.w)}${thing.next ? `. Next ${esc(thing.next)}` : ""}</span></span>
+      <span><b>${rich(thing.m)}</b><span class="dim trig">${trigger(thing.w)}${thing.next ? `. Next ${esc(thing.next)}` : ""}</span></span>
       <span class="status">${thing.last ? `Ran ${esc(thing.last)}` : "No runs on record"}${flag}</span></button>${jobs}${rules}`;
   });
   const shown = (handler) => !state.handler || handler === state.handler;
@@ -575,6 +581,7 @@ function appsPage() {
 
 function draw() {
   document.documentElement.dataset.look = state.look;
+  document.documentElement.dataset.lines = state.lines;
   $("#frame").className = state.width === "phone" ? "phone" : "";
   $("#frame").innerHTML = `<div class="shell"><div class="sidebar"><b>Hassette</b><span class="on">Apps</span><span>Logs</span><span>Config</span><span>Diagnostics</span><span class="connected"><i class="live"></i>Connected</span></div>
     <div><div class="bar">${state.page === "detail" ? '<button class="back" data-set="page" data-value="apps">‹ Apps</button>' : ""}<div class="range"><span>Since restart</span><span>1h</span><span class="on">24h</span><span>7d</span></div></div>
