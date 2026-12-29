@@ -159,6 +159,8 @@ code { font: inherit; }
 :is([data-names="mono"], [data-names="tint"]) .ent { font-weight: 500; }
 [data-names] .headline h1 code { font: inherit; letter-spacing: inherit; }
 [data-names="tint"] :is(.dim, .what, .opened, .headline p) code { background: color-mix(in srgb, var(--accent) 11%, transparent); border-radius: 5px; padding: 1px 5px; }
+/* No tint where nearly everything is a name: it stops picking anything out. */
+[data-names="tint"] .opened .call code { background: none; padding: 0; }
 
 /* Activity */
 .event { position: relative; }
