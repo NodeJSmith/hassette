@@ -197,6 +197,7 @@ code { font: inherit; }
 .call { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 14px; padding: 6px 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
 .call .on { grid-column: 1 / -1; display: flex; gap: 6px; font-size: 15px; color: var(--ink-dim); }
 .call .on > span > span { display: block; }
+.more { color: var(--accent); min-height: 32px; }
 .call .why { grid-column: 1 / -1; font-weight: 400; }
 .counted { color: var(--ink-dim); font-size: 15px; padding: 16px 8px 14px 188px; max-width: 86ch; }
 
@@ -218,6 +219,7 @@ code { font: inherit; }
   .tools .switch { display: none; }
   .views { display: block; }
   .views .options { inset-inline: auto 0; }
+  .more { min-height: 44px; }
   .jobs button, .options button { min-height: 44px; }
   .bar { padding: 8px 14px; }
   .range span { padding-inline: 9px; }
@@ -294,6 +296,7 @@ const CALLS = [
 ];
 const CALLS_SHOWN = 5;
 const DEVICES_SHOWN = 5;
+const RUN_CALLS_SHOWN = 8;
 const PROBLEMS = [
   [{"n": "Plant watering", "d": "water_if_dry called valve.open_valve on Greenhouse valve. Device is offline.", "s": "1 call refused", "t": "10:05", "k": "warn"}],
   [{"n": "Morning heating", "d": "on_initialize raised ConnectError, so none of its handlers or jobs are active.", "s": "Didn't start", "t": "03:12", "k": "bad"}, {"n": "Stair lights", "d": "light_the_stairs raised EntityNotFoundError: light.stair_lamp.", "s": "1 run failed", "t": "15:22", "k": "bad"}, {"n": "Plant watering", "d": "water_if_dry called valve.open_valve on Greenhouse valve. Device is offline.", "s": "1 call refused", "t": "10:05", "k": "warn"}],
@@ -320,7 +323,7 @@ const SHAPES = {
 };
 SHAPES.bad = SHAPES.warn;
 
-const state = { view: "action", order: "newest", page: "apps", situation: "0", look: "light", width: "desktop", handler: null, open: null, search: "", only: [], find: "", allCalls: false, menu: null };
+const state = { view: "action", order: "newest", page: "apps", situation: "0", look: "light", width: "desktop", handler: null, open: null, search: "", only: [], find: "", allCalls: false, menu: null, expanded: [] };
 const UNFILTERED = { handler: null, only: [], find: "" };
 const $ = (selector) => document.querySelector(selector);
 const esc = (text) => String(text ?? "").replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -373,16 +376,21 @@ function kindOf(thing) {
   return /^Every \d/.test(thing.w) ? "timer" : "clock";
 }
 
-function callLine([operation, target, outcome, error, ms]) {
+/** Cuts a long list short, with a button that shows the rest in place. `key` names the list within the opened run. */
+function shorten(items, limit, key) {
+  const hidden = items.length - limit;
+  if (hidden < 2 || state.expanded.includes(key)) return items.join("");
+  return `${items.slice(0, limit).join("")}<button class="more" data-more="${key}">Show ${hidden} more</button>`;
+}
+
+function callLine([operation, target, outcome, error, ms], index) {
   const accepted = outcome === "success";
   const bad = !accepted && outcome !== "pending";
   // The action leads because every call has one. Devices are in the plain font, so the two never look alike.
   const devices = targets(target).map((id) => `<span class="ent">${esc(nameOf(id))}</span>`);
-  const unlisted = devices.length - DEVICES_SHOWN;
-  const list = unlisted > 1 ? [...devices.slice(0, DEVICES_SHOWN), `<span>and ${unlisted} more</span>`] : devices;
   return `<div class="call"><code>${esc(operation)}</code>
     <span class="${accepted ? "good" : bad ? "warn" : "dim"}">${OUTCOME[outcome]}${accepted ? `, ${ms} ms` : ""}</span>
-    <span class="on">${list.length ? `<span>on</span><span>${list.join("")}</span>` : "No device"}</span>
+    <span class="on">${devices.length ? `<span>on</span><span>${shorten(devices, DEVICES_SHOWN, `call-${index}`)}</span>` : "No device"}</span>
     ${!bad ? "" : `<span class="why warn">${esc(error)}</span>`}</div>`;
 }
 
@@ -394,7 +402,7 @@ function openedRun(run) {
   const logs = run.logs.length ? lines(run.logs.map(([time, , text]) => `<span class="dim">${esc(time)}</span> ${esc(text)}`)) : '<p class="dim">Nothing.</p>';
   // Calls that weren't accepted come first.
   const ordered = [...run.calls].sort((a, b) => (a[2] === "success") - (b[2] === "success"));
-  const calls = ordered.slice(0, 8).map(callLine).join("") + (ordered.length > 8 ? `<p class="dim">and ${ordered.length - 8} more</p>` : "") || '<p class="dim">None.</p>';
+  const calls = shorten(ordered.map(callLine), RUN_CALLS_SHOWN, "calls") || '<p class="dim">None.</p>';
   return `<div class="opened"><div>${cause}${section("Logs", logs)}</div><div>${section("Calls to Home Assistant", calls)}</div></div>`;
 }
 
@@ -609,24 +617,27 @@ document.addEventListener("click", (event) => {
   const wasOpen = state.menu;
   if (!event.target.closest(".options")) state.menu = null;
   if (!button) return wasOpen ? draw() : undefined;
-  const { set, value, handler, run, menu: name, pick, calls, picture, app, choice: key } = button.dataset;
+  const { set, value, handler, run, menu: name, pick, calls, picture, app, more, choice: key } = button.dataset;
   if (picture !== undefined) return;
   let again;
   if (set) {
     state[set] = value;
-    if (set === "situation" || set === "page") Object.assign(state, UNFILTERED, { open: null });
+    if (set === "situation" || set === "page") Object.assign(state, UNFILTERED, { open: null, expanded: [] });
   } else if (app) {
     // The run the row described arrives already open.
     const index = DETAIL[state.situation].rows.findIndex((entry) => entry.t.startsWith(app));
-    Object.assign(state, UNFILTERED, { page: "detail", open: index < 0 ? null : index });
+    Object.assign(state, UNFILTERED, { page: "detail", open: index < 0 ? null : index, expanded: [] });
   } else if (key) {
     state[key] = value;
     again = `${state.menu ? ".options" : ".switch"} [data-choice="${key}"][data-value="${value}"]`;
   } else if (handler) {
     state.handler = state.handler === handler ? null : handler;
     again = `[data-handler="${handler}"]`;
+  } else if (more) {
+    state.expanded = [...state.expanded, more];
+    again = '.run[aria-expanded="true"]';
   } else if (run) {
-    state.open = state.open === Number(run) ? -1 : Number(run);
+    Object.assign(state, { open: state.open === Number(run) ? -1 : Number(run), expanded: [] });
     again = `[data-run="${run}"]`;
   } else if (name) {
     state.menu = wasOpen === name ? null : name;
