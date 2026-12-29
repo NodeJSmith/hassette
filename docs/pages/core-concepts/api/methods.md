@@ -129,7 +129,8 @@ expose these methods. Some domains (e.g., sensor) have no dedicated Entity class
 ```
 
 `entity.refresh()` re-fetches the entity's state from Home Assistant and replaces `.state`
-with the new snapshot. The updated state is also returned.
+with the new snapshot. The updated state is also returned. If the fetched data doesn't fit the
+entity's state type, `refresh()` raises pydantic's `ValidationError` and leaves `.state` unchanged.
 
 #### Entity sync facades (`AppSync` only)
 
