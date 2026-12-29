@@ -529,12 +529,7 @@ class Increased:
 
     Examples:
     ```python
-    self.bus.on_state_change(
-        "zone.home",
-        handler=handler,
-        changed=C.Increased(),
-        name="zone_home_count",
-    )
+    self.bus.on_state_change("zone.home", handler=handler, changed=C.Increased(), name="zone_home_count")
     ```
     """
 
@@ -559,12 +554,7 @@ class Decreased:
 
     Examples:
     ```python
-    self.bus.on_state_change(
-        "zone.home",
-        handler=handler,
-        changed=C.Decreased(),
-        name="zone_home_count_decreased",
-    )
+    self.bus.on_state_change("zone.home", handler=handler, changed=C.Decreased(), name="zone_home_count_decreased")
     ```
     """
 
@@ -594,12 +584,7 @@ class CrossedAbove:
 
     Examples:
     ```python
-    self.bus.on_state_change(
-        "sensor.temperature",
-        handler=handler,
-        changed=C.CrossedAbove(25),
-        name="temperature_high",
-    )
+    self.bus.on_state_change("sensor.temperature", handler=handler, changed=C.CrossedAbove(25), name="temperature")
     ```
     """
 
@@ -633,12 +618,7 @@ class CrossedBelow:
 
     Examples:
     ```python
-    self.bus.on_state_change(
-        "sensor.phone_battery",
-        handler=handler,
-        changed=C.CrossedBelow(20),
-        name="phone_battery_low",
-    )
+    self.bus.on_state_change("sensor.phone_battery", handler=handler, changed=C.CrossedBelow(20), name="phone_battery")
     ```
     """
 
