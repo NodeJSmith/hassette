@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Hassette UI direction: Apps and App Detail</title>
+<title>Hassette UI direction</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist+Mono:wght@400;500;600&family=Schibsted+Grotesk:wght@400;500;600;700&display=swap">
@@ -93,7 +93,7 @@ legend { font-size: 14px; padding: 0 0 4px; }
 .pills .main:hover { background: var(--button-hover); }
 .pills .on { color: var(--accent); background: var(--accent-bg); font-weight: 600; }
 .tabs { display: flex; gap: 24px; border-bottom: 1px solid var(--line-page); margin-top: 12px; }
-.tabs span { padding: 7px 0; color: var(--ink-dim); }
+.tabs > * { min-height: 40px; padding: 7px 0; color: var(--ink-dim); }
 .tabs .on { color: var(--accent); font-weight: 600; box-shadow: inset 0 -2px; }
 
 /* Headline: tinted by the worst thing it reports */
@@ -202,6 +202,33 @@ code { font: inherit; }
 .call .why { grid-column: 1 / -1; font-weight: 400; }
 .counted { color: var(--ink-dim); font-size: 15px; padding: 16px 8px 14px 208px; max-width: 86ch; }
 
+/* Logs. One line each, wrapped in full, so nothing has to be opened just to be read. */
+.line { width: 100%; display: grid; grid-template-columns: 112px 10px 168px minmax(0, 1fr); gap: 0 14px; padding: 7px 8px; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
+.logged:first-child .line { border-top: 0; }
+button.line:hover { background: var(--hover); }
+.logged.marked { background: var(--accent-bg); }
+.line .time { font-weight: 400; font-size: 15px; color: var(--ink-dim); line-height: 24px; white-space: nowrap; }
+.line .mark { width: 10px; height: 10px; border-radius: 50%; margin-top: 7px; }
+.lv-w .mark { background: var(--warn-dot); }
+.lv-e .mark { background: var(--bad-dot); }
+.lv-d .said { color: var(--ink-dim); }
+.line .who { color: var(--ink-dim); }
+.line .who code { font-size: .88em; }
+.two .line { grid-template-columns: 112px 10px minmax(0, 1fr); }
+.two .who { font-weight: 600; color: var(--ink); }
+.two .said { grid-column: 3; }
+.about { padding: 2px 8px 16px 166px; font-size: 15px; }
+.about pre { margin: 6px 0 10px; padding: 12px 14px; background: var(--page); border-radius: 8px; font: 13px/1.55 "Geist Mono", ui-monospace, monospace; overflow-x: auto; }
+.about p { display: flex; flex-wrap: wrap; gap: 4px 18px; align-items: center; }
+.about .plain, .opened .plain, .headline .plain, .unlisted .plain { padding: 0; }
+.headline .plain, .unlisted .plain { min-height: 0; }
+.about code { background: none; padding: 0; }
+.headline .plain { font-weight: 600; }
+.headline.is-moment { background: var(--accent-bg); box-shadow: none; }
+.edge { display: block; width: 100%; padding: 6px 8px 6px 166px; min-height: 44px; color: var(--accent); }
+.panel > .logged + .edge { border-top: 1px solid var(--line); }
+.unlisted { color: var(--ink-dim); font-size: 15px; margin: 0 0 10px; }
+
 @container (max-width: 760px) {
   .shell { display: block; }
   .sidebar { flex-direction: row; align-items: center; border: 0; border-bottom: 1px solid var(--line-page); padding: 10px 16px; }
@@ -233,6 +260,13 @@ code { font: inherit; }
   .what, .run .flag { grid-column: 2; }
   .event::before { inset-inline-start: 17px; }
   .opened { grid-template-columns: minmax(0, 1fr); padding-inline: 42px 8px; }
+  .line, .two .line { grid-template-columns: 10px auto minmax(0, 1fr); gap: 0 8px; }
+  .line .mark { grid-row: 1; }
+  .line .time { grid-row: 1; grid-column: 2; }
+  .line .who { font-size: 15px; font-weight: 600; }
+  .line .said, .two .said { grid-column: 2 / -1; }
+  .about, .edge { padding-inline-start: 26px; }
+  .headline .plain, .unlisted .plain { min-height: 44px; }
   .counted { padding-inline-start: 42px; }
 }
 @media (max-width: 600px) { .stage { padding-inline: 0; } }
@@ -240,13 +274,13 @@ code { font: inherit; }
 </head>
 <body>
 <div class="controls">
-  <p>Approved direction for the Apps and App Detail pages, with made-up data. On Apps, the two switches and the search work. Searching also lists calls to a matching device: try “stair” or “valve”. On App Detail, pick a handler, or use the dropdowns above Activity, to filter it, and pick a run to open it. One app on Apps opens its App Detail page, and the situation picks which: Plant watering, Stair lights, Nightly backup or House monitor. Other app rows, tabs, time ranges and the reload and stop buttons are only pictures.</p>
+  <p>Apps and App Detail are approved. <b>Logs is a proposal.</b> All data is made up. On Logs, the dropdowns and search work, and a line opens when picked. To arrive at a moment, go to App Detail and pick “Logs around this time” in an open run. On Apps, the two switches and the search work. Searching also lists calls to a matching device: try “stair” or “valve”. On App Detail, pick a handler, or use the dropdowns above Activity, to filter it, and pick a run to open it. One app on Apps opens its App Detail page, and the situation picks which: Plant watering, Stair lights, Nightly backup or House monitor. On App Detail, the Activity and Logs tabs work. Other app rows, tabs, time ranges and the reload and stop buttons are only pictures.</p>
 </div>
 <div class="stage"><div id="frame"></div></div>
 <script>
 const DETAIL = [
-  {"name": "Plant watering", "up": "today at 03:12", "head": ["Home Assistant refused 1 of 4 calls today at 10:05.", "water_if_dry called valve.open_valve on Greenhouse valve. Device is offline."], "things": [{"m": "water_if_dry", "w": "When Soil moisture goes down and is_dry_enough is True", "last": "today 10:05", "warn": "1 call refused"}, {"m": "rain_expected", "w": "When Rain forecast changes to rainy", "last": "yesterday 18:20"}], "rows": [{"t": "14:41:18", "h": "water_if_dry", "k": "t", "d": ["Soil moisture 31 → 30"], "why": "is_dry_enough was False", "n": 1}, {"t": "10:05:33", "h": "water_if_dry", "k": "w", "d": ["Soil moisture 19 → 17"], "calls": [["valve.open_valve", "valve.greenhouse_valve", "rejected", "Device is offline", null], ["valve.open_valve", "valve.patio_valve", "success", "", 44], ["switch.turn_on", "switch.garden_pump", "success", "", 31], ["input_text.set_value", "input_text.last_watering", "success", "", 26]], "logs": [["10:05:33", "", "Soil is dry, watering 2 zones"], ["10:05:33", "", "Opened valve.patio_valve"]], "n": 1, "ref": 1}, {"t": "03:12:40", "h": null, "k": "s", "d": ["Hassette started"], "n": 1}, {"t": "Yesterday 18:20", "h": "rain_expected", "k": "r", "d": ["Rain forecast cloudy → rainy"], "calls": [], "logs": [], "n": 1, "ref": 0}], "routine": []},
-  {"name": "Stair lights", "up": "today at 03:12", "head": ["light_the_stairs failed at 15:22:09.", "EntityNotFoundError: light.stair_lamp"], "things": [{"m": "light_the_stairs", "w": "When Stair motion changes to on and is_dark is True", "last": "today 16:08", "failed": true}, {"m": "darken_the_stairs", "w": "When Stair motion changes to off and stays that way for 4 minutes", "last": "today 16:12"}, {"m": "pick_brightness", "w": "When Outdoor light level changes", "last": "today 13:40"}, {"m": "audit_bulbs", "w": "Every 10 minutes", "last": "today 16:10", "next": "at 16:20", "jobs": [["", "at 16:20"]]}], "rows": [{"t": "16:12:44", "h": "darken_the_stairs", "k": "r", "d": ["Stair motion on → off"], "calls": [["light.turn_off", "light.stair_ceiling", "success", "", 30]], "logs": [], "n": 1, "ref": 0}, {"t": "16:10:00", "h": "audit_bulbs", "k": "r", "d": ["Every 10 minutes"], "calls": [], "logs": [], "n": 1, "ref": 0, "routine": true}, {"t": "16:08:19", "h": "light_the_stairs", "k": "r", "d": ["Stair motion off → on"], "calls": [["light.turn_on", "light.stair_ceiling", "success", "", 34]], "logs": [], "n": 1, "ref": 0}, {"t": "16:00:00", "h": "audit_bulbs", "k": "r", "d": ["Every 10 minutes"], "calls": [], "logs": [], "n": 1, "ref": 0, "routine": true}, {"t": "15:50:00", "h": "audit_bulbs", "k": "r", "d": ["Every 10 minutes"], "calls": [], "logs": [], "n": 1, "ref": 0, "routine": true, "stands": 140}, {"t": "15:40:00", "h": "audit_bulbs", "k": "r", "d": ["Every 10 minutes"], "calls": [["light.turn_off", "light.stair_ceiling", "success", "", 29]], "logs": [], "n": 1, "ref": 0, "routine": true}, {"t": "15:22:09", "h": "light_the_stairs", "k": "f", "d": ["Stair motion off → on"], "calls": [["light.turn_on", "light.stair_ceiling", "success", "", 35]], "logs": [["15:22:09", "", "Motion, turning on 2 lights"]], "n": 1, "ref": 0, "err": "EntityNotFoundError"}, {"t": "14:12:40", "h": "darken_the_stairs", "k": "r", "d": ["Stair motion on → off"], "calls": [["light.turn_off", "light.stair_ceiling", "success", "", 28]], "logs": [], "n": 1, "ref": 0}, {"t": "14:08:12", "h": "light_the_stairs", "k": "r", "d": ["Stair motion off → on", "Stair motion off → on"], "calls": [["light.turn_on", "light.stair_ceiling", "success", "", 33], ["light.turn_on", "light.stair_ceiling", "success", "", 33]], "logs": [], "n": 2, "ref": 0}, {"t": "13:52:31", "h": "light_the_stairs", "k": "t", "d": ["Stair motion off → on"], "why": "is_dark was False", "n": 1}, {"t": "13:40:00", "h": "pick_brightness", "k": "r", "d": ["Outdoor light level 900 → 640"], "calls": [], "logs": [], "n": 1, "ref": 0}, {"t": "03:12:40", "h": null, "k": "s", "d": ["Hassette started"], "n": 1}], "routine": [["audit_bulbs", 143]]},
+  {"name": "Plant watering", "up": "today at 03:12", "head": ["Home Assistant refused 1 of 4 calls today at 10:05.", "water_if_dry called valve.open_valve on Greenhouse valve. Device is offline."], "things": [{"m": "water_if_dry", "w": "When Soil moisture goes down and is_dry_enough is True", "last": "today 10:05", "warn": "1 call refused"}, {"m": "rain_expected", "w": "When Rain forecast changes to rainy", "last": "yesterday 18:20"}], "rows": [{"t": "14:41:18", "h": "water_if_dry", "k": "t", "d": ["Soil moisture 31 → 30"], "why": "is_dry_enough was False", "n": 1}, {"t": "10:05:33", "h": "water_if_dry", "k": "w", "d": ["Soil moisture 19 → 17"], "calls": [["valve.open_valve", "valve.greenhouse_valve", "rejected", "Device is offline", null], ["valve.open_valve", "valve.patio_valve", "success", "", 44], ["switch.turn_on", "switch.garden_pump", "success", "", 31], ["input_text.set_value", "input_text.last_watering", "success", "", 26]], "logs": [["10:05:33", "", "Soil is dry, watering 2 zones"], ["10:05:33", "", "Opened valve.patio_valve"], ["10:05:34", "w", "Greenhouse valve did not open, will try again on the next change"]], "n": 1, "ref": 1}, {"t": "03:12:40", "h": null, "k": "s", "d": ["Hassette started"], "n": 1}, {"t": "Yesterday 18:20", "h": "rain_expected", "k": "r", "d": ["Rain forecast cloudy → rainy"], "calls": [], "logs": [], "n": 1, "ref": 0}], "routine": []},
+  {"name": "Stair lights", "up": "today at 03:12", "head": ["light_the_stairs failed at 15:22:09.", "EntityNotFoundError: light.stair_lamp"], "things": [{"m": "light_the_stairs", "w": "When Stair motion changes to on and is_dark is True", "last": "today 16:08", "failed": true}, {"m": "darken_the_stairs", "w": "When Stair motion changes to off and stays that way for 4 minutes", "last": "today 16:12"}, {"m": "pick_brightness", "w": "When Outdoor light level changes", "last": "today 13:40"}, {"m": "audit_bulbs", "w": "Every 10 minutes", "last": "today 16:10", "next": "at 16:20", "jobs": [["", "at 16:20"]]}], "rows": [{"t": "16:12:44", "h": "darken_the_stairs", "k": "r", "d": ["Stair motion on → off"], "calls": [["light.turn_off", "light.stair_ceiling", "success", "", 30]], "logs": [], "n": 1, "ref": 0}, {"t": "16:10:00", "h": "audit_bulbs", "k": "r", "d": ["Every 10 minutes"], "calls": [], "logs": [], "n": 1, "ref": 0, "routine": true}, {"t": "16:08:19", "h": "light_the_stairs", "k": "r", "d": ["Stair motion off → on"], "calls": [["light.turn_on", "light.stair_ceiling", "success", "", 34]], "logs": [], "n": 1, "ref": 0}, {"t": "16:00:00", "h": "audit_bulbs", "k": "r", "d": ["Every 10 minutes"], "calls": [], "logs": [], "n": 1, "ref": 0, "routine": true}, {"t": "15:50:00", "h": "audit_bulbs", "k": "r", "d": ["Every 10 minutes"], "calls": [], "logs": [], "n": 1, "ref": 0, "routine": true, "stands": 140}, {"t": "15:40:00", "h": "audit_bulbs", "k": "r", "d": ["Every 10 minutes"], "calls": [["light.turn_off", "light.stair_ceiling", "success", "", 29]], "logs": [], "n": 1, "ref": 0, "routine": true}, {"t": "15:22:09", "h": "light_the_stairs", "k": "f", "d": ["Stair motion off → on"], "calls": [["light.turn_on", "light.stair_ceiling", "success", "", 35]], "logs": [["15:22:09", "", "Motion, turning on 2 lights"], ["15:22:09", "e", "light_the_stairs failed. EntityNotFoundError: light.stair_lamp", "Traceback (most recent call last):\n  File \"stair_lights.py\", line 44, in light_the_stairs\n    lamp = await self.api.get_state(\"light.stair_lamp\")\nEntityNotFoundError: light.stair_lamp"]], "n": 1, "ref": 0, "err": "EntityNotFoundError"}, {"t": "14:12:40", "h": "darken_the_stairs", "k": "r", "d": ["Stair motion on → off"], "calls": [["light.turn_off", "light.stair_ceiling", "success", "", 28]], "logs": [], "n": 1, "ref": 0}, {"t": "14:08:12", "h": "light_the_stairs", "k": "r", "d": ["Stair motion off → on", "Stair motion off → on"], "calls": [["light.turn_on", "light.stair_ceiling", "success", "", 33], ["light.turn_on", "light.stair_ceiling", "success", "", 33]], "logs": [], "n": 2, "ref": 0}, {"t": "13:52:31", "h": "light_the_stairs", "k": "t", "d": ["Stair motion off → on"], "why": "is_dark was False", "n": 1}, {"t": "13:40:00", "h": "pick_brightness", "k": "r", "d": ["Outdoor light level 900 → 640"], "calls": [], "logs": [], "n": 1, "ref": 0}, {"t": "03:12:40", "h": null, "k": "s", "d": ["Hassette started"], "n": 1}], "routine": [["audit_bulbs", 143]]},
   {"name": "Nightly backup", "up": "Dec 26 at 11:30", "head": ["No failures in the last 24 hours.", "copy_offsite was the last to run, today at 02:25."], "things": [{"m": "make_backup", "w": "At 02:15 every day", "last": "today 02:15", "next": "tomorrow 02:15", "jobs": [["", "tomorrow 02:15"]]}, {"m": "copy_offsite", "w": "When Backup status changes to done", "last": "today 02:25"}, {"m": "prune_old_copies", "w": "When you start one of its 3 jobs by hand", "last": null, "jobs": [["Keep one week", ""], ["Keep one month", ""], ["Keep one year", ""]]}], "rows": [{"t": "02:25:12", "h": "copy_offsite", "k": "r", "d": ["Backup status running → done"], "calls": [["shell_command.copy_backup", "", "success", "", 890]], "logs": [["02:25:12", "", "Copied the backup offsite"]], "n": 1, "ref": 0}, {"t": "02:15:00", "h": "make_backup", "k": "r", "d": ["At 02:15 every day"], "calls": [["backup.create", "", "success", "", 22]], "logs": [], "n": 1, "ref": 0}], "routine": []},
   // The hard cases, in the shapes real apps use: many devices, different rules per device, filters with no readable name.
   {"name": "House monitor", "up": "today at 03:12", "head": ["No failures in the last 24 hours.", "on_light_changed was the last to run, today at 16:02."], "things": [
@@ -296,6 +330,48 @@ const CALLS = [
   { t: "Yesterday 23:42", app: "Guest mode", h: "lights_out", why: "At 23:42, 10 minutes after the last motion", op: "light.turn_off", on: "Stair ceiling" },
   { t: "Yesterday 19:04", app: "Guest mode", h: "welcome_guest", why: "Guest mode off → on", op: "light.turn_on", on: "Spare room" },
 ];
+// Log lines from everything but the runs in DETAIL, which bring their own: when, app (null is Hassette itself), handler, level, text, where.
+const LINES = [
+  ["12-29 16:15:00", "Solar totals", "add_up_solar", "i", "Solar today is 11.4 kWh", "solar_totals.py:27"],
+  ["12-29 16:12:44", "Stair lights", "darken_the_stairs", "i", "No motion for 4 minutes, turning off the ceiling light", "stair_lights.py:58"],
+  ["12-29 16:10:00", "Solar totals", "add_up_solar", "i", "Solar today is 11.3 kWh", "solar_totals.py:27"],
+  ["12-29 16:09:12", "Laundry finished", "washer_changed", "i", "Washer is at 3 W, already announced", "laundry.py:40"],
+  ["12-29 16:08:19", "Stair lights", "light_the_stairs", "i", "Motion, turning on the ceiling light", "stair_lights.py:41"],
+  ["12-29 16:02:11", "House monitor", "on_light_changed", "d", "Desk lamp is one of 6 watched lights, 2 are now on", "house_monitor.py:33"],
+  ["12-29 15:48:06", "Front door chime", "ring_chime", "i", "Doorbell pressed, playing chime on Hall speaker", "chime.py:19"],
+  ["12-29 15:26:10", "Solar totals", "add_up_solar", "i", "Solar today is 10.9 kWh", "solar_totals.py:27"],
+  ["12-29 15:24:30", "Router check", "ping_router", "i", "Router answered in 4 ms", "router_check.py:22"],
+  ["12-29 15:22:10", null, "", "i", "Reloaded 212 entities from Home Assistant", "state_proxy.py:310"],
+  ["12-29 15:22:02", null, "", "w", "Lost the connection to Home Assistant, reconnected after 6 seconds", "websocket_service.py:188"],
+  ["12-29 15:20:40", "House monitor", "on_pets_or_tv", "i", "Rex came in, resuming the TV and turning off 7 lights", "house_monitor.py:44"],
+  ["12-29 15:20:00", "Solar totals", "add_up_solar", "i", "Solar today is 10.8 kWh", "solar_totals.py:27"],
+  ["12-29 15:18:30", "Router check", "ping_router", "i", "Router answered in 5 ms", "router_check.py:22"],
+  ["12-29 13:20:44", "Laundry finished", "washer_changed", "i", "Washer dropped from 212 W to 3 W, load finished", "laundry.py:36"],
+  ["12-29 13:20:44", "Laundry finished", "washer_changed", "i", "Sent “The washer is done” to phone", "laundry.py:38"],
+  ["12-29 10:12:30", "Router check", "ping_router", "i", "Router answered in 4 ms", "router_check.py:22"],
+  ["12-29 10:10:00", "Solar totals", "add_up_solar", "i", "Solar today is 1.9 kWh", "solar_totals.py:27"],
+  ["12-29 10:08:30", "Router check", "ping_router", "i", "Router answered in 4 ms", "router_check.py:22"],
+  ["12-29 10:06:02", "House monitor", "on_light_changed", "i", "Reading lamp turned off", "house_monitor.py:35"],
+  ["12-29 10:05:00", "Solar totals", "add_up_solar", "i", "Solar today is 1.8 kWh", "solar_totals.py:27"],
+  ["12-29 10:04:12", null, "", "i", "Entity valve.greenhouse_valve became unavailable", "state_proxy.py:241"],
+  ["12-29 10:02:30", "Router check", "ping_router", "w", "Router took 840 ms to answer, which is slower than usual", "router_check.py:25"],
+  ["12-29 10:00:00", "Solar totals", "add_up_solar", "i", "Solar today is 1.7 kWh", "solar_totals.py:27"],
+  ["12-29 08:11:02", "House monitor", "on_medicine_button", "i", "Vitamins marked as taken", "house_monitor.py:55"],
+  ["12-29 06:30:00", "Morning heating", "warm_up", "i", "Weekday, setting the living room to 70°F", "heating.py:18"],
+  ["12-29 03:12:41", "Holiday lights", "on_initialize", "i", "Out of season, nothing to schedule", "holiday.py:12"],
+  ["12-29 03:12:40", null, "", "i", "Hassette started, 14 apps loaded", "core.py:402"],
+  ["12-29 02:20:00", "Solar totals", "add_up_solar", "i", "Solar today is 0 kWh", "solar_totals.py:27"],
+  ["12-28 21:40:18", "Window watcher", "window_changed", "i", "Bedroom window closed", "windows.py:16"],
+  ["12-28 19:04:55", "Guest mode", "welcome_guest", "i", "Guest mode is on, preparing the spare room", "guests.py:29"],
+  ["12-28 18:00:00", "Bin day reminder", "remind", "i", "Bins go out tonight, sent a reminder", "bins.py:14"],
+];
+// Lines that came in while someone was reading one.
+const NEW_LINES = [
+  ["12-29 16:16:41", "Stair lights", "light_the_stairs", "i", "Motion, turning on the ceiling light", "stair_lights.py:41"],
+  ["12-29 16:16:30", "Router check", "ping_router", "i", "Router answered in 4 ms", "router_check.py:22"],
+];
+const TODAY = "12-29";
+const AROUND_MINUTES = 5;
 const CALLS_SHOWN = 5;
 const DEVICES_SHOWN = 5;
 const RUN_CALLS_SHOWN = 8;
@@ -309,8 +385,9 @@ const GROUPS = ["Needs a look", "Today", "Yesterday", "Earlier", "Ran, but made 
 const DAYS = { "12-29": "Today", "12-28": "Yesterday" };
 const OUTCOME = { success: "Accepted", pending: "Waiting", rejected: "Refused", connection_lost: "No answer, connection lost", unresolved: "No answer", not_sent: "Never sent" };
 const CONTROLS = {
-  page: ["Page", { apps: "Apps", detail: "App Detail" }],
+  page: ["Page", { apps: "Apps", detail: "App Detail", logs: "Logs" }],
   situation: ["Situation", { 0: "Refused call", 1: "Failure", 2: "All fine", 3: "Complex triggers" }],
+  rows: ["Log lines", { one: "App beside the message", two: "App above the message" }],
   look: ["Theme", { light: "Light", dark: "Dark" }],
   width: ["Width", { desktop: "Desktop", phone: "Phone" }],
 };
@@ -325,8 +402,9 @@ const SHAPES = {
 };
 SHAPES.bad = SHAPES.warn;
 
-const state = { view: "action", order: "newest", page: "apps", situation: "0", look: "light", width: "desktop", handler: null, open: null, search: "", only: [], find: "", allCalls: false, menu: null, expanded: [] };
-const UNFILTERED = { handler: null, only: [], find: "" };
+const state = { view: "action", order: "newest", page: "apps", tab: "activity", situation: "0", rows: "one", look: "light", width: "desktop", handler: null, open: null, search: "", only: [], find: "", allCalls: false, menu: null, expanded: [], app: null, level: [], line: null, moment: null, later: 0, earlier: 0, caughtUp: false };
+const UNFILTERED = { handler: null, only: [], find: "", app: null, level: [], line: null };
+const AT_LATEST = { moment: null, later: 0, earlier: 0 };
 const $ = (selector) => document.querySelector(selector);
 const esc = (text) => String(text ?? "").replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 // Stand-in: finds names by their shape. The page knows which parts are names, so it won't need to guess.
@@ -404,11 +482,11 @@ function openedRun(run) {
   const lines = (items) => items.map((item) => `<p>${item}</p>`).join("");
   const cause = section(run.d.length > 1 ? "Triggers" : "Trigger", lines(run.d.map(rich)));
   if (run.k === "t") return `<div class="opened"><div>${cause}</div><div>${section("Filter", lines([rich(run.why)]))}</div></div>`;
-  const logs = run.logs.length ? lines(run.logs.map(([time, , text]) => `<span class="dim">${esc(time)}</span> ${esc(text)}`)) : '<p class="dim">Nothing.</p>';
+  const logs = run.logs.length ? lines(run.logs.map(([time, level, text]) => `<span class="dim">${esc(time)}</span> ${levelWord(level)}${esc(text)}`)) : '<p class="dim">Nothing.</p>';
   // Calls that weren't accepted come first.
   const ordered = [...run.calls].sort((a, b) => (a[2] === "success") - (b[2] === "success"));
   const calls = shorten(ordered.map(callLine), RUN_CALLS_SHOWN, "calls") || '<p class="dim">None.</p>';
-  return `<div class="opened"><div>${cause}${section("Logs", logs)}</div><div>${section("Calls to Home Assistant", calls)}</div></div>`;
+  return `<div class="opened"><div>${cause}${section("Logs", `${logs}<button class="plain" data-moment="${esc(run.t)}" data-for="${esc(run.h)}">Logs around this time</button>`)}</div><div>${section("Calls to Home Assistant", calls)}</div></div>`;
 }
 
 // A run that did not pass its filter gets one line, so real runs stand out. Opening it says why.
@@ -501,12 +579,12 @@ function detailPage() {
     : missing.map((run) => `The other ${run.stands - 1} runs of <code>${run.h}</code> would be here too. The mock-up only has a few.`).join(" ");
   return `<div class="top"><div><div class="name">${esc(app.name)}</div><div class="dim small"><i class="live"></i>Running since ${esc(app.up)}</div></div>
       <div class="pills"><span class="main">Reload</span><span>Stop</span><span>Capture debug logs</span></div></div>
-    <div class="tabs"><span class="on">Activity</span><span>Logs</span><span>Code</span><span>Config</span></div>
-    ${headline(...app.head, worst)}
+    <div class="tabs">${Object.entries({ activity: "Activity", logs: "Logs" }).map(([tab, text]) => `<button data-set="tab" data-value="${tab}" class="${state.tab === tab ? "on" : ""}">${text}</button>`).join("")}<span>Code</span><span>Config</span></div>
+    ${state.tab === "logs" ? logView(app.name) : `${headline(...app.head, worst)}
     <div class="panel">${things.join("")}</div>
     <div class="section"><h2>Activity</h2></div>
     ${filterBar(app, byHandler)}
-    <div class="panel">${runs.join("")}${empty}${counted ? `<p class="counted">${counted}</p>` : ""}</div>`;
+    <div class="panel">${runs.join("")}${empty}${counted ? `<p class="counted">${counted}</p>` : ""}</div>`}`;
 }
 
 /** Every app row is a link on the site. Here only the app that App Detail has data for opens. */
@@ -608,12 +686,112 @@ function appsPage() {
     <div id="list">${appList()}</div>`;
 }
 
+const LEVELS = { e: "Error", w: "Warning", i: "Info", d: "Debug" };
+/** Info is nearly every line, so only the other levels are named. */
+const levelWord = (level) => (level === "e" ? '<span class="bad">Error</span> ' : level === "w" ? '<span class="warn">Warning</span> ' : level === "d" ? '<span class="dim">Debug</span> ' : "");
+const seconds = (at) => { const [, day, h, m, s] = at.match(/-(\d\d) (\d\d):(\d\d):(\d\d)/).map(Number); return ((day * 24 + h) * 60 + m) * 60 + s; };
+const fullTime = (time) => (time.startsWith("Yesterday ") ? `12-28 ${time.slice(10)}:00` : `${TODAY} ${time}`);
+
+/** Every line in the time range, newest first. A run's own lines come from DETAIL, so both pages agree. */
+function allLines() {
+  const failing = PROBLEMS[state.situation].map((app) => app.n);
+  const fromRuns = DETAIL.flatMap((app) => app.rows
+    .filter((run) => run.logs?.length && (!"fw".includes(run.k) || failing.includes(app.name)))
+    .flatMap((run) => run.logs.map(([time, level, text, trace], order) => ({ at: fullTime(time), app: app.name, h: run.h, level: level || "i", text, trace, src: `${app.name.toLowerCase().replaceAll(" ", "_")}.py:${44 + order}`, run: run.t, order }))));
+  const others = [...(state.caughtUp ? NEW_LINES : []), ...LINES].map(([at, app, h, level, text, src]) => ({ at, app, h, level, text, src, run: at.slice(6), order: 0 }));
+  return [...fromRuns, ...others].sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : b.order - a.order)).map((line) => ({ ...line, id: `${line.at} ${line.text}` }));
+}
+// Hassette's own routine lines and debug lines are counted, not listed, until someone asks.
+const isQuiet = (line) => line.level === "d" || (!line.app && line.level === "i");
+const inMoment = (line) => state.moment && line.app === state.moment.app && line.h === state.moment.h && line.run === state.moment.run;
+
+function logRow(line, one) {
+  const open = state.line === line.id;
+  const who = one ? `<code>${esc(line.h)}</code>` : esc(line.app ?? "Hassette");
+  const known = DETAIL[state.situation].name === line.app && DETAIL[state.situation].rows.some((run) => run.t === line.run);
+  const about = !open ? "" : `<div class="about">${line.trace ? `<pre>${esc(line.trace)}</pre>` : ""}
+    <p>${line.h && !one ? `<code>${esc(line.h)}</code>` : ""}<span class="dim"><code>${esc(line.src)}</code></span></p>
+    <p>${line.app && line.h !== "on_initialize" ? `<button class="plain" ${known ? `data-app="${esc(line.run)}"` : "data-picture"}>Open this run</button>` : ""}
+      ${inMoment(line) ? "" : `<button class="plain" data-around="${esc(line.id)}">Logs around this time</button>`}<button class="plain" data-picture>Copy</button></p></div>`;
+  return `<div class="logged lv-${line.level} ${inMoment(line) ? "marked" : ""}"><button class="line" data-line="${esc(line.id)}" aria-expanded="${open}">
+    <span class="time">${esc(line.at.slice(6))}</span><span class="mark"></span><span class="who">${who}</span><span class="said">${levelWord(line.level)}${esc(line.text)}</span></button>${about}</div>`;
+}
+
+/** What Logs says first: the worst thing logged in the range. */
+function logHeadline(lines, only) {
+  const [errors, warnings] = ["e", "w"].map((level) => lines.filter((line) => line.level === level));
+  const [worst] = errors.length ? errors : warnings;
+  const from = worst && `${errors.length + warnings.length > 1 ? "The latest was from" : "From"} ${only ? worst.h : worst.app ?? "Hassette"} at ${worst.at.slice(6, 11)}.`;
+  const title = errors.length ? `${plural(errors.length, "error")} in the last 24 hours.` : "No errors in the last 24 hours.";
+  const also = warnings.length ? `There ${warnings.length === 1 ? "was" : "were"} ${errors.length ? "also " : ""}${plural(warnings.length, "warning")}.` : "";
+  const detail = errors.length ? `${from} ${also}` : warnings.length ? `${also} ${from}` : "No warnings either.";
+  const button = worst ? ` <button class="plain" data-only="${worst.level}">Show ${errors.length ? "errors" : "warnings"}</button>` : "";
+  return `<div class="headline ${errors.length ? "is-bad" : warnings.length ? "is-warn" : ""}"><h1>${title}</h1><p>${only ? rich(detail) : esc(detail)}${button}</p></div>`;
+}
+
+function momentHeadline(marked) {
+  const { app, h, at } = state.moment;
+  const day = at.startsWith(TODAY) ? "today" : "yesterday";
+  const own = marked ? `${marked === 1 ? "Its line is" : `Its ${marked} lines are`} marked in blue.` : "It logged nothing.";
+  const detail = h ? `<code>${esc(h)}</code> ran in ${esc(app)}. ${own}` : `A line from ${esc(app ?? "Hassette")} is marked in blue.`;
+  return `<div class="headline is-moment"><h1>Around ${esc(at.slice(6))} ${day}</h1><p>${detail} <button class="plain" data-latest>Go to the latest logs</button></p></div>`;
+}
+
+/** The list on Logs, and on an app's Logs tab, where the app is already picked. */
+function logView(only) {
+  const every = allLines().filter((line) => !only || line.app === only);
+  const app = only ?? state.app;
+  const { moment } = state;
+  const near = moment && seconds(moment.at);
+  const inRange = every.filter((line) => !moment || (seconds(line.at) - near <= (state.later + 1) * AROUND_MINUTES * 60 && near - seconds(line.at) <= (state.earlier + 1) * AROUND_MINUTES * 60));
+  const find = state.find.trim().toLowerCase();
+  const byApp = inRange.filter((line) => !app || (line.app ?? "Hassette") === app);
+  const byHandler = byApp.filter((line) => !state.handler || line.h === state.handler);
+  // Around a moment, everything is listed: it's a short stretch, and Hassette's own lines may explain it.
+  const asked = moment || find || state.level.length || state.app === "Hassette" || state.handler;
+  const found = byHandler.filter((line) => (asked || !isQuiet(line)) && (!state.level.length || state.level.includes(line.level)) && (!find || `${line.text} ${line.app ?? "Hassette"} ${line.h} ${line.src} ${line.trace ?? ""}`.toLowerCase().includes(find)));
+
+  const count = (lines, key, value) => lines.filter((line) => (line[key] ?? "Hassette") === value).length;
+  const names = (lines, key) => [...new Set(lines.map((line) => line[key] ?? "Hassette"))].filter(Boolean).sort((a, b) => a.localeCompare(b));
+  const listedByDefault = (lines) => lines.filter((line) => moment || !isQuiet(line)).length;
+  const apps = [["", "All", listedByDefault(inRange)], ...names(every, "app").map((name) => [name, name, count(inRange, "app", name)])];
+  const handlers = [["", "All", listedByDefault(byApp)], ...names(every.filter((line) => line.app === app), "h").map((name) => [name, name, count(byApp, "h", name)])];
+  const levels = Object.entries(LEVELS).map(([level, text]) => [level, text, count(byHandler, "level", level)]);
+  const active = state.app || state.handler || state.level.length || state.find;
+  const filters = `<div class="filters">${only ? "" : menu("app", "App", state.app ? [state.app] : [], apps, true)}
+    ${app && app !== "Hassette" ? menu("handler", "Handler", state.handler ? [state.handler] : [], handlers, true) : ""}
+    ${menu("level", "Show", state.level, levels)}${active ? '<button class="plain" data-all>Clear</button>' : ""}
+    <input id="find" type="search" aria-label="Search logs" placeholder="Search" value="${esc(state.find)}"></div>`;
+
+  const own = byApp.filter((line) => line.level === "i" && !line.app).length;
+  const debug = byApp.filter((line) => line.level === "d").length;
+  const quiet = [own && `<button class="plain" data-pick="app" data-value="Hassette">${plural(own, "line")} from Hassette itself</button>`, debug && `<button class="plain" data-only="d">${plural(debug, "debug line")}</button>`].filter(Boolean);
+  const unlisted = !asked && quiet.length ? `<p class="unlisted">Not listed: ${quiet.join(" and ")}.</p>` : "";
+  const fresh = !moment && !state.caughtUp && state.line && !only ? `<button class="edge" data-fresh>Show ${NEW_LINES.length} new lines</button>` : "";
+  const row = (line) => logRow(line, Boolean(app && app !== "Hassette"));
+  const panel = (inner) => `<div class="panel ${state.rows === "two" ? "two" : ""}">${inner}</div>`;
+  const nothing = '<p class="counted" style="padding-inline-start:8px">Nothing matches in this time range.</p>';
+  if (moment) {
+    const edge = (side, text) => `<button class="edge" data-wider="${side}">Show ${AROUND_MINUTES} more minutes ${text}</button>`;
+    return `${momentHeadline(every.filter(inMoment).length)}${filters}${panel(edge("later", "after") + (found.map(row).join("") || nothing) + edge("earlier", "before"))}`;
+  }
+  const days = [["Today", (line) => line.at.startsWith(TODAY)], ["Yesterday", (line) => !line.at.startsWith(TODAY)]].map(([day, test]) => {
+    const lines = found.filter(test);
+    return lines.length ? `<h3>${day}</h3>${panel((day === "Today" ? fresh : "") + lines.map(row).join(""))}` : "";
+  });
+  return `${logHeadline(every, only)}${filters}${unlisted}${days.join("") || panel(nothing)}`;
+}
+
+function logsPage() {
+  return `<div class="top"><div class="name">Logs</div></div>${logView(null)}`;
+}
+
 function draw() {
   document.documentElement.dataset.look = state.look;
   $("#frame").className = state.width === "phone" ? "phone" : "";
-  $("#frame").innerHTML = show(`<div class="shell"><div class="sidebar"><b>Hassette</b><span class="on">Apps</span><span>Logs</span><span>Config</span><span>Diagnostics</span><span class="connected"><i class="live"></i>Connected</span></div>
-    <div><div class="bar">${state.page === "detail" ? '<button class="back" data-set="page" data-value="apps">‹ Apps</button>' : ""}<div class="range"><span>Since restart</span><span>1h</span><span class="on">24h</span><span>7d</span></div></div>
-    <div class="page">${state.page === "apps" ? appsPage() : detailPage()}</div></div></div>`);
+  $("#frame").innerHTML = show(`<div class="shell"><div class="sidebar"><b>Hassette</b><span class="${state.page === "logs" ? "" : "on"}">Apps</span><span class="${state.page === "logs" ? "on" : ""}">Logs</span><span>Config</span><span>Diagnostics</span><span class="connected"><i class="live"></i>Connected</span></div>
+    <div><div class="bar">${state.page === "detail" ? '<button class="back" data-set="page" data-value="apps">‹ Apps</button>' : ""}${state.moment?.back ? `<button class="back" data-app="${esc(state.moment.run)}">‹ ${esc(state.moment.app)}</button>` : ""}<div class="range"><span>Since restart</span><span>1h</span><span class="${state.moment ? "" : "on"}">24h</span><span>7d</span></div></div>
+    <div class="page">${{ apps: appsPage, detail: detailPage, logs: logsPage }[state.page]()}</div></div></div>`);
   document.querySelectorAll(".controls button").forEach((button) => button.setAttribute("aria-pressed", state[button.dataset.set] === button.dataset.value));
 }
 
@@ -626,16 +804,38 @@ document.addEventListener("click", (event) => {
   const wasOpen = state.menu;
   if (!event.target.closest(".options")) state.menu = null;
   if (!button) return wasOpen ? draw() : undefined;
-  const { set, value, handler, run, menu: name, pick, calls, picture, app, more, choice: key } = button.dataset;
+  const { set, value, handler, run, menu: name, pick, calls, picture, app, more, choice: key, moment, around, line, only, latest, fresh, wider } = button.dataset;
   if (picture !== undefined) return;
   let again;
   if (set) {
     state[set] = value;
-    if (set === "situation" || set === "page") Object.assign(state, UNFILTERED, { open: null, expanded: [] });
+    if (set === "situation" || set === "page") Object.assign(state, UNFILTERED, AT_LATEST, { open: null, expanded: [], tab: "activity" });
+    if (set === "tab") Object.assign(state, UNFILTERED);
+  } else if (moment) {
+    Object.assign(state, UNFILTERED, AT_LATEST, { page: "logs", moment: { app: DETAIL[state.situation].name, h: button.dataset.for, at: fullTime(moment), run: moment, back: true } });
+    window.scrollTo(0, 0);
+  } else if (around) {
+    // Clears the filters, so the lines around it aren't hidden.
+    const from = allLines().find((entry) => entry.id === around);
+    Object.assign(state, UNFILTERED, AT_LATEST, { page: "logs", moment: { app: from.app, h: from.h, at: from.at, run: from.run } });
+    window.scrollTo(0, 0);
+  } else if (line) {
+    state.line = state.line === line ? null : line;
+    again = `[data-line="${CSS.escape(line)}"]`;
+  } else if (only) {
+    Object.assign(state, { level: [only], line: null });
+    again = '[data-menu="level"]';
+  } else if (latest !== undefined) {
+    Object.assign(state, UNFILTERED, AT_LATEST);
+  } else if (fresh !== undefined) {
+    state.caughtUp = true;
+  } else if (wider) {
+    state[wider] += 1;
+    again = `[data-wider="${wider}"]`;
   } else if (app) {
     // The run the row described arrives already open.
     const index = DETAIL[state.situation].rows.findIndex((entry) => entry.t.startsWith(app));
-    Object.assign(state, UNFILTERED, { page: "detail", open: index < 0 ? null : index, expanded: [] });
+    Object.assign(state, UNFILTERED, AT_LATEST, { page: "detail", tab: "activity", open: index < 0 ? null : index, expanded: [] });
   } else if (key) {
     state[key] = value;
     again = `${state.menu ? ".options" : ".switch"} [data-choice="${key}"][data-value="${value}"]`;
@@ -654,9 +854,12 @@ document.addEventListener("click", (event) => {
   } else if (pick === "handler") {
     Object.assign(state, { handler: value || null, menu: null });
     again = '[data-menu="handler"]';
+  } else if (pick === "app") {
+    Object.assign(state, { app: value || null, handler: null, menu: null });
+    again = '[data-menu="app"]';
   } else if (pick) {
-    state.only = state.only.includes(value) ? state.only.filter((kind) => kind !== value) : [...state.only, value];
-    again = `[data-pick="only"][data-value="${value}"]`;
+    state[pick] = state[pick].includes(value) ? state[pick].filter((kind) => kind !== value) : [...state[pick], value];
+    again = `[data-pick="${pick}"][data-value="${value}"]`;
   } else if (calls !== undefined) {
     state.allCalls = true;
   } else {
@@ -684,6 +887,8 @@ document.addEventListener("input", (event) => {
   Object.assign(state, { search: value, allCalls: false });
   $("#list").innerHTML = show(appList());
 });
+// A link can open one page: #logs, #detail or #apps.
+if (location.hash.slice(1) in CONTROLS.page[1]) state.page = location.hash.slice(1);
 draw();
 </script>
 </body>
