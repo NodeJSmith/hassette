@@ -17,9 +17,9 @@ from typing import Any
 from hassette_wire import (
     BlockingFinding,
     BlockingFrameRef,
-    BlockingHandlerRef,
     BlockingInstanceRef,
     BlockingTier,
+    HandlerRef,
     StackFrame,
     UnattributedBlockingResponse,
     UnattributedStall,
@@ -43,7 +43,7 @@ class FindingBuilder:
     primitive: str | None
     last_seen_ts: float
     latest_stack: list[StackFrame]
-    handlers: dict[tuple[str, int], BlockingHandlerRef] = field(default_factory=dict)
+    handlers: dict[tuple[str, int], HandlerRef] = field(default_factory=dict)
     instances: dict[str | None, BlockingInstanceRef] = field(default_factory=dict)
     """One ref per instance name; the ``None`` key merges older rows stored without one."""
     event_count: int = 0
@@ -88,18 +88,18 @@ class FindingBuilder:
         )
 
 
-def handler_ref(row: Mapping[str, Any]) -> BlockingHandlerRef | None:
+def handler_ref(row: Mapping[str, Any]) -> HandlerRef | None:
     """The listener or job whose execution produced ``row``, or ``None`` when it didn't resolve."""
     if row["listener_id"] is not None and row["listener_name"] is not None:
-        return BlockingHandlerRef(
-            kind="listener",
+        return HandlerRef(
+            kind="handler",
             id=row["listener_id"],
             name=row["listener_name"],
             handler_method=row["listener_method"],
             instance_name=row["instance_name"],
         )
     if row["job_id"] is not None and row["job_name"] is not None:
-        return BlockingHandlerRef(
+        return HandlerRef(
             kind="job",
             id=row["job_id"],
             name=row["job_name"],

@@ -114,6 +114,13 @@ A function you pass for `entity_id`, or any other condition such as `C.IsOrConta
 
 [Identity Extractors](../core-concepts/bus/dependency-injection.md#identity-extractors) covers the three annotations.
 
+## Blocking Findings Say "handler", Not "listener"
+
+This applies when upgrading from 0.72 or earlier, to code that reads blocking findings from the web API, `hassette blocking --json` or `hassette-client`. Nothing changes for apps.
+
+- **`kind`:** each entry in a finding's `handlers` now has `"handler"` or `"job"` as its `kind`. It said `"listener"` where every other response said `"handler"`. Change any check for `"listener"`.
+- **`BlockingHandlerRef`** is now `HandlerRef`, imported from `hassette_wire`. Its fields are the same.
+
 ## Environment Overrides on Instance Blocks Stop Startup
 
 This applies when upgrading from 0.72 or earlier, to apps configured with `[[hassette.apps.<key>.config]]` blocks. An environment variable that sets part of such an app's `config`, such as `HASSETTE__APPS__PRESENCE__CONFIG__INSTANCE_NAME`, replaced every block, so the app could start as a single instance. Hassette now refuses to start and names the variable. Remove it and set the value in the app's blocks in `hassette.toml`.

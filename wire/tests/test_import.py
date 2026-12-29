@@ -16,7 +16,6 @@ NOT_EXPORTED_NAMES = {
     "AcceptedStatus",
     "BootIssueSeverity",
     "CLOSED_VOCABULARIES",
-    "HandlerKind",
     "LenientValue",
     "LivenessStatus",
     "LOGGER",

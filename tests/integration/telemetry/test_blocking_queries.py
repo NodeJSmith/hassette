@@ -104,7 +104,7 @@ class TestBlockingFindings:
         assert finding.call_site is not None
         assert (finding.call_site.display_path, finding.call_site.lineno) == ("helper.py", 98)
         assert [(h.kind, h.id, h.name, h.handler_method) for h in finding.handlers] == [
-            ("listener", listener_id, "kitchen", "on_event"),
+            ("handler", listener_id, "kitchen", "on_event"),
             ("job", job_id, "nightly", "run_job"),
         ]
         assert finding.event_count == 2

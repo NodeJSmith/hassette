@@ -442,3 +442,7 @@ GET /api/telemetry/listener/{listener_id}/executions removed the `action_in_prog
 GET /api/telemetry/listener/{listener_id}/executions removed the `action_in_progress` enum value from the `code` response property for the response status `503`
 GET /api/telemetry/listener/{listener_id}/misses removed the `action_in_progress` enum value from the `code` response property for the response status `422`
 GET /api/telemetry/listener/{listener_id}/misses removed the `action_in_progress` enum value from the `code` response property for the response status `503`
+
+# Spec 192 D7: a handler reference says "handler", like every execution, not "listener".
+GET /api/telemetry/app/{app_key}/blocking removed the `listener` enum value from the `findings/items/handlers/items/kind` response property for the response status `200`
+GET /api/telemetry/blocking/findings removed the `listener` enum value from the `findings/items/handlers/items/kind` response property for the response status `200`

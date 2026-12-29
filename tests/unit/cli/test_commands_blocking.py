@@ -6,8 +6,8 @@ import pytest
 from hassette_wire import (
     BlockingFinding,
     BlockingFrameRef,
-    BlockingHandlerRef,
     BlockingInstanceRef,
+    HandlerRef,
     UnattributedBlockingResponse,
     UnattributedStall,
 )
@@ -41,7 +41,7 @@ def finding(**overrides: Any) -> dict[str, Any]:
         call_site=frame_ref("calendar_service.py", 98, "get_calendar_events"),
         call_site_is_user_code=True,
         callee=frame_ref("gcsa/events.py", 5, "get_events"),
-        handlers=[BlockingHandlerRef(kind="job", id=7, name="scan_and_schedule", handler_method="scan")],
+        handlers=[HandlerRef(kind="job", id=7, name="scan_and_schedule", handler_method="scan")],
         instances=[BlockingInstanceRef(name="carclimate_0")],
         event_count=9,
         max_stall_ms=534.0,
