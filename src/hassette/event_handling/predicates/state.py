@@ -17,7 +17,6 @@ from hassette.event_handling.accessors import (
     get_state_value_old,
     get_state_value_old_new,
 )
-from hassette.event_handling.conditions import ARROW
 from hassette.types import ChangeType, ComparisonCondition, EventT
 from hassette.utils import date_utils
 from hassette.utils.func_utils import callable_stable_name
@@ -29,6 +28,8 @@ if typing.TYPE_CHECKING:
     from hassette.events import RawStateChangeEvent
 
 V = TypeVar("V")
+
+ARROW = "→"
 
 
 class _SingleValuePredicate(_PredicateOps):
