@@ -211,7 +211,7 @@ Hassette is not running, or the configured address is wrong. The address comes f
 Network error: Request timed out after 10.0s connecting to http://127.0.0.1:8126
 ```
 
-The server accepted the connection but did not respond in time, or the connection itself timed out. A connect timeout usually means an unreachable address, such as a firewalled host. A server that accepted the connection may be blocked; its logs may show blocking operations. The 10-second request timeout is fixed; it is not configurable.
+The server accepted the connection but did not respond in time, or the connection itself timed out. A connect timeout usually means an unreachable address, such as a firewalled host. A server that accepted the connection may be blocked; its logs may show blocking operations. The 10-second request timeout is not configurable. [`hassette app reload --changed`](commands.md#hassette-app-reload-changed) and [`--all`](commands.md#hassette-app-reload-all) apply it only to connecting, then wait until the reload finishes.
 
 **Port already in use (on `hassette run`):**
 
