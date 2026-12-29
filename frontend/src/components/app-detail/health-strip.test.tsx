@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { AppHealthData } from "../../api/endpoints";
 import { WS_DEBOUNCE_MAX_WAIT_MS } from "../../hooks/use-query-invalidator";
 import { useAppStore } from "../../state/store";
-import { createAppHealth, createExecutionCompletedPayload } from "../../test/factories";
+import { createAppHealth, createExecutionCompletedPayload, restartEpochFor } from "../../test/factories";
 import { mockMediaQueryMatches, renderWithAppState } from "../../test/render-helpers";
 import { server } from "../../test/server";
 import { OverviewHealthStrip } from "./health-strip";
@@ -34,8 +34,8 @@ function serveHealth(health: AppHealthData) {
 function renderStrip({ handlerCount = 3, instanceName = undefined as string | undefined } = {}) {
   const result = renderWithAppState(
     <OverviewHealthStrip appKey="my_app" instanceName={instanceName} handlerCount={handlerCount} />,
-    // useScopedQuery holds since-restart queries until uptime is known.
-    { storeOverrides: { uptimeSeconds: 120 } },
+    // useScopedQuery holds since-restart queries until the restart epoch is known.
+    { storeOverrides: { restartEpochSeconds: restartEpochFor(120) } },
   );
   const cards = () => result.container.querySelectorAll(CELL_SELECTOR);
   return { ...result, cards };

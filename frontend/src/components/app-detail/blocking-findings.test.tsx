@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import type { BlockingFinding, BlockingFindingsData } from "../../api/endpoints";
 import { createBlockingFinding, createFrameRef } from "../../test/blocking-fixtures";
+import { restartEpochFor } from "../../test/factories";
 import { renderWithAppState } from "../../test/render-helpers";
 import { server } from "../../test/server";
 import { BlockingFindingsSection, type BlockingScope } from "./blocking-findings";
@@ -28,7 +29,7 @@ function renderSection({
 }: { linkInstance?: string; acrossInstances?: boolean } = {}) {
   const scope: BlockingScope = acrossInstances ? { kind: "app" } : { kind: "instance", name: "office", linkInstance };
   return renderWithAppState(<BlockingFindingsSection appKey={APP_KEY} scope={scope} />, {
-    storeOverrides: { uptimeSeconds: 120 },
+    storeOverrides: { restartEpochSeconds: restartEpochFor(120) },
   });
 }
 

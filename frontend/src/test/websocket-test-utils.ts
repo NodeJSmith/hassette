@@ -17,6 +17,7 @@ import { expect, vi } from "vitest";
 import type { ConnectedData } from "../api/ws-types";
 import { useWebSocket } from "../hooks/use-websocket";
 import { useAppStore } from "../state/store";
+import { createConnectedData } from "./factories";
 import { createTestQueryClient, renderHookWithProviders } from "./query-test-utils";
 
 /** Minimal mock WebSocket that tracks construction and allows simulating messages. */
@@ -79,7 +80,7 @@ export function simulateConnected(ws: MockWebSocket, overrides: Partial<Connecte
     ws.simulateOpen();
     ws.simulateMessage({
       type: "connected",
-      data: { uptime_seconds: 60, entity_count: 0, app_count: 0, version: "", ...data },
+      data: createConnectedData({ uptime_seconds: 60, version: "", ...data }),
       timestamp,
     });
   });

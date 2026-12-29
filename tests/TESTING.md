@@ -457,7 +457,7 @@ Three mocking strategies exist. Choose based on what you are testing:
 | --- | --- | --- |
 | Component rendering given known data | `vi.mock(hook)` | Unit tests for visual output — loading states, conditional rendering, formatting |
 | Data-fetching behavior (loading states, error responses, API shape validation) | MSW via `server.use(...)` | Components that call `fetch` and need realistic HTTP responses |
-| Hook internals (signal identity, reconnect lifecycle, dependency tracking) | Direct fetcher injection via `fetcher` parameter | Tests for `useApi`, `useScopedApi`, and similar hooks that accept a `fetcher` arg |
+| Hook internals (signal identity, reconnect lifecycle, dependency tracking) | Direct fetcher injection via `fetcher` parameter | Tests for `useScopedQuery` and similar hooks that accept a `fetcher` arg |
 
 **Never mix strategies within a single test file** — pick the one matching the abstraction level being tested.
 

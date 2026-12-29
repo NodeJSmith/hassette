@@ -28,13 +28,14 @@ describe("resolveSince", () => {
     vi.useRealTimers();
   });
 
-  it("returns Date.now()/1000 - uptimeSeconds for since-restart", () => {
-    const uptimeSeconds = 300;
-    const result = resolveSince("since-restart", uptimeSeconds);
-    expect(result).toBe(BASE_TIMESTAMP_SECONDS - uptimeSeconds);
+  it("returns the restart epoch for since-restart, however much later it's called", () => {
+    const restartEpochSeconds = BASE_TIMESTAMP_SECONDS - 300;
+    expect(resolveSince("since-restart", restartEpochSeconds)).toBe(restartEpochSeconds);
+    vi.setSystemTime((BASE_TIMESTAMP_SECONDS + 7200) * 1000);
+    expect(resolveSince("since-restart", restartEpochSeconds)).toBe(restartEpochSeconds);
   });
 
-  it("returns undefined for since-restart when uptimeSeconds is null", () => {
+  it("returns undefined for since-restart when restartEpochSeconds is null", () => {
     const result = resolveSince("since-restart", null);
     expect(result).toBeUndefined();
   });
@@ -54,9 +55,9 @@ describe("resolveSince", () => {
     expect(result).toBe(BASE_TIMESTAMP_SECONDS - 604800);
   });
 
-  it("returns a valid number for 1h even when uptimeSeconds is provided", () => {
-    // Fixed-window presets ignore uptimeSeconds
-    const result = resolveSince("1h", 7200);
+  it("returns a valid number for 1h even when a restart epoch is provided", () => {
+    // Fixed-window presets ignore the restart epoch
+    const result = resolveSince("1h", BASE_TIMESTAMP_SECONDS - 7200);
     expect(result).toBe(BASE_TIMESTAMP_SECONDS - 3600);
   });
 });

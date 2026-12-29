@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { useAppStore } from "../../state/store";
-import { createConnectedData } from "../../test/factories";
+import { createConnectedData, restartEpochFor } from "../../test/factories";
 import { useFakeTimersForEachTest } from "../../test/query-test-utils";
 import { renderWithAppState } from "../../test/render-helpers";
 import { TimePresetSelector } from "./time-preset-selector";
@@ -183,20 +183,20 @@ describe("TimePresetSelector — uptime display", () => {
     expect(getByText("up 1h 30m")).toBeDefined();
   });
 
-  it("shows uptime when uptimeSeconds is a finite number", () => {
+  it("shows uptime when restartEpochSeconds is known", () => {
     const { getByText } = renderWithAppState(<TimePresetSelector />, {
       storeOverrides: {
-        uptimeSeconds: 3661,
+        restartEpochSeconds: restartEpochFor(3661),
       },
     });
     // 3661s = 1h 1m
     expect(getByText(/up 1h 1m/)).toBeDefined();
   });
 
-  it("does not show uptime when uptimeSeconds is null", () => {
+  it("does not show uptime when restartEpochSeconds is null", () => {
     const { queryByText } = renderWithAppState(<TimePresetSelector />, {
       storeOverrides: {
-        uptimeSeconds: null,
+        restartEpochSeconds: null,
       },
     });
     expect(queryByText(/up /)).toBeNull();
@@ -204,14 +204,14 @@ describe("TimePresetSelector — uptime display", () => {
 
   it("formats seconds-only uptime correctly", () => {
     const { getByText } = renderWithAppState(<TimePresetSelector />, {
-      storeOverrides: { uptimeSeconds: 45 },
+      storeOverrides: { restartEpochSeconds: restartEpochFor(45) },
     });
     expect(getByText("up 45s")).toBeDefined();
   });
 
   it("formats minutes uptime correctly", () => {
     const { getByText } = renderWithAppState(<TimePresetSelector />, {
-      storeOverrides: { uptimeSeconds: 125 },
+      storeOverrides: { restartEpochSeconds: restartEpochFor(125) },
     });
     expect(getByText("up 2m")).toBeDefined();
   });

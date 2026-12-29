@@ -2,9 +2,11 @@ import { create } from "zustand";
 
 import type { AppStatus, ResourceStatus } from "../api/endpoints";
 import type { ConnectedData, ExecutionCompletedData, NeedsRestart } from "../api/ws-types";
+import { MS_PER_SECOND } from "../utils/format";
 import { getStoredValue, setStoredValue } from "../utils/local-storage";
 import { isTheme } from "../utils/theme";
 
+/** How often everything that shows elapsed time re-renders: relative times, the uptime label, runs/hr. */
 export const RELATIVE_TIME_TICK_MS = 30_000;
 /** The hassette version this bundle was built from, the baseline for detecting a server update.
  * Both it and the server's reported version come from pyproject.toml's version (build time vs.
@@ -95,7 +97,11 @@ const TELEMETRY_DEFAULTS: TelemetryHealth = {
 export interface AppStore extends TelemetryHealth {
   // --- connection ---
   connection: ConnectionStatus;
-  uptimeSeconds: number | null;
+  /** When the server last started, in epoch seconds on this browser's clock; null until the first
+   * connect. Each connect works it out again from the server's uptime, so it shifts slightly on a
+   * reconnect even when the server didn't restart. Stored as a moment because an uptime is stale as soon as it's stored: for the live
+   * uptime, use `useUptimeSeconds`. */
+  restartEpochSeconds: number | null;
   systemVersion: string | null;
   /** True once a connect reports a different server version than `BUNDLE_VERSION`. The bundle
    * and its generated types match only the server version they were built for, so a different
@@ -173,7 +179,7 @@ export function initialState(): Omit<
   return {
     // --- connection ---
     connection: "connecting",
-    uptimeSeconds: null,
+    restartEpochSeconds: null,
     systemVersion: null,
     serverUpdated: false,
     sessionExpired: false,
@@ -258,7 +264,7 @@ export const useAppStore = create<AppStore>()((set) => ({
     // render where connection is "connected" but serviceStatus/appStatus are stale.
     set((state) => ({
       connection: "connected",
-      uptimeSeconds: data.uptime_seconds,
+      restartEpochSeconds: Date.now() / MS_PER_SECOND - data.uptime_seconds,
       systemVersion: data.version ?? null,
       serverUpdated: state.serverUpdated || isVersionChange(data.version),
       // `isReconnect && {...}` is `false` (spreads to nothing) on first connect, or the object

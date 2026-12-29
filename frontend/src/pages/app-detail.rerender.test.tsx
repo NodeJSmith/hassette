@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ExecutionCompletedData } from "../api/ws-types";
 import type { ExecutionKind } from "../components/shared/execution-table";
 import { useAppStore } from "../state/store";
-import { createAppSummary, createInstance } from "../test/factories";
+import { createAppSummary, createInstance, restartEpochFor } from "../test/factories";
 import { createWouterMock } from "../test/mock-wouter";
 import { renderWithAppState } from "../test/render-helpers";
 import { AppDetailPage } from "./app-detail";
@@ -65,7 +65,7 @@ async function renderSettled() {
     }),
   );
   const view = renderWithAppState(<AppDetailPage params={{ key: "test_app" }} />, {
-    storeOverrides: { uptimeSeconds: 120 },
+    storeOverrides: { restartEpochSeconds: restartEpochFor(120) },
   });
   await view.findByTestId("overview-tab");
   return view;

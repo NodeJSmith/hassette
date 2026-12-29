@@ -35,7 +35,7 @@ interface RenderLocalProps extends RenderOptions {
 
 /** Render useLogFilters with local state (no URL). Uses initialProps for rerender support.
  *
- * `scopeKey` is an opaque test double for `useLogData`'s real (app/execution/preset/uptime)
+ * `scopeKey` is an opaque test double for `useLogData`'s real (app/execution/preset/restart epoch)
  * query key — `useLogFilters` only ever compares it by value, so tests exercising scope-change
  * behavior pass whatever distinct values are convenient (e.g. `["a"]` vs `["b"]"`) rather than
  * replicating the real key shape. Tests that don't pass one get the hook's own stable default,
@@ -388,13 +388,13 @@ describe("livePaused", () => {
     expect(messagesOf(hook)).toEqual(["exec-b-row"]);
   });
 
-  it("re-captures the paused snapshot when scopeKey changes for a reason other than app/execution (e.g. since-restart uptime)", () => {
+  it("re-captures the paused snapshot when scopeKey changes for a reason other than app/execution (e.g. the restart epoch)", () => {
     // Regression test for the exact gap Codex flagged: scopeChanged used to be computed from
-    // appKey/executionId/preset alone, so a scope-identity change driven purely by restart uptime
-    // (useScopedQuery folds uptime into its query key for the since-restart preset, but nothing
+    // appKey/executionId/preset alone, so a scope-identity change driven purely by the restart epoch
+    // (useScopedQuery folds the epoch into its query key for the since-restart preset, but nothing
     // else about appKey/executionId/preset changes on a WS reconnect) went undetected and the
     // paused snapshot never re-synced. Comparing the resolved scopeKey directly — same appKey and
-    // executionId throughout, only the key's uptime component differs — closes that gap by
+    // executionId throughout, only the key's epoch component differs — closes that gap by
     // construction rather than requiring a fourth hand-copied field.
     const beforeEntries = [entry({ message: "pre-reconnect-row" })];
     const { hook } = renderLocal(beforeEntries, {
@@ -404,7 +404,7 @@ describe("livePaused", () => {
     act(() => hook.result.current.setSort({ key: "level", dir: "desc" }));
     expect(messagesOf(hook)).toEqual(["pre-reconnect-row"]);
 
-    // WS reconnect updates uptimeSeconds; appKey/executionId/preset are unchanged.
+    // WS reconnect updates restartEpochSeconds; appKey/executionId/preset are unchanged.
     const afterEntries = [entry({ message: "post-reconnect-row" })];
     hook.rerender({
       entries: afterEntries,

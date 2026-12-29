@@ -1,6 +1,6 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
-import { createConnectedData } from "../test/factories";
+import { createConnectedData, restartEpochFor } from "../test/factories";
 import { expectLogHintVersionIncrementedBy } from "../test/websocket-test-utils";
 import { initialState, useAppStore } from "./store";
 
@@ -140,9 +140,13 @@ describe("useAppStore", () => {
       expect(useAppStore.getState().systemVersion).toBe("9.9.9");
     });
 
-    it("sets uptimeSeconds from the connected data", () => {
+    it("stores the restart as a moment, derived from the connected data's uptime", () => {
+      vi.useFakeTimers();
+      onTestFinished(() => {
+        vi.useRealTimers();
+      });
       useAppStore.getState().handleWsConnected(createConnectedData({ uptime_seconds: 123 }), false);
-      expect(useAppStore.getState().uptimeSeconds).toBe(123);
+      expect(useAppStore.getState().restartEpochSeconds).toBe(restartEpochFor(123));
     });
   });
 

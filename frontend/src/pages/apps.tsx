@@ -20,6 +20,7 @@ import { BREAKPOINT_SIDEBAR, useMediaQuery } from "@/hooks/use-media-query";
 import { useQueryInvalidator } from "@/hooks/use-query-invalidator";
 import { useQueryParams } from "@/hooks/use-query-params";
 import { useScopedQuery } from "@/hooks/use-scoped-query";
+import { useUptimeSeconds } from "@/hooks/use-uptime-seconds";
 import { queryKeys } from "@/lib/query-keys";
 import { cn } from "@/lib/utils";
 import { type LiveAppStatus, useAppStore } from "@/state/store";
@@ -197,7 +198,7 @@ export function AppsPage() {
   const timePreset = useAppStore((s) => s.timePreset);
   const urlWindowParam = useAppStore((s) => s.urlWindowParam);
   const effectiveTimePreset = urlWindowParam ?? timePreset;
-  const uptimeSeconds = useAppStore((s) => s.uptimeSeconds);
+  const uptimeSeconds = useUptimeSeconds();
   const executionCompleted = useAppStore((s) => s.executionCompleted);
   const {
     data: gridData,
@@ -206,9 +207,9 @@ export function AppsPage() {
     isPlaceholderData: gridIsPlaceholder,
   } = useScopedQuery(queryKeys.appGrid(), (since, signal) => getAppGrid(since, signal), {
     // The apps list must render even when HA/WS is unreachable (design/specs/018-dashboard-without-ha) —
-    // don't block on uptimeSeconds like other scoped views. Falls back to an all-time window until
-    // uptime arrives, then refetches with the accurate restart-relative window.
-    waitForUptime: false,
+    // don't block on the restart epoch like other scoped views. Falls back to an all-time window until
+    // it arrives, then refetches with the accurate restart-relative window.
+    waitForRestartEpoch: false,
     // Keep the table populated during that refetch instead of dropping to the full-page spinner.
     placeholderData: keepPreviousData,
     // Otherwise the grid only refetches on execution events, so a transient failure's "—" cells

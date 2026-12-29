@@ -4,6 +4,7 @@ import { cn } from "@/lib/utils";
 
 import { BREAKPOINT_MOBILE, useMediaQuery } from "../../hooks/use-media-query";
 import { useQueryParams } from "../../hooks/use-query-params";
+import { useUptimeSeconds } from "../../hooks/use-uptime-seconds";
 import type { TimePreset } from "../../state/store";
 import { isTimePreset, useAppStore } from "../../state/store";
 import { formatUptime } from "../../utils/format";
@@ -18,7 +19,7 @@ const PRESETS: { value: TimePreset; label: string }[] = [
 export function TimePresetSelector() {
   const timePreset = useAppStore((s) => s.timePreset);
   const setTimePreset = useAppStore((s) => s.setTimePreset);
-  const uptimeSeconds = useAppStore((s) => s.uptimeSeconds);
+  const uptime = useUptimeSeconds();
   const setUrlWindowParam = useAppStore((s) => s.setUrlWindowParam);
   const qp = useQueryParams();
   const isMobile = useMediaQuery(BREAKPOINT_MOBILE);
@@ -34,7 +35,6 @@ export function TimePresetSelector() {
   }, []);
 
   const current = timePreset;
-  const uptime = uptimeSeconds;
   const showUptime = uptime !== null && Number.isFinite(uptime);
 
   const handlePreset = (value: TimePreset) => {
