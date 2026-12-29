@@ -173,7 +173,7 @@ async def test_duplicate_initial_signal_waiters_do_not_retry_immediately_after_f
 
     assert api_mock(proxy).get_states_raw.await_count == 1
     assert proxy.has_initial_state_capability() is False
-    assert proxy._retry_task is not None
+    assert proxy.retry_task is not None
 
     await proxy.on_shutdown()
 
@@ -397,16 +397,16 @@ async def test_retry_failure_schedules_next_generation_scoped_retry(monkeypatch:
     # The first real retry uses a 0s delay (per compute_retry_delay's side_effect above), so it
     # can run to completion and schedule a *second* retry task before the test task gets a chance
     # to resume from `first_retry_scheduled.wait()` — that's the exact race this test used to hit
-    # in CI. Capturing `proxy._retry_task` into `first_retry_task` *inside* the wrapper, in the
+    # in CI. Capturing `proxy.retry_task` into `first_retry_task` *inside* the wrapper, in the
     # same coroutine step that assigns it, is what actually closes the window; reading
-    # `proxy._retry_task` after the event fires (outside the wrapper) does not, since the second
+    # `proxy.retry_task` after the event fires (outside the wrapper) does not, since the second
     # retry may have already superseded it by then. The `is None` guard keeps the second
     # invocation (for the 60s-delay retry) from overwriting the captured first task.
     async def observed_schedule_retry(proxy_arg: StateProxy, generation: int) -> None:
         nonlocal first_retry_task
         await original_schedule_retry(proxy_arg, generation)
         if first_retry_task is None:
-            first_retry_task = proxy._retry_task
+            first_retry_task = proxy.retry_task
             first_retry_scheduled.set()
 
     proxy.hassette.api.get_states_raw = AsyncMock(side_effect=failing_get_states_raw)
@@ -420,8 +420,8 @@ async def test_retry_failure_schedules_next_generation_scoped_retry(monkeypatch:
     assert first_retry is not None
     await asyncio.wait_for(first_retry, timeout=SYNC_WAIT_TIMEOUT)
 
-    assert proxy._retry_task is not None
-    assert proxy._retry_task is not first_retry
+    assert proxy.retry_task is not None
+    assert proxy.retry_task is not first_retry
     assert [call.args[0] for call in compute_retry_delay.call_args_list] == [1, 2]
 
     await proxy.on_shutdown()
@@ -523,7 +523,7 @@ async def test_duplicate_reconnect_waiters_do_not_retry_immediately_after_failur
 
     assert api_mock(state_proxy).get_states_raw.await_count == 1
     assert state_proxy.cache_freshness == StateCacheFreshness.STALE
-    assert state_proxy._retry_task is not None
+    assert state_proxy.retry_task is not None
 
 
 async def test_disconnect_cancels_active_sync_so_reconnect_can_start_fresh(state_proxy: StateProxy) -> None:
@@ -604,7 +604,7 @@ async def test_superseded_retry_task_is_canceled_when_new_generation_sync_starts
     monkeypatch.setattr(state_proxy_sync, "schedule_retry", original_schedule_retry)
     await original_schedule_retry(proxy, 1)
 
-    first_retry = proxy._retry_task
+    first_retry = proxy.retry_task
     assert first_retry is not None
 
     ws_mock(proxy).get_connected_generation.return_value = 2
