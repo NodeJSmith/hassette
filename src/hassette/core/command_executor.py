@@ -93,7 +93,7 @@ class CommandExecutor(Service):
     """Paces the write-queue capacity WARNING, at most one per ``command_executor_capacity_warn_rate_limit_seconds``."""
 
     unowned_warn_pacer: WarnPacer
-    """Paces the empty-app_key completion WARNING, on ``_clock``."""
+    """Paces the empty-app_key completion WARNING, on ``clock``."""
 
     _timeout_warn_timestamps: dict[int, float]
     """Per-entity timeout warning rate limiter.
@@ -103,7 +103,7 @@ class CommandExecutor(Service):
     rate-limit checks.
     """
 
-    _clock: Callable[[], float]
+    clock: Callable[[], float]
     """Clock used by the unowned-warning rate limiter in ``emit_completion_events``.
 
     Defaults to ``time.monotonic``. Tests inject a ``ControlledClock`` here instead of
@@ -129,7 +129,7 @@ class CommandExecutor(Service):
         self.capacity_warn_pacer = WarnPacer()
         self.unowned_warn_pacer = WarnPacer()
         self._timeout_warn_timestamps = {}
-        self._clock = time.monotonic
+        self.clock = time.monotonic
         self.current_execution: ExecutionMarker | None = None
         """Thread-visible marker of the execution currently on the loop thread, or None when idle.
 

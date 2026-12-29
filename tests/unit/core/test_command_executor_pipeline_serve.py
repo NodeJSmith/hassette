@@ -25,7 +25,7 @@ import pytest
 from hassette.core import execution_pipeline
 from hassette.core.block_io_guard import MonkeypatchEvent
 from hassette.core.command_executor import CommandExecutor
-from hassette.core.execution_pipeline import _UNOWNED_WARN_RATE_LIMIT_SECS, RetryableBatch
+from hassette.core.execution_pipeline import UNOWNED_WARN_RATE_LIMIT_SECONDS, RetryableBatch
 from hassette.core.execution_record import ExecutionRecord
 from hassette.exceptions import WriteQueueUnavailableError
 from tests.support.factories import make_execution_record
@@ -348,7 +348,7 @@ async def test_emit_completion_events_warns_on_empty_app_key() -> None:
     racing the completion event) logs a WARNING.
     """
     executor = make_executor_with_send_event()
-    executor._clock = make_controlled_clock(start=1.0)
+    executor.clock = make_controlled_clock(start=1.0)
 
     unowned = make_execution_record(app_key="", source_tier="app")
     await execution_pipeline.emit_completion_events(executor, [unowned])
@@ -360,7 +360,7 @@ async def test_emit_completion_events_unowned_warning_rate_limited() -> None:
     """Repeated empty-app_key batches within the suppression window log only once."""
     executor = make_executor_with_send_event()
     clock = make_controlled_clock(start=100.0)
-    executor._clock = clock
+    executor.clock = clock
     unowned = make_execution_record(app_key="", source_tier="app")
 
     await execution_pipeline.emit_completion_events(executor, [unowned])
@@ -376,17 +376,17 @@ async def test_emit_completion_events_unowned_warning_fires_after_rate_limit_win
     """A second empty-app_key batch after the suppression window elapses logs again."""
     executor = make_executor_with_send_event()
     clock = make_controlled_clock(start=100.0)
-    executor._clock = clock
+    executor.clock = clock
     unowned = make_execution_record(app_key="", source_tier="app")
 
     await execution_pipeline.emit_completion_events(executor, [unowned])
     assert executor.unowned_warn_pacer.last_ts == 100.0
 
-    clock.advance_to(100.0 + _UNOWNED_WARN_RATE_LIMIT_SECS - 0.001)
+    clock.advance_to(100.0 + UNOWNED_WARN_RATE_LIMIT_SECONDS - 0.001)
     await execution_pipeline.emit_completion_events(executor, [unowned])
     assert executor.unowned_warn_pacer.last_ts == 100.0
 
-    clock.advance_to(100.0 + _UNOWNED_WARN_RATE_LIMIT_SECS)
+    clock.advance_to(100.0 + UNOWNED_WARN_RATE_LIMIT_SECONDS)
     await execution_pipeline.emit_completion_events(executor, [unowned])
 
     assert executor.unowned_warn_pacer.last_ts == 130.0

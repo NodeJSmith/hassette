@@ -1,7 +1,7 @@
 """Batch drain/retry/persist pipeline for CommandExecutor's telemetry write queue.
 
 Every function here takes ``executor: "CommandExecutor"`` as an explicit first argument and
-operates on its state (``_write_queue``, ``_dropped_*`` counters, ``_clock``, etc.). Internal
+operates on its state (``_write_queue``, ``_dropped_*`` counters, ``clock``, etc.). Internal
 calls among these functions — and from ``CommandExecutor.serve()``/``_execute()`` into them —
 are plain module-level calls (e.g. ``persist_batch(executor, ...)``); there is no corresponding
 ``CommandExecutor.persist_batch`` method. Tests that need to observe a substitute implementation
@@ -27,7 +27,7 @@ if typing.TYPE_CHECKING:
     from hassette.core.command_executor import CommandExecutor
 
 _MAX_RETRY_COUNT = 3
-_UNOWNED_WARN_RATE_LIMIT_SECS = 30.0
+UNOWNED_WARN_RATE_LIMIT_SECONDS = 30.0
 _BATCH_DRAIN_CAP = 100
 _RETRY_BACKOFF_BASE_SECONDS = 1.0
 
@@ -473,7 +473,7 @@ async def emit_completion_events(
         # log once per drain tick.
         unowned = sum(1 for r in app_records if not r.app_key)
         if unowned:
-            if executor.unowned_warn_pacer.allow(_UNOWNED_WARN_RATE_LIMIT_SECS, now=executor._clock()):
+            if executor.unowned_warn_pacer.allow(UNOWNED_WARN_RATE_LIMIT_SECONDS, now=executor.clock()):
                 executor.logger.warning(
                     "Emitting %d app-tier completion event(s) with empty app_key — telemetry will be unattributed",
                     unowned,
