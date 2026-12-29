@@ -27,7 +27,7 @@ This is the approved direction for the redesign, starting with the Apps and App 
 - **Redesigning a page:** follow this section. Where it conflicts with a later section, this one wins.
 - **Fixing or extending a page that hasn't been redesigned:** follow the later sections. Don't mix the two looks on one page.
 - **When a redesigned page ships:** move what it settled into the later sections. Keep an old rule until no page uses it.
-- **The shared shell** (sidebar, status bar, global tokens) hasn't been redesigned. The mock-up's sidebar shows the selected state and a white background, not a new layout.
+- **The shared shell** (sidebar, status bar, global tokens) hasn't been redesigned. Scope the new styles and tokens to the redesigned page, and leave the shell alone until it gets its own change. The mock-up's sidebar shows the colors it will take then.
 
 `design/research/2026-12-28-ui-direction/mockup.html` is the reference for both pages. Its two token blocks hold the approved light and dark colors, and its CSS holds sizes and spacing. The README beside it records what was rejected and why, the open questions, and the data the backend doesn't serve yet. No other page has an approved mock-up, so get one approved before building it.
 
@@ -36,12 +36,14 @@ This is the approved direction for the redesign, starting with the Apps and App 
 The current UI reads as flat and muted. The new one uses color and depth on the things people read, not on the frame around them.
 
 - One sans family throughout, Schibsted Grotesk. No serif titles, and no monospace outside code.
-- Content sits on raised panels over a tinted page. Panels hold rows. Don't put a panel inside a panel.
-- The headline sits on a tint for the worst thing it reports: red for a failure, amber for a refused call, green when neither happened.
-- Every handler, job and app row has a colored icon for what starts it: something happening, a button press or a start by hand, a clock time or delay, or a repeating interval. A row with a problem gets a warning icon instead. Hassette works the icon out from the registration, so app authors set nothing. Use `lucide-react` icons.
+- Content sits on raised panels over a tinted page. Panels hold rows. Don't put a panel inside a panel. A picture that has to be decoded doesn't belong.
+- The headline sits on a tint for the worst thing it reports: red for a failure or an app that isn't working, amber for a refused call, green when there's neither.
+- Every handler, job and app row has a colored icon for what starts it: something happening, a button press or a start by hand, a clock time or delay, or a repeating interval. A row with a problem gets a warning icon instead, and an app with no runs gets a neutral one. Use `lucide-react` icons.
+- Hassette works the icon out from the registration, so app authors set nothing. The entity domains `event`, `button` and `input_button` count as a button press. With more than one kind of trigger, the first one listed wins. An app's row takes the icon of the run it describes.
 - Green marks what worked: finished runs and accepted calls. Blue marks what's selected and the main button.
 - Color isn't reserved for problems. Use it where it helps someone scan, and pair it with text or shape so it never carries meaning alone.
 - Light is the default. Dark is navy, not grey, and follows the same rules. Text meets 4.5:1 in both, including on selected rows.
+- Tabs are a row of words with the active one underlined in blue.
 - Spacing sits between roomy and compact. The headline stays clearly the largest thing on the page.
 
 **Both pages**
@@ -49,13 +51,16 @@ The current UI reads as flat and muted. The new one uses color and depth on the 
 People come here because something happened that shouldn't have, or something didn't happen that should have. Each page answers that before it reports general health.
 
 - The page opens with a short headline that answers "what's wrong here?", and one smaller line of detail. Failures come before refused calls. With neither, it says nothing failed in the time range.
+- Failed and timed-out runs are failures. A call that got no answer or was never sent counts with refused calls. Cancelled and skipped runs, and calls still waiting, are neutral.
+- One time range covers the whole page, headline included. The status bar already has that control, so don't add a second one. The mock-up's time buttons are pictures of it.
 - The headline never claims more than Hassette recorded. A finished run and an accepted call don't prove the device moved.
 
 **Apps**
 
-- The headline counts the apps that need a look. Those apps come next, each with what went wrong in words.
-- Every other app follows, newest first and split by day, so someone can work back from when something happened. Each row says what set the app off last and what it asked Home Assistant to do.
-- Apps whose last run was only a timer tick go in their own group at the bottom. Otherwise they would always lead the list.
+- The headline counts the apps that need a look: a failure or refused call in the time range, or an app that failed to start or is blocked. Those apps come next, each with what went wrong in words.
+- An app gets one row, however many instances it has. If only one instance has the problem, the row names it.
+- Every other app follows, newest first and split by day, so someone can work back from when something happened. Each row describes the app's last useful run: what set it off and what it asked Home Assistant to do. A recent run that asked for something beats a later one that did nothing, and runs caused by Hassette starting count only when there's nothing else. That run also sets the row's time and day.
+- Apps that only tick over on a timer go in their own group near the bottom. Otherwise they would always lead the list. Stopped and disabled apps come last, and the headline doesn't count them as running.
 - Search matches app names and what the app did, and covers every app, including the ones listed as problems.
 
 **App Detail**

@@ -173,12 +173,14 @@ const APPS = [
   {"n": "Stair lights", "d": "Stair motion on → off. Asked for light.turn_off on Stair ceiling.", "t": "16:12", "day": "Today", "k": "event"},
   {"n": "Front door chime", "d": "Doorbell button was used. Asked for media_player.play_media on Hall speaker.", "t": "15:48", "day": "Today", "k": "press"},
   {"n": "Laundry finished", "d": "Washer power 212 → 3. Asked for notify.phone.", "t": "13:20", "day": "Today", "k": "event"},
+  {"n": "Plant watering", "d": "Soil moisture 19 → 17. Asked for valve.open_valve on Patio valve, plus 3 other calls.", "t": "10:05", "day": "Today", "k": "event"},
   {"n": "Morning heating", "d": "On its schedule. Asked for climate.set_temperature on Downstairs, plus 1 other call.", "t": "06:30", "day": "Today", "k": "clock"},
   {"n": "Nightly backup", "d": "Backup status running → done. Asked for shell_command.copy_backup.", "t": "02:25", "day": "Today", "k": "event"},
   {"n": "Guest mode", "d": "Guest mode off → on. Asked for light.turn_on on Spare room, plus 2 other calls.", "t": "19:04", "day": "Yesterday", "k": "event"},
   {"n": "Bin day reminder", "d": "On its schedule. Asked for notify.phone.", "t": "18:00", "day": "Yesterday", "k": "clock"},
   {"n": "Holiday lights", "d": "Started by hand. Asked for switch.turn_on on Porch plug.", "t": "Dec 24 17:10", "day": "Earlier this week", "k": "press"},
   {"n": "Leak alert", "d": "Waiting for something to set it off.", "t": "No runs on record", "day": "No runs on record", "k": "none"},
+  {"n": "Pool pump", "d": "Autostart is off.", "t": "Stopped", "day": "Not running", "k": "none"},
   {"n": "Solar totals", "d": "On its timer.", "t": "16:15", "day": "Always running on a timer", "k": "timer"},
   {"n": "Router check", "d": "On its timer.", "t": "16:14", "day": "Always running on a timer", "k": "timer"}
 ];
@@ -187,8 +189,8 @@ const PROBLEMS = [
   [{"n": "Morning heating", "d": "on_initialize raised ConnectError, so none of its handlers or jobs are active.", "s": "Didn't start", "t": "03:12", "k": "bad"}, {"n": "Stair lights", "d": "light_the_stairs raised EntityNotFoundError: light.stair_lamp.", "s": "1 run failed", "t": "15:22", "k": "bad"}, {"n": "Plant watering", "d": "Home Assistant refused valve.open_valve. Device is offline.", "s": "1 call refused", "t": "10:05", "k": "warn"}],
   []
 ];
-const GROUPS = ["Today", "Yesterday", "Earlier this week", "No runs on record", "Always running on a timer"];
-const OUTCOME = { success: "Accepted", rejected: "Refused" };
+const GROUPS = ["Needs a look", "Today", "Yesterday", "Earlier this week", "No runs on record", "Always running on a timer", "Not running"];
+const OUTCOME = { success: "Accepted", pending: "Waiting", rejected: "Refused", connection_lost: "No answer, connection lost", unresolved: "No answer", not_sent: "Never sent" };
 const CONTROLS = {
   page: ["Page", { apps: "Apps", detail: "App Detail" }],
   situation: ["Situation", { 0: "Refused call", 1: "Failure", 2: "All fine" }],
@@ -212,6 +214,7 @@ const esc = (text) => String(text ?? "").replace(/[&<>"']/g, (c) => `&#${c.charC
 const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
 const icon = (kind) => `<span class="icon" style="--c:var(--icon-${kind});--b:var(--icon-${kind}-bg)" aria-hidden="true"><svg viewBox="0 0 24 24">${SHAPES[kind]}</svg></span>`;
 
+// Stand-in: reads the made-up text. The page uses the registration's listener kind, trigger type and entity domain.
 function kindOf(thing) {
   if (thing.failed) return "bad";
   if (thing.warn) return "warn";
@@ -222,9 +225,10 @@ function kindOf(thing) {
 
 function callLine([operation, target, outcome, error, ms]) {
   const accepted = outcome === "success";
+  const bad = !accepted && outcome !== "pending";
   return `<div class="call"><span>${esc(operation)}<br><span class="dim">${esc(target)}</span></span>
-    <span class="${accepted ? "good" : "bad"}">${OUTCOME[outcome]}${accepted ? `, ${ms} ms` : ""}</span>
-    ${accepted ? "" : `<span class="why bad">${esc(error)}</span>`}</div>`;
+    <span class="${accepted ? "good" : bad ? "bad" : "dim"}">${OUTCOME[outcome]}${accepted ? `, ${ms} ms` : ""}</span>
+    ${!bad ? "" : `<span class="why bad">${esc(error)}</span>`}</div>`;
 }
 
 function openedRun(run) {
@@ -233,7 +237,9 @@ function openedRun(run) {
   const cause = section(run.d.length > 1 ? "What set them off" : "What set it off", lines(run.d.map(esc)));
   if (run.k === "t") return `<div class="opened"><div>${cause}</div><div>${section("Why it was turned away", lines([esc(run.why)]))}</div></div>`;
   const logs = run.logs.length ? lines(run.logs.map(([time, , text]) => `<span class="dim">${esc(time)}</span> ${esc(text)}`)) : '<p class="dim">Nothing.</p>';
-  const calls = run.calls.length ? run.calls.map(callLine).join("") : '<p class="dim">Nothing.</p>';
+  // Calls that weren't accepted come first.
+  const ordered = [...run.calls].sort((a, b) => (a[2] === "success") - (b[2] === "success"));
+  const calls = ordered.slice(0, 8).map(callLine).join("") + (ordered.length > 8 ? `<p class="dim">and ${ordered.length - 8} more</p>` : "") || '<p class="dim">Nothing.</p>';
   return `<div class="opened"><div>${cause}${section("What it logged", logs)}</div><div>${section("What it asked Home Assistant to do", calls)}</div></div>`;
 }
 
@@ -266,6 +272,7 @@ function detailPage() {
   });
   const shown = (handler) => !state.handler || handler === state.handler;
   const runs = app.rows.map((run, index) => (run.k === "s" || shown(run.h) ? runRow(run, index) : ""));
+  const empty = state.handler && !app.rows.some((run) => run.h === state.handler) ? `<p class="counted">${esc(state.handler)} has no runs to show in this time range.</p>` : "";
   const routine = app.routine.filter(([handler]) => shown(handler)).map(([handler, count]) => `${count} of ${handler}`);
   const counted = [
     routine.length ? `Not listed: routine runs with no problems (${routine.join(", ")}).` : "",
@@ -278,26 +285,21 @@ function detailPage() {
     <div class="panel">${things.join("")}</div>
     <div class="section"><h2>What happened ${state.handler ? '<button class="clear" data-all>Show everything</button>' : ""}</h2>
       <div class="pills"><span class="on">24 hours</span><span>7 days</span><span>Pick a time</span></div></div>
-    <div class="panel">${runs.join("")}${counted ? `<p class="counted">${esc(counted)}</p>` : ""}</div>`;
+    <div class="panel">${runs.join("")}${empty}${counted ? `<p class="counted">${esc(counted)}</p>` : ""}</div>`;
 }
 
 const appRow = (app) => `<div class="row">${icon(app.k)}<span><b>${esc(app.n)}</b><span class="dim">${esc(app.d)}</span></span>
   <span class="status">${app.s ? `<span class="${app.k}">${esc(app.s)}</span><br> ` : ""}${esc(app.t)}</span></div>`;
 
-// Every app: the ones with problems come from PROBLEMS, the rest from APPS.
-const allNames = new Set([...APPS, ...PROBLEMS.flat()].map((app) => app.n));
-
 function appList() {
   const query = state.search.trim().toLowerCase();
   const problems = PROBLEMS[state.situation];
-  const rest = [...APPS];
-  if (!problems.some((app) => app.n === "Plant watering")) rest.splice(4, 0, { n: "Plant watering", d: "Soil moisture 19 → 17. Asked for valve.open_valve on Patio valve, plus 3 other calls.", t: "10:05", day: "Today", k: "event" });
-  // Searching looks through every app, the ones already listed as problems included.
-  const found = query
-    ? [...problems, ...rest.filter((app) => !problems.some((p) => p.n === app.n))].filter((app) => `${app.n} ${app.d}`.toLowerCase().includes(query))
-    : rest.filter((app) => !problems.some((p) => p.n === app.n));
+  const quiet = APPS.filter((app) => !problems.some((problem) => problem.n === app.n));
+  // Searching covers every app, so problem apps are listed again, and match on what they last did as well as what went wrong.
+  const activity = Object.fromEntries(APPS.map((app) => [app.n, app.d]));
+  const pool = query ? [...problems.map((app) => ({ ...app, day: "Needs a look" })), ...quiet] : quiet;
+  const found = pool.filter((app) => `${app.n} ${app.d} ${activity[app.n]}`.toLowerCase().includes(query));
   if (!found.length) return `<p class="dim">No app matches “${esc(state.search)}”.</p>`;
-  if (query) return `<div class="panel">${found.map(appRow).join("")}</div>`;
   return GROUPS.map((group) => {
     const apps = found.filter((app) => app.day === group);
     return apps.length ? `<h3>${group}</h3><div class="panel">${apps.map(appRow).join("")}</div>` : "";
@@ -306,10 +308,12 @@ function appList() {
 
 function appsPage() {
   const problems = PROBLEMS[state.situation];
-  const others = allNames.size - problems.length;
+  const stopped = APPS.filter((app) => app.day === "Not running").length;
+  const running = APPS.length - problems.length - stopped;
+  const note = stopped ? ` ${stopped} ${stopped === 1 ? "is" : "are"} stopped.` : "";
   const head = problems.length
-    ? headline(`${plural(problems.length, "app")} ${problems.length === 1 ? "needs" : "need"} a look.`, `The other ${others} are running, with no failures or refused calls in the last 24 hours.`, problems.some((app) => app.k === "bad") ? "bad" : "warn")
-    : headline("Nothing failed in the last 24 hours.", `All ${allNames.size} apps are running, and Home Assistant refused no calls.`);
+    ? headline(`${plural(problems.length, "app")} ${problems.length === 1 ? "needs" : "need"} a look.`, `Another ${running} are running, with no failures or refused calls in the last 24 hours.${note}`, problems.some((app) => app.k === "bad") ? "bad" : "warn")
+    : headline("Nothing failed in the last 24 hours.", `${running} apps are running, and Home Assistant refused no calls.${note}`);
   return `<div class="top"><div class="name">Apps</div><div class="pills"><span class="main">Reload changed</span><span>Reload all</span></div></div>
     ${head}${problems.length ? `<div class="panel">${problems.map(appRow).join("")}</div>` : ""}
     <div class="section"><h2>${problems.length ? "Everything else" : "All apps"}</h2>

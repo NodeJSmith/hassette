@@ -47,6 +47,8 @@ The pages were tested against a running instance with about 70 app instances.
 - **Gone quiet.** An app can report no failures while a handler that usually runs has stopped firing. The page shows the old date but doesn't point it out.
 - **Names Hassette can't put into words.** Custom events and lambda conditions have nothing readable to show.
 - **Headline wording** for each situation (never ran, stopped, cut off from Home Assistant) is settled in spirit, not word for word.
+- **"Useful run" needs exact limits.** The test used one week: a run that asked for something within the last week won over a later run that didn't. "Only ticks over on a timer" was an interval run that asked for nothing, or an app making more than 100 calls a day from its timer.
+- **"Pick a time"** isn't something the status bar's time range can do yet.
 - **Button icons are inferred** from the entity's domain (`event`, `button`, `input_button`). Home Assistant also uses `event` for things like doorbells, so those get the button icon too.
 - **What the backend doesn't serve yet:**
   - for App Detail: app and connection changes (#4084), refused calls counted on the run, conditions as a list instead of one joined sentence, and the entity's own history around a run
