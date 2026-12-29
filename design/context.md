@@ -52,15 +52,16 @@ People come here because something happened that shouldn't have, or something di
 
 - The page opens with a short headline that answers "what's wrong here?", and one smaller line of detail. Failures come before refused calls. With neither, it says nothing failed in the time range.
 - Failed and timed-out runs are failures. A call that got no answer or was never sent counts with refused calls. Cancelled and skipped runs, and calls still waiting, are neutral.
-- One time range covers the whole page, headline included. The status bar already has that control, so don't add a second one. The mock-up's time buttons are pictures of it.
+- One time range covers the whole page, headline included, except on Apps: there it covers the headline and the apps that need a look, while each app's run shows whatever the range, with its date. The status bar already has that control, so don't add a second one. The mock-up's time buttons are pictures of it.
 - The headline never claims more than Hassette recorded. A finished run and an accepted call don't prove the device moved.
 
 **Apps**
 
 - The headline counts the apps that need a look: a failure or refused call in the time range, or an app that failed to start or is blocked. Those apps come next, each with what went wrong in words.
 - An app gets one row, however many instances it has. If only one instance has the problem, the row names it.
-- Every other app follows, newest first and split by day, so someone can work back from when something happened. Each row describes the app's last useful run: what set it off and what it asked Home Assistant to do. A recent run that asked for something beats a later one that did nothing, and runs caused by Hassette starting count only when there's nothing else. That run also sets the row's time and day.
-- Apps that only tick over on a timer go in their own group near the bottom. Otherwise they would always lead the list. Stopped and disabled apps come last, and the headline doesn't count them as running.
+- Every other app follows, so someone can work back from when something happened. Each row describes one run: what set it off and what it asked Home Assistant to do. The time and day are when that run started.
+- A switch picks which run, and its label says so. Rows are newest first by that run, split by day. "Last action", the default, is the app's latest run that made a call or failed. "Most recent run" is its latest run of any kind. Nothing about a run's trigger or timing hides it.
+- In the last-action view, apps that acted come first, then apps that ran but did nothing, each group newest first. In both views, apps with no runs recorded come after those, and stopped and disabled apps come last; the headline doesn't count them as running.
 - Search matches app names and what the app did, and covers every app, including the ones listed as problems.
 
 **App Detail**

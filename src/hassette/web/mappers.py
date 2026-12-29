@@ -28,8 +28,6 @@ from hassette_wire import (
     ConnectedData,
     DeclaredEntity,
     InstanceOutcome,
-    LastError,
-    LastErrorResult,
     ListenerKind,
     ListenerSummary,
     ReadinessResponse,
@@ -43,7 +41,6 @@ from hassette.integration.declarations import CommittedEntity
 from hassette.schemas.app_outcomes import AppReload, OutcomeResult
 from hassette.schemas.app_outcomes import InstanceOutcome as CoreInstanceOutcome
 from hassette.schemas.app_snapshots import AppFullSnapshot, AppInstanceInfo, AppManifestInfo
-from hassette.schemas.execution_models import AppLastError
 from hassette.schemas.listener_models import ListenerSummaryRow
 from hassette.schemas.live_counts import LiveCounts
 from hassette.schemas.summary_models import AppHealthSummary
@@ -262,13 +259,4 @@ def app_activity_stats_from(summary: AppHealthSummary) -> AppActivityStats:
         total_job_errors=agg.job_errors,
         total_job_timed_out=agg.job_timed_out,
         health=build_app_health(agg),
-    )
-
-
-def last_error_result_from(err: AppLastError | None) -> LastErrorResult:
-    """Build an app's ``last_error`` part from a lookup that ran; ``err`` is ``None`` when it found none."""
-    if err is None:
-        return LastErrorResult(error=None)
-    return LastErrorResult(
-        error=LastError(error_message=err.error_message, error_type=err.error_type, ts=err.timestamp)
     )

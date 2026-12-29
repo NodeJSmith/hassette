@@ -849,16 +849,16 @@ export interface paths {
         };
         /**
          * App Grid
-         * @description Every app ``GET /apps`` lists, joined with its activity over ``since``, for the Apps grid.
+         * @description Every app ``GET /apps`` lists, joined with its activity, for the Apps grid.
          *
          *     The app spine is queried from the ``app_manifests`` DB table (``telemetry_unavailable`` on
          *     failure) and overlaid with live runtime state via
          *     ``RuntimeQueryService.overlay_listed_manifest_rows()``, which leaves out removed apps (see ``listed_apps``).
-         *     Each telemetry enrichment below is one all-apps query that fills one ``AppActivity`` part. A query that raises
+         *     Each telemetry enrichment below is one all-apps lookup that fills one ``AppActivity`` part. A query that raises
          *     ``TelemetryUnavailableError`` leaves its part ``None`` in every row and the response continues at
          *     200, with one summary warning naming the failed parts; any other error is a bug and returns 500
          *     — see ``.claude/rules/web-api.md``. ``activity_buckets`` and ``last_error`` only run for a
-         *     window, so they are ``None`` when ``since`` is ``None``.
+         *     window, so they are ``None`` when ``since`` is ``None``. ``newest_run`` and ``last_action`` ignore it.
          *
          *     Always uses ``source_tier='app'`` — framework actors are shown via FrameworkHealth,
          *     not the manifest-driven app grid.
@@ -1102,12 +1102,17 @@ export interface components {
         };
         /**
          * AppActivity
-         * @description How an app is doing over the grid's time window (``AppGridResponse.since``).
+         * @description What an app did: its activity over the grid's time window (``AppGridResponse.since``), and two of its runs.
          *
-         *     Each part comes from its own all-apps enrichment query and is ``None`` exactly when that query
+         *     ``newest_run`` and ``last_action`` ignore the window. Every other part covers it.
+         *
+         *     Each part comes from its own all-apps enrichment lookup and is ``None`` when that lookup
          *     failed or did not run: ``activity_buckets`` and ``last_error`` only run for a window, so they are
          *     ``None`` when ``since`` is ``None``. A computed part is never ``None``. The parts are read
          *     separately, so they need not agree with each other (e.g. error totals against ``last_error``).
+         *
+         *     A part with a default is also ``None`` when an older server didn't send it; ``model_fields_set`` tells
+         *     that apart from a failed query.
          */
         AppActivity: {
             /** @description Counts, run totals and health. ``None`` when the summary query failed. */
@@ -1126,6 +1131,29 @@ export interface components {
              *     failed.
              */
             blocking_event_count: number | null;
+            /**
+             * @description The app's run that started last, whatever caused it and however it ended. Skipped runs don't count, since they
+             *     never ran. Neither does Hassette's own listener behind a ``bus.wait_for``, unless the wait's ``where=`` raised.
+             *     Ignores the grid's window, and leaves out a run that's still
+             *     going, because a run is recorded when it ends. A ``once=True`` handler's runs are deleted when Hassette next
+             *     starts, so this can go back to an older run. ``None`` when the query failed or an older server didn't send
+             *     it.
+             */
+            newest_run?: components["schemas"]["AppRunResult"] | null;
+            /**
+             * @description The app's run that started last among those that made a call or failed. Includes a failed run that made no
+             *     call, and a run whose calls were refused, never sent, or only fetched data. A call made through another app's
+             *     ``Api`` doesn't count. Ignores the grid's window, and leaves out a run that's still going, because a run is
+             *     recorded when it ends. A ``once=True`` handler's runs are deleted when Hassette next starts, so this can go
+             *     back to an older run. A run whose call records were deleted or never stored counts as one that made no call.
+             *     ``None`` when the query failed or an older server didn't send it.
+             */
+            last_action?: components["schemas"]["AppRunResult"] | null;
+            /**
+             * @description Refused calls in the window, or in all kept history when the request had no ``since``. ``None`` when the
+             *     query failed or an older server didn't send it.
+             */
+            refused_calls?: components["schemas"]["RefusedCalls"] | null;
         };
         /**
          * AppActivityStats
@@ -1184,25 +1212,29 @@ export interface components {
         };
         /**
          * AppGridEntry
-         * @description One Apps grid row: an app joined with its activity, in a single server-side query.
+         * @description One Apps grid row: an app joined with its activity, all in one response.
          */
         AppGridEntry: {
             /** @description What the app is: identity, lifecycle status and instances. */
             app: components["schemas"]["AppSummary"];
-            /** @description What the app did over the grid's window; each part is ``None`` when it wasn't computed. */
+            /**
+             * @description What the app did over the grid's window, plus its newest run and last action whatever the window. Each part is
+             *     ``None`` when it wasn't computed.
+             */
             activity: components["schemas"]["AppActivity"];
         };
         /**
          * AppGridResponse
-         * @description The Apps grid: every app with its activity over ``since``.
+         * @description The Apps grid: every app with its activity.
          */
         AppGridResponse: {
             /** Apps */
             apps: components["schemas"]["AppGridEntry"][];
             /**
              * Since
-             * @description The window start the activity covers, echoed from the request. ``None`` means all-time totals,
-             *     with ``activity_buckets`` and ``last_error`` not computed (``None`` in every row).
+             * @description The window start the activity covers, echoed from the request; ``newest_run`` and ``last_action`` ignore it.
+             *     ``None`` means all-time totals, with ``activity_buckets`` and ``last_error`` not computed (``None`` in every
+             *     row).
              */
             since?: number | null;
         };
@@ -1357,6 +1389,46 @@ export interface components {
              * @description One entry per instance that was acted on, as in ``ActionResponse.outcomes``.
              */
             outcomes: components["schemas"]["InstanceOutcome"][];
+        };
+        /**
+         * AppRun
+         * @description One run of an app's handler or job, with the handler's name and the calls the run made.
+         */
+        AppRun: {
+            execution: components["schemas"]["Execution"];
+            /** @description The handler or job that ran, as recorded with the run: it may since have been removed or renamed. */
+            handler: components["schemas"]["HandlerRef"];
+            /**
+             * Trigger Type
+             * @description What kind of schedule started a job (``JobSummary.trigger_type``). ``None`` for a handler, whose event is on
+             *     ``execution.trigger``.
+             */
+            trigger_type?: string | null;
+            /**
+             * Trigger Label
+             * @description The job's schedule in words (``JobSummary.trigger_label``). ``None`` for a handler.
+             */
+            trigger_label?: string | null;
+            /**
+             * Calls
+             * @description The calls the run made, oldest first. The server caps the list, so compare its length with ``call_count``.
+             *     Empty when the run made none, and when their records were deleted or never stored. Includes calls made through
+             *     another app's ``Api``, which don't count toward making it a ``last_action``.
+             */
+            calls: components["schemas"]["ApiWrite"][];
+            /**
+             * Call Count
+             * @description How many calls are recorded for the run, including any the cap left out of ``calls``.
+             */
+            call_count: number;
+        };
+        /**
+         * AppRunResult
+         * @description The outcome of looking up one of an app's runs.
+         */
+        AppRunResult: {
+            /** @description The run. ``None`` means the lookup ran and the app has no such run on record. */
+            run: components["schemas"]["AppRun"] | null;
         };
         /**
          * AppSource
@@ -2299,6 +2371,11 @@ export interface components {
              * @description When the failing execution started (Unix seconds).
              */
             ts: number;
+            /**
+             * @description The handler or job that failed, as recorded with the run: it may since have been removed or renamed.
+             *     ``None`` only when an older server didn't send it.
+             */
+            handler?: components["schemas"]["HandlerRef"] | null;
         };
         /**
          * LastErrorResult
@@ -2307,6 +2384,13 @@ export interface components {
         LastErrorResult: {
             /** @description The most recent error in the window. ``None`` means the lookup ran and found no error. */
             error: components["schemas"]["LastError"] | null;
+            /**
+             * Failed Instances
+             * @description Names of the instances with any failure in the window, sorted; empty when there were none. A name is the one
+             *     recorded with the run, so that instance may since have been removed or renamed. ``None`` only when an older
+             *     server didn't send it.
+             */
+            failed_instances?: string[] | null;
         };
         /**
          * ListenerMiss
@@ -2661,6 +2745,38 @@ export interface components {
             status: "ok" | "degraded" | "starting";
             /** Ready */
             ready: boolean;
+        };
+        /**
+         * RefusedCall
+         * @description A call that Home Assistant rejected, or that got no answer or was never sent.
+         */
+        RefusedCall: {
+            call: components["schemas"]["ApiWrite"];
+            /**
+             * @description The handler or job that made the call, as recorded with the run: it may since have been removed or renamed.
+             *     ``None`` when none of this app's runs is on record for the call. Then ``call.execution_id`` is ``None`` for a
+             *     call made outside any run (e.g. in ``on_initialize``), and set when the run is still going, its record was
+             *     lost, or it's another app's run that called through this app's ``Api``.
+             */
+            handler: components["schemas"]["HandlerRef"] | null;
+        };
+        /**
+         * RefusedCalls
+         * @description An app's refused calls over the grid's window, or over all kept history without one.
+         *
+         *     A call is refused when its outcome is ``rejected``, ``connection_lost``, ``unresolved`` or ``not_sent``.
+         */
+        RefusedCalls: {
+            /** Count */
+            count: number;
+            /** @description The one sent last. ``None`` when ``count`` is 0. */
+            latest: components["schemas"]["RefusedCall"] | null;
+            /**
+             * Instances
+             * @description Names of the instances that made the refused calls, sorted. A name is the one recorded with the call, so that
+             *     instance may since have been removed or renamed.
+             */
+            instances: string[];
         };
         /**
          * ReloadCounts

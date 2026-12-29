@@ -1,12 +1,11 @@
-"""Integration tests for TelemetryQueryService's 3 UNION methods.
+"""Integration tests for TelemetryQueryService's cross-kind activity queries.
 
-Covers ``get_app_recent_activity``, ``get_per_app_activity_buckets``, and
-``get_per_app_last_errors`` — all three build their SQL via the shared
-``handler_job_union_arms`` helper (see ``core/database/telemetry/helpers.py``).
+Covers ``get_app_recent_activity`` and ``get_per_app_activity_buckets``, which build their SQL via the shared
+``handler_job_union_arms`` helper (see ``core/database/telemetry/helpers.py``), and ``get_per_app_last_errors``.
 """
 
 import pytest
-from hassette_wire import ActivityFeedEntry
+from hassette_wire import ActivityFeedEntry, LastError, LastErrorResult
 
 from hassette.core.database.telemetry.query_service import TelemetryQueryService
 
@@ -23,6 +22,13 @@ from .helpers import (
     insert_tiered_listeners,
     recent_activity,
 )
+
+
+def error_of(results: dict[str, LastErrorResult], app_key: str) -> LastError:
+    """The last error reported for ``app_key``, asserting there is one."""
+    error = results[app_key].error
+    assert error is not None
+    return error
 
 
 class TestGetAppRecentActivity:
@@ -347,12 +353,12 @@ class TestGetPerAppLastErrors:
 
         result = await query_service.get_per_app_last_errors()
 
-        assert result["app_a"].error_message == "second"
-        assert result["app_a"].error_type == "RuntimeError"
-        assert result["app_a"].timestamp == pytest.approx(base_ts + 20.0)
+        assert error_of(result, "app_a").error_message == "second"
+        assert error_of(result, "app_a").error_type == "RuntimeError"
+        assert error_of(result, "app_a").ts == pytest.approx(base_ts + 20.0)
 
-        assert result["app_b"].error_message == "b_error"
-        assert result["app_b"].timestamp == pytest.approx(base_ts + 15.0)
+        assert error_of(result, "app_b").error_message == "b_error"
+        assert error_of(result, "app_b").ts == pytest.approx(base_ts + 15.0)
 
     async def test_since_window_filtering_excludes_apps_with_no_recent_errors(
         self, query_service: TelemetryQueryService, db: DbFixture
@@ -369,7 +375,7 @@ class TestGetPerAppLastErrors:
         result = await query_service.get_per_app_last_errors(since=base_ts + 15.0)
 
         assert "app_a" not in result
-        assert result["app_b"].error_message == "in_window"
+        assert error_of(result, "app_b").error_message == "in_window"
 
     async def test_source_tier_app_excludes_framework_errors(
         self, query_service: TelemetryQueryService, db: DbFixture
@@ -388,7 +394,7 @@ class TestGetPerAppLastErrors:
 
         result = await query_service.get_per_app_last_errors(source_tier="app")
 
-        assert result["test_app"].error_message == "app_err"
+        assert error_of(result, "test_app").error_message == "app_err"
 
     async def test_apps_with_only_successful_executions_are_excluded(
         self, query_service: TelemetryQueryService, db: DbFixture

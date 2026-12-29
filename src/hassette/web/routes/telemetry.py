@@ -26,20 +26,22 @@ from hassette_wire import (
     AppGridEntry,
     AppGridResponse,
     AppHealth,
+    AppRunResult,
     BlockingFindingsResponse,
     Execution,
     ExecutionKind,
     JobSummary,
+    LastErrorResult,
     ListenerMiss,
     ListenerSummary,
     ProblemCode,
+    RefusedCalls,
     TelemetryStatusResponse,
     UnattributedBlockingResponse,
     requested_activity_parts,
 )
 
 from hassette.exceptions import TelemetryUnavailableError
-from hassette.schemas.execution_models import AppLastError
 from hassette.schemas.query_constants import DEFAULT_QUERY_LIMIT, DEFAULT_SPARKLINE_BUCKETS
 from hassette.schemas.summary_models import AppHealthAggregates, AppHealthSummary
 from hassette.types.types import APP_SOURCE_TIER, is_framework_key
@@ -56,7 +58,7 @@ from hassette.web.dependencies import (
     TelemetryFiltersDep,
 )
 from hassette.web.errors import app_not_found, problem_responses
-from hassette.web.mappers import app_activity_stats_from, app_summary_from, last_error_result_from
+from hassette.web.mappers import app_activity_stats_from, app_summary_from
 from hassette.web.telemetry_helpers import build_app_health
 from hassette.web.utils import enrich_jobs_with_live_data, listener_summaries
 
@@ -66,6 +68,15 @@ ResultT = TypeVar("ResultT")
 
 NO_TELEMETRY_SUMMARY = AppHealthSummary(handler_count=0, job_count=0, aggregates=AppHealthAggregates.empty())
 """The summary of an app with no telemetry rows in the window: zero counts, no averages."""
+
+NO_ERROR = LastErrorResult(error=None, failed_instances=[])
+"""The ``last_error`` of an app with no failure in the window."""
+
+NO_RUN = AppRunResult(run=None)
+"""The ``newest_run`` or ``last_action`` of an app with no such run on record."""
+
+NO_REFUSED_CALLS = RefusedCalls(count=0, latest=None, instances=[])
+"""The ``refused_calls`` of an app with none in the window."""
 
 router = APIRouter(prefix="/telemetry", tags=["telemetry"])
 
@@ -316,7 +327,7 @@ async def get_execution(
 
 @dataclass(frozen=True)
 class GridEnrichments:
-    """The four all-apps enrichment results behind ``AppActivity``, one field per part, named after it.
+    """The all-apps enrichment results behind ``AppActivity``, one field per part, named after it.
 
     A field is ``None`` when its query failed, or, for a part in ``WINDOWED_ACTIVITY_PARTS``, when the
     request had no ``since`` and the query didn't run. Both the row parts and the route's summary
@@ -325,8 +336,11 @@ class GridEnrichments:
 
     stats: dict[str, AppHealthSummary] | None
     activity_buckets: dict[str, list[tuple[int, int]]] | None
-    last_error: dict[str, AppLastError] | None
+    last_error: dict[str, LastErrorResult] | None
     blocking_event_count: dict[str, int] | None
+    newest_run: dict[str, AppRunResult] | None
+    last_action: dict[str, AppRunResult] | None
+    refused_calls: dict[str, RefusedCalls] | None
 
     def failed_parts(self, *, windowed: bool) -> list[str]:
         """Parts whose query ran (every part when ``windowed``, else the unwindowed ones) and failed."""
@@ -336,7 +350,7 @@ class GridEnrichments:
         """Build one app's ``activity``.
 
         A ``None`` result makes that part ``None``. A result that ran but has no entry for this app
-        is real data: the app had nothing in the window, so the part is its computed empty value.
+        is real data: the app had nothing to report, so the part is its computed empty value.
         """
         buckets = None if self.activity_buckets is None else self.activity_buckets.get(app_key, [])
         blocking = None if self.blocking_event_count is None else self.blocking_event_count.get(app_key, 0)
@@ -345,8 +359,11 @@ class GridEnrichments:
             if self.stats is None
             else app_activity_stats_from(self.stats.get(app_key, NO_TELEMETRY_SUMMARY)),
             activity_buckets=None if buckets is None else [ActivityBucket(ok=ok, err=err) for ok, err in buckets],
-            last_error=None if self.last_error is None else last_error_result_from(self.last_error.get(app_key)),
+            last_error=None if self.last_error is None else self.last_error.get(app_key, NO_ERROR),
             blocking_event_count=blocking,
+            newest_run=None if self.newest_run is None else self.newest_run.get(app_key, NO_RUN),
+            last_action=None if self.last_action is None else self.last_action.get(app_key, NO_RUN),
+            refused_calls=None if self.refused_calls is None else self.refused_calls.get(app_key, NO_REFUSED_CALLS),
         )
 
 
@@ -372,16 +389,16 @@ async def app_grid(
     telemetry: TelemetryDep,
     since: SinceQuery = None,
 ) -> AppGridResponse:
-    """Every app ``GET /apps`` lists, joined with its activity over ``since``, for the Apps grid.
+    """Every app ``GET /apps`` lists, joined with its activity, for the Apps grid.
 
     The app spine is queried from the ``app_manifests`` DB table (``telemetry_unavailable`` on
     failure) and overlaid with live runtime state via
     ``RuntimeQueryService.overlay_listed_manifest_rows()``, which leaves out removed apps (see ``listed_apps``).
-    Each telemetry enrichment below is one all-apps query that fills one ``AppActivity`` part. A query that raises
+    Each telemetry enrichment below is one all-apps lookup that fills one ``AppActivity`` part. A query that raises
     ``TelemetryUnavailableError`` leaves its part ``None`` in every row and the response continues at
     200, with one summary warning naming the failed parts; any other error is a bug and returns 500
     — see ``.claude/rules/web-api.md``. ``activity_buckets`` and ``last_error`` only run for a
-    window, so they are ``None`` when ``since`` is ``None``.
+    window, so they are ``None`` when ``since`` is ``None``. ``newest_run`` and ``last_action`` ignore it.
 
     Always uses ``source_tier='app'`` — framework actors are shown via FrameworkHealth,
     not the manifest-driven app grid.
@@ -396,9 +413,14 @@ async def app_grid(
     blocking_counts = asyncio.create_task(
         query_or_none("per-app blocking-event counts", telemetry.get_blocking_event_counts(since=since))
     )
-    tasks: list[asyncio.Task[Any]] = [summaries, blocking_counts]
+    newest_runs = asyncio.create_task(query_or_none("per-app newest runs", telemetry.get_per_app_newest_runs()))
+    last_actions = asyncio.create_task(query_or_none("per-app last actions", telemetry.get_per_app_last_actions()))
+    refused_calls = asyncio.create_task(
+        query_or_none("per-app refused calls", telemetry.get_per_app_refused_calls(since=since))
+    )
+    tasks: list[asyncio.Task[Any]] = [summaries, blocking_counts, newest_runs, last_actions, refused_calls]
     per_app_buckets: asyncio.Task[dict[str, list[tuple[int, int]]] | None] | None = None
-    per_app_errors: asyncio.Task[dict[str, AppLastError] | None] | None = None
+    per_app_errors: asyncio.Task[dict[str, LastErrorResult] | None] | None = None
     if since is not None:
         per_app_buckets = asyncio.create_task(
             query_or_none(
@@ -426,6 +448,9 @@ async def app_grid(
         activity_buckets=None if per_app_buckets is None else per_app_buckets.result(),
         last_error=None if per_app_errors is None else per_app_errors.result(),
         blocking_event_count=blocking_counts.result(),
+        newest_run=newest_runs.result(),
+        last_action=last_actions.result(),
+        refused_calls=refused_calls.result(),
     )
     entries = [
         AppGridEntry(app=app_summary_from(manifest), activity=enrichments.activity_for(manifest.app_key))
