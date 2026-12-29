@@ -1,7 +1,7 @@
 # UI direction: Apps and App Detail
 
 **Date:** 2026-12-28
-**Status:** Structure and look approved for both pages, in light and dark. The Apps page's two switches and groups were added and approved on 2026-12-29. Not built. Other pages haven't been designed in this look yet.
+**Status:** Structure and look approved for both pages, in light and dark. The Apps page's two switches and groups, and App Detail's filters, trigger lines and call lists, were added and approved on 2026-12-29. Not built. Other pages haven't been designed in this look yet.
 
 `mockup.html` shows both pages with made-up data. Open it in a browser. The rules it settled are in `design/context.md`, Target Direction. This file records what was tried and why, so a later session doesn't reopen it.
 
@@ -21,6 +21,15 @@ People open the UI for one of two reasons: something happened that shouldn't hav
 | Order of the Apps list | What ran last, split by day, because people start from a time, not an app name. A switch gives A to Z, for when a fixed order helps | A to Z as the only order; names only in two columns, which was short but didn't say what an app did |
 | Which run an Apps row describes | A switch: the last action (made a call or failed), or the most recent run | One run picked by a rule, which a reader would have to know about |
 | Words for what a run did | "Called light.turn_off on Stair ceiling", and "Made no calls" | "Asked for"; "Sent"; the call with no verb; "Did nothing", which claims more than Hassette records |
+| Where an Apps row says what was called | On its own line, starting with the handler | At the end of the trigger's sentence, where the device that triggered the run and the one it acted on ran together |
+| What an Activity row says about calls | How many | The action and device, which repeated what opening the row shows |
+| Filtering Activity | Handler and Show dropdowns, and a search | A row of buttons with counts, which was crowded and hid where a label ended and its count began |
+| An event a filter stopped | "Did not pass filter", one line | "Turned away" and "said no"; a second line with the reason, which repeated what opening it shows |
+| Changes no handler listens for | Not shown | A count under Activity, which raised a question and gave nothing to act on |
+| Long triggers | Two devices, then counts, with the full list one tap away | Written out in full, which was hard to read past two or three devices |
+| A call in an opened run | The action first, then its devices | The device first with the action and entity id under it, which made the two hard to tell apart and named the device twice |
+| The Apps switches on a phone | One "View" dropdown beside the search | Both switches at full width, which pushed the list down by two rows |
+| Finding a run or a job by handler | App Detail | A site-wide Handlers page, which went unused |
 
 ## Look: what was chosen, and over what
 
@@ -29,6 +38,7 @@ People open the UI for one of two reasons: something happened that shouldn't hav
 | Font | Schibsted Grotesk | Figtree, Source Sans, Atkinson Hyperlegible, Inter, Instrument Sans |
 | Neutrals and accent | Cool greys, with blue for what's selected | Greys alone, which made the selected item easy to miss; neutral grey; warm grey; an all-grey tinted page |
 | Where color goes | Tinted headline, icons by what starts a row, green for what worked, a filled main button | Color only for problems, which looked flat and muted; a deep blue sidebar |
+| Names inside a sentence | Code font with a pale tint for names from code, bold for devices, plain for values | All one style; bolder text only; code font with no tint; bold and code font mixed among values |
 | Depth | Raised panels on a pale blue page | Flat white with hairlines |
 | Spacing | Medium | Roomy, which fit 4 app rows on the first desktop screen where medium fits 7; compact, which fit 10 but made the headline too small to stand out |
 | Dark mode | Navy | Near black, where panels were hard to tell from the page; a softer slate, which looked muted |
@@ -42,15 +52,20 @@ The pages were tested against a running instance with about 70 app instances.
 - 35 of the 69 instances had one handler or job. The largest had eight.
 - Apps that run on a short timer were always at the top of a newest-first list, so the first version moved them to their own group. The last-action view replaced that group: a timer run that makes no calls no longer counts. Timers that make calls all day still lead the list, which is accepted.
 - An app's newest run is often not the useful one. A run that called Home Assistant says more than a later one that made no calls, and runs caused by Hassette starting rarely say anything. The last-action view covers both without a rule about what caused a run.
+- Of 109 handler lines, 90 had one trigger and 19 had two to six. The longest had four devices with four filters each.
+- Over a week, 26,092 runs made calls, and 99.5% of them touched two devices or fewer. That's why a row names two.
 - 5 of 127 handlers had more than one kind of trigger. Their icon comes from the first one listed, since the text spells out all of them.
 
 ## Still open
 
 - **Gone quiet.** An app can report no failures while a handler that usually runs has stopped firing. The page shows the old date but doesn't point it out.
-- **Names Hassette can't put into words.** Custom events and lambda conditions have nothing readable to show.
+- **Names Hassette can't put into words.** A lambda has no name, so its filter can only say "a value" or "passes a lambda".
+- **From a device to its history.** Linking a device in an opened run to its Home Assistant history is #5256, for after the page ships.
+- **Jump to (Ctrl+K)** should find jobs. Whether it also finds calls to a device, like the Apps search, is undecided.
 - **Headline wording** for each situation (never ran, stopped, cut off from Home Assistant) is settled in spirit, not word for word.
 - **"Pick a time"** isn't something the status bar's time range can do yet.
 - **Button icons are inferred** from the entity's domain (`event`, `button`, `input_button`). Home Assistant also uses `event` for things like doorbells, so those get the button icon too.
 - **What the backend doesn't serve yet:**
-  - for App Detail: app and connection changes (#4084), refused calls counted on the run, conditions as a list instead of one joined sentence, and the entity's own history around a run
-  - for Apps: nothing. Each app's runs and refused calls are designed in `design/specs/192-last-useful-run/design.md`
+  - for App Detail: app and connection changes (#4084), refused calls counted on the run, conditions as a list instead of one joined sentence, the entity's own history around a run, and the field an event filter checks (#5060)
+  - for both: a schedule's time as a time. The server writes it into the trigger text in 24-hour form
+  - for Apps: searching recorded calls by device. Each app's runs and refused calls are served already (`design/specs/192-last-useful-run/design.md`)
