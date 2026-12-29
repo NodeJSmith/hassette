@@ -144,6 +144,8 @@ input::placeholder { color: var(--ink-dim); opacity: 1; }
 .options [aria-checked="true"] i::after { content: ""; width: 4px; height: 8px; border: solid #fff; border-width: 0 2px 2px 0; transform: translateY(-1px) rotate(45deg); }
 .options .n { color: var(--ink-dim); font-size: 14px; font-variant-numeric: tabular-nums; }
 .options .zero { color: var(--ink-dim); }
+.options p { font-size: 14px; color: var(--ink-dim); padding: 6px 10px 2px; }
+.views { display: none; }
 .plain { color: var(--accent); min-height: 44px; padding: 0 6px; }
 
 /* What opens under a handler's line: each set of devices that share the same filters, then where it's written. */
@@ -210,15 +212,18 @@ code { font: inherit; }
   .row { grid-template-columns: 38px minmax(0, 1fr); }
   .row .status { grid-column: 2; text-align: start; }
   .row .status br { display: none; }
-  .tools, .tools input, .filters input { width: 100%; }
+  .tools, .filters input { width: 100%; }
+  .tools { flex-wrap: nowrap; }
+  .tools input { flex: 1; }
+  .tools .switch { display: none; }
+  .views { display: block; }
+  .views .options { inset-inline: auto 0; }
   .jobs button, .options button { min-height: 44px; }
   .bar { padding: 8px 14px; }
   .range span { padding-inline: 9px; }
   .jobs { padding-inline-start: 60px; }
   .rules { padding-inline-start: 14px; }
   .rule { grid-template-columns: minmax(0, 1fr); gap: 8px; }
-  .switch { width: 100%; }
-  .switch button { flex: 1; text-align: center; min-height: 44px; }
   .run { grid-template-columns: 20px minmax(0, 1fr); }
   .time { grid-column: 2; grid-row: 1; text-align: start; font-size: 15px; }
   .dot { grid-row: 1; margin-top: 4px; }
@@ -237,9 +242,9 @@ code { font: inherit; }
 <div class="stage"><div id="frame"></div></div>
 <script>
 const DETAIL = [
-  {"name": "Plant watering", "up": "today at 03:12", "head": ["Home Assistant refused 1 of 4 calls today at 10:05.", "water_if_dry called valve.open_valve on Greenhouse valve. Device is offline."], "things": [{"m": "water_if_dry", "w": "When Soil moisture goes down and is_dry_enough is True", "last": "today 10:05", "warn": "1 call refused"}, {"m": "rain_expected", "w": "When Rain forecast changes to rainy", "last": "yesterday 18:20"}], "rows": [{"t": "14:41:18", "h": "water_if_dry", "k": "t", "d": ["Soil moisture 31 → 30"], "why": "is_dry_enough was False", "n": 1}, {"t": "10:05:33", "h": "water_if_dry", "k": "w", "d": ["Soil moisture 19 → 17"], "calls": [["valve.open_valve", "valve.greenhouse_valve", "rejected", "Device is offline", null], ["valve.open_valve", "valve.patio_valve", "success", "", 44], ["switch.turn_on", "switch.garden_pump", "success", "", 31], ["input_text.set_value", "input_text.last_watering", "success", "", 26]], "logs": [["10:05:33", "", "Soil is dry, watering 2 zones"], ["10:05:33", "", "Opened valve.patio_valve"]], "n": 1, "ref": 1}, {"t": "03:12:40", "h": null, "k": "s", "d": ["Hassette started"], "n": 1}, {"t": "Yesterday 18:20", "h": "rain_expected", "k": "r", "d": ["Rain forecast cloudy → rainy"], "calls": [], "logs": [], "n": 1, "ref": 0}], "routine": [], "other": 5},
-  {"name": "Stair lights", "up": "today at 03:12", "head": ["light_the_stairs failed at 15:22:09.", "EntityNotFoundError: light.stair_lamp"], "things": [{"m": "light_the_stairs", "w": "When Stair motion changes to on and is_dark is True", "last": "today 16:08", "failed": true}, {"m": "darken_the_stairs", "w": "When Stair motion changes to off and stays that way for 4 minutes", "last": "today 16:12"}, {"m": "pick_brightness", "w": "When Outdoor light level changes", "last": "today 13:40"}, {"m": "audit_bulbs", "w": "Every 10 minutes", "last": "today 16:10", "next": "at 16:20", "jobs": [["", "at 16:20"]]}], "rows": [{"t": "16:12:44", "h": "darken_the_stairs", "k": "r", "d": ["Stair motion on → off"], "calls": [["light.turn_off", "light.stair_ceiling", "success", "", 30]], "logs": [], "n": 1, "ref": 0}, {"t": "16:08:19", "h": "light_the_stairs", "k": "r", "d": ["Stair motion off → on"], "calls": [["light.turn_on", "light.stair_ceiling", "success", "", 34]], "logs": [], "n": 1, "ref": 0}, {"t": "15:22:09", "h": "light_the_stairs", "k": "f", "d": ["Stair motion off → on"], "calls": [["light.turn_on", "light.stair_ceiling", "success", "", 35]], "logs": [["15:22:09", "", "Motion, turning on 2 lights"]], "n": 1, "ref": 0, "err": "EntityNotFoundError"}, {"t": "14:12:40", "h": "darken_the_stairs", "k": "r", "d": ["Stair motion on → off"], "calls": [["light.turn_off", "light.stair_ceiling", "success", "", 28]], "logs": [], "n": 1, "ref": 0}, {"t": "14:08:12", "h": "light_the_stairs", "k": "r", "d": ["Stair motion off → on", "Stair motion off → on"], "calls": [["light.turn_on", "light.stair_ceiling", "success", "", 33], ["light.turn_on", "light.stair_ceiling", "success", "", 33]], "logs": [], "n": 2, "ref": 0}, {"t": "13:52:31", "h": "light_the_stairs", "k": "t", "d": ["Stair motion off → on"], "why": "is_dark was False", "n": 1}, {"t": "13:40:00", "h": "pick_brightness", "k": "r", "d": ["Outdoor light level 900 → 640"], "calls": [], "logs": [], "n": 1, "ref": 0}, {"t": "03:12:40", "h": null, "k": "s", "d": ["Hassette started"], "n": 1}], "routine": [["audit_bulbs", 143]], "other": 18},
-  {"name": "Nightly backup", "up": "Dec 26 at 11:30", "head": ["No failures in the last 24 hours.", "copy_offsite was the last to run, today at 02:25."], "things": [{"m": "make_backup", "w": "At 02:15 every day", "last": "today 02:15", "next": "tomorrow 02:15", "jobs": [["", "tomorrow 02:15"]]}, {"m": "copy_offsite", "w": "When Backup status changes to done", "last": "today 02:25"}, {"m": "prune_old_copies", "w": "When you start one of its 3 jobs by hand", "last": null, "jobs": [["Keep one week", ""], ["Keep one month", ""], ["Keep one year", ""]]}], "rows": [{"t": "02:25:12", "h": "copy_offsite", "k": "r", "d": ["Backup status running → done"], "calls": [["shell_command.copy_backup", "", "success", "", 890]], "logs": [["02:25:12", "", "Copied the backup offsite"]], "n": 1, "ref": 0}, {"t": "02:15:00", "h": "make_backup", "k": "r", "d": ["At 02:15 every day"], "calls": [["backup.create", "", "success", "", 22]], "logs": [], "n": 1, "ref": 0}], "routine": [], "other": 0},
+  {"name": "Plant watering", "up": "today at 03:12", "head": ["Home Assistant refused 1 of 4 calls today at 10:05.", "water_if_dry called valve.open_valve on Greenhouse valve. Device is offline."], "things": [{"m": "water_if_dry", "w": "When Soil moisture goes down and is_dry_enough is True", "last": "today 10:05", "warn": "1 call refused"}, {"m": "rain_expected", "w": "When Rain forecast changes to rainy", "last": "yesterday 18:20"}], "rows": [{"t": "14:41:18", "h": "water_if_dry", "k": "t", "d": ["Soil moisture 31 → 30"], "why": "is_dry_enough was False", "n": 1}, {"t": "10:05:33", "h": "water_if_dry", "k": "w", "d": ["Soil moisture 19 → 17"], "calls": [["valve.open_valve", "valve.greenhouse_valve", "rejected", "Device is offline", null], ["valve.open_valve", "valve.patio_valve", "success", "", 44], ["switch.turn_on", "switch.garden_pump", "success", "", 31], ["input_text.set_value", "input_text.last_watering", "success", "", 26]], "logs": [["10:05:33", "", "Soil is dry, watering 2 zones"], ["10:05:33", "", "Opened valve.patio_valve"]], "n": 1, "ref": 1}, {"t": "03:12:40", "h": null, "k": "s", "d": ["Hassette started"], "n": 1}, {"t": "Yesterday 18:20", "h": "rain_expected", "k": "r", "d": ["Rain forecast cloudy → rainy"], "calls": [], "logs": [], "n": 1, "ref": 0}], "routine": []},
+  {"name": "Stair lights", "up": "today at 03:12", "head": ["light_the_stairs failed at 15:22:09.", "EntityNotFoundError: light.stair_lamp"], "things": [{"m": "light_the_stairs", "w": "When Stair motion changes to on and is_dark is True", "last": "today 16:08", "failed": true}, {"m": "darken_the_stairs", "w": "When Stair motion changes to off and stays that way for 4 minutes", "last": "today 16:12"}, {"m": "pick_brightness", "w": "When Outdoor light level changes", "last": "today 13:40"}, {"m": "audit_bulbs", "w": "Every 10 minutes", "last": "today 16:10", "next": "at 16:20", "jobs": [["", "at 16:20"]]}], "rows": [{"t": "16:12:44", "h": "darken_the_stairs", "k": "r", "d": ["Stair motion on → off"], "calls": [["light.turn_off", "light.stair_ceiling", "success", "", 30]], "logs": [], "n": 1, "ref": 0}, {"t": "16:08:19", "h": "light_the_stairs", "k": "r", "d": ["Stair motion off → on"], "calls": [["light.turn_on", "light.stair_ceiling", "success", "", 34]], "logs": [], "n": 1, "ref": 0}, {"t": "15:22:09", "h": "light_the_stairs", "k": "f", "d": ["Stair motion off → on"], "calls": [["light.turn_on", "light.stair_ceiling", "success", "", 35]], "logs": [["15:22:09", "", "Motion, turning on 2 lights"]], "n": 1, "ref": 0, "err": "EntityNotFoundError"}, {"t": "14:12:40", "h": "darken_the_stairs", "k": "r", "d": ["Stair motion on → off"], "calls": [["light.turn_off", "light.stair_ceiling", "success", "", 28]], "logs": [], "n": 1, "ref": 0}, {"t": "14:08:12", "h": "light_the_stairs", "k": "r", "d": ["Stair motion off → on", "Stair motion off → on"], "calls": [["light.turn_on", "light.stair_ceiling", "success", "", 33], ["light.turn_on", "light.stair_ceiling", "success", "", 33]], "logs": [], "n": 2, "ref": 0}, {"t": "13:52:31", "h": "light_the_stairs", "k": "t", "d": ["Stair motion off → on"], "why": "is_dark was False", "n": 1}, {"t": "13:40:00", "h": "pick_brightness", "k": "r", "d": ["Outdoor light level 900 → 640"], "calls": [], "logs": [], "n": 1, "ref": 0}, {"t": "03:12:40", "h": null, "k": "s", "d": ["Hassette started"], "n": 1}], "routine": [["audit_bulbs", 143]]},
+  {"name": "Nightly backup", "up": "Dec 26 at 11:30", "head": ["No failures in the last 24 hours.", "copy_offsite was the last to run, today at 02:25."], "things": [{"m": "make_backup", "w": "At 02:15 every day", "last": "today 02:15", "next": "tomorrow 02:15", "jobs": [["", "tomorrow 02:15"]]}, {"m": "copy_offsite", "w": "When Backup status changes to done", "last": "today 02:25"}, {"m": "prune_old_copies", "w": "When you start one of its 3 jobs by hand", "last": null, "jobs": [["Keep one week", ""], ["Keep one month", ""], ["Keep one year", ""]]}], "rows": [{"t": "02:25:12", "h": "copy_offsite", "k": "r", "d": ["Backup status running → done"], "calls": [["shell_command.copy_backup", "", "success", "", 890]], "logs": [["02:25:12", "", "Copied the backup offsite"]], "n": 1, "ref": 0}, {"t": "02:15:00", "h": "make_backup", "k": "r", "d": ["At 02:15 every day"], "calls": [["backup.create", "", "success", "", 22]], "logs": [], "n": 1, "ref": 0}], "routine": []},
   // The hard cases, in the shapes real apps use: many devices, different rules per device, filters with no readable name.
   {"name": "House monitor", "up": "today at 03:12", "head": ["No failures in the last 24 hours.", "on_light_changed was the last to run, today at 16:02."], "things": [
     {"m": "on_light_changed", "w": "When Office light, Desk lamp or 4 others change", "last": "today 16:02", "src": "house_monitor.py:31", "rules": [[["Office light", "Desk lamp", "Reading lamp", "Hall lamp", "Fan light", "Shelf light"], "change", []]]},
@@ -247,7 +252,7 @@ const DETAIL = [
     {"m": "on_medicine_button", "w": "When Vitamins taken, Flea medicine given or 2 others change and 4 filters pass", "last": "today 08:11", "src": "house_monitor.py:52", "rules": [[["Vitamins taken", "Flea medicine given", "Injection taken", "Weekly shot taken"], "change", ["Event is under 10 seconds old", "New state is not unavailable", "New state is not unknown", "New state passes a lambda"]]]},
     {"m": "on_popup_switch", "w": "When integration_command is sent and 4 filters pass", "last": null, "src": "house_monitor.py:67", "rules": [[["integration_command"], "sent", ["A value is tv_popup", "A value is tv_popup", "A value is back_door", "A value is switch"]]]},
     {"m": "check_vacuum", "w": "When Vacuum error changes and is_docked is False", "last": "yesterday 21:48", "src": "house_monitor.py:80"}
-  ], "rows": [{"t": "16:02:11", "h": "on_light_changed", "k": "r", "d": ["Desk lamp off → on"], "calls": [], "logs": [], "n": 1, "ref": 0}, {"t": "15:20:40", "h": "on_pets_or_tv", "k": "r", "d": ["Rex outside on → off"], "calls": [["media_player.media_play", "media_player.living_room_tv", "success", "", 61], ["light.turn_off", ["light.desk_lamp", "light.reading_lamp", "light.hall_lamp", "light.fan_light", "light.shelf_light", "light.office_light", "light.porch_light"], "success", "", 48], ["notify.phone", "", "success", "", 40]], "logs": [], "n": 1, "ref": 0}, {"t": "09:30:05", "h": "on_medicine_button", "k": "t", "d": ["Vitamins taken unknown → 08:11"], "why": "Event is under 10 seconds old was False", "n": 1}, {"t": "08:11:02", "h": "on_medicine_button", "k": "r", "d": ["Vitamins taken 08:02 → 08:11"], "calls": [["notify.phone", "", "success", "", 40]], "logs": [], "n": 1, "ref": 0}], "routine": [], "other": 212}
+  ], "rows": [{"t": "16:02:11", "h": "on_light_changed", "k": "r", "d": ["Desk lamp off → on"], "calls": [], "logs": [], "n": 1, "ref": 0}, {"t": "15:20:40", "h": "on_pets_or_tv", "k": "r", "d": ["Rex outside on → off"], "calls": [["media_player.media_play", "media_player.living_room_tv", "success", "", 61], ["light.turn_off", ["light.desk_lamp", "light.reading_lamp", "light.hall_lamp", "light.fan_light", "light.shelf_light", "light.office_light", "light.porch_light"], "success", "", 48], ["notify.phone", "", "success", "", 40]], "logs": [], "n": 1, "ref": 0}, {"t": "09:30:05", "h": "on_medicine_button", "k": "t", "d": ["Vitamins taken unknown → 08:11"], "why": "Event is under 10 seconds old was False", "n": 1}, {"t": "08:11:02", "h": "on_medicine_button", "k": "r", "d": ["Vitamins taken 08:02 → 08:11"], "calls": [["notify.phone", "", "success", "", 40]], "logs": [], "n": 1, "ref": 0}], "routine": []}
 ];
 // Each app: its last action (made a call, or failed) and its most recent run. null means it has none on record.
 // at is month-day time, on a page seen at 16:16 on Dec 29.
@@ -476,10 +481,7 @@ function detailPage() {
   const onlyRoutine = !state.only.length && !find && app.routine.some(([handler]) => handler === state.handler);
   const empty = none && !onlyRoutine ? `<p class="counted">Nothing matches in this time range.</p>` : "";
   const routine = app.routine.filter(([handler]) => shown(handler)).map(([handler, count]) => `${count} of ${handler}`);
-  const counted = [
-    routine.length && !state.only.length && !find ? `Not listed: routine runs with no problems (${routine.join(", ")}).` : "",
-    app.other && !state.handler && !state.only.length && !find ? `${plural(app.other, "change")} didn't match what a handler listens for.` : "",
-  ].filter(Boolean).join(" ");
+  const counted = routine.length && !state.only.length && !find ? `Not listed: routine runs with no problems (${routine.join(", ")}).` : "";
   return `<div class="top"><div><div class="name">${esc(app.name)}</div><div class="dim small"><i class="live"></i>Running since ${esc(app.up)}</div></div>
       <div class="pills"><span class="main">Reload</span><span>Stop</span><span>Capture debug logs</span></div></div>
     <div class="tabs"><span class="on">Activity</span><span>Logs</span><span>Code</span><span>Config</span></div>
@@ -512,10 +514,23 @@ function rowFor(app) {
   return { n: app.n, h: run.h, d: run.d, calls: run.calls, more: run.more, t: when, k: run.k, s: run.s, at: run.at, day: idle ? "Ran, but made no calls" : day };
 }
 
-const choice = (key, label, options) => `<div class="switch" role="group" aria-label="${label}">${Object.entries(options)
-  .map(([value, text]) => `<button data-choice="${key}" data-value="${value}" aria-pressed="${state[key] === value}">${text}</button>`).join("")}</div>`;
-const viewSwitch = () => choice("view", "Which run each row shows", { action: "Last action", recent: "Most recent run" });
-const orderSwitch = () => choice("order", "Order", { newest: "Newest first", name: "A to Z" });
+// The two choices about the Apps list. The first option of each is the default.
+const VIEWS = {
+  view: ["Which run each row shows", { action: "Last action", recent: "Most recent run" }],
+  order: ["Order", { newest: "Newest first", name: "A to Z" }],
+};
+const viewSwitches = () => Object.entries(VIEWS).map(([key, [label, options]]) => `<div class="switch" role="group" aria-label="${label}">${Object.entries(options)
+  .map(([value, text]) => `<button data-choice="${key}" data-value="${value}" aria-pressed="${state[key] === value}">${text}</button>`).join("")}</div>`).join("");
+
+/** The same two choices in one dropdown, for a narrow screen. The button is blue when either isn't the default. */
+function viewMenu() {
+  const open = state.menu === "views";
+  const changed = Object.entries(VIEWS).some(([key, [, options]]) => state[key] !== Object.keys(options)[0]);
+  const groups = Object.entries(VIEWS).map(([key, [label, options]]) => `<div role="group" aria-label="${label}"><p>${label}</p>${Object.entries(options)
+    .map(([value, text]) => `<button role="menuitemradio" aria-checked="${state[key] === value}" data-choice="${key}" data-value="${value}"><i></i><span>${text}</span></button>`).join("")}</div>`);
+  return `<div class="menu views"><button data-menu="views" aria-haspopup="true" aria-expanded="${open}" class="${changed ? "set" : ""}"><b>View</b></button>
+    ${open ? `<div class="options one" role="menu">${groups.join("")}</div>` : ""}</div>`;
+}
 
 /** Every app in one list, problem apps included, so an app is always in the same place. */
 function byName(rows, problems, activity, query) {
@@ -572,7 +587,7 @@ function appsPage() {
   return `<div class="top"><div class="name">Apps</div><div class="pills"><span class="main">Reload changed</span><span>Reload all</span></div></div>
     ${head}${problems.length ? `<div class="panel">${problems.map(appRow).join("")}</div>` : ""}
     <div class="section"><h2>${problems.length && state.order === "newest" ? "Everything else" : "All apps"}</h2>
-      <div class="tools">${viewSwitch()}${orderSwitch()}<input id="search" type="search" aria-label="Search apps, activity and devices" placeholder="Search apps or devices" value="${esc(state.search)}"></div></div>
+      <div class="tools">${viewSwitches()}<input id="search" type="search" aria-label="Search apps, activity and devices" placeholder="Search apps or devices" value="${esc(state.search)}">${viewMenu()}</div></div>
     <div id="list">${appList()}</div>`;
 }
 
@@ -606,7 +621,7 @@ document.addEventListener("click", (event) => {
     Object.assign(state, UNFILTERED, { page: "detail", open: index < 0 ? null : index });
   } else if (key) {
     state[key] = value;
-    again = `[data-choice="${key}"][data-value="${value}"]`;
+    again = `${state.menu ? ".options" : ".switch"} [data-choice="${key}"][data-value="${value}"]`;
   } else if (handler) {
     state.handler = state.handler === handler ? null : handler;
     again = `[data-handler="${handler}"]`;
