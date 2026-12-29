@@ -40,7 +40,7 @@ export interface UseScopedQueryOptions<T = unknown> {
 /**
  * Wraps `useQuery` with time-window scoping.
  *
- * Reads `effectiveTimePreset` and `restartEpochSeconds` from AppState, computes the
+ * Reads the selected preset and `restartEpochSeconds` from the app store, computes the
  * `since` timestamp using `resolveSince`, and gates fetching via `enabled`.
  *
  * Query key strategy:
@@ -86,7 +86,7 @@ export function useScopedQuery<T>(
     queryFn: ({ signal }) => {
       // Falls back to an all-time window (since=null) when waitForRestartEpoch opted out of the blocking
       // gate above and the epoch hasn't arrived yet.
-      const since = resolveSince(preset, restartEpochSeconds) ?? null;
+      const since = resolveSince(preset, restartEpochSeconds);
       return fetcher(since, signal);
     },
     // Picked individually rather than `...options` — a blind spread would also forward

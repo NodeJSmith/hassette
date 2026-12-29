@@ -38,7 +38,6 @@ describe("useScopedQuery", () => {
     // Still blocked
     expect(fetcher).toHaveBeenCalledTimes(0);
 
-    // restartEpochSeconds arrives
     act(() => {
       useAppStore.setState({ restartEpochSeconds: restartEpochFor(120) });
     });

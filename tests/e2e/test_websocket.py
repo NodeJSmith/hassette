@@ -109,7 +109,7 @@ def test_websocket_connected_message_has_uptime(page: Page, live_server_ws: str)
 
     Verifies:
     - The status bar transitions to 'Connected' (WS handshake completes)
-    - Apps page loads data after the WS connects
+    - The Apps page is still shown once the WS is connected
     """
     page.goto(live_server_ws + "/apps")
 
@@ -120,8 +120,7 @@ def test_websocket_connected_message_has_uptime(page: Page, live_server_ws: str)
     ws_indicator = page.locator("[data-testid='ws-indicator']")
     expect(ws_indicator.first).to_have_text("Connected", timeout=10000)
 
-    # After WS connects, useScopedQuery has the restart epoch and fires
-    # telemetry fetches. Wait for the apps page to finish loading.
+    # The Apps page doesn't wait for the WS; it refetches with the restart epoch once it connects.
     expect(page.locator("[data-testid='apps-page']")).to_be_visible(timeout=10000)
 
 

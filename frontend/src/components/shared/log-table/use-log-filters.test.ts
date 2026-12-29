@@ -389,13 +389,8 @@ describe("livePaused", () => {
   });
 
   it("re-captures the paused snapshot when scopeKey changes for a reason other than app/execution (e.g. the restart epoch)", () => {
-    // Regression test for the exact gap Codex flagged: scopeChanged used to be computed from
-    // appKey/executionId/preset alone, so a scope-identity change driven purely by the restart epoch
-    // (useScopedQuery folds the epoch into its query key for the since-restart preset, but nothing
-    // else about appKey/executionId/preset changes on a WS reconnect) went undetected and the
-    // paused snapshot never re-synced. Comparing the resolved scopeKey directly — same appKey and
-    // executionId throughout, only the key's epoch component differs — closes that gap by
-    // construction rather than requiring a fourth hand-copied field.
+    // A WS reconnect changes only the restart epoch in useScopedQuery's key, not appKey, executionId or
+    // preset. That is still a scope change, so the paused snapshot must be re-captured.
     const beforeEntries = [entry({ message: "pre-reconnect-row" })];
     const { hook } = renderLocal(beforeEntries, {
       scopeKey: ["recent-logs", "my_app", "exec-a", "since-restart", 100],

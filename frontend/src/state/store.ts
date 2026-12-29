@@ -7,7 +7,7 @@ import { getStoredValue, setStoredValue } from "../utils/local-storage";
 import { isTheme } from "../utils/theme";
 
 /** How often everything that shows elapsed time re-renders: relative times, the uptime label, runs/hr. */
-export const RELATIVE_TIME_TICK_MS = 30_000;
+export const ELAPSED_TIME_TICK_MS = 30_000;
 /** The hassette version this bundle was built from, the baseline for detecting a server update.
  * Both it and the server's reported version come from pyproject.toml's version (build time vs.
  * package metadata), so they're compared as exact strings. */

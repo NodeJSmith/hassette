@@ -207,11 +207,8 @@ export function useLogFilters({
   //
   // scopeChanged compares `scopeKey` by value (via `hashKey`, the same function TanStack uses to
   // compare its own query keys) rather than re-deriving which individual fields make up a scope.
-  // An earlier version hand-listed appKey/executionId/preset here, missed that useScopedQuery
-  // also folds the restart epoch into its key for since-restart windows, and would have needed a
-  // fourth hand-copied field to catch that too — the same class of gap by construction, one field
-  // at a time. Comparing the resolved key directly closes the whole class: whatever
-  // useScopedQuery's key is built from, this comparison automatically tracks it.
+  // Comparing the resolved key means whatever useScopedQuery's key is built from (the restart epoch
+  // included), this comparison tracks it.
   //
   // Either kind of fresh freeze can begin while its own query is still loading — pausing before
   // the initial query resolves, or a scope change whose new query hasn't settled yet — leaving

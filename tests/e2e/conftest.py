@@ -327,7 +327,7 @@ def base_url(live_server: str) -> str:
 def seed_time_preset_1h(page, origin_url: str) -> None:
     """Seed timePreset='1h' in localStorage for origin_url's origin.
 
-    The new UI uses useScopedQuery which gates fetches on restartEpochSeconds, set
+    The UI uses useScopedQuery, which gates fetches on restartEpochSeconds, set
     from the WebSocket connected message. When ws='none' (the default test
     server), the WS never connects and restartEpochSeconds stays null, so the default
     preset "since-restart" permanently blocks all scoped API calls and app detail
@@ -423,13 +423,13 @@ def set_time_preset_to_1h(request: pytest.FixtureRequest, page, base_url: str) -
 #  live_server (session-scoped, ws='none') — used by almost all E2E tests.
 #    WebSocket is disabled to avoid the websockets.legacy DeprecationWarning
 #    that becomes a hard error under pytest's filterwarnings=["error"].
-#    The _default_scope_all autouse fixture forces sessionScope='all' so
-#    telemetry loads without a WS-provided sessionId.
+#    The set_time_preset_to_1h autouse fixture picks a fixed window so
+#    telemetry loads without a WS-provided restart time.
 #
 #  live_server_ws (function-scoped, ws='websockets-sansio') — used only by
-#    tests that need to exercise the WebSocket session path (scope='current'
-#    + session ID). websockets-sansio avoids the legacy DeprecationWarning.
-#    Tests using this fixture receive the session_id from the real WS
+#    tests that need to exercise the WebSocket path, including the
+#    since-restart window. websockets-sansio avoids the legacy DeprecationWarning.
+#    Tests using this fixture get the server's uptime from the real WS
 #    connected message — nothing is mocked.
 
 

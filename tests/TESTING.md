@@ -463,7 +463,7 @@ Three mocking strategies exist. Choose based on what you are testing:
 
 Explicitly excluded from MSW migration:
 - `api/client.test.ts` — tests client-level error parsing (422 detail extraction, 500 message fallback, non-JSON statusText fallback). Retains direct `globalThis.fetch = vi.fn()` because it tests the fetch-adjacent layer.
-- `hooks/use-api.test.ts` and `hooks/use-scoped-api.test.ts` — inject a `vi.fn()` fetcher directly into the hook. They never call `fetch` and MSW has nothing to intercept.
+- `hooks/use-scoped-query.test.ts` — injects a `vi.fn()` fetcher directly into the hook. It never calls `fetch` and MSW has nothing to intercept.
 
 ### MSW Usage Patterns
 

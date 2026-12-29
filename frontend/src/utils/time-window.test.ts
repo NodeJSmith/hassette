@@ -35,9 +35,9 @@ describe("resolveSince", () => {
     expect(resolveSince("since-restart", restartEpochSeconds)).toBe(restartEpochSeconds);
   });
 
-  it("returns undefined for since-restart when restartEpochSeconds is null", () => {
+  it("returns null for since-restart when restartEpochSeconds is null", () => {
     const result = resolveSince("since-restart", null);
-    expect(result).toBeUndefined();
+    expect(result).toBeNull();
   });
 
   it("returns Date.now()/1000 - 3600 for 1h preset", () => {
