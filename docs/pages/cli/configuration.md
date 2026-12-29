@@ -119,6 +119,7 @@ $ hassette status --json
 {
   "status": "ok",
   "websocket_connected": true,
+  "bootstrap_released": true,
   "uptime_seconds": 45.15,
   "entity_count": 103,
   "app_count": 3,
@@ -126,10 +127,13 @@ $ hassette status --json
     {"name": "EventStreamService", "status": "running", ...},
     ...
   ],
-  "version": "0.32.0",
+  "version": "0.72.0",
+  "api_schema_version": 8,
   "boot_issues": [],
   "log_queue_drops": 9,
-  "db_write_queue_drops": 2
+  "db_write_queue_drops": 2,
+  "log_persistence_active": true,
+  "pending_wait_for_count": 0
 }
 ```
 
