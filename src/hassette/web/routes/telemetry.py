@@ -394,7 +394,7 @@ async def app_grid(
     The app spine is queried from the ``app_manifests`` DB table (``telemetry_unavailable`` on
     failure) and overlaid with live runtime state via
     ``RuntimeQueryService.overlay_listed_manifest_rows()``, which leaves out removed apps (see ``listed_apps``).
-    Each telemetry enrichment below is one all-apps query that fills one ``AppActivity`` part. A query that raises
+    Each telemetry enrichment below is one all-apps lookup that fills one ``AppActivity`` part. A query that raises
     ``TelemetryUnavailableError`` leaves its part ``None`` in every row and the response continues at
     200, with one summary warning naming the failed parts; any other error is a bug and returns 500
     — see ``.claude/rules/web-api.md``. ``activity_buckets`` and ``last_error`` only run for a

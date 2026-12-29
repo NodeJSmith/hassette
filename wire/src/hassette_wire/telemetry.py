@@ -528,7 +528,7 @@ class AppActivity(BaseModel):
 
     ``newest_run`` and ``last_action`` ignore the window. Every other part covers it.
 
-    Each part comes from its own all-apps enrichment query and is ``None`` when that query
+    Each part comes from its own all-apps enrichment lookup and is ``None`` when that lookup
     failed or did not run: ``activity_buckets`` and ``last_error`` only run for a window, so they are
     ``None`` when ``since`` is ``None``. A computed part is never ``None``. The parts are read
     separately, so they need not agree with each other (e.g. error totals against ``last_error``).
@@ -569,7 +569,7 @@ class AppActivity(BaseModel):
 
 
 class AppGridEntry(BaseModel):
-    """One Apps grid row: an app joined with its activity, in a single server-side query."""
+    """One Apps grid row: an app joined with its activity, all in one response."""
 
     model_config = ConfigDict(use_attribute_docstrings=True)
 

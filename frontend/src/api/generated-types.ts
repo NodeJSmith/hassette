@@ -854,7 +854,7 @@ export interface paths {
          *     The app spine is queried from the ``app_manifests`` DB table (``telemetry_unavailable`` on
          *     failure) and overlaid with live runtime state via
          *     ``RuntimeQueryService.overlay_listed_manifest_rows()``, which leaves out removed apps (see ``listed_apps``).
-         *     Each telemetry enrichment below is one all-apps query that fills one ``AppActivity`` part. A query that raises
+         *     Each telemetry enrichment below is one all-apps lookup that fills one ``AppActivity`` part. A query that raises
          *     ``TelemetryUnavailableError`` leaves its part ``None`` in every row and the response continues at
          *     200, with one summary warning naming the failed parts; any other error is a bug and returns 500
          *     — see ``.claude/rules/web-api.md``. ``activity_buckets`` and ``last_error`` only run for a
@@ -1106,7 +1106,7 @@ export interface components {
          *
          *     ``newest_run`` and ``last_action`` ignore the window. Every other part covers it.
          *
-         *     Each part comes from its own all-apps enrichment query and is ``None`` when that query
+         *     Each part comes from its own all-apps enrichment lookup and is ``None`` when that lookup
          *     failed or did not run: ``activity_buckets`` and ``last_error`` only run for a window, so they are
          *     ``None`` when ``since`` is ``None``. A computed part is never ``None``. The parts are read
          *     separately, so they need not agree with each other (e.g. error totals against ``last_error``).
@@ -1212,7 +1212,7 @@ export interface components {
         };
         /**
          * AppGridEntry
-         * @description One Apps grid row: an app joined with its activity, in a single server-side query.
+         * @description One Apps grid row: an app joined with its activity, all in one response.
          */
         AppGridEntry: {
             /** @description What the app is: identity, lifecycle status and instances. */
