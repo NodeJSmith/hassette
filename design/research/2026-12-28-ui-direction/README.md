@@ -63,7 +63,6 @@ The pages were tested against a running instance with about 70 app instances.
 - **From a device to its history.** Linking a device in an opened run to its Home Assistant history is #5256, for after the page ships.
 - **Jump to (Ctrl+K)** should find jobs. Whether it also finds calls to a device, like the Apps search, is undecided.
 - **Headline wording** for each situation (never ran, stopped, cut off from Home Assistant) is settled in spirit, not word for word.
-- **"Pick a time"** isn't something the status bar's time range can do yet.
 - **Button icons are inferred** from the entity's domain (`event`, `button`, `input_button`). Home Assistant also uses `event` for things like doorbells, so those get the button icon too.
 - **What the backend doesn't serve yet:**
   - for App Detail: app and connection changes (#4084), refused calls counted on the run, conditions as a list instead of one joined sentence, the entity's own history around a run, and the field an event filter checks (#5060)

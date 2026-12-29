@@ -68,25 +68,26 @@ People come here because something happened that shouldn't have, or something di
 
 - The headline counts the apps that need a look: a failure or refused call in the time range, or an app that failed to start or is blocked. Those apps come next, each with what went wrong in words.
 - An app gets one row, however many instances it has. If only one instance has the problem, the row names it.
-- Every other app follows, so someone can work back from when something happened. Each row describes one run: what triggered it, then on its own line the handler, what it called and the device, as in "`darken_the_stairs` called `light.turn_off` on **Stair ceiling**". It names up to two devices and counts the rest. The time and day are when that run started.
-- Opening an app from its row lands on App Detail with that same run already open.
+- Every other app follows, so someone can work back from when something happened. Each row describes one run: what triggered it, then on its own line the handler, what it called and the device, as in "`darken_the_stairs` called `light.turn_off` on **Stair ceiling**". It names up to two devices and counts the rest. A run with no calls stays on one line: "Every 2 minutes. `ping_router` made no calls". The time and day are when that run started.
+- Opening an app from its row lands on App Detail with that same run already open. Activity lists that run even when it would normally leave it out: a routine interval run, or one from before the time range.
 - A switch picks which run, and its label says so. Rows are newest first by that run, split by day. "Last action", the default, is the app's latest run that made a call or failed. "Most recent run" is its latest run of any kind. Nothing about a run's trigger or timing hides it.
 - In the last-action view, apps that acted come first, then apps that ran but made no calls, each group newest first. In both views, apps with no runs recorded come after those, and stopped and disabled apps come last; the headline doesn't count them as running.
-- A second switch picks the order: newest first, the default, or A to Z. A to Z is one list with no groups, and holds every app, stopped ones and the ones that need a look included, so an app is always in the same place.
+- A second switch picks the order: newest first, the default, or A to Z. A to Z is one list with no groups, and holds every app, stopped ones and the ones that need a look included, so an app is always in the same place. An app that needs a look says what went wrong there too, whichever run the first switch picks.
 - On a phone, both switches fold into one "View" dropdown beside the search, which turns blue when either isn't on its default.
 - A row whose run failed shows it in red, even when the failure is outside the time range and the headline doesn't count it.
-- Search matches app names and what the app did, and covers every app, including the ones listed as problems. It also lists recorded calls to any device whose name matches, for someone who knows what changed but not which app did it.
+- Search matches app names and what the app did, and covers every app, including the ones listed as problems. It also lists recorded calls to any device whose name matches, for someone who knows what changed but not which app did it. Those rows take the icon of what triggered the run, or the warning icon if the call was refused.
 
 **App Detail**
 
 - The headline or its detail line names the handler that failed or was refused.
 - An app is a collection of handlers and jobs. Each handler or job method gets one line: its name first, what triggers it in plain words underneath, and its own status on the right. A job also shows its next run.
-- A trigger with many devices or filters is shortened: it names two devices, then counts the rest and the filters. Picking the handler opens the full list of devices and filters, the file and line, and a link to the code. For a job it opens each scheduled job with its next run and a "Run now" button.
+- A trigger with many devices or filters is shortened: it names two devices, then counts the rest and the filters. When only some of the devices have filters, it says "some have filters" instead of a count. Picking the handler opens the full list of devices and filters, the file and line, and a link to the code. For a job it opens each scheduled job with its next run and a "Run now" button.
 - Picking a handler also filters Activity to it, the same as choosing it in the Handler dropdown.
 - An event filter names the field it checks ("`command` is tv_popup").
-- "Activity" follows, newest first, filtered by handler, by what happened, and by search. Every run gets a row, with quick repeats grouped, except successful runs of interval jobs, which are counted in one line. Near misses get rows too.
+- "Activity" follows, newest first, filtered by handler, by what happened, and by search. Every run gets a row, with quick repeats grouped, except successful runs of interval jobs, which are counted in one line. Near misses get rows too, and so does each Hassette restart, since it explains a gap. Restarts stay in the list when a handler is picked.
 - A near miss is an event whose change matched but which a further condition stopped. It gets one line, "did not pass filter", so runs that did something stand out. Other mismatches aren't shown: they happen all day and there's nothing to do about them.
 - A run's row shows its trigger and how many calls it made. The calls themselves are only in the opened run, so nothing repeats.
+- With no run chosen on the way in, the newest failed or refused run starts open. With neither, none does.
 - Opening a row shows its trigger, what it logged, and its calls to Home Assistant with each answer. A call leads with the action, then "on" and its devices one per line, or "No device". Refused calls come first. A near miss opens to its trigger and the filter that stopped it.
 - The Activity tab replaces the Overview and Handlers tabs. Logs, Code and Config stay. The site-wide Handlers page goes too, since App Detail lists every handler and job.
 

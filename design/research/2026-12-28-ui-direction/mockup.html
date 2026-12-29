@@ -562,7 +562,7 @@ function callList(query) {
   if (!calls.length) return "";
   const names = [...new Set(calls.map((call) => call.on))];
   const list = state.allCalls ? calls : calls.slice(0, CALLS_SHOWN);
-  const rows = list.map((call) => `<div class="row">${icon(call.refused ? "warn" : "event")}<span><b>${esc(call.app)}</b>
+  const rows = list.map((call) => `<div class="row">${icon(call.refused ? "warn" : /^At /.test(call.why) ? "clock" : /button/.test(call.why) ? "press" : "event")}<span><b>${esc(call.app)}</b>
     <span class="dim">${rich(`${call.h} called ${call.op}${names.length > 1 ? ` on ${call.on}` : ""}. ${call.why}.`)}</span></span>
     <span class="status">${call.refused ? '<span class="warn">Refused</span><br> ' : ""}${esc(call.t)}</span></div>`);
   const more = calls.length > list.length ? `<button class="row" data-calls><span></span><span style="color:var(--accent)">Show all ${calls.length} calls</span></button>` : "";
