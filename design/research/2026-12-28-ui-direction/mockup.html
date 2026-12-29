@@ -283,7 +283,7 @@ const SHAPES = {
 };
 SHAPES.bad = SHAPES.warn;
 
-const state = { view: "action", order: "newest", page: "apps", situation: "0", look: "light", width: "desktop", names: "mono", handler: null, open: null, search: "", only: [], find: "", allCalls: false, menu: null };
+const state = { view: "action", order: "newest", page: "apps", situation: "0", look: "light", width: "desktop", names: "tint", handler: null, open: null, search: "", only: [], find: "", allCalls: false, menu: null };
 const UNFILTERED = { handler: null, only: [], find: "" };
 const $ = (selector) => document.querySelector(selector);
 const esc = (text) => String(text ?? "").replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
