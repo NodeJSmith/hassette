@@ -6,13 +6,13 @@
 <title>Hassette UI direction: Apps and App Detail</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist+Mono:wght@400;500;600&family=Schibsted+Grotesk:wght@400;500;600;700&display=swap">
 <style>
 /* The approved look. Everything a redesigned page needs a token for is in these two blocks. */
 :root {
   color-scheme: light;
   --outside: #e9ebef; --page: #edf1f7; --panel: #fff; --sidebar: #fff;
-  --ink: #3e424c; --ink-detail: #4d525d; --ink-dim: #646975;
+  --ink: #3e424c; --ink-detail: #4d525d; --ink-dim: #646975; --ink-off: #9a9fab;
   --line: #e8ebf0; --line-page: #dfe4ec; --edge: #d4d7df; --hover: #f6f6f7;
   --accent: #2f62c4; --accent-bg: #edf3fd; --button: #2f62c4; --button-hover: #2857ae;
   --warn: #8a5700; --warn-dot: #e0a02c; --bad: #b8372d; --bad-dot: #d1402f;
@@ -29,7 +29,7 @@
 :root[data-look="dark"] {
   color-scheme: dark;
   --outside: #0a1120; --page: #111a2e; --panel: #1b2743; --sidebar: #16203a;
-  --ink: #e6eaf2; --ink-detail: #e3e6ec; --ink-dim: #a9b3c5;
+  --ink: #e6eaf2; --ink-detail: #e3e6ec; --ink-dim: #a9b3c5; --ink-off: #66728a;
   --line: #2a3858; --line-page: #2a3858; --edge: #3d4e75; --hover: #22304f;
   --accent: #a5c4ff; --accent-bg: #2a4070; --button: #3a6fd8; --button-hover: #3265cb;
   --warn: #f5c56b; --warn-dot: #f0b13c; --bad: #ff9d93; --bad-dot: #f2675a;
@@ -74,6 +74,13 @@ legend { font-size: 14px; padding: 0 0 4px; }
 .sidebar .on { color: var(--accent); background: var(--accent-bg); font-weight: 600; }
 .sidebar .connected { margin-top: 28px; font-size: 14px; }
 .live { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-inline-end: 8px; background: var(--live-dot); box-shadow: 0 0 0 3px var(--live-halo); }
+
+/* The bar above every page. One time range for the whole site. */
+.bar { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 36px; min-height: 58px; border-bottom: 1px solid var(--line-page); max-width: 1140px; }
+.bar .back { color: var(--accent); }
+.range { display: flex; margin-inline-start: auto; background: var(--panel); border: 1px solid var(--edge); border-radius: 9px; padding: 3px; font-size: 14px; box-shadow: var(--raise-small); }
+.range span { padding: 5px 12px; border-radius: 6px; color: var(--ink-dim); white-space: nowrap; }
+.range .on { color: var(--accent); background: var(--accent-bg); font-weight: 600; }
 
 /* Page */
 .page { padding: 24px 36px 48px; max-width: 1140px; }
@@ -120,10 +127,61 @@ input::placeholder { color: var(--ink-dim); opacity: 1; }
 .switch button:hover { background: var(--hover); }
 .switch button[aria-pressed="true"] { color: var(--accent); background: var(--accent-bg); font-weight: 600; }
 
-/* What happened */
+/* Dropdowns that filter a list, with a search beside them. Any page with a list can use this row. */
+.filters { display: flex; flex-wrap: wrap; gap: 10px; margin: 0 0 12px; align-items: center; }
+.filters input { margin-inline-start: auto; }
+.menu { position: relative; }
+.menu > button { display: flex; gap: 8px; align-items: center; background: var(--panel); border: 1px solid var(--edge); border-radius: 8px; padding: 6px 12px; min-height: 44px; max-width: 100%; box-shadow: var(--raise-small); }
+.menu > button::after { content: ""; width: 7px; height: 7px; border: solid var(--ink-dim); border-width: 0 2px 2px 0; transform: translateY(-2px) rotate(45deg); flex: none; }
+.menu > button.set { border-color: var(--accent); background: var(--accent-bg); }
+.menu > button b { font-weight: 600; overflow-wrap: anywhere; }
+.options { position: absolute; z-index: 2; top: calc(100% + 6px); inset-inline-start: 0; width: max-content; min-width: 250px; max-width: calc(100cqw - 28px); background: var(--panel); border: 1px solid var(--edge); border-radius: 10px; padding: 6px; box-shadow: var(--raise); }
+.options button { width: 100%; display: grid; grid-template-columns: 20px minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 6px 10px; min-height: 40px; border-radius: 6px; }
+.options button:hover { background: var(--hover); }
+.options i { width: 18px; height: 18px; border: 2px solid var(--idle-dot); border-radius: 5px; display: grid; place-items: center; }
+.options.one i { border-radius: 50%; }
+.options [aria-checked="true"] i { background: var(--button); border-color: var(--button); }
+.options [aria-checked="true"] i::after { content: ""; width: 4px; height: 8px; border: solid #fff; border-width: 0 2px 2px 0; transform: translateY(-1px) rotate(45deg); }
+.options .n { color: var(--ink-dim); font-size: 14px; font-variant-numeric: tabular-nums; }
+.options button:disabled, .options button:disabled .n { color: var(--ink-off); cursor: default; background: none; }
+.options button:disabled i { border-color: var(--line-page); }
+.options p { font-size: 14px; color: var(--ink-dim); padding: 6px 10px 2px; }
+.views { display: none; }
+.plain { color: var(--accent); min-height: 44px; padding: 0 6px; }
+
+/* What opens under a handler's line: each set of devices that share the same filters, then where it's written. */
+.rules { background: var(--accent-bg); padding: 2px 8px 12px 62px; font-size: 15px; }
+.rule { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 2px 28px; padding: 9px 0; border-top: 1px solid var(--line-page); }
+.rule h4 { font-size: 14px; margin: 0 0 2px; }
+.rule ul { margin: 0; padding: 0; list-style: none; }
+.rule li { padding: 1px 0; overflow-wrap: anywhere; }
+.rules .src { padding-top: 9px; border-top: 1px solid var(--line-page); }
+.rules .src span { color: var(--accent); }
+
+/* What opens under a job's line */
+.jobs { background: var(--accent-bg); padding: 0 8px 10px 62px; }
+.jobs p { display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: center; justify-content: space-between; padding: 6px 0; font-size: 15px; }
+.jobs button { background: var(--panel); border: 1px solid var(--edge); border-radius: 8px; padding: 5px 13px; min-height: 36px; font-size: 15px; font-weight: 600; box-shadow: var(--raise-small); }
+
+/* Names inside a sentence: code is anything written in Python or as a service, .ent is a device or its value. */
+code { font: inherit; }
+:is(.page, .options, .menu) code { font-family: "Geist Mono", ui-monospace, monospace; font-size: .92em; letter-spacing: -.02em; }
+:is(.dim, .what, .opened) :is(code, .ent) { color: var(--ink); }
+.ent { font-weight: 500; }
+.page .headline h1 code { font: inherit; letter-spacing: inherit; }
+:is(.dim, .what, .opened, .headline p) code { background: color-mix(in srgb, var(--accent) 11%, transparent); border-radius: 5px; padding: 1px 5px; }
+/* No tint where nearly everything is a name: it stops picking anything out. */
+.opened .call code, .rules code { background: none; padding: 0; }
+/* The device a run acted on stands out more than the one that triggered it. */
+.ent.acted, .call .ent { font-weight: 600; color: var(--ink); }
+.did { display: block; }
+/* Bold is a device and code font is a name from the code. Values, times and True or False are plain. */
+.page :is(.trig, .opened) .val { font: inherit; letter-spacing: inherit; background: none; padding: 0; color: inherit; }
+
+/* Activity */
 .event { position: relative; }
-.event::before { content: ""; position: absolute; inset-inline-start: 157px; top: 0; bottom: 0; width: 2px; background: var(--line); }
-.run { width: 100%; display: grid; grid-template-columns: 124px 20px minmax(0, 1fr) auto; gap: 0 14px; padding: 8px; position: relative; }
+.event::before { content: ""; position: absolute; inset-inline-start: 177px; top: 0; bottom: 0; width: 2px; background: var(--line); }
+.run { width: 100%; display: grid; grid-template-columns: 144px 20px minmax(0, 1fr) auto; gap: 0 14px; padding: 8px; position: relative; }
 .time { font-weight: 600; text-align: end; }
 .dot { width: 14px; height: 14px; border-radius: 50%; margin: 5px 0 0 3px; background: var(--good-dot); box-shadow: 0 0 0 4px var(--panel); }
 .k-w .dot { background: var(--warn-dot); }
@@ -133,13 +191,16 @@ input::placeholder { color: var(--ink-dim); opacity: 1; }
 .what { overflow-wrap: anywhere; }
 .what b { font-size: 17px; font-weight: 600; }
 .k-t .what b, .k-s .what b { font-weight: 400; }
-.opened { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); gap: 20px 36px; padding: 4px 8px 22px 188px; font-size: 14px; }
+.opened { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); gap: 20px 36px; padding: 4px 8px 22px 208px; font-size: 14px; }
 .opened h4 { font-size: 14px; margin: 0 0 5px; }
 .opened section + section { margin-top: 16px; }
 .opened p { padding: 2px 0; overflow-wrap: anywhere; }
 .call { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 14px; padding: 6px 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
+.call .on { grid-column: 1 / -1; display: flex; gap: 6px; font-size: 15px; color: var(--ink-dim); }
+.call .on > span > span { display: block; }
+.more { color: var(--accent); min-height: 32px; }
 .call .why { grid-column: 1 / -1; font-weight: 400; }
-.counted { color: var(--ink-dim); font-size: 15px; padding: 16px 8px 14px 188px; max-width: 86ch; }
+.counted { color: var(--ink-dim); font-size: 15px; padding: 16px 8px 14px 208px; max-width: 86ch; }
 
 @container (max-width: 760px) {
   .shell { display: block; }
@@ -153,9 +214,19 @@ input::placeholder { color: var(--ink-dim); opacity: 1; }
   .row { grid-template-columns: 38px minmax(0, 1fr); }
   .row .status { grid-column: 2; text-align: start; }
   .row .status br { display: none; }
-  .tools, .tools input { width: 100%; }
-  .switch { width: 100%; }
-  .switch button { flex: 1; text-align: center; min-height: 44px; }
+  .tools, .filters input { width: 100%; }
+  .tools { flex-wrap: nowrap; }
+  .tools input { flex: 1; }
+  .tools .switch { display: none; }
+  .views { display: block; }
+  .views .options { inset-inline: auto 0; }
+  .more { min-height: 44px; }
+  .jobs button, .options button { min-height: 44px; }
+  .bar { padding: 8px 14px; }
+  .range span { padding-inline: 9px; }
+  .jobs { padding-inline-start: 60px; }
+  .rules { padding-inline-start: 14px; }
+  .rule { grid-template-columns: minmax(0, 1fr); gap: 8px; }
   .run { grid-template-columns: 20px minmax(0, 1fr); }
   .time { grid-column: 2; grid-row: 1; text-align: start; font-size: 15px; }
   .dot { grid-row: 1; margin-top: 4px; }
@@ -169,39 +240,69 @@ input::placeholder { color: var(--ink-dim); opacity: 1; }
 </head>
 <body>
 <div class="controls">
-  <p>Approved direction for the Apps and App Detail pages, with made-up data. On Apps, the two switches and the search work. On App Detail, pick a handler to filter What happened, and pick a run to open it. App rows, tabs, time ranges and the reload and stop buttons are only pictures.</p>
+  <p>Approved direction for the Apps and App Detail pages, with made-up data. On Apps, the two switches and the search work. Searching also lists calls to a matching device: try “stair” or “valve”. On App Detail, pick a handler, or use the dropdowns above Activity, to filter it, and pick a run to open it. One app on Apps opens its App Detail page, and the situation picks which: Plant watering, Stair lights, Nightly backup or House monitor. Other app rows, tabs, time ranges and the reload and stop buttons are only pictures.</p>
 </div>
 <div class="stage"><div id="frame"></div></div>
 <script>
 const DETAIL = [
-  {"name": "Plant watering", "up": "today at 03:12", "head": ["Home Assistant refused 1 of 4 calls today at 10:05.", "water_if_dry called valve.open_valve on greenhouse_valve. Device is offline."], "things": [{"m": "water_if_dry", "w": "When Soil moisture goes down (if is_dry_enough says yes)", "last": "today 10:05", "warn": "1 call refused"}, {"m": "rain_expected", "w": "When Rain forecast changes to rainy", "last": "yesterday 18:20"}], "rows": [{"t": "14:41:18", "h": "water_if_dry", "k": "t", "d": ["Soil moisture 31 → 30"], "why": "is_dry_enough said no", "n": 1}, {"t": "10:05:33", "h": "water_if_dry", "k": "w", "d": ["Soil moisture 19 → 17"], "calls": [["valve.open_valve", "greenhouse_valve", "rejected", "Device is offline", null], ["valve.open_valve", "patio_valve", "success", "", 44], ["switch.turn_on", "garden_pump", "success", "", 31], ["input_text.set_value", "last_watering", "success", "", 26]], "logs": [["10:05:33", "", "Soil is dry, watering 2 zones"], ["10:05:33", "", "Opened valve.greenhouse_valve"]], "n": 1, "ref": 1}, {"t": "03:12:40", "h": null, "k": "s", "d": ["Hassette started"], "n": 1}, {"t": "Yesterday 18:20", "h": "rain_expected", "k": "r", "d": ["Rain forecast cloudy → rainy"], "calls": [], "logs": [], "n": 1, "ref": 0}], "routine": [], "other": 5},
-  {"name": "Stair lights", "up": "today at 03:12", "head": ["light_the_stairs failed at 15:22:09.", "EntityNotFoundError: light.stair_lamp"], "things": [{"m": "light_the_stairs", "w": "When Stair motion changes to on", "last": "today 15:22", "failed": true}, {"m": "darken_the_stairs", "w": "When Stair motion changes to off and stays that way for 4 minutes", "last": "today 14:12"}, {"m": "pick_brightness", "w": "When Outdoor light level changes", "last": "today 13:40"}, {"m": "audit_bulbs", "w": "Every 10 minutes", "last": "today 16:10"}], "rows": [{"t": "15:22:09", "h": "light_the_stairs", "k": "f", "d": ["Stair motion off → on"], "calls": [["light.turn_on", "stair_ceiling", "success", "", 35]], "logs": [["15:22:09", "", "Motion, turning on 2 lights"]], "n": 1, "ref": 0, "err": "EntityNotFoundError"}, {"t": "14:12:40", "h": "darken_the_stairs", "k": "r", "d": ["Stair motion on → off"], "calls": [["light.turn_off", "stair_ceiling", "success", "", 28]], "logs": [], "n": 1, "ref": 0}, {"t": "14:08:12", "h": "light_the_stairs", "k": "r", "d": ["Stair motion off → on", "Stair motion off → on"], "calls": [["light.turn_on", "stair_ceiling", "success", "", 33], ["light.turn_on", "stair_ceiling", "success", "", 33]], "logs": [], "n": 2, "ref": 0}, {"t": "13:40:00", "h": "pick_brightness", "k": "r", "d": ["Outdoor light level 900 → 640"], "calls": [], "logs": [], "n": 1, "ref": 0}, {"t": "03:12:40", "h": null, "k": "s", "d": ["Hassette started"], "n": 1}], "routine": [["audit_bulbs", 143]], "other": 18},
-  {"name": "Nightly backup", "up": "Dec 26 at 11:30", "head": ["No failures in the last 24 hours.", "copy_offsite was the last to run, today at 02:25."], "things": [{"m": "make_backup", "w": "At 02:15 every day", "last": "today 02:15"}, {"m": "copy_offsite", "w": "When Backup status changes to done", "last": "today 02:25"}, {"m": "prune_old_copies", "w": "When you start one of its 3 jobs by hand", "last": null}], "rows": [{"t": "02:25:12", "h": "copy_offsite", "k": "r", "d": ["Backup status running → done"], "calls": [["shell_command.copy_backup", "", "success", "", 890]], "logs": [["02:25:12", "", "Copied the backup offsite"]], "n": 1, "ref": 0}, {"t": "02:15:00", "h": "make_backup", "k": "r", "d": ["At 02:15 every day"], "calls": [["backup.create", "", "success", "", 22]], "logs": [], "n": 1, "ref": 0}], "routine": [], "other": 0}
+  {"name": "Plant watering", "up": "today at 03:12", "head": ["Home Assistant refused 1 of 4 calls today at 10:05.", "water_if_dry called valve.open_valve on Greenhouse valve. Device is offline."], "things": [{"m": "water_if_dry", "w": "When Soil moisture goes down and is_dry_enough is True", "last": "today 10:05", "warn": "1 call refused"}, {"m": "rain_expected", "w": "When Rain forecast changes to rainy", "last": "yesterday 18:20"}], "rows": [{"t": "14:41:18", "h": "water_if_dry", "k": "t", "d": ["Soil moisture 31 → 30"], "why": "is_dry_enough was False", "n": 1}, {"t": "10:05:33", "h": "water_if_dry", "k": "w", "d": ["Soil moisture 19 → 17"], "calls": [["valve.open_valve", "valve.greenhouse_valve", "rejected", "Device is offline", null], ["valve.open_valve", "valve.patio_valve", "success", "", 44], ["switch.turn_on", "switch.garden_pump", "success", "", 31], ["input_text.set_value", "input_text.last_watering", "success", "", 26]], "logs": [["10:05:33", "", "Soil is dry, watering 2 zones"], ["10:05:33", "", "Opened valve.patio_valve"]], "n": 1, "ref": 1}, {"t": "03:12:40", "h": null, "k": "s", "d": ["Hassette started"], "n": 1}, {"t": "Yesterday 18:20", "h": "rain_expected", "k": "r", "d": ["Rain forecast cloudy → rainy"], "calls": [], "logs": [], "n": 1, "ref": 0}], "routine": []},
+  {"name": "Stair lights", "up": "today at 03:12", "head": ["light_the_stairs failed at 15:22:09.", "EntityNotFoundError: light.stair_lamp"], "things": [{"m": "light_the_stairs", "w": "When Stair motion changes to on and is_dark is True", "last": "today 16:08", "failed": true}, {"m": "darken_the_stairs", "w": "When Stair motion changes to off and stays that way for 4 minutes", "last": "today 16:12"}, {"m": "pick_brightness", "w": "When Outdoor light level changes", "last": "today 13:40"}, {"m": "audit_bulbs", "w": "Every 10 minutes", "last": "today 16:10", "next": "at 16:20", "jobs": [["", "at 16:20"]]}], "rows": [{"t": "16:12:44", "h": "darken_the_stairs", "k": "r", "d": ["Stair motion on → off"], "calls": [["light.turn_off", "light.stair_ceiling", "success", "", 30]], "logs": [], "n": 1, "ref": 0}, {"t": "16:10:00", "h": "audit_bulbs", "k": "r", "d": ["Every 10 minutes"], "calls": [], "logs": [], "n": 1, "ref": 0, "routine": true}, {"t": "16:08:19", "h": "light_the_stairs", "k": "r", "d": ["Stair motion off → on"], "calls": [["light.turn_on", "light.stair_ceiling", "success", "", 34]], "logs": [], "n": 1, "ref": 0}, {"t": "16:00:00", "h": "audit_bulbs", "k": "r", "d": ["Every 10 minutes"], "calls": [], "logs": [], "n": 1, "ref": 0, "routine": true}, {"t": "15:50:00", "h": "audit_bulbs", "k": "r", "d": ["Every 10 minutes"], "calls": [], "logs": [], "n": 1, "ref": 0, "routine": true, "stands": 140}, {"t": "15:40:00", "h": "audit_bulbs", "k": "r", "d": ["Every 10 minutes"], "calls": [["light.turn_off", "light.stair_ceiling", "success", "", 29]], "logs": [], "n": 1, "ref": 0, "routine": true}, {"t": "15:22:09", "h": "light_the_stairs", "k": "f", "d": ["Stair motion off → on"], "calls": [["light.turn_on", "light.stair_ceiling", "success", "", 35]], "logs": [["15:22:09", "", "Motion, turning on 2 lights"]], "n": 1, "ref": 0, "err": "EntityNotFoundError"}, {"t": "14:12:40", "h": "darken_the_stairs", "k": "r", "d": ["Stair motion on → off"], "calls": [["light.turn_off", "light.stair_ceiling", "success", "", 28]], "logs": [], "n": 1, "ref": 0}, {"t": "14:08:12", "h": "light_the_stairs", "k": "r", "d": ["Stair motion off → on", "Stair motion off → on"], "calls": [["light.turn_on", "light.stair_ceiling", "success", "", 33], ["light.turn_on", "light.stair_ceiling", "success", "", 33]], "logs": [], "n": 2, "ref": 0}, {"t": "13:52:31", "h": "light_the_stairs", "k": "t", "d": ["Stair motion off → on"], "why": "is_dark was False", "n": 1}, {"t": "13:40:00", "h": "pick_brightness", "k": "r", "d": ["Outdoor light level 900 → 640"], "calls": [], "logs": [], "n": 1, "ref": 0}, {"t": "03:12:40", "h": null, "k": "s", "d": ["Hassette started"], "n": 1}], "routine": [["audit_bulbs", 143]]},
+  {"name": "Nightly backup", "up": "Dec 26 at 11:30", "head": ["No failures in the last 24 hours.", "copy_offsite was the last to run, today at 02:25."], "things": [{"m": "make_backup", "w": "At 02:15 every day", "last": "today 02:15", "next": "tomorrow 02:15", "jobs": [["", "tomorrow 02:15"]]}, {"m": "copy_offsite", "w": "When Backup status changes to done", "last": "today 02:25"}, {"m": "prune_old_copies", "w": "When you start one of its 3 jobs by hand", "last": null, "jobs": [["Keep one week", ""], ["Keep one month", ""], ["Keep one year", ""]]}], "rows": [{"t": "02:25:12", "h": "copy_offsite", "k": "r", "d": ["Backup status running → done"], "calls": [["shell_command.copy_backup", "", "success", "", 890]], "logs": [["02:25:12", "", "Copied the backup offsite"]], "n": 1, "ref": 0}, {"t": "02:15:00", "h": "make_backup", "k": "r", "d": ["At 02:15 every day"], "calls": [["backup.create", "", "success", "", 22]], "logs": [], "n": 1, "ref": 0}], "routine": []},
+  // The hard cases, in the shapes real apps use: many devices, different rules per device, filters with no readable name.
+  {"name": "House monitor", "up": "today at 03:12", "head": ["No failures in the last 24 hours.", "on_light_changed was the last to run, today at 16:02."], "things": [
+    {"m": "on_light_changed", "w": "When Office light, Desk lamp or 4 others change", "last": "today 16:02", "src": "house_monitor.py:31", "rules": [[["Office light", "Desk lamp", "Reading lamp", "Hall lamp", "Fan light", "Shelf light"], "change", []]]},
+    {"m": "on_pets_or_tv", "w": "When Rex outside, Milo outside or 3 others change (some have filters)", "last": "today 15:20", "src": "house_monitor.py:38", "rules": [[["Rex outside", "Milo outside", "Luna outside"], "change", []], [["Living room TV", "Bedroom TV"], "change", ["Not from playing or paused to playing or paused"]]]},
+    {"m": "on_medicine_button", "w": "When Vitamins taken, Flea medicine given or 2 others change and 4 filters pass", "last": "today 08:11", "src": "house_monitor.py:52", "rules": [[["Vitamins taken", "Flea medicine given", "Injection taken", "Weekly shot taken"], "change", ["Event is under 10 seconds old", "New state is not unavailable", "New state is not unknown", "New state passes a lambda"]]]},
+    {"m": "on_popup_switch", "w": "When integration_command is sent and 4 filters pass", "last": null, "src": "house_monitor.py:67", "rules": [[["integration_command"], "sent", ["`command` is tv_popup", "`data.message` is tv_popup", "`data.camera` is back_door", "`data.source` is switch"]]]},
+    {"m": "check_vacuum", "w": "When Vacuum error changes and is_docked is False", "last": "yesterday 21:48", "src": "house_monitor.py:80"}
+  ], "rows": [{"t": "16:02:11", "h": "on_light_changed", "k": "r", "d": ["Desk lamp off → on"], "calls": [], "logs": [], "n": 1, "ref": 0}, {"t": "15:20:40", "h": "on_pets_or_tv", "k": "r", "d": ["Rex outside on → off"], "calls": [["media_player.media_play", "media_player.living_room_tv", "success", "", 61], ["light.turn_off", ["light.desk_lamp", "light.reading_lamp", "light.hall_lamp", "light.fan_light", "light.shelf_light", "light.office_light", "light.porch_light"], "success", "", 48], ["notify.phone", "", "success", "", 40]], "logs": [], "n": 1, "ref": 0}, {"t": "09:30:05", "h": "on_medicine_button", "k": "t", "d": ["Vitamins taken unknown → 08:11"], "why": "Event is under 10 seconds old was False", "n": 1}, {"t": "08:11:02", "h": "on_medicine_button", "k": "r", "d": ["Vitamins taken 08:02 → 08:11"], "calls": [["notify.phone", "", "success", "", 40]], "logs": [], "n": 1, "ref": 0}], "routine": []}
 ];
 // Each app: its last action (made a call, or failed) and its most recent run. null means it has none on record.
 // at is month-day time, on a page seen at 16:16 on Dec 29.
 const APPS = [
-  { n: "Solar totals", action: { at: "12-29 16:15", k: "timer", d: "Every 5 minutes. Called input_number.set_value on Solar today." } },
-  { n: "Stair lights", action: { at: "12-29 16:12", k: "event", d: "Stair motion on → off. Called light.turn_off on Stair ceiling." } },
-  { n: "Front door chime", action: { at: "12-29 15:48", k: "press", d: "Doorbell button was used. Called media_player.play_media on Hall speaker." } },
-  { n: "Laundry finished", action: { at: "12-29 13:20", k: "event", d: "Washer power 212 → 3. Called notify.phone." },
-    recent: { at: "12-29 16:09", k: "event", d: "Washer power 2 → 3. Made no calls." } },
-  { n: "Plant watering", action: { at: "12-29 10:05", k: "event", d: "Soil moisture 19 → 17. Called valve.open_valve on Patio valve, plus 3 other calls." },
-    recent: { at: "12-29 14:20", k: "event", d: "Rain forecast cloudy → sunny. Made no calls." } },
-  { n: "Morning heating", action: { at: "12-29 06:30", k: "clock", d: "At 06:30 on weekdays. Called climate.set_temperature on Downstairs, plus 1 other call." } },
-  { n: "Nightly backup", action: { at: "12-29 02:25", k: "event", d: "Backup status running → done. Called shell_command.copy_backup." } },
-  { n: "Guest mode", action: { at: "12-28 19:04", k: "event", d: "Guest mode off → on. Called light.turn_on on Spare room, plus 2 other calls." } },
-  { n: "Bin day reminder", action: { at: "12-28 18:00", k: "clock", d: "At 18:00 on Mondays. Called notify.phone." } },
+  { n: "Solar totals", action: { at: "12-29 16:15", k: "timer", h: "add_up_solar", d: "Every 5 minutes", calls: [["input_number.set_value", "input_number.solar_today"]] } },
+  { n: "Stair lights", action: { at: "12-29 16:12", k: "event", h: "darken_the_stairs", d: "Stair motion on → off", calls: [["light.turn_off", "light.stair_ceiling"]] } },
+  { n: "Front door chime", action: { at: "12-29 15:48", k: "press", h: "ring_chime", d: "Doorbell button was used", calls: [["media_player.play_media", "media_player.hall_speaker"]] } },
+  { n: "House monitor", action: { at: "12-29 15:20", k: "event", h: "on_pets_or_tv", d: "Rex outside on → off", calls: [["media_player.media_play", "media_player.living_room_tv"]], more: 2 },
+    recent: { at: "12-29 16:02", k: "event", h: "on_light_changed", d: "Desk lamp off → on", calls: [] } },
+  { n: "Laundry finished", action: { at: "12-29 13:20", k: "event", h: "washer_changed", d: "Washer power 212 → 3", calls: [["notify.phone"]] },
+    recent: { at: "12-29 16:09", k: "event", h: "washer_changed", d: "Washer power 2 → 3", calls: [] } },
+  { n: "Plant watering", action: { at: "12-29 10:05", k: "event", h: "water_if_dry", d: "Soil moisture 19 → 17", calls: [["valve.open_valve", "valve.greenhouse_valve"], ["valve.open_valve", "valve.patio_valve"]], more: 2 } },
+  { n: "Morning heating", action: { at: "12-29 06:30", k: "clock", h: "warm_up", d: "At 06:30 on weekdays", calls: [["climate.set_temperature", "climate.living_room"]], more: 1 } },
+  { n: "Nightly backup", action: { at: "12-29 02:25", k: "event", h: "copy_offsite", d: "Backup status running → done", calls: [["shell_command.copy_backup"]] } },
+  { n: "Guest mode", action: { at: "12-28 19:04", k: "event", h: "welcome_guest", d: "Guest mode off → on", calls: [["light.turn_on", "light.spare_room"]], more: 2 } },
+  { n: "Bin day reminder", action: { at: "12-28 18:00", k: "clock", h: "remind", d: "At 18:00 on Mondays", calls: [["notify.phone"]] } },
   { n: "Holiday lights", action: { at: "12-24 17:10", k: "bad", s: "Run failed", d: "Started by hand. turn_on_porch raised TimeoutError." },
-    recent: { at: "12-29 03:12", k: "clock", d: "When Hassette started. Made no calls." } },
-  { n: "Router check", action: null, recent: { at: "12-29 16:14", k: "timer", d: "Every 2 minutes. Made no calls." } },
-  { n: "Window watcher", action: null, recent: { at: "12-28 21:40", k: "event", d: "Bedroom window open → closed. Made no calls." } },
+    recent: { at: "12-29 03:12", k: "clock", h: "check_season", d: "When Hassette started", calls: [] } },
+  { n: "Router check", action: null, recent: { at: "12-29 16:14", k: "timer", h: "ping_router", d: "Every 2 minutes", calls: [] } },
+  { n: "Window watcher", action: null, recent: { at: "12-28 21:40", k: "event", h: "window_changed", d: "Bedroom window open → closed", calls: [] } },
   { n: "Leak alert", action: null, recent: null },
   { n: "Pool pump", stopped: true, action: null, recent: null },
 ];
+// Every recorded call in the time range, newest first. The search on Apps looks through these.
+const CALLS = [
+  { t: "16:12", app: "Stair lights", h: "darken_the_stairs", why: "Stair motion on → off", op: "light.turn_off", on: "Stair ceiling" },
+  { t: "16:08", app: "Stair lights", h: "light_the_stairs", why: "Stair motion off → on", op: "light.turn_on", on: "Stair ceiling" },
+  { t: "15:48", app: "Front door chime", h: "ring_chime", why: "Doorbell button was used", op: "media_player.play_media", on: "Hall speaker" },
+  { t: "15:40", app: "Stair lights", h: "audit_bulbs", why: "Every 10 minutes", op: "light.turn_off", on: "Stair ceiling" },
+  { t: "15:22", app: "Stair lights", h: "light_the_stairs", why: "Stair motion off → on", op: "light.turn_on", on: "Stair ceiling" },
+  { t: "15:20", app: "House monitor", h: "on_pets_or_tv", why: "Rex outside on → off", op: "media_player.media_play", on: "Living room TV" },
+  { t: "15:20", app: "House monitor", h: "on_pets_or_tv", why: "Rex outside on → off", op: "light.turn_off", on: "Desk lamp" },
+  { t: "14:12", app: "Stair lights", h: "darken_the_stairs", why: "Stair motion on → off", op: "light.turn_off", on: "Stair ceiling" },
+  { t: "14:08", app: "Stair lights", h: "light_the_stairs", why: "Stair motion off → on", op: "light.turn_on", on: "Stair ceiling" },
+  { t: "10:05", app: "Plant watering", h: "water_if_dry", why: "Soil moisture 19 → 17", op: "valve.open_valve", on: "Greenhouse valve", refused: true },
+  { t: "10:05", app: "Plant watering", h: "water_if_dry", why: "Soil moisture 19 → 17", op: "valve.open_valve", on: "Patio valve" },
+  { t: "06:30", app: "Morning heating", h: "warm_up", why: "At 06:30 on weekdays", op: "climate.set_temperature", on: "Living room" },
+  { t: "Yesterday 23:42", app: "Guest mode", h: "lights_out", why: "At 23:42, 10 minutes after the last motion", op: "light.turn_off", on: "Stair ceiling" },
+  { t: "Yesterday 19:04", app: "Guest mode", h: "welcome_guest", why: "Guest mode off → on", op: "light.turn_on", on: "Spare room" },
+];
+const CALLS_SHOWN = 5;
+const DEVICES_SHOWN = 5;
+const RUN_CALLS_SHOWN = 8;
 const PROBLEMS = [
-  [{"n": "Plant watering", "d": "Home Assistant refused valve.open_valve. Device is offline.", "s": "1 call refused", "t": "10:05", "k": "warn"}],
-  [{"n": "Morning heating", "d": "on_initialize raised ConnectError, so none of its handlers or jobs are active.", "s": "Didn't start", "t": "03:12", "k": "bad"}, {"n": "Stair lights", "d": "light_the_stairs raised EntityNotFoundError: light.stair_lamp.", "s": "1 run failed", "t": "15:22", "k": "bad"}, {"n": "Plant watering", "d": "Home Assistant refused valve.open_valve. Device is offline.", "s": "1 call refused", "t": "10:05", "k": "warn"}],
+  [{"n": "Plant watering", "d": "water_if_dry called valve.open_valve on Greenhouse valve. Device is offline.", "s": "1 call refused", "t": "10:05", "k": "warn"}],
+  [{"n": "Morning heating", "d": "on_initialize raised ConnectError, so none of its handlers or jobs are active.", "s": "Didn't start", "t": "03:12", "k": "bad"}, {"n": "Stair lights", "d": "light_the_stairs raised EntityNotFoundError: light.stair_lamp.", "s": "1 run failed", "t": "15:22", "k": "bad"}, {"n": "Plant watering", "d": "water_if_dry called valve.open_valve on Greenhouse valve. Device is offline.", "s": "1 call refused", "t": "10:05", "k": "warn"}],
+  [],
   []
 ];
 const GROUPS = ["Needs a look", "Today", "Yesterday", "Earlier", "Ran, but made no calls", "No runs recorded", "Not running"];
@@ -209,7 +310,7 @@ const DAYS = { "12-29": "Today", "12-28": "Yesterday" };
 const OUTCOME = { success: "Accepted", pending: "Waiting", rejected: "Refused", connection_lost: "No answer, connection lost", unresolved: "No answer", not_sent: "Never sent" };
 const CONTROLS = {
   page: ["Page", { apps: "Apps", detail: "App Detail" }],
-  situation: ["Situation", { 0: "Refused call", 1: "Failure", 2: "All fine" }],
+  situation: ["Situation", { 0: "Refused call", 1: "Failure", 2: "All fine", 3: "Complex triggers" }],
   look: ["Theme", { light: "Light", dark: "Dark" }],
   width: ["Width", { desktop: "Desktop", phone: "Phone" }],
 };
@@ -224,9 +325,50 @@ const SHAPES = {
 };
 SHAPES.bad = SHAPES.warn;
 
-const state = { view: "action", order: "newest", page: "apps", situation: "0", look: "light", width: "desktop", handler: null, open: null, search: "" };
+const state = { view: "action", order: "newest", page: "apps", situation: "0", look: "light", width: "desktop", handler: null, open: null, search: "", only: [], find: "", allCalls: false, menu: null, expanded: [] };
+const UNFILTERED = { handler: null, only: [], find: "" };
 const $ = (selector) => document.querySelector(selector);
 const esc = (text) => String(text ?? "").replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+// Stand-in: finds names by their shape. The page knows which parts are names, so it won't need to guess.
+const rich = (text) => esc(text)
+  .replace(/\b(?:[a-z0-9]+(?:_[a-z0-9]+)+|[a-z_]+)\.[a-z0-9_]+\b|\b[a-z0-9]+(?:_[a-z0-9]+)+\b|\b[A-Z]\w+Error\b/g, "<code>$&</code>")
+  .replace(/\b(?:True|False)\b/g, '<code class="val">$&</code>')
+  .replace(/(^|\. )([A-Z][\w ]*?) (\S+) → ([\w:]+)/g, '$1<span class="ent">$2</span> <span class="ent">$3 → $4</span>')
+  .replace(/(<\/code> on )([A-Z][\w ]*)/g, '$1<span class="ent">$2</span>');
+// Every part of a trigger that has to hold looks the same, whether Hassette or the app's own function checks it.
+const ent = (text) => `<span class="ent">${text}</span>`;
+const val = (text) => `<span class="ent val">${text}</span>`;
+const trigger = (text) => rich(text)
+  .replace(/([Ww])hen ([A-Z][^<]*?) (changes?)(?=,| |$)/g, (_, w, devices, change) => `${w}hen ${devices.split(/(, | or )/).map((part) => (/^[A-Z]/.test(part) ? ent(part) : part)).join("")} ${change}`)
+  .replace(/^When ([A-Z][\w ]*?) (goes (?:down|up))/, (_, device, change) => `When ${ent(device)} ${val(change)}`)
+  .replace(/ changes to (\w+)/, (_, value) => ` changes to ${val(value)}`)
+  .replace(/(for |^Every |^At )(\d+ minutes|\d\d:\d\d)/, (_, before, time) => before + val(time));
+// Stand-in: the page uses the friendly name Home Assistant gives the entity.
+const nameOf = (id) => id.split(".").pop().replaceAll("_", " ").replace(/^./, (c) => c.toUpperCase()).replace(/\btv\b/i, "TV");
+
+/** A call acts on no device, one, or several. */
+const targets = (target) => [target || []].flat();
+
+/** What a run called, naming up to two devices. Repeats of the same call count once. */
+function calledText(calls, more = 0) {
+  const distinct = [...new Map(calls.map((call) => [`${call[0]} ${call[1]}`, call])).values()];
+  const [operation] = distinct[0];
+  const same = distinct.filter((call) => call[0] === operation);
+  const devices = same.flatMap(([, target]) => targets(target).map((id) => `<span class="ent acted">${esc(nameOf(id))}</span>`));
+  const unnamed = devices.length - 2;
+  const on = unnamed > 0 ? `${devices[0]}, ${devices[1]} and ${plural(unnamed, "other device")}` : devices.join(" and ");
+  const others = distinct.length - same.length + more;
+  return `called <code>${esc(operation)}</code>${on ? ` on ${on}` : ""}${others ? `, plus ${plural(others, "other call")}` : ""}`;
+}
+
+/** An app's run in words: what triggered it, then which handler ran and what it called. */
+function runLine(cause, calls, more, handler) {
+  const name = `<code>${esc(handler)}</code>`;
+  return calls.length ? `${cause}<span class="did">${name} ${calledText(calls, more)}</span>` : `${cause}. ${name} made no calls`;
+}
+// The data above keeps 24-hour times so they sort and match. Everything on the page shows them as 12-hour.
+const twelveHour = (text) => text.replace(/\b(\d\d):(\d\d)(:\d\d)?\b/g, (_, hour, minute, second = "") => `${hour % 12 || 12}:${minute}${second}\u00a0${hour < 12 ? "AM" : "PM"}`);
+const show = (html) => html.replace(/>[^<]+/g, twelveHour);
 const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
 const icon = (kind) => `<span class="icon" style="--c:var(--icon-${kind});--b:var(--icon-${kind}-bg)" aria-hidden="true"><svg viewBox="0 0 24 24">${SHAPES[kind]}</svg></span>`;
 
@@ -239,40 +381,90 @@ function kindOf(thing) {
   return /^Every \d/.test(thing.w) ? "timer" : "clock";
 }
 
-function callLine([operation, target, outcome, error, ms]) {
+/** Cuts a long list short, with a button that shows the rest in place. `key` names the list within the opened run. */
+function shorten(items, limit, key) {
+  const hidden = items.length - limit;
+  if (hidden < 2 || state.expanded.includes(key)) return items.join("");
+  return `${items.slice(0, limit).join("")}<button class="more" data-more="${key}">Show ${hidden} more</button>`;
+}
+
+function callLine([operation, target, outcome, error, ms], index) {
   const accepted = outcome === "success";
   const bad = !accepted && outcome !== "pending";
-  return `<div class="call"><span>${esc(operation)}<br><span class="dim">${esc(target)}</span></span>
-    <span class="${accepted ? "good" : bad ? "bad" : "dim"}">${OUTCOME[outcome]}${accepted ? `, ${ms} ms` : ""}</span>
-    ${!bad ? "" : `<span class="why bad">${esc(error)}</span>`}</div>`;
+  // The action leads because every call has one. Devices are in the plain font, so the two never look alike.
+  const devices = targets(target).map((id) => `<span class="ent">${esc(nameOf(id))}</span>`);
+  return `<div class="call"><code>${esc(operation)}</code>
+    <span class="${accepted ? "good" : bad ? "warn" : "dim"}">${OUTCOME[outcome]}${accepted ? `, ${ms} ms` : ""}</span>
+    <span class="on">${devices.length ? `<span>on</span><span>${shorten(devices, DEVICES_SHOWN, `call-${index}`)}</span>` : "No device"}</span>
+    ${!bad ? "" : `<span class="why warn">${esc(error)}</span>`}</div>`;
 }
 
 function openedRun(run) {
   const section = (title, body) => `<section><h4>${title}</h4>${body}</section>`;
   const lines = (items) => items.map((item) => `<p>${item}</p>`).join("");
-  const cause = section(run.d.length > 1 ? "What set them off" : "What set it off", lines(run.d.map(esc)));
-  if (run.k === "t") return `<div class="opened"><div>${cause}</div><div>${section("Why it was turned away", lines([esc(run.why)]))}</div></div>`;
+  const cause = section(run.d.length > 1 ? "Triggers" : "Trigger", lines(run.d.map(rich)));
+  if (run.k === "t") return `<div class="opened"><div>${cause}</div><div>${section("Filter", lines([rich(run.why)]))}</div></div>`;
   const logs = run.logs.length ? lines(run.logs.map(([time, , text]) => `<span class="dim">${esc(time)}</span> ${esc(text)}`)) : '<p class="dim">Nothing.</p>';
   // Calls that weren't accepted come first.
   const ordered = [...run.calls].sort((a, b) => (a[2] === "success") - (b[2] === "success"));
-  const calls = ordered.slice(0, 8).map(callLine).join("") + (ordered.length > 8 ? `<p class="dim">and ${ordered.length - 8} more</p>` : "") || '<p class="dim">None.</p>';
-  return `<div class="opened"><div>${cause}${section("What it logged", logs)}</div><div>${section("Calls to Home Assistant", calls)}</div></div>`;
+  const calls = shorten(ordered.map(callLine), RUN_CALLS_SHOWN, "calls") || '<p class="dim">None.</p>';
+  return `<div class="opened"><div>${cause}${section("Logs", logs)}</div><div>${section("Calls to Home Assistant", calls)}</div></div>`;
 }
 
+// A run that did not pass its filter gets one line, so real runs stand out. Opening it says why.
 function runRow(run, index) {
-  const title = run.k === "s" ? run.d[0] : run.k === "t" ? `${run.h} was turned away, ${run.why}` : run.h;
+  const title = run.k === "s" ? run.d[0] : run.k === "t" ? `${run.h} did not pass filter` : run.h;
   const cause = run.d.length > 1 ? `${run.d[0]}, and ${run.d.length - 1} more` : run.d[0];
-  const calls = run.calls?.length ? `. ${plural(run.calls.length, "call")} to Home Assistant` : "";
-  const flag = run.k === "f" ? `<span class="flag bad">${esc(run.err)}</span>` : run.k === "w" ? `<span class="flag warn">${plural(run.ref, "call")} refused</span>` : "";
+  // Opening the row lists the calls, so the row only counts them.
+  const line = run.calls ? `${rich(cause)}. Made ${plural(run.calls.length || "no", "call")}` : rich(cause);
+  const flag = run.k === "f" ? `<span class="flag bad">${rich(run.err)}</span>` : run.k === "w" ? `<span class="flag warn">${plural(run.ref, "call")} refused</span>` : "";
   const inner = `<span class="time">${esc(run.t)}</span><span class="dot"></span>
-    <span class="what"><b>${run.k === "f" ? "Failed: " : ""}${esc(title)}${run.n > 1 ? ` ×${run.n}` : ""}</b>${run.k === "s" ? "" : `<br><span class="dim">${esc(cause)}${calls}</span>`}</span>${flag}`;
+    <span class="what"><b>${run.k === "f" ? "Failed: " : ""}${rich(title)}${run.n > 1 ? ` ×${run.n}` : ""}</b>${"st".includes(run.k) ? "" : `<br><span class="dim">${line}</span>`}</span>${flag}`;
   if (run.k === "s") return `<div class="event k-s"><div class="run">${inner}</div></div>`;
   const open = state.open === index;
   return `<div class="event k-${run.k}"><button class="run" data-run="${index}" aria-expanded="${open}">${inner}</button>${open ? openedRun(run) : ""}</div>`;
 }
 
+// What the log can be filtered by. A run can match more than one: a failed run may also have made calls.
+const KINDS = [
+  ["failed", "Failed", (run) => run.k === "f" && !run.timeout],
+  ["timeout", "Timed out", (run) => run.timeout],
+  ["refused", "Call refused", (run) => run.ref > 0],
+  ["called", "Made calls", (run) => run.calls?.length > 0],
+  ["quiet", "Made no calls", (run) => run.k === "r" && !run.calls.length],
+  ["away", "Did not pass filter", (run) => run.k === "t"],
+  ["cancelled", "Cancelled or skipped", (run) => run.k === "c"],
+  ["restart", "Restarts", (run) => run.k === "s"],
+];
+const runText = (run) => [run.h, run.err, run.why, ...run.d, ...(run.calls ?? []).flatMap(([op, on, , error]) => [op, ...targets(on).flatMap((id) => [id, nameOf(id)]), error]), ...(run.logs ?? []).map(([, , text]) => text)].join(" ").toLowerCase();
+
+/** A dropdown. `options` are [value, text, count] rows; `one` means picking one replaces the last. */
+function menu(name, label, chosen, options, one) {
+  const open = state.menu === name;
+  const texts = options.filter(([value]) => value && chosen.includes(value)).map(([, text]) => text);
+  const summary = !texts.length ? "All" : texts.length > 2 ? `${texts.length} kinds` : texts.join(", ");
+  const rows = options.map(([value, text, count]) => {
+    const on = value ? chosen.includes(value) : !chosen.length;
+    return `<button role="${one ? "menuitemradio" : "menuitemcheckbox"}" aria-checked="${on}" data-pick="${name}" data-value="${esc(value)}" ${count || on || !value ? "" : "disabled"}><i></i><span>${rich(text)}</span><span class="n">${count}</span></button>`;
+  });
+  return `<div class="menu"><button data-menu="${name}" aria-haspopup="true" aria-expanded="${open}" class="${texts.length ? "set" : ""}"><span>${label}: <b>${rich(summary)}</b></span></button>
+    ${open ? `<div class="options ${one ? "one" : ""}" role="menu">${rows.join("")}</div>` : ""}</div>`;
+}
+
+/** Counts follow the picked handler, so a row says how many entries picking it would show. */
+function filterBar(app, byHandler) {
+  const count = (runs) => runs.reduce((total, run) => total + (run.stands ?? run.n), 0);
+  const own = app.rows.filter((run) => run.h);
+  const handlers = [["", "All", count(own.filter((run) => !run.routine))], ...app.things.map(({ m }) => [m, m, count(own.filter((run) => run.h === m))])];
+  const kinds = KINDS.map(([key, label, test]) => [key, label, count(byHandler.filter(test))]);
+  const active = state.handler || state.only.length || state.find;
+  return `<div class="filters">${menu("handler", "Handler", state.handler ? [state.handler] : [], handlers, true)}
+    ${menu("only", "Show", state.only, kinds)}${active ? '<button class="plain" data-all>Clear</button>' : ""}
+    <input id="find" type="search" aria-label="Search activity" placeholder="Search" value="${esc(state.find)}"></div>`;
+}
+
 function headline(title, detail, worst) {
-  return `<div class="headline ${worst ? `is-${worst}` : ""}"><h1>${esc(title)}</h1><p>${esc(detail)}</p></div>`;
+  return `<div class="headline ${worst ? `is-${worst}` : ""}"><h1>${rich(title)}</h1><p>${rich(detail)}</p></div>`;
 }
 
 function detailPage() {
@@ -282,48 +474,80 @@ function detailPage() {
   const worst = app.rows.some((run) => run.k === "f") ? "bad" : problem >= 0 ? "warn" : null;
   const things = app.things.map((thing) => {
     const flag = thing.failed ? '<br> <span class="bad">1 run failed</span>' : thing.warn ? `<br> <span class="warn">${esc(thing.warn)}</span>` : "";
+    const jobs = state.handler === thing.m && thing.jobs ? `<div class="jobs">${thing.jobs.map(([name, next]) =>
+      `<p><span>${esc([name, next && `Next run ${next}`].filter(Boolean).join(". "))}</span><button data-picture>Run now</button></p>`).join("")}</div>` : "";
+    const rule = ([devices, change, filters]) => `<div class="rule"><div><h4>${change === "sent" ? "Event" : `Any of these ${change}`.replace("Any of these change", devices.length > 1 ? "Any of these changes" : "Changes to")}</h4><ul>${devices.map((name) => `<li>${rich(name)}</li>`).join("")}</ul></div>
+      <div><h4>${filters.length > 1 ? "Filters, all must pass" : "Filter"}</h4><ul>${filters.map((filter) => `<li>${esc(filter).replace(/`(.+?)`/g, "<code>$1</code>")}</li>`).join("") || '<li class="dim">None</li>'}</ul></div></div>`;
+    const rules = state.handler === thing.m && thing.src ? `<div class="rules">${(thing.rules ?? []).map(rule).join("")}<p class="src"><code>${esc(thing.src)}</code> <span>View code</span></p></div>` : "";
     return `<button class="row" data-handler="${esc(thing.m)}" aria-pressed="${state.handler === thing.m}">${icon(kindOf(thing))}
-      <span><b>${esc(thing.m)}</b><span class="dim">${esc(thing.w)}</span></span>
-      <span class="status">${thing.last ? `Ran ${esc(thing.last)}` : "No runs on record"}${flag}</span></button>`;
+      <span><b>${rich(thing.m)}</b><span class="dim trig">${trigger(thing.w)}${thing.next ? `. Next ${esc(thing.next)}` : ""}</span></span>
+      <span class="status">${thing.last ? `Ran ${esc(thing.last)}` : "No runs on record"}${flag}</span></button>${jobs}${rules}`;
   });
   const shown = (handler) => !state.handler || handler === state.handler;
-  const runs = app.rows.map((run, index) => (run.k === "s" || shown(run.h) ? runRow(run, index) : ""));
-  const empty = state.handler && !app.rows.some((run) => run.h === state.handler) ? `<p class="counted">${esc(state.handler)} has no runs to show in this time range.</p>` : "";
-  const routine = app.routine.filter(([handler]) => shown(handler)).map(([handler, count]) => `${count} of ${handler}`);
-  const counted = [
-    routine.length ? `Not listed: routine runs with no problems (${routine.join(", ")}).` : "",
-    app.other && !state.handler ? `${plural(app.other, "change")} didn't match what a handler listens for.` : "",
-  ].filter(Boolean).join(" ");
+  // Restarts stay with a handler's runs, since they explain a gap. The dropdowns and search show only what matches.
+  const byHandler = app.rows.filter((run) => run.k === "s" || shown(run.h));
+  const kinds = KINDS.filter(([key]) => state.only.includes(key));
+  const find = state.find.trim().toLowerCase();
+  // Routine runs are only counted until someone asks for something, or arrives from an Apps row that describes one.
+  const asked = state.handler || kinds.length || find;
+  const listed = (run) => asked || !run.routine || app.rows.indexOf(run) === state.open;
+  const matches = (run) => byHandler.includes(run) && listed(run) && (!kinds.length || kinds.some(([, , test]) => test(run))) && (!find || runText(run).includes(find));
+  const runs = app.rows.map((run, index) => (matches(run) ? runRow(run, index) : ""));
+  const none = !app.rows.some((run) => matches(run) && (run.k !== "s" || !state.handler || state.only.includes("restart")));
+  const empty = none ? `<p class="counted">Nothing matches in this time range.</p>` : "";
+  const routine = app.routine.map(([handler, count]) => `<button class="more" data-pick="handler" data-value="${handler}">${count} of <code>${handler}</code></button>`);
+  const missing = app.rows.filter((run) => run.stands && matches(run));
+  const counted = !asked && routine.length ? `Not listed: routine runs with no problems (${routine.join(", ")}).`
+    : missing.map((run) => `The other ${run.stands - 1} runs of <code>${run.h}</code> would be here too. The mock-up only has a few.`).join(" ");
   return `<div class="top"><div><div class="name">${esc(app.name)}</div><div class="dim small"><i class="live"></i>Running since ${esc(app.up)}</div></div>
       <div class="pills"><span class="main">Reload</span><span>Stop</span><span>Capture debug logs</span></div></div>
     <div class="tabs"><span class="on">Activity</span><span>Logs</span><span>Code</span><span>Config</span></div>
     ${headline(...app.head, worst)}
     <div class="panel">${things.join("")}</div>
-    <div class="section"><h2>What happened ${state.handler ? '<button class="clear" data-all>Show everything</button>' : ""}</h2>
-      <div class="pills"><span class="on">24 hours</span><span>7 days</span><span>Pick a time</span></div></div>
-    <div class="panel">${runs.join("")}${empty}${counted ? `<p class="counted">${esc(counted)}</p>` : ""}</div>`;
+    <div class="section"><h2>Activity</h2></div>
+    ${filterBar(app, byHandler)}
+    <div class="panel">${runs.join("")}${empty}${counted ? `<p class="counted">${counted}</p>` : ""}</div>`;
 }
 
-const appRow = (app) => `<div class="row">${icon(app.k)}<span><b>${esc(app.n)}</b><span class="dim">${esc(app.d)}</span></span>
-  <span class="status">${app.s ? `<span class="${app.k}">${esc(app.s)}</span><br> ` : ""}${esc(app.t)}</span></div>`;
+/** Every app row is a link on the site. Here only the app that App Detail has data for opens. */
+function appRow(app) {
+  const inner = `${icon(app.k)}<span><b>${esc(app.n)}</b><span class="dim">${app.calls ? runLine(rich(app.d), app.calls, app.more, app.h) : rich(app.d)}</span></span>
+    <span class="status">${app.s ? `<span class="${app.k}">${esc(app.s)}</span><br> ` : ""}${esc(app.t)}</span>`;
+  const time = app.t.match(/\d\d:\d\d/)?.[0];
+  return DETAIL[state.situation].name === app.n ? `<button class="row" data-app="${time}">${inner}</button>` : `<div class="row">${inner}</div>`;
+}
+const appText = (app) => [app.n, app.h, app.d, ...(app.calls ?? []).flatMap(([op, on]) => [op, ...targets(on).map(nameOf)])].join(" ").toLowerCase();
 
 /** One app as the row for the chosen view: which run it describes, and the group it goes in. */
 function rowFor(app) {
   const newest = app.recent === undefined ? app.action : app.recent;
   const run = state.view === "action" ? app.action ?? newest : newest;
   if (app.stopped) return { n: app.n, d: "Autostart is off.", t: "Stopped", k: "none", at: "", day: "Not running" };
-  if (!run) return { n: app.n, d: "Waiting for something to set it off.", t: "", k: "none", at: "", day: "No runs recorded" };
+  if (!run) return { n: app.n, d: "Waiting for a trigger.", t: "", k: "none", at: "", day: "No runs recorded" };
   const [date, time] = run.at.split(" ");
   const day = DAYS[date] ?? "Earlier";
   const idle = state.view === "action" && !app.action;
   const when = day === "Earlier" ? `Dec ${date.slice(3)} ${time}` : idle || state.order === "name" ? `${day} ${time}` : time;
-  return { n: app.n, d: run.d, t: when, k: run.k, s: run.s, at: run.at, day: idle ? "Ran, but made no calls" : day };
+  return { n: app.n, h: run.h, d: run.d, calls: run.calls, more: run.more, t: when, k: run.k, s: run.s, at: run.at, day: idle ? "Ran, but made no calls" : day };
 }
 
-const choice = (key, label, options) => `<div class="switch" role="group" aria-label="${label}">${Object.entries(options)
-  .map(([value, text]) => `<button data-choice="${key}" data-value="${value}" aria-pressed="${state[key] === value}">${text}</button>`).join("")}</div>`;
-const viewSwitch = () => choice("view", "Which run each row shows", { action: "Last action", recent: "Most recent run" });
-const orderSwitch = () => choice("order", "Order", { newest: "Newest first", name: "A to Z" });
+// The two choices about the Apps list. The first option of each is the default.
+const VIEWS = {
+  view: ["Which run each row shows", { action: "Last action", recent: "Most recent run" }],
+  order: ["Order", { newest: "Newest first", name: "A to Z" }],
+};
+const viewSwitches = () => Object.entries(VIEWS).map(([key, [label, options]]) => `<div class="switch" role="group" aria-label="${label}">${Object.entries(options)
+  .map(([value, text]) => `<button data-choice="${key}" data-value="${value}" aria-pressed="${state[key] === value}">${text}</button>`).join("")}</div>`).join("");
+
+/** The same two choices in one dropdown, for a narrow screen. The button is blue when either isn't the default. */
+function viewMenu() {
+  const open = state.menu === "views";
+  const changed = Object.entries(VIEWS).some(([key, [, options]]) => state[key] !== Object.keys(options)[0]);
+  const groups = Object.entries(VIEWS).map(([key, [label, options]]) => `<div role="group" aria-label="${label}"><p>${label}</p>${Object.entries(options)
+    .map(([value, text]) => `<button role="menuitemradio" aria-checked="${state[key] === value}" data-choice="${key}" data-value="${value}"><i></i><span>${text}</span></button>`).join("")}</div>`);
+  return `<div class="menu views"><button data-menu="views" aria-haspopup="true" aria-expanded="${open}" class="${changed ? "set" : ""}"><b>View</b></button>
+    ${open ? `<div class="options one" role="menu">${groups.join("")}</div>` : ""}</div>`;
+}
 
 /** Every app in one list, problem apps included, so an app is always in the same place. */
 function byName(rows, problems, activity, query) {
@@ -332,27 +556,41 @@ function byName(rows, problems, activity, query) {
       const problem = problems.find((other) => other.n === app.n);
       return problem ? { ...problem, t: `Today ${problem.t}` } : app;
     })
-    .filter((app) => `${app.n} ${app.d} ${activity[app.n]}`.toLowerCase().includes(query))
+    .filter((app) => `${appText(app)} ${activity[app.n]}`.includes(query))
     .sort((a, b) => a.n.localeCompare(b.n));
   if (!apps.length) return `<p class="dim">No app matches “${esc(state.search)}”.</p>`;
   return `<div class="panel">${apps.map((app) => appRow({ ...app, t: app.t || "No runs recorded" })).join("")}</div>`;
 }
 
+/** Calls to devices whose name matches, for when someone knows what changed but not which app did it. */
+function callList(query) {
+  const calls = query ? CALLS.filter((call) => call.on.toLowerCase().includes(query)) : [];
+  if (!calls.length) return "";
+  const names = [...new Set(calls.map((call) => call.on))];
+  const list = state.allCalls ? calls : calls.slice(0, CALLS_SHOWN);
+  const rows = list.map((call) => `<div class="row">${icon(call.refused ? "warn" : /^Every /.test(call.why) ? "timer" : /^At /.test(call.why) ? "clock" : /button/.test(call.why) ? "press" : "event")}<span><b>${esc(call.app)}</b>
+    <span class="dim">${rich(`${call.h} called ${call.op}${names.length > 1 ? ` on ${call.on}` : ""}. ${call.why}.`)}</span></span>
+    <span class="status">${call.refused ? '<span class="warn">Refused</span><br> ' : ""}${esc(call.t)}</span></div>`);
+  const more = calls.length > list.length ? `<button class="row" data-calls><span></span><span style="color:var(--accent)">Show all ${calls.length} calls</span></button>` : "";
+  return `<h3>Calls to ${esc(names.length > 1 ? `devices matching “${state.search.trim()}”` : names[0])}, last 24 hours</h3><div class="panel">${rows.join("")}${more}</div>`;
+}
+
 function appList() {
   const query = state.search.trim().toLowerCase();
+  const calls = callList(query);
   const problems = PROBLEMS[state.situation];
   const rows = APPS.map(rowFor).sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0));
   const quiet = rows.filter((app) => !problems.some((problem) => problem.n === app.n));
   // Searching covers every app, so problem apps are listed again, and match on what they last did as well as what went wrong.
-  const activity = Object.fromEntries(rows.map((app) => [app.n, app.d]));
+  const activity = Object.fromEntries(rows.map((app) => [app.n, appText(app)]));
   const pool = query ? [...problems.map((app) => ({ ...app, day: "Needs a look" })), ...quiet] : quiet;
-  const found = pool.filter((app) => `${app.n} ${app.d} ${activity[app.n]}`.toLowerCase().includes(query));
-  if (state.order === "name") return byName(rows, problems, activity, query);
-  if (!found.length) return `<p class="dim">No app matches “${esc(state.search)}”.</p>`;
+  const found = pool.filter((app) => `${appText(app)} ${activity[app.n]}`.includes(query));
+  if (state.order === "name") return byName(rows, problems, activity, query) + calls;
+  if (!found.length) return `<p class="dim">No app matches “${esc(state.search)}”${calls ? "" : ", and no app called a device with that name in the last 24 hours"}.</p>${calls}`;
   return GROUPS.map((group) => {
     const apps = found.filter((app) => app.day === group);
     return apps.length ? `<h3>${group}</h3><div class="panel">${apps.map(appRow).join("")}</div>` : "";
-  }).join("");
+  }).join("") + calls;
 }
 
 function appsPage() {
@@ -366,15 +604,16 @@ function appsPage() {
   return `<div class="top"><div class="name">Apps</div><div class="pills"><span class="main">Reload changed</span><span>Reload all</span></div></div>
     ${head}${problems.length ? `<div class="panel">${problems.map(appRow).join("")}</div>` : ""}
     <div class="section"><h2>${problems.length && state.order === "newest" ? "Everything else" : "All apps"}</h2>
-      <div class="tools">${viewSwitch()}${orderSwitch()}<input id="search" type="search" aria-label="Search apps" placeholder="Search name or activity" value="${esc(state.search)}"></div></div>
+      <div class="tools">${viewSwitches()}<input id="search" type="search" aria-label="Search apps, activity and devices" placeholder="Search apps or devices" value="${esc(state.search)}">${viewMenu()}</div></div>
     <div id="list">${appList()}</div>`;
 }
 
 function draw() {
   document.documentElement.dataset.look = state.look;
   $("#frame").className = state.width === "phone" ? "phone" : "";
-  $("#frame").innerHTML = `<div class="shell"><div class="sidebar"><b>Hassette</b><span class="on">Apps</span><span>Handlers</span><span>Logs</span><span>Config</span><span>Diagnostics</span><span class="connected"><i class="live"></i>Connected</span></div>
-    <div class="page">${state.page === "apps" ? appsPage() : detailPage()}</div></div>`;
+  $("#frame").innerHTML = show(`<div class="shell"><div class="sidebar"><b>Hassette</b><span class="on">Apps</span><span>Logs</span><span>Config</span><span>Diagnostics</span><span class="connected"><i class="live"></i>Connected</span></div>
+    <div><div class="bar">${state.page === "detail" ? '<button class="back" data-set="page" data-value="apps">‹ Apps</button>' : ""}<div class="range"><span>Since restart</span><span>1h</span><span class="on">24h</span><span>7d</span></div></div>
+    <div class="page">${state.page === "apps" ? appsPage() : detailPage()}</div></div></div>`);
   document.querySelectorAll(".controls button").forEach((button) => button.setAttribute("aria-pressed", state[button.dataset.set] === button.dataset.value));
 }
 
@@ -383,30 +622,67 @@ $(".controls").insertAdjacentHTML("beforeend", Object.entries(CONTROLS).map(([ke
 
 document.addEventListener("click", (event) => {
   const button = event.target.closest("button");
-  if (!button) return;
-  const { set, value, handler, run, choice: key } = button.dataset;
+  // Picking in the Show dropdown keeps it open, so several can be turned on.
+  const wasOpen = state.menu;
+  if (!event.target.closest(".options")) state.menu = null;
+  if (!button) return wasOpen ? draw() : undefined;
+  const { set, value, handler, run, menu: name, pick, calls, picture, app, more, choice: key } = button.dataset;
+  if (picture !== undefined) return;
   let again;
   if (set) {
     state[set] = value;
-    if (set === "situation") Object.assign(state, { handler: null, open: null });
+    if (set === "situation" || set === "page") Object.assign(state, UNFILTERED, { open: null, expanded: [] });
+  } else if (app) {
+    // The run the row described arrives already open.
+    const index = DETAIL[state.situation].rows.findIndex((entry) => entry.t.startsWith(app));
+    Object.assign(state, UNFILTERED, { page: "detail", open: index < 0 ? null : index, expanded: [] });
   } else if (key) {
     state[key] = value;
-    again = `[data-choice="${key}"][data-value="${value}"]`;
+    again = `${state.menu ? ".options" : ".switch"} [data-choice="${key}"][data-value="${value}"]`;
   } else if (handler) {
     state.handler = state.handler === handler ? null : handler;
     again = `[data-handler="${handler}"]`;
+  } else if (more) {
+    state.expanded = [...state.expanded, more];
+    again = '.run[aria-expanded="true"]';
   } else if (run) {
-    state.open = state.open === Number(run) ? -1 : Number(run);
+    Object.assign(state, { open: state.open === Number(run) ? -1 : Number(run), expanded: [] });
     again = `[data-run="${run}"]`;
+  } else if (name) {
+    state.menu = wasOpen === name ? null : name;
+    again = `[data-menu="${name}"]`;
+  } else if (pick === "handler") {
+    Object.assign(state, { handler: value || null, menu: null });
+    again = '[data-menu="handler"]';
+  } else if (pick) {
+    state.only = state.only.includes(value) ? state.only.filter((kind) => kind !== value) : [...state.only, value];
+    again = `[data-pick="only"][data-value="${value}"]`;
+  } else if (calls !== undefined) {
+    state.allCalls = true;
   } else {
-    state.handler = null;
+    Object.assign(state, UNFILTERED);
   }
   draw();
   if (again) $(again)?.focus({ preventScroll: true });
 });
+document.addEventListener("keydown", (event) => {
+  if (event.key !== "Escape" || !state.menu) return;
+  const name = state.menu;
+  state.menu = null;
+  draw();
+  $(`[data-menu="${name}"]`).focus();
+});
 document.addEventListener("input", (event) => {
-  state.search = event.target.value;
-  $("#list").innerHTML = appList();
+  const { id, value } = event.target;
+  if (id === "find") {
+    state.find = value;
+    draw();
+    $("#find").focus();
+    $("#find").setSelectionRange(value.length, value.length);
+    return;
+  }
+  Object.assign(state, { search: value, allCalls: false });
+  $("#list").innerHTML = show(appList());
 });
 draw();
 </script>

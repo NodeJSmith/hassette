@@ -35,12 +35,16 @@ This is the approved direction for the redesign, starting with the Apps and App 
 
 The current UI reads as flat and muted. The new one uses color and depth on the things people read, not on the frame around them.
 
-- One sans family throughout, Schibsted Grotesk. No serif titles, and no monospace outside code.
+- One sans family throughout, Schibsted Grotesk. No serif titles. Geist Mono is for names from code: handlers, services, functions, error types, event fields and file locations.
 - Content sits on raised panels over a tinted page. Panels hold rows. Don't put a panel inside a panel. A picture that has to be decoded doesn't belong.
 - The headline sits on a tint for the worst thing it reports: red for a failure or an app that isn't working, amber for a refused call, green when there's neither.
 - Every handler, job and app row has a colored icon for what starts it: something happening, a button press or a start by hand, a clock time or delay, or a repeating interval. A row with a problem gets a warning icon instead, and an app with no runs gets a neutral one. Use `lucide-react` icons.
 - Hassette works the icon out from the registration, so app authors set nothing. The entity domains `event`, `button` and `input_button` count as a button press. With more than one kind of trigger, the first one listed wins. An app's row takes the icon of the run it describes.
+- Inside a sentence, each style means one thing. Bold is a device. Code font on a pale blue tint is a name from code. Values, times, and True or False are plain text. The change that triggered a run ("**Stair motion off → on**") is bold as a whole.
+- Leave out the tint where nearly everything is a name from code, such as a run's list of calls or the details under a handler. The big headline uses the page's own font throughout.
+- Show a device by its friendly name. Its entity id stands in only when it has none.
 - Green marks what worked: finished runs and accepted calls. Blue marks what's selected and the main button.
+- Red is for failures and amber for refused calls, in every place that mentions them.
 - Color isn't reserved for problems. Use it where it helps someone scan, and pair it with text or shape so it never carries meaning alone.
 - Light is the default. Dark is navy, not grey, and follows the same rules. Text meets 4.5:1 in both, including on selected rows.
 - Tabs are a row of words with the active one underlined in blue.
@@ -52,29 +56,40 @@ People come here because something happened that shouldn't have, or something di
 
 - The page opens with a short headline that answers "what's wrong here?", and one smaller line of detail. Failures come before refused calls. With neither, it says nothing failed in the time range.
 - Failed and timed-out runs are failures. A call that got no answer or was never sent counts with refused calls. Cancelled and skipped runs, and calls still waiting, are neutral.
-- One time range covers the whole page, headline included, except on Apps: there it covers the headline and the apps that need a look, while each app's run shows whatever the range, with its date. The status bar already has that control, so don't add a second one. The mock-up's time buttons are pictures of it.
+- One time range covers the whole page, headline included, except on Apps: there it covers the headline and the apps that need a look, while each app's run shows whatever the range, with its date. The control sits in a bar above every page, in the same place, and no page adds its own.
 - Say a run "called" something or "made no calls", never that it "did nothing": it may have done something Hassette doesn't record, such as its own web request.
+- Times are 12-hour everywhere, including inside a schedule's text. Letting someone choose is #5255.
+- A list is filtered with a row of dropdowns and a search beside them, not a row of buttons. A dropdown names what it filters and what's picked, and each option shows its count, routine runs included. An option that would show nothing is disabled and clearly fainter than the rest. The search box just says "Search" unless it covers more than the list under it.
+- Anything cut short ("Show 2 more") opens in place. Don't write "and 2 more" with no way to see them.
+- Labels are plain nouns: Activity, Trigger, Filter, Logs. An event that a filter stopped "did not pass filter", and the reason reads "`is_dark` was False".
 - The headline never claims more than Hassette recorded. A finished run and an accepted call don't prove the device moved.
 
 **Apps**
 
 - The headline counts the apps that need a look: a failure or refused call in the time range, or an app that failed to start or is blocked. Those apps come next, each with what went wrong in words.
 - An app gets one row, however many instances it has. If only one instance has the problem, the row names it.
-- Every other app follows, so someone can work back from when something happened. Each row describes one run: what set it off and the calls it made to Home Assistant. The time and day are when that run started.
+- Every other app follows, so someone can work back from when something happened. Each row describes one run: what triggered it, then on its own line the handler, what it called and the device, as in "`darken_the_stairs` called `light.turn_off` on **Stair ceiling**". It names up to two devices and counts the rest. A run with no calls stays on one line: "Every 2 minutes. `ping_router` made no calls". The time and day are when that run started.
+- Opening an app from its row lands on App Detail with that same run already open. Activity lists that run even when it would normally leave it out: a routine interval run, or one from before the time range.
 - A switch picks which run, and its label says so. Rows are newest first by that run, split by day. "Last action", the default, is the app's latest run that made a call or failed. "Most recent run" is its latest run of any kind. Nothing about a run's trigger or timing hides it.
 - In the last-action view, apps that acted come first, then apps that ran but made no calls, each group newest first. In both views, apps with no runs recorded come after those, and stopped and disabled apps come last; the headline doesn't count them as running.
-- A second switch picks the order: newest first, the default, or A to Z. A to Z is one list with no groups, and holds every app, stopped ones and the ones that need a look included, so an app is always in the same place.
+- A second switch picks the order: newest first, the default, or A to Z. A to Z is one list with no groups, and holds every app, stopped ones and the ones that need a look included, so an app is always in the same place. An app that needs a look says what went wrong there too, whichever run the first switch picks.
+- On a phone, both switches fold into one "View" dropdown beside the search, which turns blue when either isn't on its default.
 - A row whose run failed shows it in red, even when the failure is outside the time range and the headline doesn't count it.
-- Search matches app names and what the app did, and covers every app, including the ones listed as problems.
+- Search matches app names and what the app did, and covers every app, including the ones listed as problems. It also lists recorded calls to any device whose name matches, for someone who knows what changed but not which app did it. Those rows take the icon of what triggered the run, or the warning icon if the call was refused.
 
 **App Detail**
 
 - The headline or its detail line names the handler that failed or was refused.
-- An app is a collection of handlers and jobs. Each handler or job method gets one line: its name first, what triggers it in plain words underneath, and its own status on the right.
-- "What happened" follows, newest first. Every run gets a row, with quick repeats grouped, except successful runs of interval jobs, which are counted in one line. Near misses get rows too.
-- A near miss is an event whose change matched but which a further condition turned away. Other mismatches are only counted.
-- Opening a row shows what set it off, the calls it made to Home Assistant with each answer, and what it logged.
-- Activity replaces the Overview and Handlers tabs. Logs, Code and Config stay.
+- An app is a collection of handlers and jobs. Each handler or job method gets one line: its name first, what triggers it in plain words underneath, and its own status on the right. A job also shows its next run.
+- A trigger with many devices or filters is shortened: it names two devices, then counts the rest and the filters. When only some of the devices have filters, it says "some have filters" instead of a count. Picking the handler opens the full list of devices and filters, the file and line, and a link to the code. For a job it opens each scheduled job with its next run and a "Run now" button.
+- Picking a handler also filters Activity to it, the same as choosing it in the Handler dropdown.
+- An event filter names the field it checks ("`command` is tv_popup").
+- "Activity" follows, newest first, filtered by handler, by what happened, and by search. Every run gets a row, with quick repeats grouped, except routine ones. A routine run is an interval job's run that succeeded with no call refused, whether or not it made calls. Those are counted in one line, and the count is a link that picks the handler. They get rows like any other run once someone picks a handler, picks something in Show, or searches. Near misses get rows too, and so does each Hassette restart, since it explains a gap. Restarts stay in the list when a handler is picked.
+- A near miss is an event whose change matched but which a further condition stopped. It gets one line, "did not pass filter", so runs that did something stand out. Other mismatches aren't shown: they happen all day and there's nothing to do about them.
+- A run's row shows its trigger and how many calls it made. The calls themselves are only in the opened run, so nothing repeats.
+- With no run chosen on the way in, the newest failed or refused run starts open. With neither, none does.
+- Opening a row shows its trigger, what it logged, and its calls to Home Assistant with each answer. A call leads with the action, then "on" and its devices one per line, or "No device". Refused calls come first. A near miss opens to its trigger and the filter that stopped it.
+- The Activity tab replaces the Overview and Handlers tabs. Logs, Code and Config stay. The site-wide Handlers page goes too, since App Detail lists every handler and job.
 
 ## Visual Baseline
 
