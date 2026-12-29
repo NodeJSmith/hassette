@@ -179,8 +179,8 @@ code { font: inherit; }
 
 /* Activity */
 .event { position: relative; }
-.event::before { content: ""; position: absolute; inset-inline-start: 157px; top: 0; bottom: 0; width: 2px; background: var(--line); }
-.run { width: 100%; display: grid; grid-template-columns: 124px 20px minmax(0, 1fr) auto; gap: 0 14px; padding: 8px; position: relative; }
+.event::before { content: ""; position: absolute; inset-inline-start: 177px; top: 0; bottom: 0; width: 2px; background: var(--line); }
+.run { width: 100%; display: grid; grid-template-columns: 144px 20px minmax(0, 1fr) auto; gap: 0 14px; padding: 8px; position: relative; }
 .time { font-weight: 600; text-align: end; }
 .dot { width: 14px; height: 14px; border-radius: 50%; margin: 5px 0 0 3px; background: var(--good-dot); box-shadow: 0 0 0 4px var(--panel); }
 .k-w .dot { background: var(--warn-dot); }
@@ -190,7 +190,7 @@ code { font: inherit; }
 .what { overflow-wrap: anywhere; }
 .what b { font-size: 17px; font-weight: 600; }
 .k-t .what b, .k-s .what b { font-weight: 400; }
-.opened { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); gap: 20px 36px; padding: 4px 8px 22px 188px; font-size: 14px; }
+.opened { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); gap: 20px 36px; padding: 4px 8px 22px 208px; font-size: 14px; }
 .opened h4 { font-size: 14px; margin: 0 0 5px; }
 .opened section + section { margin-top: 16px; }
 .opened p { padding: 2px 0; overflow-wrap: anywhere; }
@@ -199,7 +199,7 @@ code { font: inherit; }
 .call .on > span > span { display: block; }
 .more { color: var(--accent); min-height: 32px; }
 .call .why { grid-column: 1 / -1; font-weight: 400; }
-.counted { color: var(--ink-dim); font-size: 15px; padding: 16px 8px 14px 188px; max-width: 86ch; }
+.counted { color: var(--ink-dim); font-size: 15px; padding: 16px 8px 14px 208px; max-width: 86ch; }
 
 @container (max-width: 760px) {
   .shell { display: block; }
@@ -364,6 +364,9 @@ function runLine(cause, calls, more, handler) {
   const name = `<code>${esc(handler)}</code>`;
   return calls.length ? `${cause}<span class="did">${name} ${calledText(calls, more)}</span>` : `${cause}. ${name} made no calls`;
 }
+// The data above keeps 24-hour times so they sort and match. Everything on the page shows them as 12-hour.
+const twelveHour = (text) => text.replace(/\b(\d\d):(\d\d)(:\d\d)?\b/g, (_, hour, minute, second = "") => `${hour % 12 || 12}:${minute}${second}\u00a0${hour < 12 ? "AM" : "PM"}`);
+const show = (html) => html.replace(/>[^<]+/g, twelveHour);
 const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
 const icon = (kind) => `<span class="icon" style="--c:var(--icon-${kind});--b:var(--icon-${kind}-bg)" aria-hidden="true"><svg viewBox="0 0 24 24">${SHAPES[kind]}</svg></span>`;
 
@@ -602,9 +605,9 @@ function appsPage() {
 function draw() {
   document.documentElement.dataset.look = state.look;
   $("#frame").className = state.width === "phone" ? "phone" : "";
-  $("#frame").innerHTML = `<div class="shell"><div class="sidebar"><b>Hassette</b><span class="on">Apps</span><span>Logs</span><span>Config</span><span>Diagnostics</span><span class="connected"><i class="live"></i>Connected</span></div>
+  $("#frame").innerHTML = show(`<div class="shell"><div class="sidebar"><b>Hassette</b><span class="on">Apps</span><span>Logs</span><span>Config</span><span>Diagnostics</span><span class="connected"><i class="live"></i>Connected</span></div>
     <div><div class="bar">${state.page === "detail" ? '<button class="back" data-set="page" data-value="apps">‹ Apps</button>' : ""}<div class="range"><span>Since restart</span><span>1h</span><span class="on">24h</span><span>7d</span></div></div>
-    <div class="page">${state.page === "apps" ? appsPage() : detailPage()}</div></div></div>`;
+    <div class="page">${state.page === "apps" ? appsPage() : detailPage()}</div></div></div>`);
   document.querySelectorAll(".controls button").forEach((button) => button.setAttribute("aria-pressed", state[button.dataset.set] === button.dataset.value));
 }
 
@@ -673,7 +676,7 @@ document.addEventListener("input", (event) => {
     return;
   }
   Object.assign(state, { search: value, allCalls: false });
-  $("#list").innerHTML = appList();
+  $("#list").innerHTML = show(appList());
 });
 draw();
 </script>
