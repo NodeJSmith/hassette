@@ -253,22 +253,22 @@ const DETAIL = [
 // Each app: its last action (made a call, or failed) and its most recent run. null means it has none on record.
 // at is month-day time, on a page seen at 16:16 on Dec 29.
 const APPS = [
-  { n: "Solar totals", action: { at: "12-29 16:15", k: "timer", d: "Every 5 minutes", calls: [["input_number.set_value", "input_number.solar_today"]] } },
-  { n: "Stair lights", action: { at: "12-29 16:12", k: "event", d: "Stair motion on → off", calls: [["light.turn_off", "light.stair_ceiling"]] } },
-  { n: "Front door chime", action: { at: "12-29 15:48", k: "press", d: "Doorbell button was used", calls: [["media_player.play_media", "media_player.hall_speaker"]] } },
-  { n: "House monitor", action: { at: "12-29 15:20", k: "event", d: "Rex outside on → off", calls: [["media_player.media_play", "media_player.living_room_tv"]], more: 2 },
-    recent: { at: "12-29 16:02", k: "event", d: "Desk lamp off → on", calls: [] } },
-  { n: "Laundry finished", action: { at: "12-29 13:20", k: "event", d: "Washer power 212 → 3", calls: [["notify.phone"]] },
-    recent: { at: "12-29 16:09", k: "event", d: "Washer power 2 → 3", calls: [] } },
-  { n: "Plant watering", action: { at: "12-29 10:05", k: "event", d: "Soil moisture 19 → 17", calls: [["valve.open_valve", "valve.greenhouse_valve"], ["valve.open_valve", "valve.patio_valve"]], more: 2 } },
-  { n: "Morning heating", action: { at: "12-29 06:30", k: "clock", d: "At 06:30 on weekdays", calls: [["climate.set_temperature", "climate.living_room"]], more: 1 } },
-  { n: "Nightly backup", action: { at: "12-29 02:25", k: "event", d: "Backup status running → done", calls: [["shell_command.copy_backup"]] } },
-  { n: "Guest mode", action: { at: "12-28 19:04", k: "event", d: "Guest mode off → on", calls: [["light.turn_on", "light.spare_room"]], more: 2 } },
-  { n: "Bin day reminder", action: { at: "12-28 18:00", k: "clock", d: "At 18:00 on Mondays", calls: [["notify.phone"]] } },
+  { n: "Solar totals", action: { at: "12-29 16:15", k: "timer", h: "add_up_solar", d: "Every 5 minutes", calls: [["input_number.set_value", "input_number.solar_today"]] } },
+  { n: "Stair lights", action: { at: "12-29 16:12", k: "event", h: "darken_the_stairs", d: "Stair motion on → off", calls: [["light.turn_off", "light.stair_ceiling"]] } },
+  { n: "Front door chime", action: { at: "12-29 15:48", k: "press", h: "ring_chime", d: "Doorbell button was used", calls: [["media_player.play_media", "media_player.hall_speaker"]] } },
+  { n: "House monitor", action: { at: "12-29 15:20", k: "event", h: "on_pets_or_tv", d: "Rex outside on → off", calls: [["media_player.media_play", "media_player.living_room_tv"]], more: 2 },
+    recent: { at: "12-29 16:02", k: "event", h: "on_light_changed", d: "Desk lamp off → on", calls: [] } },
+  { n: "Laundry finished", action: { at: "12-29 13:20", k: "event", h: "washer_changed", d: "Washer power 212 → 3", calls: [["notify.phone"]] },
+    recent: { at: "12-29 16:09", k: "event", h: "washer_changed", d: "Washer power 2 → 3", calls: [] } },
+  { n: "Plant watering", action: { at: "12-29 10:05", k: "event", h: "water_if_dry", d: "Soil moisture 19 → 17", calls: [["valve.open_valve", "valve.greenhouse_valve"], ["valve.open_valve", "valve.patio_valve"]], more: 2 } },
+  { n: "Morning heating", action: { at: "12-29 06:30", k: "clock", h: "warm_up", d: "At 06:30 on weekdays", calls: [["climate.set_temperature", "climate.living_room"]], more: 1 } },
+  { n: "Nightly backup", action: { at: "12-29 02:25", k: "event", h: "copy_offsite", d: "Backup status running → done", calls: [["shell_command.copy_backup"]] } },
+  { n: "Guest mode", action: { at: "12-28 19:04", k: "event", h: "welcome_guest", d: "Guest mode off → on", calls: [["light.turn_on", "light.spare_room"]], more: 2 } },
+  { n: "Bin day reminder", action: { at: "12-28 18:00", k: "clock", h: "remind", d: "At 18:00 on Mondays", calls: [["notify.phone"]] } },
   { n: "Holiday lights", action: { at: "12-24 17:10", k: "bad", s: "Run failed", d: "Started by hand. turn_on_porch raised TimeoutError." },
-    recent: { at: "12-29 03:12", k: "clock", d: "When Hassette started", calls: [] } },
-  { n: "Router check", action: null, recent: { at: "12-29 16:14", k: "timer", d: "Every 2 minutes", calls: [] } },
-  { n: "Window watcher", action: null, recent: { at: "12-28 21:40", k: "event", d: "Bedroom window open → closed", calls: [] } },
+    recent: { at: "12-29 03:12", k: "clock", h: "check_season", d: "When Hassette started", calls: [] } },
+  { n: "Router check", action: null, recent: { at: "12-29 16:14", k: "timer", h: "ping_router", d: "Every 2 minutes", calls: [] } },
+  { n: "Window watcher", action: null, recent: { at: "12-28 21:40", k: "event", h: "window_changed", d: "Bedroom window open → closed", calls: [] } },
   { n: "Leak alert", action: null, recent: null },
   { n: "Pool pump", stopped: true, action: null, recent: null },
 ];
@@ -276,7 +276,7 @@ const APPS = [
 const CALLS = [
   { t: "16:12", app: "Stair lights", h: "darken_the_stairs", why: "Stair motion on → off", op: "light.turn_off", on: "Stair ceiling" },
   { t: "16:08", app: "Stair lights", h: "light_the_stairs", why: "Stair motion off → on", op: "light.turn_on", on: "Stair ceiling" },
-  { t: "15:48", app: "Front door chime", h: "ring", why: "Doorbell button was used", op: "media_player.play_media", on: "Hall speaker" },
+  { t: "15:48", app: "Front door chime", h: "ring_chime", why: "Doorbell button was used", op: "media_player.play_media", on: "Hall speaker" },
   { t: "15:22", app: "Stair lights", h: "light_the_stairs", why: "Stair motion off → on", op: "light.turn_on", on: "Stair ceiling" },
   { t: "15:20", app: "House monitor", h: "on_pets_or_tv", why: "Rex outside on → off", op: "media_player.media_play", on: "Living room TV" },
   { t: "15:20", app: "House monitor", h: "on_pets_or_tv", why: "Rex outside on → off", op: "light.turn_off", on: "Desk lamp" },
@@ -286,13 +286,13 @@ const CALLS = [
   { t: "10:05", app: "Plant watering", h: "water_if_dry", why: "Soil moisture 19 → 17", op: "valve.open_valve", on: "Patio valve" },
   { t: "06:30", app: "Morning heating", h: "warm_up", why: "At 06:30 on weekdays", op: "climate.set_temperature", on: "Living room" },
   { t: "Yesterday 23:42", app: "Guest mode", h: "lights_out", why: "At 23:42, 10 minutes after the last motion", op: "light.turn_off", on: "Stair ceiling" },
-  { t: "Yesterday 19:04", app: "Guest mode", h: "welcome", why: "Guest mode off → on", op: "light.turn_on", on: "Spare room" },
+  { t: "Yesterday 19:04", app: "Guest mode", h: "welcome_guest", why: "Guest mode off → on", op: "light.turn_on", on: "Spare room" },
 ];
 const CALLS_SHOWN = 5;
 const DEVICES_SHOWN = 5;
 const PROBLEMS = [
-  [{"n": "Plant watering", "d": "Home Assistant refused valve.open_valve on Greenhouse valve. Device is offline.", "s": "1 call refused", "t": "10:05", "k": "warn"}],
-  [{"n": "Morning heating", "d": "on_initialize raised ConnectError, so none of its handlers or jobs are active.", "s": "Didn't start", "t": "03:12", "k": "bad"}, {"n": "Stair lights", "d": "light_the_stairs raised EntityNotFoundError: light.stair_lamp.", "s": "1 run failed", "t": "15:22", "k": "bad"}, {"n": "Plant watering", "d": "Home Assistant refused valve.open_valve on Greenhouse valve. Device is offline.", "s": "1 call refused", "t": "10:05", "k": "warn"}],
+  [{"n": "Plant watering", "d": "water_if_dry called valve.open_valve on Greenhouse valve. Device is offline.", "s": "1 call refused", "t": "10:05", "k": "warn"}],
+  [{"n": "Morning heating", "d": "on_initialize raised ConnectError, so none of its handlers or jobs are active.", "s": "Didn't start", "t": "03:12", "k": "bad"}, {"n": "Stair lights", "d": "light_the_stairs raised EntityNotFoundError: light.stair_lamp.", "s": "1 run failed", "t": "15:22", "k": "bad"}, {"n": "Plant watering", "d": "water_if_dry called valve.open_valve on Greenhouse valve. Device is offline.", "s": "1 call refused", "t": "10:05", "k": "warn"}],
   [],
   []
 ];
@@ -353,10 +353,11 @@ function calledText(calls, more = 0) {
   return `Called <code>${esc(operation)}</code>${on ? ` on ${on}` : ""}${others ? `, plus ${plural(others, "other call")}` : ""}`;
 }
 
-/** A run in words, the same on both pages: what triggered it, then what it called. */
-function runLine(cause, calls, more) {
-  if (!calls.length) return `${cause}. Made no calls`;
-  return state.calls === "line" ? `${cause}<span class="did">${calledText(calls, more)}</span>` : `${cause}. ${calledText(calls, more)}`;
+/** A run in words, the same on both pages: what triggered it, then what it called. Apps names the handler; App Detail's row already has. */
+function runLine(cause, calls, more, handler) {
+  const did = calls.length ? calledText(calls, more) : "Made no calls";
+  const text = handler ? `<code>${esc(handler)}</code> ${did[0].toLowerCase()}${did.slice(1)}` : did;
+  return state.calls === "line" && calls.length ? `${cause}<span class="did">${text}</span>` : `${cause}. ${text}`;
 }
 const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
 const icon = (kind) => `<span class="icon" style="--c:var(--icon-${kind});--b:var(--icon-${kind}-bg)" aria-hidden="true"><svg viewBox="0 0 24 24">${SHAPES[kind]}</svg></span>`;
@@ -492,12 +493,12 @@ function detailPage() {
 
 /** Every app row is a link on the site. Here only the app that App Detail has data for opens. */
 function appRow(app) {
-  const inner = `${icon(app.k)}<span><b>${esc(app.n)}</b><span class="dim">${app.calls ? runLine(rich(app.d), app.calls, app.more) : rich(app.d)}</span></span>
+  const inner = `${icon(app.k)}<span><b>${esc(app.n)}</b><span class="dim">${app.calls ? runLine(rich(app.d), app.calls, app.more, app.h) : rich(app.d)}</span></span>
     <span class="status">${app.s ? `<span class="${app.k}">${esc(app.s)}</span><br> ` : ""}${esc(app.t)}</span>`;
   const time = app.t.match(/\d\d:\d\d/)?.[0];
   return DETAIL[state.situation].name === app.n ? `<button class="row" data-app="${time}">${inner}</button>` : `<div class="row">${inner}</div>`;
 }
-const appText = (app) => [app.n, app.d, ...(app.calls ?? []).flatMap(([op, on]) => [op, ...targets(on).map(nameOf)])].join(" ").toLowerCase();
+const appText = (app) => [app.n, app.h, app.d, ...(app.calls ?? []).flatMap(([op, on]) => [op, ...targets(on).map(nameOf)])].join(" ").toLowerCase();
 
 /** One app as the row for the chosen view: which run it describes, and the group it goes in. */
 function rowFor(app) {
@@ -509,7 +510,7 @@ function rowFor(app) {
   const day = DAYS[date] ?? "Earlier";
   const idle = state.view === "action" && !app.action;
   const when = day === "Earlier" ? `Dec ${date.slice(3)} ${time}` : idle || state.order === "name" ? `${day} ${time}` : time;
-  return { n: app.n, d: run.d, calls: run.calls, more: run.more, t: when, k: run.k, s: run.s, at: run.at, day: idle ? "Ran, but made no calls" : day };
+  return { n: app.n, h: run.h, d: run.d, calls: run.calls, more: run.more, t: when, k: run.k, s: run.s, at: run.at, day: idle ? "Ran, but made no calls" : day };
 }
 
 const choice = (key, label, options) => `<div class="switch" role="group" aria-label="${label}">${Object.entries(options)
@@ -537,7 +538,7 @@ function callList(query) {
   const names = [...new Set(calls.map((call) => call.on))];
   const list = state.allCalls ? calls : calls.slice(0, CALLS_SHOWN);
   const rows = list.map((call) => `<div class="row">${icon(call.refused ? "warn" : "event")}<span><b>${esc(call.app)}</b>
-    <span class="dim">${rich(`Called ${call.op}${names.length > 1 ? ` on ${call.on}` : ""}. ${call.why}.`)}</span></span>
+    <span class="dim">${rich(`${call.h} called ${call.op}${names.length > 1 ? ` on ${call.on}` : ""}. ${call.why}.`)}</span></span>
     <span class="status">${call.refused ? '<span class="warn">Refused</span><br> ' : ""}${esc(call.t)}</span></div>`);
   const more = calls.length > list.length ? `<button class="row" data-calls><span></span><span style="color:var(--accent)">Show all ${calls.length} calls</span></button>` : "";
   return `<h3>Calls to ${esc(names.length > 1 ? `devices matching “${state.search.trim()}”` : names[0])}, last 24 hours</h3><div class="panel">${rows.join("")}${more}</div>`;
