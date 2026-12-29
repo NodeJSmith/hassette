@@ -22,28 +22,45 @@ The interface is an operational and diagnostic tool. It should make a quick heal
 
 ## Target Direction
 
-This is the direction for the redesign, starting with App Detail. **It isn't built yet.** The App Detail structure is approved. Theme, colors, fonts and spacing are provisional: they get their own review before any redesigned page ships, so don't turn them into global tokens yet. The sections after this one describe the UI as it ships today.
+This is the approved direction for the redesign, starting with the Apps and App Detail pages. **It isn't built yet.** Structure and look are both approved, in light and dark. The sections after this one describe the UI as it ships today.
 
 - **Redesigning a page:** follow this section. Where it conflicts with a later section, this one wins.
 - **Fixing or extending a page that hasn't been redesigned:** follow the later sections. Don't mix the two looks on one page.
 - **When a redesigned page ships:** move what it settled into the later sections. Keep an old rule until no page uses it.
-- **The shared shell** (sidebar, status bar, global tokens) hasn't been redesigned. The mock-up's sidebar is only a picture, so scope new styles to the page and leave the shell alone.
+- **The shared shell** (sidebar, status bar, global tokens) hasn't been redesigned. The mock-up's sidebar shows the selected state and a white background, not a new layout.
 
-`design/research/2026-12-28-app-detail-direction/mockup.html` is the reference for App Detail. It holds the provisional sizes, colors and spacing. The README beside it records what was rejected and why, the open questions, and the data the backend doesn't serve yet. No other page has an approved mock-up yet, so get one approved before building it.
+`design/research/2026-12-28-ui-direction/mockup.html` is the reference for both pages. Its two token blocks hold the approved light and dark colors, and its CSS holds sizes and spacing. The README beside it records what was rejected and why, the open questions, and the data the backend doesn't serve yet. No other page has an approved mock-up, so get one approved before building it.
 
-**The look (provisional)**
+**The look**
 
-- One sans family throughout, Schibsted Grotesk in the mock-up. No serif titles, and no monospace outside code.
-- Light by default, with soft charcoal text and very faint lines. Dark mode stays and follows the same rules, but it has no mock-up yet. Secondary text still meets 4.5:1.
-- Color is for problems. Healthy rows are grey, and only failures and refused calls stand out. The one exception is the small dot for running and connected.
-- Size and weight make the hierarchy, not boxes, badges or charts. A picture that has to be decoded doesn't belong.
+The current UI reads as flat and muted. The new one uses color and depth on the things people read, not on the frame around them.
 
-**App Detail (approved structure)**
+- One sans family throughout, Schibsted Grotesk. No serif titles, and no monospace outside code.
+- Content sits on raised panels over a tinted page. Panels hold rows. Don't put a panel inside a panel.
+- The headline sits on a tint for the worst thing it reports: red for a failure, amber for a refused call, green when neither happened.
+- Every handler, job and app row has a colored icon for what starts it: something happening, a button press or a start by hand, a clock time or delay, or a repeating interval. A row with a problem gets a warning icon instead. Hassette works the icon out from the registration, so app authors set nothing. Use `lucide-react` icons.
+- Green marks what worked: finished runs and accepted calls. Blue marks what's selected and the main button.
+- Color isn't reserved for problems. Use it where it helps someone scan, and pair it with text or shape so it never carries meaning alone.
+- Light is the default. Dark is navy, not grey, and follows the same rules. Text meets 4.5:1 in both, including on selected rows.
+- Spacing sits between roomy and compact. The headline stays clearly the largest thing on the page.
 
-People come here because something happened that shouldn't have, or something didn't happen that should have. The page answers that before it reports general health.
+**Both pages**
 
-- The page opens with a short headline that answers "what's wrong here?", and one smaller line of detail. It reports failures first, then refused calls. The headline or its detail line names the handler. With neither, it says there were no failures in the time range.
+People come here because something happened that shouldn't have, or something didn't happen that should have. Each page answers that before it reports general health.
+
+- The page opens with a short headline that answers "what's wrong here?", and one smaller line of detail. Failures come before refused calls. With neither, it says nothing failed in the time range.
 - The headline never claims more than Hassette recorded. A finished run and an accepted call don't prove the device moved.
+
+**Apps**
+
+- The headline counts the apps that need a look. Those apps come next, each with what went wrong in words.
+- Every other app follows, newest first and split by day, so someone can work back from when something happened. Each row says what set the app off last and what it asked Home Assistant to do.
+- Apps whose last run was only a timer tick go in their own group at the bottom. Otherwise they would always lead the list.
+- Search matches app names and what the app did, and covers every app, including the ones listed as problems.
+
+**App Detail**
+
+- The headline or its detail line names the handler that failed or was refused.
 - An app is a collection of handlers and jobs. Each handler or job method gets one line: its name first, what triggers it in plain words underneath, and its own status on the right.
 - "What happened" follows, newest first. Every run gets a row, with quick repeats grouped, except successful runs of interval jobs, which are counted in one line. Near misses get rows too.
 - A near miss is an event whose change matched but which a further condition turned away. Other mismatches are only counted.
