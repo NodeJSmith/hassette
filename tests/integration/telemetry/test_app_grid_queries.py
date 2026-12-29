@@ -4,6 +4,7 @@ from typing import Any
 
 import pytest
 
+from hassette.bus.bus import WAIT_FOR_HANDLER_METHOD
 from hassette.core.database.service import DatabaseService
 from hassette.core.database.telemetry.query_service import TelemetryQueryService
 from hassette.schemas.query_constants import APP_RUN_CALL_LIMIT
@@ -104,6 +105,30 @@ class TestNewestRun:
         await set_listener_removed_at(db[0], listener_id, BASE_TS + 5)
 
         assert run_ids(await query_service.get_per_app_newest_runs()) == {APP: "run"}
+
+    async def test_a_finished_wait_is_not_a_run_of_the_app(
+        self, query_service: TelemetryQueryService, db: DbFixture
+    ) -> None:
+        """``bus.wait_for`` catches its event with a listener of its own, whose run starts after the waiting one."""
+        waiting = await insert_listener(db[0], app_key=APP, name="announce")
+        wait = await insert_listener(
+            db[0], app_key=APP, name="named_by_the_author", handler_method=WAIT_FOR_HANDLER_METHOD
+        )
+        await insert_run(db, waiting, "announce-run", at=1)
+        await insert_run(db, wait, "wait-run", at=2)
+
+        assert run_ids(await query_service.get_per_app_newest_runs()) == {APP: "announce-run"}
+
+    async def test_a_wait_whose_filter_raised_counts(self, query_service: TelemetryQueryService, db: DbFixture) -> None:
+        """It's the author's ``where=`` that broke, and both runs must agree that it happened."""
+        waiting = await insert_listener(db[0], app_key=APP, name="announce")
+        wait = await insert_listener(db[0], app_key=APP, name="wait", handler_method=WAIT_FOR_HANDLER_METHOD)
+        await insert_run(db, waiting, "announce-run", at=1)
+        await insert_run(db, wait, "broken-wait", at=2, status="error")
+        await insert_run(db, wait, "finished-wait", at=3)
+
+        assert run_ids(await query_service.get_per_app_newest_runs()) == {APP: "broken-wait"}
+        assert run_ids(await query_service.get_per_app_last_actions()) == {APP: "broken-wait"}
 
     async def test_framework_runs_are_left_out(self, query_service: TelemetryQueryService, db: DbFixture) -> None:
         db_svc, session_id = db

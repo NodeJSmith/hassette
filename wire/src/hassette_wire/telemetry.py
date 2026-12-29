@@ -479,7 +479,8 @@ class AppRun(BaseModel):
     """The job's schedule in words (``JobSummary.trigger_label``). ``None`` for a handler."""
     calls: list[ApiWrite]
     """The calls the run made, oldest first. The server caps the list, so compare its length with ``call_count``.
-    Empty when the run made none, and when their records were deleted or never stored."""
+    Empty when the run made none, and when their records were deleted or never stored. Includes calls made through
+    another app's ``Api``, which don't count toward making it a ``last_action``."""
     call_count: int
     """How many calls are recorded for the run, including any the cap left out of ``calls``."""
 
@@ -549,16 +550,19 @@ class AppActivity(BaseModel):
     """Attributed blocking events for this app in the requested window. ``None`` when the count query
     failed."""
     newest_run: AppRunResult | None = None
-    """The app's run that started last, whatever caused it and however it ended, except a skipped one, which never
-    ran. Ignores the grid's window, and leaves out a run that's still going, because a run is recorded when it
-    ends. ``None`` when the query failed or an older server didn't send it."""
+    """The app's run that started last, whatever caused it and however it ended. Skipped runs don't count, since they
+    never ran. Neither does Hassette's own listener behind a ``bus.wait_for``, unless the wait's ``where=`` raised.
+    Ignores the grid's window, and leaves out a run that's still
+    going, because a run is recorded when it ends. A ``once=True`` handler's runs are deleted when Hassette next
+    starts, so this can go back to an older run. ``None`` when the query failed or an older server didn't send
+    it."""
     last_action: AppRunResult | None = None
     """The app's run that started last among those that made a call or failed. Includes a failed run that made no
     call, and a run whose calls were refused, never sent, or only fetched data. A call made through another app's
-    ``Api`` doesn't count. Ignores the grid's window, and
-    leaves out a run that's still going, because a run is recorded when it ends. A run whose call records were
-    deleted or never stored counts as one that made no call. ``None`` when the query failed or an older server
-    didn't send it."""
+    ``Api`` doesn't count. Ignores the grid's window, and leaves out a run that's still going, because a run is
+    recorded when it ends. A ``once=True`` handler's runs are deleted when Hassette next starts, so this can go
+    back to an older run. A run whose call records were deleted or never stored counts as one that made no call.
+    ``None`` when the query failed or an older server didn't send it."""
     refused_calls: RefusedCalls | None = None
     """Refused calls in the window, or in all kept history when the request had no ``since``. ``None`` when the
     query failed or an older server didn't send it."""

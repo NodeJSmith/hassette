@@ -3726,7 +3726,7 @@
                 "type": "null"
               }
             ],
-            "description": "The app's run that started last, whatever caused it and however it ended, except a skipped one, which never\nran. Ignores the grid's window, and leaves out a run that's still going, because a run is recorded when it\nends. ``None`` when the query failed or an older server didn't send it."
+            "description": "The app's run that started last, whatever caused it and however it ended. Skipped runs don't count, since they\nnever ran. Neither does Hassette's own listener behind a ``bus.wait_for``, unless the wait's ``where=`` raised.\nIgnores the grid's window, and leaves out a run that's still\ngoing, because a run is recorded when it ends. A ``once=True`` handler's runs are deleted when Hassette next\nstarts, so this can go back to an older run. ``None`` when the query failed or an older server didn't send\nit."
           },
           "last_action": {
             "anyOf": [
@@ -3737,7 +3737,7 @@
                 "type": "null"
               }
             ],
-            "description": "The app's run that started last among those that made a call or failed. Includes a failed run that made no\ncall, and a run whose calls were refused, never sent, or only fetched data. A call made through another app's\n``Api`` doesn't count. Ignores the grid's window, and\nleaves out a run that's still going, because a run is recorded when it ends. A run whose call records were\ndeleted or never stored counts as one that made no call. ``None`` when the query failed or an older server\ndidn't send it."
+            "description": "The app's run that started last among those that made a call or failed. Includes a failed run that made no\ncall, and a run whose calls were refused, never sent, or only fetched data. A call made through another app's\n``Api`` doesn't count. Ignores the grid's window, and leaves out a run that's still going, because a run is\nrecorded when it ends. A ``once=True`` handler's runs are deleted when Hassette next starts, so this can go\nback to an older run. A run whose call records were deleted or never stored counts as one that made no call.\n``None`` when the query failed or an older server didn't send it."
           },
           "refused_calls": {
             "anyOf": [
@@ -4247,7 +4247,7 @@
             },
             "type": "array",
             "title": "Calls",
-            "description": "The calls the run made, oldest first. The server caps the list, so compare its length with ``call_count``.\nEmpty when the run made none, and when their records were deleted or never stored."
+            "description": "The calls the run made, oldest first. The server caps the list, so compare its length with ``call_count``.\nEmpty when the run made none, and when their records were deleted or never stored. Includes calls made through\nanother app's ``Api``, which don't count toward making it a ``last_action``."
           },
           "call_count": {
             "type": "integer",

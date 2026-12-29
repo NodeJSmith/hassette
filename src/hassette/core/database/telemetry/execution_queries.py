@@ -18,6 +18,7 @@ from hassette_wire import (
     RefusedCalls,
 )
 
+from hassette.bus.bus import WAIT_FOR_HANDLER_METHOD
 from hassette.core.database.telemetry.helpers import (
     SQL_FAILED_STATUSES,
     SQL_HANDLER_REF_COLUMNS,
@@ -106,6 +107,7 @@ _NEWEST_RUN_CANDIDATES = f"""
     JOIN executions e ON e.id = (
         SELECT x.id FROM executions x
         WHERE x.listener_id = l.id AND x.status != {SQL_STATUS_SKIPPED}
+          AND (l.handler_method != '{WAIT_FOR_HANDLER_METHOD}' OR x.status IN {SQL_FAILED_STATUSES})
         ORDER BY x.execution_start_ts DESC LIMIT 1
     )
     WHERE l.source_tier = {SQL_SOURCE_TIER_APP}
@@ -121,7 +123,10 @@ _NEWEST_RUN_CANDIDATES = f"""
     )
     WHERE sj.source_tier = {SQL_SOURCE_TIER_APP}
 """
-"""The newest run of each handler and job, removed ones included: one index lookup each."""
+"""The newest run of each handler and job, removed ones included: one index lookup each.
+
+`bus.wait_for` catches its event with a listener of Hassette's own, stored under the app. Its runs only count when
+they failed, which means the author's ``where=`` raised."""
 
 _APP_CALLS_WITH_RUNS = """
     FROM api_writes w

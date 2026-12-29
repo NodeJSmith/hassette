@@ -1132,18 +1132,21 @@ export interface components {
              */
             blocking_event_count: number | null;
             /**
-             * @description The app's run that started last, whatever caused it and however it ended, except a skipped one, which never
-             *     ran. Ignores the grid's window, and leaves out a run that's still going, because a run is recorded when it
-             *     ends. ``None`` when the query failed or an older server didn't send it.
+             * @description The app's run that started last, whatever caused it and however it ended. Skipped runs don't count, since they
+             *     never ran. Neither does Hassette's own listener behind a ``bus.wait_for``, unless the wait's ``where=`` raised.
+             *     Ignores the grid's window, and leaves out a run that's still
+             *     going, because a run is recorded when it ends. A ``once=True`` handler's runs are deleted when Hassette next
+             *     starts, so this can go back to an older run. ``None`` when the query failed or an older server didn't send
+             *     it.
              */
             newest_run?: components["schemas"]["AppRunResult"] | null;
             /**
              * @description The app's run that started last among those that made a call or failed. Includes a failed run that made no
              *     call, and a run whose calls were refused, never sent, or only fetched data. A call made through another app's
-             *     ``Api`` doesn't count. Ignores the grid's window, and
-             *     leaves out a run that's still going, because a run is recorded when it ends. A run whose call records were
-             *     deleted or never stored counts as one that made no call. ``None`` when the query failed or an older server
-             *     didn't send it.
+             *     ``Api`` doesn't count. Ignores the grid's window, and leaves out a run that's still going, because a run is
+             *     recorded when it ends. A ``once=True`` handler's runs are deleted when Hassette next starts, so this can go
+             *     back to an older run. A run whose call records were deleted or never stored counts as one that made no call.
+             *     ``None`` when the query failed or an older server didn't send it.
              */
             last_action?: components["schemas"]["AppRunResult"] | null;
             /**
@@ -1409,7 +1412,8 @@ export interface components {
             /**
              * Calls
              * @description The calls the run made, oldest first. The server caps the list, so compare its length with ``call_count``.
-             *     Empty when the run made none, and when their records were deleted or never stored.
+             *     Empty when the run made none, and when their records were deleted or never stored. Includes calls made through
+             *     another app's ``Api``, which don't count toward making it a ``last_action``.
              */
             calls: components["schemas"]["ApiWrite"][];
             /**

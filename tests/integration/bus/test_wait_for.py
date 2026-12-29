@@ -8,6 +8,7 @@ with the actual dispatch pipeline, not a mocked one.
 
 import asyncio
 
+from hassette.bus.bus import WAIT_FOR_HANDLER_METHOD
 from hassette.testing import create_state_change_event, wait_for
 from tests.support.factories import make_fake_api
 from tests.support.helpers import entity_topic
@@ -32,6 +33,26 @@ async def test_wait_for_resolves_on_real_bus_dispatch(bus_harness) -> None:
     assert result.payload.data.entity_id == ENTITY_ID
     assert result.payload.data.new_state is not None
     assert result.payload.data.new_state["state"] == "on"
+
+
+async def test_wait_for_listener_carries_the_shared_handler_method(bus_harness) -> None:
+    """Every wait's listener carries WAIT_FOR_HANDLER_METHOD, named or not: the app grid recognizes waits by it.
+
+    A listener's ``handler_name`` is what registration stores as ``handler_method``.
+    """
+    _, hassette, bus = bus_harness
+
+    waits = [
+        asyncio.create_task(bus.wait_for(entity_topic(ENTITY_ID), timeout=ASYNC_SAFETY_TIMEOUT)),
+        asyncio.create_task(bus.wait_for(entity_topic(ENTITY_ID), timeout=ASYNC_SAFETY_TIMEOUT, name="named")),
+    ]
+    await wait_for(lambda: len(bus._wait_for_futures) == 2, desc="both wait_for listeners registered")
+
+    handler_methods = [listener.identity.handler_name for listener in bus._registered_listeners.values()]
+    await hassette.send_event(create_state_change_event(entity_id=ENTITY_ID, old_value="off", new_value="on"))
+    await asyncio.wait_for(asyncio.gather(*waits), timeout=ASYNC_SAFETY_TIMEOUT)
+
+    assert handler_methods == [WAIT_FOR_HANDLER_METHOD] * 2
 
 
 async def test_wait_for_composes_with_call_service_arm_before_fire(bus_harness) -> None:

@@ -1,7 +1,7 @@
 # Design: Last Useful Run and Refused Calls on the App Grid
 
 **Date:** 2026-12-29
-**Status:** ratified
+**Status:** built
 **Mode:** sketch
 **Issues:** #5231, #2897
 **Prior art:** design/research/2026-12-29-last-useful-run/prior-art.md
@@ -14,7 +14,7 @@ The approved Apps page (`design/context.md`, Target Direction; mock-up in `desig
 - **Call:** a row in `api_writes`, one named `Api` write sent to Home Assistant. A service call that only fetches data, such as `weather.get_forecasts`, is one too, because the row doesn't say which it was.
 - **Refused call:** a call whose outcome is `rejected`, `connection_lost`, `unresolved` or `not_sent`. `pending` and `success` aren't.
 - **Failed run:** an execution with status `error` or `timed_out`.
-- **Newest run:** the app's most recent execution, whatever caused it and however it ended, except `skipped`, which never ran.
+- **Newest run:** the app's most recent execution, whatever caused it and however it ended, except `skipped`, which never ran, and a run of the listener `bus.wait_for` adds to catch its event, which is Hassette's own, unless that run failed.
 - **Last action:** the app's most recent execution that counts as an action (D3). For both, "most recent" means the one that started last. Neither this nor the newest run can be a run that's still going, because Hassette records a run only when it ends.
 
 **Where each piece lives**
@@ -98,7 +98,7 @@ The approved Apps page (`design/context.md`, Target Direction; mock-up in `desig
 **Recommendation:** a run counts when it made at least one call, whatever the call's outcome, or when it failed. What caused the run doesn't matter, so a run after a restart that turns on a light counts. How it ended doesn't matter either, so a run cancelled after making a call counts. A run that acted only in ways Hassette doesn't record, such as its own web request, doesn't. Neither does a call made outside a run, in `on_initialize` or a task started there, because it has no run to show.
 **Pick "calls only" instead if** failures belong only in the page's top section. **Pick counting calls made outside a run too instead if** apps that work mainly from setup code should be listed by what they did.
 **Reversibility:** easy (computed on read)
-**Ratified:** Chose "made a call or failed" over calls alone, so a failure outside the selected time range still shows, accepting that work done outside Home Assistant doesn't count. Kept it to runs over also counting calls made outside one, so a restart doesn't reorder the list, accepting that an app that calls only from its setup code shows no runs.
+**Ratified:** Chose "made a call or failed" over calls alone, so a failure outside the selected time range still shows, accepting that work done outside Home Assistant doesn't count. Kept it to runs over also counting calls made outside one, so a restart doesn't reorder the list, accepting that an app that calls only from its setup code shows no runs, that the lookup slows down with a very large number of failed runs or calls made outside a run, and that a clock set back during a run can hide the last action until the app's next call.
 
 ### D4: What does the grid say about each run?
 
@@ -123,7 +123,7 @@ The approved Apps page (`design/context.md`, Target Direction; mock-up in `desig
 **Recommendation:** A was recommended on size; the user chose B, and kept it after the measured size grew with the second run. One wrapper, `AppRun`, serves both `newest_run` and `last_action`. They sit on `AppActivity`, since they're what the app did and share the rule that `None` means the query failed. All three new parts are also `None` when an older server doesn't send them. Their docstrings say so, and the CLI's warning about missing parts (`warn_missing_activity` in `src/hassette/cli/output.py`) skips a part whose key wasn't sent (`model_fields_set`), so it doesn't report a failed query. Each part is an `AppRunResult`, as `last_error` is a `LastErrorResult`: its `run` is `None` when the app has no such run, and the part itself is `None` when the query failed. When both are the same run it's sent twice, which keeps each part readable alone. The calls are oldest first and capped at 100, with the run's total number of calls, so a capped row can still say how many there were. The largest run in a week made 30. A run whose call records were deleted or dropped looks like one that made no call, so its list is empty and `last_action` can miss it. Both parts document this. The docstrings say that both parts ignore the grid's window and leave out a run that's still going. The one on `last_action` adds that it includes a failed run that made no call, calls that were refused or never sent, and calls that only fetched data.
 **Pick A instead if** the response gets slow on a much larger install. **Pick C instead if** response size turns out to matter more than speed.
 **Reversibility:** moderate (additive now; renaming a field later is a wire break)
-**Ratified:** Chose the whole run and its calls, up to a cap and with the total, over a summary or an id, so a row can show what the run did from one request in shapes that already exist, accepting that an open Apps page fetches about 140 KB on each reload.
+**Ratified:** Chose the whole run and its calls, up to a cap and with the total, over a summary or an id, so a row can show what the run did from one request in shapes that already exist, accepting that an open Apps page fetches about 140 KB each time it refreshes itself, about every 4 seconds downstream, until #5232 picks a refresh rate for the rebuilt page.
 
 ### D5: What does the grid say about refused calls and failures?
 
@@ -147,7 +147,7 @@ The approved Apps page (`design/context.md`, Target Direction; mock-up in `desig
 **Recommendation:** A, because it writes the approved row at a fixed size. The count follows the grid's window, and covers all time when there's no `since`, as `blocking_event_count` does. A refused call made outside any run (in `on_initialize`) counts, with no handler named. So does one whose run has no record, because it's still going or the record was lost. The call's `execution_id` is set only in that second case, so a client can tell them apart. Handler and instance names are the ones recorded with the run, so they may since have been removed or renamed; the field descriptions say so.
 **Pick B instead if** the top section only needs to say which apps to open. **Pick C instead if** the page should list each refused call without opening the app. **Add a "since removed" mark to a named handler instead of documenting it if** the page needs to say so.
 **Reversibility:** moderate (additive now; renaming a field later is a wire break)
-**Ratified:** Chose a count, the latest refused call and the affected instances, plus the error's handler or job, over bare counts or every refused call, so the page can write its problem rows from the grid at a fixed size, accepting that earlier refused calls need the app's page. Chose to document that a named handler or instance may no longer exist over sending a mark for it, since links still work, accepting that the page can't say "since removed".
+**Ratified:** Chose a count, the latest refused call and the affected instances, plus the error's handler or job, over bare counts or every refused call, so the page can write its problem rows from the grid at a fixed size, accepting that earlier refused calls need the app's page, and that a call whose recorded answer was lost counts as refused after a restart. Chose to document that a named handler or instance may no longer exist over sending a mark for it, since links still work, accepting that the page can't say "since removed".
 
 ### D6: What about an app whose last run is older than the kept history?
 
@@ -202,8 +202,8 @@ The approved Apps page (`design/context.md`, Target Direction; mock-up in `desig
 - An app's newest run is found with one indexed lookup per handler and job. Evidence: `idx_exec_listener_time` and `idx_exec_job_time` (`src/hassette/migrations_sql/009.sql`); 0.05 s for 296 registrations over about 1M runs.
 - An app's newest acting run is found by stepping back to its newest call with a recorded run, then checking the calls made since that run started for one that started later. Evidence: `idx_aw_app_ts` (`src/hassette/migrations_sql/024.sql`); 0.01 s for 59 apps, and the second step adds under 1 ms.
 - Failed runs are found quickly only through `idx_exec_status_time`, and SQLite has to be steered to use it. Evidence: over the same 30 days, under 1 ms steered, against 417 ms for the plain query, which picks `idx_exec_source_tier_time`. That was with 11 failed runs in the whole history. Many more would cost more, since every failure is read.
-- Runs of handlers and jobs since removed still count, as in the grid's other parts. Evidence: `get_all_app_summaries` in `src/hassette/core/database/telemetry/summary_queries.py`.
-- Only app runs count, never the framework's own. Evidence: `APP_SOURCE_TIER` in `app_grid`.
+- Runs of handlers and jobs since removed still count, as in the grid's other parts. Evidence: `get_all_app_summaries` in `src/hassette/core/database/telemetry/summary_queries.py`. The exception is a `once=True` handler that ran in an earlier session: its runs are deleted at the next start, not after 30 days. Evidence: `_do_cleanup_once_listeners` in `src/hassette/core/database/session_manager.py`. The field descriptions and the CLI docs say so.
+- Only app runs count, never the framework's own. Evidence: `APP_SOURCE_TIER` in `app_grid`. `bus.wait_for`'s own listener is stored under the app's tier, so the newest run leaves out its successful runs by their `handler_method` (`WAIT_FOR_HANDLER_METHOD` in `src/hassette/bus/bus.py`). It makes no calls, and fails only when the author's `where=` raises (`_record_predicate_failure` in `src/hassette/core/bus_service.py`). Both parts count that failure, so the last action needs no such check.
 - Adding optional fields to a response doesn't break the released client. Evidence: the `hassette_wire` package docstring, and `nox -s client_compat`.
 - The frontend's list of windowed parts mirrors the wire package's, with a parity test. Evidence: `frontend/src/utils/app-data.ts`, `tests/unit/test_frontend_windowed_parts_parity.py`. All three new parts are computed with or without `since`, so none joins it.
 
@@ -211,10 +211,11 @@ The approved Apps page (`design/context.md`, Target Direction; mock-up in `desig
 
 - [x] Implementation and tests committed
 - [x] Docs
-- [ ] Ship-time challenge
+- [x] Ship-time challenge
 
 **Calls made during the build:**
 - `HandlerRef.kind` and the grid's runs say "handler" while URLs say "listener", so the frontend converts in one named function, `urlKindFor`: the two vocabularies were easy to confuse when the conversion was inline.
 - A run counts as an app's last action only if the app's own handler or job ran it: an app that calls Home Assistant through another app's `Api` stores the call under that other app, whose row would otherwise show a run it never made. Such a run is missed for the app that did run it. A refused call made that way still counts for the app whose `Api` sent it, with no handler named. No call in about 102,000 downstream came from one.
 - `get_per_app_last_errors` now reads failures through the status index and returns the wire's `LastErrorResult`. It read every run in the window before, about 317 ms for 7 days and 1,076 ms for 30 downstream, against under 1 ms. `AppLastError` and its mapper only copied fields across, so they're gone.
 - The refused-call query scans `api_writes`, which is within the no-new-index stance: 63 ms for all 102,000 calls downstream, 12 ms for a day.
+- App Detail's activity, the run totals and `health.last_activity_ts` still count `wait_for` listeners as runs: they did before this change, and leaving them out would change numbers on pages it doesn't touch.
