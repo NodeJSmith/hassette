@@ -302,7 +302,6 @@ const OUTCOME = { success: "Accepted", pending: "Waiting", rejected: "Refused", 
 const CONTROLS = {
   page: ["Page", { apps: "Apps", detail: "App Detail" }],
   situation: ["Situation", { 0: "Refused call", 1: "Failure", 2: "All fine", 3: "Complex triggers" }],
-  calls: ["What a run called", { line: "On its own line", sentence: "In the sentence" }],
   look: ["Theme", { light: "Light", dark: "Dark" }],
   width: ["Width", { desktop: "Desktop", phone: "Phone" }],
   names: ["Names in text", { plain: "As it was", weight: "Bolder", mono: "Code font", tint: "Code font, tinted" }],
@@ -318,7 +317,7 @@ const SHAPES = {
 };
 SHAPES.bad = SHAPES.warn;
 
-const state = { view: "action", order: "newest", page: "apps", situation: "0", look: "light", width: "desktop", names: "tint", calls: "line", handler: null, open: null, search: "", only: [], find: "", allCalls: false, menu: null };
+const state = { view: "action", order: "newest", page: "apps", situation: "0", look: "light", width: "desktop", names: "tint", handler: null, open: null, search: "", only: [], find: "", allCalls: false, menu: null };
 const UNFILTERED = { handler: null, only: [], find: "" };
 const $ = (selector) => document.querySelector(selector);
 const esc = (text) => String(text ?? "").replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -357,7 +356,7 @@ function calledText(calls, more = 0) {
 function runLine(cause, calls, more, handler) {
   const did = calls.length ? calledText(calls, more) : "Made no calls";
   const text = handler ? `<code>${esc(handler)}</code> ${did[0].toLowerCase()}${did.slice(1)}` : did;
-  return state.calls === "line" && calls.length ? `${cause}<span class="did">${text}</span>` : `${cause}. ${text}`;
+  return calls.length ? `${cause}<span class="did">${text}</span>` : `${cause}. ${text}`;
 }
 const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
 const icon = (kind) => `<span class="icon" style="--c:var(--icon-${kind});--b:var(--icon-${kind}-bg)" aria-hidden="true"><svg viewBox="0 0 24 24">${SHAPES[kind]}</svg></span>`;
