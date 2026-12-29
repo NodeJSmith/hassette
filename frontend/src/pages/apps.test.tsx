@@ -1,14 +1,16 @@
 import { act } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
 import { useAppStore } from "../state/store";
 import {
   createAppActivityStats,
   createAppGridEntry,
   createAppGridResponse,
+  createConnectedData,
   createGridEntryFor,
+  restartEpochFor,
 } from "../test/factories";
 import { createWouterMock } from "../test/mock-wouter";
 import { renderWithAppState } from "../test/render-helpers";
@@ -30,8 +32,8 @@ vi.mock("../components/shared/spinner", () => ({
   Spinner: () => <div data-testid="spinner" />,
 }));
 
-// uptimeSeconds=120 ensures useScopedQuery is enabled (since-restart preset requires uptime).
-const STATE_WITH_UPTIME = { storeOverrides: { uptimeSeconds: 120 } };
+// A known restart epoch ensures useScopedQuery is enabled (the since-restart preset waits for it).
+const STATE_WITH_RESTART_EPOCH = { storeOverrides: { restartEpochSeconds: restartEpochFor(120) } };
 
 const APP_GRID_URL = "/api/telemetry/app-grid";
 
@@ -57,13 +59,13 @@ describe("AppsPage", () => {
 
   it("shows spinner while loading", () => {
     server.use(http.get(APP_GRID_URL, () => new Promise(() => {})));
-    const { container } = renderWithAppState(<AppsPage />, STATE_WITH_UPTIME);
+    const { container } = renderWithAppState(<AppsPage />, STATE_WITH_RESTART_EPOCH);
     expect(container.querySelector("[data-testid='spinner']")).not.toBeNull();
   });
 
-  it("renders app rows without WS-provided uptimeSeconds (HA unreachable)", async () => {
+  it("renders app rows without WS-provided restartEpochSeconds (HA unreachable)", async () => {
     // Regression test for design/specs/018-dashboard-without-ha: the apps page must render
-    // even when the WS never connects (uptimeSeconds stays null), not spin forever on the
+    // even when the WS never connects (restartEpochSeconds stays null), not spin forever on the
     // default since-restart preset.
     server.use(http.get(APP_GRID_URL, () => HttpResponse.json(createAppGridResponse(createGridEntryFor("my_app")))));
     const { findByTestId } = renderWithAppState(<AppsPage />);
@@ -72,7 +74,7 @@ describe("AppsPage", () => {
 
   it("renders 'apps' heading when data loads", async () => {
     server.use(http.get(APP_GRID_URL, () => HttpResponse.json(createAppGridResponse(createAppGridEntry()))));
-    const { findByRole } = renderWithAppState(<AppsPage />, STATE_WITH_UPTIME);
+    const { findByRole } = renderWithAppState(<AppsPage />, STATE_WITH_RESTART_EPOCH);
     expect(await findByRole("heading", { name: /apps/i })).toBeDefined();
   });
 
@@ -84,7 +86,7 @@ describe("AppsPage", () => {
         ),
       ),
     );
-    const { findByTestId } = renderWithAppState(<AppsPage />, STATE_WITH_UPTIME);
+    const { findByTestId } = renderWithAppState(<AppsPage />, STATE_WITH_RESTART_EPOCH);
     expect(await findByTestId("apps-stats-strip")).toBeDefined();
   });
 
@@ -107,7 +109,7 @@ describe("AppsPage", () => {
         ),
       ),
     );
-    const { findByTestId } = renderWithAppState(<AppsPage />, STATE_WITH_UPTIME);
+    const { findByTestId } = renderWithAppState(<AppsPage />, STATE_WITH_RESTART_EPOCH);
 
     const strip = await findByTestId("apps-stats-strip");
     expect(getStatValue(strip, "total")).toBe("4");
@@ -151,14 +153,14 @@ describe("AppsPage", () => {
         }),
       ),
     );
-    const { findByTestId } = renderWithAppState(<AppsPage />, STATE_WITH_UPTIME);
+    const { findByTestId } = renderWithAppState(<AppsPage />, STATE_WITH_RESTART_EPOCH);
     const strip = await findByTestId("apps-stats-strip");
 
     expect(getStatValue(strip, "handlers")).toBe("—");
     expect(getStatValue(strip, "runs / hr")).toBe("—");
   });
 
-  it("asks for all-time as since=null (no since param) before uptime arrives", async () => {
+  it("asks for all-time as since=null (no since param) before the restart epoch arrives", async () => {
     const urls: string[] = [];
     server.use(
       http.get(APP_GRID_URL, ({ request }) => {
@@ -182,17 +184,40 @@ describe("AppsPage", () => {
         return HttpResponse.json(createAppGridResponse(createGridEntryFor("my_app")));
       }),
     );
-    const { findByTestId } = renderWithAppState(<AppsPage />, STATE_WITH_UPTIME);
+    const { findByTestId } = renderWithAppState(<AppsPage />, STATE_WITH_RESTART_EPOCH);
     const strip = await findByTestId("apps-stats-strip");
     expect(getStatValue(strip, "runs / hr")).not.toBe("—");
 
     act(() => {
-      useAppStore.setState({ uptimeSeconds: 3600 });
+      useAppStore.setState({ restartEpochSeconds: restartEpochFor(3600) });
     });
 
     await vi.waitFor(() => expect(calls).toBe(2));
     expect(getStatValue(strip, "runs / hr")).toBe("—");
     expect((await findByTestId("app-row-my_app")).isConnected).toBe(true);
+  });
+
+  it("divides runs/hr by the uptime as of now, not as of the connect", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    onTestFinished(() => {
+      vi.useRealTimers();
+    });
+    const stats = createAppActivityStats({ total_invocations: 60, total_executions: 60 });
+    server.use(
+      http.get(APP_GRID_URL, () =>
+        HttpResponse.json(createAppGridResponse(createAppGridEntry({ activity: { stats } }))),
+      ),
+    );
+    useAppStore.getState().handleWsConnected(createConnectedData({ uptime_seconds: 3600 }), false);
+    const { findByTestId } = renderWithAppState(<AppsPage />);
+    const strip = await findByTestId("apps-stats-strip");
+    expect(getStatValue(strip, "runs / hr")).toBe("120.0");
+
+    vi.setSystemTime(Date.now() + 3_600_000);
+    act(() => {
+      useAppStore.getState().incrementTick();
+    });
+    expect(getStatValue(strip, "runs / hr")).toBe("60.0");
   });
 
   describe("polling while an enrichment failure is on screen", () => {
@@ -220,7 +245,7 @@ describe("AppsPage", () => {
         { app: { app_key: "my_app" }, activity: { stats: null } },
         { app: { app_key: "my_app" } },
       ]);
-      const { findByTestId } = renderWithAppState(<AppsPage />, STATE_WITH_UPTIME);
+      const { findByTestId } = renderWithAppState(<AppsPage />, STATE_WITH_RESTART_EPOCH);
       await findByTestId("app-row-my_app");
       expect(grid.calls()).toBe(1);
 
@@ -233,7 +258,7 @@ describe("AppsPage", () => {
 
     it("doesn't poll a healthy grid", async () => {
       const grid = serveGrid([{ app: { app_key: "my_app" } }]);
-      const { findByTestId } = renderWithAppState(<AppsPage />, STATE_WITH_UPTIME);
+      const { findByTestId } = renderWithAppState(<AppsPage />, STATE_WITH_RESTART_EPOCH);
       await findByTestId("app-row-my_app");
 
       await vi.advanceTimersByTimeAsync(3 * FAILED_PART_RETRY_MS);
@@ -251,12 +276,12 @@ describe("AppsPage", () => {
         HttpResponse.json({ apps: [createAppGridEntry({ app: { app_key: "my_app" }, activity: { stats } })] }),
       ),
     );
-    const { findByTestId } = renderWithAppState(<AppsPage />, STATE_WITH_UPTIME);
+    const { findByTestId } = renderWithAppState(<AppsPage />, STATE_WITH_RESTART_EPOCH);
     expect((await findByTestId("app-runs")).textContent).toBe("7");
 
     stats = null;
     act(() => {
-      useAppStore.setState({ uptimeSeconds: 240 });
+      useAppStore.setState({ restartEpochSeconds: restartEpochFor(240) });
     });
 
     await vi.waitFor(async () => expect((await findByTestId("app-runs")).textContent).toBe("—"));
@@ -264,7 +289,7 @@ describe("AppsPage", () => {
 
   it("does not render legacy filter pills", async () => {
     server.use(http.get(APP_GRID_URL, () => HttpResponse.json(createAppGridResponse(createAppGridEntry()))));
-    const { findByRole, queryByTestId } = renderWithAppState(<AppsPage />, STATE_WITH_UPTIME);
+    const { findByRole, queryByTestId } = renderWithAppState(<AppsPage />, STATE_WITH_RESTART_EPOCH);
     // Wait for data to load before asserting absence
     await findByRole("heading", { name: /apps/i });
     expect(queryByTestId("apps-filter-pills")).toBeNull();
@@ -278,21 +303,21 @@ describe("AppsPage", () => {
         ),
       ),
     );
-    const { findByTestId } = renderWithAppState(<AppsPage />, STATE_WITH_UPTIME);
+    const { findByTestId } = renderWithAppState(<AppsPage />, STATE_WITH_RESTART_EPOCH);
     expect(await findByTestId("app-row-app_a")).toBeDefined();
     expect(await findByTestId("app-row-app_b")).toBeDefined();
   });
 
   it("renders search input above the table", async () => {
     server.use(http.get(APP_GRID_URL, () => HttpResponse.json(createAppGridResponse(createAppGridEntry()))));
-    const { findByTestId } = renderWithAppState(<AppsPage />, STATE_WITH_UPTIME);
+    const { findByTestId } = renderWithAppState(<AppsPage />, STATE_WITH_RESTART_EPOCH);
     const search = await findByTestId("apps-search");
     expect(search).toBeDefined();
   });
 
   it("shows empty state when no apps", async () => {
     // Default handler returns empty apps list — no override needed
-    const { findByText } = renderWithAppState(<AppsPage />, STATE_WITH_UPTIME);
+    const { findByText } = renderWithAppState(<AppsPage />, STATE_WITH_RESTART_EPOCH);
     expect(await findByText(/no apps match/i)).toBeDefined();
   });
 
@@ -304,7 +329,7 @@ describe("AppsPage", () => {
         ),
       ),
     );
-    const { findByText } = renderWithAppState(<AppsPage />, STATE_WITH_UPTIME);
+    const { findByText } = renderWithAppState(<AppsPage />, STATE_WITH_RESTART_EPOCH);
     expect(await findByText(/2 apps/i)).toBeDefined();
   });
 
@@ -320,7 +345,7 @@ describe("AppsPage", () => {
         ),
       ),
     );
-    const { findByText } = renderWithAppState(<AppsPage />, STATE_WITH_UPTIME);
+    const { findByText } = renderWithAppState(<AppsPage />, STATE_WITH_RESTART_EPOCH);
     expect(await findByText(/1 app/i)).toBeDefined();
   });
 
@@ -329,7 +354,7 @@ describe("AppsPage", () => {
       server.use(
         http.get(APP_GRID_URL, () => HttpResponse.json(createAppGridResponse(createGridEntryFor("app_a", "running")))),
       );
-      const { findByRole } = renderWithAppState(<AppsPage />, STATE_WITH_UPTIME);
+      const { findByRole } = renderWithAppState(<AppsPage />, STATE_WITH_RESTART_EPOCH);
       // SortHeader renders filter button with data-testid="filter-btn" when filterContent is provided
       const filterBtn = await findByRole("button", { name: /filter status/i });
       expect(filterBtn).toBeDefined();
@@ -347,7 +372,7 @@ describe("AppsPage", () => {
           ),
         ),
       );
-      const { findByRole, findByText } = renderWithAppState(<AppsPage />, STATE_WITH_UPTIME);
+      const { findByRole, findByText } = renderWithAppState(<AppsPage />, STATE_WITH_RESTART_EPOCH);
       const filterBtn = await findByRole("button", { name: /filter status/i });
       await user.click(filterBtn);
       // Popover should now be open and show filter options
@@ -368,7 +393,7 @@ describe("AppsPage", () => {
           ),
         ),
       );
-      const { findByTestId, queryByTestId } = renderWithAppState(<AppsPage />, STATE_WITH_UPTIME);
+      const { findByTestId, queryByTestId } = renderWithAppState(<AppsPage />, STATE_WITH_RESTART_EPOCH);
       expect(await findByTestId("app-row-failed_app")).toBeDefined();
       expect(queryByTestId("app-row-running_app")).toBeNull();
     });
@@ -387,7 +412,7 @@ describe("AppsPage", () => {
           ),
         ),
       );
-      const { findByTestId, queryByTestId } = renderWithAppState(<AppsPage />, STATE_WITH_UPTIME);
+      const { findByTestId, queryByTestId } = renderWithAppState(<AppsPage />, STATE_WITH_RESTART_EPOCH);
       expect(await findByTestId("app-row-motion_lights")).toBeDefined();
       expect(queryByTestId("app-row-alarm_app")).toBeNull();
     });
@@ -399,7 +424,7 @@ describe("AppsPage", () => {
       server.use(
         http.get(APP_GRID_URL, () => HttpResponse.json(createAppGridResponse(createGridEntryFor("app_a", "running")))),
       );
-      const { findByTestId } = renderWithAppState(<AppsPage />, STATE_WITH_UPTIME);
+      const { findByTestId } = renderWithAppState(<AppsPage />, STATE_WITH_RESTART_EPOCH);
       expect(await findByTestId("app-row-app_a")).toBeDefined();
     });
   });
@@ -412,7 +437,7 @@ describe("AppsPage", () => {
           HttpResponse.json(createAppGridResponse(createGridEntryFor("running_app", "running"))),
         ),
       );
-      const { findByText } = renderWithAppState(<AppsPage />, STATE_WITH_UPTIME);
+      const { findByText } = renderWithAppState(<AppsPage />, STATE_WITH_RESTART_EPOCH);
       expect(await findByText(/no apps match status: failed/i)).toBeDefined();
     });
 
@@ -423,7 +448,7 @@ describe("AppsPage", () => {
           HttpResponse.json(createAppGridResponse(createGridEntryFor("running_app", "running"))),
         ),
       );
-      const { findByRole } = renderWithAppState(<AppsPage />, STATE_WITH_UPTIME);
+      const { findByRole } = renderWithAppState(<AppsPage />, STATE_WITH_RESTART_EPOCH);
       expect(await findByRole("button", { name: /clear filters/i })).toBeDefined();
     });
 
@@ -435,7 +460,7 @@ describe("AppsPage", () => {
           HttpResponse.json(createAppGridResponse(createGridEntryFor("running_app", "running"))),
         ),
       );
-      const { findByRole } = renderWithAppState(<AppsPage />, STATE_WITH_UPTIME);
+      const { findByRole } = renderWithAppState(<AppsPage />, STATE_WITH_RESTART_EPOCH);
       const btn = await findByRole("button", { name: /clear filters/i });
       await user.click(btn);
       expect(mockNavigate).toHaveBeenCalledWith(
@@ -448,7 +473,7 @@ describe("AppsPage", () => {
   describe("503 error state", () => {
     it("shows a telemetry-unavailable banner when the grid endpoint returns 503", async () => {
       server.use(http.get(APP_GRID_URL, () => HttpResponse.json({ detail: "db down" }, { status: 503 })));
-      const { findByTestId } = renderWithAppState(<AppsPage />, STATE_WITH_UPTIME);
+      const { findByTestId } = renderWithAppState(<AppsPage />, STATE_WITH_RESTART_EPOCH);
       const alert = await findByTestId("apps-load-error");
       expect(alert.textContent).toMatch(/telemetry unavailable/i);
     });

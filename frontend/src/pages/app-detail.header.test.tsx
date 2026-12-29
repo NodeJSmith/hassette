@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { createAppSummary, createInstance } from "../test/factories";
+import { createAppSummary, createInstance, restartEpochFor } from "../test/factories";
 import { createWouterMock } from "../test/mock-wouter";
 import { renderWithAppState } from "../test/render-helpers";
 import type { AppDetailTab } from "../utils/app-routes";
@@ -47,7 +47,9 @@ vi.mock("../hooks/use-correct-url", () => ({
 }));
 
 function renderPage(params: { key: string; tab?: AppDetailTab; handler?: string }) {
-  return renderWithAppState(<AppDetailPage params={params} />, { storeOverrides: { uptimeSeconds: 120 } });
+  return renderWithAppState(<AppDetailPage params={params} />, {
+    storeOverrides: { restartEpochSeconds: restartEpochFor(120) },
+  });
 }
 
 describe("AppDetailPage header", () => {

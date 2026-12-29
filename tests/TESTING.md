@@ -457,13 +457,13 @@ Three mocking strategies exist. Choose based on what you are testing:
 | --- | --- | --- |
 | Component rendering given known data | `vi.mock(hook)` | Unit tests for visual output — loading states, conditional rendering, formatting |
 | Data-fetching behavior (loading states, error responses, API shape validation) | MSW via `server.use(...)` | Components that call `fetch` and need realistic HTTP responses |
-| Hook internals (signal identity, reconnect lifecycle, dependency tracking) | Direct fetcher injection via `fetcher` parameter | Tests for `useApi`, `useScopedApi`, and similar hooks that accept a `fetcher` arg |
+| Hook internals (signal identity, reconnect lifecycle, dependency tracking) | Direct fetcher injection via `fetcher` parameter | Tests for `useScopedQuery` and similar hooks that accept a `fetcher` arg |
 
 **Never mix strategies within a single test file** — pick the one matching the abstraction level being tested.
 
 Explicitly excluded from MSW migration:
 - `api/client.test.ts` — tests client-level error parsing (422 detail extraction, 500 message fallback, non-JSON statusText fallback). Retains direct `globalThis.fetch = vi.fn()` because it tests the fetch-adjacent layer.
-- `hooks/use-api.test.ts` and `hooks/use-scoped-api.test.ts` — inject a `vi.fn()` fetcher directly into the hook. They never call `fetch` and MSW has nothing to intercept.
+- `hooks/use-scoped-query.test.ts` — injects a `vi.fn()` fetcher directly into the hook. It never calls `fetch` and MSW has nothing to intercept.
 
 ### MSW Usage Patterns
 

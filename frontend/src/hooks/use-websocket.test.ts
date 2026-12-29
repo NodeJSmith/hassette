@@ -5,7 +5,7 @@ import { ApiError } from "../api/client";
 import { getSystemStatus, type SystemStatus, WS_PATH } from "../api/endpoints";
 import { resolveWsUrl } from "../lib/base-path";
 import { useAppStore } from "../state/store";
-import { createSystemStatus } from "../test/factories";
+import { createSystemStatus, restartEpochFor } from "../test/factories";
 import { createWouterMock } from "../test/mock-wouter";
 import {
   expectLogHintVersionIncrementedBy,
@@ -106,10 +106,10 @@ describe("useWebSocket", () => {
     expect(MockWebSocket.instances[0].url).toBe(resolveWsUrl(WS_PATH));
   });
 
-  it("sets uptimeSeconds from connected message", () => {
+  it("sets restartEpochSeconds from the connected message", () => {
     renderConnectedWebSocketHook({ uptime_seconds: 300, entity_count: 5, app_count: 1 });
 
-    expect(useAppStore.getState().uptimeSeconds).toBe(300);
+    expect(useAppStore.getState().restartEpochSeconds).toBeCloseTo(restartEpochFor(300), 0);
   });
 
   it("initializes with 'connecting' state", () => {

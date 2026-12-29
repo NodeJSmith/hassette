@@ -12,9 +12,10 @@
  */
 
 import type { components } from "../api/generated-types";
-import type { ExecutionCompletedData } from "../api/ws-types";
+import type { ConnectedData, ExecutionCompletedData } from "../api/ws-types";
 import type { ExecutionKind } from "../components/shared/execution-table";
-import type { ServiceStatusEntry } from "../state/store";
+import { BUNDLE_VERSION, type ServiceStatusEntry } from "../state/store";
+import { MS_PER_SECOND } from "../utils/format";
 import type { UnifiedRow } from "../utils/handler-rows";
 
 /** Fixed epoch-seconds timestamp shared by factories that need a deterministic time value. */
@@ -354,6 +355,22 @@ export function createSystemStatus(overrides: Partial<SystemStatusResponse> = {}
     pending_wait_for_count: 0,
     ...overrides,
   } satisfies SystemStatusResponse;
+}
+
+/** The store's `restartEpochSeconds` for a server that has been up `uptimeSeconds` as of now. */
+export function restartEpochFor(uptimeSeconds: number): number {
+  return Date.now() / MS_PER_SECOND - uptimeSeconds;
+}
+
+/** The WS `connected` message's data. Defaults to the bundle's own version, so the data only signals an update when overridden. */
+export function createConnectedData(overrides: Partial<ConnectedData> = {}): ConnectedData {
+  return {
+    uptime_seconds: 42,
+    entity_count: 0,
+    app_count: 0,
+    version: BUNDLE_VERSION,
+    ...overrides,
+  };
 }
 
 export function createExecution(kind: ExecutionKind, overrides: Partial<Execution> = {}): Execution {

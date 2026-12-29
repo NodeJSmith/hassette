@@ -2,7 +2,7 @@ import { waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { createJob, createListener } from "../../test/factories";
+import { createJob, createListener, restartEpochFor } from "../../test/factories";
 import { createWouterMock } from "../../test/mock-wouter";
 import { renderWithAppState } from "../../test/render-helpers";
 import { HandlersTab } from "./handlers-tab";
@@ -100,7 +100,7 @@ describe("HandlersTab navigation", () => {
         appKey={APP_KEY}
         instanceName="office"
       />,
-      { storeOverrides: { uptimeSeconds: 120 } },
+      { storeOverrides: { restartEpochSeconds: restartEpochFor(120) } },
     );
     await user.click(getByTestId(rowTestId("listener", 3)));
     expect(mockNavigate).toHaveBeenCalledWith(`${HANDLERS_URL}/listener/3?instance=office`);
@@ -132,7 +132,7 @@ describe("HandlersTab navigation", () => {
         appKey={APP_KEY}
         onSwitchToCode={onSwitchToCode}
       />,
-      { storeOverrides: { uptimeSeconds: 120 } },
+      { storeOverrides: { restartEpochSeconds: restartEpochFor(120) } },
     );
     await waitFor(() => getByTestId("listener-detail-45"));
     await user.click(getByTestId("view-in-code-btn"));
@@ -142,7 +142,7 @@ describe("HandlersTab navigation", () => {
   it("renders execution detail even when no handlers are registered", () => {
     const { getByTestId, queryByTestId } = renderWithAppState(
       <HandlersTab listeners={[]} jobs={[]} selectedHandler="listener/5" selectedExecId="abc-123" appKey={APP_KEY} />,
-      { storeOverrides: { uptimeSeconds: 120 } },
+      { storeOverrides: { restartEpochSeconds: restartEpochFor(120) } },
     );
     expect(getByTestId("execution-detail-fetcher")).toBeTruthy();
     expect(queryByTestId("handlers-empty")).toBeNull();

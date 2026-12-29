@@ -50,7 +50,7 @@ import { LoginPage } from "./pages/login";
 import { LogsPage } from "./pages/logs";
 import { NotFoundPage } from "./pages/not-found";
 import { SessionExpiredPage } from "./pages/session-expired";
-import { type LiveAppStatus, RELATIVE_TIME_TICK_MS, useAppStore } from "./state/store";
+import { ELAPSED_TIME_TICK_MS, type LiveAppStatus, useAppStore } from "./state/store";
 import { appLiveStatus } from "./utils/app-data";
 import { HOME_PATH, LOGIN_PATH } from "./utils/app-routes";
 import { COMPACT_STATUS_SHAPE_SIZE } from "./utils/constants";
@@ -126,7 +126,7 @@ function AppShell() {
     const tickIfVisible = () => {
       if (!document.hidden) useAppStore.getState().incrementTick();
     };
-    const id = setInterval(tickIfVisible, RELATIVE_TIME_TICK_MS);
+    const id = setInterval(tickIfVisible, ELAPSED_TIME_TICK_MS);
     document.addEventListener("visibilitychange", tickIfVisible);
     return () => {
       clearInterval(id);

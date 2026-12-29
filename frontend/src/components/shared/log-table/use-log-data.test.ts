@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { LogEntry } from "@/api/endpoints";
 import { type TimePreset, useAppStore } from "@/state/store";
-import { createLogEntry } from "@/test/factories";
+import { createLogEntry, restartEpochFor } from "@/test/factories";
 import { renderLoaded, stubCountingEndpoint, useFakeTimersForLogData } from "@/test/log-data-test-utils";
 import { renderHookWithProviders } from "@/test/query-test-utils";
 import { server } from "@/test/server";
@@ -28,7 +28,7 @@ const COALESCE_HINT_SPACING_MS = 10;
 function seedState(preset: TimePreset = "1h"): void {
   useAppStore.setState({
     timePreset: preset,
-    uptimeSeconds: preset === "since-restart" ? 100 : null,
+    restartEpochSeconds: preset === "since-restart" ? restartEpochFor(100) : null,
   });
 }
 
@@ -227,9 +227,9 @@ describe("useLogData", () => {
     expect(result.current.allEntries[0].execution_kind).toBe("handler");
   });
 
-  it("does not fetch while waiting for uptime on since-restart, even on a hint", async () => {
+  it("does not fetch while waiting for the restart epoch on since-restart, even on a hint", async () => {
     seedState("since-restart");
-    useAppStore.setState({ uptimeSeconds: null });
+    useAppStore.setState({ restartEpochSeconds: null });
     const getCount = stubCountingEndpoint(LOGS_ENDPOINT, []);
 
     const { result } = renderHookWithProviders(() => useLogData({}));

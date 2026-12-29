@@ -1,22 +1,11 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
-import type { ConnectedData } from "../api/ws-types";
+import { createConnectedData, restartEpochFor } from "../test/factories";
 import { expectLogHintVersionIncrementedBy } from "../test/websocket-test-utils";
-import { BUNDLE_VERSION, initialState, useAppStore } from "./store";
+import { initialState, useAppStore } from "./store";
 
 /** A server version that never equals the bundle's. */
 const OTHER_VERSION = "999.0.0";
-
-/** Defaults to the bundle's own version, so the data only signals an update when overridden. */
-function createConnectedData(overrides: Partial<ConnectedData> = {}): ConnectedData {
-  return {
-    uptime_seconds: 42,
-    entity_count: 0,
-    app_count: 0,
-    version: BUNDLE_VERSION,
-    ...overrides,
-  };
-}
 
 describe("initialState", () => {
   it("has a no-op sendLogLevel by default", () => {
@@ -151,9 +140,13 @@ describe("useAppStore", () => {
       expect(useAppStore.getState().systemVersion).toBe("9.9.9");
     });
 
-    it("sets uptimeSeconds from the connected data", () => {
+    it("stores the restart as a moment, derived from the connected data's uptime", () => {
+      vi.useFakeTimers();
+      onTestFinished(() => {
+        vi.useRealTimers();
+      });
       useAppStore.getState().handleWsConnected(createConnectedData({ uptime_seconds: 123 }), false);
-      expect(useAppStore.getState().uptimeSeconds).toBe(123);
+      expect(useAppStore.getState().restartEpochSeconds).toBe(restartEpochFor(123));
     });
   });
 

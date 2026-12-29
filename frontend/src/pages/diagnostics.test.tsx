@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { queryKeys } from "../lib/query-keys";
 import type { ServiceStatusEntry } from "../state/store";
 import { createFrameRef, createUnattributedStall } from "../test/blocking-fixtures";
-import { createServiceInfo, createServiceStatusEntry, createSystemStatus } from "../test/factories";
+import { createServiceInfo, createServiceStatusEntry, createSystemStatus, restartEpochFor } from "../test/factories";
 import { createTestQueryClient } from "../test/query-test-utils";
 import { renderWithAppState } from "../test/render-helpers";
 import { server } from "../test/server";
@@ -320,7 +320,7 @@ describe("DiagnosticsPage", () => {
 
     it("shows a zero cell and no panel when there are no unattributed stalls", async () => {
       const { findByTestId, queryByTestId } = renderWithAppState(<DiagnosticsPage />, {
-        storeOverrides: { uptimeSeconds: 120 },
+        storeOverrides: { restartEpochSeconds: restartEpochFor(120) },
       });
       const strip = await findByTestId("diag-stats-strip");
       expect(stallsCell(strip)?.textContent).toContain("0");
@@ -345,7 +345,7 @@ describe("DiagnosticsPage", () => {
         ),
       );
       const { findByTestId, getByTestId } = renderWithAppState(<DiagnosticsPage />, {
-        storeOverrides: { uptimeSeconds: 120 },
+        storeOverrides: { restartEpochSeconds: restartEpochFor(120) },
       });
 
       const panel = await findByTestId("diag-loop-stalls-panel");
@@ -379,7 +379,7 @@ describe("DiagnosticsPage", () => {
           ),
         );
         const { findByTestId } = renderWithAppState(<DiagnosticsPage />, {
-          storeOverrides: { uptimeSeconds: 120 },
+          storeOverrides: { restartEpochSeconds: restartEpochFor(120) },
         });
         const strip = await findByTestId("diag-stats-strip");
         expect(stallsCell(strip)?.textContent).toContain("0");

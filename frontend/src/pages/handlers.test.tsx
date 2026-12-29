@@ -2,7 +2,7 @@ import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { createJob, createListener } from "../test/factories";
+import { createJob, createListener, restartEpochFor } from "../test/factories";
 import { createWouterMock } from "../test/mock-wouter";
 import { renderWithAppState } from "../test/render-helpers";
 import { server } from "../test/server";
@@ -23,9 +23,9 @@ vi.mock("../components/shared/spinner", () => ({
   Spinner: () => <div data-testid="spinner" />,
 }));
 
-// State overrides shared across all tests — uptimeSeconds must be non-null so
+// State overrides shared across all tests — restartEpochSeconds must be non-null so
 // useScopedQuery fires for the "since-restart" preset.
-const storeOverrides = { uptimeSeconds: 120 };
+const storeOverrides = { restartEpochSeconds: restartEpochFor(120) };
 
 describe("HandlersPage", () => {
   beforeEach(() => {

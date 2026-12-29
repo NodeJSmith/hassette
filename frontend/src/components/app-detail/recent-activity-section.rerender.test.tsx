@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 import type { components } from "../../api/generated-types";
 import type { ExecutionCompletedData } from "../../api/ws-types";
 import { useAppStore } from "../../state/store";
-import { createExecutionCompletedPayload } from "../../test/factories";
+import { createExecutionCompletedPayload, restartEpochFor } from "../../test/factories";
 import { renderWithAppState } from "../../test/render-helpers";
 import { server } from "../../test/server";
 import type { ExecutionKind } from "../shared/execution-table";
@@ -39,7 +39,7 @@ async function renderSettled() {
     >
       <RecentActivitySection appKey={APP_KEY} instanceName={undefined} />
     </Profiler>,
-    { storeOverrides: { uptimeSeconds: 120 } },
+    { storeOverrides: { restartEpochSeconds: restartEpochFor(120) } },
   );
   await view.findByTestId("overview-activity-empty");
   await act(async () => {});

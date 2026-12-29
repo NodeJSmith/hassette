@@ -109,7 +109,7 @@ def test_websocket_connected_message_has_uptime(page: Page, live_server_ws: str)
 
     Verifies:
     - The status bar transitions to 'Connected' (WS handshake completes)
-    - Apps page loads data after WS connection establishes uptime_seconds gate
+    - The Apps page is still shown once the WS is connected
     """
     page.goto(live_server_ws + "/apps")
 
@@ -120,16 +120,15 @@ def test_websocket_connected_message_has_uptime(page: Page, live_server_ws: str)
     ws_indicator = page.locator("[data-testid='ws-indicator']")
     expect(ws_indicator.first).to_have_text("Connected", timeout=10000)
 
-    # After WS connects, useScopedApi unblocks (uptime_seconds gate) and fires
-    # telemetry fetches. Wait for the apps page to finish loading.
+    # The Apps page doesn't wait for the WS; it refetches with the restart epoch once it connects.
     expect(page.locator("[data-testid='apps-page']")).to_be_visible(timeout=10000)
 
 
 def test_websocket_no_session_id_in_requests(page: Page, live_server_ws: str) -> None:
     """Telemetry API requests do NOT include session_id parameter.
 
-    The new UI uses uptime_seconds from the WS connected message as a
-    refresh gate, but never passes session_id to API calls.
+    The UI scopes requests by the restart time it derives from the WS connected
+    message's uptime_seconds, but never passes session_id to API calls.
     """
     api_requests: list[str] = []
 
@@ -186,7 +185,7 @@ def test_execution_completed_ws_message_triggers_activity_refetch(page: Page, li
 
     page.goto(base + "/apps/my_app")
 
-    # Wait for WS to connect — uptime_seconds gate unblocks useScopedApi.
+    # Wait for WS to connect — the restart epoch it sets unblocks useScopedQuery.
     ws_indicator = page.locator("[data-testid='ws-indicator']")
     expect(ws_indicator.first).to_have_text("Connected", timeout=10000)
 

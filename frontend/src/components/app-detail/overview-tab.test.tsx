@@ -11,6 +11,7 @@ import {
   createJob,
   createListener,
   createLogEntry,
+  restartEpochFor,
 } from "../../test/factories";
 import { createWouterMock } from "../../test/mock-wouter";
 import { renderWithAppState } from "../../test/render-helpers";
@@ -51,7 +52,7 @@ function renderOverviewTab({
       instanceQs={instanceQs}
       instanceName={instanceName}
     />,
-    { storeOverrides: { uptimeSeconds: 120 } },
+    { storeOverrides: { restartEpochSeconds: restartEpochFor(120) } },
   );
 }
 

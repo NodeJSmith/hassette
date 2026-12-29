@@ -25,8 +25,8 @@ interface UseLogDataResult {
    * being revalidated" (e.g. deciding whether to keep waiting before freezing a snapshot)
    * should use this instead of `loading`. */
   fetching: boolean;
-  /** The base query's fully-resolved TanStack query key (app/execution/preset, plus uptime for
-   * `since-restart`) — the single source of truth for "what scope is currently shown." Callers
+  /** The base query's fully-resolved TanStack query key (app/execution/preset, plus the restart
+   * epoch for `since-restart`) — the single source of truth for "what scope is currently shown." Callers
    * that need to detect a scope change (e.g. `useLogFilters`'s paused-snapshot freeze) should
    * compare this value instead of re-deriving their own copy of which fields define scope. */
   scopeKey: readonly unknown[];
@@ -126,7 +126,7 @@ export function useLogData({ appKey, executionId }: UseLogDataParams): UseLogDat
       }
       // invalidateQueries, not query.refetch() — refetch() ignores `enabled` and would fire
       // even while the base query is disabled (e.g. a since-restart view still waiting on
-      // uptime). invalidateQueries respects `enabled`: it marks the entry stale and, once the
+      // the restart epoch). invalidateQueries respects `enabled`: it marks the entry stale and, once the
       // query is enabled, TanStack refetches it on its own.
       //
       // cancelRefetch: false — invalidateQueries defaults to cancelling any fetch already in

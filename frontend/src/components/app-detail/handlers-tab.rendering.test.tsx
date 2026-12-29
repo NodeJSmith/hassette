@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { BREAKPOINT_MOBILE } from "../../hooks/use-media-query";
 import { useAppStore } from "../../state/store";
-import { createListener } from "../../test/factories";
+import { createListener, restartEpochFor } from "../../test/factories";
 import { createWouterMock } from "../../test/mock-wouter";
 import { createTestQueryClient } from "../../test/query-test-utils";
 import { HandlersTab } from "./handlers-tab";
@@ -98,7 +98,7 @@ describe("HandlersTab rendering", () => {
     vi.stubGlobal("ResizeObserver", MockResizeObserver);
 
     const client = createTestQueryClient();
-    useAppStore.setState({ uptimeSeconds: 120 });
+    useAppStore.setState({ restartEpochSeconds: restartEpochFor(120) });
 
     const { getByTestId, rerender } = render(
       <QueryClientProvider client={client}>

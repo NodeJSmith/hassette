@@ -31,7 +31,7 @@ interface UseLogFiltersParams {
    * ultimately `useScopedQuery`'s `queryKey`) — the single source of truth for what counts as a
    * scope change for the paused-snapshot freeze below. Compared by value (via TanStack's own
    * `hashKey`), not destructured into individual fields, so this hook never needs its own copy
-   * of which fields define scope (app/execution/preset/uptime today, whatever it grows to
+   * of which fields define scope (app/execution/preset/restart epoch today, whatever it grows to
    * tomorrow). Defaults to a stable empty key for callers that don't track scope. */
   scopeKey?: readonly unknown[];
 }
@@ -200,18 +200,15 @@ export function useLogFilters({
   // immediately, no staleness.
   //
   // A fresh freeze starts on the false->true pause transition, or on a scope change (the caller's
-  // `scopeKey` — e.g. app/execution/preset, or restart uptime for a since-restart window) while
+  // `scopeKey` — e.g. app/execution/preset, or the restart epoch for a since-restart window) while
   // already paused — e.g. LogsPage updating executionId from a query param, switching the time
-  // window, or a WS reconnect updating uptime, without unmounting this hook. Without this, a
+  // window, or a WS reconnect updating the epoch, without unmounting this hook. Without this, a
   // stale snapshot from the previous scope would keep showing until the user manually resumes.
   //
   // scopeChanged compares `scopeKey` by value (via `hashKey`, the same function TanStack uses to
   // compare its own query keys) rather than re-deriving which individual fields make up a scope.
-  // An earlier version hand-listed appKey/executionId/preset here, missed that useScopedQuery
-  // also folds restart uptime into its key for since-restart windows, and would have needed a
-  // fourth hand-copied field to catch that too — the same class of gap by construction, one field
-  // at a time. Comparing the resolved key directly closes the whole class: whatever
-  // useScopedQuery's key is built from, this comparison automatically tracks it.
+  // Comparing the resolved key means whatever useScopedQuery's key is built from (the restart epoch
+  // included), this comparison tracks it.
   //
   // Either kind of fresh freeze can begin while its own query is still loading — pausing before
   // the initial query resolves, or a scope change whose new query hasn't settled yet — leaving

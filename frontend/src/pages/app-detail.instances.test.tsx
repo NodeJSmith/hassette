@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { type AppStatusEntry, appStatusKey, type AppStore } from "../state/store";
 import { createBlockingFinding } from "../test/blocking-fixtures";
-import { createAppSummary, createInstance } from "../test/factories";
+import { createAppSummary, createInstance, restartEpochFor } from "../test/factories";
 import { createWouterMock } from "../test/mock-wouter";
 import { renderWithAppState } from "../test/render-helpers";
 import { server } from "../test/server";
@@ -69,7 +69,7 @@ function renderPage(
   storeOverrides: Partial<AppStore> = {},
 ) {
   return renderWithAppState(<AppDetailPage params={params} />, {
-    storeOverrides: { uptimeSeconds: 120, ...storeOverrides },
+    storeOverrides: { restartEpochSeconds: restartEpochFor(120), ...storeOverrides },
   });
 }
 

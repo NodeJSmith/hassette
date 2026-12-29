@@ -11,14 +11,13 @@ export const PRESET_WINDOW_SECONDS: Record<Exclude<TimePreset, "since-restart">,
 /**
  * Compute the `since` timestamp (Unix epoch seconds) for the given preset.
  *
- * Returns undefined only for "since-restart" when uptimeSeconds is null
+ * Returns null only for "since-restart" when restartEpochSeconds is null
  * (WS connected message not yet received). Fixed-window presets (1h, 24h, 7d)
- * are independent of uptime and never block.
+ * are independent of the restart and never block.
  */
-export function resolveSince(preset: TimePreset, uptimeSeconds: number | null): number | undefined {
+export function resolveSince(preset: TimePreset, restartEpochSeconds: number | null): number | null {
   if (preset === "since-restart") {
-    if (uptimeSeconds === null) return undefined;
-    return Date.now() / MS_PER_SECOND - uptimeSeconds;
+    return restartEpochSeconds;
   }
 
   return Date.now() / MS_PER_SECOND - PRESET_WINDOW_SECONDS[preset];
