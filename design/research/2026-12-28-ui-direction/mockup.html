@@ -110,8 +110,15 @@ h1 { font-size: clamp(25px, 3.3cqw, 34px); line-height: 1.12; letter-spacing: -.
 h2 { font-size: 21px; margin: 0; display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; }
 h3 { font-size: 16px; margin: 22px 0 8px; padding-inline-start: 8px; }
 .clear { font-weight: 400; }
-input { border: 1px solid var(--edge); border-radius: 8px; padding: 9px 13px; width: 280px; max-width: 100%; min-height: 44px; background: var(--panel); box-shadow: var(--raise-small); }
+input { border: 1px solid var(--edge); border-radius: 8px; padding: 9px 13px; width: 230px; max-width: 100%; min-height: 44px; background: var(--panel); box-shadow: var(--raise-small); }
 input::placeholder { color: var(--ink-dim); opacity: 1; }
+
+/* Which run each row describes */
+.tools { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: center; }
+.switch { display: flex; background: var(--panel); border: 1px solid var(--edge); border-radius: 9px; padding: 3px; box-shadow: var(--raise-small); }
+.switch button { border-radius: 6px; padding: 5px 14px; min-height: 38px; font-size: 15px; white-space: nowrap; color: var(--ink-dim); }
+.switch button:hover { background: var(--hover); }
+.switch button[aria-pressed="true"] { color: var(--accent); background: var(--accent-bg); font-weight: 600; }
 
 /* What happened */
 .event { position: relative; }
@@ -146,7 +153,9 @@ input::placeholder { color: var(--ink-dim); opacity: 1; }
   .row { grid-template-columns: 38px minmax(0, 1fr); }
   .row .status { grid-column: 2; text-align: start; }
   .row .status br { display: none; }
-  input { width: 100%; }
+  .tools, .tools input { width: 100%; }
+  .switch { width: 100%; }
+  .switch button { flex: 1; text-align: center; min-height: 44px; }
   .run { grid-template-columns: 20px minmax(0, 1fr); }
   .time { grid-column: 2; grid-row: 1; text-align: start; font-size: 15px; }
   .dot { grid-row: 1; margin-top: 4px; }
@@ -160,36 +169,43 @@ input::placeholder { color: var(--ink-dim); opacity: 1; }
 </head>
 <body>
 <div class="controls">
-  <p>Approved direction for the Apps and App Detail pages, with made-up data. Pick a handler to filter What happened, and pick a run to open it. App rows, tabs, time ranges and the reload and stop buttons are only pictures.</p>
+  <p>Approved direction for the Apps and App Detail pages, with made-up data. On Apps, the two switches and the search work. On App Detail, pick a handler to filter What happened, and pick a run to open it. App rows, tabs, time ranges and the reload and stop buttons are only pictures.</p>
 </div>
 <div class="stage"><div id="frame"></div></div>
 <script>
 const DETAIL = [
-  {"name": "Plant watering", "up": "today at 03:12", "head": ["Home Assistant refused 1 of 4 calls today at 10:05.", "water_if_dry asked for valve.open_valve on greenhouse_valve. Device is offline."], "things": [{"m": "water_if_dry", "w": "When Soil moisture goes down (if is_dry_enough says yes)", "last": "today 10:05", "warn": "1 call refused"}, {"m": "rain_expected", "w": "When Rain forecast changes to rainy", "last": "yesterday 18:20"}], "rows": [{"t": "14:41:18", "h": "water_if_dry", "k": "t", "d": ["Soil moisture 31 → 30"], "why": "is_dry_enough said no", "n": 1}, {"t": "10:05:33", "h": "water_if_dry", "k": "w", "d": ["Soil moisture 19 → 17"], "calls": [["valve.open_valve", "greenhouse_valve", "rejected", "Device is offline", null], ["valve.open_valve", "patio_valve", "success", "", 44], ["switch.turn_on", "garden_pump", "success", "", 31], ["input_text.set_value", "last_watering", "success", "", 26]], "logs": [["10:05:33", "", "Soil is dry, watering 2 zones"], ["10:05:33", "", "Opened valve.greenhouse_valve"]], "n": 1, "ref": 1}, {"t": "03:12:40", "h": null, "k": "s", "d": ["Hassette started"], "n": 1}, {"t": "Yesterday 18:20", "h": "rain_expected", "k": "r", "d": ["Rain forecast cloudy → rainy"], "calls": [], "logs": [], "n": 1, "ref": 0}], "routine": [], "other": 5},
+  {"name": "Plant watering", "up": "today at 03:12", "head": ["Home Assistant refused 1 of 4 calls today at 10:05.", "water_if_dry called valve.open_valve on greenhouse_valve. Device is offline."], "things": [{"m": "water_if_dry", "w": "When Soil moisture goes down (if is_dry_enough says yes)", "last": "today 10:05", "warn": "1 call refused"}, {"m": "rain_expected", "w": "When Rain forecast changes to rainy", "last": "yesterday 18:20"}], "rows": [{"t": "14:41:18", "h": "water_if_dry", "k": "t", "d": ["Soil moisture 31 → 30"], "why": "is_dry_enough said no", "n": 1}, {"t": "10:05:33", "h": "water_if_dry", "k": "w", "d": ["Soil moisture 19 → 17"], "calls": [["valve.open_valve", "greenhouse_valve", "rejected", "Device is offline", null], ["valve.open_valve", "patio_valve", "success", "", 44], ["switch.turn_on", "garden_pump", "success", "", 31], ["input_text.set_value", "last_watering", "success", "", 26]], "logs": [["10:05:33", "", "Soil is dry, watering 2 zones"], ["10:05:33", "", "Opened valve.greenhouse_valve"]], "n": 1, "ref": 1}, {"t": "03:12:40", "h": null, "k": "s", "d": ["Hassette started"], "n": 1}, {"t": "Yesterday 18:20", "h": "rain_expected", "k": "r", "d": ["Rain forecast cloudy → rainy"], "calls": [], "logs": [], "n": 1, "ref": 0}], "routine": [], "other": 5},
   {"name": "Stair lights", "up": "today at 03:12", "head": ["light_the_stairs failed at 15:22:09.", "EntityNotFoundError: light.stair_lamp"], "things": [{"m": "light_the_stairs", "w": "When Stair motion changes to on", "last": "today 15:22", "failed": true}, {"m": "darken_the_stairs", "w": "When Stair motion changes to off and stays that way for 4 minutes", "last": "today 14:12"}, {"m": "pick_brightness", "w": "When Outdoor light level changes", "last": "today 13:40"}, {"m": "audit_bulbs", "w": "Every 10 minutes", "last": "today 16:10"}], "rows": [{"t": "15:22:09", "h": "light_the_stairs", "k": "f", "d": ["Stair motion off → on"], "calls": [["light.turn_on", "stair_ceiling", "success", "", 35]], "logs": [["15:22:09", "", "Motion, turning on 2 lights"]], "n": 1, "ref": 0, "err": "EntityNotFoundError"}, {"t": "14:12:40", "h": "darken_the_stairs", "k": "r", "d": ["Stair motion on → off"], "calls": [["light.turn_off", "stair_ceiling", "success", "", 28]], "logs": [], "n": 1, "ref": 0}, {"t": "14:08:12", "h": "light_the_stairs", "k": "r", "d": ["Stair motion off → on", "Stair motion off → on"], "calls": [["light.turn_on", "stair_ceiling", "success", "", 33], ["light.turn_on", "stair_ceiling", "success", "", 33]], "logs": [], "n": 2, "ref": 0}, {"t": "13:40:00", "h": "pick_brightness", "k": "r", "d": ["Outdoor light level 900 → 640"], "calls": [], "logs": [], "n": 1, "ref": 0}, {"t": "03:12:40", "h": null, "k": "s", "d": ["Hassette started"], "n": 1}], "routine": [["audit_bulbs", 143]], "other": 18},
   {"name": "Nightly backup", "up": "Dec 26 at 11:30", "head": ["No failures in the last 24 hours.", "copy_offsite was the last to run, today at 02:25."], "things": [{"m": "make_backup", "w": "At 02:15 every day", "last": "today 02:15"}, {"m": "copy_offsite", "w": "When Backup status changes to done", "last": "today 02:25"}, {"m": "prune_old_copies", "w": "When you start one of its 3 jobs by hand", "last": null}], "rows": [{"t": "02:25:12", "h": "copy_offsite", "k": "r", "d": ["Backup status running → done"], "calls": [["shell_command.copy_backup", "", "success", "", 890]], "logs": [["02:25:12", "", "Copied the backup offsite"]], "n": 1, "ref": 0}, {"t": "02:15:00", "h": "make_backup", "k": "r", "d": ["At 02:15 every day"], "calls": [["backup.create", "", "success", "", 22]], "logs": [], "n": 1, "ref": 0}], "routine": [], "other": 0}
 ];
+// Each app: its last action (made a call, or failed) and its most recent run. null means it has none on record.
+// at is month-day time, on a page seen at 16:16 on Dec 29.
 const APPS = [
-  {"n": "Stair lights", "d": "Stair motion on → off. Asked for light.turn_off on Stair ceiling.", "t": "16:12", "day": "Today", "k": "event"},
-  {"n": "Front door chime", "d": "Doorbell button was used. Asked for media_player.play_media on Hall speaker.", "t": "15:48", "day": "Today", "k": "press"},
-  {"n": "Laundry finished", "d": "Washer power 212 → 3. Asked for notify.phone.", "t": "13:20", "day": "Today", "k": "event"},
-  {"n": "Plant watering", "d": "Soil moisture 19 → 17. Asked for valve.open_valve on Patio valve, plus 3 other calls.", "t": "10:05", "day": "Today", "k": "event"},
-  {"n": "Morning heating", "d": "On its schedule. Asked for climate.set_temperature on Downstairs, plus 1 other call.", "t": "06:30", "day": "Today", "k": "clock"},
-  {"n": "Nightly backup", "d": "Backup status running → done. Asked for shell_command.copy_backup.", "t": "02:25", "day": "Today", "k": "event"},
-  {"n": "Guest mode", "d": "Guest mode off → on. Asked for light.turn_on on Spare room, plus 2 other calls.", "t": "19:04", "day": "Yesterday", "k": "event"},
-  {"n": "Bin day reminder", "d": "On its schedule. Asked for notify.phone.", "t": "18:00", "day": "Yesterday", "k": "clock"},
-  {"n": "Holiday lights", "d": "Started by hand. Asked for switch.turn_on on Porch plug.", "t": "Dec 24 17:10", "day": "Earlier this week", "k": "press"},
-  {"n": "Leak alert", "d": "Waiting for something to set it off.", "t": "No runs on record", "day": "No runs on record", "k": "none"},
-  {"n": "Pool pump", "d": "Autostart is off.", "t": "Stopped", "day": "Not running", "k": "none"},
-  {"n": "Solar totals", "d": "On its timer.", "t": "16:15", "day": "Always running on a timer", "k": "timer"},
-  {"n": "Router check", "d": "On its timer.", "t": "16:14", "day": "Always running on a timer", "k": "timer"}
+  { n: "Solar totals", action: { at: "12-29 16:15", k: "timer", d: "Every 5 minutes. Called input_number.set_value on Solar today." } },
+  { n: "Stair lights", action: { at: "12-29 16:12", k: "event", d: "Stair motion on → off. Called light.turn_off on Stair ceiling." } },
+  { n: "Front door chime", action: { at: "12-29 15:48", k: "press", d: "Doorbell button was used. Called media_player.play_media on Hall speaker." } },
+  { n: "Laundry finished", action: { at: "12-29 13:20", k: "event", d: "Washer power 212 → 3. Called notify.phone." },
+    recent: { at: "12-29 16:09", k: "event", d: "Washer power 2 → 3. Made no calls." } },
+  { n: "Plant watering", action: { at: "12-29 10:05", k: "event", d: "Soil moisture 19 → 17. Called valve.open_valve on Patio valve, plus 3 other calls." },
+    recent: { at: "12-29 14:20", k: "event", d: "Rain forecast cloudy → sunny. Made no calls." } },
+  { n: "Morning heating", action: { at: "12-29 06:30", k: "clock", d: "At 06:30 on weekdays. Called climate.set_temperature on Downstairs, plus 1 other call." } },
+  { n: "Nightly backup", action: { at: "12-29 02:25", k: "event", d: "Backup status running → done. Called shell_command.copy_backup." } },
+  { n: "Guest mode", action: { at: "12-28 19:04", k: "event", d: "Guest mode off → on. Called light.turn_on on Spare room, plus 2 other calls." } },
+  { n: "Bin day reminder", action: { at: "12-28 18:00", k: "clock", d: "At 18:00 on Mondays. Called notify.phone." } },
+  { n: "Holiday lights", action: { at: "12-24 17:10", k: "bad", s: "Run failed", d: "Started by hand. turn_on_porch raised TimeoutError." },
+    recent: { at: "12-29 03:12", k: "clock", d: "When Hassette started. Made no calls." } },
+  { n: "Router check", action: null, recent: { at: "12-29 16:14", k: "timer", d: "Every 2 minutes. Made no calls." } },
+  { n: "Window watcher", action: null, recent: { at: "12-28 21:40", k: "event", d: "Bedroom window open → closed. Made no calls." } },
+  { n: "Leak alert", action: null, recent: null },
+  { n: "Pool pump", stopped: true, action: null, recent: null },
 ];
 const PROBLEMS = [
   [{"n": "Plant watering", "d": "Home Assistant refused valve.open_valve. Device is offline.", "s": "1 call refused", "t": "10:05", "k": "warn"}],
   [{"n": "Morning heating", "d": "on_initialize raised ConnectError, so none of its handlers or jobs are active.", "s": "Didn't start", "t": "03:12", "k": "bad"}, {"n": "Stair lights", "d": "light_the_stairs raised EntityNotFoundError: light.stair_lamp.", "s": "1 run failed", "t": "15:22", "k": "bad"}, {"n": "Plant watering", "d": "Home Assistant refused valve.open_valve. Device is offline.", "s": "1 call refused", "t": "10:05", "k": "warn"}],
   []
 ];
-const GROUPS = ["Needs a look", "Today", "Yesterday", "Earlier this week", "No runs on record", "Always running on a timer", "Not running"];
+const GROUPS = ["Needs a look", "Today", "Yesterday", "Earlier", "Ran, but made no calls", "No runs recorded", "Not running"];
+const DAYS = { "12-29": "Today", "12-28": "Yesterday" };
 const OUTCOME = { success: "Accepted", pending: "Waiting", rejected: "Refused", connection_lost: "No answer, connection lost", unresolved: "No answer", not_sent: "Never sent" };
 const CONTROLS = {
   page: ["Page", { apps: "Apps", detail: "App Detail" }],
@@ -208,7 +224,7 @@ const SHAPES = {
 };
 SHAPES.bad = SHAPES.warn;
 
-const state = { page: "apps", situation: "0", look: "light", width: "desktop", handler: null, open: null, search: "" };
+const state = { view: "action", order: "newest", page: "apps", situation: "0", look: "light", width: "desktop", handler: null, open: null, search: "" };
 const $ = (selector) => document.querySelector(selector);
 const esc = (text) => String(text ?? "").replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
@@ -239,8 +255,8 @@ function openedRun(run) {
   const logs = run.logs.length ? lines(run.logs.map(([time, , text]) => `<span class="dim">${esc(time)}</span> ${esc(text)}`)) : '<p class="dim">Nothing.</p>';
   // Calls that weren't accepted come first.
   const ordered = [...run.calls].sort((a, b) => (a[2] === "success") - (b[2] === "success"));
-  const calls = ordered.slice(0, 8).map(callLine).join("") + (ordered.length > 8 ? `<p class="dim">and ${ordered.length - 8} more</p>` : "") || '<p class="dim">Nothing.</p>';
-  return `<div class="opened"><div>${cause}${section("What it logged", logs)}</div><div>${section("What it asked Home Assistant to do", calls)}</div></div>`;
+  const calls = ordered.slice(0, 8).map(callLine).join("") + (ordered.length > 8 ? `<p class="dim">and ${ordered.length - 8} more</p>` : "") || '<p class="dim">None.</p>';
+  return `<div class="opened"><div>${cause}${section("What it logged", logs)}</div><div>${section("Calls to Home Assistant", calls)}</div></div>`;
 }
 
 function runRow(run, index) {
@@ -291,14 +307,47 @@ function detailPage() {
 const appRow = (app) => `<div class="row">${icon(app.k)}<span><b>${esc(app.n)}</b><span class="dim">${esc(app.d)}</span></span>
   <span class="status">${app.s ? `<span class="${app.k}">${esc(app.s)}</span><br> ` : ""}${esc(app.t)}</span></div>`;
 
+/** One app as the row for the chosen view: which run it describes, and the group it goes in. */
+function rowFor(app) {
+  const newest = app.recent === undefined ? app.action : app.recent;
+  const run = state.view === "action" ? app.action ?? newest : newest;
+  if (app.stopped) return { n: app.n, d: "Autostart is off.", t: "Stopped", k: "none", at: "", day: "Not running" };
+  if (!run) return { n: app.n, d: "Waiting for something to set it off.", t: "", k: "none", at: "", day: "No runs recorded" };
+  const [date, time] = run.at.split(" ");
+  const day = DAYS[date] ?? "Earlier";
+  const idle = state.view === "action" && !app.action;
+  const when = day === "Earlier" ? `Dec ${date.slice(3)} ${time}` : idle || state.order === "name" ? `${day} ${time}` : time;
+  return { n: app.n, d: run.d, t: when, k: run.k, s: run.s, at: run.at, day: idle ? "Ran, but made no calls" : day };
+}
+
+const choice = (key, label, options) => `<div class="switch" role="group" aria-label="${label}">${Object.entries(options)
+  .map(([value, text]) => `<button data-choice="${key}" data-value="${value}" aria-pressed="${state[key] === value}">${text}</button>`).join("")}</div>`;
+const viewSwitch = () => choice("view", "Which run each row shows", { action: "Last action", recent: "Most recent run" });
+const orderSwitch = () => choice("order", "Order", { newest: "Newest first", name: "A to Z" });
+
+/** Every app in one list, problem apps included, so an app is always in the same place. */
+function byName(rows, problems, activity, query) {
+  const apps = rows
+    .map((app) => {
+      const problem = problems.find((other) => other.n === app.n);
+      return problem ? { ...problem, t: `Today ${problem.t}` } : app;
+    })
+    .filter((app) => `${app.n} ${app.d} ${activity[app.n]}`.toLowerCase().includes(query))
+    .sort((a, b) => a.n.localeCompare(b.n));
+  if (!apps.length) return `<p class="dim">No app matches “${esc(state.search)}”.</p>`;
+  return `<div class="panel">${apps.map((app) => appRow({ ...app, t: app.t || "No runs recorded" })).join("")}</div>`;
+}
+
 function appList() {
   const query = state.search.trim().toLowerCase();
   const problems = PROBLEMS[state.situation];
-  const quiet = APPS.filter((app) => !problems.some((problem) => problem.n === app.n));
+  const rows = APPS.map(rowFor).sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0));
+  const quiet = rows.filter((app) => !problems.some((problem) => problem.n === app.n));
   // Searching covers every app, so problem apps are listed again, and match on what they last did as well as what went wrong.
-  const activity = Object.fromEntries(APPS.map((app) => [app.n, app.d]));
+  const activity = Object.fromEntries(rows.map((app) => [app.n, app.d]));
   const pool = query ? [...problems.map((app) => ({ ...app, day: "Needs a look" })), ...quiet] : quiet;
   const found = pool.filter((app) => `${app.n} ${app.d} ${activity[app.n]}`.toLowerCase().includes(query));
+  if (state.order === "name") return byName(rows, problems, activity, query);
   if (!found.length) return `<p class="dim">No app matches “${esc(state.search)}”.</p>`;
   return GROUPS.map((group) => {
     const apps = found.filter((app) => app.day === group);
@@ -308,7 +357,7 @@ function appList() {
 
 function appsPage() {
   const problems = PROBLEMS[state.situation];
-  const stopped = APPS.filter((app) => app.day === "Not running").length;
+  const stopped = APPS.filter((app) => app.stopped).length;
   const running = APPS.length - problems.length - stopped;
   const note = stopped ? ` ${stopped} ${stopped === 1 ? "is" : "are"} stopped.` : "";
   const head = problems.length
@@ -316,8 +365,8 @@ function appsPage() {
     : headline("Nothing failed in the last 24 hours.", `${running} apps are running, and Home Assistant refused no calls.${note}`);
   return `<div class="top"><div class="name">Apps</div><div class="pills"><span class="main">Reload changed</span><span>Reload all</span></div></div>
     ${head}${problems.length ? `<div class="panel">${problems.map(appRow).join("")}</div>` : ""}
-    <div class="section"><h2>${problems.length ? "Everything else" : "All apps"}</h2>
-      <input id="search" type="search" aria-label="Search apps" placeholder="Search name or what it did" value="${esc(state.search)}"></div>
+    <div class="section"><h2>${problems.length && state.order === "newest" ? "Everything else" : "All apps"}</h2>
+      <div class="tools">${viewSwitch()}${orderSwitch()}<input id="search" type="search" aria-label="Search apps" placeholder="Search name or activity" value="${esc(state.search)}"></div></div>
     <div id="list">${appList()}</div>`;
 }
 
@@ -335,11 +384,14 @@ $(".controls").insertAdjacentHTML("beforeend", Object.entries(CONTROLS).map(([ke
 document.addEventListener("click", (event) => {
   const button = event.target.closest("button");
   if (!button) return;
-  const { set, value, handler, run } = button.dataset;
+  const { set, value, handler, run, choice: key } = button.dataset;
   let again;
   if (set) {
     state[set] = value;
     if (set === "situation") Object.assign(state, { handler: null, open: null });
+  } else if (key) {
+    state[key] = value;
+    again = `[data-choice="${key}"][data-value="${value}"]`;
   } else if (handler) {
     state.handler = state.handler === handler ? null : handler;
     again = `[data-handler="${handler}"]`;
