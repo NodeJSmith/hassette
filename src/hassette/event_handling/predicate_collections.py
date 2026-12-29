@@ -13,7 +13,7 @@ if typing.TYPE_CHECKING:
 def ensure_tuple(where: "Predicate | Sequence[Predicate]") -> tuple["Predicate", ...]:
     """Ensure the 'where' is a flat tuple of predicates, flattening *only* predicate collections.
 
-    Recurses into list/tuple/set/frozenset; leaves Mapping, strings/bytes, and callables intact.
+    Recurses into any iterable except strings, bytes, mappings, and callables, which are left intact.
     """
     if is_predicate_collection(where):
         out: list[Predicate] = []
@@ -27,18 +27,9 @@ def ensure_tuple(where: "Predicate | Sequence[Predicate]") -> tuple["Predicate",
 def is_predicate_collection(obj: Any) -> TypeGuard[Sequence["Predicate"]]:
     """Return True for *predicate collections* we want to recurse into.
 
-    We treat only list/tuple/set/frozenset-like things as collections of predicates.
-    We explicitly DO NOT recurse into:
+    Any iterable counts as a collection of predicates, except:
+      - strings and bytes,
       - mappings (those feed ServiceDataWhere elsewhere),
-      - strings/bytes,
-      - callables (predicates are callables; don't explode them),
-      - None.
+      - callables (predicates are callables; don't explode them).
     """
-    if obj is None:
-        return False
-    if callable(obj):
-        return False
-    if isinstance(obj, (str, bytes, Mapping)):
-        return False
-    # boltons.is_collection filters out scalars for us; we just fence off types we don't want
-    return is_collection(obj)
+    return is_collection(obj) and not callable(obj) and not isinstance(obj, Mapping)

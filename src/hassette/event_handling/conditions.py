@@ -68,7 +68,6 @@ from hassette.utils.glob_utils import matches_globs
 OPS = Literal[">", "<", ">=", "<=", "==", "!=", "gt", "lt", "ge", "le", "eq", "ne"]
 OP_LIST = list(OPS.__args__)
 
-ARROW = "→"
 ELLIPSIS_CHAR = "…"
 
 _OPERATORS: dict[str, tuple[Callable[[Any, Any], bool], str]] = {

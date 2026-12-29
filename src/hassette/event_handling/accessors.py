@@ -98,99 +98,99 @@ def attributes_of(state: "HassStateDict | None") -> dict[str, Any]:
     return state.get("attributes", {}) if state else {}
 
 
-def get_state_value_old(event: "RawStateChangeEvent") -> Any | FalseySentinel:
+def get_state_value_old(event: RawStateChangeEvent) -> Any | FalseySentinel:
     """Get the old state value from a RawStateChangeEvent, or MISSING_VALUE if `old_state` is `None`."""
     return event.payload.data.old_state_value
 
 
-def get_state_value_new(event: "RawStateChangeEvent") -> Any | FalseySentinel:
+def get_state_value_new(event: RawStateChangeEvent) -> Any | FalseySentinel:
     """Get the new state value from a RawStateChangeEvent, or MISSING_VALUE if `new_state` is `None`."""
     return event.payload.data.new_state_value
 
 
-def get_state_value_old_new(event: "RawStateChangeEvent") -> tuple[Any, Any]:
+def get_state_value_old_new(event: RawStateChangeEvent) -> tuple[Any, Any]:
     """Get a tuple of (old_state_value, new_state_value) from a RawStateChangeEvent."""
     return get_state_value_old(event), get_state_value_new(event)
 
 
-def get_state_object_old(event: "RawStateChangeEvent") -> "HassStateDict | None":
+def get_state_object_old(event: RawStateChangeEvent) -> "HassStateDict | None":
     """Get the old state object from a RawStateChangeEvent, or None if `old_state` does not exist."""
     return event.payload.data.old_state
 
 
-def get_state_object_new(event: "RawStateChangeEvent") -> "HassStateDict | None":
+def get_state_object_new(event: RawStateChangeEvent) -> "HassStateDict | None":
     """Get the new state object from a RawStateChangeEvent, or None if `new_state` does not exist."""
     return event.payload.data.new_state
 
 
-def get_state_object_old_new(event: "RawStateChangeEvent") -> tuple["HassStateDict | None", "HassStateDict | None"]:
+def get_state_object_old_new(event: RawStateChangeEvent) -> tuple["HassStateDict | None", "HassStateDict | None"]:
     """Get a tuple of (old_state_object, new_state_object) from a RawStateChangeEvent."""
     return get_state_object_old(event), get_state_object_new(event)
 
 
-def get_attr_old(name: str) -> Callable[["RawStateChangeEvent"], Any]:
+def get_attr_old(name: str) -> Callable[[RawStateChangeEvent], Any]:
     """Get a specific attribute from the old state in a RawStateChangeEvent."""
 
-    def _inner(event: "RawStateChangeEvent") -> Any:
+    def _inner(event: RawStateChangeEvent) -> Any:
         return attributes_of(event.payload.data.old_state).get(name, MISSING_VALUE)
 
     return _inner
 
 
-def get_attr_new(name: str) -> Callable[["RawStateChangeEvent"], Any]:
+def get_attr_new(name: str) -> Callable[[RawStateChangeEvent], Any]:
     """Get a specific attribute from the new state in a RawStateChangeEvent."""
 
-    def _inner(event: "RawStateChangeEvent") -> Any:
+    def _inner(event: RawStateChangeEvent) -> Any:
         return attributes_of(event.payload.data.new_state).get(name, MISSING_VALUE)
 
     return _inner
 
 
-def get_attr_old_new(name: str) -> Callable[["RawStateChangeEvent"], tuple[Any, Any]]:
+def get_attr_old_new(name: str) -> Callable[[RawStateChangeEvent], tuple[Any, Any]]:
     """Get a specific attribute from the old and new state in a RawStateChangeEvent."""
     old_getter = get_attr_old(name)
     new_getter = get_attr_new(name)
 
-    def _inner(event: "RawStateChangeEvent") -> tuple[Any, Any]:
+    def _inner(event: RawStateChangeEvent) -> tuple[Any, Any]:
         return (old_getter(event), new_getter(event))
 
     return _inner
 
 
-def get_attrs_new(names: Sequence[str]) -> Callable[["RawStateChangeEvent"], dict[str, Any]]:
-    """Get specific attributes from the new state in a RawStateChangeEvent."""
-
-    def _inner(event: "RawStateChangeEvent") -> dict[str, Any]:
-        new_attrs = attributes_of(event.payload.data.new_state)
-        return {name: new_attrs.get(name, MISSING_VALUE) for name in names}
-
-    return _inner
-
-
-def get_attrs_old(names: Sequence[str]) -> Callable[["RawStateChangeEvent"], dict[str, Any]]:
+def get_attrs_old(names: Sequence[str]) -> Callable[[RawStateChangeEvent], dict[str, Any]]:
     """Get specific attributes from the old state in a RawStateChangeEvent."""
 
-    def _inner(event: "RawStateChangeEvent") -> dict[str, Any]:
+    def _inner(event: RawStateChangeEvent) -> dict[str, Any]:
         old_attrs = attributes_of(event.payload.data.old_state)
         return {name: old_attrs.get(name, MISSING_VALUE) for name in names}
 
     return _inner
 
 
+def get_attrs_new(names: Sequence[str]) -> Callable[[RawStateChangeEvent], dict[str, Any]]:
+    """Get specific attributes from the new state in a RawStateChangeEvent."""
+
+    def _inner(event: RawStateChangeEvent) -> dict[str, Any]:
+        new_attrs = attributes_of(event.payload.data.new_state)
+        return {name: new_attrs.get(name, MISSING_VALUE) for name in names}
+
+    return _inner
+
+
 def get_attrs_old_new(
     names: Sequence[str],
-) -> Callable[["RawStateChangeEvent"], tuple[dict[str, Any], dict[str, Any]]]:
+) -> Callable[[RawStateChangeEvent], tuple[dict[str, Any], dict[str, Any]]]:
     """Get specific attributes from the old and new state in a RawStateChangeEvent."""
     old_getter = get_attrs_old(names)
     new_getter = get_attrs_new(names)
 
-    def _inner(event: "RawStateChangeEvent") -> tuple[dict[str, Any], dict[str, Any]]:
+    def _inner(event: RawStateChangeEvent) -> tuple[dict[str, Any], dict[str, Any]]:
         return (old_getter(event), new_getter(event))
 
     return _inner
 
 
-def get_all_attrs_old(event: "RawStateChangeEvent") -> dict[str, Any] | FalseySentinel:
+def get_all_attrs_old(event: RawStateChangeEvent) -> dict[str, Any] | FalseySentinel:
     """Get all attributes from the old state in a RawStateChangeEvent."""
     data = event.payload.data
     if data.old_state is None:
@@ -199,7 +199,7 @@ def get_all_attrs_old(event: "RawStateChangeEvent") -> dict[str, Any] | FalseySe
     return attributes_of(data.old_state)
 
 
-def get_all_attrs_new(event: "RawStateChangeEvent") -> dict[str, Any] | FalseySentinel:
+def get_all_attrs_new(event: RawStateChangeEvent) -> dict[str, Any] | FalseySentinel:
     """Get all attributes from the new state in a RawStateChangeEvent."""
     data = event.payload.data
     if data.new_state is None:
@@ -209,7 +209,7 @@ def get_all_attrs_new(event: "RawStateChangeEvent") -> dict[str, Any] | FalseySe
 
 
 def get_all_attrs_old_new(
-    event: "RawStateChangeEvent",
+    event: RawStateChangeEvent,
 ) -> tuple[dict[str, Any] | FalseySentinel, dict[str, Any] | FalseySentinel]:
     """Get all attributes from the old and new state in a RawStateChangeEvent."""
     return (get_all_attrs_old(event), get_all_attrs_new(event))
@@ -267,7 +267,7 @@ def get_context(event: "HassEvent") -> "HassContext":
 
 def get_all_changes(
     exclude: Sequence[str] = DEFAULT_EXCLUDE,
-) -> Callable[["RawStateChangeEvent"], dict[str, Any]]:
+) -> Callable[[RawStateChangeEvent], dict[str, Any]]:
     """Get a dict of changed state and attribute values between old and new states.
 
     Args:
@@ -290,7 +290,7 @@ def get_all_changes(
         ```
     """
 
-    def _inner(event: "RawStateChangeEvent") -> dict[str, Any]:
+    def _inner(event: RawStateChangeEvent) -> dict[str, Any]:
         old = cast("dict", event.payload.data.old_state or {})
         new = cast("dict", event.payload.data.new_state or {})
         return _recursive_get_differences(old, new, exclude=exclude)
@@ -318,21 +318,17 @@ def _recursive_get_differences(
     return changed_dict
 
 
-def get_service(event: "CallServiceEvent") -> str | FalseySentinel:
+def get_service(event: CallServiceEvent) -> str | FalseySentinel:
     """Return the service name being called."""
     return SERVICE_GETTER(event)
 
 
-def get_service_data(event: "CallServiceEvent") -> dict[str, Any] | FalseySentinel:
-    """Return the service_data dict, or MISSING_VALUE if missing.
-
-    Returns:
-        dict[str, Any] | FalseySentinel: The service_data dict, or MISSING_VALUE if not present.
-    """
+def get_service_data(event: CallServiceEvent) -> dict[str, Any] | FalseySentinel:
+    """Return the service_data dict, or MISSING_VALUE if missing."""
     return SERVICE_DATA_GETTER(event)
 
 
-def get_service_data_key(key: str) -> "Callable[[CallServiceEvent], Any]":
+def get_service_data_key(key: str) -> Callable[[CallServiceEvent], Any]:
     """Return an accessor that extracts a specific key from service_data.
 
     Examples:
@@ -349,7 +345,7 @@ def get_service_data_key(key: str) -> "Callable[[CallServiceEvent], Any]":
         ```
     """
 
-    def _inner(event: "CallServiceEvent") -> Any:
+    def _inner(event: CallServiceEvent) -> Any:
         service_data = get_service_data(event)
         if not isinstance(service_data, dict):
             return MISSING_VALUE
