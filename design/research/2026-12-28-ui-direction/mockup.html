@@ -167,6 +167,9 @@ code { font: inherit; }
 :is([data-names="mono"], [data-names="tint"]) :is(.page, .options, .menu) code { font-family: "Geist Mono", ui-monospace, monospace; font-size: .92em; letter-spacing: -.02em; }
 :is([data-names="mono"], [data-names="tint"]) :is(.dim, .what, .opened) :is(code, .ent) { color: var(--ink); }
 :is([data-names="mono"], [data-names="tint"]) .ent { font-weight: 500; }
+/* The device a run acted on stands out more than the one that triggered it. */
+[data-names] .ent.acted { font-weight: 600; color: var(--ink); }
+.did { display: block; }
 [data-names] .headline h1 code { font: inherit; letter-spacing: inherit; }
 [data-names="tint"] :is(.dim, .what, .opened, .headline p) code { background: color-mix(in srgb, var(--accent) 11%, transparent); border-radius: 5px; padding: 1px 5px; }
 /* No tint where nearly everything is a name: it stops picking anything out. */
@@ -190,6 +193,7 @@ code { font: inherit; }
 .opened section + section { margin-top: 16px; }
 .opened p { padding: 2px 0; overflow-wrap: anywhere; }
 .call { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 14px; padding: 6px 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
+.call .ent { font-weight: 600; }
 .call .why { grid-column: 1 / -1; font-weight: 400; }
 .counted { color: var(--ink-dim); font-size: 15px; padding: 16px 8px 14px 188px; max-width: 86ch; }
 
@@ -227,41 +231,42 @@ code { font: inherit; }
 </head>
 <body>
 <div class="controls">
-  <p>Approved direction for the Apps and App Detail pages, with made-up data. On Apps, the two switches and the search work. Searching also lists calls to a matching device: try “stair” or “valve”. On App Detail, pick a handler, or use the dropdowns above Activity, to filter it, and pick a run to open it. App rows, tabs, time ranges and the reload and stop buttons are only pictures.</p>
+  <p>Approved direction for the Apps and App Detail pages, with made-up data. On Apps, the two switches and the search work. Searching also lists calls to a matching device: try “stair” or “valve”. On App Detail, pick a handler, or use the dropdowns above Activity, to filter it, and pick a run to open it. One app on Apps opens its App Detail page, and the situation picks which: Plant watering, Stair lights, Nightly backup or House monitor. Other app rows, tabs, time ranges and the reload and stop buttons are only pictures.</p>
 </div>
 <div class="stage"><div id="frame"></div></div>
 <script>
 const DETAIL = [
-  {"name": "Plant watering", "up": "today at 03:12", "head": ["Home Assistant refused 1 of 4 calls today at 10:05.", "water_if_dry called valve.open_valve on greenhouse_valve. Device is offline."], "things": [{"m": "water_if_dry", "w": "When Soil moisture goes down and is_dry_enough is True", "last": "today 10:05", "warn": "1 call refused"}, {"m": "rain_expected", "w": "When Rain forecast changes to rainy", "last": "yesterday 18:20"}], "rows": [{"t": "14:41:18", "h": "water_if_dry", "k": "t", "d": ["Soil moisture 31 → 30"], "why": "is_dry_enough was False", "n": 1}, {"t": "10:05:33", "h": "water_if_dry", "k": "w", "d": ["Soil moisture 19 → 17"], "calls": [["valve.open_valve", "greenhouse_valve", "rejected", "Device is offline", null], ["valve.open_valve", "patio_valve", "success", "", 44], ["switch.turn_on", "garden_pump", "success", "", 31], ["input_text.set_value", "last_watering", "success", "", 26]], "logs": [["10:05:33", "", "Soil is dry, watering 2 zones"], ["10:05:33", "", "Opened valve.greenhouse_valve"]], "n": 1, "ref": 1}, {"t": "03:12:40", "h": null, "k": "s", "d": ["Hassette started"], "n": 1}, {"t": "Yesterday 18:20", "h": "rain_expected", "k": "r", "d": ["Rain forecast cloudy → rainy"], "calls": [], "logs": [], "n": 1, "ref": 0}], "routine": [], "other": 5},
-  {"name": "Stair lights", "up": "today at 03:12", "head": ["light_the_stairs failed at 15:22:09.", "EntityNotFoundError: light.stair_lamp"], "things": [{"m": "light_the_stairs", "w": "When Stair motion changes to on and is_dark is True", "last": "today 15:22", "failed": true}, {"m": "darken_the_stairs", "w": "When Stair motion changes to off and stays that way for 4 minutes", "last": "today 14:12"}, {"m": "pick_brightness", "w": "When Outdoor light level changes", "last": "today 13:40"}, {"m": "audit_bulbs", "w": "Every 10 minutes", "last": "today 16:10", "next": "at 16:20", "jobs": [["", "at 16:20"]]}], "rows": [{"t": "15:22:09", "h": "light_the_stairs", "k": "f", "d": ["Stair motion off → on"], "calls": [["light.turn_on", "stair_ceiling", "success", "", 35]], "logs": [["15:22:09", "", "Motion, turning on 2 lights"]], "n": 1, "ref": 0, "err": "EntityNotFoundError"}, {"t": "14:12:40", "h": "darken_the_stairs", "k": "r", "d": ["Stair motion on → off"], "calls": [["light.turn_off", "stair_ceiling", "success", "", 28]], "logs": [], "n": 1, "ref": 0}, {"t": "14:08:12", "h": "light_the_stairs", "k": "r", "d": ["Stair motion off → on", "Stair motion off → on"], "calls": [["light.turn_on", "stair_ceiling", "success", "", 33], ["light.turn_on", "stair_ceiling", "success", "", 33]], "logs": [], "n": 2, "ref": 0}, {"t": "13:52:31", "h": "light_the_stairs", "k": "t", "d": ["Stair motion off → on"], "why": "is_dark was False", "n": 1}, {"t": "13:40:00", "h": "pick_brightness", "k": "r", "d": ["Outdoor light level 900 → 640"], "calls": [], "logs": [], "n": 1, "ref": 0}, {"t": "03:12:40", "h": null, "k": "s", "d": ["Hassette started"], "n": 1}], "routine": [["audit_bulbs", 143]], "other": 18},
+  {"name": "Plant watering", "up": "today at 03:12", "head": ["Home Assistant refused 1 of 4 calls today at 10:05.", "water_if_dry called valve.open_valve on Greenhouse valve. Device is offline."], "things": [{"m": "water_if_dry", "w": "When Soil moisture goes down and is_dry_enough is True", "last": "today 10:05", "warn": "1 call refused"}, {"m": "rain_expected", "w": "When Rain forecast changes to rainy", "last": "yesterday 18:20"}], "rows": [{"t": "14:41:18", "h": "water_if_dry", "k": "t", "d": ["Soil moisture 31 → 30"], "why": "is_dry_enough was False", "n": 1}, {"t": "10:05:33", "h": "water_if_dry", "k": "w", "d": ["Soil moisture 19 → 17"], "calls": [["valve.open_valve", "valve.greenhouse_valve", "rejected", "Device is offline", null], ["valve.open_valve", "valve.patio_valve", "success", "", 44], ["switch.turn_on", "switch.garden_pump", "success", "", 31], ["input_text.set_value", "input_text.last_watering", "success", "", 26]], "logs": [["10:05:33", "", "Soil is dry, watering 2 zones"], ["10:05:33", "", "Opened valve.patio_valve"]], "n": 1, "ref": 1}, {"t": "03:12:40", "h": null, "k": "s", "d": ["Hassette started"], "n": 1}, {"t": "Yesterday 18:20", "h": "rain_expected", "k": "r", "d": ["Rain forecast cloudy → rainy"], "calls": [], "logs": [], "n": 1, "ref": 0}], "routine": [], "other": 5},
+  {"name": "Stair lights", "up": "today at 03:12", "head": ["light_the_stairs failed at 15:22:09.", "EntityNotFoundError: light.stair_lamp"], "things": [{"m": "light_the_stairs", "w": "When Stair motion changes to on and is_dark is True", "last": "today 16:08", "failed": true}, {"m": "darken_the_stairs", "w": "When Stair motion changes to off and stays that way for 4 minutes", "last": "today 16:12"}, {"m": "pick_brightness", "w": "When Outdoor light level changes", "last": "today 13:40"}, {"m": "audit_bulbs", "w": "Every 10 minutes", "last": "today 16:10", "next": "at 16:20", "jobs": [["", "at 16:20"]]}], "rows": [{"t": "16:12:44", "h": "darken_the_stairs", "k": "r", "d": ["Stair motion on → off"], "calls": [["light.turn_off", "light.stair_ceiling", "success", "", 30]], "logs": [], "n": 1, "ref": 0}, {"t": "16:08:19", "h": "light_the_stairs", "k": "r", "d": ["Stair motion off → on"], "calls": [["light.turn_on", "light.stair_ceiling", "success", "", 34]], "logs": [], "n": 1, "ref": 0}, {"t": "15:22:09", "h": "light_the_stairs", "k": "f", "d": ["Stair motion off → on"], "calls": [["light.turn_on", "light.stair_ceiling", "success", "", 35]], "logs": [["15:22:09", "", "Motion, turning on 2 lights"]], "n": 1, "ref": 0, "err": "EntityNotFoundError"}, {"t": "14:12:40", "h": "darken_the_stairs", "k": "r", "d": ["Stair motion on → off"], "calls": [["light.turn_off", "light.stair_ceiling", "success", "", 28]], "logs": [], "n": 1, "ref": 0}, {"t": "14:08:12", "h": "light_the_stairs", "k": "r", "d": ["Stair motion off → on", "Stair motion off → on"], "calls": [["light.turn_on", "light.stair_ceiling", "success", "", 33], ["light.turn_on", "light.stair_ceiling", "success", "", 33]], "logs": [], "n": 2, "ref": 0}, {"t": "13:52:31", "h": "light_the_stairs", "k": "t", "d": ["Stair motion off → on"], "why": "is_dark was False", "n": 1}, {"t": "13:40:00", "h": "pick_brightness", "k": "r", "d": ["Outdoor light level 900 → 640"], "calls": [], "logs": [], "n": 1, "ref": 0}, {"t": "03:12:40", "h": null, "k": "s", "d": ["Hassette started"], "n": 1}], "routine": [["audit_bulbs", 143]], "other": 18},
   {"name": "Nightly backup", "up": "Dec 26 at 11:30", "head": ["No failures in the last 24 hours.", "copy_offsite was the last to run, today at 02:25."], "things": [{"m": "make_backup", "w": "At 02:15 every day", "last": "today 02:15", "next": "tomorrow 02:15", "jobs": [["", "tomorrow 02:15"]]}, {"m": "copy_offsite", "w": "When Backup status changes to done", "last": "today 02:25"}, {"m": "prune_old_copies", "w": "When you start one of its 3 jobs by hand", "last": null, "jobs": [["Keep one week", ""], ["Keep one month", ""], ["Keep one year", ""]]}], "rows": [{"t": "02:25:12", "h": "copy_offsite", "k": "r", "d": ["Backup status running → done"], "calls": [["shell_command.copy_backup", "", "success", "", 890]], "logs": [["02:25:12", "", "Copied the backup offsite"]], "n": 1, "ref": 0}, {"t": "02:15:00", "h": "make_backup", "k": "r", "d": ["At 02:15 every day"], "calls": [["backup.create", "", "success", "", 22]], "logs": [], "n": 1, "ref": 0}], "routine": [], "other": 0},
   // The hard cases, in the shapes real apps use: many devices, different rules per device, filters with no readable name.
   {"name": "House monitor", "up": "today at 03:12", "head": ["No failures in the last 24 hours.", "on_light_changed was the last to run, today at 16:02."], "things": [
-    {"m": "on_light_changed", "w": "When Office light, Desk lamp or 4 others change", "full": "When Office light, Desk lamp, Reading lamp, Hall lamp, Fan light or Shelf light changes", "last": "today 16:02", "src": "house_monitor.py:31", "rules": [[["Office light", "Desk lamp", "Reading lamp", "Hall lamp", "Fan light", "Shelf light"], "change", []]]},
-    {"m": "on_pets_or_tv", "w": "When Rex outside, Milo outside or 3 others change (some have filters)", "full": "When Rex outside, Milo outside or Luna outside changes, or when Living room TV or Bedroom TV changes and it isn't going from playing or paused to playing or paused", "last": "today 15:20", "src": "house_monitor.py:38", "rules": [[["Rex outside", "Milo outside", "Luna outside"], "change", []], [["Living room TV", "Bedroom TV"], "change", ["Not from playing or paused to playing or paused"]]]},
-    {"m": "on_medicine_button", "w": "When Vitamins taken, Flea medicine given or 2 others change and 4 filters pass", "full": "When Vitamins taken, Flea medicine given, Injection taken or Weekly shot taken changes and the event is under 10 seconds old and the new state is not unavailable and the new state is not unknown and the new state passes a lambda", "last": "today 08:11", "src": "house_monitor.py:52", "rules": [[["Vitamins taken", "Flea medicine given", "Injection taken", "Weekly shot taken"], "change", ["Event is under 10 seconds old", "New state is not unavailable", "New state is not unknown", "New state passes a lambda"]]]},
-    {"m": "on_popup_switch", "w": "When integration_command is sent and 4 filters pass", "full": "When integration_command is sent and a value is tv_popup and a value is tv_popup and a value is back_door and a value is switch", "last": null, "src": "house_monitor.py:67", "rules": [[["integration_command"], "sent", ["A value is tv_popup", "A value is tv_popup", "A value is back_door", "A value is switch"]]]},
+    {"m": "on_light_changed", "w": "When Office light, Desk lamp or 4 others change", "last": "today 16:02", "src": "house_monitor.py:31", "rules": [[["Office light", "Desk lamp", "Reading lamp", "Hall lamp", "Fan light", "Shelf light"], "change", []]]},
+    {"m": "on_pets_or_tv", "w": "When Rex outside, Milo outside or 3 others change (some have filters)", "last": "today 15:20", "src": "house_monitor.py:38", "rules": [[["Rex outside", "Milo outside", "Luna outside"], "change", []], [["Living room TV", "Bedroom TV"], "change", ["Not from playing or paused to playing or paused"]]]},
+    {"m": "on_medicine_button", "w": "When Vitamins taken, Flea medicine given or 2 others change and 4 filters pass", "last": "today 08:11", "src": "house_monitor.py:52", "rules": [[["Vitamins taken", "Flea medicine given", "Injection taken", "Weekly shot taken"], "change", ["Event is under 10 seconds old", "New state is not unavailable", "New state is not unknown", "New state passes a lambda"]]]},
+    {"m": "on_popup_switch", "w": "When integration_command is sent and 4 filters pass", "last": null, "src": "house_monitor.py:67", "rules": [[["integration_command"], "sent", ["A value is tv_popup", "A value is tv_popup", "A value is back_door", "A value is switch"]]]},
     {"m": "check_vacuum", "w": "When Vacuum error changes and is_docked is False", "last": "yesterday 21:48", "src": "house_monitor.py:80"}
-  ], "rows": [{"t": "16:02:11", "h": "on_light_changed", "k": "r", "d": ["Desk lamp off → on"], "calls": [], "logs": [], "n": 1, "ref": 0}, {"t": "15:20:40", "h": "on_pets_or_tv", "k": "r", "d": ["Rex outside on → off"], "calls": [["media_player.media_play", "living_room_tv", "success", "", 61]], "logs": [], "n": 1, "ref": 0}, {"t": "09:30:05", "h": "on_medicine_button", "k": "t", "d": ["Vitamins taken unknown → 08:11"], "why": "Event is under 10 seconds old was False", "n": 1}, {"t": "08:11:02", "h": "on_medicine_button", "k": "r", "d": ["Vitamins taken 08:02 → 08:11"], "calls": [["notify.phone", "", "success", "", 40]], "logs": [], "n": 1, "ref": 0}], "routine": [], "other": 212}
+  ], "rows": [{"t": "16:02:11", "h": "on_light_changed", "k": "r", "d": ["Desk lamp off → on"], "calls": [], "logs": [], "n": 1, "ref": 0}, {"t": "15:20:40", "h": "on_pets_or_tv", "k": "r", "d": ["Rex outside on → off"], "calls": [["media_player.media_play", "media_player.living_room_tv", "success", "", 61]], "logs": [], "n": 1, "ref": 0}, {"t": "09:30:05", "h": "on_medicine_button", "k": "t", "d": ["Vitamins taken unknown → 08:11"], "why": "Event is under 10 seconds old was False", "n": 1}, {"t": "08:11:02", "h": "on_medicine_button", "k": "r", "d": ["Vitamins taken 08:02 → 08:11"], "calls": [["notify.phone", "", "success", "", 40]], "logs": [], "n": 1, "ref": 0}], "routine": [], "other": 212}
 ];
 // Each app: its last action (made a call, or failed) and its most recent run. null means it has none on record.
 // at is month-day time, on a page seen at 16:16 on Dec 29.
 const APPS = [
-  { n: "Solar totals", action: { at: "12-29 16:15", k: "timer", d: "Every 5 minutes. Called input_number.set_value on Solar today." } },
-  { n: "Stair lights", action: { at: "12-29 16:12", k: "event", d: "Stair motion on → off. Called light.turn_off on Stair ceiling." } },
-  { n: "Front door chime", action: { at: "12-29 15:48", k: "press", d: "Doorbell button was used. Called media_player.play_media on Hall speaker." } },
-  { n: "Laundry finished", action: { at: "12-29 13:20", k: "event", d: "Washer power 212 → 3. Called notify.phone." },
-    recent: { at: "12-29 16:09", k: "event", d: "Washer power 2 → 3. Made no calls." } },
-  { n: "Plant watering", action: { at: "12-29 10:05", k: "event", d: "Soil moisture 19 → 17. Called valve.open_valve on Patio valve, plus 3 other calls." },
-    recent: { at: "12-29 14:20", k: "event", d: "Rain forecast cloudy → sunny. Made no calls." } },
-  { n: "Morning heating", action: { at: "12-29 06:30", k: "clock", d: "At 06:30 on weekdays. Called climate.set_temperature on Living room, plus 1 other call." } },
-  { n: "Nightly backup", action: { at: "12-29 02:25", k: "event", d: "Backup status running → done. Called shell_command.copy_backup." } },
-  { n: "Guest mode", action: { at: "12-28 19:04", k: "event", d: "Guest mode off → on. Called light.turn_on on Spare room, plus 2 other calls." } },
-  { n: "Bin day reminder", action: { at: "12-28 18:00", k: "clock", d: "At 18:00 on Mondays. Called notify.phone." } },
+  { n: "Solar totals", action: { at: "12-29 16:15", k: "timer", d: "Every 5 minutes", calls: [["input_number.set_value", "input_number.solar_today"]] } },
+  { n: "Stair lights", action: { at: "12-29 16:12", k: "event", d: "Stair motion on → off", calls: [["light.turn_off", "light.stair_ceiling"]] } },
+  { n: "Front door chime", action: { at: "12-29 15:48", k: "press", d: "Doorbell button was used", calls: [["media_player.play_media", "media_player.hall_speaker"]] } },
+  { n: "House monitor", action: { at: "12-29 15:20", k: "event", d: "Rex outside on → off", calls: [["media_player.media_play", "media_player.living_room_tv"]] },
+    recent: { at: "12-29 16:02", k: "event", d: "Desk lamp off → on", calls: [] } },
+  { n: "Laundry finished", action: { at: "12-29 13:20", k: "event", d: "Washer power 212 → 3", calls: [["notify.phone"]] },
+    recent: { at: "12-29 16:09", k: "event", d: "Washer power 2 → 3", calls: [] } },
+  { n: "Plant watering", action: { at: "12-29 10:05", k: "event", d: "Soil moisture 19 → 17", calls: [["valve.open_valve", "valve.greenhouse_valve"], ["valve.open_valve", "valve.patio_valve"]], more: 2 } },
+  { n: "Morning heating", action: { at: "12-29 06:30", k: "clock", d: "At 06:30 on weekdays", calls: [["climate.set_temperature", "climate.living_room"]], more: 1 } },
+  { n: "Nightly backup", action: { at: "12-29 02:25", k: "event", d: "Backup status running → done", calls: [["shell_command.copy_backup"]] } },
+  { n: "Guest mode", action: { at: "12-28 19:04", k: "event", d: "Guest mode off → on", calls: [["light.turn_on", "light.spare_room"]], more: 2 } },
+  { n: "Bin day reminder", action: { at: "12-28 18:00", k: "clock", d: "At 18:00 on Mondays", calls: [["notify.phone"]] } },
   { n: "Holiday lights", action: { at: "12-24 17:10", k: "bad", s: "Run failed", d: "Started by hand. turn_on_porch raised TimeoutError." },
-    recent: { at: "12-29 03:12", k: "clock", d: "When Hassette started. Made no calls." } },
-  { n: "Router check", action: null, recent: { at: "12-29 16:14", k: "timer", d: "Every 2 minutes. Made no calls." } },
-  { n: "Window watcher", action: null, recent: { at: "12-28 21:40", k: "event", d: "Bedroom window open → closed. Made no calls." } },
+    recent: { at: "12-29 03:12", k: "clock", d: "When Hassette started", calls: [] } },
+  { n: "Router check", action: null, recent: { at: "12-29 16:14", k: "timer", d: "Every 2 minutes", calls: [] } },
+  { n: "Window watcher", action: null, recent: { at: "12-28 21:40", k: "event", d: "Bedroom window open → closed", calls: [] } },
   { n: "Leak alert", action: null, recent: null },
   { n: "Pool pump", stopped: true, action: null, recent: null },
 ];
@@ -270,6 +275,8 @@ const CALLS = [
   { t: "16:12", app: "Stair lights", h: "darken_the_stairs", why: "Stair motion on → off", op: "light.turn_off", on: "Stair ceiling" },
   { t: "16:08", app: "Stair lights", h: "light_the_stairs", why: "Stair motion off → on", op: "light.turn_on", on: "Stair ceiling" },
   { t: "15:48", app: "Front door chime", h: "ring", why: "Doorbell button was used", op: "media_player.play_media", on: "Hall speaker" },
+  { t: "15:22", app: "Stair lights", h: "light_the_stairs", why: "Stair motion off → on", op: "light.turn_on", on: "Stair ceiling" },
+  { t: "15:20", app: "House monitor", h: "on_pets_or_tv", why: "Rex outside on → off", op: "media_player.media_play", on: "Living room TV" },
   { t: "14:12", app: "Stair lights", h: "darken_the_stairs", why: "Stair motion on → off", op: "light.turn_off", on: "Stair ceiling" },
   { t: "14:08", app: "Stair lights", h: "light_the_stairs", why: "Stair motion off → on", op: "light.turn_on", on: "Stair ceiling" },
   { t: "10:05", app: "Plant watering", h: "water_if_dry", why: "Soil moisture 19 → 17", op: "valve.open_valve", on: "Greenhouse valve", refused: true },
@@ -280,8 +287,8 @@ const CALLS = [
 ];
 const CALLS_SHOWN = 5;
 const PROBLEMS = [
-  [{"n": "Plant watering", "d": "Home Assistant refused valve.open_valve. Device is offline.", "s": "1 call refused", "t": "10:05", "k": "warn"}],
-  [{"n": "Morning heating", "d": "on_initialize raised ConnectError, so none of its handlers or jobs are active.", "s": "Didn't start", "t": "03:12", "k": "bad"}, {"n": "Stair lights", "d": "light_the_stairs raised EntityNotFoundError: light.stair_lamp.", "s": "1 run failed", "t": "15:22", "k": "bad"}, {"n": "Plant watering", "d": "Home Assistant refused valve.open_valve. Device is offline.", "s": "1 call refused", "t": "10:05", "k": "warn"}],
+  [{"n": "Plant watering", "d": "Home Assistant refused valve.open_valve on Greenhouse valve. Device is offline.", "s": "1 call refused", "t": "10:05", "k": "warn"}],
+  [{"n": "Morning heating", "d": "on_initialize raised ConnectError, so none of its handlers or jobs are active.", "s": "Didn't start", "t": "03:12", "k": "bad"}, {"n": "Stair lights", "d": "light_the_stairs raised EntityNotFoundError: light.stair_lamp.", "s": "1 run failed", "t": "15:22", "k": "bad"}, {"n": "Plant watering", "d": "Home Assistant refused valve.open_valve on Greenhouse valve. Device is offline.", "s": "1 call refused", "t": "10:05", "k": "warn"}],
   [],
   []
 ];
@@ -291,7 +298,7 @@ const OUTCOME = { success: "Accepted", pending: "Waiting", rejected: "Refused", 
 const CONTROLS = {
   page: ["Page", { apps: "Apps", detail: "App Detail" }],
   situation: ["Situation", { 0: "Refused call", 1: "Failure", 2: "All fine", 3: "Complex triggers" }],
-  long: ["Long triggers", { short: "Shortened", full: "Written out" }],
+  calls: ["What a run called", { line: "On its own line", sentence: "In the sentence" }],
   look: ["Theme", { light: "Light", dark: "Dark" }],
   width: ["Width", { desktop: "Desktop", phone: "Phone" }],
   names: ["Names in text", { plain: "As it was", weight: "Bolder", mono: "Code font", tint: "Code font, tinted" }],
@@ -307,7 +314,7 @@ const SHAPES = {
 };
 SHAPES.bad = SHAPES.warn;
 
-const state = { view: "action", order: "newest", page: "apps", situation: "0", look: "light", width: "desktop", names: "tint", long: "short", handler: null, open: null, search: "", only: [], find: "", allCalls: false, menu: null };
+const state = { view: "action", order: "newest", page: "apps", situation: "0", look: "light", width: "desktop", names: "tint", calls: "line", handler: null, open: null, search: "", only: [], find: "", allCalls: false, menu: null };
 const UNFILTERED = { handler: null, only: [], find: "" };
 const $ = (selector) => document.querySelector(selector);
 const esc = (text) => String(text ?? "").replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -323,6 +330,25 @@ const trigger = (text) => rich(text)
   .replace(/^When ([A-Z][\w ]*?) (goes (?:down|up))/, (_, device, change) => `When ${ent(device)} ${ent(change)}`)
   .replace(/ changes to (\w+)/, (_, value) => ` changes to ${ent(value)}`)
   .replace(/(for |^Every |^At )(\d+ minutes|\d\d:\d\d)/, (_, before, time) => before + ent(time));
+// Stand-in: the page uses the friendly name Home Assistant gives the entity.
+const nameOf = (id) => id.split(".").pop().replaceAll("_", " ").replace(/^./, (c) => c.toUpperCase()).replace(/\btv\b/i, "TV");
+const refused = (outcome) => outcome !== undefined && outcome !== "success" && outcome !== "pending";
+
+/** What a run called, naming up to two devices, refused ones first. Repeats of the same call count once. */
+function calledText(calls, more = 0) {
+  const distinct = [...new Map(calls.map((call) => [`${call[0]} ${call[1]}`, call])).values()].sort((a, b) => refused(b[2]) - refused(a[2]));
+  const [operation] = distinct[0];
+  const named = distinct.filter((call) => call[0] === operation).slice(0, 2);
+  const devices = named.filter((call) => call[1]).map(([, id, outcome]) => `<span class="ent acted">${esc(nameOf(id))}</span>${refused(outcome) ? ' <span class="warn">(refused)</span>' : ""}`);
+  const others = distinct.length - named.length + more;
+  return `Called <code>${esc(operation)}</code>${devices.length ? ` on ${devices.join(" and ")}` : ""}${others ? `, plus ${plural(others, "other call")}` : ""}`;
+}
+
+/** A run in words, the same on both pages: what triggered it, then what it called. */
+function runLine(cause, calls, more) {
+  if (!calls.length) return `${cause}. Made no calls`;
+  return state.calls === "line" ? `${cause}<span class="did">${calledText(calls, more)}</span>` : `${cause}. ${calledText(calls, more)}`;
+}
 const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
 const icon = (kind) => `<span class="icon" style="--c:var(--icon-${kind});--b:var(--icon-${kind}-bg)" aria-hidden="true"><svg viewBox="0 0 24 24">${SHAPES[kind]}</svg></span>`;
 
@@ -338,7 +364,8 @@ function kindOf(thing) {
 function callLine([operation, target, outcome, error, ms]) {
   const accepted = outcome === "success";
   const bad = !accepted && outcome !== "pending";
-  return `<div class="call"><span><code>${esc(operation)}</code><br><span class="dim"><code>${esc(target)}</code></span></span>
+  const code = `<code>${esc(operation)}</code>`;
+  return `<div class="call"><span>${target ? `<span class="ent">${esc(nameOf(target))}</span><br><span class="dim">${code}<br><code>${esc(target)}</code></span>` : code}</span>
     <span class="${accepted ? "good" : bad ? "bad" : "dim"}">${OUTCOME[outcome]}${accepted ? `, ${ms} ms` : ""}</span>
     ${!bad ? "" : `<span class="why bad">${esc(error)}</span>`}</div>`;
 }
@@ -358,10 +385,10 @@ function openedRun(run) {
 function runRow(run, index) {
   const title = run.k === "s" ? run.d[0] : run.k === "t" ? `${run.h} did not pass filter` : run.h;
   const cause = run.k === "t" ? `${run.d[0]}. ${run.why}` : run.d.length > 1 ? `${run.d[0]}, and ${run.d.length - 1} more` : run.d[0];
-  const calls = run.calls?.length ? `. ${plural(run.calls.length, "call")} to Home Assistant` : "";
+  const line = run.calls ? runLine(rich(cause), run.calls) : rich(cause);
   const flag = run.k === "f" ? `<span class="flag bad">${rich(run.err)}</span>` : run.k === "w" ? `<span class="flag warn">${plural(run.ref, "call")} refused</span>` : "";
   const inner = `<span class="time">${esc(run.t)}</span><span class="dot"></span>
-    <span class="what"><b>${run.k === "f" ? "Failed: " : ""}${rich(title)}${run.n > 1 ? ` ×${run.n}` : ""}</b>${run.k === "s" ? "" : `<br><span class="dim">${rich(cause)}${calls}</span>`}</span>${flag}`;
+    <span class="what"><b>${run.k === "f" ? "Failed: " : ""}${rich(title)}${run.n > 1 ? ` ×${run.n}` : ""}</b>${run.k === "s" ? "" : `<br><span class="dim">${line}</span>`}</span>${flag}`;
   if (run.k === "s") return `<div class="event k-s"><div class="run">${inner}</div></div>`;
   const open = state.open === index;
   return `<div class="event k-${run.k}"><button class="run" data-run="${index}" aria-expanded="${open}">${inner}</button>${open ? openedRun(run) : ""}</div>`;
@@ -378,7 +405,7 @@ const KINDS = [
   ["cancelled", "Cancelled or skipped", (run) => run.k === "c"],
   ["restart", "Restarts", (run) => run.k === "s"],
 ];
-const runText = (run) => [run.h, run.err, run.why, ...run.d, ...(run.calls ?? []).flatMap(([op, on, , error]) => [op, on, on.replaceAll("_", " "), error]), ...(run.logs ?? []).map(([, , text]) => text)].join(" ").toLowerCase();
+const runText = (run) => [run.h, run.err, run.why, ...run.d, ...(run.calls ?? []).flatMap(([op, on, , error]) => [op, on, nameOf(on), error]), ...(run.logs ?? []).map(([, , text]) => text)].join(" ").toLowerCase();
 
 /** A dropdown. `options` are [value, text, count] rows; `one` means picking one replaces the last. */
 function menu(name, label, chosen, options, one) {
@@ -422,7 +449,7 @@ function detailPage() {
       <div><h4>${filters.length > 1 ? "Filters, all must pass" : "Filter"}</h4><ul>${filters.map((filter) => `<li>${rich(filter)}</li>`).join("") || '<li class="dim">None</li>'}</ul></div></div>`;
     const rules = state.handler === thing.m && thing.src ? `<div class="rules">${(thing.rules ?? []).map(rule).join("")}<p class="src"><code>${esc(thing.src)}</code> <span>View code</span></p></div>` : "";
     return `<button class="row" data-handler="${esc(thing.m)}" aria-pressed="${state.handler === thing.m}">${icon(kindOf(thing))}
-      <span><b>${rich(thing.m)}</b><span class="dim">${trigger(state.long === "full" ? thing.full ?? thing.w : thing.w)}${thing.next ? `. Next ${esc(thing.next)}` : ""}</span></span>
+      <span><b>${rich(thing.m)}</b><span class="dim">${trigger(thing.w)}${thing.next ? `. Next ${esc(thing.next)}` : ""}</span></span>
       <span class="status">${thing.last ? `Ran ${esc(thing.last)}` : "No runs on record"}${flag}</span></button>${jobs}${rules}`;
   });
   const shown = (handler) => !state.handler || handler === state.handler;
@@ -450,8 +477,14 @@ function detailPage() {
     <div class="panel">${runs.join("")}${empty}${counted ? `<p class="counted">${rich(counted)}</p>` : ""}</div>`;
 }
 
-const appRow = (app) => `<div class="row">${icon(app.k)}<span><b>${esc(app.n)}</b><span class="dim">${rich(app.d)}</span></span>
-  <span class="status">${app.s ? `<span class="${app.k}">${esc(app.s)}</span><br> ` : ""}${esc(app.t)}</span></div>`;
+/** Every app row is a link on the site. Here only the app that App Detail has data for opens. */
+function appRow(app) {
+  const inner = `${icon(app.k)}<span><b>${esc(app.n)}</b><span class="dim">${app.calls ? runLine(rich(app.d), app.calls, app.more) : rich(app.d)}</span></span>
+    <span class="status">${app.s ? `<span class="${app.k}">${esc(app.s)}</span><br> ` : ""}${esc(app.t)}</span>`;
+  const time = app.t.match(/\d\d:\d\d/)?.[0];
+  return DETAIL[state.situation].name === app.n ? `<button class="row" data-app="${time}">${inner}</button>` : `<div class="row">${inner}</div>`;
+}
+const appText = (app) => [app.n, app.d, ...(app.calls ?? []).flatMap(([op, on]) => [op, on && nameOf(on)])].join(" ").toLowerCase();
 
 /** One app as the row for the chosen view: which run it describes, and the group it goes in. */
 function rowFor(app) {
@@ -463,7 +496,7 @@ function rowFor(app) {
   const day = DAYS[date] ?? "Earlier";
   const idle = state.view === "action" && !app.action;
   const when = day === "Earlier" ? `Dec ${date.slice(3)} ${time}` : idle || state.order === "name" ? `${day} ${time}` : time;
-  return { n: app.n, d: run.d, t: when, k: run.k, s: run.s, at: run.at, day: idle ? "Ran, but made no calls" : day };
+  return { n: app.n, d: run.d, calls: run.calls, more: run.more, t: when, k: run.k, s: run.s, at: run.at, day: idle ? "Ran, but made no calls" : day };
 }
 
 const choice = (key, label, options) => `<div class="switch" role="group" aria-label="${label}">${Object.entries(options)
@@ -478,7 +511,7 @@ function byName(rows, problems, activity, query) {
       const problem = problems.find((other) => other.n === app.n);
       return problem ? { ...problem, t: `Today ${problem.t}` } : app;
     })
-    .filter((app) => `${app.n} ${app.d} ${activity[app.n]}`.toLowerCase().includes(query))
+    .filter((app) => `${appText(app)} ${activity[app.n]}`.includes(query))
     .sort((a, b) => a.n.localeCompare(b.n));
   if (!apps.length) return `<p class="dim">No app matches “${esc(state.search)}”.</p>`;
   return `<div class="panel">${apps.map((app) => appRow({ ...app, t: app.t || "No runs recorded" })).join("")}</div>`;
@@ -504,9 +537,9 @@ function appList() {
   const rows = APPS.map(rowFor).sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0));
   const quiet = rows.filter((app) => !problems.some((problem) => problem.n === app.n));
   // Searching covers every app, so problem apps are listed again, and match on what they last did as well as what went wrong.
-  const activity = Object.fromEntries(rows.map((app) => [app.n, app.d]));
+  const activity = Object.fromEntries(rows.map((app) => [app.n, appText(app)]));
   const pool = query ? [...problems.map((app) => ({ ...app, day: "Needs a look" })), ...quiet] : quiet;
-  const found = pool.filter((app) => `${app.n} ${app.d} ${activity[app.n]}`.toLowerCase().includes(query));
+  const found = pool.filter((app) => `${appText(app)} ${activity[app.n]}`.includes(query));
   if (state.order === "name") return byName(rows, problems, activity, query) + calls;
   if (!found.length) return `<p class="dim">No app matches “${esc(state.search)}”${calls ? "" : ", and no app called a device with that name in the last 24 hours"}.</p>${calls}`;
   return GROUPS.map((group) => {
@@ -535,7 +568,7 @@ function draw() {
   document.documentElement.dataset.names = state.names;
   $("#frame").className = state.width === "phone" ? "phone" : "";
   $("#frame").innerHTML = `<div class="shell"><div class="sidebar"><b>Hassette</b><span class="on">Apps</span><span>Logs</span><span>Config</span><span>Diagnostics</span><span class="connected"><i class="live"></i>Connected</span></div>
-    <div><div class="bar">${state.page === "detail" ? '<span class="back">‹ Apps</span>' : ""}<div class="range"><span>Since restart</span><span>1h</span><span class="on">24h</span><span>7d</span></div></div>
+    <div><div class="bar">${state.page === "detail" ? '<button class="back" data-set="page" data-value="apps">‹ Apps</button>' : ""}<div class="range"><span>Since restart</span><span>1h</span><span class="on">24h</span><span>7d</span></div></div>
     <div class="page">${state.page === "apps" ? appsPage() : detailPage()}</div></div></div>`;
   document.querySelectorAll(".controls button").forEach((button) => button.setAttribute("aria-pressed", state[button.dataset.set] === button.dataset.value));
 }
@@ -549,12 +582,16 @@ document.addEventListener("click", (event) => {
   const wasOpen = state.menu;
   if (!event.target.closest(".options")) state.menu = null;
   if (!button) return wasOpen ? draw() : undefined;
-  const { set, value, handler, run, menu: name, pick, calls, picture, choice: key } = button.dataset;
+  const { set, value, handler, run, menu: name, pick, calls, picture, app, choice: key } = button.dataset;
   if (picture !== undefined) return;
   let again;
   if (set) {
     state[set] = value;
-    if (set === "situation") Object.assign(state, UNFILTERED, { open: null });
+    if (set === "situation" || set === "page") Object.assign(state, UNFILTERED, { open: null });
+  } else if (app) {
+    // The run the row described arrives already open.
+    const index = DETAIL[state.situation].rows.findIndex((entry) => entry.t.startsWith(app));
+    Object.assign(state, UNFILTERED, { page: "detail", open: index < 0 ? null : index });
   } else if (key) {
     state[key] = value;
     again = `[data-choice="${key}"][data-value="${value}"]`;
