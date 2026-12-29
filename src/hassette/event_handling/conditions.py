@@ -386,7 +386,7 @@ class Intersects(_CollectionCondition):
 
     Examples:
     ```python
-    ValueIs(source=get_tags, condition=Intersects(collection=["kitchen", "living"]))
+    ValueIs(source=get_attr_new("tags"), condition=Intersects(collection=["kitchen", "living"]))
     ```
     """
 
@@ -408,7 +408,7 @@ class NotIntersects(_CollectionCondition):
 
     Examples:
     ```python
-    ValueIs(source=get_tags, condition=NotIntersects(collection=["kitchen", "living"]))
+    ValueIs(source=get_attr_new("tags"), condition=NotIntersects(collection=["kitchen", "living"]))
     ```
     """
 
@@ -454,7 +454,7 @@ class IsNone:
 
     Examples:
     ```python
-    ValueIs(source=get_attribute, condition=IsNone())
+    ValueIs(source=get_attr_new("brightness"), condition=IsNone())
     ```
     """
 
@@ -473,7 +473,7 @@ class IsNotNone:
 
     Examples:
     ```python
-    ValueIs(source=get_attribute, condition=IsNotNone())
+    ValueIs(source=get_attr_new("brightness"), condition=IsNotNone())
     ```
     """
 
@@ -529,7 +529,7 @@ class Increased:
 
     Examples:
     ```python
-    self.on_state_change("zone.home", changed=Increased())
+    self.bus.on_state_change("zone.home", handler=handler, changed=C.Increased(), name="zone_home_count")
     ```
     """
 
@@ -554,7 +554,7 @@ class Decreased:
 
     Examples:
     ```python
-    self.on_state_change("zone.home", changed=Decreased())
+    self.bus.on_state_change("zone.home", handler=handler, changed=C.Decreased(), name="zone_home_count_decreased")
     ```
     """
 
@@ -584,7 +584,7 @@ class CrossedAbove:
 
     Examples:
     ```python
-    self.on_state_change("sensor.temperature", changed=CrossedAbove(25))
+    self.bus.on_state_change("sensor.temperature", handler=handler, changed=C.CrossedAbove(25), name="temperature")
     ```
     """
 
@@ -618,7 +618,7 @@ class CrossedBelow:
 
     Examples:
     ```python
-    self.on_state_change("sensor.phone_battery", changed=CrossedBelow(20))
+    self.bus.on_state_change("sensor.phone_battery", handler=handler, changed=C.CrossedBelow(20), name="phone_battery")
     ```
     """
 
