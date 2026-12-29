@@ -108,7 +108,11 @@ hassette listener --app my-app | grep error
 
 ### JSON (`--json`)
 
-`--json` writes a single JSON document to stdout — the full data from the server, a superset of what the human table displays.
+`--json` writes a single JSON document to stdout, usually with more detail than the human output. Three commands leave something out:
+
+- `hassette status --json` omits the list of app instances that need a Hassette restart. `hassette app --json` carries that flag instead, as `needs_restart` on each entry in `app.instances`. It is `null` for an instance that doesn't need one.
+- [`hassette config`](commands.md#hassette-config) omits the config schema and schema defaults in both output modes, and `--json` also drops the `(default)` marks. `GET /api/config` returns the schema and defaults.
+- `hassette app config <key>` omits the app's config schema in both output modes. `GET /api/apps/{key}/config` returns it.
 
 ```console
 $ hassette status --json
