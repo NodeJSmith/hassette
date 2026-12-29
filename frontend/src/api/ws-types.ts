@@ -17,7 +17,10 @@ export type WsServerMessage =
  */
 export type ResourceStatus = "not_started" | "starting" | "running" | "stopping" | "stopped" | "failed" | "crashed";
 /**
- * The app's rollup status after this change, equal to the ``AppSummary.status`` read at ``status_revision``.
+ * An app's overall lifecycle status across its instances (distinct from the per-instance ``ResourceStatus``).
+ *
+ * Members are listed in rollup order: the first that applies is the app's status. Only tracked instances count;
+ * a configured instance that isn't tracked (shown as ``stopped``) never does.
  */
 export type AppStatus =
   "disabled" | "blocked" | "degraded" | "failed" | "starting" | "stopping" | "running" | "stopped";
@@ -55,6 +58,9 @@ export interface AppStatusChangedData {
    * server process.
    */
   boot_id: string;
+  /**
+   * The app's rollup status after this change, equal to the ``AppSummary.status`` read at ``status_revision``.
+   */
   app_status: AppStatus;
   previous_status?: ResourceStatus | null;
   class_name?: string | null;
@@ -207,7 +213,9 @@ export interface AppsChangedWsMessage {
  * signal, not a diff. Clients should treat receipt as "app status may be
  * stale, refetch" rather than inspect the payload.
  */
-export type AppsChangedData = Record<string, never>;
+export interface AppsChangedData {
+  [k: string]: never;
+}
 /**
  * Envelope for ``EntityStateChangedData``.
  */
@@ -235,10 +243,17 @@ export interface EntityStateChangedData {
   entity_revision: number;
   app_key: string;
   instance_name: string;
+  /**
+   * The entity's full description and new state, as the listing reports it.
+   */
   entity: DeclaredEntity;
 }
 /**
- * The entity's full description and new state, as the listing reports it.
+ * A Home Assistant button, switch, sensor or binary sensor an app instance declares through ``self.integration``.
+ *
+ * Nested in ``AppInstance.entities`` on ``GET /api/apps``. Every platform shares one flat shape so a client
+ * that meets a platform it doesn't know can skip that entity and keep the rest: ``unit``, ``state_class`` and
+ * ``options`` are set for a sensor only, ``device_class`` for a sensor or binary sensor.
  */
 export interface DeclaredEntity {
   /**
