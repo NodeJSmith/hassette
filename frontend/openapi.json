@@ -4414,7 +4414,7 @@
           },
           "handlers": {
             "items": {
-              "$ref": "#/components/schemas/BlockingHandlerRef"
+              "$ref": "#/components/schemas/HandlerRef"
             },
             "type": "array",
             "title": "Handlers",
@@ -4549,53 +4549,6 @@
         ],
         "title": "BlockingFrameRef",
         "description": "A frame picked out for display, with a short path for summary lines."
-      },
-      "BlockingHandlerRef": {
-        "properties": {
-          "kind": {
-            "type": "string",
-            "enum": [
-              "listener",
-              "job"
-            ],
-            "title": "Kind"
-          },
-          "id": {
-            "type": "integer",
-            "title": "Id",
-            "description": "Listener or scheduled-job row id."
-          },
-          "name": {
-            "type": "string",
-            "title": "Name",
-            "description": "Listener name or job name."
-          },
-          "handler_method": {
-            "type": "string",
-            "title": "Handler Method"
-          },
-          "instance_name": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Instance Name",
-            "description": "The instance whose event reached this handler; ``None`` on a row stored before instance names."
-          }
-        },
-        "type": "object",
-        "required": [
-          "kind",
-          "id",
-          "name",
-          "handler_method"
-        ],
-        "title": "BlockingHandlerRef",
-        "description": "A handler or job whose execution reached a blocking call site."
       },
       "BlockingInstanceRef": {
         "properties": {
@@ -5320,6 +5273,54 @@
         "type": "object",
         "title": "ExecutionTrigger",
         "description": "The event that fired a handler execution: which event, entity and value change.\n\nOld and new values are display strings, not typed values: a string as Home Assistant reports\nit, anything else as compact JSON, cut to 255 characters with a trailing ``\u2026``. Duration and\ndebounced runs describe the event that started the hold or debounce, not the state when the\nhandler ran."
+      },
+      "HandlerRef": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "handler",
+              "job"
+            ],
+            "title": "Kind",
+            "description": "``\"handler\"`` for a bus listener, ``\"job\"`` for a scheduled job."
+          },
+          "id": {
+            "type": "integer",
+            "title": "Id",
+            "description": "Listener or scheduled-job row id."
+          },
+          "name": {
+            "type": "string",
+            "title": "Name",
+            "description": "Listener name or job name."
+          },
+          "handler_method": {
+            "type": "string",
+            "title": "Handler Method"
+          },
+          "instance_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Instance Name",
+            "description": "The app instance that owns the handler or job; ``None`` when the record it was read from\npredates instance names."
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind",
+          "id",
+          "name",
+          "handler_method"
+        ],
+        "title": "HandlerRef",
+        "description": "Names one handler or job of an app."
       },
       "InstanceDebugCapture": {
         "properties": {

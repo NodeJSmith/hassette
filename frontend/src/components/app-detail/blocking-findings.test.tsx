@@ -113,8 +113,8 @@ describe("BlockingFindingsSection", () => {
     const seen = serveFindings([
       createBlockingFinding({
         handlers: [
-          { kind: "listener", id: 3, name: "refresh", handler_method: "refresh", instance_name: "bedroom" },
-          { kind: "listener", id: 8, name: "refresh", handler_method: "refresh", instance_name: "office" },
+          { kind: "handler", id: 3, name: "refresh", handler_method: "refresh", instance_name: "bedroom" },
+          { kind: "handler", id: 8, name: "refresh", handler_method: "refresh", instance_name: "office" },
         ],
         instances: [{ name: "bedroom" }, { name: "office" }],
       }),
@@ -127,13 +127,17 @@ describe("BlockingFindingsSection", () => {
     expect(getByTestId("overview-blocking-finding-0-instances").textContent).toBe("on bedroom, office");
     expect(entry.textContent).toContain("refresh (bedroom), refresh (office)");
     const links = getAllByRole("link", { name: "refresh" }) as HTMLAnchorElement[];
+    expect(links.map((a) => new URL(a.href).pathname)).toEqual([
+      `/apps/${APP_KEY}/handlers/listener/3`,
+      `/apps/${APP_KEY}/handlers/listener/8`,
+    ]);
     expect(links.map((a) => new URL(a.href).search)).toEqual(["?instance=bedroom", "?instance=office"]);
   });
 
   it("labels a ref with no stored name 'unnamed instance' and links its handler with no instance", async () => {
     serveFindings([
       createBlockingFinding({
-        handlers: [{ kind: "listener", id: 3, name: "refresh", handler_method: "refresh", instance_name: null }],
+        handlers: [{ kind: "handler", id: 3, name: "refresh", handler_method: "refresh", instance_name: null }],
         instances: [{ name: "office" }, { name: null }],
       }),
     ]);

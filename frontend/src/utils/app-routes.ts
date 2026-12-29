@@ -1,3 +1,5 @@
+import type { ExecutionKind } from "../components/shared/execution-table";
+
 export type AppDetailTab = "overview" | "handlers" | "code" | "logs" | "config";
 
 type QueryValue = string | number | null | undefined;
@@ -62,7 +64,13 @@ export function appHandlersPath(appKey: string, query?: RouteQuery): string {
   return `/apps/${appKey}/handlers` + buildQuery(query);
 }
 
+/** The URL segment naming a handler or job: the database entity name, not the "handler"/"job" that `kind` fields in
+ *  the API carry. `urlKindFor` converts. */
 export type HandlerKind = "listener" | "job";
+
+export function urlKindFor(executionKind: ExecutionKind): HandlerKind {
+  return executionKind === "handler" ? "listener" : "job";
+}
 
 export function handlerPath(appKey: string, kind: HandlerKind, handlerId: number | string, query?: RouteQuery): string {
   return `/apps/${appKey}/handlers/${kind}/${handlerId}` + buildQuery(query);
@@ -78,7 +86,6 @@ export function executionPath(
   return `/apps/${appKey}/handlers/${kind}/${handlerId}/exec/${executionId}` + buildQuery(query);
 }
 
-// execution_kind uses "handler"/"job", but URL segments use the DB entity name "listener"/"job".
 export function logEntryExecutionHref(entry: {
   app_key?: string | null;
   execution_kind?: string | null;

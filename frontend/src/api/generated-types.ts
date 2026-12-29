@@ -1506,7 +1506,7 @@ export interface components {
              * Handlers
              * @description Every handler or job whose execution reached this call site, most recently seen first.
              */
-            handlers: components["schemas"]["BlockingHandlerRef"][];
+            handlers: components["schemas"]["HandlerRef"][];
             /**
              * Instances
              * @description The app instances these events came from, sorted by name. A request for every instance merges
@@ -1572,34 +1572,6 @@ export interface components {
              *     ``site-packages`` root; stdlib frames as ``stdlib/<path>``; anything else absolute.
              */
             display_path: string;
-        };
-        /**
-         * BlockingHandlerRef
-         * @description A handler or job whose execution reached a blocking call site.
-         */
-        BlockingHandlerRef: {
-            /**
-             * Kind
-             * @enum {string}
-             */
-            kind: "listener" | "job";
-            /**
-             * Id
-             * @description Listener or scheduled-job row id.
-             */
-            id: number;
-            /**
-             * Name
-             * @description Listener name or job name.
-             */
-            name: string;
-            /** Handler Method */
-            handler_method: string;
-            /**
-             * Instance Name
-             * @description The instance whose event reached this handler; ``None`` on a row stored before instance names.
-             */
-            instance_name?: string | null;
         };
         /**
          * BlockingInstanceRef
@@ -2030,6 +2002,36 @@ export interface components {
              *     runs.
              */
             caused_by?: components["schemas"]["CausingWrite"] | null;
+        };
+        /**
+         * HandlerRef
+         * @description Names one handler or job of an app.
+         */
+        HandlerRef: {
+            /**
+             * Kind
+             * @description ``"handler"`` for a bus listener, ``"job"`` for a scheduled job.
+             * @enum {string}
+             */
+            kind: "handler" | "job";
+            /**
+             * Id
+             * @description Listener or scheduled-job row id.
+             */
+            id: number;
+            /**
+             * Name
+             * @description Listener name or job name.
+             */
+            name: string;
+            /** Handler Method */
+            handler_method: string;
+            /**
+             * Instance Name
+             * @description The app instance that owns the handler or job; ``None`` when the record it was read from
+             *     predates instance names.
+             */
+            instance_name?: string | null;
         };
         /**
          * InstanceDebugCapture

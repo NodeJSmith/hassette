@@ -7,7 +7,7 @@ import { isExecutionDefined, useAppExecution } from "../../hooks/use-scoped-exec
 import { useScopedQuery } from "../../hooks/use-scoped-query";
 import { queryKeys } from "../../lib/query-keys";
 import { useAppStore } from "../../state/store";
-import { handlerPath } from "../../utils/app-routes";
+import { handlerPath, urlKindFor } from "../../utils/app-routes";
 import { formatDuration, formatRelativeTime, pluralize } from "../../utils/format";
 import { META_CLASS, MONO_META_CLASS, MONO_STRONG_CLASS } from "../shared/blocking-styles";
 import { frameLabel, StackDisclosure } from "../shared/stack-frames";
@@ -91,7 +91,7 @@ function FindingEntry({ finding, appKey, scope, testId }: FindingProps) {
             <span key={`${h.kind}-${h.id}`}>
               {i > 0 && ", "}
               <Link
-                href={handlerPath(appKey, h.kind, h.id, {
+                href={handlerPath(appKey, urlKindFor(h.kind), h.id, {
                   instance: scope.kind === "app" ? (h.instance_name ?? undefined) : scope.linkInstance,
                 })}
                 className="font-mono text-primary hover:underline"

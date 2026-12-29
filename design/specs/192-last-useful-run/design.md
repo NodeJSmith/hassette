@@ -214,3 +214,4 @@ The approved Apps page (`design/context.md`, Target Direction; mock-up in `desig
 - [ ] Ship-time challenge
 
 **Calls made during the build:**
+- `HandlerRef.kind` and the grid's runs say "handler" while URLs say "listener", so the frontend converts in one named function, `urlKindFor`: the two vocabularies were easy to confuse when the conversion was inline.

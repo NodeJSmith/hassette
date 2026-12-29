@@ -8,7 +8,7 @@ from typing import Annotated, Literal
 from pydantic import BaseModel, ConfigDict
 
 from hassette_wire.lenient import LenientValue, UnknownValue
-from hassette_wire.literals import OpenHandlerKind
+from hassette_wire.literals import OpenExecutionKind
 
 BlockingTier = Literal["watchdog", "monkeypatch"]
 """``"watchdog"`` for Tier 1 (loop-stall) events, ``"monkeypatch"`` for Tier 2 (call-site) events."""
@@ -47,19 +47,21 @@ class BlockingFrameRef(StackFrame):
     ``site-packages`` root; stdlib frames as ``stdlib/<path>``; anything else absolute."""
 
 
-class BlockingHandlerRef(BaseModel):
-    """A handler or job whose execution reached a blocking call site."""
+class HandlerRef(BaseModel):
+    """Names one handler or job of an app."""
 
     model_config = ConfigDict(use_attribute_docstrings=True)
 
-    kind: OpenHandlerKind
+    kind: OpenExecutionKind
+    """``"handler"`` for a bus listener, ``"job"`` for a scheduled job."""
     id: int
     """Listener or scheduled-job row id."""
     name: str
     """Listener name or job name."""
     handler_method: str
     instance_name: str | None = None
-    """The instance whose event reached this handler; ``None`` on a row stored before instance names."""
+    """The app instance that owns the handler or job; ``None`` when the record it was read from
+    predates instance names."""
 
 
 class BlockingInstanceRef(BaseModel):
@@ -91,7 +93,7 @@ class BlockingFinding(BaseModel):
     """Tier 1 only: the frame just inside the call site — what the app code called into."""
     primitive: str | None = None
     """Tier 2 only: the intercepted primitive, e.g. ``"time.sleep"``."""
-    handlers: list[BlockingHandlerRef]
+    handlers: list[HandlerRef]
     """Every handler or job whose execution reached this call site, most recently seen first."""
     instances: list[BlockingInstanceRef]
     """The app instances these events came from, sorted by name. A request for every instance merges
