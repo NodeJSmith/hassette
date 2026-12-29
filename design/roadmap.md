@@ -47,9 +47,13 @@ milestone that turned out not to be needed out of it, then close the milestone.
 
 ## Now
 
-Nothing is being built. *App Reload Without Restart* is all on `main` and is being tried in a
-downstream app before it's released. If the trial finds a problem, fixing it comes first. Once the
-release is out, close the milestone and move **DB retention** here.
+**Web UI redesign** (milestone *Web UI Redesign*). Apps comes first because it's smaller and creates
+the shared pieces, then App Detail, then the sidebar and status bar, then the other four pages, each
+of which needs an approved mock-up. Direction: `design/context.md`, Target Direction.
+
+*App Reload Without Restart* is all on `main` and is being tried in a downstream app before it's
+released. If the trial finds a problem, fixing it comes first. Once the release is out, close that
+milestone.
 
 ## Next
 
@@ -66,8 +70,7 @@ Ordered. Only the first row is committed to start next; the rest can swap.
 | **HACS webhooks & templates** | pool: #594, #46 (`epic:hacs`) | Webhooks (#594), `@template` (#46), HACS default store. Unblocked: app-declared entities (#3993) shipped 2026-11-24 |
 | **DB as source of truth** | *DB as Source of Truth* | Design: `design/specs/132-db-source-of-truth/design.md`. #2695 lands first; the tail (WS invalidations, snapshot mode) is frontend-heavy. Makes the seed scripts servable to the UI |
 | **v1.0 release** | pool: `release:v1.0.0` | Tag after every remaining planned breaking change |
-| **Frontend visual system alignment** | pool: tracker #1427 (lists all 15 child issues) | Lower priority by choice: frontend is the least familiar area. Needs a very concrete spec before starting. Recreate the milestone from #1427's list when promoted |
-| **Frontend quality & facelift** | pool: `area:ui` | Same. Rescope from scratch into a milestone with a Done-when if promoted. Individual UI *bugs* can still come in as interrupts. Pick up #4084 (`hassette timeline`, the lifecycle-history read path) with it: the timeline's read model is designed alongside the view that displays it |
+| **Leftover frontend issues** | pool: `area:ui`, tracker #1427 | Many were written for the look the redesign replaces. As each redesigned page ships, close the ones it settles. Rescope what's left into a milestone if it's worth promoting. Individual UI *bugs* can still come in as interrupts |
 | **Feature ideas** | unlabeled `type:enhancement` | The icebox. Promote an idea by making it an initiative, not by starting it |
 
 ## Dependency chains
@@ -81,6 +84,9 @@ all breaking changes ──> v1.0 tag
 #2992, #1446, #2991 job timing, #2555 apps cleanup ──> #2993 apps from DB ──> #2996 snapshot mode
 #1446 projector ──> #2890 mixed-instance scenario ──> #2996 snapshot mode
 #2989 seed anchor ──> #2996 snapshot mode
+#5231 app grid data, #2897 failing handler id, #1837 since-restart window ──> #5232 Apps page
+#4084 timeline, #5233 App Detail data, #5232 Apps page ──> #5234 App Detail ──> #5235 sidebar and status bar
+#5232 Apps page ──> #5236 remaining pages
 ```
 
 Remove a chain once every step on it has closed.
