@@ -48,7 +48,7 @@ People open the UI for one of two reasons: something happened that shouldn't hav
 The pages were tested against a running instance with about 70 app instances.
 
 - A handler registered once for "up" and once for "down" records a miss on one registration every time the other runs. Listing every miss buried the useful ones, so only near misses get a row.
-- One app had over 1,700 interval runs in a day. Those are counted in one line, not listed.
+- One app had over 1,700 interval runs in a day. Those are counted in one line, and listed only when someone filters or searches, so a timer that changed a device can still be found.
 - 35 of the 69 instances had one handler or job. The largest had eight.
 - Apps that run on a short timer were always at the top of a newest-first list, so the first version moved them to their own group. The last-action view replaced that group: a timer run that makes no calls no longer counts. Timers that make calls all day still lead the list, which is accepted.
 - An app's newest run is often not the useful one. A run that called Home Assistant says more than a later one that made no calls, and runs caused by Hassette starting rarely say anything. The last-action view covers both without a rule about what caused a run.
