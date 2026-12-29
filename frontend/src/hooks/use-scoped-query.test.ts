@@ -2,10 +2,12 @@ import { act } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { useAppStore } from "../state/store";
-import { useFakeTimersForEachTest, waitForCallCount } from "../test/query-test-utils";
+import { createConnectedData } from "../test/factories";
+import { advanceTime, useFakeTimersForEachTest, waitForCallCount } from "../test/query-test-utils";
 import { expectFetchSince, renderAndWaitForFirstFetch, renderScopedQuery } from "../test/scoped-query-test-utils";
 
 const BASE_TIMESTAMP_SECONDS = 1_700_000_000;
+const TWO_HOURS_MS = 7_200_000;
 
 describe("useScopedQuery", () => {
   useFakeTimersForEachTest();
@@ -57,6 +59,24 @@ describe("useScopedQuery", () => {
     await waitForCallCount(fetcher, 1);
 
     expect(fetcher).toHaveBeenCalledWith(expectedSince, expect.any(AbortSignal));
+  });
+
+  it("keeps the same since-restart since on refetches made long after the connect", async () => {
+    const fetcher = vi.fn().mockResolvedValue("data");
+    const { result } = renderScopedQuery("test-no-drift", fetcher, { storeOverrides: { timePreset: "since-restart" } });
+
+    act(() => {
+      useAppStore.getState().handleWsConnected(createConnectedData({ uptime_seconds: 300 }), false);
+    });
+    await waitForCallCount(fetcher, 1);
+
+    advanceTime(TWO_HOURS_MS);
+    await act(async () => {
+      await result.current.refetch();
+    });
+
+    const restart = BASE_TIMESTAMP_SECONDS - 300;
+    expect(fetcher.mock.calls.map(([since]) => since)).toEqual([restart, restart]);
   });
 
   it("computes since = now - 3600 for 1h preset", async () => {

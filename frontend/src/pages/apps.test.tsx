@@ -1,13 +1,14 @@
 import { act } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
 import { useAppStore } from "../state/store";
 import {
   createAppActivityStats,
   createAppGridEntry,
   createAppGridResponse,
+  createConnectedData,
   createGridEntryFor,
 } from "../test/factories";
 import { createWouterMock } from "../test/mock-wouter";
@@ -193,6 +194,29 @@ describe("AppsPage", () => {
     await vi.waitFor(() => expect(calls).toBe(2));
     expect(getStatValue(strip, "runs / hr")).toBe("—");
     expect((await findByTestId("app-row-my_app")).isConnected).toBe(true);
+  });
+
+  it("divides runs/hr by the uptime as of now, not as of the connect", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    onTestFinished(() => {
+      vi.useRealTimers();
+    });
+    const stats = createAppActivityStats({ total_invocations: 60, total_executions: 60 });
+    server.use(
+      http.get(APP_GRID_URL, () =>
+        HttpResponse.json(createAppGridResponse(createAppGridEntry({ activity: { stats } }))),
+      ),
+    );
+    useAppStore.getState().handleWsConnected(createConnectedData({ uptime_seconds: 3600 }), false);
+    const { findByTestId } = renderWithAppState(<AppsPage />);
+    const strip = await findByTestId("apps-stats-strip");
+    expect(getStatValue(strip, "runs / hr")).toBe("120.0");
+
+    vi.setSystemTime(Date.now() + 3_600_000);
+    act(() => {
+      useAppStore.getState().incrementTick();
+    });
+    expect(getStatValue(strip, "runs / hr")).toBe("60.0");
   });
 
   describe("polling while an enrichment failure is on screen", () => {

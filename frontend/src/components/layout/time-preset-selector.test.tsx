@@ -1,7 +1,10 @@
+import { act } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { useAppStore } from "../../state/store";
+import { createConnectedData } from "../../test/factories";
+import { useFakeTimersForEachTest } from "../../test/query-test-utils";
 import { renderWithAppState } from "../../test/render-helpers";
 import { TimePresetSelector } from "./time-preset-selector";
 
@@ -164,6 +167,22 @@ describe("TimePresetSelector — URL window param on load", () => {
 });
 
 describe("TimePresetSelector — uptime display", () => {
+  useFakeTimersForEachTest();
+
+  it("advances the uptime while connected", () => {
+    const { getByText } = renderWithAppState(<TimePresetSelector />);
+    act(() => {
+      useAppStore.getState().handleWsConnected(createConnectedData({ uptime_seconds: 3600 }), false);
+    });
+    expect(getByText("up 1h 0m")).toBeDefined();
+
+    vi.setSystemTime(Date.now() + 30 * 60_000);
+    act(() => {
+      useAppStore.getState().incrementTick();
+    });
+    expect(getByText("up 1h 30m")).toBeDefined();
+  });
+
   it("shows uptime when uptimeSeconds is a finite number", () => {
     const { getByText } = renderWithAppState(<TimePresetSelector />, {
       storeOverrides: {
