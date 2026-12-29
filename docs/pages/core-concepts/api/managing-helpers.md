@@ -194,6 +194,20 @@ immediately:
 --8<-- "pages/core-concepts/api/snippets/managing-helpers/counter_shortcuts.py"
 ```
 
+The app finds its counter by the stored `id` and increments it by `entity_id`, so it holds the
+two separately. A new counter named `motionapp_cycles` gets the `entity_id`
+`counter.motionapp_cycles` unless another entity already has it. A rename or a name collision
+can make the two differ (see [Common Pitfalls](#common-pitfalls)). In that case,
+`cycle_counter_entity` in the [app's configuration](../apps/configuration.md) needs the
+counter's current `entity_id`. The stored `id` stays the same.
+
+!!! warning "A wrong `entity_id` raises no error"
+    When no entity has the `entity_id`, Home Assistant accepts the call and no counter changes.
+    `increment`, `decrement`, and `reset` return normally. The only sign is a warning in Home
+    Assistant's log, such as `Referenced entities counter.motionapp_cycles are missing or not
+    currently available`. [`self.api.entity_exists(entity_id)`](methods.md#entity_existsentity_id)
+    returns `False` for a missing entity.
+
 Timer actions (`timer.start`, `timer.pause`, `timer.cancel`) are not wrapped as
 shortcuts. They go through `call_service` directly:
 
@@ -209,8 +223,11 @@ when a handler runs on every motion event. Timer actions are typically one-off; 
 
 `AppTestHarness` exposes a `seed_helper(record)` method that pre-populates the harness's
 helper store. The harness derives the domain from the record's class, so no `domain`
-parameter is needed. The typed record is sufficient. The tests are async, so pytest needs the
-setup in [Write Your First Test](../../testing/index.md#install):
+parameter is needed.
+
+The tests below run `VacationModeApp`, the app from [Create](#create). `myapp` stands for the
+module that defines the app. The tests are async, so pytest needs the setup in
+[Write Your First Test](../../testing/index.md#install):
 
 ```python
 --8<-- "pages/core-concepts/api/snippets/managing-helpers/testing_harness.py"

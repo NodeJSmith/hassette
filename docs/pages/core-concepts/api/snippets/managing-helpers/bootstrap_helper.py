@@ -5,7 +5,7 @@ from hassette.models.helpers import (
 )
 
 
-class VacationApp(App[AppConfig]):
+class HelperBootstrapApp(App[AppConfig]):
     vacation_mode: InputBooleanRecord
 
     async def on_initialize(self) -> None:
