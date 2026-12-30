@@ -143,13 +143,6 @@ h3 { font-size: 16px; margin: 22px 0 8px; padding-inline-start: 8px; }
 input { border: 1px solid var(--edge); border-radius: 8px; padding: 9px 13px; width: 230px; max-width: 100%; min-height: 44px; background: var(--panel); box-shadow: var(--raise-small); }
 input::placeholder { color: var(--ink-dim); opacity: 1; }
 
-/* Which run each row describes */
-.tools { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: center; }
-.switch { display: flex; background: var(--panel); border: 1px solid var(--edge); border-radius: 9px; padding: 3px; box-shadow: var(--raise-small); }
-.switch button { border-radius: 6px; padding: 5px 14px; min-height: 38px; font-size: 15px; white-space: nowrap; color: var(--ink-dim); }
-.switch button:hover { background: var(--hover); }
-.switch button[aria-pressed="true"] { color: var(--accent); background: var(--accent-bg); font-weight: 600; }
-
 /* Dropdowns that filter a list, with a search beside them. Any page with a list can use this row. */
 .filters { display: flex; flex-wrap: wrap; gap: 10px; margin: 0 0 12px; align-items: center; }
 .filters input { margin-inline-start: auto; }
@@ -168,8 +161,6 @@ input::placeholder { color: var(--ink-dim); opacity: 1; }
 .options .n { color: var(--ink-dim); font-size: 14px; font-variant-numeric: tabular-nums; }
 .options button:disabled, .options button:disabled .n { color: var(--ink-off); cursor: default; background: none; }
 .options button:disabled i { border-color: var(--line-page); }
-.options p { font-size: 14px; color: var(--ink-dim); padding: 6px 10px 2px; }
-.views { display: none; }
 .plain { color: var(--accent); min-height: 44px; padding: 0 6px; }
 
 /* What opens under a handler's line: each set of devices that share the same filters, then where it's written. */
@@ -331,12 +322,7 @@ button.part:hover { background: var(--hover); }
   .row { grid-template-columns: 38px minmax(0, 1fr); }
   .row .status { grid-column: 2; text-align: start; }
   .row .status br { display: none; }
-  .tools, .filters input { width: 100%; }
-  .tools { flex-wrap: nowrap; }
-  .tools input { flex: 1; }
-  .tools .switch { display: none; }
-  .views { display: block; }
-  .views .options { inset-inline: auto 0; }
+  .filters input { width: 100%; }
   .more { min-height: 44px; }
   .jobs button, .options button { min-height: 44px; }
   .bar { padding: 8px 14px; }
@@ -527,7 +513,7 @@ const COUNTERS = [
   { part: "History", id: "runs", name: "Runs not saved", kind: "lost", means: "These runs still happened, but Apps and App Detail don't show them.",
     reasons: ["Too many records were waiting to be saved", "Saving kept failing", "Hassette was stopping", "The database rejected the record", "Hassette hadn't finished starting", "Saving stopped with an error", "The handler or job was never recorded"] },
   { part: "History", id: "calls", name: "Calls to Home Assistant not saved", kind: "lost", means: "These calls were still sent, but the run doesn't list them.", reasons: ["The record was dropped before it was saved"] },
-  { part: "History", id: "changes", name: "Restarts and status changes not saved", kind: "lost", means: "What happened may be missing a restart or a lost connection.", reasons: ["The record was dropped before it was saved"] },
+  { part: "History", id: "changes", name: "Restarts and status changes not saved", kind: "lost", means: "Activity may be missing a restart or a lost connection.", reasons: ["The record was dropped before it was saved"] },
   { part: "History", id: "misses", name: "Events that didn't pass a filter, not saved", kind: "lost", means: "Activity may be missing a “did not pass filter” row.", reasons: ["Saving failed"] },
   { part: "History", id: "unsavedfreezes", name: "Freezes not saved", kind: "lost", means: "The number of freezes above may be too low.", reasons: ["Too many records were waiting to be saved"] },
   { part: "Logs", id: "lines", name: "Log lines not saved", kind: "lost", means: "Logs doesn't show these lines.", reasons: ["Too many lines were waiting in memory", "Too many records were waiting to be saved"] },
@@ -700,7 +686,6 @@ const CONTROLS = {
   situation: ["Situation", { 0: "Refused call", 1: "Failure", 2: "All fine", 3: "Complex triggers" }],
   health: ["Hassette itself (Diagnostics)", { ok: "Working", lost: "No Home Assistant", failed: "A part failed", gaps: "History missing" }],
   saved: ["Settings file (Config)", { ok: "In use", rejected: "Has a mistake", unread: "Not read yet", waiting: "Needs a restart" }],
-  tools: ["Apps list controls", { menus: "Dropdowns", switches: "Switches" }],
   look: ["Theme", { light: "Light", dark: "Dark" }],
   width: ["Width", { desktop: "Desktop", phone: "Phone" }],
 };
@@ -715,7 +700,7 @@ const SHAPES = {
 };
 SHAPES.bad = SHAPES.warn;
 
-const state = { tools: "menus", jump: "", at: null, health: "ok", saved: "ok", setting: null, groups: [], part: null, happened: null, range: "day", diagTab: "overview", counter: null, view: "action", order: "newest", page: "apps", tab: "activity", situation: "0", sort: "newest", look: "light", width: "desktop", handler: null, open: null, search: "", only: [], find: "", allCalls: false, menu: null, expanded: [], app: null, level: [], line: null, moment: null, later: 0, earlier: 0, caughtUp: false };
+const state = { jump: "", at: null, health: "ok", saved: "ok", setting: null, groups: [], part: null, happened: null, range: "day", diagTab: "overview", counter: null, view: "action", order: "newest", page: "apps", tab: "activity", situation: "0", sort: "newest", look: "light", width: "desktop", handler: null, open: null, search: "", only: [], find: "", allCalls: false, menu: null, expanded: [], app: null, level: [], line: null, moment: null, later: 0, earlier: 0, caughtUp: false };
 const nothingPanel = (text) => `<div class="panel"><p class="counted">${text}</p></div>`;
 const NOTHING = nothingPanel("Nothing matches in this time range.");
 const UNFILTERED = { handler: null, only: [], find: "", app: null, level: [], line: null };
@@ -988,24 +973,6 @@ function codeView(app) {
     <div class="code" tabindex="0" aria-label="${fileOf(app)}"><div>${codeOf(app).split("\n").map((line, index) => `<span class="ln ${index + 1 === at ? "at" : ""}">${colored(line) || " "}</span>`).join("")}</div></div></div>`;
 }
 
-// The two choices about the Apps list. The first option of each is the default.
-const VIEWS = {
-  view: ["Which run each row shows", { action: "Last action", recent: "Most recent run" }],
-  order: ["Order", { newest: "Newest first", name: "A to Z" }],
-};
-const viewSwitches = () => Object.entries(VIEWS).map(([key, [label, options]]) => `<div class="switch" role="group" aria-label="${label}">${Object.entries(options)
-  .map(([value, text]) => `<button data-choice="${key}" data-value="${value}" aria-pressed="${state[key] === value}">${text}</button>`).join("")}</div>`).join("");
-
-/** The same two choices in one dropdown, for a narrow screen. The button is blue when either isn't the default. */
-function viewMenu() {
-  const open = state.menu === "views";
-  const changed = Object.entries(VIEWS).some(([key, [, options]]) => state[key] !== Object.keys(options)[0]);
-  const groups = Object.entries(VIEWS).map(([key, [label, options]]) => `<div role="group" aria-label="${label}"><p>${label}</p>${Object.entries(options)
-    .map(([value, text]) => `<button role="menuitemradio" aria-checked="${state[key] === value}" data-choice="${key}" data-value="${value}"><i></i><span>${text}</span></button>`).join("")}</div>`);
-  return `<div class="menu views"><button data-menu="views" aria-haspopup="true" aria-expanded="${open}" class="${changed ? "set" : ""}"><b>View</b></button>
-    ${open ? `<div class="options one" role="menu">${groups.join("")}</div>` : ""}</div>`;
-}
-
 /** Every app in one list, problem apps included, so an app is always in the same place. */
 function byName(rows, problems, activity, query) {
   const apps = rows
@@ -1061,9 +1028,8 @@ function appsPage() {
   const search = `<input id="search" type="search" aria-label="Search apps, activity and devices" placeholder="Search apps or devices" value="${esc(state.search)}">`;
   return `<div class="top"><div class="name">Apps</div><div class="pills"><span class="main">Reload changed</span><span>Reload all</span></div></div>
     ${head}${problems.length ? `<div class="panel">${problems.map(appRow).join("")}</div>` : ""}
-    <div class="section"><h2>${problems.length && state.order === "newest" ? "Everything else" : "All apps"}</h2>${state.tools === "menus" ? `</div>
-      <div class="filters">${choice("view", "Run", { action: "Last action", recent: "Most recent" })}${choice("order", "Sort", VIEWS.order[1])}${search}</div>` : `
-      <div class="tools">${viewSwitches()}${search}${viewMenu()}</div></div>`}
+    <div class="section"><h2>${problems.length && state.order === "newest" ? "Everything else" : "All apps"}</h2></div>
+    <div class="filters">${choice("view", "Run", { action: "Last action", recent: "Most recent" })}${choice("order", "Sort", { newest: "Newest first", name: "A to Z" })}${search}</div>
     <div id="list">${appList()}</div>`;
 }
 
@@ -1342,7 +1308,7 @@ function jumpGroups() {
   const go = (page) => `data-go="${page}"`;
   const code = (name) => `<code>${name}</code>`;
   const pages = Object.entries(CONTROLS.page[1]).filter(([page]) => page !== "detail").map(([page, name]) => [name, "", go(page)]);
-  const actions = [["Reload changed apps", "", "data-picture"], ["Reload all apps", "", "data-picture"], ["Open the docs", "", "data-picture"]];
+  const actions = [["Reload changed apps", "", "data-picture"], ["Reload all apps", "", "data-picture"], ["Stop all failing apps", "", "data-picture"], ["Open the docs", "", "data-picture"]];
   if (!query) return [["Pages", pages], ["Actions", actions]];
   const apps = APPS.map(({ n }) => [n, "", `data-go="detail" data-name="${n}"`]);
   const things = DETAIL.flatMap((app) => app.things.map((thing) => [code(thing.m), `${thing.jobs ? "Scheduled job" : "Handler"} in ${app.name}`, `data-go="detail" data-name="${app.name}" data-for="${thing.m}"`]));
@@ -1378,7 +1344,7 @@ document.addEventListener("click", (event) => {
   if (!button && event.target.closest(".jump > div")) return;
   if (!event.target.closest(".options")) state.menu = null;
   if (!button) return wasOpen ? draw() : undefined;
-  const { set, value, handler, run, menu: name, pick, calls, picture, app, more, choice: key, moment, around, line, only, latest, fresh, wider, part, happened, counter, counters, since, setting, group, go, code } = button.dataset;
+  const { set, value, handler, run, menu: name, pick, calls, picture, app, more, moment, around, line, only, latest, fresh, wider, part, happened, counter, counters, since, setting, group, go, code } = button.dataset;
   if (picture !== undefined) return;
   let again;
   if (set) {
@@ -1444,9 +1410,6 @@ document.addEventListener("click", (event) => {
     // The run the row described arrives already open.
     const index = DETAIL[state.situation].rows.findIndex((entry) => entry.t.startsWith(app));
     Object.assign(state, UNFILTERED, AT_LATEST, { page: "detail", tab: "activity", open: index < 0 ? null : index, expanded: [] });
-  } else if (key) {
-    state[key] = value;
-    again = `${state.menu ? ".options" : ".switch"} [data-choice="${key}"][data-value="${value}"]`;
   } else if (handler) {
     state.handler = state.handler === handler ? null : handler;
     again = `[data-handler="${handler}"]`;

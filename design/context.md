@@ -1,6 +1,6 @@
 ---
 schema_version: 1
-updated_at: 2026-12-28
+updated_at: 2026-12-29
 ---
 
 # Hassette Design Context
@@ -22,14 +22,14 @@ The interface is an operational and diagnostic tool. It should make a quick heal
 
 ## Target Direction
 
-This is the approved direction for the redesign, covering the Apps, App Detail, Logs, Diagnostics and Config pages. **It isn't built yet.** Structure and look are both approved, in light and dark. The sections after this one describe the UI as it ships today.
+This is the approved direction for the redesign, covering all five pages: Apps, App Detail, Logs, Config and Diagnostics. **It isn't built yet.** Structure and look are both approved, in light and dark. The sections after this one describe the UI as it ships today.
 
 - **Redesigning a page:** follow this section. Where it conflicts with a later section, this one wins.
 - **Fixing or extending a page that hasn't been redesigned:** follow the later sections. Don't mix the two looks on one page.
 - **When a redesigned page ships:** move what it settled into the later sections. Keep an old rule until no page uses it.
 - **The shared shell** (sidebar, status bar, global tokens) hasn't been redesigned. Scope the new styles and tokens to the redesigned page, and leave the shell alone until it gets its own change. The mock-up's sidebar shows the colors it will take then.
 
-`design/research/2026-12-28-ui-direction/mockup.html` is the reference for those pages. Its two token blocks hold the approved light and dark colors, and its CSS holds sizes and spacing. The README beside it records what was rejected and why, the open questions, and the data the backend doesn't serve yet. Every page has an approved mock-up, apart from App Detail's Code tab. Get one approved before building that tab or a new page.
+`design/research/2026-12-28-ui-direction/mockup.html` is the reference for those pages. Its two token blocks hold the approved light and dark colors, and its CSS holds sizes and spacing. The README beside it records what was rejected and why, the open questions, and the data the backend doesn't serve yet. Every page and tab has an approved mock-up, and they've been reviewed side by side. Get a mock-up approved before building a new page.
 
 **The look**
 
@@ -56,12 +56,17 @@ People come here because something happened that shouldn't have, or something di
 
 - The page opens with a short headline that answers "what's wrong here?", and one smaller line of detail. Failures come before refused calls. With neither, it says nothing failed in the time range.
 - Failed and timed-out runs are failures. A call that got no answer or was never sent counts with refused calls. Cancelled and skipped runs, and calls still waiting, are neutral.
-- One time range covers the whole page, headline included, except on Apps: there it covers the headline and the apps that need a look, while each app's run shows whatever the range, with its date. The control sits in a bar above every page, in the same place, and no page adds its own. Config and an app's Config tab leave it out, since settings don't depend on it.
+- One time range covers the whole page, headline included, except on Apps: there it covers the headline and the apps that need a look, while each app's run shows whatever the range, with its date. The control sits in a bar above every page, in the same place, and no page adds its own. Config and an app's Config and Code tabs leave it out, since nothing on them depends on it.
 - Say a run "called" something or "made no calls", never that it "did nothing": it may have done something Hassette doesn't record, such as its own web request.
 - Times are 12-hour everywhere, including inside a schedule's text. Letting someone choose is #5255.
 - A list is filtered with a row of dropdowns and a search beside them, not a row of buttons. A dropdown names what it filters and what's picked, and each option shows its count, routine runs included. An option that would show nothing is disabled and clearly fainter than the rest. The search box just says "Search" unless it covers more than the list under it.
 - Anything cut short ("Show 2 more") opens in place. Don't write "and 2 more" with no way to see them.
 - A dropdown's label says what it filters. Logs uses "Level", because "Show" hid what it was for.
+- A dropdown that sorts, or picks what each row shows, sits in the same row and always has one option picked. It turns blue when that isn't the default. On a phone the search goes on its own line under the dropdowns.
+- A list sorted by time splits under day headings.
+- What a list leaves out is counted in a "Not listed" line above it, and each count is a link that lists them.
+- A row's problem comes before its time: "1 call refused", then "Ran today at 10:05 AM".
+- A search or filter that finds nothing says so in one panel where the list would be.
 - Labels are plain nouns: Activity, Trigger, Filter, Logs. An event that a filter stopped "did not pass filter", and the reason reads "`is_dark` was False".
 - The headline never claims more than Hassette recorded. A finished run and an accepted call don't prove the device moved.
 
@@ -71,10 +76,9 @@ People come here because something happened that shouldn't have, or something di
 - An app gets one row, however many instances it has. If only one instance has the problem, the row names it.
 - Every other app follows, so someone can work back from when something happened. Each row describes one run: what triggered it, then on its own line the handler, what it called and the device, as in "`darken_the_stairs` called `light.turn_off` on **Stair ceiling**". It names up to two devices and counts the rest. A run with no calls stays on one line: "Every 2 minutes. `ping_router` made no calls". The time and day are when that run started.
 - Opening an app from its row lands on App Detail with that same run already open. Activity lists that run even when it would normally leave it out: a routine interval run, or one from before the time range.
-- A switch picks which run, and its label says so. Rows are newest first by that run, split by day. "Last action", the default, is the app's latest run that made a call or failed. "Most recent run" is its latest run of any kind. Nothing about a run's trigger or timing hides it.
+- A "Run" dropdown picks which run. Rows are newest first by that run, split by day. "Last action", the default, is the app's latest run that made a call or failed. "Most recent" is its latest run of any kind. Nothing about a run's trigger or timing hides it.
 - In the last-action view, apps that acted come first, then apps that ran but made no calls, each group newest first. In both views, apps with no runs recorded come after those, and stopped and disabled apps come last; the headline doesn't count them as running.
-- A second switch picks the order: newest first, the default, or A to Z. A to Z is one list with no groups, and holds every app, stopped ones and the ones that need a look included, so an app is always in the same place. An app that needs a look says what went wrong there too, whichever run the first switch picks.
-- On a phone, both switches fold into one "View" dropdown beside the search, which turns blue when either isn't on its default.
+- A "Sort" dropdown picks the order: newest first, the default, or A to Z. A to Z is one list with no groups, and holds every app, stopped ones and the ones that need a look included, so an app is always in the same place. An app that needs a look says what went wrong there too, whichever run is picked.
 - A row whose run failed shows it in red, even when the failure is outside the time range and the headline doesn't count it.
 - Search matches app names and what the app did, and covers every app, including the ones listed as problems. It also lists recorded calls to any device whose name matches, for someone who knows what changed but not which app did it. Those rows take the icon of what triggered the run, or the warning icon if the call was refused.
 
@@ -90,6 +94,7 @@ People come here because something happened that shouldn't have, or something di
 - A run's row shows its trigger and how many calls it made. The calls themselves are only in the opened run, so nothing repeats.
 - With no run chosen on the way in, the newest failed or refused run starts open. With neither, none does.
 - Opening a row shows its trigger, what it logged, and its calls to Home Assistant with each answer. A call leads with the action, then "on" and its devices one per line, or "No device". Refused calls come first. A near miss opens to its trigger and the filter that stopped it.
+- The Code tab shows the app's file with line numbers, its name and a "Copy path" button. A "Go to a handler" dropdown lists the app's handlers and jobs with their lines, and picking one scrolls to where it's registered and marks that line. "View code" in an opened handler goes to the same place.
 - The Activity tab replaces the Overview and Handlers tabs. Logs, Code and Config stay, and Logs is the Logs page's list with the app already picked. The site-wide Handlers page goes too, since App Detail lists every handler and job.
 
 **Logs**
@@ -122,14 +127,44 @@ This page is about Hassette itself: is it working, and was it working when somet
 
 - There are two tabs. Overview says what's wrong and what happened. Details holds the counts behind it.
 - The headline says Hassette is working normally, or names the problem and what it means for apps. Red is for a part that isn't working now, amber for history that was lost. The detail line says how often it lost Home Assistant and restarted in the time range.
-- The part with a problem comes next, already open. Then "What happened", then every other part.
-- "What happened" lists restarts, lost connections, services that failed, and records that weren't saved, newest first and split by day. Each says how long it lasted. Opening one says what the reader would have missed, and links to the logs around that time.
+- The part with a problem comes next, already open. Then "Activity", then every other part.
+- "Activity" lists restarts, lost connections, services that failed, and records that weren't saved, newest first and split by day. Each says how long it lasted. Opening one says what the reader would have missed, and links to the logs around that time.
 - Services are grouped into parts by what they do: Home Assistant, Events and handlers, Scheduler, App loading, History, Logs, Integration, and Web UI and API. Each part has one line saying what it does. Opening it shows the services' code names, any error, and a link to its counters.
-- A freeze is one slow piece of code holding everything else up. Say "froze", not "stalled" or "blocked". Freezes are listed in Details only, unless one lasts a second or longer, which also gets a row in What happened.
+- A freeze is one slow piece of code holding everything else up. Say "froze", not "stalled" or "blocked". Freezes are listed in Details only, unless one lasts a second or longer, which also gets a row in Activity.
 - Details lists what Hassette lost or failed to do, under the same parts, including counters at zero. A part with no counters is named at the end. Counters that lose the same thing for different reasons share a row, which opens to the reasons, the times and what it means for the reader. Amber marks a count above zero. A freeze only made things late, so it's never amber.
 - Leave out anything Hassette skips on purpose or that fixes itself, such as a browser that fell behind and reconnected.
 - Counters that belong to one handler or job, such as triggers skipped because it was still running, go on App Detail with that handler.
 - When Hassette can't reach Home Assistant, the sidebar says so on every page. That's separate from the browser losing Hassette.
+
+**Jump to**
+
+- "Jump to" sits at the end of the top bar on every page and opens with Ctrl+K or Cmd+K. On a phone it's a search icon in the header, next to the menu button.
+- It finds apps, handlers, scheduled jobs, the devices apps called, pages, and actions such as "Reload changed apps". Before anything is typed, it lists the pages and actions. Enter picks the first match and Esc closes it.
+- A device gets one line however many calls it had, with the count: "Stair ceiling, 7 calls in the last 24 hours". Picking it opens Apps with that device in the search, which lists the calls. The calls themselves aren't listed in Jump to.
+- A handler or job opens App Detail with that handler picked.
+
+**Shared pieces**
+
+Build each of these once. The first page to use one builds it so the others can take it as it is.
+
+| Piece | Used on |
+|---|---|
+| Headline with its tint and detail line | Apps, App Detail, Logs, Config, Diagnostics |
+| Raised panel, and the "nothing matches" panel | Every page |
+| Row with an icon, two lines of text and a status | Apps, and App Detail's handlers and jobs |
+| Icon for what starts something | Apps, App Detail |
+| Dropdown for filtering, sorting or going to a handler | Apps, App Detail (Activity, Logs and Code), Logs |
+| Search box | Apps, App Detail (Activity and Logs), Logs, Config |
+| Row that opens in place | App Detail, Logs, Config, Diagnostics |
+| Day headings | Apps, App Detail (Activity and Logs), Logs, Diagnostics |
+| "Not listed" line | App Detail (Activity and Logs), Logs |
+| Log list | Logs, and App Detail's Logs tab |
+| "Logs around this time" link | App Detail, Logs, Diagnostics |
+| Setting row | Config, and App Detail's Config tab |
+| Text styles for devices, names from code and values | Every page |
+| Tabs | App Detail, Diagnostics |
+| Top bar: time range, link back, "Jump to" | Every page, with the time range left out where nothing depends on it |
+| Sidebar, or the menu and search icon on a phone | Every page |
 
 ## Visual Baseline
 
