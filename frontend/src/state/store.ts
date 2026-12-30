@@ -99,10 +99,8 @@ export interface AppStore extends TelemetryHealth {
   connection: ConnectionStatus;
   /** When the server last started, in epoch seconds on this browser's clock; null until the first
    * connect. Each connect works it out again from the server's uptime, so it shifts slightly on a
-   * reconnect even when the server didn't restart. Stored as a moment because an uptime is stale as soon as it's stored: for the live
-   * uptime, use `useUptimeSeconds`. */
+   * reconnect even when the server didn't restart. Stored as a moment because an uptime is stale as soon as it's stored. */
   restartEpochSeconds: number | null;
-  systemVersion: string | null;
   /** True once a connect reports a different server version than `BUNDLE_VERSION`. The bundle
    * and its generated types match only the server version they were built for, so a different
    * version means the tab must reload; it stays true until then. */
@@ -177,7 +175,6 @@ export function initialState(): Omit<
     // --- connection ---
     connection: "connecting",
     restartEpochSeconds: null,
-    systemVersion: null,
     serverUpdated: false,
     sessionExpired: false,
 
@@ -257,7 +254,6 @@ export const useAppStore = create<AppStore>()((set) => ({
     set((state) => ({
       connection: "connected",
       restartEpochSeconds: Date.now() / MS_PER_SECOND - data.uptime_seconds,
-      systemVersion: data.version ?? null,
       serverUpdated: state.serverUpdated || isVersionChange(data.version),
       // `isReconnect && {...}` is `false` (spreads to nothing) on first connect, or the object
       // (spreads its fields in) on reconnect — clears stale data only when reconnecting.

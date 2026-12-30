@@ -22,7 +22,7 @@ The interface is an operational and diagnostic tool. It should make a quick heal
 
 ## Target Direction
 
-This is the approved direction for the redesign, covering all five pages: Apps, App Detail, Logs, Config and Diagnostics. **Apps, App Detail, Logs, the Config page and the shared shell (sidebar, top bar, Jump to) are built**, with the shared pieces in `frontend/src/components/new-look/` and `frontend/src/components/layout/`, and the look's tokens (`--look-*`) in `frontend/src/styles/new-look.css`. Structure and look are approved for every page, in light and dark. The sections after this one describe the pages that haven't been rebuilt.
+This is the approved direction for the redesign, covering all five pages: Apps, App Detail, Logs, Config and Diagnostics. **All five pages and the shared shell (sidebar, top bar, Jump to) are built**, with the shared pieces in `frontend/src/components/new-look/` and `frontend/src/components/layout/`, and the look's tokens (`--look-*`) in `frontend/src/styles/new-look.css`. Structure and look are approved for every page, in light and dark. The sections after this one describe the pages that haven't been rebuilt.
 
 - **Redesigning a page:** follow this section. Where it conflicts with a later section, this one wins.
 - **Fixing or extending a page that hasn't been redesigned:** follow the later sections. Don't mix the two looks on one page.
@@ -140,6 +140,7 @@ This page is about Hassette itself: is it working, and was it working when somet
 - Leave out anything Hassette skips on purpose or that fixes itself, such as a browser that fell behind and reconnected.
 - Counters that belong to one handler or job, such as triggers skipped because it was still running, go on App Detail with that handler.
 - When Hassette can't reach Home Assistant, the sidebar says so on every page. That's separate from the browser losing Hassette.
+- Status comes from the running process and history from the database, so the page still says what's wrong when the database can't be read. "Working normally" waits for the database to answer.
 
 **Jump to**
 
@@ -339,7 +340,7 @@ Use monospace because the content benefits from fixed-width scanning, not as a g
 | Element | Font | Size token |
 |---|---|---|
 | Primary page title (apps, handlers, logs, config) | Newsreader (`--font-heading`) | `--fs-display` |
-| Utility page title (e.g. diagnostics) | Schibsted Grotesk | `--fs-h1` |
+| Utility page title (e.g. config) | Schibsted Grotesk | `--fs-h1` |
 | Section heading | Schibsted Grotesk, `--fw-semibold` | `--fs-h3` |
 | Subsection label / table header | Geist Mono, `--fw-medium`, uppercase, `--tr-label` tracking | `--fs-xs` / `--fs-micro` |
 | Body text | Schibsted Grotesk | `--fs-body` |
@@ -574,7 +575,7 @@ Do not wrap tables in the decorative `Card` component (`frontend/src/components/
 
 - **`TableCard`** — all data tables. Scroll containment plus footer slot.
 - **`Card`** — stats strips, handler health tiles, config key-value groups, empty states. Visual grouping with shadow.
-- **Neither** — inline content (section heading + text, diagnostics lists). No container needed.
+- **Neither** — inline content (section heading + text). No container needed.
 
 **Nesting:** avoid card-inside-card. If a section is already inside a card, separate sub-elements with borders (`--line-1`), not nested cards.
 

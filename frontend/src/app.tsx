@@ -19,20 +19,22 @@ import { focusInPageTarget } from "./lib/in-page-anchor";
 import { createQueryClient } from "./lib/query-client";
 import { AppsPage } from "./pages/apps";
 import { DesignPage } from "./pages/design";
-import { DiagnosticsPage } from "./pages/diagnostics";
 import { HandlersPage } from "./pages/handlers";
 import { LoginPage } from "./pages/login";
 import { LogsPage } from "./pages/logs";
 import { NotFoundPage } from "./pages/not-found";
 import { SessionExpiredPage } from "./pages/session-expired";
 import { ELAPSED_TIME_TICK_MS, useAppStore } from "./state/store";
-import { CONFIG_PATH, HOME_PATH, LOGIN_PATH } from "./utils/app-routes";
+import { CONFIG_PATH, DIAGNOSTICS_PATH, HOME_PATH, LOGIN_PATH } from "./utils/app-routes";
 
 // Loaded on first visit: nothing else needs these pages, and the entry chunk has a size budget (.size-limit.json).
 const LazyAppDetailPage = lazy(() =>
   import("./pages/app-detail").then((module) => ({ default: module.AppDetailPage })),
 );
 const ConfigPage = lazy(() => import("./pages/config").then((module) => ({ default: module.ConfigPage })));
+const DiagnosticsPage = lazy(() =>
+  import("./pages/diagnostics").then((module) => ({ default: module.DiagnosticsPage })),
+);
 
 function AppDetailPage(props: ComponentProps<typeof LazyAppDetailPage>) {
   return (
@@ -127,11 +129,12 @@ function AppShell() {
             <TopBar onOpenJump={() => setJumpOpen(true)} slotRef={setTopBarSlot} />
             <TopBarSlotContext.Provider value={topBarSlot}>
               <div className="pt-3 empty:hidden">
-                <TelemetryDegradedBanner />
+                {/* Diagnostics says it in its own headline, and leaves apps that failed to Apps. */}
+                {location !== DIAGNOSTICS_PATH && <TelemetryDegradedBanner />}
                 {/* The Config page's headline says the same. */}
                 {location !== CONFIG_PATH && <ConfigRejectedBanner />}
                 {/* The Apps page leads with the apps that failed, so the banner would say it twice. */}
-                {location !== HOME_PATH && <FailedAppsAlert />}
+                {location !== HOME_PATH && location !== DIAGNOSTICS_PATH && <FailedAppsAlert />}
               </div>
               <ErrorBoundary resetKey={location}>
                 <Switch>
@@ -164,7 +167,11 @@ function AppShell() {
                   ))}
                   <Route path="/apps" component={AppsPage} />
                   <Route path="/handlers" component={HandlersPage} />
-                  <Route path="/diagnostics" component={DiagnosticsPage} />
+                  <Route path="/diagnostics">
+                    <Suspense fallback={<Spinner />}>
+                      <DiagnosticsPage />
+                    </Suspense>
+                  </Route>
                   <Route path="/logs" component={LogsPage} />
                   <Route path={CONFIG_PATH}>
                     <Suspense fallback={<Spinner />}>

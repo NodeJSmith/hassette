@@ -307,32 +307,28 @@
     })()
 
 # ===========================================================================
-# Blocking calls: diagnostics loop stalls
+# Blocking calls: Diagnostics' Details tab
 # blocking_demo has autostart=false and two instances (office, kitchen). Two jobs
 # (every 5s / 7s) call one helper that blocks the loop with time.sleep; a third
 # (every 11s) hands it to a loop callback and a separate task, which records
 # framework and displaced stalls no app is credited with. The JS starts the app
-# through the API, waits for both stall reasons, then reloads the panel's data by
-# moving to the page again. Started apps persist for the rest of the run, so this
+# through the API, waits for both stall reasons, then for the page's own refetch
+# (DIAGNOSTICS_REFETCH_MS). Started apps persist for the rest of the run, so this
 # sits after every entry whose shot would show the stalls, and before
 # degraded_banner (a banner crop the stalls don't affect).
 # ===========================================================================
-- url: "http://localhost:{port}/diagnostics"
-  output: docs/_static/web_ui_diagnostics_loop_stalls.png
-  selector: "[data-testid='diag-loop-stalls-panel']"
+- url: "http://localhost:{port}/diagnostics?tab=details"
+  output: docs/_static/web_ui_diagnostics_details.png
   width: 1400
   height: 900
-  wait: 1000
-  wait_for: "document.querySelector('[data-testid=\"diag-stall-0-stack\"]')"
+  wait: 2000
+  wait_for: "document.querySelector('[data-testid=\"diag-freezes\"]')"
   javascript: >-
     (async()=>{
     const until=(label,check,ms=60000)=>new Promise((res,rej)=>{const t=setTimeout(()=>rej(new Error('timeout: '+label)),ms);(async function c(){let v;try{v=await check()}catch(e){v=null}if(v){clearTimeout(t);res(v)}else{setTimeout(c,250)}})()});
     await fetch('/api/apps/blocking_demo/start',{method:'POST'});
     await until('both stall reasons',async()=>{const r=await (await fetch('/api/telemetry/blocking/unattributed')).json();return r.displaced_count>0&&r.framework_count>0});
-    document.querySelector('[data-testid="nav-logs"]').click();
-    await new Promise(r=>setTimeout(r,500));
-    document.querySelector('[data-testid="nav-diagnostics"]').click();
-    (await until('stack toggle',()=>document.querySelector('[data-testid="diag-stall-0-stack-toggle"]'))).click();
+    await new Promise(r=>setTimeout(r,11000));
     })()
 
 # ===========================================================================

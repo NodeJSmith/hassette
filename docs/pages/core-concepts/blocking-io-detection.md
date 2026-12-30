@@ -58,7 +58,7 @@ A Tier 1 entry appears only once its call site has stalled `blocking_io.min_even
 
 With both tiers on (Tier 2 runs by default in `dev_mode`), one blocking call usually produces two entries: a Tier 1 stall at the app line and a Tier 2 entry naming the intercepted primitive. Both point at the same line to fix.
 
-**In the web UI.** An app's page doesn't list them, since a stall only makes things late. Stalls that Hassette couldn't pin on an app appear in a [loop stalls panel](../web-ui/diagnostics.md#loop-stalls) on the diagnostics page. These are never credited to an app, even when the stack contains app code.
+**In the web UI.** An app's page doesn't list them, since a stall only makes things late. The Diagnostics page's [Details tab](../web-ui/diagnostics.md#details) counts every measured stall in the selected time range as a freeze and lists the newest 500, including those Hassette couldn't pin on an app. Those are never credited to an app, even when the stack contains app code.
 
 ### What an empty list means
 

@@ -2,6 +2,7 @@
 
 from pydantic import BaseModel, ConfigDict
 
+from hassette_wire.enums import OpenHassettePart
 from hassette_wire.literals import OpenShownCounterKind
 
 
@@ -12,7 +13,7 @@ class CounterTotal(BaseModel):
 
     counter: str
     """Stable id of the counter, matching ``CounterSlice.counter``."""
-    part: str
+    part: OpenHassettePart
     """The part of Hassette it belongs to, as shown to users."""
     name: str
     """What is lost, as shown to users. Counters that lose the same thing for different reasons share it."""

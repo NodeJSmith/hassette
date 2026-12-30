@@ -937,7 +937,7 @@ export interface paths {
         };
         /**
          * Unattributed Blocking
-         * @description Loop stalls credited to no app (displaced or framework), for the diagnostics page.
+         * @description Loop stalls credited to no app (displaced or framework).
          */
         get: operations["unattributed_blocking_api_telemetry_blocking_unattributed_get"];
         put?: never;
@@ -2140,11 +2140,8 @@ export interface components {
              * @description Stable id of the counter, matching ``CounterSlice.counter``.
              */
             counter: string;
-            /**
-             * Part
-             * @description The part of Hassette it belongs to, as shown to users.
-             */
-            part: string;
+            /** @description The part of Hassette it belongs to, as shown to users. */
+            part: components["schemas"]["HassettePart"];
             /**
              * Name
              * @description What is lost, as shown to users. Counters that lose the same thing for different reasons share it.
@@ -2726,6 +2723,12 @@ export interface components {
              */
             instance_name?: string | null;
         };
+        /**
+         * HassettePart
+         * @description One of the parts Hassette's own services are grouped into, by the name the web UI shows.
+         * @enum {string}
+         */
+        HassettePart: "Home Assistant" | "Events and handlers" | "Scheduler" | "App loading" | "History" | "Logs" | "Integration" | "Web UI and API";
         /**
          * InstanceDebugCapture
          * @description One instance's debug capture state after a ``PUT .../debug``.
@@ -3648,6 +3651,8 @@ export interface components {
              * @description When ``status`` last changed (Unix epoch seconds); ``None`` before the first change.
              */
             changed_at?: number | null;
+            /** @description The part of Hassette the service belongs to; ``None`` from a server released before parts existed. */
+            part?: components["schemas"]["HassettePart"] | null;
         };
         /**
          * SessionRequest

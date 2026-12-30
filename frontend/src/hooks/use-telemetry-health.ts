@@ -2,7 +2,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef } from "react";
 import { useLocation } from "wouter";
 
-import { ApiError } from "../api/client";
+import { ApiError, SERVICE_UNAVAILABLE_STATUS } from "../api/client";
 import { getTelemetryStatus, type TelemetryStatus } from "../api/endpoints";
 import { queryKeys } from "../lib/query-keys";
 import { useAppStore } from "../state/store";
@@ -10,7 +10,6 @@ import { useAppStore } from "../state/store";
 export const BASE_INTERVAL_MS = 30_000;
 export const MAX_INTERVAL_MS = 120_000;
 export const REQUEST_TIMEOUT_MS = 10_000;
-const SERVICE_UNAVAILABLE_STATUS = 503;
 
 /**
  * Fetches telemetry status and mirrors it into the app store's telemetry health fields.

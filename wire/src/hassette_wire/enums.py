@@ -56,6 +56,22 @@ class BackpressurePolicy(StrEnum):
 OpenBackpressurePolicy = Annotated[BackpressurePolicy | UnknownValue, LenientValue("BackpressurePolicy")]
 
 
+class HassettePart(StrEnum):
+    """One of the parts Hassette's own services are grouped into, by the name the web UI shows."""
+
+    HOME_ASSISTANT = "Home Assistant"
+    EVENTS_AND_HANDLERS = "Events and handlers"
+    SCHEDULER = "Scheduler"
+    APP_LOADING = "App loading"
+    HISTORY = "History"
+    LOGS = "Logs"
+    INTEGRATION = "Integration"
+    WEB_UI_AND_API = "Web UI and API"
+
+
+OpenHassettePart = Annotated[HassettePart | UnknownValue, LenientValue("HassettePart")]
+
+
 class ResourceStatus(StrEnum):
     """Enumeration for resource status."""
 

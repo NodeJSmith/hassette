@@ -132,14 +132,6 @@ describe("useAppStore", () => {
       expect(useAppStore.getState().logHintVersion).toBe(versionBefore);
     });
 
-    it("sets systemVersion from the connected data, falling back to null when omitted", () => {
-      useAppStore.getState().handleWsConnected(createConnectedData({ version: undefined }), false);
-      expect(useAppStore.getState().systemVersion).toBeNull();
-
-      useAppStore.getState().handleWsConnected(createConnectedData({ version: "9.9.9" }), false);
-      expect(useAppStore.getState().systemVersion).toBe("9.9.9");
-    });
-
     it("stores the restart as a moment, derived from the connected data's uptime", () => {
       vi.useFakeTimers();
       onTestFinished(() => {

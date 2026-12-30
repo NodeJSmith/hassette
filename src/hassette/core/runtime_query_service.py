@@ -27,6 +27,7 @@ from hassette.bus import Bus
 from hassette.core.app_lifecycle.registry import StatusChange, listed_apps, overlay_runtime_state
 from hassette.core.bus_service import BusService
 from hassette.core.logging_service import LoggingService
+from hassette.core.service_parts import SERVICE_PARTS
 from hassette.core.state_proxy import StateProxy
 from hassette.event_handling import predicates as P
 from hassette.event_handling.accessors import get_path
@@ -144,7 +145,7 @@ class RuntimeQueryService(Resource):
                 handler=self.on_service_status,
                 name=f"{RQS_LISTENER_PREFIX}on_service_status",
                 # App instances have their own app_status_changed stream, so keep them out of the
-                # Services panel. App-owned children (Bus, Scheduler, ...) carry RESOURCE role and
+                # Diagnostics page's services. App-owned children (Bus, Scheduler, ...) carry RESOURCE role and
                 # still pass this filter.
                 where=IS_NOT_APP_ROLE,
             )
@@ -425,6 +426,7 @@ class RuntimeQueryService(Resource):
                 error=None if child.status_error is None else exception_message(child.status_error),
                 exception_type=None if child.status_error is None else failure_type_name(child.status_error),
                 changed_at=child.status_changed_at,
+                part=SERVICE_PARTS.get(child.class_name),
             )
             for child in self.hassette.children
         ]

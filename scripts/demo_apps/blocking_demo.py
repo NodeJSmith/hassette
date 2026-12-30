@@ -6,7 +6,7 @@ synchronous HTTP client. Blocking-call detection groups both jobs' events under 
 It runs as two instances, so the app-wide overview lists the call site under both.
 
 A third job hands the same helper to a loop callback and to a separate task while it waits, so
-the loop stalls with no app credited for them: the diagnostics page's loop stalls panel.
+the loop stalls with no app credited for them: a freeze with no app on the Diagnostics page.
 
 NOT a real automation, and an example of what NOT to do: the fix is to run the helper in a
 worker thread (``await asyncio.to_thread(load_report)``). `autostart = false` in hassette.toml:

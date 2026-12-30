@@ -7,8 +7,7 @@
  * - Accepts `Partial<T>` overrides for flexible per-test customization.
  *
  * Use these instead of per-file factory functions to avoid duplication.
- * Blocking-finding factories live in `blocking-fixtures.ts`; config-page
- * fixtures live in `config-fixtures.ts`.
+ * Config-page fixtures live in `config-fixtures.ts`.
  */
 
 import type { components } from "../api/generated-types";
@@ -50,6 +49,7 @@ type AppInstance = components["schemas"]["AppInstance"];
 type Execution = components["schemas"]["Execution"];
 type SystemStatusResponse = components["schemas"]["SystemStatusResponse"];
 type ServiceInfo = components["schemas"]["ServiceInfo"];
+type DiagnosticsHistoryResponse = components["schemas"]["DiagnosticsHistoryResponse"];
 
 export function createInstance(overrides: Partial<AppInstance> = {}): AppInstance {
   return {
@@ -428,6 +428,19 @@ export function createExecution(kind: ExecutionKind, overrides: Partial<Executio
     refused_call_count: 0,
     ...overrides,
   } satisfies Execution;
+}
+
+export function createDiagnosticsHistory(
+  overrides: Partial<DiagnosticsHistoryResponse> = {},
+): DiagnosticsHistoryResponse {
+  return {
+    restarts: [],
+    outages: [],
+    service_failures: [],
+    freezes: [],
+    freeze_count: 0,
+    ...overrides,
+  } satisfies DiagnosticsHistoryResponse;
 }
 
 /** A service as the REST `/api/services` seed reports it. */

@@ -4,7 +4,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from hassette_wire.cli_format import CliFormat
 from hassette_wire.config import ConfigReloadError
-from hassette_wire.enums import OpenResourceStatus
+from hassette_wire.enums import OpenHassettePart, OpenResourceStatus
 from hassette_wire.literals import OpenBootIssueSeverity, OpenLivenessStatus, OpenSystemHealthStatus
 
 API_SCHEMA_VERSION = 8
@@ -38,6 +38,8 @@ class ServiceInfo(BaseModel):
     """That error's exception class name."""
     changed_at: float | None = None
     """When ``status`` last changed (Unix epoch seconds); ``None`` before the first change."""
+    part: OpenHassettePart | None = None
+    """The part of Hassette the service belongs to; ``None`` from a server released before parts existed."""
 
 
 class SystemStatusResponse(BaseModel):

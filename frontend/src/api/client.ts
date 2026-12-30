@@ -20,6 +20,9 @@ export const BASE_URL = "api";
 const JSON_CONTENT_TYPE = "application/json";
 const FETCH_CREDENTIALS: RequestCredentials = "same-origin";
 
+/** What an endpoint answers when the database behind it can't be read. */
+export const SERVICE_UNAVAILABLE_STATUS = 503;
+
 export class ApiError extends Error {
   constructor(
     public readonly status: number,

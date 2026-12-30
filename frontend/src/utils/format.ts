@@ -107,14 +107,6 @@ export function formatRate(failed: number, total: number): string {
   return (fixed.endsWith(".0") ? fixed.slice(0, -2) : fixed) + "%";
 }
 
-export function formatUptime(seconds: number): string {
-  if (seconds < SECONDS_PER_MINUTE) return `${Math.floor(seconds)}s`;
-  if (seconds < SECONDS_PER_HOUR) return `${Math.floor(seconds / SECONDS_PER_MINUTE)}m`;
-  if (seconds < SECONDS_PER_DAY)
-    return `${Math.floor(seconds / SECONDS_PER_HOUR)}h ${Math.floor((seconds % SECONDS_PER_HOUR) / SECONDS_PER_MINUTE)}m`;
-  return `${Math.floor(seconds / SECONDS_PER_DAY)}d ${Math.floor((seconds % SECONDS_PER_DAY) / SECONDS_PER_HOUR)}h`;
-}
-
 /** The text ending as a sentence does, adding a period when it has no closing mark. */
 export function sentenceEnd(text: string): string {
   return /[.!?…]$/.test(text) ? text : `${text}.`;

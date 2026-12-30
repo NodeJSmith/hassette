@@ -4015,7 +4015,7 @@
           "telemetry"
         ],
         "summary": "Unattributed Blocking",
-        "description": "Loop stalls credited to no app (displaced or framework), for the diagnostics page.",
+        "description": "Loop stalls credited to no app (displaced or framework).",
         "operationId": "unattributed_blocking_api_telemetry_blocking_unattributed_get",
         "parameters": [
           {
@@ -6454,8 +6454,7 @@
             "description": "Stable id of the counter, matching ``CounterSlice.counter``."
           },
           "part": {
-            "type": "string",
-            "title": "Part",
+            "$ref": "#/components/schemas/HassettePart",
             "description": "The part of Hassette it belongs to, as shown to users."
           },
           "name": {
@@ -7474,6 +7473,21 @@
         ],
         "title": "HandlerRef",
         "description": "Names one handler or job of an app."
+      },
+      "HassettePart": {
+        "type": "string",
+        "enum": [
+          "Home Assistant",
+          "Events and handlers",
+          "Scheduler",
+          "App loading",
+          "History",
+          "Logs",
+          "Integration",
+          "Web UI and API"
+        ],
+        "title": "HassettePart",
+        "description": "One of the parts Hassette's own services are grouped into, by the name the web UI shows."
       },
       "InstanceDebugCapture": {
         "properties": {
@@ -9224,6 +9238,17 @@
             ],
             "title": "Changed At",
             "description": "When ``status`` last changed (Unix epoch seconds); ``None`` before the first change."
+          },
+          "part": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/HassettePart"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The part of Hassette the service belongs to; ``None`` from a server released before parts existed."
           }
         },
         "type": "object",

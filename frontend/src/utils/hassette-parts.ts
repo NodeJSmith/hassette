@@ -1,7 +1,7 @@
 /**
  * Hassette's parts, named for what they do, in the order pages list them. The Config page groups settings by them
- * (`SettingGroup` in `hassette/config/setting_ui.py`), and Diagnostics is to group services and counters by the same
- * names. "Integration" holds no settings.
+ * (`SettingGroup` in `hassette/config/setting_ui.py`), and Diagnostics groups services and counters by the same names
+ * (`HassettePart` in `hassette_wire`). "Integration" holds no settings, and the last two hold no services.
  */
 export const HASSETTE_PARTS = [
   "Home Assistant",
