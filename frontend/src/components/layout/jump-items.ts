@@ -174,6 +174,8 @@ interface StopTarget {
   /** How the question and a failure name it. */
   name: string;
   stop: () => Promise<unknown>;
+  /** Set when the app's other instances are left running. */
+  oneInstance?: boolean;
 }
 
 /** Stops each target, and says which ones didn't stop. */
@@ -194,12 +196,14 @@ function failingTargets({ manifests, appStatuses }: JumpSources): StopTarget[] {
     return down.map((i) => ({
       name: `${i.instance_name} of ${m.app_key}`,
       stop: () => stopInstance(m.app_key, i.instance_name),
+      oneInstance: true,
     }));
   });
 }
 
 function stopFailingItem(sources: JumpSources): JumpItem {
   const targets = failingTargets(sources);
+  const partly = targets.some((target) => target.oneInstance);
   const names = targets.map((target) => target.name);
   return {
     id: "action-stop-failing",
@@ -209,7 +213,7 @@ function stopFailingItem(sources: JumpSources): JumpItem {
         ? undefined
         : {
             title: "Stop all failing apps?",
-            body: `Stops ${nameList(names)}. Instances that are running keep running.`,
+            body: `Stops ${nameList(names)}.${partly ? " The other instances keep running." : ""}`,
             label: "Stop",
             destructive: true,
           },

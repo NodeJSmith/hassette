@@ -42,9 +42,13 @@ describe("Jump to actions", () => {
 
   it("names what stopping the failing apps will stop", () => {
     expect(item([failed, degraded], "action-stop-failing").confirm).toMatchObject({
-      body: "Stops porch_lights and kitchen of climate. Instances that are running keep running.",
+      body: "Stops porch_lights and kitchen of climate. The other instances keep running.",
       destructive: true,
     });
+  });
+
+  it("says nothing about other instances when only whole apps stop", () => {
+    expect(item([failed], "action-stop-failing").confirm?.body).toBe("Stops porch_lights.");
   });
 
   it("stops a failed app whole, and only the failed instances of a degraded one", async () => {

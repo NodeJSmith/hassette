@@ -201,7 +201,7 @@ The **top bar** holds the time range (Since restart, 1h, 24h, 7d), which scopes 
 
 ![Top bar](../../_static/web_ui_detail_status_bar.png)
 
-**Jump to** opens from the top bar, or with Ctrl+K (Cmd+K on macOS). With nothing typed, it lists the pages and these actions: reload changed apps, reload all apps, stop all failing apps, and open the docs. A search finds apps and their instances, handlers, scheduled jobs, and the devices that apps called. **Enter** picks the first match and **Esc** closes the list. A device shows how many calls it got in the selected time range, and picking it opens Apps with those calls listed.
+**Jump to** opens from the top bar, or with Ctrl+K (Cmd+K on macOS). With nothing typed, it lists the pages and these actions: reload changed apps, reload all apps, stop all failing apps, and open the docs. Reloading all apps and stopping the failing ones ask first, and a partly running app has only its failed instances stopped. A search finds apps and their instances, handlers, scheduled jobs, and the devices that apps called. **Enter** picks the first match and **Esc** closes the list. A device shows how many calls it got in the selected time range, and picking it opens Apps with those calls listed.
 
 ![Jump to](../../_static/web_ui_detail_jump_to.png)
 
