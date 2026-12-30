@@ -36,6 +36,7 @@ GENERIC_CODES: frozenset[ProblemCode] = frozenset(
         ProblemCode.NOT_FOUND,
         ProblemCode.METHOD_NOT_ALLOWED,
         ProblemCode.HTTP_ERROR,
+        ProblemCode.HOME_ASSISTANT_UNAVAILABLE,
         ProblemCode.INTERNAL_ERROR,
     }
 )

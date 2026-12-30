@@ -44,6 +44,9 @@ class ProblemCode(StrEnum):
     TELEMETRY_UNAVAILABLE = "telemetry_unavailable"
     """503: the telemetry store could not be read."""
 
+    HOME_ASSISTANT_UNAVAILABLE = "home_assistant_unavailable"
+    """503: the answer comes from Home Assistant, and it couldn't be read."""
+
     SOURCE_NOT_FOUND = "source_not_found"
     """404: the app's source file does not exist."""
 

@@ -5,14 +5,13 @@ from typing import Any
 import pytest
 
 from hassette.bus.bus import WAIT_FOR_HANDLER_METHOD
-from hassette.core.database.service import DatabaseService
 from hassette.core.database.telemetry.query_service import TelemetryQueryService
 from hassette.schemas.query_constants import APP_RUN_CALL_LIMIT
 
 from .helpers import (
     BASE_TS,
     DbFixture,
-    commit_returning_id,
+    insert_call,
     insert_execution,
     insert_invocation,
     insert_job,
@@ -23,26 +22,6 @@ from .helpers import (
 
 APP = "porch"
 REFUSED_OUTCOMES = ("rejected", "connection_lost", "unresolved", "not_sent")
-
-
-async def insert_call(
-    db_svc: DatabaseService,
-    write_id: str,
-    *,
-    execution_id: str | None,
-    at: float,
-    outcome: str = "success",
-    app_key: str = APP,
-    instance_name: str = "main",
-) -> None:
-    """Insert an ``api_writes`` row sent ``at`` seconds after ``BASE_TS``."""
-    cursor = await db_svc.db.execute(
-        """INSERT INTO api_writes (write_id, app_key, instance_name, execution_id, kind, operation, target, outcome,
-                                   sent_ts)
-           VALUES (?, ?, ?, ?, 'call_service', 'light.turn_on', '{"entity_id":["light.porch"]}', ?, ?)""",
-        (write_id, app_key, instance_name, execution_id, outcome, BASE_TS + at),
-    )
-    await commit_returning_id(db_svc, cursor)
 
 
 async def insert_run(db: DbFixture, listener_id: int, execution_id: str, *, at: float, status: str = "success") -> None:

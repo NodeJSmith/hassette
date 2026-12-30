@@ -217,6 +217,7 @@ class BusService(Service):
             once=listener.options.once,
             predicate_description=describe_predicate(predicate) if predicate else None,
             human_description=human_description,
+            filters=tuple(summarize_top_level(filter_) for filter_ in listener.filters),
             source_location=listener.identity.source_location,
             registration_source=registration_source,
             name=name,

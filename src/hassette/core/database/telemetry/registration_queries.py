@@ -13,6 +13,7 @@ from hassette.core.database.telemetry.helpers import (
     SQL_KIND_HANDLER,
     SQL_KIND_JOB,
     SQL_NO_FILTER,
+    SQL_REFUSED_OUTCOMES,
     SQL_STATUS_CANCELLED,
     SQL_STATUS_ERROR,
     SQL_STATUS_SKIPPED,
@@ -78,6 +79,7 @@ LISTENER_SUMMARY_SOURCE = RegistrationSummarySource(
                 l.once,
                 l.predicate_description,
                 l.human_description,
+                l.filters,
                 l.source_location,
                 l.registration_source,
                 l.source_tier,
@@ -276,14 +278,18 @@ def build_registration_summary_query(
     """Build the per-registration summary query and its bind parameters.
 
     Every live registration row (each row of ``source``'s ``active_*`` view for the tier) is left-joined
-    to its executions (restricted by ``since``) for the aggregate columns, and to its most recent failed
-    execution (via the ``ranked_errors`` CTE) for the ``last_err`` columns. When ``app_key`` is ``None``
+    to its executions (restricted by ``since``) for the aggregate columns, to its most recent failed
+    execution (via the ``ranked_errors`` CTE) for the ``last_err`` columns, and to the ``refused`` CTE for
+    ``refused_call_count``. When ``app_key`` is ``None``
     no app/instance filter is applied; otherwise ``instance_name`` narrows to one instance, and ``None``
     covers every instance of the app.
     """
     alias = source.alias
     since_join_clause, since_params = since_clause(since, "e.execution_start_ts")
     since_err_clause, _ = since_clause(since, "e_err.execution_start_ts")
+    since_sent_clause, _ = since_clause(since, "w.sent_ts")
+    since_run_clause, _ = since_clause(since, "x.execution_start_ts")
+    since_refused_clause = f"{since_sent_clause} {since_run_clause}"
 
     if app_key is not None:
         instance_sql, instance_params = instance_clause(instance_name, f"{alias}.instance_name")
@@ -303,8 +309,19 @@ def build_registration_summary_query(
                 FROM executions e_err
                 WHERE e_err.kind = {source.kind}
                   AND e_err.status IN {SQL_FAILED_STATUSES} {since_err_clause}
+            ),
+            refused AS (
+                -- Walks the refused calls, which are few, rather than every execution: CROSS JOIN makes SQLite
+                -- keep api_writes as the outer loop. A call is sent after
+                -- its run starts, so the sent_ts bound drops nothing and lets idx_aw_refused narrow the walk.
+                SELECT x.{source.fk_column} AS registration_id, COUNT(*) AS refused_call_count
+                FROM api_writes w
+                CROSS JOIN executions x ON x.execution_id = w.execution_id
+                WHERE w.outcome IN {SQL_REFUSED_OUTCOMES} {since_refused_clause}
+                GROUP BY x.{source.fk_column}
             )
             SELECT {source.select_columns},
+                COALESCE(refused.refused_call_count, 0) AS refused_call_count,
                 last_err.error_type AS last_error_type,
                 last_err.error_message AS last_error_message,
                 last_err.execution_start_ts AS last_error_ts,
@@ -313,6 +330,7 @@ def build_registration_summary_query(
             FROM {source.view_for_tier(source_tier)} {alias}
             LEFT JOIN executions e ON e.{source.fk_column} = {alias}.id {since_join_clause} AND e.kind = {source.kind}
             LEFT JOIN ranked_errors last_err ON last_err.{source.fk_column} = {alias}.id AND last_err.rn = 1
+            LEFT JOIN refused ON refused.registration_id = {alias}.id
             WHERE {where_clause}
             GROUP BY {alias}.id
         """

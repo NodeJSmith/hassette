@@ -78,6 +78,12 @@ The write whose context the row's event carries: at most one (the earliest sent)
 never duplicates rows. Uses idx_aw_context. A row with no trigger_context_id reads NULL.
 """
 
+CALL_COUNT_SUBQUERIES = f"""
+    (SELECT COUNT(*) FROM api_writes c WHERE c.execution_id = e.execution_id) AS call_count,
+    (SELECT COUNT(*) FROM api_writes c
+        WHERE c.execution_id = e.execution_id AND c.outcome IN {SQL_REFUSED_OUTCOMES}) AS refused_call_count"""
+"""A run's ``call_count`` and ``refused_call_count``, over ``executions e``. Both use idx_aw_execution."""
+
 EXECUTION_SELECT_COLUMNS = (
     "e.kind, e.listener_id, e.job_id, e.execution_start_ts, e.duration_ms, "
     "e.status, e.source_tier, e.error_type, e.error_message, e.error_traceback, "
@@ -86,6 +92,8 @@ EXECUTION_SELECT_COLUMNS = (
     + ", ".join(f"e.{column}" for column in TRIGGER_COLUMNS)
     + ", "
     + CAUSED_BY_SUBQUERY.format(alias="e")
+    + ", "
+    + CALL_COUNT_SUBQUERIES
 )
 
 API_WRITE_COLUMNS = (

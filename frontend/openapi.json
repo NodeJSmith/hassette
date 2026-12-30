@@ -2648,6 +2648,89 @@
         }
       }
     },
+    "/api/entities/{entity_id}/history": {
+      "get": {
+        "tags": [
+          "entities"
+        ],
+        "summary": "Entity History",
+        "description": "Return the states an entity held around a moment, read from Home Assistant.\n\nAnswers ``home_assistant_unavailable`` when the history can't be read: Home Assistant is unreachable, errors,\nor doesn't serve history. An answer with no states means it has nothing for that time.",
+        "operationId": "entity_history_api_entities__entity_id__history_get",
+        "parameters": [
+          {
+            "name": "entity_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Entity Id"
+            }
+          },
+          {
+            "name": "around",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "number",
+              "maximum": 4102444800,
+              "minimum": 0,
+              "description": "The moment, in Unix seconds.",
+              "title": "Around"
+            },
+            "description": "The moment, in Unix seconds."
+          },
+          {
+            "name": "window",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "number",
+              "maximum": 3600,
+              "exclusiveMinimum": 0,
+              "description": "Seconds to include on each side.",
+              "default": 300,
+              "title": "Window"
+            },
+            "description": "Seconds to include on each side."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EntityHistoryResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "`home_assistant_unavailable`: Home Assistant could not be read",
+            "x-problem-codes": [
+              "home_assistant_unavailable"
+            ],
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/telemetry/status": {
       "get": {
         "tags": [
@@ -5856,6 +5939,59 @@
         "title": "EntityCommandResponse",
         "description": "Response (202) for a button press or switch turn-on/off sent to an app instance's declared entity.\n\n``status`` is ``\"accepted\"`` once the command event was published to the instance's handler. That is not\nproof the handler ran: its execution mode may drop the command, which shows only in the handler's telemetry."
       },
+      "EntityHistoryResponse": {
+        "properties": {
+          "entity_id": {
+            "type": "string",
+            "title": "Entity Id"
+          },
+          "start_ts": {
+            "type": "number",
+            "title": "Start Ts"
+          },
+          "end_ts": {
+            "type": "number",
+            "title": "End Ts"
+          },
+          "states": {
+            "items": {
+              "$ref": "#/components/schemas/EntityHistoryState"
+            },
+            "type": "array",
+            "title": "States",
+            "description": "Oldest first, attribute-only changes mostly left out. Empty when Home Assistant has nothing for the time: its\nrecorder purged it or never kept it, or no entity has this id."
+          }
+        },
+        "type": "object",
+        "required": [
+          "entity_id",
+          "start_ts",
+          "end_ts",
+          "states"
+        ],
+        "title": "EntityHistoryResponse",
+        "description": "An entity's states around a moment, read from Home Assistant when asked."
+      },
+      "EntityHistoryState": {
+        "properties": {
+          "state": {
+            "type": "string",
+            "title": "State"
+          },
+          "changed_ts": {
+            "type": "number",
+            "title": "Changed Ts",
+            "description": "When the entity changed to this state (Unix seconds). On the first entry Home Assistant may give\n``start_ts`` instead: the state it already held then."
+          }
+        },
+        "type": "object",
+        "required": [
+          "state",
+          "changed_ts"
+        ],
+        "title": "EntityHistoryState",
+        "description": "One state an entity held."
+      },
       "EntityNamesResponse": {
         "properties": {
           "names": {
@@ -6026,6 +6162,18 @@
             "title": "Thread Leaked",
             "description": "True when the execution timed out and the sync worker thread was still alive after the timeout.\n\nSubject to a small race window: if the worker finishes between the timeout cancellation and the\nliveness check, this field reads False even though the thread outlived the asyncio deadline.\nThis is a false-negative (undercounting), not a false-positive. Treat as a lower bound.",
             "default": false
+          },
+          "call_count": {
+            "type": "integer",
+            "title": "Call Count",
+            "description": "How many writes are recorded for the run (see ``ApiWrite``). 0 when the run made none, when their records\nwere deleted or never stored, and when an older server didn't send it.",
+            "default": 0
+          },
+          "refused_call_count": {
+            "type": "integer",
+            "title": "Refused Call Count",
+            "description": "How many of those were refused: ``rejected``, ``connection_lost``, ``unresolved`` or ``not_sent``. A run can\nsucceed and still have refused calls. 0 when an older server didn't send it.",
+            "default": 0
           }
         },
         "type": "object",
@@ -6465,6 +6613,12 @@
             "description": "Number of executions where the scheduler predicate returned ``False`` and the handler\ndid not run. Counted toward ``total_executions`` per the class invariant.",
             "default": 0
           },
+          "refused_call_count": {
+            "type": "integer",
+            "title": "Refused Call Count",
+            "description": "Refused calls (see ``Execution.refused_call_count``) made by the executions counted here.",
+            "default": 0
+          },
           "thread_leaked": {
             "type": "integer",
             "title": "Thread Leaked",
@@ -6815,7 +6969,7 @@
               }
             ],
             "title": "Filter",
-            "description": "Summary of the filter that rejected the events, for ``reason='filter'``. None for every other reason."
+            "description": "Summary of the filter that rejected the events, for ``reason='filter'``. None for every other reason. It is\none of the listener's ``ListenerSummary.filters``, unless the listener's filters have changed since."
           },
           "count": {
             "type": "integer",
@@ -6956,6 +7110,14 @@
             ],
             "title": "Human Description"
           },
+          "filters": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Filters",
+            "description": "The caller's own filters (``where=``, ``changed_from=``, ``changed_to=``, a passed ``changed=``), one\nsummary each; all must pass. Leaves out what selects the events: the entity or service and the default change\nfilter. ``ListenerMiss.filter`` names the one that rejected an event. Empty when there are none, and when an\nolder server didn't send it."
+          },
           "debounce": {
             "anyOf": [
               {
@@ -7054,6 +7216,12 @@
           "timed_out": {
             "type": "integer",
             "title": "Timed Out",
+            "default": 0
+          },
+          "refused_call_count": {
+            "type": "integer",
+            "title": "Refused Call Count",
+            "description": "Refused calls (see ``Execution.refused_call_count``) made by the invocations counted here.",
             "default": 0
           },
           "thread_leaked": {
@@ -7618,6 +7786,7 @@
           "needs_restart",
           "action_failed",
           "telemetry_unavailable",
+          "home_assistant_unavailable",
           "source_not_found",
           "path_traversal",
           "source_unavailable",

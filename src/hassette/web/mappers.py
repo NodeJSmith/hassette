@@ -27,6 +27,7 @@ from hassette_wire import (
     AppSummary,
     ConnectedData,
     DeclaredEntity,
+    EntityHistoryState,
     InstanceOutcome,
     ListenerKind,
     ListenerSummary,
@@ -41,6 +42,7 @@ from whenever import Date, Instant
 
 from hassette.config.state import ConfigState
 from hassette.integration.declarations import CommittedEntity
+from hassette.models.history import HistoryEntry
 from hassette.schemas.app_outcomes import AppReload, OutcomeResult
 from hassette.schemas.app_outcomes import InstanceOutcome as CoreInstanceOutcome
 from hassette.schemas.app_snapshots import AppFullSnapshot, AppInstanceInfo, AppManifestInfo
@@ -195,6 +197,11 @@ def connected_data_from(status: SystemStatusResponse) -> ConnectedData:
         app_count=status.app_count,
         version=status.version,
     )
+
+
+def entity_history_state_from(entry: HistoryEntry) -> EntityHistoryState:
+    """Convert one of Home Assistant's history entries to an ``EntityHistoryState``."""
+    return EntityHistoryState(state=str(entry.state), changed_ts=entry.last_changed.timestamp(unit="nanosecond") / 1e9)
 
 
 def listener_kind_from_topic(topic: str) -> ListenerKind:

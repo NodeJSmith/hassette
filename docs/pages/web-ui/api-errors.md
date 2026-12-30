@@ -40,6 +40,7 @@ These codes come from specific endpoints. Each endpoint lists the ones it can re
 | `needs_restart` | 409 | A targeted instance needs a Hassette restart, so the start, stop, or reload did nothing to it. Retrying won't help until Hassette restarts. |
 | `action_failed` | 500 | A start, stop, or reload failed on at least one targeted instance. `detail` names each one with its failure. |
 | `telemetry_unavailable` | 503 | The telemetry database could not be read. |
+| `home_assistant_unavailable` | 503 | The answer comes from Home Assistant, and it couldn't be read. |
 | `source_not_found` | 404 | The app's source file doesn't exist. |
 | `path_traversal` | 403 | The app's source path resolves outside its app directory. |
 | `source_unavailable` | 500 | The app's source file exists but could not be read. |

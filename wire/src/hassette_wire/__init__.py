@@ -70,6 +70,7 @@ from hassette_wire.blocking import (
 )
 from hassette_wire.cli_format import CliFormat, CliFormatStyle
 from hassette_wire.config import ConfigSchemaResponse, PendingRestartSetting, SettingSource
+from hassette_wire.entities import EntityHistoryResponse, EntityHistoryState
 from hassette_wire.enums import (
     AppStatus,
     BackpressurePolicy,
@@ -221,6 +222,8 @@ __all__ = [
     "DeviceCallsResponse",
     "EntityCommandResponse",
     "EntityNamesResponse",
+    "EntityHistoryResponse",
+    "EntityHistoryState",
     "EntityStateChangedData",
     "EntityStateChangedWsMessage",
     "ErrorRateClass",

@@ -43,6 +43,7 @@ EXPECTED_TABLES = {
         "entity_id",
         "predicate_description",
         "human_description",
+        "filters",
         "source_location",
         "registration_source",
         "retired_at",

@@ -661,6 +661,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/entities/{entity_id}/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Entity History
+         * @description Return the states an entity held around a moment, read from Home Assistant.
+         *
+         *     Answers ``home_assistant_unavailable`` when the history can't be read: Home Assistant is unreachable, errors,
+         *     or doesn't serve history. An answer with no states means it has nothing for that time.
+         */
+        get: operations["entity_history_api_entities__entity_id__history_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/telemetry/status": {
         parameters: {
             query?: never;
@@ -2075,6 +2098,38 @@ export interface components {
             platform: "button" | "switch" | "sensor" | "binary_sensor";
         };
         /**
+         * EntityHistoryResponse
+         * @description An entity's states around a moment, read from Home Assistant when asked.
+         */
+        EntityHistoryResponse: {
+            /** Entity Id */
+            entity_id: string;
+            /** Start Ts */
+            start_ts: number;
+            /** End Ts */
+            end_ts: number;
+            /**
+             * States
+             * @description Oldest first, attribute-only changes mostly left out. Empty when Home Assistant has nothing for the time: its
+             *     recorder purged it or never kept it, or no entity has this id.
+             */
+            states: components["schemas"]["EntityHistoryState"][];
+        };
+        /**
+         * EntityHistoryState
+         * @description One state an entity held.
+         */
+        EntityHistoryState: {
+            /** State */
+            state: string;
+            /**
+             * Changed Ts
+             * @description When the entity changed to this state (Unix seconds). On the first entry Home Assistant may give
+             *     ``start_ts`` instead: the state it already held then.
+             */
+            changed_ts: number;
+        };
+        /**
          * EntityNamesResponse
          * @description Response for ``GET /api/entities/names``: what Home Assistant calls each entity.
          */
@@ -2181,6 +2236,20 @@ export interface components {
              * @default false
              */
             thread_leaked: boolean;
+            /**
+             * Call Count
+             * @description How many writes are recorded for the run (see ``ApiWrite``). 0 when the run made none, when their records
+             *     were deleted or never stored, and when an older server didn't send it.
+             * @default 0
+             */
+            call_count: number;
+            /**
+             * Refused Call Count
+             * @description How many of those were refused: ``rejected``, ``connection_lost``, ``unresolved`` or ``not_sent``. A run can
+             *     succeed and still have refused calls. 0 when an older server didn't send it.
+             * @default 0
+             */
+            refused_call_count: number;
         };
         /**
          * ExecutionDetailResponse
@@ -2444,6 +2513,12 @@ export interface components {
              */
             skipped: number;
             /**
+             * Refused Call Count
+             * @description Refused calls (see ``Execution.refused_call_count``) made by the executions counted here.
+             * @default 0
+             */
+            refused_call_count: number;
+            /**
              * Thread Leaked
              * @description Number of executions whose sync worker thread outlived its timeout (see ``Execution.thread_leaked``).
              *     A non-zero value flags a job leaking worker threads.
@@ -2632,7 +2707,8 @@ export interface components {
             reason: "filter" | "throttled" | "debounce_superseded" | "once_spent" | "busy" | "queue_full" | "backpressure" | "hold_cancelled" | "hold_recheck_failed" | "hold_entity_missing";
             /**
              * Filter
-             * @description Summary of the filter that rejected the events, for ``reason='filter'``. None for every other reason.
+             * @description Summary of the filter that rejected the events, for ``reason='filter'``. None for every other reason. It is
+             *     one of the listener's ``ListenerSummary.filters``, unless the listener's filters have changed since.
              */
             filter?: string | null;
             /**
@@ -2709,6 +2785,14 @@ export interface components {
             predicate_description?: string | null;
             /** Human Description */
             human_description?: string | null;
+            /**
+             * Filters
+             * @description The caller's own filters (``where=``, ``changed_from=``, ``changed_to=``, a passed ``changed=``), one
+             *     summary each; all must pass. Leaves out what selects the events: the entity or service and the default change
+             *     filter. ``ListenerMiss.filter`` names the one that rejected an event. Empty when there are none, and when an
+             *     older server didn't send it.
+             */
+            filters?: string[];
             /** Debounce */
             debounce?: number | null;
             /** Throttle */
@@ -2741,6 +2825,12 @@ export interface components {
              * @default 0
              */
             timed_out: number;
+            /**
+             * Refused Call Count
+             * @description Refused calls (see ``Execution.refused_call_count``) made by the invocations counted here.
+             * @default 0
+             */
+            refused_call_count: number;
             /**
              * Thread Leaked
              * @default 0
@@ -3021,7 +3111,7 @@ export interface components {
          *     status, is a breaking change and is flagged as one; adding a code is not.
          * @enum {string}
          */
-        ProblemCode: "invalid_app_key" | "app_not_found" | "instance_not_found" | "bootstrap_not_released" | "app_blocked" | "reload_config_invalid" | "needs_restart" | "action_failed" | "telemetry_unavailable" | "source_not_found" | "path_traversal" | "source_unavailable" | "invalid_token" | "not_authenticated" | "job_not_registered" | "instance_not_running" | "entity_not_declared" | "validation_failed" | "body_too_large" | "not_found" | "method_not_allowed" | "http_error" | "internal_error";
+        ProblemCode: "invalid_app_key" | "app_not_found" | "instance_not_found" | "bootstrap_not_released" | "app_blocked" | "reload_config_invalid" | "needs_restart" | "action_failed" | "telemetry_unavailable" | "home_assistant_unavailable" | "source_not_found" | "path_traversal" | "source_unavailable" | "invalid_token" | "not_authenticated" | "job_not_registered" | "instance_not_running" | "entity_not_declared" | "validation_failed" | "body_too_large" | "not_found" | "method_not_allowed" | "http_error" | "internal_error";
         /**
          * ProblemDetail
          * @description RFC 9457 problem details body returned, as ``application/problem+json``, for every web API error.
@@ -4861,6 +4951,51 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["EntityNamesResponse"];
+                };
+            };
+        };
+    };
+    entity_history_api_entities__entity_id__history_get: {
+        parameters: {
+            query: {
+                /** @description The moment, in Unix seconds. */
+                around: number;
+                /** @description Seconds to include on each side. */
+                window?: number;
+            };
+            header?: never;
+            path: {
+                entity_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EntityHistoryResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description `home_assistant_unavailable`: Home Assistant could not be read */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
                 };
             };
         };
