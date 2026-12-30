@@ -133,7 +133,7 @@ function oneInstanceActions(instance: InstanceState, { appKey, blocked, removed 
 }
 
 /** Every instance at once, with the scope said on each button and in each question. */
-function allInstanceActions({ appKey, instances, blocked }: ActionPlanInput): PlannedAction[] {
+function allInstanceActions({ appKey, instances, status, blocked }: ActionPlanInput): PlannedAction[] {
   const configured = instances.filter((instance) => instance.inConfig);
   const total = configured.length;
   const whole = `all ${total} instances of ${appKey}`;
@@ -159,18 +159,20 @@ function allInstanceActions({ appKey, instances, blocked }: ActionPlanInput): Pl
       instance: only,
     });
   }
-  if (running.length > 0) {
+  // One still starting is live too: a degraded app with no instance running yet can still be stopped or reloaded.
+  const live = instances.filter((i) => i.status === "running" || i.status === "starting").map((i) => i.name);
+  if (running.length > 0 || status === "degraded") {
     if (!blocked) {
       const confirm =
         stopped.length > 0
           ? {
               title: `Reload ${whole}?`,
-              body: `Reloads ${nameList(configured.map((i) => i.name))}. ${nameList(stopped)} ${stopped.length === 1 ? "is" : "are"} stopped and will start.`,
+              body: `Reloads ${nameList(configured.filter((i) => !i.needsRestart).map((i) => i.name))}. ${nameList(stopped)} ${stopped.length === 1 ? "is" : "are"} stopped and will start.`,
             }
           : undefined;
       actions.push({ action: "reload", label: `Reload all ${total}`, ariaLabel: `Reload ${whole}`, confirm });
     }
-    const idle = configured.filter((i) => !running.includes(i.name)).map((i) => i.name);
+    const idle = configured.filter((i) => !live.includes(i.name)).map((i) => i.name);
     const already = idle.length > 0 ? ` ${nameList(idle)} ${idle.length === 1 ? "isn't" : "aren't"} running.` : "";
     actions.push({
       action: "stop",
@@ -178,7 +180,7 @@ function allInstanceActions({ appKey, instances, blocked }: ActionPlanInput): Pl
       ariaLabel: `Stop ${whole}`,
       confirm: {
         title: `Stop ${whole}?`,
-        body: `Stops ${nameList(running)}.${already} Stopped instances stay stopped until started.`,
+        body: `Stops ${nameList(live)}.${already} Stopped instances stay stopped until started.`,
       },
     });
   }

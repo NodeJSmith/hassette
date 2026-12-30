@@ -227,13 +227,12 @@ export function toAppItem(entry: AppGridEntry, live: LiveAppStatus): AppItem {
     stopped = { label: NOT_RUNNING[status], line };
   }
   const row = { app_key: app.app_key, status_revision: app.status_revision, instances: app.instances ?? [] };
-  const idle =
-    stopped === null && row.instances.length > 1
-      ? row.instances
-          .filter((instance) => instance.in_current_config !== false)
-          .filter((instance) => ["stopped", "not_started"].includes(instanceLiveStatus(live, row, instance)))
-          .map((instance) => instance.instance_name)
-      : [];
+  const states = row.instances
+    .filter((instance) => instance.in_current_config !== false)
+    .map((instance) => ({ name: instance.instance_name, status: instanceLiveStatus(live, row, instance) }));
+  const idle = states.some((state) => state.status === "running")
+    ? states.filter((state) => state.status === "stopped" || state.status === "not_started").map((state) => state.name)
+    : [];
   return {
     idle,
     appKey: app.app_key,

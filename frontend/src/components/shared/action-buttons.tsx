@@ -49,13 +49,15 @@ function capitalized(text: string): string {
 function reportPartialFailure(appKey: string, name: ActionName, error: ApiError): boolean {
   const { verb, outcome } = ACTIONS[name];
   const outcomes = error.outcomes ?? [];
-  if (outcomes.length < 2) return false;
   const failed = outcomes.filter((entry) => entry.result !== "succeeded");
+  // A removed or blocked app's refusal also lists what it stopped on the way, all succeeded: its message says why.
+  if (outcomes.length < 2 || failed.length === 0) return false;
   const done = outcomes.filter((entry) => entry.result === "succeeded" && !NOTHING_TO_DO.test(entry.reason ?? ""));
-  const lines = failed.map(
-    (entry) =>
-      `${entry.instance_name}: ${entry.reason ?? (entry.result === "refused" ? "needs a Hassette restart" : "failed")}`,
-  );
+  const lines = failed.map((entry) => {
+    const reason = entry.reason ?? (entry.result === "refused" ? "needs a Hassette restart" : "failed");
+    const restart = entry.result === "failed" && entry.needs_restart ? "; it needs a Hassette restart" : "";
+    return `${entry.instance_name}: ${reason}${restart}`;
+  });
   if (done.length > 0) lines.push(`${capitalized(outcome)}: ${nameList(done.map((entry) => entry.instance_name))}.`);
   toast.error(`Failed to ${verb} ${failed.length} of ${outcomes.length} instances of '${appKey}'`, {
     description: lines.join("\n"),
@@ -94,7 +96,7 @@ async function performAction(appKey: string, name: ActionName, instance?: string
   }
   const done = response.outcomes.filter((entry) => !NOTHING_TO_DO.test(entry.reason ?? ""));
   let subject = instance ? `Instance '${instance}' of '${appKey}'` : `App '${appKey}'`;
-  if (!instance && response.outcomes.length > 1) {
+  if (!instance && response.outcomes.length > 1 && done.length > 0) {
     subject = `${nameList(done.map((entry) => entry.instance_name))} of '${appKey}'`;
   }
   // A success can carry a note, such as newer code on disk that this action didn't load.

@@ -76,6 +76,11 @@ describe("planActions with every instance shown", () => {
     );
   });
 
+  it("keeps Stop and Reload for a degraded app whose live instance is still starting", () => {
+    const instances = [instance("a", "failed"), instance("b", "starting")];
+    expect(labels({ instances, status: "degraded" })).toEqual(["Start a", "Reload all 2", "Stop all 2"]);
+  });
+
   it("offers nothing for a removed app", () => {
     expect(labels({ instances: MIXED, removed: true })).toEqual([]);
   });
