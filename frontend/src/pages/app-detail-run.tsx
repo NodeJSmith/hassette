@@ -139,6 +139,7 @@ function LoggedLine({ entry }: { entry: LogEntry }) {
         <span className={cn(entry.level !== "DEBUG" && "font-semibold", level.textClass)}>{level.word} </span>
       )}
       {entry.message}
+      {entry.stack && <Traceback text={entry.stack} />}
       {entry.exc_info && <Traceback text={entry.exc_info} />}
     </div>
   );
@@ -193,8 +194,8 @@ export function OpenedRun({ runs, name, from }: OpenedRunProps) {
   else if (failed) logs = <Nothing>Couldn't read the logs.</Nothing>;
   else logs = <Nothing>{expired ? "No longer kept." : "Nothing."}</Nothing>;
 
-  // A traceback needs the whole width, so its logs go under both columns.
-  const wideLogs = showTraceback || lines.some((line) => line.exc_info);
+  // A traceback or stack needs the whole width, so its logs go under both columns.
+  const wideLogs = showTraceback || lines.some((line) => line.stack || line.exc_info);
   const logSection = (
     <Section title="Logs">
       {logs}

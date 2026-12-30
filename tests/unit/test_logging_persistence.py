@@ -21,7 +21,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 import structlog
 
-from hassette.exceptions import WriteQueueUnavailableError
+from hassette.exceptions import HassetteBlockingIOWarning, WriteQueueUnavailableError
 from hassette.logging_ import (
     DEQUEUE_TIMEOUT_SECONDS,
     PY_WARNINGS_LOGGER_NAME,
@@ -237,6 +237,49 @@ class TestRecordCallSite:
             row = handler.record_to_dict(record)
 
         assert (row["file_name"], row["lineno"], row["func_name"]) == ("stair_lights.py", 44, "")
+
+
+class TestCapturedBlockingIOWarning:
+    """Hassette's own blocking-IO warning stores one line, with its stack in the ``stack`` column."""
+
+    STACK = 'Loop thread stack:\n  File "apps/door.py", line 3, in on_door (door)'
+
+    def capture(self, warning: Warning) -> tuple[dict[str, Any], str]:
+        """Send ``warning`` through Hassette's warning hook; return the stored row and the console output."""
+        stream = StringIO()
+        enable_basic_logging("INFO", log_format="console", stream=stream)
+        warnings_logger = logging.getLogger(PY_WARNINGS_LOGGER_NAME)
+        collected = BufferingHandler(capacity=10)
+        warnings_logger.addHandler(collected)
+        try:
+            _showwarning(warning, type(warning), "/srv/hassette/core/loop_watchdog.py", 480)
+        finally:
+            warnings_logger.removeHandler(collected)
+        [record] = collected.buffer
+        record.author = "framework"  # pyright: ignore[reportAttributeAccessIssue]
+        with _persistence_handler() as (handler, _loop):
+            return handler.record_to_dict(record), stream.getvalue()
+
+    def test_stores_one_line_and_the_stack_apart(self) -> None:
+        row, console = self.capture(HassetteBlockingIOWarning("Event loop stalled", stack=self.STACK))
+
+        assert row["message"] == "HassetteBlockingIOWarning: Event loop stalled"
+        assert row["stack"] == self.STACK
+        assert (row["file_name"], row["lineno"]) == ("loop_watchdog.py", 480)
+        assert "Event loop stalled" in console
+        assert self.STACK in console
+
+    def test_without_a_stack_stores_one_line(self) -> None:
+        row, _ = self.capture(HassetteBlockingIOWarning("Blocking I/O detected"))
+
+        assert row["message"] == "HassetteBlockingIOWarning: Blocking I/O detected"
+        assert row["stack"] is None
+
+    def test_other_warnings_keep_their_origin_and_source_line(self) -> None:
+        row, _ = self.capture(UserWarning("careful"))
+
+        assert row["message"].startswith("/srv/hassette/core/loop_watchdog.py:480: UserWarning: careful")
+        assert row["stack"] is None
 
 
 class TestRecordLevelNormalization:

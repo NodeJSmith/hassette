@@ -1917,10 +1917,10 @@
                   "type": "null"
                 }
               ],
-              "description": "Only records whose message, traceback, function, logger, file name, app key or running handler or job contains this text, ignoring the case of ASCII letters.",
+              "description": "Only records whose message, call stack, traceback, function, logger, file name, app key or running handler or job contains this text, ignoring the case of ASCII letters.",
               "title": "Search"
             },
-            "description": "Only records whose message, traceback, function, logger, file name, app key or running handler or job contains this text, ignoring the case of ASCII letters."
+            "description": "Only records whose message, call stack, traceback, function, logger, file name, app key or running handler or job contains this text, ignoring the case of ASCII letters."
           },
           {
             "name": "author",
@@ -2076,10 +2076,10 @@
                   "type": "null"
                 }
               ],
-              "description": "Only records whose message, traceback, function, logger, file name, app key or running handler or job contains this text, ignoring the case of ASCII letters.",
+              "description": "Only records whose message, call stack, traceback, function, logger, file name, app key or running handler or job contains this text, ignoring the case of ASCII letters.",
               "title": "Search"
             },
-            "description": "Only records whose message, traceback, function, logger, file name, app key or running handler or job contains this text, ignoring the case of ASCII letters."
+            "description": "Only records whose message, call stack, traceback, function, logger, file name, app key or running handler or job contains this text, ignoring the case of ASCII letters."
           },
           {
             "name": "after_id",
@@ -8620,6 +8620,18 @@
           "message": {
             "type": "string",
             "title": "Message"
+          },
+          "stack": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stack",
+            "description": "The call stack the line was logged with, such as by ``stack_info=True``. ``None`` without one, and for a\nrecord stored before stacks were saved apart, which has it at the end of ``message``."
           },
           "exc_info": {
             "anyOf": [

@@ -3350,6 +3350,12 @@ export interface components {
             lineno?: number | null;
             /** Message */
             message: string;
+            /**
+             * Stack
+             * @description The call stack the line was logged with, such as by ``stack_info=True``. ``None`` without one, and for a
+             *     record stored before stacks were saved apart, which has it at the end of ``message``.
+             */
+            stack?: string | null;
             /** Exc Info */
             exc_info?: string | null;
             /** App Key */
@@ -5396,7 +5402,7 @@ export interface operations {
                 level?: string[] | null;
                 /** @description Only records written while a handler or job with one of these handler_method values ran. */
                 handler?: string[] | null;
-                /** @description Only records whose message, traceback, function, logger, file name, app key or running handler or job contains this text, ignoring the case of ASCII letters. */
+                /** @description Only records whose message, call stack, traceback, function, logger, file name, app key or running handler or job contains this text, ignoring the case of ASCII letters. */
                 search?: string | null;
                 /** @description Filter log lines by who wrote them. Omit for the default view: app-authored lines plus framework lines at WARNING and above. 'all' returns every line; 'app' or 'framework' returns only that author's lines. */
                 author?: ("app" | "framework" | "all") | null;
@@ -5446,7 +5452,7 @@ export interface operations {
                 app_key?: string | null;
                 /** @description App instance name. Omit for every instance of the app. */
                 instance_name?: string | null;
-                /** @description Only records whose message, traceback, function, logger, file name, app key or running handler or job contains this text, ignoring the case of ASCII letters. */
+                /** @description Only records whose message, call stack, traceback, function, logger, file name, app key or running handler or job contains this text, ignoring the case of ASCII letters. */
                 search?: string | null;
                 /** @description Only records stored after this id. */
                 after_id?: number | null;

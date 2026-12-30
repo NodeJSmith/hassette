@@ -80,7 +80,7 @@ export function LogRow({ entry, appName, instance, byFunction, withDay, marked, 
   );
 }
 
-/** What an opened line adds: its traceback, where it was written, and where to go from it. */
+/** What an opened line adds: its call stack and traceback, where it was written, and where to go from it. */
 function LogDetail({ entry, appName, marked }: { entry: LogEntry; appName: string; marked: boolean }) {
   const fn = functionRole(entry);
   const runHref = logEntryExecutionHref(entry);
@@ -90,6 +90,7 @@ function LogDetail({ entry, appName, marked }: { entry: LogEntry; appName: strin
 
   return (
     <div className={cn("pe-2 pt-0.5 pb-4 text-[15px]", LINE_INDENT_CLASS)} data-testid="log-line-detail">
+      {entry.stack && <Traceback text={entry.stack} className="mb-2.5" />}
       {entry.exc_info && <Traceback text={entry.exc_info} className="mb-2.5" />}
       <p className="m-0 flex flex-wrap items-center gap-x-[18px] gap-y-1">
         {fn && (

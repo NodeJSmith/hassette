@@ -14,7 +14,7 @@ The headline counts the errors in the selected time range, or the warnings when 
 | **Handler** | Lists the lines from one handler or scheduled job, by method name. |
 | **Level** | Lists any mix of Error, Warning, Info, and Debug. Error includes `CRITICAL`. |
 | **Sort** | Orders by newest, oldest, level with the worst first, or app. With one app picked, **App** becomes **Handler**. |
-| **Search** | Matches the message, traceback, function, logger name, file name, app key, and handler or job name. |
+| **Search** | Matches the message, call stack, traceback, function, logger name, file name, app key, and handler or job name. |
 
 Each **App**, **Handler**, and **Level** option shows how many lines it would list. The filters and the sort are kept in the address, so a filtered view can be bookmarked.
 
@@ -30,12 +30,13 @@ A **Not listed** line above the list counts what was left out. Each count is a l
 
 Picking a line opens it in place. An opened line shows:
 
+- the call stack, for a line logged with one, such as by `stack_info=True`
 - the traceback, when the line recorded one
 - the handler or scheduled job that was running, or outside a run the function that wrote it
 - the file name and line number, such as `stair_lights.py:44`, and the logger name
 - **Open this run**, for a line written by a handler or job
 - **Logs around this time**, unless the line is already marked in that view
-- **Copy**, which copies the line and its traceback
+- **Copy**, which copies the line with its call stack and traceback
 
 ![A log line opened to show its traceback](../../_static/web_ui_detail_log_line.png)
 

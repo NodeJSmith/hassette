@@ -41,12 +41,12 @@ Architecture reference: design/specs/074-blocking-io-detection/design.md §"Tier
 
 import asyncio
 import contextlib
+import logging
 import sys
 import threading
 import time
 import warnings
 from dataclasses import dataclass
-from logging import getLogger
 from pathlib import PurePath
 from typing import TYPE_CHECKING
 
@@ -54,11 +54,12 @@ from hassette_wire import BlockingTier, StackFrame
 
 from hassette.core.block_io_guard import format_attribution_label, resolve_blocking_io_behavior, resolve_owner
 from hassette.exceptions import HassetteBlockingIOWarning
+from hassette.logging_processors import log_with_stack
 from hassette.types.enums import BlockingIOBehavior
 from hassette.types.types import BlockingAttributionReason
 from hassette.utils.stack_frames import FrameClassifier, capture_frames, format_stack_text
 
-LOGGER = getLogger(__name__)
+LOGGER = logging.getLogger(__name__)
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -448,13 +449,12 @@ class LoopWatchdog:
             # The persist-before-warn rule below applies only to WARN/ERROR.
             return
 
-        msg = (
+        summary = (
             f"Event loop stalled by a blocking call (Tier 1 — loop watchdog) — "
             f"{format_attribution_label(event.app_key, event.instance_name, event.execution_id)}, "
             f"stall: {event.stall_duration_ms:.0f}ms"
         )
-        if event.stack_text:
-            msg += f"\nLoop thread stack (non-framework frames):\n{event.stack_text}"
+        stack = f"Loop thread stack (non-framework frames):\n{event.stack_text}" if event.stack_text else None
 
         # Persist FIRST, for WARN/ERROR only (IGNORE already returned above): warnings.warn
         # below can raise on a user filterwarnings("error") escalation, which would otherwise skip
@@ -469,7 +469,9 @@ class LoopWatchdog:
                 LOGGER.debug("Failed to persist stall event (loop unavailable at shutdown?): %s", exc)
 
         if stall_key is not None and self._is_first_sighting(stall_key):
-            LOGGER.debug("%s (first stall from this location; a repeat will warn)", msg)
+            log_with_stack(
+                LOGGER, logging.DEBUG, "%s (first stall from this location; a repeat will warn)", summary, stack=stack
+            )
             return
 
         # Emit on the daemon thread. WARN and ERROR both go through warnings.warn; if the user's
@@ -477,4 +479,4 @@ class LoopWatchdog:
         # cannot kill the watchdog thread. Tier 1 reports after the stall has ended, so there is
         # no blocking call left to intercept; raising before the call is Tier 2's responsibility.
         with contextlib.suppress(HassetteBlockingIOWarning):
-            warnings.warn(msg, HassetteBlockingIOWarning, stacklevel=1)
+            warnings.warn(HassetteBlockingIOWarning(summary, stack=stack), stacklevel=1)

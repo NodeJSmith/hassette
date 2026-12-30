@@ -14,6 +14,7 @@ import {
   createInstance,
   createJob,
   createListener,
+  createLogEntry,
 } from "../test/factories";
 import { renderWithAppState } from "../test/render-helpers";
 import { server } from "../test/server";
@@ -236,6 +237,27 @@ describe("AppDetailPage", () => {
     renderPage("/apps/test_app/handlers/listener/7/exec/linked", { handler: "listener/7", execId: "linked" });
 
     await waitFor(() => expect(screen.getByTestId("opened-run")).toBeDefined());
+  });
+
+  it("shows a run's logged call stack under its line", async () => {
+    setup({ entries: [] });
+    server.use(
+      http.get("/api/executions/:execution_id", () =>
+        HttpResponse.json({
+          execution: createExecution("handler", { execution_id: "linked", listener_id: 7 }),
+          api_writes: [],
+          api_writes_truncated: false,
+          logs: [createLogEntry({ message: "where am I", stack: "the call stack" })],
+          logs_truncated: false,
+          retention_expired: false,
+        }),
+      ),
+    );
+    renderPage("/apps/test_app/handlers/listener/7/exec/linked", { handler: "listener/7", execId: "linked" });
+
+    await waitFor(() =>
+      expect(screen.getByTestId("opened-run").querySelector("pre")?.textContent).toBe("the call stack"),
+    );
   });
 
   it("says when a linked run is no longer recorded", async () => {

@@ -216,16 +216,29 @@ class TestQueuedPersistedRow:
         row = self.persisted_row(lambda: stdlib_logger.info({"door": "front"}))
         assert row["message"] == "{'door': 'front'}", row
 
-    def test_structlog_stack_is_appended_to_message(self) -> None:
+    def test_structlog_stack_is_stored_apart_from_the_message(self) -> None:
         native = structlog.get_logger(NATIVE_LOGGER_NAME)
         row = self.persisted_row(lambda: native.info("where am I", stack_info=True))
-        assert row["message"].startswith("where am I\nStack (most recent call last):"), row
-        assert "test_structlog_stack_is_appended_to_message" in row["message"], row
+        assert row["message"] == "where am I", row
+        assert row["stack"].startswith("Stack (most recent call last):"), row
+        assert "test_structlog_stack_is_stored_apart_from_the_message" in row["stack"], row
 
-    def test_stdlib_stack_is_appended_to_message(self) -> None:
+    def test_stdlib_stack_is_stored_apart_from_the_message(self) -> None:
         stdlib_logger = logging.getLogger(STDLIB_LOGGER_NAME)
         row = self.persisted_row(lambda: stdlib_logger.info("where am I %s", "now", stack_info=True))
-        assert row["message"].startswith("where am I now\nStack (most recent call last):"), row
+        assert row["message"] == "where am I now", row
+        assert row["stack"].startswith("Stack (most recent call last):"), row
+
+    def test_a_line_without_a_stack_stores_none(self) -> None:
+        stdlib_logger = logging.getLogger(STDLIB_LOGGER_NAME)
+        row = self.persisted_row(lambda: stdlib_logger.info("plain"))
+        assert row["stack"] is None, row
+
+    def test_non_string_stack_value_is_stored_as_text(self) -> None:
+        """A native caller's own ``stack=`` field must not reach SQLite as something it can't bind."""
+        native = structlog.get_logger(NATIVE_LOGGER_NAME)
+        row = self.persisted_row(lambda: native.info("cards", stack=[1, 2]))
+        assert row["stack"] == "[1, 2]", row
 
     def test_stdlib_exception_lands_in_exc_info(self) -> None:
         stdlib_logger = logging.getLogger(STDLIB_LOGGER_NAME)

@@ -198,5 +198,5 @@ export function functionRole(entry: LogEntry): { role: string; name: string } | 
 /** A line as text, for the clipboard. */
 export function lineText(entry: LogEntry, appName: string): string {
   const head = `${new Date(entry.timestamp * 1000).toISOString()} ${entry.level} ${appName}: ${entry.message}`;
-  return entry.exc_info ? `${head}\n${entry.exc_info}` : head;
+  return [head, entry.stack, entry.exc_info].filter(Boolean).join("\n");
 }
