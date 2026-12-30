@@ -47,7 +47,8 @@ export function LoginPage() {
       <form className={CARD_CLASS} onSubmit={(e) => void handleSubmit(e)}>
         <h1 className={FULL_PAGE_TITLE_CLASS}>Log in</h1>
         <p className="text-sm text-[var(--look-ink-detail)]">
-          Paste the token from the hassette startup log (or <code>docker logs</code> output).
+          Paste the token from the <code>.web_api_token</code> file in Hassette&rsquo;s data folder. The startup log
+          says where the file is. If you set <code>web_api.auth_token</code> yourself, paste that instead.
         </p>
         <div className="flex flex-col gap-1">
           <label htmlFor="login-token" className={LABEL_CLASS}>
