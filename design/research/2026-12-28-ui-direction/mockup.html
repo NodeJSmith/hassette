@@ -656,7 +656,7 @@ const CONTROLS = {
   situation: ["Situation", { 0: "Refused call", 1: "Failure", 2: "All fine", 3: "Complex triggers" }],
   health: ["Hassette itself (Diagnostics)", { ok: "Working", lost: "No Home Assistant", failed: "A part failed", gaps: "History missing" }],
   saved: ["Settings file (Config)", { ok: "In use", rejected: "Has a mistake", waiting: "Needs a restart" }],
-  layout: ["Settings list (Config)", { changed: "Yours first", parts: "All in their groups" }],
+  layout: ["Settings list (Config)", { changed: "Overrides first", parts: "All in their groups" }],
   look: ["Theme", { light: "Light", dark: "Dark" }],
   width: ["Width", { desktop: "Desktop", phone: "Phone" }],
 };
@@ -1186,7 +1186,7 @@ function settingGroups(find) {
     if (!own.length) return "";
     const changed = all.filter(isChanged).length;
     const open = find || state.groups.includes(name);
-    const count = find ? plural(own.length, "match").replace("matchs", "matches") : everything ? `${plural(own.length, "setting")}${changed ? `, ${changed} set by you` : ""}` : plural(own.length, "setting");
+    const count = find ? plural(own.length, "match").replace("matchs", "matches") : everything ? `${plural(own.length, "setting")}${changed ? `, ${plural(changed, "override")}` : ""}` : plural(own.length, "setting");
     return `<div class="piece"><button class="part group" ${find ? "disabled" : `data-group="${name}"`} aria-expanded="${Boolean(open)}"><span><b>${name}</b><span class="dim">${does}</span></span><span class="status dim">${count}</span></button>
       ${open ? `<div class="settings">${own.map(settingRow).join("")}</div>` : ""}</div>`;
   }).join("");
@@ -1199,14 +1199,14 @@ function configPage() {
   const find = state.find.trim().toLowerCase();
   const search = `<input id="find" type="search" aria-label="Search settings" placeholder="Search" value="${esc(state.find)}">`;
   const everything = state.layout === "parts";
-  const counted = `You've set ${changed.length} of its ${SETTINGS.length} settings.`;
+  const counted = `${changed.length} of its ${SETTINGS.length} settings are overridden.`;
   // Searching covers every setting, so the changed ones are found in their groups.
-  const first = everything || find ? "" : `<div class="section"><h2>What you've set</h2>${search}</div><div class="panel">${changed.map(settingRow).join("")}</div>`;
+  const first = everything || find ? "" : `<div class="section"><h2>Overrides</h2>${search}</div><div class="panel">${changed.map(settingRow).join("")}</div>`;
   return `<div class="top"><div class="name">Config</div></div>
     <div class="headline is-${tint ?? "good"}"><h1>${title}</h1><p>${esc(detail)}${tint === "bad" ? "" : ` ${counted}`}</p></div>
     ${error ? `<div class="panel mistake"><p class="dim">${esc(error[0])}</p><pre>${esc(error[1])}</pre></div>` : ""}
     ${first}
-    <div class="section"><h2>${first ? "On their defaults" : "All settings"}</h2>${first ? "" : search}</div>
+    <div class="section"><h2>${first ? "Defaults" : "All settings"}</h2>${first ? "" : search}</div>
     ${settingGroups(find)}
     <p class="unlisted" style="margin-top:18px">To change a setting, edit <code>hassette.toml</code>. An app's own settings are on its page, under Config.</p>`;
 }
@@ -1221,8 +1221,8 @@ function appConfig(name) {
   };
   const rows = (list) => `<div class="panel">${list.map((each) => `<div class="piece">${row(each)}</div>`).join("")}</div>`;
   const rest = own.filter(([, , , , from]) => !from);
-  return `<div class="section"><h2>What you've set</h2></div>${rows(own.filter(([, , , , from]) => from))}
-    <div class="section"><h2>On their defaults</h2></div>${rows([...rest, ...EVERY_APP.map(([key, value, about]) => [key, value, value, about, ""])])}
+  return `<div class="section"><h2>Overrides</h2></div>${rows(own.filter(([, , , , from]) => from))}
+    <div class="section"><h2>Defaults</h2></div>${rows([...rest, ...EVERY_APP.map(([key, value, about]) => [key, value, value, about, ""])])}
     <p class="unlisted" style="margin-top:18px">To change a setting, edit this app in <code>hassette.toml</code>.</p>`;
 }
 
