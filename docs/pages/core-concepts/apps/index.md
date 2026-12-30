@@ -63,7 +63,9 @@ The app's key from `hassette.toml` is not an `AppConfig` field. Hassette exposes
 
 A field declared [`SecretStr`][pydantic.SecretStr] (or `SecretBytes`, or `Secret[...]`) is masked wherever Hassette surfaces the config — the dashboard Config tab shows `Set, hidden`, never the value. Masking follows the type, not the name: a `str` named `api_key` renders in full, while a `SecretStr` named anything renders masked.
 
-A field is masked only when its type can hold one of those secret types, directly or inside a model, dataclass or container. Every other field is shown, including one typed `Any` or with a custom class. A config key your `AppConfig` doesn't declare is shown too. That includes a misspelled secret key: `tokn` for `token` is displayed in plain text, because nothing marks it as a secret.
+A field is masked only when its type can hold one of those secret types, directly or inside another type. Every other field is shown, including one typed `Any` or with a custom class. A config key your `AppConfig` doesn't declare is shown too. That includes a misspelled secret key: `tokn` for `token` is displayed in plain text, because nothing marks it as a secret.
+
+Inside a type that holds a secret, the other values stay readable in a plain `BaseModel`, a `list`, `set`, `tuple` or `dict` (or their `collections.abc` forms), and any of those made optional with `| None`. Anything else is hidden whole: a union of two or more types, a `RootModel`, `TypedDict`, dataclass, named tuple, `Json[...]`, a custom container, or a model that types its extra keys with `__pydantic_extra__`.
 
 A key spelled like one of your secret fields, or one of its aliases, is masked even inside a value that would otherwise be shown. So is a secret field's key written in the wrong case. On/off and empty values are never masked.
 

@@ -2,7 +2,9 @@
 
 import dataclasses
 import json
-from typing import Annotated, Any, NamedTuple, NewType, TypedDict
+from collections import deque
+from collections.abc import Sequence
+from typing import Annotated, Any, Generic, Literal, NamedTuple, NewType, TypedDict
 
 import pytest
 from pydantic import (
@@ -14,12 +16,14 @@ from pydantic import (
     GetCoreSchemaHandler,
     Json,
     PlainSerializer,
+    RootModel,
     Secret,
     SecretStr,
     SkipValidation,
     ValidationError,
     WithJsonSchema,
 )
+from typing_extensions import TypeVar
 
 from hassette.app.app_config import AppConfig
 from hassette.web.config_view import MASK_SENTINEL, mask_setting_values
@@ -277,3 +281,133 @@ def test_alias_that_repeats_the_name_keeps_the_rest_of_the_table_readable() -> N
 
     entry = {"login": {"host": "nas", "token": PLAINTEXT}}
     assert mask_setting_values(Repeated, entry) == {"login": {"host": "nas", "token": MASK_SENTINEL}}
+
+
+class Holder(BaseModel):
+    host: str = ""
+    pw: SecretStr | None = Field(None, alias="password")
+
+
+class SubSecret(SecretStr):
+    pass
+
+
+class AliasKeyed(TypedDict):
+    pw: Annotated[SecretStr, Field(alias="password")]
+
+
+class JsonKeyed(TypedDict):
+    blob: Json[Holder]
+
+
+class RootDict(RootModel[dict[str, SecretStr]]):
+    pass
+
+
+class RootList(RootModel[list[SecretStr]]):
+    pass
+
+
+class RootScalar(RootModel[SecretStr]):
+    pass
+
+
+class TypedExtras(BaseModel):
+    model_config = ConfigDict(extra="allow")
+    __pydantic_extra__: dict[str, SecretStr]
+
+
+DefaultedT = TypeVar("DefaultedT", default=SecretStr)
+
+
+class Defaulted(BaseModel, Generic[DefaultedT]):
+    value: DefaultedT
+
+
+class Cat(BaseModel):
+    kind: Literal["cat"]
+    pw: SecretStr
+
+
+class Dog(BaseModel):
+    kind: Literal["dog"]
+
+
+@pytest.mark.parametrize(
+    ("annotation", "value"),
+    [
+        (AliasKeyed, {"password": PLAINTEXT}),
+        (JsonKeyed, {"blob": json.dumps({"password": PLAINTEXT})}),
+        (RootDict, {"a": PLAINTEXT}),
+        (RootList | list[int], [PLAINTEXT]),
+        (RootScalar | int, PLAINTEXT),
+        (TypedExtras, {"api": PLAINTEXT}),
+        (Defaulted, {"value": PLAINTEXT}),
+        (Defaulted[SubSecret], {"value": PLAINTEXT}),
+        (NewSecret | int, PLAINTEXT),
+        (Annotated[Cat | Dog, Field(discriminator="kind")], {"kind": "cat", "pw": PLAINTEXT}),
+        (deque[SecretStr], [PLAINTEXT]),
+        (dict[SecretStr, int], {PLAINTEXT: 1}),
+        (tuple[str, SecretStr], ["a", "b", PLAINTEXT]),
+        (list[Holder], [{"PASSWORD": PLAINTEXT}]),
+        (dict[str, Holder] | None, {"a": {"Password": PLAINTEXT}}),
+    ],
+)
+def test_secret_reached_through_any_type_is_masked(annotation: Any, value: Any) -> None:
+    class Config(AppConfig):
+        f: annotation
+
+    assert PLAINTEXT not in json.dumps(mask_setting_values(Config, {"f": value}))
+
+
+def test_plain_models_in_containers_are_opened() -> None:
+    class Config(AppConfig):
+        hosts: Sequence[Holder] = ()
+        named: dict[str, Holder] | None = None
+
+    entry = {"hosts": [{"host": "nas", "password": "x"}], "named": {"a": {"host": "nas", "pw": "x"}}}
+    assert mask_setting_values(Config, entry) == {
+        "hosts": [{"host": "nas", "password": MASK_SENTINEL}],
+        "named": {"a": {"host": "nas", "pw": MASK_SENTINEL}},
+    }
+
+
+def test_typed_extras_on_the_config_itself_mask_undeclared_keys() -> None:
+    class Config(AppConfig):
+        __pydantic_extra__: dict[str, SecretStr]
+        host: str = ""
+
+    assert mask_setting_values(Config, {"api": PLAINTEXT, "host": "nas"}) == {"api": MASK_SENTINEL, "host": "nas"}
+
+
+class Left(BaseModel):
+    child: "Left | Right | None" = None
+    token: SecretStr | None = None
+
+
+class Right(BaseModel):
+    child: "Left | Right | None" = None
+
+
+@pytest.mark.timeout(5)
+def test_deeply_nested_recursive_union_is_masked_quickly() -> None:
+    value: dict[str, Any] = {"token": PLAINTEXT}
+    for _ in range(30):
+        value = {"child": value}
+
+    class Config(AppConfig):
+        root: Left | None = None
+
+    assert PLAINTEXT not in json.dumps(mask_setting_values(Config, {"root": value}))
+
+
+type Recursive = dict[str, Recursive] | str
+
+
+def test_recursive_type_alias_does_not_mask_other_fields() -> None:
+    class Config(AppConfig):
+        tree: Recursive = "leaf"
+        host: str = ""
+
+    values = {"tree": {"a": {"b": "c"}}, "host": "nas"}
+    assert mask_setting_values(Config, values) == values
