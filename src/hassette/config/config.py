@@ -386,6 +386,11 @@ class HassetteConfig(ExcludeExtrasMixin, BaseSettings):
     _state: ConfigState = PrivateAttr()
 
     @property
+    def boot_environ(self) -> Mapping[str, str]:
+        """The process environment this config was built from, before ``.env`` files were loaded into it."""
+        return self._load_inputs.environ
+
+    @property
     def state(self) -> ConfigState:
         """Where each setting came from, and which changes need a restart."""
         return self._state
@@ -483,7 +488,9 @@ class HassetteConfig(ExcludeExtrasMixin, BaseSettings):
         layers = (*build.layers, *build.secret_layers, *toml_layers(type(self), build.toml_tables))
         env_names = {name: str_aliases(info) for name, info in type(self).model_fields.items() if str_aliases(info)}
         provenance = Provenance(layers, environ, env_names, self._load_inputs.cli_flags)
-        self._state = ConfigState.from_load(dict(setting_items(self)), provenance, file_times, read_at=read_at)
+        self._state = ConfigState.from_load(
+            dict(setting_items(self)), provenance, config_file_paths(locations), file_times, read_at=read_at
+        )
 
     def reload(self) -> None:
         """Re-read every source and adopt the app-facing settings, only if the whole config is valid.
@@ -512,7 +519,7 @@ class HassetteConfig(ExcludeExtrasMixin, BaseSettings):
             )
             candidate.set_validated_app_manifests()
         except Exception as exc:
-            self._state.reject(exc, config_file_paths(self._locations))
+            self._state.reject(exc)
             raise
         # object.__setattr__ bypasses validate_assignment, which would rebuild the already validated groups.
         # Code still holding the previous `config.apps` object sees the old values.

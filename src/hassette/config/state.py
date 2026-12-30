@@ -5,7 +5,7 @@ Hassette started with, and one that changed on disk since then is recorded here 
 """
 
 import logging
-from collections.abc import Iterable, Iterator, Mapping
+from collections.abc import Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -79,6 +79,8 @@ class ConfigState:
     """The provenance of the last successful load."""
     loaded_at: Instant
     """When the last successful load started reading."""
+    files: Sequence[Path]
+    """Every file a load reads if it exists."""
     file_times: Mapping[Path, float]
     """The modification time of each config file as of the last successful load."""
     rejected: RejectedLoad | None = None
@@ -88,10 +90,20 @@ class ConfigState:
 
     @classmethod
     def from_load(
-        cls, values: Mapping[str, Any], provenance: Provenance, file_times: Mapping[Path, float], *, read_at: Instant
+        cls,
+        values: Mapping[str, Any],
+        provenance: Provenance,
+        files: Sequence[Path],
+        file_times: Mapping[Path, float],
+        *,
+        read_at: Instant,
     ) -> "ConfigState":
         """The state of a config that was just built, having started reading at ``read_at``."""
-        return cls(values, provenance, provenance, read_at, file_times)
+        return cls(values, provenance, provenance, read_at, files, file_times)
+
+    def setting_sources(self) -> dict[str, SettingSource]:
+        """Where the running value of every setting came from, keyed by dotted name."""
+        return {key: self.source_of(key) for key in self.boot_values}
 
     def source_of(self, key: str) -> SettingSource:
         """Where the running value of the setting ``key`` came from."""
@@ -99,26 +111,26 @@ class ConfigState:
         provenance = self.latest_provenance if path[0] in RELOADABLE_SETTINGS else self.boot_provenance
         return provenance.source_of(path)
 
-    def changed_files(self, files: Iterable[Path]) -> dict[Path, Instant | None]:
-        """Which of ``files`` differ from what the last successful load read, with when each was saved.
+    def unread_files(self) -> dict[Path, Instant | None]:
+        """The config files saved, added or deleted since the last successful load, with when each was saved.
 
-        A file that has since been deleted has no save time.
+        A deleted file has no save time.
         """
-        now = read_file_times(files)
+        now = read_file_times(self.files)
         return {
             path: Instant.from_timestamp(now[path]) if path in now else None
             for path in sorted({*now, *self.file_times})
             if now.get(path) != self.file_times.get(path)
         }
 
-    def reject(self, exc: Exception, files: Iterable[Path]) -> None:
-        """Record a reload that failed with ``exc`` after looking at ``files``."""
+    def reject(self, exc: Exception) -> None:
+        """Record a reload that failed with ``exc``."""
         message = describe_rejection(exc)
         path = exc.path if isinstance(exc, ConfigError) else None
         if path is None and self.rejected is not None and self.rejected.message == message:
             path = self.rejected.file  # the same mistake still stands, whatever was saved since
         if path is None:
-            path = latest_saved(self.changed_files(files))
+            path = latest_saved(self.unread_files())
         saved_at_time = read_file_times([path]).get(path) if path is not None else None
         self.rejected = RejectedLoad(
             message=message,

@@ -3,8 +3,8 @@ from contextlib import suppress
 from pathlib import Path
 from typing import Any
 
-from hassette_wire import LogLevel
-from pydantic import model_validator
+from hassette_wire import LogLevel, SettingSource
+from pydantic import PrivateAttr, model_validator
 from pydantic_settings import BaseSettings, DotEnvSettingsSource, PydanticBaseSettingsSource, SettingsConfigDict
 
 from hassette import context
@@ -58,6 +58,9 @@ class AppConfig(BaseSettings):
             )
         # the subclass set env_file itself: pydantic-settings reads it as usual
         return (init_settings, env_settings, dotenv_settings, file_secret_settings)
+
+    _setting_sources: dict[str, SettingSource] = PrivateAttr(default_factory=dict)
+    """Where each setting came from, filled in when Hassette creates the instance."""
 
     instance_name: str = ""
     """Name for the instance of the app, unique across the config.

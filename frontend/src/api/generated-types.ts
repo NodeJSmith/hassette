@@ -1376,6 +1376,8 @@ export interface components {
             } | null;
             /** Framework Fields */
             framework_fields: string[];
+            /** Instances */
+            instances?: components["schemas"]["AppInstanceSettings"][];
         };
         /**
          * AppGridEntry
@@ -1495,6 +1497,34 @@ export interface components {
              *     only while ``status`` is ``running``.
              */
             entities?: components["schemas"]["DeclaredEntity"][] | null;
+        };
+        /**
+         * AppInstanceSettings
+         * @description One app instance's settings and where each came from.
+         */
+        AppInstanceSettings: {
+            /** Instance Name */
+            instance_name: string;
+            /**
+             * Complete
+             * @description Whether every setting is listed. ``False`` for an instance that isn't running: only what its config entry
+             *     sets is known, and its defaults and environment variables are not.
+             */
+            complete: boolean;
+            /**
+             * Values
+             * @description Each setting's value by field name. A secret that is set is masked.
+             */
+            values: {
+                [key: string]: unknown;
+            };
+            /**
+             * Sources
+             * @description Where each value in ``values`` came from, under the same names.
+             */
+            sources: {
+                [key: string]: components["schemas"]["SettingSource"];
+            };
         };
         /**
          * AppListResponse
@@ -1970,6 +2000,24 @@ export interface components {
             pending_restart?: components["schemas"]["PendingRestartSetting"][];
             /** @description Set while the last reload was rejected. */
             reload_error?: components["schemas"]["ConfigReloadError"] | null;
+            /**
+             * Config Sources
+             * @description Where each setting's value in ``config_values`` came from, keyed by dotted name (``logging.log_level``).
+             *     A setting nothing sets has the kind ``default``. App entries under ``apps`` are not listed.
+             */
+            config_sources?: {
+                [key: string]: components["schemas"]["SettingSource"];
+            };
+            /**
+             * Last Read At
+             * @description When Hassette last read its config successfully, in epoch seconds.
+             */
+            last_read_at?: number | null;
+            /**
+             * Unread Files
+             * @description Config files saved, added or deleted since then, whether or not automatic reloads are on.
+             */
+            unread_files?: components["schemas"]["UnreadFile"][];
         };
         /**
          * DebugCaptureRequest
@@ -3871,6 +3919,22 @@ export interface components {
              * @description The captured stack, innermost first. Empty when none was stored.
              */
             stack: components["schemas"]["StackFrame"][];
+        };
+        /**
+         * UnreadFile
+         * @description A config file that changed after Hassette last read its settings.
+         */
+        UnreadFile: {
+            /**
+             * File
+             * @description The file's path.
+             */
+            file: string;
+            /**
+             * Saved At
+             * @description When it was saved, in epoch seconds. ``None`` when it was deleted.
+             */
+            saved_at?: number | null;
         };
     };
     responses: never;

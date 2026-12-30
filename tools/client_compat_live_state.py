@@ -343,6 +343,8 @@ def wire_config_state(hassette: MagicMock) -> None:
         file=Path("/config/hassette.toml"),
         file_saved_at=changed_at,
     )
+    # the stub's config is real, so its settings and their sources already are; no file of it has changed
+    hassette.config.state.unread_files = lambda: {Path("/config/hassette.toml"): changed_at}
 
 
 def wire_declared_entities(hassette: MagicMock, by_key: Mapping[str, AppManifestInfo]) -> None:

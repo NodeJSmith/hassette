@@ -32,12 +32,15 @@ from logging import getLogger
 from typing import TYPE_CHECKING, Any
 
 import jsonref
+from hassette_wire import AppInstanceSettings
 
 from hassette.app.app_config import AppConfig
 from hassette.app.loader import cached_class
+from hassette.utils.alias_utils import str_aliases
 
 if TYPE_CHECKING:
     from hassette import Hassette
+    from hassette.app import App
     from hassette.config.classes import AppManifest
 
 LOGGER = getLogger(__name__)
@@ -341,6 +344,47 @@ def resolve_app_config_cls(
     if manifest is not None and (app_class := cached_class(manifest.full_path, manifest.class_name)) is not None:
         return getattr(app_class, "app_config_cls", None)
     return None
+
+
+def app_instance_settings(app_config_cls: type[AppConfig] | None, app: "App[AppConfig]") -> AppInstanceSettings:
+    """A running instance's settings: its declared fields and config entry keys, each with its source.
+
+    Only those names are listed. pydantic-settings also keeps unrelated ``.env`` entries on the config, and those
+    can be Hassette's own secrets.
+    """
+    config = app.app_config
+    sources = config._setting_sources
+    values: dict[str, Any] = {}
+    for name in sources:
+        try:
+            dumped = config.model_dump(mode="json", include={name})
+        except Exception:
+            LOGGER.warning("Can't serialize setting %s of %s", name, config.instance_name, exc_info=True)
+            continue
+        if name in dumped:  # a field declared exclude=True is left out
+            values[name] = dumped[name]
+    return AppInstanceSettings(
+        instance_name=config.instance_name,
+        complete=True,
+        values=mask_setting_values(app_config_cls, values),
+        sources={name: sources[name] for name in values},
+    )
+
+
+def mask_setting_values(app_config_cls: type[AppConfig] | None, values: dict[str, Any]) -> dict[str, Any]:
+    """Mask values keyed by field name; the schema names an aliased field by its alias instead."""
+    if app_config_cls is None:
+        return mask_all_values(values)
+    try:
+        props = deref_schema(app_config_cls.model_json_schema()).get("properties", {})
+    except Exception:
+        LOGGER.warning("Schema-driven masking failed for %s; masking every string", app_config_cls, exc_info=True)
+        return mask_all_values(values)
+    by_name: dict[str, Any] = {}
+    for name, field in app_config_cls.model_fields.items():
+        if (key := next((k for k in (*str_aliases(field), name) if k in props), None)) is not None:
+            by_name[name] = props[key]
+    return mask_values(by_name, values)
 
 
 def mask_app_config(

@@ -2,6 +2,7 @@ from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from hassette_wire.config import SettingSource
 from hassette_wire.enums import OpenAppStatus, OpenResourceStatus
 from hassette_wire.literals import OpenAcceptedStatus, OpenAppAction, OpenInstanceResult, OpenIntegrationPlatformName
 
@@ -276,6 +277,21 @@ class ReloadResponse(BaseModel):
     counts: ReloadCounts
 
 
+class AppInstanceSettings(BaseModel):
+    """One app instance's settings and where each came from."""
+
+    model_config = ConfigDict(use_attribute_docstrings=True)
+
+    instance_name: str
+    complete: bool
+    """Whether every setting is listed. ``False`` for an instance that isn't running: only what its config entry
+    sets is known, and its defaults and environment variables are not."""
+    values: dict[str, Any]
+    """Each setting's value by field name. A secret that is set is masked."""
+    sources: dict[str, SettingSource]
+    """Where each value in ``values`` came from, under the same names."""
+
+
 class AppConfigResponse(BaseModel):
     """An app's configuration, served by ``GET /api/apps/{app_key}/config``.
 
@@ -291,6 +307,8 @@ class AppConfigResponse(BaseModel):
     config_toml: str
     config_schema: dict[str, Any] | None = None
     framework_fields: list[str]
+    instances: list[AppInstanceSettings] = Field(default_factory=list)
+    """Each configured instance's settings, in config order."""
 
 
 class AppSource(BaseModel):

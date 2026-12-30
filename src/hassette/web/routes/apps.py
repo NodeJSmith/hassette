@@ -5,7 +5,7 @@ from collections.abc import Awaitable, Callable, Iterator, Sequence
 from contextlib import contextmanager
 from http import HTTPStatus
 from logging import getLogger
-from typing import Any, assert_never
+from typing import TYPE_CHECKING, Any, assert_never
 
 import tomli_w
 from fastapi import APIRouter, Depends, Request
@@ -14,6 +14,7 @@ from hassette_wire import (
     ActionResponse,
     AppAction,
     AppConfigResponse,
+    AppInstanceSettings,
     AppListResponse,
     AppSource,
     AppSummary,
@@ -37,11 +38,18 @@ from hassette.exceptions import (
     ReloadConfigInvalidError,
 )
 from hassette.integration.declarations import CommandDispatchResult, IntegrationPlatform
-from hassette.schemas.app_config_shape import configured_instance_names
+from hassette.schemas.app_config_shape import INSTANCE_NAME_KEY, configured_instance_names, normalize_app_config
 from hassette.schemas.app_outcomes import InstanceOutcome as CoreInstanceOutcome
 from hassette.schemas.app_outcomes import OutcomeResult
 from hassette.schemas.app_snapshots import AppFullSnapshot
-from hassette.web.config_view import deref_schema, mask_app_config, mask_values, resolve_app_config_cls
+from hassette.web.config_view import (
+    app_instance_settings,
+    deref_schema,
+    mask_app_config,
+    mask_setting_values,
+    mask_values,
+    resolve_app_config_cls,
+)
 from hassette.web.dependencies import HassetteDep, RuntimeDep, TelemetryDep, require_valid_app_key
 from hassette.web.errors import (
     WebApiError,
@@ -57,6 +65,9 @@ from hassette.web.mappers import (
     reload_response_from,
 )
 from hassette.web.utils import peer_address_or_unknown
+
+if TYPE_CHECKING:
+    from hassette import Hassette
 
 LOGGER = getLogger(__name__)
 
@@ -327,6 +338,7 @@ def _build_config_response(
     manifest: AppManifest,
     app_config: dict[str, Any] | list[dict[str, Any]],
     config_schema: dict[str, Any] | None,
+    instances: list[AppInstanceSettings],
 ) -> AppConfigResponse:
     toml_wrapper: dict[str, Any] = {"hassette": {"apps": {app_key: {"config": _strip_none(app_config)}}}}
     try:
@@ -344,7 +356,31 @@ def _build_config_response(
         app_config=app_config,
         config_toml=config_toml,
         config_schema=config_schema,
+        instances=instances,
     )
+
+
+def _instance_settings(
+    hassette: "Hassette", app_key: str, manifest: AppManifest, app_config_cls: type[AppConfig] | None
+) -> list[AppInstanceSettings]:
+    """Each configured instance's settings: all of them for a running one, else what its config entry sets."""
+    settings: list[AppInstanceSettings] = []
+    for entry in normalize_app_config(manifest.app_config):
+        name = str(entry.get(INSTANCE_NAME_KEY, ""))
+        app = hassette.app_handler.registry.get(app_key, name)
+        config = app.app_config if app is not None else None
+        if app is not None and isinstance(config, AppConfig) and config._setting_sources:
+            settings.append(app_instance_settings(app_config_cls, app))
+            continue
+        settings.append(
+            AppInstanceSettings(
+                instance_name=name,
+                complete=False,
+                values=mask_setting_values(app_config_cls, entry),
+                sources={key: hassette.config.state.source_of(f"apps.{app_key}.config.{key}") for key in entry},
+            )
+        )
+    return settings
 
 
 def _build_app_config_view(
@@ -567,15 +603,16 @@ async def get_app_config(app_key: str, hassette: HassetteDep) -> AppConfigRespon
     manifest = _require_manifest(app_key, hassette)
 
     app_config_cls = resolve_app_config_cls(hassette, app_key, manifest)
+    instances = _instance_settings(hassette, app_key, manifest, app_config_cls)
     if app_config_cls is not None:
         try:
             raw_schema = app_config_cls.model_json_schema()
             config_schema, masked_config = _build_app_config_view(raw_schema, manifest.app_config)
-            return _build_config_response(app_key, manifest, masked_config, config_schema)
+            return _build_config_response(app_key, manifest, masked_config, config_schema, instances)
         except Exception:
             LOGGER.warning("Failed to generate config schema for %s", app_key, exc_info=True)
 
-    return _build_config_response(app_key, manifest, mask_app_config(None, manifest.app_config), None)
+    return _build_config_response(app_key, manifest, mask_app_config(None, manifest.app_config), None, instances)
 
 
 @router.get(

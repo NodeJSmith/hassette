@@ -5042,6 +5042,13 @@
             },
             "type": "array",
             "title": "Framework Fields"
+          },
+          "instances": {
+            "items": {
+              "$ref": "#/components/schemas/AppInstanceSettings"
+            },
+            "type": "array",
+            "title": "Instances"
           }
         },
         "type": "object",
@@ -5279,6 +5286,42 @@
         ],
         "title": "AppInstance",
         "description": "One configured instance of an app and its lifecycle status.\n\nNested in ``AppSummary.instances``: configured instances in config order, then orphans by name.\n``error_message`` and ``error_traceback`` describe why the instance failed, and are ``None`` unless ``status`` is\n``failed``."
+      },
+      "AppInstanceSettings": {
+        "properties": {
+          "instance_name": {
+            "type": "string",
+            "title": "Instance Name"
+          },
+          "complete": {
+            "type": "boolean",
+            "title": "Complete",
+            "description": "Whether every setting is listed. ``False`` for an instance that isn't running: only what its config entry\nsets is known, and its defaults and environment variables are not."
+          },
+          "values": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Values",
+            "description": "Each setting's value by field name. A secret that is set is masked."
+          },
+          "sources": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/SettingSource"
+            },
+            "type": "object",
+            "title": "Sources",
+            "description": "Where each value in ``values`` came from, under the same names."
+          }
+        },
+        "type": "object",
+        "required": [
+          "instance_name",
+          "complete",
+          "values",
+          "sources"
+        ],
+        "title": "AppInstanceSettings",
+        "description": "One app instance's settings and where each came from."
       },
       "AppListResponse": {
         "properties": {
@@ -6078,6 +6121,34 @@
               }
             ],
             "description": "Set while the last reload was rejected."
+          },
+          "config_sources": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/SettingSource"
+            },
+            "type": "object",
+            "title": "Config Sources",
+            "description": "Where each setting's value in ``config_values`` came from, keyed by dotted name (``logging.log_level``).\nA setting nothing sets has the kind ``default``. App entries under ``apps`` are not listed."
+          },
+          "last_read_at": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Read At",
+            "description": "When Hassette last read its config successfully, in epoch seconds."
+          },
+          "unread_files": {
+            "items": {
+              "$ref": "#/components/schemas/UnreadFile"
+            },
+            "type": "array",
+            "title": "Unread Files",
+            "description": "Config files saved, added or deleted since then, whether or not automatic reloads are on."
           }
         },
         "type": "object",
@@ -9550,6 +9621,33 @@
         ],
         "title": "UnattributedStall",
         "description": "One blocking event that names no app."
+      },
+      "UnreadFile": {
+        "properties": {
+          "file": {
+            "type": "string",
+            "title": "File",
+            "description": "The file's path."
+          },
+          "saved_at": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Saved At",
+            "description": "When it was saved, in epoch seconds. ``None`` when it was deleted."
+          }
+        },
+        "type": "object",
+        "required": [
+          "file"
+        ],
+        "title": "UnreadFile",
+        "description": "A config file that changed after Hassette last read its settings."
       }
     }
   }
