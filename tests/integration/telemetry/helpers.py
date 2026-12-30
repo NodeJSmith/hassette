@@ -104,19 +104,21 @@ async def insert_job(
     handler_method: str = "run_job",
     source_tier: str = "app",
     schedule_status: str = "scheduled",
+    trigger_detail: str | None = None,
 ) -> int:
     instance_name = instance_name if instance_name is not None else DEFAULT_TEST_INSTANCE_NAME
     cursor = await db_svc.db.execute(
         """INSERT INTO scheduled_jobs
                (app_key, instance_name, job_name, handler_method,
-                trigger_type, repeat,
+                trigger_type, trigger_detail, repeat,
                 source_location, source_tier, schedule_status)
-           VALUES (?, ?, ?, ?, 'interval', 1, ?, ?, ?)""",
+           VALUES (?, ?, ?, ?, 'interval', ?, 1, ?, ?, ?)""",
         (
             app_key,
             instance_name,
             job_name,
             handler_method,
+            trigger_detail,
             TEST_SOURCE_LOCATION,
             source_tier,
             schedule_status,

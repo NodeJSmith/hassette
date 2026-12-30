@@ -63,7 +63,7 @@ class TestNewestRun:
     ) -> None:
         db_svc, session_id = db
         listener_id = await insert_listener(db_svc, app_key=APP, name="on_dusk")
-        job_id = await insert_job(db_svc, app_key=APP, instance_name="back", job_name="sweep")
+        job_id = await insert_job(db_svc, app_key=APP, instance_name="back", job_name="sweep", trigger_detail="60s")
         await insert_run(db, listener_id, "handler-run", at=1)
         await insert_execution(db_svc, job_id, session_id, execution_start_ts=BASE_TS + 2, execution_id="job-run")
 
@@ -78,7 +78,7 @@ class TestNewestRun:
             "handler_method": "run_job",
             "instance_name": "back",
         }
-        assert (run.trigger_type, run.trigger_label) == ("interval", "")
+        assert (run.trigger_type, run.trigger_label, run.trigger_detail) == ("interval", "", "60s")
         assert (run.calls, run.call_count) == ([], 0)
 
     async def test_a_handler_run_has_no_job_trigger(self, query_service: TelemetryQueryService, db: DbFixture) -> None:

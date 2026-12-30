@@ -97,7 +97,8 @@ RUN_REGISTRATION_COLUMNS = f"""
     {EXECUTION_SELECT_COLUMNS},
     COALESCE(l.instance_name, sj.instance_name) AS instance_name,
     {SQL_HANDLER_REF_COLUMNS},
-    sj.trigger_type AS job_trigger_type, sj.trigger_label AS job_trigger_label"""
+    sj.trigger_type AS job_trigger_type, sj.trigger_label AS job_trigger_label,
+    sj.trigger_detail AS job_trigger_detail"""
 """A run with the handler or job registration it came from; select it over ``RUN_REGISTRATION_JOINS``."""
 
 RUN_REGISTRATION_JOINS = """
@@ -614,6 +615,7 @@ def app_run_from_row(row: dict[str, Any], calls: dict[str, RunCalls]) -> AppRun:
         handler=handler,
         trigger_type=row["job_trigger_type"],
         trigger_label=row["job_trigger_label"],
+        trigger_detail=row["job_trigger_detail"],
         calls=run_calls.listed,
         call_count=run_calls.total,
     )

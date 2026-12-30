@@ -5759,6 +5759,18 @@
             ],
             "title": "Trigger Label",
             "description": "The job's schedule in words (``JobSummary.trigger_label``). None for a handler."
+          },
+          "trigger_detail": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Trigger Detail",
+            "description": "What the job's schedule was set to (``JobSummary.trigger_detail``). None for a handler."
           }
         },
         "type": "object",

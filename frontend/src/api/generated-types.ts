@@ -2021,6 +2021,11 @@ export interface components {
              * @description The job's schedule in words (``JobSummary.trigger_label``). None for a handler.
              */
             trigger_label?: string | null;
+            /**
+             * Trigger Detail
+             * @description What the job's schedule was set to (``JobSummary.trigger_detail``). None for a handler.
+             */
+            trigger_detail?: string | null;
         };
         /**
          * DeviceCallsResponse
