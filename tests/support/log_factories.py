@@ -77,44 +77,6 @@ def make_log_record_entry(
     )
 
 
-def make_log_record_dict(
-    *,
-    seq: int = 1,
-    timestamp: float = 0.0,
-    level: str = "INFO",
-    logger_name: str = "hassette.test",
-    func_name: str = "fn",
-    file_name: str = "app.py",
-    lineno: int = 1,
-    message: str = "msg",
-    exc_info: str | None = None,
-    app_key: str | None = None,
-    instance_name: str | None = None,
-    execution_id: str | None = None,
-    author: LogAuthor = "app",
-) -> dict[str, Any]:
-    """Build the record dict shape ``insert_log_records()`` expects.
-
-    Every field is an explicit keyword with a neutral default so callers spell out only
-    what they assert on.
-    """
-    return {
-        "seq": seq,
-        "timestamp": timestamp,
-        "level": level,
-        "logger_name": logger_name,
-        "func_name": func_name,
-        "file_name": file_name,
-        "lineno": lineno,
-        "message": message,
-        "exc_info": exc_info,
-        "app_key": app_key,
-        "instance_name": instance_name,
-        "execution_id": execution_id,
-        "author": author,
-    }
-
-
 def make_log_record(
     *,
     name: str = "test",
