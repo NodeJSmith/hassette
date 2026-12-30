@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -29,7 +29,7 @@ describe("RowToggle", () => {
   it("stays as it is when the click ends a drag over its text", () => {
     const { row, onToggle } = renderRow();
     window.getSelection()?.selectAllChildren(row);
-    row.click();
+    fireEvent.click(row, { detail: 1 });
     expect(onToggle).not.toHaveBeenCalled();
   });
 

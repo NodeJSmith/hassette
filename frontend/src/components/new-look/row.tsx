@@ -1,5 +1,7 @@
-import type { ReactNode } from "react";
+import { type MouseEvent, type ReactNode, useId, useRef } from "react";
 import { Link } from "wouter";
+
+import { endsTextSelection } from "@/utils/text-selection";
 
 interface RowProps {
   /** Usually a `TriggerIcon`. */
@@ -28,10 +30,18 @@ export function Row({ icon, title, children, status, href, testId }: RowProps) {
     <>
       {icon}
       <span className="min-w-0">
-        <span className="block text-[17px] font-semibold">{title}</span>
-        {children && <span className="block text-pretty text-[var(--look-ink-dim)]">{children}</span>}
+        <span className="block text-[17px] font-semibold">
+          <span data-row-text>{title}</span>
+        </span>
+        {children && (
+          <span className="block text-pretty text-[var(--look-ink-dim)]">
+            <span data-row-text>{children}</span>
+          </span>
+        )}
       </span>
-      <span className={ROW_STATUS_CLASS}>{status}</span>
+      <span data-row-text className={ROW_STATUS_CLASS}>
+        {status}
+      </span>
     </>
   );
 
@@ -43,8 +53,42 @@ export function Row({ icon, title, children, status, href, testId }: RowProps) {
     );
   }
   return (
-    <Link href={href} className={`${ROW_CLASS} hover:bg-[var(--look-hover)] hover:no-underline`} data-testid={testId}>
+    <LinkRow href={href} testId={testId}>
       {content}
-    </Link>
+    </LinkRow>
+  );
+}
+
+/**
+ * A row that is one link. The link lies under the text instead of around it, because Chrome doesn't let text inside a
+ * link be selected. A click on the text is passed on to the link, unless it only finished selecting text.
+ */
+function LinkRow({ href, testId, children }: { href: string; testId?: string; children: ReactNode }) {
+  const link = useRef<HTMLAnchorElement>(null);
+  const textId = useId();
+
+  function passToLink(event: MouseEvent<HTMLDivElement>) {
+    if (event.target === link.current || endsTextSelection(event)) return;
+    const { ctrlKey, metaKey, shiftKey } = event;
+    link.current?.dispatchEvent(
+      new window.MouseEvent("click", { bubbles: true, cancelable: true, ctrlKey, metaKey, shiftKey }),
+    );
+  }
+
+  return (
+    <div
+      className={`${ROW_CLASS} relative cursor-pointer hover:bg-[var(--look-hover)]`}
+      data-testid={testId}
+      onClick={passToLink}
+    >
+      <Link ref={link} href={href} aria-labelledby={textId} className="absolute inset-0" />
+      {/* Only the text itself is above the link, so the rest of the row still has a link's right-click menu. */}
+      <div
+        id={textId}
+        className="pointer-events-none relative col-span-full grid grid-cols-subgrid gap-y-[inherit] [&_[data-row-text]]:pointer-events-auto"
+      >
+        {children}
+      </div>
+    </div>
   );
 }

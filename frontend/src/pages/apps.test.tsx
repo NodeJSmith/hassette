@@ -1,4 +1,4 @@
-import { act } from "@testing-library/react";
+import { act, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -93,7 +93,9 @@ describe("AppsPage", () => {
     const row = getByTestId("app-row-stair_lights");
     expect(row.textContent).toContain("binary_sensor.stair_motion on → off");
     expect(row.textContent).toContain("on_motion called light.turn_off on Stair ceiling");
-    expect(row.getAttribute("href")).toBe("/apps/stair_lights/handlers/listener/1/exec/run-1");
+    expect(within(row).getByRole("link").getAttribute("href")).toBe(
+      "/apps/stair_lights/handlers/listener/1/exec/run-1",
+    );
   });
 
   it("shows the newest run when the URL picks the most recent view", async () => {
