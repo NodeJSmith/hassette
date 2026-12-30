@@ -236,7 +236,7 @@ async def all_blocking_findings(telemetry: TelemetryDep, since: SinceQuery = Non
     responses=problem_responses(ProblemCode.TELEMETRY_UNAVAILABLE),
 )
 async def unattributed_blocking(telemetry: TelemetryDep, since: SinceQuery = None) -> UnattributedBlockingResponse:
-    """Loop stalls credited to no app (displaced or framework), for the diagnostics page."""
+    """Loop stalls credited to no app (displaced or framework)."""
     return await telemetry.get_unattributed_blocking(since=since)
 
 

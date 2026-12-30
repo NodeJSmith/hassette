@@ -34,7 +34,7 @@ The slower pace stays under fail2ban's default ban threshold. Once the cause is 
 
 When Home Assistant rejects the token, Hassette retries 3 times, 60 seconds apart, then stops connecting and stays up. The retries cover an HA host whose clock is still behind after a reboot, which makes HA reject a valid token briefly. Hassette restarting alongside HA gets the same retries.
 
-While stopped, the Diagnostics page shows the WebSocket service with the reason "Home Assistant rejected the access token", and the log has one CRITICAL line. The service itself stays running and ready. Only its reason changes. Each rejection adds a "Login attempt failed" notification in Home Assistant, up to 4 in total. Create a new long-lived token, update `HASSETTE__TOKEN` (see [Authentication](../core-concepts/configuration/index.md#authentication)), and restart the Hassette process or container.
+While stopped, the Diagnostics page shows Home Assistant as not connected, with the reason "Home Assistant rejected the access token", and the log has one CRITICAL line. The service itself stays running and ready. Only its reason changes. Each rejection adds a "Login attempt failed" notification in Home Assistant, up to 4 in total. Create a new long-lived token, update `HASSETTE__TOKEN` (see [Authentication](../core-concepts/configuration/index.md#authentication)), and restart the Hassette process or container.
 
 ### Waiting for Home Assistant to finish starting
 
@@ -44,7 +44,7 @@ A freshly restarted HA accepts connections before its integrations finish loadin
 - Api calls that go over the WebSocket raise [`CommandNotSentError`][hassette.exceptions.CommandNotSentError], the same as during an outage.
 - When Hassette itself is starting up, apps don't initialize yet. They start against a fully loaded HA.
 
-HA reaches `RUNNING` within seconds of accepting connections. The Diagnostics page shows the wait as the WebSocket service's reason, "Home Assistant core state is STARTING, waiting for RUNNING". The service itself stays ready.
+HA reaches `RUNNING` within seconds of accepting connections. The Diagnostics page shows the wait under Home Assistant, as "Home Assistant core state is STARTING, waiting for RUNNING". The service itself stays ready.
 
 The `homeassistant_started` event marks an actual HA restart. Hassette delivers it only when it observes HA starting, either while waiting for `RUNNING` or while already connected. A connection that finds HA already `RUNNING` sees no such event, which is always the case under the add-on. `hassette.event.websocket_connected` fires on every reconnect, including ones where HA never restarted.
 
@@ -277,7 +277,7 @@ Three signals show that the database is failing:
 
 - **Logs.** A failed database health check with no write progress since the previous attempt logs an ERROR such as `Failed to update heartbeat with no write progress since the previous attempt (failure 1/3)`. A failure while other writes still complete logs a WARNING and doesn't count toward the limit.
 - **Telemetry status.** When the read connection can't answer a trivial query, `/api/telemetry/status` returns HTTP 503 with `{"degraded": true}`, and `hassette telemetry` reports the same. The `status` field of `/api/health` ignores the database, so database monitoring polls this endpoint and watches the logs.
-- **Web UI.** On that same 503, a degraded indicator appears in the sidebar, or in the header menu on a phone. A "Telemetry is degraded" banner appears with it, and the Diagnostics page shows its [telemetry panel](../web-ui/diagnostics.md#telemetry-health). Records lost to failed writes add to a dropped count in the same places.
+- **Web UI.** On that same 503, a degraded indicator appears in the sidebar, or in the header menu on a phone. A "Telemetry is degraded" banner appears with it, and the [Diagnostics page](../web-ui/diagnostics.md) says the history can't be read. Records lost to failed writes add to a dropped count in the same places.
 
 [Degraded Mode](../core-concepts/database-telemetry.md#degraded-mode) covers each kind of failure and the recovery steps.
 

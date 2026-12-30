@@ -18,6 +18,8 @@ from collections.abc import Iterable
 from dataclasses import dataclass, replace
 from enum import Enum, StrEnum, auto
 
+from hassette_wire import HassettePart
+
 SLICE_SECONDS = 300
 """Width of one saved time slice."""
 
@@ -41,20 +43,11 @@ class CounterKind(StrEnum):
     """Something was dropped, and its reader makes up for it without help."""
 
 
-class CounterPart(StrEnum):
-    """The part of Hassette a counter belongs to, by the name the web UI shows."""
-
-    HOME_ASSISTANT = "Home Assistant"
-    EVENTS_AND_HANDLERS = "Events and handlers"
-    HISTORY = "History"
-    LOGS = "Logs"
-
-
 @dataclass(frozen=True)
 class CounterSubject:
     """What a counter loses, in plain words. Counters that lose the same thing for different reasons share one."""
 
-    part: CounterPart
+    part: HassettePart
     name: str
     meaning: str
     """What the loss means for the reader."""
@@ -81,35 +74,35 @@ class UnsavedSlice:
 
 
 UNRECORDED_ANSWERS = CounterSubject(
-    CounterPart.HOME_ASSISTANT,
+    HassettePart.HOME_ASSISTANT,
     "Calls whose answer wasn't recorded",
     "The call was sent, but Hassette stopped waiting to record what Home Assistant said.",
 )
 FAILED_ERROR_HANDLERS = CounterSubject(
-    CounterPart.EVENTS_AND_HANDLERS,
+    HassettePart.EVENTS_AND_HANDLERS,
     "Error handlers that failed",
     "An app's own error handler raised an error or ran out of time.",
 )
 UNSAVED_RUNS = CounterSubject(
-    CounterPart.HISTORY, "Runs not saved", "These runs still happened, but Apps and App Detail don't show them."
+    HassettePart.HISTORY, "Runs not saved", "These runs still happened, but Apps and App Detail don't show them."
 )
 UNSAVED_CALLS = CounterSubject(
-    CounterPart.HISTORY,
+    HassettePart.HISTORY,
     "Calls to Home Assistant not saved",
     "These calls were still sent, but the run doesn't list them.",
 )
 UNSAVED_CHANGES = CounterSubject(
-    CounterPart.HISTORY,
+    HassettePart.HISTORY,
     "Restarts and status changes not saved",
     "Activity may be missing a restart or a lost connection.",
 )
 UNSAVED_MISSES = CounterSubject(
-    CounterPart.HISTORY,
+    HassettePart.HISTORY,
     "Events that didn't pass a filter, not saved",
     "Activity may be missing a \u201cdid not pass filter\u201d row.",
 )
-UNSAVED_FREEZES = CounterSubject(CounterPart.HISTORY, "Freezes not saved", "The number of freezes may be too low.")
-UNSAVED_LOG_LINES = CounterSubject(CounterPart.LOGS, "Log lines not saved", "Logs doesn't show these lines.")
+UNSAVED_FREEZES = CounterSubject(HassettePart.HISTORY, "Freezes not saved", "The number of freezes may be too low.")
+UNSAVED_LOG_LINES = CounterSubject(HassettePart.LOGS, "Log lines not saved", "Logs doesn't show these lines.")
 
 
 class PipelineCounter(Enum):

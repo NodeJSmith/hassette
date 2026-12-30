@@ -7,11 +7,8 @@ import { ThemeToggle } from "@/components/shared/theme-toggle";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { BREAKPOINT_SIDEBAR, useMediaQuery } from "@/hooks/use-media-query";
-import { useUptimeSeconds } from "@/hooks/use-uptime-seconds";
 import { cn } from "@/lib/utils";
-import { useAppStore } from "@/state/store";
 import { HOME_PATH, NAV_PAGES } from "@/utils/app-routes";
-import { formatUptime } from "@/utils/format";
 
 interface SidebarProps {
   onOpenJump: () => void;
@@ -62,18 +59,10 @@ function NavLinks({ onPick }: { onPick?: () => void }) {
   );
 }
 
-/** The version and how long Hassette has been up, with the theme switch. */
+/** The theme switch. The version and uptime are on Diagnostics. */
 function SidebarFooter() {
-  const systemVersion = useAppStore((s) => s.systemVersion);
-  const uptime = useUptimeSeconds();
-  const showUptime = uptime !== null && Number.isFinite(uptime);
-
   return (
-    <div className="flex items-center justify-between gap-2 px-2" data-testid="sidebar-footer">
-      <span className="min-w-0 text-xs text-[var(--look-ink-dim)]" data-testid="server-version">
-        {systemVersion !== null && <span className="block break-all">Version {systemVersion}</span>}
-        {showUptime && <span className="block">Up {formatUptime(uptime)}</span>}
-      </span>
+    <div className="flex justify-end px-2" data-testid="sidebar-footer">
       <ThemeToggle />
     </div>
   );

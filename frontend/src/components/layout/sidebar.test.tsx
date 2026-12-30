@@ -2,7 +2,6 @@ import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { useAppStore } from "../../state/store";
 import { createWouterMock } from "../../test/mock-wouter";
 import { mockMediaQueryMatches, renderWithAppState } from "../../test/render-helpers";
 import { NAV_PAGES } from "../../utils/app-routes";
@@ -43,10 +42,8 @@ describe("Sidebar", () => {
     expect(screen.getByRole("link", { name: "Logs" }).getAttribute("aria-current")).toBeNull();
   });
 
-  it("shows the version and the theme switch", () => {
-    useAppStore.setState({ systemVersion: "1.2.3" });
+  it("shows the theme switch", () => {
     renderSidebar();
-    expect(screen.getByText("Version 1.2.3")).toBeDefined();
     expect(screen.getByRole("button", { name: /switch to/i })).toBeDefined();
   });
 

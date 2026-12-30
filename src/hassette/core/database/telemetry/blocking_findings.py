@@ -4,7 +4,7 @@ SQL groups attributed events by distinct stored stack and handler; this module c
 group's stack and merges groups into one ``BlockingFinding`` per app call site (file, line, and
 function), so each finding is one thing to fix. Groups with no app-code frame (no stack captured,
 or written before structured frames existed) merge per handler instead, marked as having no
-captured call site. Unattributed events are summarized for the diagnostics page without crediting
+captured call site. Unattributed events are summarized without crediting
 any app.
 """
 
@@ -217,7 +217,7 @@ def start_finding(
 def summarize_unattributed(
     totals: Mapping[str, Any], recent_rows: Sequence[Mapping[str, Any]], classifier: FrameClassifier
 ) -> UnattributedBlockingResponse:
-    """Summarize unattributed stalls for the diagnostics page.
+    """Summarize unattributed stalls for reporting.
 
     ``totals`` holds the SQL counts and max over the whole window; ``recent_rows`` are the newest
     individual rows, listed with their stacks.

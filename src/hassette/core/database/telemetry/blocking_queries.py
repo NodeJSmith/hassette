@@ -35,7 +35,7 @@ if TYPE_CHECKING:
 # aggregates and the cap drops only whole, least recently seen call sites. A response that hit it
 # reports truncated=True.
 BLOCKING_FINDING_LIMIT = 1000
-# Most recent unattributed stalls listed individually on the diagnostics page.
+# Most recent unattributed stalls listed individually.
 RECENT_UNATTRIBUTED_LIMIT = 20
 
 # One row per distinct stack, handler, and instance. Grouping runs in SQL so counts and stall stats are exact;
@@ -135,7 +135,7 @@ class BlockingQueriesMixin:
         )
 
     async def get_unattributed_blocking(self, *, since: float | None) -> UnattributedBlockingResponse:
-        """Blocking events credited to no app (displaced or framework), for the diagnostics page."""
+        """Blocking events credited to no app (displaced or framework)."""
         since_sql, params = since_clause(since, "detected_ts")
         # An aggregate with no GROUP BY always returns exactly one row. The totals and the recent rows are
         # separate reads, so a stall recorded between them can show in one and not the other.

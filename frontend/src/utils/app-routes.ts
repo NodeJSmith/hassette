@@ -19,6 +19,8 @@ function buildQuery(query?: Record<string, QueryValue>): string {
   return queryString ? `?${queryString}` : "";
 }
 
+export const DIAGNOSTICS_PATH = "/diagnostics";
+
 export interface NavPage {
   path: string;
   label: string;

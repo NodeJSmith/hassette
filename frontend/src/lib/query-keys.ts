@@ -47,5 +47,5 @@ export const queryKeys = {
     base: (appKey: string, instanceName: string | undefined) => ["app-jobs", appKey, instanceName ?? null] as const,
     prefix: (appKey: string) => ["app-jobs", appKey] as const,
   },
-  unattributedBlocking: () => ["unattributed-blocking"] as const,
+  diagnosticsDatabase: () => ["diagnostics-database"] as const,
 };

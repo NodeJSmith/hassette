@@ -16,6 +16,7 @@ import { createSystemConfig } from "./config-fixtures";
 import {
   createAppHealth,
   createAppList,
+  createDiagnosticsHistory,
   createSystemStatus,
   createTelemetryStatus,
   ZERO_STATUS_COUNTS,
@@ -35,7 +36,8 @@ type ActivityFeedEntry = components["schemas"]["ActivityFeedEntry"];
 type AppHealth = components["schemas"]["AppHealth"];
 type JobTriggerResponse = components["schemas"]["JobTriggerResponse"];
 type BlockingFindingsResponse = components["schemas"]["BlockingFindingsResponse"];
-type UnattributedBlockingResponse = components["schemas"]["UnattributedBlockingResponse"];
+type DiagnosticsHistory = components["schemas"]["DiagnosticsHistoryResponse"];
+type CounterHistory = components["schemas"]["CounterHistoryResponse"];
 type AppSource = components["schemas"]["AppSource"];
 type AppConfigResponse = components["schemas"]["AppConfigResponse"];
 
@@ -131,16 +133,11 @@ export const handlers = [
     return HttpResponse.json<BlockingFindingsResponse>({ findings: [], truncated: false });
   }),
 
-  // GET /api/telemetry/blocking/unattributed
-  http.get("/api/telemetry/blocking/unattributed", () => {
-    return HttpResponse.json<UnattributedBlockingResponse>({
-      total_count: 0,
-      displaced_count: 0,
-      framework_count: 0,
-      max_stall_ms: null,
-      recent: [],
-    });
-  }),
+  // GET /api/diagnostics/history
+  http.get("/api/diagnostics/history", () => HttpResponse.json<DiagnosticsHistory>(createDiagnosticsHistory())),
+
+  // GET /api/diagnostics/counters
+  http.get("/api/diagnostics/counters", () => HttpResponse.json<CounterHistory>({ counters: [], slices: [] })),
 
   // GET /api/telemetry/listener/:listener_id/executions
   http.get("/api/telemetry/listener/:listener_id/executions", () => {

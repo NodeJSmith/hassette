@@ -34,6 +34,8 @@ export interface UseScopedQueryOptions<T = unknown> {
    * notifications are lost, not just delayed).
    */
   refetchOnMount?: boolean | "always";
+  /** Forwarded to `useQuery`. Pass `false` where a failure is itself something to show, without waiting out the retries. */
+  retry?: boolean;
 }
 
 /**
@@ -84,6 +86,7 @@ export function useScopedQuery<T>(
     enabled: !waitingForRestartEpoch && (options?.enabled ?? true),
     refetchInterval: options?.refetchInterval,
     refetchOnMount: options?.refetchOnMount,
+    ...(options?.retry !== undefined && { retry: options.retry }),
   });
 
   return { ...result, queryKey };

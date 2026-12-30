@@ -107,6 +107,7 @@ LAYERS: dict[str, tuple[tuple[str, ...], ...]] = {
             "registration",
             "retry_policy",
             "service_failure",
+            "service_parts",
             "sync_executor",
         ),
         (

@@ -48,10 +48,11 @@ export type SystemConfig = Required<
 };
 export type SystemStatus = components["schemas"]["SystemStatusResponse"];
 export type BootIssue = components["schemas"]["BootIssue"];
-export type StackFrame = components["schemas"]["StackFrame"];
-export type BlockingFrameRef = components["schemas"]["BlockingFrameRef"];
-export type UnattributedBlockingData = components["schemas"]["UnattributedBlockingResponse"];
-export type UnattributedStall = components["schemas"]["UnattributedStall"];
+export type DiagnosticsHistory = components["schemas"]["DiagnosticsHistoryResponse"];
+export type Freeze = components["schemas"]["Freeze"];
+export type CounterHistory = components["schemas"]["CounterHistoryResponse"];
+export type CounterTotal = components["schemas"]["CounterTotal"];
+export type CounterSlice = components["schemas"]["CounterSlice"];
 
 /** App-relative; resolve it with `resolveWsUrl` (`lib/base-path.ts`). */
 export const WS_PATH = `${BASE_URL}/ws`;
@@ -110,8 +111,15 @@ export const getAppJobs = (appKey: string, instanceName?: string, since?: number
     signal,
   });
 
-export const getUnattributedBlocking = (since?: number | null, signal?: AbortSignal) =>
-  apiFetch<UnattributedBlockingData>(buildUrl("/telemetry/blocking/unattributed", { since }), { signal });
+export const getDiagnosticsHistory = (since?: number | null, signal?: AbortSignal) =>
+  apiFetch<DiagnosticsHistory>(buildUrl("/diagnostics/history", { since }), { signal });
+
+/** `currentSession` keeps only what was counted since Hassette last started, whatever `since` says. */
+export const getCounterHistory = (since: number | null, currentSession: boolean, signal?: AbortSignal) =>
+  apiFetch<CounterHistory>(
+    buildUrl("/diagnostics/counters", { since, current_session: currentSession ? "true" : null }),
+    { signal },
+  );
 
 export const getAppGrid = (since?: number | null, signal?: AbortSignal) =>
   apiFetch<AppGridResponse>(buildUrl("/telemetry/app-grid", { since }), { signal });

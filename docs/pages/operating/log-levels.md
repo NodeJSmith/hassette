@@ -92,7 +92,7 @@ No renaming required. A logger named in `extra_loggers` keeps its own name in ev
 
 ## Dropped Log Records
 
-Log records pass through two bounded queues on their way to the database, and each drops records independently when it fills. The Diagnostics page reports them separately, as does `GET /api/health`:
+Log records pass through two bounded queues on their way to the database, and each drops records independently when it fills. The [Diagnostics page](../web-ui/diagnostics.md#details) counts them under Logs, and `GET /api/health` reports them as two fields:
 
 | Counter | Field | Raise this |
 |---------|-------|------------|
