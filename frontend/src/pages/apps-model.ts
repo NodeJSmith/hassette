@@ -1,4 +1,4 @@
-/** What the Apps page says about each app: what needs a look, which run its row describes, and where it goes. */
+/** What the Apps page says about each app: what's wrong with it, which run its row describes, and where it goes. */
 
 import type { ApiWrite, AppGridEntry, AppRun } from "@/api/endpoints";
 import type { components } from "@/api/generated-types";
@@ -15,10 +15,10 @@ type StatusRow = Parameters<typeof appNeedsRestart>[1];
 
 export type AppsView = "action" | "recent";
 export type AppsGroup =
-  "Needs a look" | DayName | "Ran, but made no calls" | "Runs couldn't be read" | "No runs recorded" | "Not running";
+  "Problems" | DayName | "Ran, but made no calls" | "Runs couldn't be read" | "No runs recorded" | "Not running";
 
 export const GROUP_ORDER: readonly AppsGroup[] = [
-  "Needs a look",
+  "Problems",
   "Today",
   "Yesterday",
   "Earlier",
@@ -46,7 +46,7 @@ export interface ProblemFlag {
   text: string;
 }
 
-/** Why an app needs a look. One row says it all: `detail` is the worst thing, `flags` names each thing. */
+/** What's wrong with an app. One row says it all: `detail` is the worst thing, `flags` names each thing. */
 export interface Problem {
   tone: "bad" | "warn";
   flags: ProblemFlag[];
@@ -275,7 +275,7 @@ export function runUnknown(item: AppItem, view: AppsView): boolean {
 }
 
 export function groupOf(item: AppItem, view: AppsView, nowMs: number): AppsGroup {
-  if (item.problem) return "Needs a look";
+  if (item.problem) return "Problems";
   if (item.stopped) return "Not running";
   const run = shownRun(item, view);
   if (!run) return runUnknown(item, view) ? "Runs couldn't be read" : "No runs recorded";
@@ -337,7 +337,7 @@ export function headlineFor(items: readonly AppItem[], range: string): HeadlineT
     else if (unchecked || earlier) others = `Another ${runningText}.`;
     return {
       tone: problems.some((item) => item.problem?.tone === "bad") ? "bad" : "warn",
-      title: `${pluralize(problems.length, "app")} ${problems.length === 1 ? "needs" : "need"} a look.`,
+      title: `${pluralize(problems.length, "app")} ${problems.length === 1 ? "has" : "have"} problems.`,
       detail: `${others}${stoppedNote}${earlierNote}${unchecked ? uncheckedNote : ""}`,
     };
   }
@@ -349,10 +349,10 @@ export function headlineFor(items: readonly AppItem[], range: string): HeadlineT
       detail: `${apps}.${stoppedNote}${earlierNote}${uncheckedNote}`,
     };
   }
-  if (earlier) return { tone: "good", title: "No app needs a look.", detail: `${apps}.${stoppedNote}${earlierNote}` };
+  if (earlier) return { tone: "good", title: "No apps have problems.", detail: `${apps}.${stoppedNote}${earlierNote}` };
   return {
     tone: "good",
-    title: `Nothing failed ${range}.`,
-    detail: `${apps}, and Home Assistant refused no calls.${stoppedNote}`,
+    title: "No apps have problems.",
+    detail: `${apps}, with no failures or refused calls ${range}.${stoppedNote}`,
   };
 }

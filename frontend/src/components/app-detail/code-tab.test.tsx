@@ -35,8 +35,11 @@ vi.mock("../../hooks/use-query-params", () => ({
   }),
 }));
 
-// jsdom doesn't implement scrollIntoView — mock it globally
-window.HTMLElement.prototype.scrollIntoView = vi.fn();
+// jsdom implements neither.
+const scrollTo = vi.fn();
+const scrollIntoView = vi.fn();
+window.HTMLElement.prototype.scrollTo = scrollTo;
+window.HTMLElement.prototype.scrollIntoView = scrollIntoView;
 
 // Long enough to observe the request in flight, short enough not to slow the suite.
 const IN_FLIGHT_DELAY_MS = 100;
@@ -152,6 +155,15 @@ describe("CodeTab", () => {
       const line2 = screen.getByTestId("code-line-2");
       expect(line2.classList.contains("line--focus")).toBe(true);
     });
+  });
+
+  it("scrolls the code box to a picked line, and leaves the page where it is", async () => {
+    scrollTo.mockClear();
+    mockLineParam = "2";
+    await renderAndWaitForLoad();
+    await waitFor(() => expect(scrollTo).toHaveBeenCalled());
+    expect(scrollTo.mock.contexts[0]).toBe(screen.getByLabelText("test_app.py"));
+    expect(scrollIntoView).not.toHaveBeenCalled();
   });
 
   it("does not apply line--focus class when ?line= is absent", async () => {

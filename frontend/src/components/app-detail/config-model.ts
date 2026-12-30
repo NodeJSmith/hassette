@@ -2,7 +2,7 @@
 
 import type { SchemaNode } from "../../api/config-view-types";
 import type { AppConfigData } from "../../api/endpoints";
-import { NOT_SET_TEXT, valueText } from "../../utils/setting-value";
+import { allowedValues, NOT_SET_TEXT, sameValue, valueText } from "../../utils/setting-value";
 
 type Instance = AppConfigData["instances"][number];
 type Source = Instance["sources"][string];
@@ -11,8 +11,6 @@ type Source = Instance["sources"][string];
 const EVERY_APP = ["log_level", "framework_log_level", "blocking_io_behavior", "autostart"];
 /** Names the instance, so it isn't a setting to list. */
 const NOT_LISTED = ["instance_name"];
-/** An unset level or behavior follows Hassette's own setting. */
-const FOLLOWS_HASSETTE = ["log_level", "framework_log_level", "blocking_io_behavior"];
 
 export interface InstanceValue {
   instance: string;
@@ -28,8 +26,12 @@ export interface AppSetting {
   about: string;
   /** One entry when every instance agrees on the value and where it came from; otherwise one per instance. */
   values: InstanceValue[];
-  /** Someone set it. */
+  /** Someone set it to something else than its default. */
   set: boolean;
+  /** Where someone set it to what it would have been anyway. */
+  alsoSet: Source | null;
+  /** The only values it takes, or [] when it isn't limited to a few. */
+  allowed: string[];
   /** The app requires it, so it has no default. */
   required: boolean;
   standard: string | null;
@@ -53,10 +55,17 @@ function describe(name: string, node: SchemaNode | undefined): string {
   return EVERY_APP.includes(name) ? text.split("\n\n")[0] : text;
 }
 
+/** What an unset level or behavior comes to, for a setting that follows Hassette's own. */
+function hassetteDefault(name: string, data: AppConfigData): string | null {
+  if (!(name in data.hassette_defaults)) return null;
+  const value = data.hassette_defaults[name];
+  return value === null ? "Varies by part of Hassette" : `${value} (Hassette default)`;
+}
+
 function settingFrom(name: string, data: AppConfigData): AppSetting {
   const node = data.config_schema?.properties?.[name];
   const required = (data.config_schema?.required as string[] | undefined)?.includes(name) ?? false;
-  const ui = { ...node?.ui, unset: FOLLOWS_HASSETTE.includes(name) ? "Same as Hassette's" : node?.ui?.unset };
+  const ui = { ...node?.ui, unset: hassetteDefault(name, data) ?? node?.ui?.unset };
   const standard = node && "default" in node ? valueText(node.default, ui) : null;
 
   /** For a name the server sent no value for. */
@@ -74,6 +83,11 @@ function settingFrom(name: string, data: AppConfigData): AppSetting {
     const elsewhere = isSet(source) && source.kind !== "config_file" ? source : null;
     return { instance: instance.instance_name, text, elsewhere };
   });
+  const sources = data.instances.map((instance) => instance.sources[name]).filter(isSet);
+  const atDefault =
+    node !== undefined &&
+    "default" in node &&
+    data.instances.every((instance) => !(name in instance.values) || sameValue(instance.values[name], node.default));
   const same = (a: InstanceValue, b: InstanceValue) =>
     a.text === b.text && a.elsewhere?.kind === b.elsewhere?.kind && a.elsewhere?.name === b.elsewhere?.name;
 
@@ -81,7 +95,9 @@ function settingFrom(name: string, data: AppConfigData): AppSetting {
     name,
     about: describe(name, node),
     values: values.every((value) => same(value, values[0])) ? values.slice(0, 1) : values,
-    set: name === "autostart" ? !data.autostart : data.instances.some((instance) => isSet(instance.sources[name])),
+    set: name === "autostart" ? !data.autostart : sources.length > 0 && !atDefault,
+    alsoSet: atDefault ? (sources[0] ?? null) : null,
+    allowed: allowedValues(node),
     required,
     standard: standard === NOT_SET_TEXT ? null : standard,
   };

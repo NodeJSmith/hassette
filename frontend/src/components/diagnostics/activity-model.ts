@@ -3,6 +3,7 @@
 import type { DiagnosticsHistory, Freeze } from "@/api/endpoints";
 import { clockTime } from "@/utils/day-time";
 import { nameList } from "@/utils/format";
+import { fileName } from "@/utils/setting-value";
 
 import { type CounterRow, losses } from "./counters-model";
 import { type Part, PARTS, SERVICE_IF_BROKEN } from "./parts";
@@ -102,6 +103,13 @@ function failureEntries(
 
 export function stackText(freeze: Freeze): string | null {
   return freeze.stack.map((frame) => `${frame.filename}:${frame.lineno} in ${frame.function}`).join("\n") || null;
+}
+
+/** Whose code a freeze was in: the app that caused it, else the file its stack ends in. */
+export function freezeCause(freeze: Freeze, appName: (appKey: string) => string): string | null {
+  if (freeze.app_key) return appName(freeze.app_key);
+  const file = freeze.stack[0]?.filename;
+  return file ? fileName(file) : null;
 }
 
 export function freezeEntry(freeze: Freeze, appName: (appKey: string) => string): ActivityEntry {

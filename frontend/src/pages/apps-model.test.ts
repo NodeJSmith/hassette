@@ -79,7 +79,7 @@ describe("toAppItem", () => {
     expect(groupOf(stopped, "action", NOW_MS)).toBe("Not running");
     expect(headlineFor([item(), stopped], RANGE)).toEqual({
       tone: "good",
-      title: "No app needs a look.",
+      title: "No apps have problems.",
       detail: "1 app is running. 1 is stopped. 1 had failures or refused calls before being stopped.",
     });
   });
@@ -106,19 +106,19 @@ describe("headlineFor", () => {
     const stopped = item({}, { app: { status: "stopped" } });
     expect(headlineFor([item(), stopped], RANGE)).toEqual({
       tone: "good",
-      title: "Nothing failed in the last 24 hours.",
-      detail: "1 app is running, and Home Assistant refused no calls. 1 is stopped.",
+      title: "No apps have problems.",
+      detail: "1 app is running, with no failures or refused calls in the last 24 hours. 1 is stopped.",
     });
   });
 
   it("is amber for refused calls alone and red once something failed", () => {
     expect(headlineFor([item(refused), item()], RANGE)).toMatchObject({
       tone: "warn",
-      title: "1 app needs a look.",
+      title: "1 app has problems.",
     });
     expect(headlineFor([item(refused), item(failed)], RANGE)).toMatchObject({
       tone: "bad",
-      title: "2 apps need a look.",
+      title: "2 apps have problems.",
     });
   });
 

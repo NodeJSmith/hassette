@@ -3,9 +3,9 @@
 import { OpenRow } from "../components/new-look/open-row";
 import { Panel } from "../components/new-look/panel";
 import { RstText } from "../components/new-look/rst-text";
-import { SettingNote, SettingRow, SettingText } from "../components/new-look/setting-row";
+import { AllowedValues, SettingNote, SettingRow, SettingText } from "../components/new-look/setting-row";
 import { HASSETTE_PARTS, type HassettePart } from "../utils/hassette-parts";
-import type { Setting, SettingSource } from "./config-model";
+import { isOverride, type Setting, type SettingSource } from "./config-model";
 
 /** What each group holds, said on its closed row. */
 const GROUP_ABOUT: Record<Exclude<HassettePart, "Integration">, string> = {
@@ -32,7 +32,7 @@ const breakable = (name: string) =>
 interface RowsProps {
   /** The lower-case search, or "". */
   find: string;
-  openKey: string | null;
+  openKeys: readonly string[];
   onToggle: (setting: Setting) => void;
 }
 
@@ -71,27 +71,29 @@ function SettingDetails({ setting }: { setting: Setting }) {
         <code>{breakable(setting.key)}</code>
         {setting.source && <>, set {sourceText(setting.source)}</>}
       </p>
+      {setting.allowed.length > 0 && <AllowedValues values={setting.allowed} />}
     </>
   );
 }
 
 function SettingValue({ setting }: { setting: Setting }) {
-  const { value, standard, source, pending } = setting;
+  const { value, standard, source, pending, atDefault } = setting;
   return (
     <>
       <SettingText text={value} />
       {pending ? (
         <SettingNote tone="warn">{pending.next} after a restart</SettingNote>
       ) : (
-        source && standard !== null && <SettingNote>Default: {standard}</SettingNote>
+        source && !atDefault && standard !== null && <SettingNote>Default: {standard}</SettingNote>
       )}
+      {source && atDefault && !pending && <SettingNote>Also set {sourceText(source)}</SettingNote>}
     </>
   );
 }
 
-export function SettingList({ settings, find, openKey, onToggle }: RowsProps & { settings: Setting[] }) {
+export function SettingList({ settings, find, openKeys, onToggle }: RowsProps & { settings: Setting[] }) {
   return settings.map((setting) => {
-    const open = openKey === setting.key;
+    const open = openKeys.includes(setting.key);
     // When only the official name matched, the row shows it, so the reader can see why it's listed.
     const showKey = !open && find !== "" && setting.key.includes(find) && !setting.label.toLowerCase().includes(find);
     return (
@@ -101,7 +103,7 @@ export function SettingList({ settings, find, openKey, onToggle }: RowsProps & {
         name={setting.label}
         about={showKey ? <code>{breakable(setting.key)}</code> : undefined}
         value={<SettingValue setting={setting} />}
-        own={setting.source !== null}
+        own={isOverride(setting)}
         open={open}
         onToggle={() => onToggle(setting)}
         details={<SettingDetails setting={setting} />}

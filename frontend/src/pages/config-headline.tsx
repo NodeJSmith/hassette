@@ -1,4 +1,4 @@
-/** The Config page's headline: whether Hassette is using the latest edit to its settings. */
+/** Whether Hassette is using the latest edit to its settings: a headline when it isn't, one quiet line when it is. */
 
 import { Link } from "wouter";
 
@@ -92,10 +92,11 @@ export function ConfigHeadline({ config, settings, overridden, nowMs }: ConfigHe
   }
 
   return (
-    <Headline
-      tone="good"
-      title="Hassette is using your latest settings."
-      detail={`${readAt ? `It last read them ${when(readAt)}. ` : ""}${overridden}`}
-    />
+    <p className="mt-1 mb-0 text-[15px] text-[var(--look-ink-dim)]" data-testid="config-in-use">
+      <h1 className="m-0 inline font-[family-name:var(--look-font)] text-[length:inherit] font-normal text-inherit">
+        Hassette is using your latest settings
+      </h1>
+      {readAt ? `, last read ${when(readAt)}` : ""}. {overridden}
+    </p>
   );
 }

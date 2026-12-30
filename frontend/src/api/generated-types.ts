@@ -1417,8 +1417,19 @@ export interface components {
             } | null;
             /** Framework Fields */
             framework_fields: string[];
-            /** Instances */
+            /**
+             * Instances
+             * @description Each configured instance's settings, in config order.
+             */
             instances?: components["schemas"]["AppInstanceSettings"][];
+            /**
+             * Hassette Defaults
+             * @description What each setting that follows Hassette's own comes to while the app leaves it unset, by field name. ``None``
+             *     when that differs between parts of Hassette.
+             */
+            hassette_defaults?: {
+                [key: string]: string | null;
+            };
         };
         /**
          * AppGridEntry

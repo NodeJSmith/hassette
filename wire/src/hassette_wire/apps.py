@@ -304,6 +304,8 @@ class AppConfigResponse(BaseModel):
     Bundles each instance's settings and the app config's JSON schema.
     """
 
+    model_config = ConfigDict(use_attribute_docstrings=True)
+
     app_key: str
     filename: str
     class_name: str
@@ -313,6 +315,9 @@ class AppConfigResponse(BaseModel):
     framework_fields: list[str]
     instances: list[AppInstanceSettings] = Field(default_factory=list)
     """Each configured instance's settings, in config order."""
+    hassette_defaults: dict[str, str | None] = Field(default_factory=dict)
+    """What each setting that follows Hassette's own comes to while the app leaves it unset, by field name. ``None``
+    when that differs between parts of Hassette."""
 
 
 class AppSource(BaseModel):

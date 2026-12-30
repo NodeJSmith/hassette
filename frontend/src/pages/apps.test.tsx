@@ -80,7 +80,7 @@ describe("AppsPage", () => {
     const { findByTestId, getByRole } = renderWithAppState(<AppsPage />);
     expect(await findByTestId("app-row-my_app")).toBeDefined();
     expect(new URL(urls[0]).searchParams.has("since")).toBe(false);
-    expect(getByRole("heading", { level: 1 }).textContent).toBe("Nothing failed in the recorded history.");
+    expect(getByRole("heading", { level: 1 }).textContent).toBe("No apps have problems.");
   });
 
   it("describes what each app did, using friendly names", async () => {
@@ -112,7 +112,7 @@ describe("AppsPage", () => {
     expect(mockNavigate).toHaveBeenCalledWith("/apps?run=recent", { replace: true });
   });
 
-  it("lists an app that needs a look above the rest, with what went wrong", async () => {
+  it("lists an app with problems above the rest, with what went wrong", async () => {
     serveApps(
       createAppGridEntry({
         app: { app_key: "broken" },
@@ -131,7 +131,7 @@ describe("AppsPage", () => {
     expect(problems.textContent).toContain("raised EntityNotFoundError: light.stair_lamp.");
     expect(problems.textContent).toContain("1 run failed");
     expect(problems.textContent).not.toContain("fine");
-    expect(getByRole("heading", { level: 1 }).textContent).toBe("1 app needs a look.");
+    expect(getByRole("heading", { level: 1 }).textContent).toBe("1 app has problems.");
   });
 
   it("names the stopped instance of an app whose others run", async () => {
@@ -172,7 +172,7 @@ describe("AppsPage", () => {
       );
     });
 
-    expect(getByRole("heading", { level: 1 }).textContent).toBe("1 app needs a look.");
+    expect(getByRole("heading", { level: 1 }).textContent).toBe("1 app has problems.");
     expect((await findByTestId("app-row-a")).textContent).toContain("Failed to start: ValueError: boom.");
   });
 

@@ -24,6 +24,7 @@ import { clockTimeSeconds } from "@/utils/day-time";
 import { lastDotSegment, pluralize } from "@/utils/format";
 import type { HandlerLine } from "@/utils/handler-lines";
 import { type EntityName, isFailedRun, triggerSentence } from "@/utils/run-description";
+import { toggled } from "@/utils/toggle";
 
 import { type ActivityRow, activityRows, findRun, rowsByDay, type RunEntry, runKey } from "./app-detail-activity-model";
 import { OpenedMiss, OpenedRun } from "./app-detail-run";
@@ -168,14 +169,14 @@ function runSummary(runs: RunEntry[], name: EntityName, instance: string | null)
 
 interface RowsProps {
   rows: ActivityRow[];
-  openKey: string | null;
+  openKeys: readonly string[];
   onToggle: (key: string) => void;
   name: EntityName;
   appKey: string;
   allInstances: boolean;
 }
 
-function Rows({ rows, openKey, onToggle, name, appKey, allInstances }: RowsProps) {
+function Rows({ rows, openKeys, onToggle, name, appKey, allInstances }: RowsProps) {
   return (
     <Panel>
       {rows.map((row) => {
@@ -194,7 +195,7 @@ function Rows({ rows, openKey, onToggle, name, appKey, allInstances }: RowsProps
             </div>
           );
         }
-        const open = openKey === row.key;
+        const open = openKeys.includes(row.key);
         if (row.kind === "miss") {
           const { handler, instance_name: instance } = row.entry;
           return (
@@ -318,8 +319,8 @@ export function Activity({
   const pinnedId = pinned?.run.execution.execution_id;
   const defaultOpen = pinnedId ? findRun(rows, pinnedId) : null;
   // `undefined` until the reader opens or closes a row; until then the pinned run is the open one.
-  const [toggled, setToggled] = useState<string | null | undefined>(undefined);
-  const openKey = toggled === undefined ? defaultOpen : toggled;
+  const [openRows, setOpenRows] = useState<string[] | undefined>(undefined);
+  const openKeys = openRows ?? (defaultOpen ? [defaultOpen] : []);
 
   const handlers = counts.data?.handlers ?? [];
   const picked = handlers.filter((entry) => handler === null || entry.handler_method === handler);
@@ -376,8 +377,8 @@ export function Activity({
             <DayHeading>{day}</DayHeading>
             <Rows
               rows={dayRows}
-              openKey={openKey}
-              onToggle={(key) => setToggled(openKey === key ? null : key)}
+              openKeys={openKeys}
+              onToggle={(key) => setOpenRows(toggled(openKeys, key))}
               name={name}
               appKey={appKey}
               allInstances={allInstances}

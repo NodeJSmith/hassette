@@ -19,6 +19,7 @@ import { useAppStore } from "@/state/store";
 import { DIAGNOSTICS_PATH } from "@/utils/app-routes";
 import { clockTime, dayAtTime } from "@/utils/day-time";
 import { MS_PER_SECOND } from "@/utils/format";
+import { toggled } from "@/utils/toggle";
 
 type DiagnosticsTab = "overview" | "details";
 
@@ -57,8 +58,8 @@ export function DiagnosticsPage() {
   // Re-renders as time passes, so "Today" turns into "Yesterday" on a page left open.
   useAppStore((s) => s.tick);
   const { data: manifests = [] } = useManifests();
-  // Which part is open. Undefined until one is picked, so the first one with a problem starts open.
-  const [picked, setPicked] = useState<string | null | undefined>(undefined);
+  // Which parts are open. Undefined until one is picked, so the first one with a problem starts open.
+  const [picked, setPicked] = useState<string[] | undefined>(undefined);
 
   if (data.loading) return <Spinner />;
 
@@ -97,11 +98,11 @@ export function DiagnosticsPage() {
   );
 
   // Broken parts first, so the one that opens is a broken part when there is one.
-  const needsLook = parts
+  const broken = parts
     .filter((part) => part.level !== "good")
     .sort((a, b) => Number(b.level === "bad") - Number(a.level === "bad"));
   const rest = parts.filter((part) => part.level === "good");
-  const open = picked === undefined ? (needsLook[0]?.part ?? null) : picked;
+  const open = picked ?? broken.slice(0, 1).map((part) => part.part);
 
   function topLine() {
     const own = <Headline tone={headline.tone} title={headline.title} detail={headline.detail || undefined} />;
@@ -120,9 +121,9 @@ export function DiagnosticsPage() {
     <PartRow
       key={health.part}
       health={health}
-      open={open === health.part}
-      onToggle={() => setPicked(open === health.part ? null : health.part)}
-      countersHref={
+      open={open.includes(health.part)}
+      onToggle={() => setPicked(toggled(open, health.part))}
+      detailsHref={
         counters?.some((row) => row.part === health.part)
           ? diagnosticsHref({ tab: "details", part: health.part }, windowParam)
           : null
@@ -167,15 +168,16 @@ export function DiagnosticsPage() {
             freezesError={data.freezesError}
             appName={appName}
             focusPart={qp.get("part")}
+            startedAt={data.sinceRestart ? startedAt : null}
             nowMs={nowMs}
           />
         ) : (
           <>
             {topLine()}
-            {needsLook.length > 0 && <Panel testId="diag-problems">{needsLook.map(partRow)}</Panel>}
+            {broken.length > 0 && <Panel testId="diag-problems">{broken.map(partRow)}</Panel>}
             <SectionHeading>Activity</SectionHeading>
             {activity()}
-            <SectionHeading>{needsLook.length > 0 ? "Everything else" : "Parts of Hassette"}</SectionHeading>
+            <SectionHeading>{broken.length > 0 ? "Everything else" : "Parts of Hassette"}</SectionHeading>
             {rest.length > 0 && <Panel testId="diag-parts">{rest.map(partRow)}</Panel>}
           </>
         )}

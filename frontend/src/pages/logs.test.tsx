@@ -80,7 +80,7 @@ describe("LogsPage", () => {
     expect((await screen.findByRole("heading", { level: 1 })).textContent).toBe("1 error since the last restart.");
     const line = await screen.findByTestId("log-line");
     expect(line.textContent).toContain("Error light.stair_lamp not found");
-    expect(screen.getByTestId("not-listed").textContent).toBe("Not listed: 57 lines from Hassette itself.");
+    expect(screen.getByTestId("not-listed").textContent).toBe("Not listed: 57 info lines from Hassette itself.");
   });
 
   it.each([

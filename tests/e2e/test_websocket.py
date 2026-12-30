@@ -32,15 +32,15 @@ def test_ws_connection_indicator_renders(page: Page, base_url: str) -> None:
     expect(page.locator("[data-testid='apps-page']")).to_be_visible()
 
 
-def test_sidebar_shows_disconnected_state_at_desktop(page: Page, base_url: str) -> None:
-    """The sidebar says the browser has no connection to Hassette.
+def test_top_bar_shows_disconnected_state_at_desktop(page: Page, base_url: str) -> None:
+    """The top bar says the browser has no connection to Hassette.
 
     With ws='none' in the test server, the WebSocket never connects,
     so the indicator shows a not-connected state.
     """
     page.set_viewport_size(DESKTOP_VIEWPORT)
     page.goto(base_url + "/")
-    indicator = page.locator("[data-testid='sidebar'] [data-testid='ws-indicator']")
+    indicator = page.locator("[data-testid='top-bar'] [data-testid='ws-indicator']")
     expect(indicator).to_be_visible()
     expect(indicator).to_contain_text(NOT_CONNECTED_LABEL)
 

@@ -142,7 +142,7 @@ class LoggingConfig(ExcludeExtrasMixin, BaseModel):
 
     database_service: LogLevelAnnotation = Field(
         default_factory=log_level_default_factory,
-        json_schema_extra=setting_ui(SettingGroup.LOGS, "Database log level", at_default="Same as log level"),
+        json_schema_extra=setting_ui(SettingGroup.LOGS, "Database log level", follows="logging.log_level"),
     )
     """The log level for the database.
 
@@ -151,7 +151,7 @@ class LoggingConfig(ExcludeExtrasMixin, BaseModel):
 
     bus_service: LogLevelAnnotation = Field(
         default_factory=log_level_default_factory,
-        json_schema_extra=setting_ui(SettingGroup.LOGS, "Event bus log level", at_default="Same as log level"),
+        json_schema_extra=setting_ui(SettingGroup.LOGS, "Event bus log level", follows="logging.log_level"),
     )
     """The log level for event delivery.
 
@@ -160,7 +160,7 @@ class LoggingConfig(ExcludeExtrasMixin, BaseModel):
 
     scheduler_service: LogLevelAnnotation = Field(
         default_factory=log_level_default_factory,
-        json_schema_extra=setting_ui(SettingGroup.LOGS, "Scheduler log level", at_default="Same as log level"),
+        json_schema_extra=setting_ui(SettingGroup.LOGS, "Scheduler log level", follows="logging.log_level"),
     )
     """The log level for the scheduler.
 
@@ -169,7 +169,7 @@ class LoggingConfig(ExcludeExtrasMixin, BaseModel):
 
     app_handler: LogLevelAnnotation = Field(
         default_factory=log_level_default_factory,
-        json_schema_extra=setting_ui(SettingGroup.LOGS, "App loading log level", at_default="Same as log level"),
+        json_schema_extra=setting_ui(SettingGroup.LOGS, "App loading log level", follows="logging.log_level"),
     )
     """The log level for app loading and the integration.
 
@@ -178,7 +178,7 @@ class LoggingConfig(ExcludeExtrasMixin, BaseModel):
 
     web_api: LogLevelAnnotation = Field(
         default_factory=log_level_default_factory,
-        json_schema_extra=setting_ui(SettingGroup.LOGS, "Web API log level", at_default="Same as log level"),
+        json_schema_extra=setting_ui(SettingGroup.LOGS, "Web API log level", follows="logging.log_level"),
     )
     """The log level for the web UI and API.
 
@@ -188,7 +188,7 @@ class LoggingConfig(ExcludeExtrasMixin, BaseModel):
     websocket: LogLevelAnnotation = Field(
         default_factory=log_level_default_factory,
         json_schema_extra=setting_ui(
-            SettingGroup.LOGS, "Home Assistant connection log level", at_default="Same as log level"
+            SettingGroup.LOGS, "Home Assistant connection log level", follows="logging.log_level"
         ),
     )
     """The log level for the Home Assistant connection.
@@ -198,7 +198,7 @@ class LoggingConfig(ExcludeExtrasMixin, BaseModel):
 
     file_watcher: LogLevelAnnotation = Field(
         default_factory=log_level_default_factory,
-        json_schema_extra=setting_ui(SettingGroup.LOGS, "File watching log level", at_default="Same as log level"),
+        json_schema_extra=setting_ui(SettingGroup.LOGS, "File watching log level", follows="logging.log_level"),
     )
     """The log level for file watching.
 
@@ -207,7 +207,7 @@ class LoggingConfig(ExcludeExtrasMixin, BaseModel):
 
     task_bucket: LogLevelAnnotation = Field(
         default_factory=log_level_default_factory,
-        json_schema_extra=setting_ui(SettingGroup.LOGS, "Background task log level", at_default="Same as log level"),
+        json_schema_extra=setting_ui(SettingGroup.LOGS, "Background task log level", follows="logging.log_level"),
     )
     """The log level for background tasks.
 
@@ -216,7 +216,7 @@ class LoggingConfig(ExcludeExtrasMixin, BaseModel):
 
     command_executor: LogLevelAnnotation = Field(
         default_factory=log_level_default_factory,
-        json_schema_extra=setting_ui(SettingGroup.LOGS, "Run recording log level", at_default="Same as log level"),
+        json_schema_extra=setting_ui(SettingGroup.LOGS, "Run recording log level", follows="logging.log_level"),
     )
     """The log level for running and recording handlers and jobs.
 
@@ -225,7 +225,7 @@ class LoggingConfig(ExcludeExtrasMixin, BaseModel):
 
     apps: LogLevelAnnotation = Field(
         default_factory=log_level_default_factory,
-        json_schema_extra=setting_ui(SettingGroup.LOGS, "App log level", at_default="Same as log level"),
+        json_schema_extra=setting_ui(SettingGroup.LOGS, "App log level", follows="logging.log_level"),
     )
     """The log level for apps that don't set their own.
 
@@ -234,7 +234,7 @@ class LoggingConfig(ExcludeExtrasMixin, BaseModel):
 
     state_proxy: LogLevelAnnotation = Field(
         default_factory=log_level_default_factory,
-        json_schema_extra=setting_ui(SettingGroup.LOGS, "State cache log level", at_default="Same as log level"),
+        json_schema_extra=setting_ui(SettingGroup.LOGS, "State cache log level", follows="logging.log_level"),
     )
     """The log level for the cache of entity states.
 
@@ -244,7 +244,7 @@ class LoggingConfig(ExcludeExtrasMixin, BaseModel):
     api: LogLevelAnnotation = Field(
         default_factory=log_level_default_factory,
         json_schema_extra=setting_ui(
-            SettingGroup.LOGS, "Home Assistant requests log level", at_default="Same as log level"
+            SettingGroup.LOGS, "Home Assistant requests log level", follows="logging.log_level"
         ),
     )
     """The log level for requests to Home Assistant.

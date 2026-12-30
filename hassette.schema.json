@@ -1003,7 +1003,7 @@
           "title": "Database Service",
           "type": "string",
           "ui": {
-            "at_default": "Same as log level",
+            "follows": "logging.log_level",
             "group": "Logs",
             "label": "Database log level"
           }
@@ -1020,7 +1020,7 @@
           "title": "Bus Service",
           "type": "string",
           "ui": {
-            "at_default": "Same as log level",
+            "follows": "logging.log_level",
             "group": "Logs",
             "label": "Event bus log level"
           }
@@ -1037,7 +1037,7 @@
           "title": "Scheduler Service",
           "type": "string",
           "ui": {
-            "at_default": "Same as log level",
+            "follows": "logging.log_level",
             "group": "Logs",
             "label": "Scheduler log level"
           }
@@ -1054,7 +1054,7 @@
           "title": "App Handler",
           "type": "string",
           "ui": {
-            "at_default": "Same as log level",
+            "follows": "logging.log_level",
             "group": "Logs",
             "label": "App loading log level"
           }
@@ -1071,7 +1071,7 @@
           "title": "Web Api",
           "type": "string",
           "ui": {
-            "at_default": "Same as log level",
+            "follows": "logging.log_level",
             "group": "Logs",
             "label": "Web API log level"
           }
@@ -1088,7 +1088,7 @@
           "title": "Websocket",
           "type": "string",
           "ui": {
-            "at_default": "Same as log level",
+            "follows": "logging.log_level",
             "group": "Logs",
             "label": "Home Assistant connection log level"
           }
@@ -1105,7 +1105,7 @@
           "title": "File Watcher",
           "type": "string",
           "ui": {
-            "at_default": "Same as log level",
+            "follows": "logging.log_level",
             "group": "Logs",
             "label": "File watching log level"
           }
@@ -1122,7 +1122,7 @@
           "title": "Task Bucket",
           "type": "string",
           "ui": {
-            "at_default": "Same as log level",
+            "follows": "logging.log_level",
             "group": "Logs",
             "label": "Background task log level"
           }
@@ -1139,7 +1139,7 @@
           "title": "Command Executor",
           "type": "string",
           "ui": {
-            "at_default": "Same as log level",
+            "follows": "logging.log_level",
             "group": "Logs",
             "label": "Run recording log level"
           }
@@ -1156,7 +1156,7 @@
           "title": "Apps",
           "type": "string",
           "ui": {
-            "at_default": "Same as log level",
+            "follows": "logging.log_level",
             "group": "Logs",
             "label": "App log level"
           }
@@ -1173,7 +1173,7 @@
           "title": "State Proxy",
           "type": "string",
           "ui": {
-            "at_default": "Same as log level",
+            "follows": "logging.log_level",
             "group": "Logs",
             "label": "State cache log level"
           }
@@ -1190,7 +1190,7 @@
           "title": "Api",
           "type": "string",
           "ui": {
-            "at_default": "Same as log level",
+            "follows": "logging.log_level",
             "group": "Logs",
             "label": "Home Assistant requests log level"
           }

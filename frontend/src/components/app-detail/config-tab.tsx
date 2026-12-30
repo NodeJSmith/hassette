@@ -1,15 +1,17 @@
 /** An app's Config tab: the settings someone set, then the rest. Read-only. */
 
 import { useQuery } from "@tanstack/react-query";
+import { useState } from "react";
 
 import { getAppConfig } from "../../api/endpoints";
 import { queryKeys } from "../../lib/query-keys";
 import { nameList } from "../../utils/format";
 import { fileName } from "../../utils/setting-value";
+import { toggled } from "../../utils/toggle";
 import { SectionHeading } from "../new-look/new-look-page";
 import { NothingMatches, Panel } from "../new-look/panel";
 import { RstText } from "../new-look/rst-text";
-import { SettingNote, SettingRow, SettingText } from "../new-look/setting-row";
+import { AllowedValues, SettingNote, SettingRow, SettingText } from "../new-look/setting-row";
 import { ErrorAlert } from "../shared/error-alert";
 import { Spinner } from "../shared/spinner";
 import { type AppSetting, appSettings, type InstanceValue, isOverride } from "./config-model";
@@ -38,12 +40,18 @@ function Values({ setting }: { setting: AppSetting }) {
         </span>
       ))}
       {setting.set && setting.standard !== null && <SettingNote>Default: {setting.standard}</SettingNote>}
-      {!listed && setting.values[0]?.elsewhere && <SettingNote>{sourceNote(setting.values[0].elsewhere)}</SettingNote>}
+      {!listed && !setting.alsoSet && setting.values[0]?.elsewhere && (
+        <SettingNote>{sourceNote(setting.values[0].elsewhere)}</SettingNote>
+      )}
+      {setting.alsoSet && (
+        <SettingNote>Also set in {setting.alsoSet.name ? fileName(setting.alsoSet.name) : "the config"}</SettingNote>
+      )}
     </>
   );
 }
 
 function SettingsPanel({ settings }: { settings: AppSetting[] }) {
+  const [open, setOpen] = useState<string[]>([]);
   return (
     <Panel>
       {settings.map((setting) => (
@@ -60,6 +68,9 @@ function SettingsPanel({ settings }: { settings: AppSetting[] }) {
           }
           value={<Values setting={setting} />}
           own={isOverride(setting)}
+          details={setting.allowed.length > 0 ? <AllowedValues values={setting.allowed} /> : undefined}
+          open={open.includes(setting.name)}
+          onToggle={() => setOpen(toggled(open, setting.name))}
         />
       ))}
     </Panel>

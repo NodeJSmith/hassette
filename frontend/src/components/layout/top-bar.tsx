@@ -1,6 +1,8 @@
 import { useEffect } from "react";
 import { useLocation } from "wouter";
 
+import { ConnectionIndicator } from "@/components/shared/system-health";
+import { BREAKPOINT_SIDEBAR, useMediaQuery } from "@/hooks/use-media-query";
 import { cn } from "@/lib/utils";
 
 import { useQueryParams } from "../../hooks/use-query-params";
@@ -27,10 +29,12 @@ function useWindowParam(): void {
   }, []);
 }
 
-/** The bar above every page: the way back, the time range, and "Jump to". A phone has "Jump to" in its header. */
+/** The bar above every page: the way back, the time range, whether Hassette is connected, and "Jump to". A phone has
+ *  the last two in its header. */
 export function TopBar({ onOpenJump, slotRef }: TopBarProps) {
   const [location] = useLocation();
   const showRange = usesTimeRange(location);
+  const isPhone = useMediaQuery(BREAKPOINT_SIDEBAR);
   useWindowParam();
 
   return (
@@ -45,6 +49,7 @@ export function TopBar({ onOpenJump, slotRef }: TopBarProps) {
       <div className="flex items-center gap-3 empty:hidden" ref={slotRef} />
       <div className="ml-auto flex items-center gap-3">
         {showRange && <TimePresetSelector />}
+        {!isPhone && <ConnectionIndicator />}
         <button
           type="button"
           className="flex min-h-[39px] cursor-pointer items-center gap-3.5 rounded-[9px] border border-[var(--look-edge)] bg-[var(--look-panel)] px-3 py-[5px] [font-family:inherit] text-sm whitespace-nowrap text-[var(--look-ink-dim)] shadow-[var(--look-raise-small)] hover:bg-[var(--look-hover)] max-sidebar:hidden"

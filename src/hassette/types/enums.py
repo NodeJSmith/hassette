@@ -65,6 +65,10 @@ class BlockingIOBehavior(StrEnum):
       ``ERROR`` cannot retroactively interrupt a Tier 1 stall — it only records and warns."""
 
 
+DEFAULT_BLOCKING_IO_BEHAVIOR = BlockingIOBehavior.WARN
+"""What a blocking call does when neither the app nor ``blocking_io.behavior`` says."""
+
+
 class GuardOutcome(StrEnum):
     """The result of handing a trigger to an ``ExecutionModeGuard`` through ``run_through_guard``."""
 

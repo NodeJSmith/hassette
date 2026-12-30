@@ -5203,7 +5203,23 @@
               "$ref": "#/components/schemas/AppInstanceSettings"
             },
             "type": "array",
-            "title": "Instances"
+            "title": "Instances",
+            "description": "Each configured instance's settings, in config order."
+          },
+          "hassette_defaults": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "type": "object",
+            "title": "Hassette Defaults",
+            "description": "What each setting that follows Hassette's own comes to while the app leaves it unset, by field name. ``None``\nwhen that differs between parts of Hassette."
           }
         },
         "type": "object",

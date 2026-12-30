@@ -1,6 +1,6 @@
 /** How a setting's value reads, on the Config page and an app's Config tab. */
 
-import type { UiHints } from "../api/config-view-types";
+import type { SchemaNode, UiHints } from "../api/config-view-types";
 import { durationWords, pluralize } from "./format";
 
 /** What the server sends in place of a secret that is set (`MASK_SENTINEL` in `web/config_view.py`). */
@@ -31,3 +31,22 @@ export function valueText(value: unknown, ui: UiHints = {}): string {
 
 /** The last part of a path, such as ".env". */
 export const fileName = (path: string): string => path.split(/[\\/]/).pop() ?? path;
+
+/** The only values a setting takes, as they're written in the config, or [] when it isn't limited to a few. */
+export function allowedValues(node: SchemaNode | undefined): string[] {
+  const listed = [node, ...((node?.anyOf as SchemaNode[] | undefined) ?? [])].flatMap(
+    (each) => (each?.enum as unknown[] | undefined) ?? [],
+  );
+  return listed.filter((value) => value !== null).map(String);
+}
+
+/** Two values from the server that are the same setting, whatever order their keys came in. */
+export function sameValue(a: unknown, b: unknown): boolean {
+  if (typeof a !== "object" || typeof b !== "object" || a === null || b === null) return a === b;
+  if (Array.isArray(a) !== Array.isArray(b)) return false;
+  const [left, right] = [a as Record<string, unknown>, b as Record<string, unknown>];
+  const keys = Object.keys(left);
+  return (
+    keys.length === Object.keys(right).length && keys.every((key) => key in right && sameValue(left[key], right[key]))
+  );
+}

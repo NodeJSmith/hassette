@@ -221,9 +221,21 @@ describe("DiagnosticsPage", () => {
     withCounts();
     window.history.replaceState(null, "", "/diagnostics?tab=details");
 
-    const { findByTestId, getByText } = render();
+    const { findByTestId, getByTestId, getByText } = render();
 
-    expect((await findByTestId("diag-counter")).textContent).toBe("Log lines not saved0");
-    expect(getByText(/Home Assistant, .* and Web UI and API have no counters\./)).toBeDefined();
+    expect((await findByTestId("diag-counter")).textContent).toMatch(/^Log lines not saved.*0$/);
+    expect(getByText(/Nothing is counted for “Home Assistant”, .* and “Web UI and API”\./)).toBeDefined();
+    expect(getByTestId("diag-verdict").textContent).toContain("Nothing was lost or failed");
+  });
+
+  it("lights up the part a link went to, then lets it go", async () => {
+    withCounts();
+    window.history.replaceState(null, "", "/diagnostics?tab=details&part=Logs");
+
+    const { findByTestId } = render();
+    const section = (await findByTestId("diag-counter")).closest("section");
+
+    expect(section?.dataset.lit).toBe("true");
+    await waitFor(() => expect(section?.dataset.lit).toBeUndefined(), { timeout: 3000 });
   });
 });

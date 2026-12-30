@@ -47,9 +47,9 @@ describe("Sidebar", () => {
     expect(screen.getByRole("button", { name: /switch to/i })).toBeDefined();
   });
 
-  it("has one connection status", () => {
+  it("leaves the connection status to the top bar", () => {
     renderSidebar();
-    expect(screen.getAllByRole("status")).toHaveLength(1);
+    expect(screen.queryByRole("status")).toBeNull();
   });
 });
 

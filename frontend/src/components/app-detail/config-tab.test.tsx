@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
 import { describe, expect, it } from "vitest";
 
@@ -23,7 +23,11 @@ const SCHEMA = {
     lamp: { type: "string", description: "The light to turn on." },
     off_after: { type: "integer", default: 10, description: "Minutes without motion." },
     api_key: { type: "string", default: null },
-    log_level: { default: null, description: "How much this app logs.\n\nMore about that." },
+    log_level: {
+      anyOf: [{ enum: ["DEBUG", "INFO"], type: "string" }, { type: "null" }],
+      default: null,
+      description: "How much this app logs.\n\nMore about that.",
+    },
   },
 };
 
@@ -50,6 +54,7 @@ function renderTab(overrides: Partial<AppConfigResponse> = {}, instanceName?: st
     framework_fields: ["instance_name", "log_level", "enabled", "autostart"],
     config_schema: SCHEMA,
     instances: [HALL],
+    hassette_defaults: { log_level: "INFO", framework_log_level: null, blocking_io_behavior: "warn" },
     ...overrides,
   };
   server.use(http.get(CONFIG_ENDPOINT, () => HttpResponse.json(config)));
@@ -90,10 +95,48 @@ describe("ConfigTab", () => {
     expect(row("off_after").textContent).not.toContain("From");
   });
 
+  it("says what an unset level comes to, and that Hassette chose it", async () => {
+    const unset = { log_level: null, framework_log_level: null };
+    renderTab({ instances: [instance("hall", unset, { log_level: DEFAULT, framework_log_level: DEFAULT })] });
+    await screen.findByTestId("config-tab-content");
+    expect(row("log_level").textContent).toContain("INFO (Hassette default)");
+    expect(row("framework_log_level").textContent).toContain("Varies by part of Hassette");
+  });
+
+  it("lists the allowed values once a setting is opened", async () => {
+    renderTab();
+    await screen.findByTestId("config-tab-content");
+    expect(row("log_level").textContent).not.toContain("Can be");
+    fireEvent.click(within(row("log_level")).getByRole("button"));
+    expect(row("log_level").textContent).toContain("Can be DEBUG or INFO");
+    expect(within(row("off_after")).queryByRole("button")).toBeNull();
+  });
+
+  it("lists a setting set to its default under Defaults, and says it's also set", async () => {
+    const same = instance("hall", { lamp: "light.hall", off_after: 10 }, { lamp: FILE, off_after: FILE });
+    renderTab({ instances: [same] });
+    await screen.findByTestId("config-tab-content");
+    expect(names().slice(0, 2)).toEqual(["lamp", "off_after"]);
+    expect(row("off_after").textContent).toContain("10Also set in hassette.toml");
+    expect(row("off_after").textContent).not.toContain("Default:");
+    expect(row("off_after").compareDocumentPosition(screen.getByText("Defaults"))).toBe(
+      Node.DOCUMENT_POSITION_PRECEDING,
+    );
+  });
+
+  it("keeps a setting under Overrides when only one instance has it at the default", async () => {
+    const porch = instance("porch", { lamp: "light.porch", off_after: 10 }, { lamp: FILE, off_after: FILE });
+    renderTab({ instances: [HALL, porch] });
+    await screen.findByTestId("config-tab-content");
+    expect(row("off_after").compareDocumentPosition(screen.getByText("Defaults"))).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    );
+  });
+
   it("keeps only the first paragraph of Hassette's own descriptions", async () => {
     renderTab();
     await screen.findByTestId("config-tab-content");
-    expect(row("log_level").textContent).toContain("How much this app logs.Same as Hassette's");
+    expect(row("log_level").textContent).toContain("How much this app logs.INFO");
   });
 
   it("lists each instance's value where they differ", async () => {

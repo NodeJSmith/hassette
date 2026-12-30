@@ -16,14 +16,13 @@ import pytest
 from hassette.app.app_config import AppConfig
 from hassette.config.models import BlockingIODetectionConfig
 from hassette.core.block_io_guard import (
-    DEFAULT_BLOCKING_IO_BEHAVIOR,
     format_attribution_label,
     resolve_blocking_io_behavior,
     resolve_owner,
 )
 from hassette.exceptions import HassetteBlockingIOWarning
 from hassette.testing import make_test_config
-from hassette.types.enums import BlockingIOBehavior
+from hassette.types.enums import DEFAULT_BLOCKING_IO_BEHAVIOR, BlockingIOBehavior
 
 
 def test_blocking_io_behavior_has_all_members() -> None:

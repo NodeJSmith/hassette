@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { Fragment, type ReactNode } from "react";
 
 import { cn } from "@/lib/utils";
 
@@ -73,4 +73,19 @@ export function SettingNote({ tone = "dim", children }: { tone?: "dim" | "warn";
 /** A value's words, quieter when they stand in for a secret. */
 export function SettingText({ text }: { text: string }) {
   return text === SECRET_TEXT ? <span className="font-normal text-[var(--look-ink-dim)]">{text}</span> : text;
+}
+
+/** What an opened setting can be set to, for one limited to a few values. */
+export function AllowedValues({ values }: { values: readonly string[] }) {
+  return (
+    <p className="text-[var(--look-ink-dim)]">
+      Can be{" "}
+      {values.map((value, index) => (
+        <Fragment key={value}>
+          {index > 0 && (index === values.length - 1 ? " or " : ", ")}
+          <code>{value}</code>
+        </Fragment>
+      ))}
+    </p>
+  );
 }

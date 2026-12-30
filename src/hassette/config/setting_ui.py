@@ -24,7 +24,7 @@ class SettingGroup(StrEnum):
 
 
 def setting_ui(
-    group: SettingGroup, label: str, *, unit: str | None = None, unset: str | None = None, at_default: str | None = None
+    group: SettingGroup, label: str, *, unit: str | None = None, unset: str | None = None, follows: str | None = None
 ) -> dict[str, JsonValue]:
     """Return the ``json_schema_extra`` for one setting.
 
@@ -33,7 +33,7 @@ def setting_ui(
         label: Its plain name.
         unit: What follows a number: "30 days".
         unset: Stands for an empty value.
-        at_default: Replaces the value while nobody has changed it.
+        follows: The official name of the setting this one takes its value from until someone sets it.
     """
-    hints = {"unit": unit, "unset": unset, "at_default": at_default}
+    hints = {"unit": unit, "unset": unset, "follows": follows}
     return {"ui": {"group": group.value, "label": label, **{key: value for key, value in hints.items() if value}}}

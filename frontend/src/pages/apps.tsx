@@ -141,13 +141,13 @@ export function AppsPage() {
       if (found.length === 0) return query ? nothing : null;
       return <Panel>{found.map((item) => row(item, false))}</Panel>;
     }
-    // A search covers every app, so the ones that need a look are listed again, under their own heading.
+    // A search covers every app, so the ones with problems are listed again, under their own heading.
     const listed = items.filter((item) => (query || !item.problem) && matches(item));
     if (listed.length === 0) return query ? nothing : null;
     return GROUP_ORDER.map((group) => {
       const inGroup = listed
         .filter((item) => groupOf(item, view, nowMs) === group)
-        .sort(group === "Needs a look" ? compareProblems : (a, b) => compareNewest(a, b, view));
+        .sort(group === "Problems" ? compareProblems : (a, b) => compareNewest(a, b, view));
       if (inGroup.length === 0) return null;
       return (
         <section key={group}>
