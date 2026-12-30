@@ -47,11 +47,23 @@ AuthorQuery = Annotated[
     QueryAuthor | None,
     Query(
         description="Filter log lines by who wrote them. Omit for the default view: app-authored lines plus "
-        "framework lines at ERROR and above. 'all' returns every line; 'app' or 'framework' returns only "
+        "framework lines at WARNING and above. 'all' returns every line; 'app' or 'framework' returns only "
         "that author's lines."
     ),
 ]
 """Author filter shared by the log routes; ``None`` applies the default view (see ``log_author_clause``)."""
+UntilQuery = Annotated[float | None, Query(allow_inf_nan=False, description="Only records at or before this time.")]
+LogAppKeyQuery = Annotated[
+    str | None, Query(description="Only this app's records. `__hassette__` selects the records no app owns.")
+]
+LogSearchQuery = Annotated[
+    str | None,
+    Query(
+        max_length=500,
+        description="Only records whose message, traceback, function, logger, app key or running handler or job "
+        "contains this text, ignoring the case of ASCII letters.",
+    ),
+]
 LimitQuery = Annotated[int, Query(ge=1, le=MAX_QUERY_LIMIT)]
 """Row limit, capped at ``MAX_QUERY_LIMIT``."""
 

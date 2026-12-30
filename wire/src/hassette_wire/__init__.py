@@ -102,12 +102,21 @@ from hassette_wire.literals import (
     LogAuthor,
     LogLevel,
     QueryAuthor,
+    QueryLogSort,
     QuerySourceTier,
     SettingSourceKind,
     SourceTier,
     SystemHealthStatus,
 )
-from hassette_wire.logs import ExecutionDetailResponse, LogEntry, LogLevelRequest, LogLevelResponse
+from hassette_wire.logs import (
+    ExecutionDetailResponse,
+    LogCountGroup,
+    LogCounts,
+    LogEntry,
+    LogLevelRequest,
+    LogLevelResponse,
+    LogPage,
+)
 from hassette_wire.problems import ProblemCode, ProblemDetail
 from hassette_wire.telemetry import (
     WINDOWED_ACTIVITY_PARTS,
@@ -237,16 +246,20 @@ __all__ = [
     "ListenerSummary",
     "LivenessResponse",
     "LogAuthor",
+    "LogCountGroup",
+    "LogCounts",
     "LogEntry",
     "LogHintWsMessage",
     "LogLevel",
     "LogLevelRequest",
     "LogLevelResponse",
+    "LogPage",
     "NeedsRestart",
     "PendingRestartSetting",
     "ProblemCode",
     "ProblemDetail",
     "QueryAuthor",
+    "QueryLogSort",
     "QuerySourceTier",
     "ReadinessResponse",
     "RefusedCall",

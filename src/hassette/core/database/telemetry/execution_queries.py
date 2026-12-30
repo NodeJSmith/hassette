@@ -28,6 +28,7 @@ from hassette.core.database.telemetry.helpers import (
     SQL_KIND_JOB,
     SQL_NO_FILTER,
     SQL_REFUSED_OUTCOMES,
+    SQL_REGISTRATION_JOINS,
     SQL_SOURCE_TIER_APP,
     SQL_STATUS_SKIPPED,
     SQL_STATUS_SUCCESS,
@@ -106,8 +107,7 @@ RUN_REGISTRATION_JOINS = """
 
 _FAILED_EXECUTIONS_FROM = f"""
     FROM executions e INDEXED BY idx_exec_status_time
-    LEFT JOIN listeners l ON l.id = e.listener_id
-    LEFT JOIN scheduled_jobs sj ON sj.id = e.job_id
+    {SQL_REGISTRATION_JOINS}
     WHERE e.status IN {SQL_FAILED_STATUSES}
 """
 """Failed runs with their registrations. Left alone, SQLite picks the source-tier index and reads every run in the

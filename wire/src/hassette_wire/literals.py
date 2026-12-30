@@ -33,6 +33,9 @@ QuerySourceTier = Literal["app", "framework", "all"]
 QueryAuthor = Literal["app", "framework", "all"]
 """Valid ``author`` values for log queries. 'all' disables the filter; omitting it applies the default view."""
 
+QueryLogSort = Literal["newest", "oldest", "level", "app", "handler"]
+"""Orders a log page can be sorted in. Under 'level', 'app' and 'handler', lines that tie are newest first."""
+
 ErrorRateClass = Literal["good", "warn", "bad"]
 """CSS classification for error rate percentage."""
 

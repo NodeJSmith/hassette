@@ -34,9 +34,9 @@ The execution ID marks one run of a handler or job. Every line written during th
 
 ## What Log Views Show by Default
 
-Every log view and `hassette log` apply one default: app-authored lines, plus framework lines at ERROR and above. The Logs page, an app's logs, an execution's logs, `hassette log` and `hassette execution` all show the same set. A Hassette error never hides behind the default.
+Every log view and `hassette log` apply one default: app-authored lines, plus framework lines at WARNING and above. The Logs page, an app's logs, an execution's logs, `hassette log` and `hassette execution` all show the same set. A Hassette error or warning, such as a lost connection to Home Assistant, never hides behind the default.
 
-Framework lines below ERROR take one opt-in. The **all framework lines** checkbox adds them to every web UI log view, and the browser remembers it. `--author all` does the same for `hassette log` and `hassette execution`. `--author app` and `--author framework` each show one author only, with no ERROR floor.
+Framework lines below WARNING take one opt-in. The **all framework lines** checkbox adds them to every web UI log view, and the browser remembers it. `--author all` does the same for `hassette log` and `hassette execution`. `--author app` and `--author framework` each show one author only, with no WARNING floor.
 
 The web UI marks framework lines with a **Framework** badge. The CLI's Author column reads `framework`. Console output prefixes the subject with `hassette:`, as in `[hassette:garage_door]`.
 
@@ -81,7 +81,7 @@ A thread started with `threading.Thread` begins with no work in progress. Its li
 
 A task started during a handler or job inherits that run's subject and execution ID. Its lines keep both even after the run that started it ends. An app's background task spawned from a handler shows up in that handler's execution logs for as long as it runs. The app's log view shows all of its lines either way.
 
-A Hassette task started during an app's run inherits the same context. Its lines from loggers no app owns then name an app they aren't about. These lines still read `framework`, so the default view hides them below ERROR. The logger name, shown in JSON output and matched by the Logs page search, identifies the service that wrote them.
+A Hassette task started during an app's run inherits the same context. Its lines from loggers no app owns then name an app they aren't about. These lines still read `framework`, so the default view hides them below WARNING. The logger name, shown in JSON output and matched by the Logs page search, identifies the service that wrote them.
 
 ## See Also
 

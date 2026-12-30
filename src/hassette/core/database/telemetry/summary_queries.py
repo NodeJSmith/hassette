@@ -1,10 +1,10 @@
-"""App-level summary and log query methods."""
+"""App-level summary query methods."""
 
 import asyncio
 import contextlib
 from typing import TYPE_CHECKING, Any
 
-from hassette_wire import QueryAuthor, QuerySourceTier
+from hassette_wire import QuerySourceTier
 
 from hassette.core.database.telemetry.helpers import (
     SQL_KIND_HANDLER,
@@ -13,9 +13,7 @@ from hassette.core.database.telemetry.helpers import (
     SQL_STATUS_TIMED_OUT,
     STORAGE_ERRORS,
     active_registration_views,
-    fetch_all_as_dicts,
     instance_clause,
-    log_record_filter_clauses,
     ran_duration_sql,
     row_to_dict,
     run_read_cleanup,
@@ -23,7 +21,6 @@ from hassette.core.database.telemetry.helpers import (
     source_tier_clause,
 )
 from hassette.exceptions import TelemetryUnavailableError
-from hassette.schemas.query_constants import EXECUTION_DETAIL_DEFAULT_LIMIT, RECENT_LOGS_DEFAULT_LIMIT
 from hassette.schemas.summary_models import AppHealthAggregates, AppHealthSummary
 from hassette.types.types import APP_SOURCE_TIER, is_framework_key
 
@@ -36,17 +33,8 @@ if TYPE_CHECKING:
     from hassette import Hassette
 
 
-# Shared prefix for log-record reads: every log row plus its owning execution's kind and
-# listener/job id (NULL when the record has no execution). Callers append WHERE/ORDER/LIMIT.
-LOG_RECORD_SELECT = """
-    SELECT lr.*, e.kind AS execution_kind, e.listener_id, e.job_id
-    FROM log_records lr
-    LEFT JOIN executions e ON lr.execution_id = e.execution_id
-"""
-
-
 class SummaryQueriesMixin:
-    """App-health and log summary query methods, mixed into TelemetryQueryService."""
+    """App-health summary query methods, mixed into TelemetryQueryService."""
 
     if TYPE_CHECKING:
         # Provided by TelemetryQueryService; declared for type narrowing within the mixin.
@@ -192,75 +180,6 @@ class SummaryQueriesMixin:
         except STORAGE_ERRORS as exc:
             raise TelemetryUnavailableError(str(exc)) from exc
         return results
-
-    # The e2e test double in tests/e2e/conftest.py stands in for this method, so its filter params must
-    # match these: drift would silently break e2e log filtering.
-    async def get_log_records(
-        self,
-        *,
-        limit: int = RECENT_LOGS_DEFAULT_LIMIT,
-        since: float | None = None,
-        app_key: str | None = None,
-        level: str | None = None,
-        execution_id: str | None = None,
-        author: QueryAuthor | None = None,
-        instance_name: str | None = None,
-    ) -> list[dict[str, Any]]:
-        """Fetch log records with optional filters, ordered by timestamp DESC.
-
-        ``author=None`` applies the default view (see ``log_author_clause``) before the ``LIMIT``, so
-        hidden framework lines never use up the row cap.
-        """
-        clauses, params = log_record_filter_clauses(
-            since=since,
-            app_key=app_key,
-            level=level,
-            execution_id=execution_id,
-            author=author,
-            instance_name=instance_name,
-        )
-
-        where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
-        params["limit"] = limit
-
-        query = f"""
-            {LOG_RECORD_SELECT}
-            {where}
-            ORDER BY lr.timestamp DESC, lr.seq DESC
-            LIMIT :limit
-        """
-        return await fetch_all_as_dicts(self.execute(query, params))
-
-    async def get_log_records_by_execution(
-        self,
-        execution_id: str,
-        *,
-        limit: int = EXECUTION_DETAIL_DEFAULT_LIMIT,
-        author: QueryAuthor | None = None,
-    ) -> tuple[list[dict[str, Any]], bool]:
-        """Fetch a single execution's log records, ordered by seq ASC.
-
-        ``author`` filters as in ``get_log_records``; ``None`` applies the default view.
-        """
-        clauses, params = log_record_filter_clauses(
-            since=None,
-            app_key=None,
-            level=None,
-            execution_id=execution_id,
-            author=author,
-            instance_name=None,
-        )
-        params["limit"] = limit + 1
-        query = f"""
-            {LOG_RECORD_SELECT}
-            WHERE {" AND ".join(clauses)}
-            ORDER BY lr.seq ASC
-            LIMIT :limit
-        """
-        async with self.execute(query, params) as cursor:
-            rows = list(await cursor.fetchall())
-        truncated = len(rows) > limit
-        return [row_to_dict(row) for row in rows[:limit]], truncated
 
 
 # Registration queries count distinct handler/job identities across all instances, not rows.

@@ -371,15 +371,15 @@ class HassetteClient:
 
         Args:
             limit: The most records to return.
-            app_key: Only records emitted by this app.
+            app_key: Only records emitted by this app. ``"__hassette__"`` selects the records no app owns.
             instance_name: Only records emitted by this app instance; requires ``app_key``. ``None`` covers every
                 instance.
-            level: Only records at this level. Without ``author``, framework lines below ERROR stay excluded
+            level: Only records at this level. Without ``author``, framework lines below WARNING stay excluded
                 whatever level this asks for; pass ``author="all"`` to see them.
             since: Only records at or after this Unix timestamp.
             execution_id: Only records emitted during this handler or job execution.
             author: ``"app"`` or ``"framework"`` lines only, or ``"all"``. ``None`` returns the server's default
-                view: app-authored lines plus framework lines at ERROR and above.
+                view: app-authored lines plus framework lines at WARNING and above.
 
         Raises:
             TelemetryUnavailableError: The log store couldn't be read.
@@ -412,7 +412,7 @@ class HassetteClient:
             execution_id: The handler or job execution.
             limit: The most API writes, and separately the most log records, to return.
             author: ``"app"`` or ``"framework"`` lines only, or ``"all"``. ``None`` returns the server's default
-                view: app-authored lines plus framework lines at ERROR and above. Doesn't filter API writes.
+                view: app-authored lines plus framework lines at WARNING and above. Doesn't filter API writes.
 
         Raises:
             TelemetryUnavailableError: The telemetry store couldn't be read.

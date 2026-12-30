@@ -1597,8 +1597,10 @@
                   "type": "null"
                 }
               ],
+              "description": "Only this app's records. `__hassette__` selects the records no app owns.",
               "title": "App Key"
-            }
+            },
+            "description": "Only this app's records. `__hassette__` selects the records no app owns."
           },
           {
             "name": "level",
@@ -1613,10 +1615,10 @@
                   "type": "null"
                 }
               ],
-              "description": "Only records at this level. Without 'author', framework lines below ERROR stay excluded whatever level this asks for; pass author=all to see them.",
+              "description": "Only records at this level. Without 'author', framework lines below WARNING stay excluded whatever level this asks for; pass author=all to see them.",
               "title": "Level"
             },
-            "description": "Only records at this level. Without 'author', framework lines below ERROR stay excluded whatever level this asks for; pass author=all to see them."
+            "description": "Only records at this level. Without 'author', framework lines below WARNING stay excluded whatever level this asks for; pass author=all to see them."
           },
           {
             "name": "since",
@@ -1668,10 +1670,10 @@
                   "type": "null"
                 }
               ],
-              "description": "Filter log lines by who wrote them. Omit for the default view: app-authored lines plus framework lines at ERROR and above. 'all' returns every line; 'app' or 'framework' returns only that author's lines.",
+              "description": "Filter log lines by who wrote them. Omit for the default view: app-authored lines plus framework lines at WARNING and above. 'all' returns every line; 'app' or 'framework' returns only that author's lines.",
               "title": "Author"
             },
-            "description": "Filter log lines by who wrote them. Omit for the default view: app-authored lines plus framework lines at ERROR and above. 'all' returns every line; 'app' or 'framework' returns only that author's lines."
+            "description": "Filter log lines by who wrote them. Omit for the default view: app-authored lines plus framework lines at WARNING and above. 'all' returns every line; 'app' or 'framework' returns only that author's lines."
           },
           {
             "name": "instance_name",
@@ -1703,6 +1705,428 @@
                     "$ref": "#/components/schemas/LogEntry"
                   },
                   "title": "Response Get Logs Api Logs Recent Get"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "`telemetry_unavailable`: the telemetry store could not be read",
+            "x-problem-codes": [
+              "telemetry_unavailable"
+            ],
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/logs": {
+      "get": {
+        "tags": [
+          "logs"
+        ],
+        "summary": "Get Log Page",
+        "description": "Return one page of the log records that match the filters, however many match in all.",
+        "operationId": "get_log_page_api_logs_get",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 2000,
+              "minimum": 1,
+              "default": 200,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "newest",
+                "oldest",
+                "level",
+                "app",
+                "handler"
+              ],
+              "type": "string",
+              "default": "newest",
+              "title": "Sort"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The previous page's next_cursor. Send the same filters and sort with it. A run is recorded when it ends, so with sort=handler, a handler filter or a search on a handler name, paging can miss the lines of a run that ended between two pages.",
+              "title": "Cursor"
+            },
+            "description": "The previous page's next_cursor. Send the same filters and sort with it. A run is recorded when it ends, so with sort=handler, a handler filter or a search on a handler name, paging can miss the lines of a run that ended between two pages."
+          },
+          {
+            "name": "since",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Since"
+            }
+          },
+          {
+            "name": "until",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only records at or before this time.",
+              "title": "Until"
+            },
+            "description": "Only records at or before this time."
+          },
+          {
+            "name": "app_key",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only this app's records. `__hassette__` selects the records no app owns.",
+              "title": "App Key"
+            },
+            "description": "Only this app's records. `__hassette__` selects the records no app owns."
+          },
+          {
+            "name": "instance_name",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "App instance name. Omit for every instance of the app.",
+              "title": "Instance Name"
+            },
+            "description": "App instance name. Omit for every instance of the app."
+          },
+          {
+            "name": "level",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only records at one of these levels. Repeatable.",
+              "title": "Level"
+            },
+            "description": "Only records at one of these levels. Repeatable."
+          },
+          {
+            "name": "handler",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only records written while a handler or job with one of these handler_method values ran.",
+              "title": "Handler"
+            },
+            "description": "Only records written while a handler or job with one of these handler_method values ran."
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 500
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only records whose message, traceback, function, logger, app key or running handler or job contains this text, ignoring the case of ASCII letters.",
+              "title": "Search"
+            },
+            "description": "Only records whose message, traceback, function, logger, app key or running handler or job contains this text, ignoring the case of ASCII letters."
+          },
+          {
+            "name": "author",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "app",
+                    "framework",
+                    "all"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Filter log lines by who wrote them. Omit for the default view: app-authored lines plus framework lines at WARNING and above. 'all' returns every line; 'app' or 'framework' returns only that author's lines.",
+              "title": "Author"
+            },
+            "description": "Filter log lines by who wrote them. Omit for the default view: app-authored lines plus framework lines at WARNING and above. 'all' returns every line; 'app' or 'framework' returns only that author's lines."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LogPage"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "`telemetry_unavailable`: the telemetry store could not be read",
+            "x-problem-codes": [
+              "telemetry_unavailable"
+            ],
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/logs/counts": {
+      "get": {
+        "tags": [
+          "logs"
+        ],
+        "summary": "Get Log Counts",
+        "description": "Count every matching log record by app, handler, level and author.",
+        "operationId": "get_log_counts_api_logs_counts_get",
+        "parameters": [
+          {
+            "name": "since",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Since"
+            }
+          },
+          {
+            "name": "until",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only records at or before this time.",
+              "title": "Until"
+            },
+            "description": "Only records at or before this time."
+          },
+          {
+            "name": "app_key",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only this app's records. `__hassette__` selects the records no app owns.",
+              "title": "App Key"
+            },
+            "description": "Only this app's records. `__hassette__` selects the records no app owns."
+          },
+          {
+            "name": "instance_name",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "App instance name. Omit for every instance of the app.",
+              "title": "Instance Name"
+            },
+            "description": "App instance name. Omit for every instance of the app."
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 500
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only records whose message, traceback, function, logger, app key or running handler or job contains this text, ignoring the case of ASCII letters.",
+              "title": "Search"
+            },
+            "description": "Only records whose message, traceback, function, logger, app key or running handler or job contains this text, ignoring the case of ASCII letters."
+          },
+          {
+            "name": "after_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only records stored after this id.",
+              "title": "After Id"
+            },
+            "description": "Only records stored after this id."
+          },
+          {
+            "name": "up_to_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only records stored up to this id.",
+              "title": "Up To Id"
+            },
+            "description": "Only records stored up to this id."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LogCounts"
                 }
               }
             }
@@ -2019,10 +2443,10 @@
                   "type": "null"
                 }
               ],
-              "description": "Filter log lines by who wrote them. Omit for the default view: app-authored lines plus framework lines at ERROR and above. 'all' returns every line; 'app' or 'framework' returns only that author's lines.",
+              "description": "Filter log lines by who wrote them. Omit for the default view: app-authored lines plus framework lines at WARNING and above. 'all' returns every line; 'app' or 'framework' returns only that author's lines.",
               "title": "Author"
             },
-            "description": "Filter log lines by who wrote them. Omit for the default view: app-authored lines plus framework lines at ERROR and above. 'all' returns every line; 'app' or 'framework' returns only that author's lines."
+            "description": "Filter log lines by who wrote them. Omit for the default view: app-authored lines plus framework lines at WARNING and above. 'all' returns every line; 'app' or 'framework' returns only that author's lines."
           }
         ],
         "responses": {
@@ -6686,6 +7110,113 @@
         "title": "LivenessResponse",
         "description": "Response model for GET /api/health/live."
       },
+      "LogCountGroup": {
+        "properties": {
+          "app_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "App Key",
+            "description": "``None`` for lines no app owns."
+          },
+          "handler_method": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Handler Method",
+            "description": "``None`` for lines written outside a handler or job."
+          },
+          "handler_kind": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "handler",
+                  "job"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Handler Kind"
+          },
+          "level": {
+            "type": "string",
+            "enum": [
+              "DEBUG",
+              "INFO",
+              "WARNING",
+              "ERROR",
+              "CRITICAL"
+            ],
+            "title": "Level"
+          },
+          "author": {
+            "type": "string",
+            "enum": [
+              "app",
+              "framework"
+            ],
+            "title": "Author"
+          },
+          "count": {
+            "type": "integer",
+            "title": "Count"
+          },
+          "latest_timestamp": {
+            "type": "number",
+            "title": "Latest Timestamp",
+            "description": "When the newest record in the group was emitted."
+          }
+        },
+        "type": "object",
+        "required": [
+          "app_key",
+          "handler_method",
+          "handler_kind",
+          "level",
+          "author",
+          "count",
+          "latest_timestamp"
+        ],
+        "title": "LogCountGroup",
+        "description": "How many records share an app, handler, level and author."
+      },
+      "LogCounts": {
+        "properties": {
+          "groups": {
+            "items": {
+              "$ref": "#/components/schemas/LogCountGroup"
+            },
+            "type": "array",
+            "title": "Groups",
+            "description": "Sum the groups that match a filter to get its count."
+          },
+          "snapshot_id": {
+            "type": "integer",
+            "title": "Snapshot Id",
+            "description": "The newest record id these counts include: ``up_to_id`` when the request gave one."
+          }
+        },
+        "type": "object",
+        "required": [
+          "groups",
+          "snapshot_id"
+        ],
+        "title": "LogCounts",
+        "description": "Log record counts by every dimension a log view filters on, served by ``GET /api/logs/counts``."
+      },
       "LogEntry": {
         "properties": {
           "id": {
@@ -6836,6 +7367,16 @@
               }
             ],
             "title": "Job Id"
+          },
+          "handler": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/HandlerRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "type": "object",
@@ -6848,7 +7389,7 @@
           "message"
         ],
         "title": "LogEntry",
-        "description": "One captured log record.\n\n``id`` identifies the stored record; ``seq`` orders records emitted by one server run. ``app_key``\nand ``instance_*`` are set for records an app emitted and ``None`` for framework records.\n``execution_*``, ``listener_id`` and ``job_id`` are set only for records emitted while a handler or\njob was running. ``author`` says who wrote the line: ``\"app\"`` for an app's own code, ``\"framework\"`` for\nHassette's, including its lines about an app."
+        "description": "One captured log record.\n\n``id`` identifies the stored record; ``seq`` orders records emitted by one server run. ``app_key``\nand ``instance_*`` are set for records an app emitted and ``None`` for framework records.\n``execution_*``, ``listener_id``, ``job_id`` and ``handler`` are set only for records emitted while a handler\nor job was running. ``author`` says who wrote the line: ``\"app\"`` for an app's own code, ``\"framework\"`` for\nHassette's, including its lines about an app."
       },
       "LogLevelRequest": {
         "properties": {
@@ -6895,6 +7436,42 @@
         ],
         "title": "LogLevelResponse",
         "description": "Response for PUT /api/logs/level."
+      },
+      "LogPage": {
+        "properties": {
+          "entries": {
+            "items": {
+              "$ref": "#/components/schemas/LogEntry"
+            },
+            "type": "array",
+            "title": "Entries"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Cursor",
+            "description": "Send as ``cursor``, with the same filters and sort, for the next page. ``None`` on the last page."
+          },
+          "snapshot_id": {
+            "type": "integer",
+            "title": "Snapshot Id",
+            "description": "The newest record id stored when the first page was read; no page of this listing holds a later one. Send it\nto ``GET /api/logs/counts`` as ``after_id`` to count what has been logged since."
+          }
+        },
+        "type": "object",
+        "required": [
+          "entries",
+          "next_cursor",
+          "snapshot_id"
+        ],
+        "title": "LogPage",
+        "description": "One page of log records, served by ``GET /api/logs``."
       },
       "NeedsRestart": {
         "properties": {

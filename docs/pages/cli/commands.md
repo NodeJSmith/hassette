@@ -416,9 +416,9 @@ $ hassette log --author all --limit 5
 
 A line logged with an exception shows the exception's type and message, such as `ValueError: kaboom`, under its message. `--json` includes the full traceback in `exc_info`, and the dashboard's log detail shows it too. A line logged with `stack_info=True` stores its call stack at the end of the message.
 
-By default, the list holds app-authored lines plus Hassette's own lines at `ERROR` and above. `--author all` adds the rest of Hassette's lines. The Author column marks Hassette's lines `framework`. `--author app` and `--author framework` show only one side.
+By default, the list holds app-authored lines plus Hassette's own lines at `WARNING` and above. `--author all` adds the rest of Hassette's lines. The Author column marks Hassette's lines `framework`. `--author app` and `--author framework` show only one side.
 
-`--level error` shows only lines at that exact level, not that level and above. The level is case-insensitive, and an unknown level exits with the server's error. Hassette's own lines below `ERROR` stay hidden under `--level` too, so `--level info --author all` is needed to see its `INFO` lines.
+`--level error` shows only lines at that exact level, not that level and above. The level is case-insensitive, and an unknown level exits with the server's error. Hassette's own lines below `WARNING` stay hidden under `--level` too, so `--level info --author all` is needed to see its `INFO` lines.
 
 `--instance` is not supported on this command; the CLI exits with a usage error if provided. `--app` filters by app key.
 
@@ -449,7 +449,7 @@ A summary block comes first: kind, status, when it started, and how long it ran.
 
 Next comes a table of the [API writes](../core-concepts/database-telemetry.md#what-is-collected) the run sent: when each was sent, its kind, operation (such as `light.turn_on`), target, outcome, and error code. A `pending` outcome means Home Assistant hasn't answered yet. When the run made more writes than `--limit`, a notice on stderr says how many are shown. The table is left out when the run made no writes.
 
-The last table shows timestamp, level, author, function name, line number, and message for each log entry captured during that execution. Like `hassette log`, it leaves out Hassette's own lines below ERROR unless `--author all` is passed.
+The last table shows timestamp, level, author, function name, line number, and message for each log entry captured during that execution. Like `hassette log`, it leaves out Hassette's own lines below WARNING unless `--author all` is passed.
 
 Execution records are written in batches, so a run from the last few seconds may not have one yet, and retention eventually removes old ones. When there's no record, the command still shows the writes and logs and prints "Execution record not found" on stderr. Retry in a few seconds if the run just happened.
 
@@ -570,7 +570,7 @@ These flags appear across multiple commands.
 | `--since <duration>`   | relative or absolute         | `listener`, `job`, `log`, `blocking`, `app health`, `app activity` | Time window for filtering. See [`--since` format](#--since-format).                                                                         |
 | `--limit <n>`          | integer                      | `log`, `execution`, `app activity`, per-ID commands          | Maximum number of records to return.                                                                                                        |
 | `--source-tier <tier>` | `app`, `framework`, or `all` | `listener`, `job`, `app health`                              | Filters by source tier. `app` returns user automation records. `framework` returns internal Hassette component records. `all` returns both. |
-| `--author <author>`    | `app`, `framework`, or `all` | `log`, `execution`                                           | Filters log lines by who wrote them. `app` returns lines from app code. `framework` returns lines Hassette wrote. `all` returns both. Omitted, it returns app lines plus framework lines at ERROR and above. |
+| `--author <author>`    | `app`, `framework`, or `all` | `log`, `execution`                                           | Filters log lines by who wrote them. `app` returns lines from app code. `framework` returns lines Hassette wrote. `all` returns both. Omitted, it returns app lines plus framework lines at WARNING and above. |
 | `--json`               | n/a                          | all commands                                                 | Outputs as JSON. See [Output Modes](configuration.md#output-modes).                                                                         |
 
 ### Global flags

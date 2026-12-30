@@ -59,6 +59,10 @@ class TelemetryUnavailableError(HassetteError):
     """The telemetry store could not satisfy a read (down, slow, or closed)."""
 
 
+class InvalidLogCursorError(HassetteError):
+    """A log page cursor that this server didn't issue for the requested sort."""
+
+
 class WriteQueueUnavailableError(HassetteError):
     """Raised by ``DatabaseService.submit()``/``enqueue()`` when the write queue is gone.
 

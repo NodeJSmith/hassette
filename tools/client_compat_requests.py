@@ -50,7 +50,7 @@ ALL_TIERS = {"source_tier": "all"}
 """Routes that filter by source tier default to ``app``; ``all`` puts framework rows in the fixtures too."""
 
 ALL_AUTHORS = {"author": "all"}
-"""Log routes hide framework lines below ERROR by default; ``all`` puts every seeded log row in the fixtures."""
+"""Log routes hide framework lines below WARNING by default; ``all`` puts every seeded log row in the fixtures."""
 
 SINCE_EPOCH = {"since": "0"}
 """Makes app-grid compute its windowed parts: it fills ``activity_buckets`` and ``last_error`` only when given
@@ -314,6 +314,8 @@ def success_requests(ids: SeedIds) -> list[FixtureRequest]:
         FixtureRequest("app-multi-config", "GET", "/api/apps/{app_key}/config", multi_app),
         FixtureRequest("app-source", "GET", "/api/apps/{app_key}/source", my_app),
         FixtureRequest("logs-recent", "GET", "/api/logs/recent", query=ALL_AUTHORS),
+        FixtureRequest("logs-page", "GET", "/api/logs", query=ALL_AUTHORS),
+        FixtureRequest("logs-counts", "GET", "/api/logs/counts"),
         FixtureRequest("log-level", "PUT", "/api/logs/level", body={"logger": "hassette", "level": "DEBUG"}),
         FixtureRequest("execution-detail", "GET", "/api/executions/{execution_id}", logged_execution, ALL_AUTHORS),
         FixtureRequest("calls", "GET", "/api/calls"),

@@ -55,7 +55,7 @@ $ hassette log --limit 5
 └─────────┴─────────┴───────────┴────────┴──────────┴─────────────────┴──────────────────────────────────────┘
 ```
 
-`hassette log` shows the most recent log entries: every line your apps wrote, plus Hassette's own lines at ERROR and above. The `Author` column marks Hassette's lines `framework`, including ones it writes about your app, like the failed service call above. Add `--author all` to see the rest of Hassette's lines. Narrow to a specific app with `--app <key>` (the `App` column from the table above), or go back further with `--since 1h`.
+`hassette log` shows the most recent log entries: every line your apps wrote, plus Hassette's own lines at WARNING and above. The `Author` column marks Hassette's lines `framework`, including ones it writes about your app, like the failed service call above. Add `--author all` to see the rest of Hassette's lines. Narrow to a specific app with `--app <key>` (the `App` column from the table above), or go back further with `--since 1h`.
 
 If Hassette isn't running, every command gives the same error:
 

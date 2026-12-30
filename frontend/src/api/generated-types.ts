@@ -461,6 +461,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/logs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Log Page
+         * @description Return one page of the log records that match the filters, however many match in all.
+         */
+        get: operations["get_log_page_api_logs_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/logs/counts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Log Counts
+         * @description Count every matching log record by app, handler, level and author.
+         */
+        get: operations["get_log_counts_api_logs_counts_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/logs/level": {
         parameters: {
             query?: never;
@@ -2723,13 +2763,64 @@ export interface components {
             status: "live";
         };
         /**
+         * LogCountGroup
+         * @description How many records share an app, handler, level and author.
+         */
+        LogCountGroup: {
+            /**
+             * App Key
+             * @description ``None`` for lines no app owns.
+             */
+            app_key: string | null;
+            /**
+             * Handler Method
+             * @description ``None`` for lines written outside a handler or job.
+             */
+            handler_method: string | null;
+            /** Handler Kind */
+            handler_kind: ("handler" | "job") | null;
+            /**
+             * Level
+             * @enum {string}
+             */
+            level: "DEBUG" | "INFO" | "WARNING" | "ERROR" | "CRITICAL";
+            /**
+             * Author
+             * @enum {string}
+             */
+            author: "app" | "framework";
+            /** Count */
+            count: number;
+            /**
+             * Latest Timestamp
+             * @description When the newest record in the group was emitted.
+             */
+            latest_timestamp: number;
+        };
+        /**
+         * LogCounts
+         * @description Log record counts by every dimension a log view filters on, served by ``GET /api/logs/counts``.
+         */
+        LogCounts: {
+            /**
+             * Groups
+             * @description Sum the groups that match a filter to get its count.
+             */
+            groups: components["schemas"]["LogCountGroup"][];
+            /**
+             * Snapshot Id
+             * @description The newest record id these counts include: ``up_to_id`` when the request gave one.
+             */
+            snapshot_id: number;
+        };
+        /**
          * LogEntry
          * @description One captured log record.
          *
          *     ``id`` identifies the stored record; ``seq`` orders records emitted by one server run. ``app_key``
          *     and ``instance_*`` are set for records an app emitted and ``None`` for framework records.
-         *     ``execution_*``, ``listener_id`` and ``job_id`` are set only for records emitted while a handler or
-         *     job was running. ``author`` says who wrote the line: ``"app"`` for an app's own code, ``"framework"`` for
+         *     ``execution_*``, ``listener_id``, ``job_id`` and ``handler`` are set only for records emitted while a handler
+         *     or job was running. ``author`` says who wrote the line: ``"app"`` for an app's own code, ``"framework"`` for
          *     Hassette's, including its lines about an app.
          */
         LogEntry: {
@@ -2768,6 +2859,7 @@ export interface components {
             listener_id?: number | null;
             /** Job Id */
             job_id?: number | null;
+            handler?: components["schemas"]["HandlerRef"] | null;
         };
         /**
          * LogLevelRequest
@@ -2794,6 +2886,25 @@ export interface components {
              * @enum {string}
              */
             effective_level: "DEBUG" | "INFO" | "WARNING" | "ERROR" | "CRITICAL";
+        };
+        /**
+         * LogPage
+         * @description One page of log records, served by ``GET /api/logs``.
+         */
+        LogPage: {
+            /** Entries */
+            entries: components["schemas"]["LogEntry"][];
+            /**
+             * Next Cursor
+             * @description Send as ``cursor``, with the same filters and sort, for the next page. ``None`` on the last page.
+             */
+            next_cursor: string | null;
+            /**
+             * Snapshot Id
+             * @description The newest record id stored when the first page was read; no page of this listing holds a later one. Send it
+             *     to ``GET /api/logs/counts`` as ``after_id`` to count what has been logged since.
+             */
+            snapshot_id: number;
         };
         /**
          * NeedsRestart
@@ -4304,12 +4415,13 @@ export interface operations {
         parameters: {
             query?: {
                 limit?: number;
+                /** @description Only this app's records. `__hassette__` selects the records no app owns. */
                 app_key?: string | null;
-                /** @description Only records at this level. Without 'author', framework lines below ERROR stay excluded whatever level this asks for; pass author=all to see them. */
+                /** @description Only records at this level. Without 'author', framework lines below WARNING stay excluded whatever level this asks for; pass author=all to see them. */
                 level?: string | null;
                 since?: number | null;
                 execution_id?: string | null;
-                /** @description Filter log lines by who wrote them. Omit for the default view: app-authored lines plus framework lines at ERROR and above. 'all' returns every line; 'app' or 'framework' returns only that author's lines. */
+                /** @description Filter log lines by who wrote them. Omit for the default view: app-authored lines plus framework lines at WARNING and above. 'all' returns every line; 'app' or 'framework' returns only that author's lines. */
                 author?: ("app" | "framework" | "all") | null;
                 /** @description App instance name. Omit for every instance of the app. */
                 instance_name?: string | null;
@@ -4327,6 +4439,116 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["LogEntry"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description `telemetry_unavailable`: the telemetry store could not be read */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    get_log_page_api_logs_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+                sort?: "newest" | "oldest" | "level" | "app" | "handler";
+                /** @description The previous page's next_cursor. Send the same filters and sort with it. A run is recorded when it ends, so with sort=handler, a handler filter or a search on a handler name, paging can miss the lines of a run that ended between two pages. */
+                cursor?: string | null;
+                since?: number | null;
+                /** @description Only records at or before this time. */
+                until?: number | null;
+                /** @description Only this app's records. `__hassette__` selects the records no app owns. */
+                app_key?: string | null;
+                /** @description App instance name. Omit for every instance of the app. */
+                instance_name?: string | null;
+                /** @description Only records at one of these levels. Repeatable. */
+                level?: string[] | null;
+                /** @description Only records written while a handler or job with one of these handler_method values ran. */
+                handler?: string[] | null;
+                /** @description Only records whose message, traceback, function, logger, app key or running handler or job contains this text, ignoring the case of ASCII letters. */
+                search?: string | null;
+                /** @description Filter log lines by who wrote them. Omit for the default view: app-authored lines plus framework lines at WARNING and above. 'all' returns every line; 'app' or 'framework' returns only that author's lines. */
+                author?: ("app" | "framework" | "all") | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LogPage"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description `telemetry_unavailable`: the telemetry store could not be read */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    get_log_counts_api_logs_counts_get: {
+        parameters: {
+            query?: {
+                since?: number | null;
+                /** @description Only records at or before this time. */
+                until?: number | null;
+                /** @description Only this app's records. `__hassette__` selects the records no app owns. */
+                app_key?: string | null;
+                /** @description App instance name. Omit for every instance of the app. */
+                instance_name?: string | null;
+                /** @description Only records whose message, traceback, function, logger, app key or running handler or job contains this text, ignoring the case of ASCII letters. */
+                search?: string | null;
+                /** @description Only records stored after this id. */
+                after_id?: number | null;
+                /** @description Only records stored up to this id. */
+                up_to_id?: number | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LogCounts"];
                 };
             };
             /** @description Validation Error */
@@ -4473,7 +4695,7 @@ export interface operations {
         parameters: {
             query?: {
                 limit?: number;
-                /** @description Filter log lines by who wrote them. Omit for the default view: app-authored lines plus framework lines at ERROR and above. 'all' returns every line; 'app' or 'framework' returns only that author's lines. */
+                /** @description Filter log lines by who wrote them. Omit for the default view: app-authored lines plus framework lines at WARNING and above. 'all' returns every line; 'app' or 'framework' returns only that author's lines. */
                 author?: ("app" | "framework" | "all") | null;
             };
             header?: never;
