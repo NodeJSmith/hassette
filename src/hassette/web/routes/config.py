@@ -8,7 +8,7 @@ from hassette_wire import ConfigSchemaResponse
 from hassette.config import HassetteConfig
 from hassette.web.config_view import build_config_view, mask_app_config, resolve_app_config_cls
 from hassette.web.dependencies import HassetteDep
-from hassette.web.mappers import pending_restart_from
+from hassette.web.mappers import config_reload_error_from, pending_restart_from
 
 if TYPE_CHECKING:
     from hassette import Hassette
@@ -32,7 +32,12 @@ async def get_config(hassette: HassetteDep) -> ConfigSchemaResponse:
     values = hassette.config.model_dump(mode="json")
     view = build_config_view(schema, values)
     view["config_values"] = _mask_manifest_configs(hassette, view["config_values"])
-    return ConfigSchemaResponse(**view, pending_restart=pending_restart_from(hassette.config.state))
+    state = hassette.config.state
+    return ConfigSchemaResponse(
+        **view,
+        pending_restart=pending_restart_from(state),
+        reload_error=config_reload_error_from(state.rejected),
+    )
 
 
 def _mask_manifest_configs(hassette: "Hassette", config_values: dict[str, Any]) -> dict[str, Any]:

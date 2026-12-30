@@ -5555,6 +5555,51 @@
         "title": "CausingWrite",
         "description": "The recorded API write whose Home Assistant context fired a handler execution.\n\nMatched on Home Assistant's context id, best-effort: only a write that got a context id back from Home\nAssistant matches, and the match disappears once the write's record ages out of retention."
       },
+      "ConfigReloadError": {
+        "properties": {
+          "message": {
+            "type": "string",
+            "title": "Message",
+            "description": "What is wrong. Never repeats a rejected value."
+          },
+          "rejected_at": {
+            "type": "number",
+            "title": "Rejected At",
+            "description": "When the reload was rejected, in epoch seconds."
+          },
+          "file": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "File",
+            "description": "The path of the file the mistake is in: the one the error names, else the last one saved since Hassette read\nits config. ``None`` when no file changed."
+          },
+          "file_saved_at": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "File Saved At",
+            "description": "When ``file`` was saved, in epoch seconds."
+          }
+        },
+        "type": "object",
+        "required": [
+          "message",
+          "rejected_at"
+        ],
+        "title": "ConfigReloadError",
+        "description": "The last config reload was rejected, so Hassette is running the config it had before."
+      },
       "ConfigSchemaResponse": {
         "properties": {
           "config_schema": {
@@ -5579,6 +5624,17 @@
             "type": "array",
             "title": "Pending Restart",
             "description": "Settings that changed on disk since Hassette started and need a restart. ``config_values`` still holds the\nrunning values."
+          },
+          "reload_error": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ConfigReloadError"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Set while the last reload was rejected."
           }
         },
         "type": "object",
@@ -8241,6 +8297,17 @@
             "title": "Log Persistence Active",
             "description": "Whether log records are being persisted. When ``False``, a ``db_write_queue_drops`` of 0 does not mean\nlogs are being stored.",
             "default": false
+          },
+          "config_reload_error": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ConfigReloadError"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Set while the last config reload was rejected."
           },
           "pending_wait_for_count": {
             "type": "integer",

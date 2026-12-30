@@ -13,6 +13,7 @@ import pytest
 
 from hassette.core.app_lifecycle.service import AppLifecycleService
 from hassette.exceptions import ReloadConfigInvalidError
+from hassette.types import Topic
 from hassette.types.enums import BlockReason
 from tests.support.helpers import HANG_GUARD_TIMEOUT_SECONDS
 
@@ -128,6 +129,9 @@ class TestRefreshConfig:
         assert list(registry.manifests) == ["app_a"]
         (record,) = [r for r in caplog.records if "Config reload rejected" in r.message]
         assert record.exc_info
+        # A rejection changes what the dashboard shows too, so it is announced like a successful read.
+        (announced,) = mock_hassette.send_event.await_args_list
+        assert announced.args[0].topic == Topic.HASSETTE_EVENT_CONFIG_READ
 
     async def test_only_apps_filter_is_restored_before_manifests_persist(
         self, real_registry_service: AppLifecycleService, mock_hassette: MagicMock

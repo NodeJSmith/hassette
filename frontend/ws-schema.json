@@ -180,6 +180,36 @@
       "title": "AppsChangedWsMessage",
       "type": "object"
     },
+    "ConfigChangedData": {
+      "description": "Payload for a config re-read, sent whether it was applied or rejected.\n\nCarries no fields: it is a signal to refetch what is shown about the config, including\n``SystemStatusResponse.config_reload_error``.",
+      "properties": {},
+      "title": "ConfigChangedData",
+      "type": "object"
+    },
+    "ConfigChangedWsMessage": {
+      "description": "Envelope for ``ConfigChangedData``.",
+      "properties": {
+        "type": {
+          "const": "config_changed",
+          "title": "Type",
+          "type": "string"
+        },
+        "data": {
+          "$ref": "#/$defs/ConfigChangedData"
+        },
+        "timestamp": {
+          "title": "Timestamp",
+          "type": "number"
+        }
+      },
+      "required": [
+        "type",
+        "data",
+        "timestamp"
+      ],
+      "title": "ConfigChangedWsMessage",
+      "type": "object"
+    },
     "ConnectedData": {
       "description": "Server state sent once, as the first message after a WebSocket connection opens.\n\n``version`` is the server's hassette version; a client can compare it with its own to detect an upgrade.",
       "properties": {
@@ -783,6 +813,7 @@
     "mapping": {
       "app_status_changed": "#/$defs/AppStatusChangedWsMessage",
       "apps_changed": "#/$defs/AppsChangedWsMessage",
+      "config_changed": "#/$defs/ConfigChangedWsMessage",
       "connected": "#/$defs/ConnectedWsMessage",
       "connectivity": "#/$defs/ConnectivityWsMessage",
       "entity_state_changed": "#/$defs/EntityStateChangedWsMessage",
@@ -816,6 +847,9 @@
     },
     {
       "$ref": "#/$defs/EntityStateChangedWsMessage"
+    },
+    {
+      "$ref": "#/$defs/ConfigChangedWsMessage"
     }
   ]
 }

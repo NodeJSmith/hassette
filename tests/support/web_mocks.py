@@ -121,6 +121,8 @@ def wire_config(
 ) -> None:
     """Set ``hassette.config`` attributes and a matching ``model_dump()`` return value."""
     config = hassette.config
+    config.state.pending = {}
+    config.state.rejected = None
     # Root-level fields
     config.dev_mode = dev_mode
     config.base_url = STUB_BASE_URL

@@ -3,6 +3,8 @@
 Those errors cover configuration, app class definitions, framework initialization and value conversion.
 """
 
+from pathlib import Path
+
 from hassette.exceptions._reconstructible import ReconstructibleError
 
 
@@ -80,6 +82,9 @@ class ConfigError(ValueError, HassetteError):
 
     ``hassette run`` exits with ``EX_CONFIG`` (``hassette.server``) on it.
     """
+
+    path: Path | None = None
+    """The config file the mistake is in, when the error could tell."""
 
 
 class InvalidAppConfigError(ConfigError):

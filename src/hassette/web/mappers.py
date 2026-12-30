@@ -25,6 +25,7 @@ from hassette_wire import (
     AppListResponse,
     AppReloadResult,
     AppSummary,
+    ConfigReloadError,
     ConnectedData,
     DeclaredEntity,
     EntityHistoryState,
@@ -40,7 +41,7 @@ from hassette_wire import (
 from pydantic_core import to_jsonable_python
 from whenever import Date, Instant
 
-from hassette.config.state import ConfigState
+from hassette.config.state import ConfigState, RejectedLoad
 from hassette.integration.declarations import CommittedEntity
 from hassette.models.history import HistoryEntry
 from hassette.schemas.app_outcomes import AppReload, OutcomeResult
@@ -285,3 +286,15 @@ def pending_restart_from(state: ConfigState) -> list[PendingRestartSetting]:
         )
         for _, change in sorted(state.pending.items())
     ]
+
+
+def config_reload_error_from(rejected: RejectedLoad | None) -> ConfigReloadError | None:
+    """The standing rejection of a config reload, if any."""
+    if rejected is None:
+        return None
+    return ConfigReloadError(
+        message=rejected.message,
+        rejected_at=rejected.rejected_at.timestamp(),
+        file=str(rejected.file) if rejected.file is not None else None,
+        file_saved_at=rejected.file_saved_at.timestamp() if rejected.file_saved_at is not None else None,
+    )

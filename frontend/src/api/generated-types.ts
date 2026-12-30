@@ -1870,6 +1870,33 @@ export interface components {
             operation?: string | null;
         };
         /**
+         * ConfigReloadError
+         * @description The last config reload was rejected, so Hassette is running the config it had before.
+         */
+        ConfigReloadError: {
+            /**
+             * Message
+             * @description What is wrong. Never repeats a rejected value.
+             */
+            message: string;
+            /**
+             * Rejected At
+             * @description When the reload was rejected, in epoch seconds.
+             */
+            rejected_at: number;
+            /**
+             * File
+             * @description The path of the file the mistake is in: the one the error names, else the last one saved since Hassette read
+             *     its config. ``None`` when no file changed.
+             */
+            file?: string | null;
+            /**
+             * File Saved At
+             * @description When ``file`` was saved, in epoch seconds.
+             */
+            file_saved_at?: number | null;
+        };
+        /**
          * ConfigSchemaResponse
          * @description Complete Hassette configuration as a JSON schema plus current values.
          *
@@ -1899,6 +1926,8 @@ export interface components {
              *     running values.
              */
             pending_restart?: components["schemas"]["PendingRestartSetting"][];
+            /** @description Set while the last reload was rejected. */
+            reload_error?: components["schemas"]["ConfigReloadError"] | null;
         };
         /**
          * DebugCaptureRequest
@@ -3391,6 +3420,8 @@ export interface components {
              * @default false
              */
             log_persistence_active: boolean;
+            /** @description Set while the last config reload was rejected. */
+            config_reload_error?: components["schemas"]["ConfigReloadError"] | null;
             /**
              * Pending Wait For Count
              * @description ``Bus.wait_for`` calls currently awaiting an event, across all apps. A count that keeps growing usually

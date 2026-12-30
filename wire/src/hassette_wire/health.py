@@ -3,6 +3,7 @@ from typing import Annotated
 from pydantic import BaseModel, ConfigDict, Field
 
 from hassette_wire.cli_format import CliFormat
+from hassette_wire.config import ConfigReloadError
 from hassette_wire.enums import OpenResourceStatus
 from hassette_wire.literals import OpenBootIssueSeverity, OpenLivenessStatus, OpenSystemHealthStatus
 
@@ -62,6 +63,9 @@ class SystemStatusResponse(BaseModel):
     log_persistence_active: bool = False
     """Whether log records are being persisted. When ``False``, a ``db_write_queue_drops`` of 0 does not mean
     logs are being stored."""
+
+    config_reload_error: ConfigReloadError | None = None
+    """Set while the last config reload was rejected."""
 
     pending_wait_for_count: int = 0
     """``Bus.wait_for`` calls currently awaiting an event, across all apps. A count that keeps growing usually

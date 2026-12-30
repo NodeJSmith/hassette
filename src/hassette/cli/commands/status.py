@@ -1,6 +1,14 @@
 """System-level CLI commands: status, telemetry, dashboard."""
 
-from hassette_wire import AppGridResponse, AppInstance, AppListResponse, SystemStatusResponse, TelemetryStatusResponse
+from hassette_wire import (
+    AppGridResponse,
+    AppInstance,
+    AppListResponse,
+    ConfigReloadError,
+    SystemStatusResponse,
+    TelemetryStatusResponse,
+)
+from rich.text import Text
 
 import hassette.cli.formatters as cli_formatters
 import hassette.cli.output as cli_output
@@ -46,8 +54,21 @@ def flagged_instances(app_list: AppListResponse) -> list[AppInstance]:
     return [inst for app in app_list.apps for inst in app.instances if inst.needs_restart is not None]
 
 
+def print_reload_error(error: ConfigReloadError) -> None:
+    """Say that the last config reload was rejected, what was wrong, and in which file."""
+    rejected = cli_formatters.fmt_relative_time(error.rejected_at)
+    lines = [
+        f"Config reload rejected {rejected}. Hassette is still running the config it had before.",
+        f"  {error.message}",
+    ]
+    if error.file is not None:
+        saved = error.file_saved_at
+        lines.append(f"  File: {error.file}" + (f" (saved {cli_formatters.fmt_relative_time(saved)})" if saved else ""))
+    cli_output.stdout_console.print(Text("\n".join(lines), style="red"))
+
+
 def cmd_status(*, ctx: CLIContextParam = DEFAULT_CLI_CONTEXT) -> None:
-    """Show system status (GET /api/health), then any app instances that need a hassette restart.
+    """Show system status (GET /api/health), a rejected config reload, and app instances that need a restart.
 
     The needs-restart section reads ``GET /api/apps`` best-effort and only in human mode: ``--json``
     stays the one health document, and the flag is on each instance in ``hassette app --json``. When
@@ -56,9 +77,12 @@ def cmd_status(*, ctx: CLIContextParam = DEFAULT_CLI_CONTEXT) -> None:
     """
     client = make_client(ctx)
     result = client.get("/api/health", SystemStatusResponse)
-    cli_output.render_detail(result, json_mode=ctx.json_mode)
+    cli_output.render_detail(result, json_mode=ctx.json_mode, exclude=("config_reload_error",))
     if ctx.json_mode:
         return
+
+    if result.config_reload_error is not None:
+        print_reload_error(result.config_reload_error)
 
     app_list = client.try_fetch_app_list()
     if app_list is None:

@@ -163,6 +163,18 @@ A reload, whether the file watcher or [Reload changed](../../web-ui/manage-apps.
 
 When one of those other settings changed on disk, Hassette logs a WARNING naming it. `GET /api/config` lists each one under `pending_restart`, with the running value, the new value, and when the change was saved. A secret, such as `token`, is listed without its values.
 
+### When a Reload Is Rejected {#rejected-reload}
+
+A reload that finds the config invalid, such as a TOML syntax error, an unknown key or a bad value, changes nothing: Hassette keeps running the config it had. That matters beyond the log line, because the next restart would fail on the same mistake.
+
+Until a later reload succeeds, the rejection shows in:
+
+- [`hassette status`](../../cli/commands.md#hassette-status)
+- a banner in the web UI
+- `config_reload_error` on `GET /api/health`, and `reload_error` on `GET /api/config`
+
+Each gives the problem, when the reload was rejected, and the file to fix with when it was saved. The message never repeats the rejected value.
+
 ### State Proxy Polling
 
 The [`StateManager`](../states/index.md) — the local entity-state cache apps access via `self.states` — keeps a copy of all entity states. `state_proxy_poll_interval_seconds` in `[hassette]` controls how often that cache refreshes via a full API pull, supplementing the WebSocket event stream. The poll always runs, because it recovers state changes the event stream missed.

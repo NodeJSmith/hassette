@@ -694,6 +694,18 @@ describe("useWebSocket", () => {
     expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ["system-status"] });
   });
 
+  it("invalidates the system-status and config queries on config_changed", () => {
+    const { ws, queryClient } = renderConnectedWebSocketHook();
+    const invalidateSpy = vi.spyOn(queryClient, "invalidateQueries");
+
+    act(() => {
+      ws.simulateMessage({ type: "config_changed", data: {}, timestamp: 1000 });
+    });
+
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ["system-status"] });
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ["config"] });
+  });
+
   it.each([true, false])("invalidates the system-status query on connectivity (connected=%s)", (connected) => {
     const { ws, queryClient } = renderConnectedWebSocketHook();
     const invalidateSpy = vi.spyOn(queryClient, "invalidateQueries");
