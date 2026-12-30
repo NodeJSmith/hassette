@@ -18,7 +18,7 @@ pytestmark = pytest.mark.e2e
 
 # Any of the indicator's not-connected labels. Which one shows depends on how many attempts have
 # failed by the time the assertion runs, so the tests accept all of them.
-NOT_CONNECTED_LABEL = re.compile(r"Connecting|Disconnected|Can't reach server")
+NOT_CONNECTED_LABEL = re.compile(r"Connecting|Not connected to Hassette|Can't reach Hassette")
 
 
 def test_ws_connection_indicator_renders(page: Page, base_url: str) -> None:
@@ -33,11 +33,10 @@ def test_ws_connection_indicator_renders(page: Page, base_url: str) -> None:
 
 
 def test_sidebar_shows_disconnected_state_at_desktop(page: Page, base_url: str) -> None:
-    """The sidebar footer reflects the WS connection state on desktop.
+    """The sidebar says the browser has no connection to Hassette.
 
     With ws='none' in the test server, the WebSocket never connects,
-    so the indicator shows a not-connected state: 'Connecting...', 'Disconnected', or (after
-    repeated failed attempts) 'Can't reach server'.
+    so the indicator shows a not-connected state.
     """
     page.set_viewport_size(DESKTOP_VIEWPORT)
     page.goto(base_url + "/")
@@ -46,17 +45,11 @@ def test_sidebar_shows_disconnected_state_at_desktop(page: Page, base_url: str) 
     expect(indicator).to_contain_text(NOT_CONNECTED_LABEL)
 
 
-def test_status_bar_shows_disconnected_state_at_mobile(page: Page, base_url: str) -> None:
-    """The status bar carries connection state whenever the sidebar is off screen.
-
-    Below the sidebar breakpoint the sidebar becomes a closed drawer, so its footer
-    indicator is unreachable — the status bar has to show the state instead. The label
-    is clipped to a bare dot at this width, so it stays in the accessibility tree
-    (and in ``textContent``) rather than on screen.
-    """
+def test_header_shows_disconnected_state_at_mobile(page: Page, base_url: str) -> None:
+    """On a phone the sidebar is a header, and the state stays on screen."""
     page.set_viewport_size(MOBILE_VIEWPORT)
     page.goto(base_url + "/")
-    indicator = page.locator("[data-testid='status-bar'] [data-testid='ws-indicator']")
+    indicator = page.locator("[data-testid='sidebar'] [data-testid='ws-indicator']")
     expect(indicator).to_be_visible()
     expect(indicator).to_contain_text(NOT_CONNECTED_LABEL)
 
@@ -108,15 +101,15 @@ def test_websocket_connected_message_has_uptime(page: Page, live_server_ws: str)
     Uses live_server_ws (WebSocket enabled, ws='websockets-sansio').
 
     Verifies:
-    - The status bar transitions to 'Connected' (WS handshake completes)
+    - The connection line transitions to 'Connected' (WS handshake completes)
     - The Apps page is still shown once the WS is connected
     """
     page.goto(live_server_ws + "/apps")
 
-    # The status bar should reach 'Connected' once the WS handshake completes
+    # The connection line should reach 'Connected' once the WS handshake completes
     # and the server sends the 'connected' message with uptime_seconds.
-    status_bar = page.locator("[data-testid='status-bar']")
-    expect(status_bar).to_be_visible()
+    top_bar = page.locator("[data-testid='top-bar']")
+    expect(top_bar).to_be_visible()
     ws_indicator = page.locator("[data-testid='ws-indicator']")
     expect(ws_indicator.first).to_have_text("Connected", timeout=10000)
 

@@ -30,15 +30,22 @@ export interface NavPage {
 }
 
 export const NAV_PAGES: readonly NavPage[] = [
-  { path: "/apps", label: "apps", testId: "nav-apps" },
-  { path: "/handlers", label: "handlers", testId: "nav-handlers" },
-  { path: "/logs", label: "logs", testId: "nav-logs" },
-  { path: "/config", label: "config", testId: "nav-config" },
-  { path: "/diagnostics", label: "diagnostics", testId: "nav-diagnostics" },
+  { path: "/apps", label: "Apps", testId: "nav-apps" },
+  { path: "/handlers", label: "Handlers", testId: "nav-handlers" },
+  { path: "/logs", label: "Logs", testId: "nav-logs" },
+  { path: "/config", label: "Config", testId: "nav-config" },
+  { path: "/diagnostics", label: "Diagnostics", testId: "nav-diagnostics" },
 ];
 
 export const HOME_PATH = "/apps";
 export const LOGIN_PATH = "/login";
+
+/** Whether anything on a page depends on the time range: Config and an app's Config and Code tabs don't. */
+export function usesTimeRange(pathname: string): boolean {
+  const [root, , tab] = pathname.split("/").filter(Boolean);
+  if (root === "config") return false;
+  return !(root === "apps" && (tab === "config" || tab === "code"));
+}
 
 /**
  * Parse an `?instance=` query value into an instance name.

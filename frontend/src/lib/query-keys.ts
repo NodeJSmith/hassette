@@ -14,6 +14,8 @@ export const queryKeys = {
     ["recent-logs", appKey ?? null, executionId ?? null, author ?? null] as const,
   allListeners: () => ["all-listeners"] as const,
   allJobs: () => ["all-jobs"] as const,
+  allJobsPalette: () => ["all-jobs-palette"] as const,
+  calledDevices: (search: string) => ["called-devices", search] as const,
   appGrid: () => ["app-grid"] as const,
   entityNames: () => ["entity-names"] as const,
   deviceCalls: {

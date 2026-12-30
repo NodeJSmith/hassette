@@ -12,7 +12,7 @@ from unittest.mock import MagicMock
 
 import pytest
 from hassette_wire import QueryAuthor
-from playwright.sync_api import Locator, Page, ViewportSize, expect
+from playwright.sync_api import Page, ViewportSize
 from spa_build import FRONTEND_DIR, SPA_INDEX, build_spa_if_stale, spa_build_steps
 
 from hassette.schemas.query_constants import RECENT_LOGS_DEFAULT_LIMIT
@@ -351,54 +351,9 @@ def seed_time_preset_1h(page, origin_url: str) -> None:
     page.evaluate("localStorage.setItem('hassette:timePreset', JSON.stringify('1h'));")
 
 
-def open_apps_page_with_running_group(page: Page, base_url: str) -> None:
-    """Load /apps at desktop width and open the sidebar's RUNNING status group.
-
-    The sidebar collapses the RUNNING group by default whenever other status groups
-    have apps (the seed data always has a FAILING app), so any test that interacts
-    with a running app in the sidebar must open the group first.
-    """
-    page.set_viewport_size(DESKTOP_VIEWPORT)
-    page.goto(base_url + "/apps")
-    page.wait_for_load_state("networkidle")
-    running_header = page.locator("[data-testid='group-header']", has_text="RUNNING")
-    expect(running_header).to_be_visible()
-    running_header.click()
-    page.wait_for_timeout(ANIMATION_SETTLE_MS)
-
-
-def click_mobile_drawer_backdrop(page: Page) -> None:
-    """Click the mobile drawer's backdrop at a point the open drawer doesn't cover.
-
-    At ``MOBILE_VIEWPORT`` the open drawer (``--sz-sidebar`` wide) covers the backdrop's
-    center, so Playwright's default center click is intercepted by the drawer whenever it
-    lands after the slide-in transition finishes.
-    """
-    page.locator("[data-testid='mobile-drawer-backdrop']").click(
-        position={"x": MOBILE_VIEWPORT["width"] - 10, "y": MOBILE_VIEWPORT["height"] // 2}
-    )
-
-
-def expand_app_instances(page: Page, app_key: str) -> Locator:
-    """Expand a multi-instance app in the sidebar and return its visible instance list.
-
-    The app's status group must already be open (see ``open_apps_page_with_running_group``).
-
-    Args:
-        page: The Playwright page, already on /apps with the app's status group open.
-        app_key: The app's key, used to scope the expand button and instance list locators.
-
-    Returns:
-        The app's ``instance-list`` locator, scoped to this app's sidebar entry and
-        asserted visible.
-    """
-    expand_btn = page.locator(f"[data-testid='app-expand-{app_key}']")
-    expect(expand_btn).to_be_visible()
-    expand_btn.click()
-    page.wait_for_timeout(ANIMATION_SETTLE_MS)
-    instance_list = page.locator(f"[data-testid='app-entry-{app_key}'] [data-testid='instance-list']")
-    expect(instance_list).to_be_visible()
-    return instance_list
+def click_outside_menu(page: Page) -> None:
+    """Click below the phone's open menu, which covers only the top of the page."""
+    page.mouse.click(MOBILE_VIEWPORT["width"] - 10, MOBILE_VIEWPORT["height"] - 10)
 
 
 @pytest.fixture(autouse=True)

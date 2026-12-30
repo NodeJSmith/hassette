@@ -9,12 +9,23 @@ import {
   logsAroundPath,
   NAV_PAGES,
   parseInstanceParam,
+  usesTimeRange,
 } from "./app-routes";
+
+describe("usesTimeRange", () => {
+  it.each(["/apps", "/logs", "/apps/stair_lights", "/apps/stair_lights/logs"])("is true for %s", (path) => {
+    expect(usesTimeRange(path)).toBe(true);
+  });
+
+  it.each(["/config", "/apps/stair_lights/config", "/apps/stair_lights/code"])("is false for %s", (path) => {
+    expect(usesTimeRange(path)).toBe(false);
+  });
+});
 
 describe("NAV_PAGES", () => {
   it("contains expected top-level pages", () => {
     const labels = NAV_PAGES.map((p) => p.label);
-    expect(labels).toEqual(["apps", "handlers", "logs", "config", "diagnostics"]);
+    expect(labels).toEqual(["Apps", "Handlers", "Logs", "Config", "Diagnostics"]);
   });
 
   it("does not include internal pages", () => {

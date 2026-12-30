@@ -67,7 +67,7 @@ afterEach(() => {
 
   // Reset the Zustand app store between tests.
   //
-  // initialState() also reads real localStorage for theme/sidebarCollapsed/timePreset, so clear
+  // initialState() also reads real localStorage for theme/timePreset, so clear
   // it too — otherwise "defaults" silently means "whatever a prior test in this file wrote."
   localStorage.clear();
   useAppStore.setState(initialState());

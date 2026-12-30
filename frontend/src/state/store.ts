@@ -125,9 +125,7 @@ export interface AppStore extends TelemetryHealth {
 
   // --- preferences ---
   theme: "dark" | "light";
-  sidebarCollapsed: boolean;
   setTheme: (t: "dark" | "light") => void;
-  setSidebarCollapsed: (v: boolean) => void;
 
   // --- time window ---
   timePreset: TimePreset;
@@ -167,7 +165,6 @@ export function initialState(): Omit<
   | "setExecutionCompleted"
   | "setTelemetryHealth"
   | "setTheme"
-  | "setSidebarCollapsed"
   | "setTimePreset"
   | "setUrlWindowParam"
   | "incrementTick"
@@ -192,7 +189,6 @@ export function initialState(): Omit<
 
     // --- preferences ---
     theme: getStoredValue<"dark" | "light">("theme", "light", isTheme),
-    sidebarCollapsed: getStoredValue<boolean>("sidebarCollapsed", false, isBoolean),
 
     // --- time window ---
     timePreset: getStoredValue<TimePreset>("timePreset", "since-restart", isTimePreset),
@@ -232,10 +228,6 @@ export const useAppStore = create<AppStore>()((set) => ({
     document.documentElement.setAttribute("data-theme", t);
     setStoredValue("theme", t);
     set({ theme: t });
-  },
-  setSidebarCollapsed: (v) => {
-    setStoredValue("sidebarCollapsed", v);
-    set({ sidebarCollapsed: v });
   },
 
   // --- time window ---

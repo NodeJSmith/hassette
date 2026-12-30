@@ -1,10 +1,7 @@
-import { act } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { useAppStore } from "../../state/store";
-import { createConnectedData, restartEpochFor } from "../../test/factories";
-import { useFakeTimersForEachTest } from "../../test/query-test-utils";
 import { renderWithAppState } from "../../test/render-helpers";
 import { TimePresetSelector } from "./time-preset-selector";
 
@@ -136,83 +133,5 @@ describe("TimePresetSelector — URL sync on click", () => {
     });
     await user.click(getByText("24h"));
     expect(useAppStore.getState().urlWindowParam).toBe("24h");
-  });
-});
-
-describe("TimePresetSelector — URL window param on load", () => {
-  it("reads ?window= on mount and writes to urlWindowParam", () => {
-    mockQpGet.mockImplementation((key: string) => (key === "window" ? "24h" : null));
-    renderWithAppState(<TimePresetSelector />, {
-      storeOverrides: { urlWindowParam: null },
-    });
-    expect(useAppStore.getState().urlWindowParam).toBe("24h");
-  });
-
-  it("does not write to timePreset when ?window= is present on load", () => {
-    mockQpGet.mockImplementation((key: string) => (key === "window" ? "7d" : null));
-    renderWithAppState(<TimePresetSelector />, {
-      storeOverrides: { timePreset: "since-restart" },
-    });
-    // timePreset must remain unchanged — URL override is read-only
-    expect(useAppStore.getState().timePreset).toBe("since-restart");
-  });
-
-  it("does not modify urlWindowParam when no ?window= param", () => {
-    mockQpGet.mockReturnValue(null);
-    renderWithAppState(<TimePresetSelector />, {
-      storeOverrides: { urlWindowParam: null },
-    });
-    expect(useAppStore.getState().urlWindowParam).toBeNull();
-  });
-});
-
-describe("TimePresetSelector — uptime display", () => {
-  useFakeTimersForEachTest();
-
-  it("advances the uptime while connected", () => {
-    const { getByText } = renderWithAppState(<TimePresetSelector />);
-    act(() => {
-      useAppStore.getState().handleWsConnected(createConnectedData({ uptime_seconds: 3600 }), false);
-    });
-    expect(getByText("up 1h 0m")).toBeDefined();
-
-    vi.setSystemTime(Date.now() + 30 * 60_000);
-    act(() => {
-      useAppStore.getState().incrementTick();
-    });
-    expect(getByText("up 1h 30m")).toBeDefined();
-  });
-
-  it("shows uptime when restartEpochSeconds is known", () => {
-    const { getByText } = renderWithAppState(<TimePresetSelector />, {
-      storeOverrides: {
-        restartEpochSeconds: restartEpochFor(3661),
-      },
-    });
-    // 3661s = 1h 1m
-    expect(getByText(/up 1h 1m/)).toBeDefined();
-  });
-
-  it("does not show uptime when restartEpochSeconds is null", () => {
-    const { queryByText } = renderWithAppState(<TimePresetSelector />, {
-      storeOverrides: {
-        restartEpochSeconds: null,
-      },
-    });
-    expect(queryByText(/up /)).toBeNull();
-  });
-
-  it("formats seconds-only uptime correctly", () => {
-    const { getByText } = renderWithAppState(<TimePresetSelector />, {
-      storeOverrides: { restartEpochSeconds: restartEpochFor(45) },
-    });
-    expect(getByText("up 45s")).toBeDefined();
-  });
-
-  it("formats minutes uptime correctly", () => {
-    const { getByText } = renderWithAppState(<TimePresetSelector />, {
-      storeOverrides: { restartEpochSeconds: restartEpochFor(125) },
-    });
-    expect(getByText("up 2m")).toBeDefined();
   });
 });

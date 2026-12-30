@@ -1,7 +1,5 @@
 """E2E tests for responsive layout behavior across mobile and desktop viewports."""
 
-import re
-
 import pytest
 from playwright.sync_api import Page, ViewportSize, expect
 
@@ -11,7 +9,7 @@ from tests.e2e.conftest import (
     MOBILE_VIEWPORT,
     NARROW_DESKTOP_VIEWPORT,
     SMALL_MOBILE_VIEWPORT,
-    click_mobile_drawer_backdrop,
+    click_outside_menu,
 )
 
 pytestmark = pytest.mark.e2e
@@ -28,29 +26,20 @@ def test_hamburger_visible_at_375px(page: Page, base_url: str) -> None:
 
 
 def test_hamburger_is_not_covered_on_deep_route_at_narrowest_viewport(page: Page, base_url: str) -> None:
-    """Nothing in the status bar may overlap the hamburger, however tight the space.
+    """Nothing in the phone header may overlap the hamburger, however tight the space.
 
-    Regression: the status bar's left group carried ``min-width: 0``, so a wide right-hand
-    group squeezed it to zero width. The hamburger then overflowed its own box and the
-    connection indicator rendered on top of it, silently swallowing every tap. Playwright
-    reported this as a 30s click timeout rather than anything layout-shaped, so this test
-    hit-tests the button's centre point directly. The deepest route at the smallest
-    supported viewport is the worst case for that squeeze.
+    A covered button shows up in Playwright only as a click timeout, so this hit-tests the button's centre point,
+    with a wide block squeezed in beside it to stand in for a longer connection label.
     """
     page.set_viewport_size(SMALL_MOBILE_VIEWPORT)
     page.goto(base_url + "/apps/my_app/handlers/job/1")
     page.wait_for_selector("[data-testid='hamburger']")
 
-    # The current layout happens to fit at this width, so squeezing has to be forced —
-    # otherwise this passes whether or not the left group's minimum still holds. The
-    # injected block stands in for the right group growing (more alert indicators firing,
-    # a wider time selector, a longer preset label).
     topmost = page.evaluate("""() => {
         const ham = document.querySelector("[data-testid='hamburger']");
-        const right = ham.parentElement.nextElementSibling;
         const hog = document.createElement('div');
         hog.style.cssText = 'width:600px;flex-shrink:0;height:10px';
-        right.appendChild(hog);
+        ham.parentElement.insertBefore(hog, ham.nextSibling);
         const r = ham.getBoundingClientRect();
         const hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
         hog.remove();
@@ -60,35 +49,13 @@ def test_hamburger_is_not_covered_on_deep_route_at_narrowest_viewport(page: Page
     assert topmost == "hamburger", f"something is covering the hamburger: {topmost}"
 
 
-def test_hamburger_opens_drawer_at_mobile(page: Page, base_url: str) -> None:
-    """Tapping the hamburger opens the off-canvas drawer."""
+def test_menu_closes_on_outside_click(page: Page, base_url: str) -> None:
     page.set_viewport_size(MOBILE_VIEWPORT)
     page.goto(base_url + "/")
     page.locator("[data-testid='hamburger']").click()
-    # The mobile drawer is a hand-rolled Tailwind off-canvas panel (not the shadcn/vaul
-    # Drawer used elsewhere) — open/closed state is a translate-x utility class toggle,
-    # identified via data-testid rather than the pre-migration .ht-drawer CSS Module class.
-    drawer = page.locator("[data-testid='mobile-drawer']")
-    expect(drawer).to_have_class(re.compile(r"\btranslate-x-0\b"))
-
-
-def test_drawer_closes_on_backdrop_click(page: Page, base_url: str) -> None:
-    """Tapping the backdrop closes the off-canvas drawer."""
-    page.set_viewport_size(MOBILE_VIEWPORT)
-    page.goto(base_url + "/")
-    page.locator("[data-testid='hamburger']").click()
-    drawer = page.locator("[data-testid='mobile-drawer']")
-    expect(drawer).to_have_class(re.compile(r"\btranslate-x-0\b"))
-    click_mobile_drawer_backdrop(page)
-    expect(drawer).to_have_class(re.compile(r"-translate-x-full"))
-
-
-def test_sidebar_hidden_at_mobile(page: Page, base_url: str) -> None:
-    """Desktop sidebar is hidden on mobile viewports."""
-    page.set_viewport_size(MOBILE_VIEWPORT)
-    page.goto(base_url + "/")
-    sidebar = page.locator("[data-testid='layout'] > [data-testid='sidebar']")
-    expect(sidebar).not_to_be_visible()
+    expect(page.locator("[data-testid='mobile-menu']")).to_be_visible()
+    click_outside_menu(page)
+    expect(page.locator("[data-testid='mobile-menu']")).to_have_count(0)
 
 
 def test_sidebar_visible_at_desktop(page: Page, base_url: str) -> None:
@@ -112,19 +79,20 @@ def test_touch_targets_44px(page: Page, base_url: str) -> None:
     page.set_viewport_size(MOBILE_VIEWPORT)
     page.goto(base_url + "/")
 
-    # Theme toggle button
+    hamburger = page.locator("[data-testid='hamburger']")
+    search = page.locator("[data-testid='jump-to-icon']")
+    for target in (hamburger, search):
+        expect(target).to_be_visible()
+        box = target.bounding_box()
+        assert box is not None
+        assert box["height"] >= MIN_TOUCH_TARGET_PX, f"Header button height {box['height']}px"
+
+    hamburger.click()
     theme_toggle = page.locator('[data-testid="theme-toggle"]')
     expect(theme_toggle).to_be_visible()
     box = theme_toggle.bounding_box()
     assert box is not None
     assert box["height"] >= MIN_TOUCH_TARGET_PX, f"Theme toggle height {box['height']}px < {MIN_TOUCH_TARGET_PX}px"
-
-    # Hamburger button
-    hamburger = page.locator("[data-testid='hamburger']")
-    expect(hamburger).to_be_visible()
-    box = hamburger.bounding_box()
-    assert box is not None
-    assert box["height"] >= MIN_TOUCH_TARGET_PX, f"Hamburger height {box['height']}px < {MIN_TOUCH_TARGET_PX}px"
 
 
 def test_log_table_app_tag_at_375px(page: Page, base_url: str) -> None:

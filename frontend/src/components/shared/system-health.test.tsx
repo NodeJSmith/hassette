@@ -1,191 +1,94 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { http, HttpResponse } from "msw";
+import { describe, expect, it, vi } from "vitest";
 
 import { WS_PATH } from "../../api/endpoints";
 import { resolveWsUrl } from "../../lib/base-path";
-import { mockMediaQueryMatches, renderWithAppState } from "../../test/render-helpers";
-import { SystemHealth } from "./system-health";
+import { createSystemStatus } from "../../test/factories";
+import { createWouterMock } from "../../test/mock-wouter";
+import { renderWithAppState } from "../../test/render-helpers";
+import { server } from "../../test/server";
+import { ConnectionIndicator, TelemetryIndicators } from "./system-health";
 
-describe("SystemHealth — connection states", () => {
-  it("renders connected state with screen-reader-only status text", () => {
-    const { getByTestId } = renderWithAppState(<SystemHealth variant="compact" />, {
+vi.mock("wouter", () => createWouterMock());
+
+function withHomeAssistant(connected: boolean) {
+  server.use(http.get("/api/health", () => HttpResponse.json(createSystemStatus({ websocket_connected: connected }))));
+}
+
+describe("ConnectionIndicator", () => {
+  it("says Connected when both links are up, and links to Diagnostics", () => {
+    const { getByTestId, getByRole } = renderWithAppState(<ConnectionIndicator />, {
       storeOverrides: { connection: "connected" },
     });
-    const indicator = getByTestId("ws-indicator");
-    expect(indicator.getAttribute("role")).toBe("status");
-    expect(indicator.textContent).toBe("Connected");
-  });
-
-  it("renders connecting state with visible text label", () => {
-    const { getByText } = renderWithAppState(<SystemHealth variant="compact" />, {
-      storeOverrides: { connection: "connecting" },
-    });
-    expect(getByText("Connecting...")).toBeDefined();
-  });
-
-  it("renders disconnected state with visible text label", () => {
-    const { getByText, getByTestId } = renderWithAppState(<SystemHealth variant="compact" />, {
-      storeOverrides: { connection: "disconnected" },
-    });
-    expect(getByText("Disconnected")).toBeDefined();
     expect(getByTestId("ws-indicator").getAttribute("role")).toBe("status");
+    expect(getByTestId("ws-indicator").textContent).toBe("Connected");
+    expect(getByRole("link").getAttribute("href")).toBe("/diagnostics");
   });
 
-  it("renders reconnecting state with visible text label", () => {
-    const { getByText, getByTestId } = renderWithAppState(<SystemHealth variant="compact" />, {
-      storeOverrides: { connection: "reconnecting" },
+  it("says when Hassette has lost Home Assistant", async () => {
+    withHomeAssistant(false);
+    const { findByText } = renderWithAppState(<ConnectionIndicator />, {
+      storeOverrides: { connection: "connected" },
     });
-    expect(getByText("Reconnecting...")).toBeDefined();
-    expect(getByTestId("ws-indicator").getAttribute("role")).toBe("status");
+    expect(await findByText("No Home Assistant")).toBeDefined();
   });
 
-  it("renders unreachable state with the WebSocket URL being tried", () => {
-    const { getByText, getByTestId } = renderWithAppState(<SystemHealth variant="stacked" />, {
+  it.each([
+    ["connecting", "Connecting..."],
+    ["reconnecting", "Reconnecting to Hassette..."],
+    ["disconnected", "Not connected to Hassette"],
+    ["unreachable", "Can't reach Hassette"],
+  ] as const)("reports the browser's own link when it is %s", (connection, label) => {
+    // Whatever was last heard about Home Assistant can't be trusted while Hassette is out of reach.
+    withHomeAssistant(false);
+    const { getByTestId } = renderWithAppState(<ConnectionIndicator />, { storeOverrides: { connection } });
+    expect(getByTestId("health-label").textContent).toBe(label);
+  });
+
+  it("shows the WebSocket URL being tried only while unreachable", () => {
+    const { getByTestId, queryByTestId, unmount } = renderWithAppState(<ConnectionIndicator />, {
       storeOverrides: { connection: "unreachable" },
     });
-    expect(getByText("Can't reach server")).toBeDefined();
     const url = resolveWsUrl(WS_PATH);
     expect(getByTestId("ws-url").textContent).toBe(url);
     expect(getByTestId("ws-indicator").getAttribute("title")).toBe(`Can't reach ${url}`);
-  });
+    unmount();
 
-  it("omits the WebSocket URL outside the unreachable state", () => {
-    const { queryByTestId } = renderWithAppState(<SystemHealth variant="stacked" />, {
-      storeOverrides: { connection: "disconnected" },
-    });
+    renderWithAppState(<ConnectionIndicator />, { storeOverrides: { connection: "disconnected" } });
     expect(queryByTestId("ws-url")).toBeNull();
   });
-
-  it("always includes status text for screen readers", () => {
-    const { getByTestId } = renderWithAppState(<SystemHealth variant="compact" />, {
-      storeOverrides: { connection: "disconnected" },
-    });
-    expect(getByTestId("ws-indicator").textContent).toBe("Disconnected");
-  });
-
-  it("shows the connected label visibly in the stacked variant", () => {
-    const { getByText } = renderWithAppState(<SystemHealth variant="stacked" />, {
-      storeOverrides: { connection: "connected" },
-    });
-    expect(getByText("Connected").className).not.toContain("sr-only");
-  });
 });
 
-describe("SystemHealth — compact labels at mobile widths", () => {
-  afterEach(() => {
-    vi.restoreAllMocks();
+describe("TelemetryIndicators", () => {
+  it("renders nothing while there is no trouble", () => {
+    const { container } = renderWithAppState(<TelemetryIndicators />, { storeOverrides: { connection: "connected" } });
+    expect(container.textContent).toBe("");
   });
 
-  it("clips the connection label instead of dropping it", () => {
-    mockMediaQueryMatches(true);
-    const { getByTestId } = renderWithAppState(<SystemHealth variant="compact" />, {
-      storeOverrides: { connection: "disconnected" },
+  it("shows a degraded database only while connected", () => {
+    const { getByText, unmount } = renderWithAppState(<TelemetryIndicators />, {
+      storeOverrides: { connection: "connected", telemetryDegraded: true },
     });
-    const label = getByTestId("ws-indicator").querySelector("[data-testid='health-label']");
-    // Clipped, not removed — the live region still has to announce the change.
-    expect(label?.className).toContain("sr-only");
-    expect(getByTestId("ws-indicator").textContent).toBe("Disconnected");
+    expect(getByText("database degraded")).toBeDefined();
+    unmount();
+
+    const { queryByText } = renderWithAppState(<TelemetryIndicators />, {
+      storeOverrides: { connection: "disconnected", telemetryDegraded: true },
+    });
+    expect(queryByText("database degraded")).toBeNull();
   });
 
-  it("clips the alert labels so the cluster reads as bare dots", () => {
-    mockMediaQueryMatches(true);
-    const { getByTestId } = renderWithAppState(<SystemHealth variant="compact" />, {
+  it("sums the drop counters", () => {
+    const { getByTestId } = renderWithAppState(<TelemetryIndicators />, {
+      storeOverrides: { droppedOverflow: 1, droppedExhausted: 2, droppedShutdown: 1 },
+    });
+    expect(getByTestId("dropped-events-indicator").textContent).toBe("4 dropped");
+  });
+
+  it("counts error handler failures", () => {
+    const { getByTestId } = renderWithAppState(<TelemetryIndicators />, {
       storeOverrides: { errorHandlerFailures: 2 },
     });
-    const indicator = getByTestId("error-handler-failures-indicator");
-    expect(indicator.querySelector("[data-testid='health-label']")?.className).toContain("sr-only");
-    expect(indicator.getAttribute("aria-label")).toBe("2 handler errors");
-  });
-
-  it("keeps labels visible in the stacked variant at the same width", () => {
-    mockMediaQueryMatches(true);
-    const { getByText } = renderWithAppState(<SystemHealth variant="stacked" />, {
-      storeOverrides: { connection: "disconnected" },
-    });
-    expect(getByText("Disconnected").className).not.toContain("sr-only");
-  });
-});
-
-describe("SystemHealth — database degraded indicator", () => {
-  it("shows database degraded indicator when connected and degraded", () => {
-    const { getByLabelText } = renderWithAppState(<SystemHealth variant="compact" />, {
-      storeOverrides: {
-        connection: "connected",
-        telemetryDegraded: true,
-      },
-    });
-    expect(getByLabelText("database degraded")).toBeDefined();
-  });
-
-  it("hides database degraded indicator when disconnected even if degraded", () => {
-    const { queryByLabelText } = renderWithAppState(<SystemHealth variant="compact" />, {
-      storeOverrides: {
-        connection: "disconnected",
-        telemetryDegraded: true,
-      },
-    });
-    expect(queryByLabelText("database degraded")).toBeNull();
-  });
-
-  it("hides database degraded indicator when not degraded", () => {
-    const { queryByLabelText } = renderWithAppState(<SystemHealth variant="compact" />, {
-      storeOverrides: {
-        connection: "connected",
-        telemetryDegraded: false,
-      },
-    });
-    expect(queryByLabelText("database degraded")).toBeNull();
-  });
-});
-
-describe("SystemHealth — dropped events indicator", () => {
-  it("shows dropped events when overflow > 0", () => {
-    const { getByTestId } = renderWithAppState(<SystemHealth variant="compact" />, {
-      storeOverrides: {
-        connection: "connected",
-        droppedOverflow: 3,
-        droppedExhausted: 0,
-        droppedShutdown: 0,
-      },
-    });
-    expect(getByTestId("dropped-events-indicator").textContent).toContain("3 dropped");
-  });
-
-  it("sums all drop counters in the label", () => {
-    const { getByTestId } = renderWithAppState(<SystemHealth variant="compact" />, {
-      storeOverrides: {
-        connection: "connected",
-        droppedOverflow: 1,
-        droppedExhausted: 2,
-        droppedShutdown: 1,
-      },
-    });
-    expect(getByTestId("dropped-events-indicator").textContent).toContain("4 dropped");
-  });
-
-  it("hides dropped events indicator when total is 0", () => {
-    const { queryByTestId } = renderWithAppState(<SystemHealth variant="compact" />, {
-      storeOverrides: {
-        droppedOverflow: 0,
-        droppedExhausted: 0,
-        droppedShutdown: 0,
-      },
-    });
-    expect(queryByTestId("dropped-events-indicator")).toBeNull();
-  });
-});
-
-describe("SystemHealth — error handler failures indicator", () => {
-  it("shows error handler failures when > 0", () => {
-    const { getByTestId } = renderWithAppState(<SystemHealth variant="compact" />, {
-      storeOverrides: { errorHandlerFailures: 2 },
-    });
-    expect(getByTestId("error-handler-failures-indicator")).toBeDefined();
-  });
-
-  it("hides error handler failures when 0", () => {
-    const { queryByTestId } = renderWithAppState(<SystemHealth variant="compact" />, {
-      storeOverrides: { errorHandlerFailures: 0 },
-    });
-    expect(queryByTestId("error-handler-failures-indicator")).toBeNull();
+    expect(getByTestId("error-handler-failures-indicator").textContent).toBe("2 handler errors");
   });
 });

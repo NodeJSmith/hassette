@@ -18,7 +18,6 @@ const GROUPS: SwatchGroup[] = [
       { name: "surface", cssVar: "--bg-surface" },
       { name: "sunken", cssVar: "--bg-sunken" },
       { name: "active", cssVar: "--bg-active" },
-      { name: "chrome", cssVar: "--bg-chrome" },
     ],
   },
   {

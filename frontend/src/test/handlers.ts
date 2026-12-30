@@ -219,6 +219,11 @@ export const handlers = [
     });
   }),
 
+  // GET /api/calls/devices
+  http.get("/api/calls/devices", () => {
+    return HttpResponse.json([]);
+  }),
+
   // GET /api/bus/listeners
   http.get("/api/bus/listeners", () => {
     return HttpResponse.json<ListenerSummary[]>([]);

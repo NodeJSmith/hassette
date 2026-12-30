@@ -192,20 +192,13 @@ describe("useAppStore", () => {
     });
   });
 
-  describe("setTheme / setSidebarCollapsed / setTimePreset", () => {
+  describe("setTheme / setTimePreset", () => {
     it("setTheme writes the data-theme DOM attribute and persists to localStorage", () => {
       useAppStore.getState().setTheme("dark");
 
       expect(document.documentElement.getAttribute("data-theme")).toBe("dark");
       expect(localStorage.getItem("hassette:theme")).toBe('"dark"');
       expect(useAppStore.getState().theme).toBe("dark");
-    });
-
-    it("setSidebarCollapsed persists to localStorage", () => {
-      useAppStore.getState().setSidebarCollapsed(true);
-
-      expect(localStorage.getItem("hassette:sidebarCollapsed")).toBe("true");
-      expect(useAppStore.getState().sidebarCollapsed).toBe(true);
     });
 
     it("setShowAllFrameworkLogs persists to localStorage", () => {
