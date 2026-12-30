@@ -17,7 +17,7 @@ export type EntityName = (entityId: string) => string;
 export type IconKind = "event" | "press" | "clock" | "timer" | "none" | "warn" | "bad";
 
 /** Entity domains whose change means someone pressed or used something. Their state is only a timestamp. */
-const PRESS_DOMAINS: ReadonlySet<string> = new Set(["event", "button", "input_button"]);
+export const PRESS_DOMAINS: ReadonlySet<string> = new Set(["event", "button", "input_button"]);
 /** Call outcomes that count as refused (mirrors `RefusedCalls` in `hassette_wire.telemetry`). */
 const REFUSED_OUTCOMES: ReadonlySet<ApiWrite["outcome"]> = new Set([
   "rejected",
@@ -28,7 +28,7 @@ const REFUSED_OUTCOMES: ReadonlySet<ApiWrite["outcome"]> = new Set([
 const MAX_NAMED_DEVICES = 2;
 const MAX_VALUE_LENGTH = 40;
 
-const HASSETTE_EVENTS: Record<string, string> = {
+export const HASSETTE_EVENTS: Record<string, string> = {
   "hassette.event.websocket_connected": "Home Assistant connected",
   "hassette.event.websocket_disconnected": "Home Assistant disconnected",
   "hassette.event.integration_command": "A button or switch was used in Home Assistant",
@@ -51,7 +51,9 @@ function domainOf(entityId: string): string {
 }
 
 /** The parts of a run that say what started it. */
-export type RunCause = Pick<AppRun, "execution" | "trigger_type" | "trigger_label" | "trigger_detail">;
+export type RunCause = {
+  execution: Pick<AppRun["execution"], "kind" | "trigger" | "trigger_mode">;
+} & Partial<Pick<AppRun, "trigger_type" | "trigger_label" | "trigger_detail">>;
 
 /** The icon for what started a run, or the warning icon when it failed or had a call refused. */
 export function runIcon(run: AppRun): IconKind {
@@ -138,7 +140,7 @@ function wholeUnit(seconds: number): { count: number; unit: string } {
   return { count: seconds / size, unit };
 }
 
-function durationWords(seconds: number): string {
+export function durationWords(seconds: number): string {
   const { count, unit } = wholeUnit(seconds);
   return pluralize(count, unit);
 }
@@ -177,7 +179,7 @@ function cronSentence(expression: string): Sentence {
 }
 
 /** The devices a call acted on. A target by area, device or label is named with its kind. */
-function callDevices(call: ApiWrite, name: EntityName): string[] {
+export function callDevices(call: ApiWrite, name: EntityName): string[] {
   return Object.entries(call.target ?? {}).flatMap(([key, ids]) => {
     if (key === "entity_id") return ids.map(name);
     if (key === "helper_id") return ids;

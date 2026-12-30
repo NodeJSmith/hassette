@@ -11,10 +11,13 @@ import { getShikiHighlighter, SHIKI_THEMES } from "../../utils/shiki";
 import { ConfigSchemaView, ExpandableValue } from "../shared/config-schema-view";
 import { EmptyState } from "../shared/empty-state";
 import { Spinner } from "../shared/spinner";
-import { SECTION_LABEL_CLASS } from "./overview-section";
+
+const SECTION_LABEL_CLASS = "mb-2 font-sans text-[length:var(--text-h3)] font-semibold text-foreground";
 
 interface Props {
   appKey: string;
+  /** Shows only this instance of an app with several. */
+  instanceName?: string;
 }
 
 const DATA_TABLE_CLASS = cn(
@@ -175,7 +178,7 @@ function RawConfigBlock({ tomlHtml, rawToml }: { tomlHtml: string | null; rawTom
   );
 }
 
-export function ConfigTab({ appKey }: Props) {
+export function ConfigTab({ appKey, instanceName }: Props) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [configData, setConfigData] = useState<AppConfigData | null>(null);
@@ -238,6 +241,11 @@ export function ConfigTab({ appKey }: Props) {
   const appConfig = configData.app_config;
   const schema = configData.config_schema ?? undefined;
   const isListConfig = Array.isArray(appConfig);
+  // An app with several instances lists one block each; a picked instance narrows the list to its own.
+  // Blocks that don't name their instance can't be told apart, so all of them stay.
+  const all = Array.isArray(appConfig) ? (appConfig as unknown[]) : [];
+  const own = all.filter((block) => configInstanceHeading(block) === instanceName);
+  const blocks = own.length > 0 ? own : all;
   const manifestValues: ConfigRecord = { enabled: configData.enabled, autostart: configData.autostart };
   const frameworkFields = configData.framework_fields;
 
@@ -247,9 +255,7 @@ export function ConfigTab({ appKey }: Props) {
         <div className={CONFIG_COLUMN_CLASS}>
           {isListConfig ? (
             <div className="flex flex-col gap-6">
-              {/* isListConfig is a stored boolean, so TS can't use it to narrow
-                  appConfig here — hence the cast despite the guard above. */}
-              {(appConfig as unknown[]).map((instanceConfig, idx) => (
+              {blocks.map((instanceConfig, idx) => (
                 <ConfigInstance
                   key={idx}
                   idx={idx}

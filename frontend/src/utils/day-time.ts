@@ -35,3 +35,37 @@ export function momentText(ts: number, nowMs: number): string {
   const day = dayName(ts, nowMs);
   return `${day === "Earlier" ? `on ${monthAndDay(ts)}` : day.toLowerCase()} at ${clockTime(ts)}`;
 }
+
+/** "3:22:09 PM", for a list where runs seconds apart matter. */
+export function clockTimeWithSeconds(ts: number): string {
+  return new Date(ts * MS_PER_SECOND).toLocaleTimeString("en-US", {
+    hour: "numeric",
+    minute: "2-digit",
+    second: "2-digit",
+    hour12: true,
+  });
+}
+
+/** The heading over one day of a list: "Today", "Yesterday", "Dec 24". */
+export function dayHeading(ts: number, nowMs: number): string {
+  const day = dayName(ts, nowMs);
+  return day === "Earlier" ? monthAndDay(ts) : day;
+}
+
+/** When something happens, inside a sentence: "today 4:14 PM", "tomorrow 2:15 AM", "Dec 24 5:10 PM". */
+export function whenInSentence(ts: number, nowMs: number): string {
+  const tomorrow = new Date(nowMs);
+  tomorrow.setDate(tomorrow.getDate() + 1);
+  if (new Date(ts * MS_PER_SECOND).toDateString() === tomorrow.toDateString()) return `tomorrow ${clockTime(ts)}`;
+  return dayAndTime(ts, nowMs).replace(/^(Today|Yesterday)/, (day) => day.toLowerCase());
+}
+
+/** A job's next run: "at 4:20 PM" today, else with its day. */
+export function nextRunAt(ts: number, nowMs: number): string {
+  return dayName(ts, nowMs) === "Today" ? `at ${clockTime(ts)}` : whenInSentence(ts, nowMs);
+}
+
+/** A day with a time of it: "today at 3:12 AM", "yesterday at 9:00 PM", "Dec 24 at 5:10 PM". */
+export function dayAtTime(ts: number, nowMs: number, time: string): string {
+  return `${dayHeading(ts, nowMs).replace(/^(Today|Yesterday)$/, (day) => day.toLowerCase())} at ${time}`;
+}

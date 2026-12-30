@@ -1657,7 +1657,8 @@ export interface components {
             trigger_detail?: string | null;
             /**
              * Calls
-             * @description The calls the run made, oldest first. The server caps the list, so compare its length with ``call_count``.
+             * @description The calls the run made, oldest first. The server caps the list, so compare its length with ``call_count``; a
+             *     capped list keeps the refused calls.
              *     Empty when the run made none, and when their records were deleted or never stored. Includes calls made through
              *     another app's ``Api``, which don't count toward making it a ``last_action``.
              */

@@ -4,11 +4,9 @@ import {
   formatAge,
   formatDuration,
   formatDurationOrDash,
-  formatOptionalDuration,
   formatRate,
   formatRelativeTime,
   formatTimestamp,
-  formatTriggerDetail,
   pluralize,
   truncateId,
 } from "./format";
@@ -87,24 +85,6 @@ describe("formatDurationOrDash", () => {
   });
 });
 
-describe("formatOptionalDuration", () => {
-  it("returns dash for null", () => {
-    expect(formatOptionalDuration(null)).toBe("—");
-  });
-
-  it("returns dash for undefined", () => {
-    expect(formatOptionalDuration(undefined)).toBe("—");
-  });
-
-  it("formats zero as a valid duration", () => {
-    expect(formatOptionalDuration(0)).toBe("<1ms");
-  });
-
-  it("formats positive values", () => {
-    expect(formatOptionalDuration(150)).toBe("150.0ms");
-  });
-});
-
 describe("pluralize", () => {
   it("count=1 uses singular form", () => {
     expect(pluralize(1, "entry", "entries")).toBe("1 entry");
@@ -124,41 +104,6 @@ describe("pluralize", () => {
 
   it("count=0 uses plural (default 's')", () => {
     expect(pluralize(0, "item")).toBe("0 items");
-  });
-});
-
-describe("formatTriggerDetail", () => {
-  it("small seconds value passes through as-is", () => {
-    expect(formatTriggerDetail("30s")).toBe("30s");
-    expect(formatTriggerDetail("0s")).toBe("0s");
-    expect(formatTriggerDetail("59s")).toBe("59s");
-  });
-
-  it("large seconds converts to days", () => {
-    // 432000s = 5 days exactly
-    expect(formatTriggerDetail("432000s")).toBe("5d");
-  });
-
-  it("mixed units display all components", () => {
-    // 3661s = 1h 1m 1s
-    expect(formatTriggerDetail("3661s")).toBe("1h 1m 1s");
-  });
-
-  it("hours and minutes without seconds", () => {
-    // 3660s = 1h 1m
-    expect(formatTriggerDetail("3660s")).toBe("1h 1m");
-  });
-
-  it("exactly 60s displays as 1m", () => {
-    expect(formatTriggerDetail("60s")).toBe("1m");
-  });
-
-  it("cron strings are not modified", () => {
-    expect(formatTriggerDetail("30 7 * * 1-5")).toBe("30 7 * * 1-5");
-  });
-
-  it("time strings pass through unchanged", () => {
-    expect(formatTriggerDetail("07:00")).toBe("07:00");
   });
 });
 

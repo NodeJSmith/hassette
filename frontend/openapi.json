@@ -5645,7 +5645,7 @@
             },
             "type": "array",
             "title": "Calls",
-            "description": "The calls the run made, oldest first. The server caps the list, so compare its length with ``call_count``.\nEmpty when the run made none, and when their records were deleted or never stored. Includes calls made through\nanother app's ``Api``, which don't count toward making it a ``last_action``."
+            "description": "The calls the run made, oldest first. The server caps the list, so compare its length with ``call_count``; a\ncapped list keeps the refused calls.\nEmpty when the run made none, and when their records were deleted or never stored. Includes calls made through\nanother app's ``Api``, which don't count toward making it a ``last_action``."
           },
           "call_count": {
             "type": "integer",

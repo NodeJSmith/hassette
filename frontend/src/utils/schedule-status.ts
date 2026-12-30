@@ -2,8 +2,8 @@
  * Source of truth for schedule_status/schedule_status_reason display text, for every
  * combination that has static text. The one exception is "scheduled" with no reason: its text
  * depends on whether live next_run timing is available, which only the caller knows — see the
- * fallback in `scheduleStatusDisplay()`'s docstring and in `job-detail.tsx`'s
- * `scheduleStatusText`.
+ * fallback in `scheduleStatusDisplay()`'s docstring and in `nextRunWords`
+ * (`pages/app-detail-handlers.tsx`).
  */
 import type { components } from "../api/generated-types";
 
@@ -51,7 +51,7 @@ const SCHEDULE_STATUS_REASON_DISPLAY: Partial<
  *
  * Returns null for "scheduled" without a `legacy_unknown` reason — that combination has no
  * static text because it depends on whether live next_run timing is available, which callers
- * must resolve themselves (see `job-detail.tsx`'s `scheduleStatusText`).
+ * must resolve themselves (see `nextRunWords` in `pages/app-detail-handlers.tsx`).
  */
 export function scheduleStatusDisplay(
   status: ScheduleStatus | null,

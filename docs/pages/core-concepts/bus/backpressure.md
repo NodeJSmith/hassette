@@ -108,19 +108,14 @@ event volume — is preferable to accepting permanent drop rates.
 
 ### The UI's drop count is live-only
 
-The drop count in the monitoring UI's Handlers tab resets to zero on every app
+The drop count in the monitoring UI resets to zero on every app
 reload and process restart. Hassette also stores each app listener's drops in the
 database as hourly counts, which survive restarts. `hassette listener <id> --misses`
 lists them with the reason `backpressure`.
 
 ## Observability
 
-The monitoring UI's Handlers tab shows a **Backpressure Dropped** cell for any
-listener with a non-zero drop count. The cell pairs the raw count with a rate —
-drops as a fraction of total activity — so a chronically-dropping listener is
-visually distinct from one that dropped a single event under a brief spike.
-
-![Listener detail panel with the Backpressure Dropped cell showing the drop count and rate](../../../_static/web_ui_backpressure_dropped.png)
+On an app's page in the monitoring UI, [picking a handler](../../web-ui/debug-handler.md#reading-an-apps-page) shows how many events were dropped, when any were.
 
 The `backpressure_dropped_count` field is also available on the listener
 summary returned by the web API. Only `drop_newest` listeners count drops, so
@@ -165,5 +160,5 @@ The two mechanisms are independent and do not interfere.
 - [Execution Modes](execution-modes.md): `mode=` — handler overlap behavior
 - [Subscription Methods](methods.md): full parameter reference, including
   `debounce`, `throttle`, `timeout`, and `if_exists`
-- [Debug a Failing Handler](../../web-ui/debug-handler.md): monitoring UI
-  Handlers tab where drop counts appear
+- [Debug a Failing Handler](../../web-ui/debug-handler.md): finding a handler's
+  drop count in the monitoring UI

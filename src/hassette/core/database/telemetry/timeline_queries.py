@@ -381,6 +381,23 @@ class TimelineQueriesMixin:
         where = bounded(filters, after, SOURCE_RANKS["write"], "sent_ts", "id")
         where.add_equal("app_key", "app_key", filters.app_key)
         where.add_equal("instance_name", "instance_name", filters.instance_name)
+        # A write is only listed under a filter when `show` asks for refused calls. Where runs are listed too, a
+        # run's row stands for its calls, so only calls outside any run are listed: a run's many refused calls,
+        # all newer than it, would otherwise push its own row off the page.
+        if filters.show:
+            where.add(f"outcome IN {SQL_REFUSED_OUTCOMES}")
+            if "run" in filters.sources():
+                # Only a run this request lists stands for its calls. One that started outside the range, or that
+                # belongs to another app and called through this one's ``Api``, leaves its calls listed themselves.
+                owner = Where()
+                owner.add("e.execution_id = api_writes.execution_id")
+                owner.add_equal(_RUN_APP_KEY, "run_app_key", filters.app_key)
+                owner.add_equal(_RUN_INSTANCE, "run_instance_name", filters.instance_name)
+                if filters.since is not None:
+                    owner.add("e.execution_start_ts >= :run_since", run_since=filters.since)
+                if filters.until is not None:
+                    owner.add("e.execution_start_ts <= :run_until", run_until=filters.until)
+                where.add(f"NOT EXISTS (SELECT 1 {_RUNS_FROM} WHERE {owner.sql()})", **owner.params)
         where.add_search(
             filters.needle,
             ("operation", "target", "error_message"),

@@ -22,7 +22,7 @@ The interface is an operational and diagnostic tool. It should make a quick heal
 
 ## Target Direction
 
-This is the approved direction for the redesign, covering all five pages: Apps, App Detail, Logs, Config and Diagnostics. **Apps, the Config page and the shared shell (sidebar, top bar, Jump to) are built** (an app's Config tab isn't yet), with the shared pieces in `frontend/src/components/new-look/` and `frontend/src/components/layout/`, and the look's tokens (`--look-*`) in `frontend/src/styles/new-look.css`. Structure and look are approved for every page, in light and dark. The sections after this one describe the pages that haven't been rebuilt.
+This is the approved direction for the redesign, covering all five pages: Apps, App Detail, Logs, Config and Diagnostics. **Apps, App Detail, the Config page and the shared shell (sidebar, top bar, Jump to) are built** (App Detail's Logs and Config tabs still hold their old contents), with the shared pieces in `frontend/src/components/new-look/` and `frontend/src/components/layout/`, and the look's tokens (`--look-*`) in `frontend/src/styles/new-look.css`. Structure and look are approved for every page, in light and dark. The sections after this one describe the pages that haven't been rebuilt.
 
 - **Redesigning a page:** follow this section. Where it conflicts with a later section, this one wins.
 - **Fixing or extending a page that hasn't been redesigned:** follow the later sections. Don't mix the two looks on one page.
@@ -73,7 +73,7 @@ People come here because something happened that shouldn't have, or something di
 **Apps**
 
 - The headline counts the apps that need a look: a failure or refused call in the time range, or an app that failed to start or is blocked. Those apps come next, each with what went wrong in words.
-- An app gets one row, however many instances it has. If only one instance has the problem, the row names it.
+- An app gets one row, however many instances it has. If only one instance has the problem, the row names it. A row also names any instance stopped while the others run.
 - Every other app follows, so someone can work back from when something happened. Each row describes one run: what triggered it, then on its own line the handler, what it called and the device, as in "`darken_the_stairs` called `light.turn_off` on **Stair ceiling**". It names up to two devices and counts the rest. A run with no calls stays on one line: "Every 2 minutes. `ping_router` made no calls". The time and day are when that run started.
 - Opening an app from its row lands on App Detail with that same run already open. Activity lists that run even when it would normally leave it out: a routine interval run, or one from before the time range.
 - A "Run" dropdown picks which run. Rows are newest first by that run, split by day. "Last action", the default, is the app's latest run that made a call or failed. "Most recent" is its latest run of any kind. Nothing about a run's trigger or timing hides it.
@@ -95,6 +95,11 @@ People come here because something happened that shouldn't have, or something di
 - With no run chosen on the way in, the newest failed or refused run starts open. With neither, none does.
 - Opening a row shows its trigger, what it logged, and its calls to Home Assistant with each answer. A call leads with the action, then "on" and its devices one per line, or "No device". Refused calls come first. A near miss opens to its trigger and the filter that stopped it.
 - The Code tab shows the app's file with line numbers, its name and a "Copy path" button. A "Go to a handler" dropdown lists the app's handlers and jobs with their lines, and picking one scrolls to where it's registered and marks that line. "View code" in an opened handler goes to the same place.
+- An app with one instance says nothing about instances. With several, the status line says how many are running and what each other one is doing ("2 of 3 running. kitchen is stopped."), and the Instance dropdown marks each one that isn't running. "since" appears under All only when all are running and each start is on record, giving the last one's.
+- Under All, the buttons say their scope ("Reload all 3", "Stop all 3"), and Start is offered for whichever aren't running and can be started, named ("Start kitchen", "Start 2 not running"). Stop asks first and names what it will stop. Reload starts every configured instance, so when one was stopped it asks first and says so. With one picked, the buttons, their accessible names and the question are about that instance.
+- A failure on several instances lists each one that failed with its reason, then the ones that succeeded.
+- Debug capture follows the same scope. When only some instances are capturing, the button turns it on for the rest and the page names the ones already on, so one press never turns another instance's capture off.
+- The picked instance stays across tabs. A job that exists on several instances says which one each "Run now" runs.
 - The Activity tab replaces the Overview and Handlers tabs. Logs, Code and Config stay, and Logs is the Logs page for that app: its headline, which counts only this app and names the handler the latest line came from, then the list with no App dropdown. The site-wide Handlers page goes too, since App Detail lists every handler and job.
 
 **Logs**
@@ -173,8 +178,6 @@ This is the baseline for pages that haven't moved to the Target Direction.
 The generated `docs/_static/web_ui_*.png` images are the source of truth for the established direction. `docs/screenshots.yml` defines the standard capture set. Representative anchors include:
 
 - `docs/_static/web_ui_apps.png`
-- `docs/_static/web_ui_app_detail_overview.png`
-- `docs/_static/web_ui_app_detail_handlers.png`
 - `docs/_static/web_ui_logs.png`
 - `docs/_static/web_ui_config.png`
 
@@ -185,7 +188,7 @@ The baseline includes:
 - Persistent desktop navigation with the connection status in the sidebar.
 - A top bar with the time range and "Jump to".
 - Serif page titles as an editorial accent within a technical interface.
-- Dense tables, app-detail tabs, and master-detail inspection views.
+- Dense tables.
 - Light and dark themes with expressive operational colors.
 - Direct access to logs, code, configuration, and execution history.
 
@@ -252,8 +255,8 @@ Prefer small, reviewable improvements to the established screens. Reuse existing
 
 ## Layout & Information Architecture
 
-- Preserve the desktop sidebar, top bar, primary pages, app-detail tabs, and master-detail handler view.
-- Keep app detail as the center of diagnostic work. Overview, handlers, code, logs, and config are complementary evidence surfaces.
+- Preserve the desktop sidebar, top bar and primary pages.
+- Keep app detail as the center of diagnostic work. Activity, logs, code, and config are complementary evidence surfaces.
 - Use tables for comparable records and scanning. Use cards or grouped sections when relationships and explanation matter more than column comparison.
 - Avoid wrapping every section in a card. Borders, spacing, and surface changes should establish hierarchy before additional containers are introduced.
 - Keep primary page content left-aligned. Reserve centered layouts for narrow empty or loading states.
@@ -263,7 +266,7 @@ Prefer small, reviewable improvements to the established screens. Reuse existing
 
 Hassette is a monitoring dashboard checked occasionally, not a trading terminal watched all day. Generous spacing is correct — it reduces cognitive load for infrequent use. But spacing should serve grouping, not fill the page.
 
-**The test:** can you see the most important information on each page without scrolling? On the apps page: the headline plus the apps that need a look. On the app-detail overview: handler health plus recent activity. If you have to scroll past whitespace to reach content, the spacing is wasteful.
+**The test:** can you see the most important information on each page without scrolling? On the apps page: the headline plus the apps that need a look. On App Detail: the headline plus the handler lines. If you have to scroll past whitespace to reach content, the spacing is wasteful.
 
 - Page padding: `--sp-7` on desktop. Don't reduce it.
 - Section gaps: `--sp-7` between semantic groups on a page — see Spacing under Spacing, Shape & Depth below.
@@ -299,7 +302,7 @@ Registered once in `frontend/src/global.css`'s `@theme inline` block and mirrore
 Two independent mechanisms handle tables at narrow widths — don't conflate them:
 
 1. **React-level column hiding.** A page tracks compactness via a media-query hook and conditionally hides the lower-priority `<th>`/`<td>` elements below the `sidebar` breakpoint. Reference implementation: `handlers.tsx`.
-2. **CSS-level `table-fixed`/`table-auto` swap.** A table stays `table-fixed` with percentage-width columns (so text doesn't crop mid-word) and only switches to `table-auto` at the mobile breakpoint when every column still visible at that width is inherently bounded — short values, or values that wrap via `word-break`. Reference implementation: `execution-table.tsx`.
+2. **CSS-level `table-fixed`/`table-auto` swap.** A table stays `table-fixed` with percentage-width columns (so text doesn't crop mid-word) and only switches to `table-auto` at the mobile breakpoint when every column still visible at that width is inherently bounded — short values, or values that wrap via `word-break`. Reference implementation: `shared/log-table/log-table-view.tsx`.
 
 **Rule:** a column that's still visible at a breakpoint must either be a bounded/short value, wrap safely, or be handled by mechanism 1 (hidden outright). Never let `table-auto` apply to a table where an unbounded mono column (entity IDs, app keys, log messages) is still visible — it will push the table past the viewport and crop content mid-word.
 
@@ -366,7 +369,7 @@ Hassette uses a cool grey (navy in dark) neutral foundation with expressive sema
 | Destructive | `--destructive` | Failed, crashed, and error evidence |
 | Cancelled | `--status-cancel` | Cancelled outcomes |
 | Inactive | `--status-muted` | Stopped, disabled, unknown, or idle |
-| Job | `--handler-job` | Scheduled-job category coding |
+| Job | `--job` | Scheduled-job category coding |
 | Listener | `--handler-listener` | Event-listener category coding |
 
 Concrete palette values may evolve, but these semantic roles should remain stable.
@@ -595,19 +598,17 @@ Do not wrap tables in the decorative `Card` component (`frontend/src/components/
 
 ### Buttons
 
-- Page-level actions (Reload, Stop) sit right-aligned in the title row.
-- Button variants carry semantic meaning, not just visual weight: `success` for Start, `outline` for Reload, `danger` for Stop. `danger` is outlined (destructive text/border, transparent background) rather than filled — destructive but not urgent, so it doesn't dominate the page. The `*-ghost` variants (`success-ghost`, `warning-ghost`, `info-ghost`) are for compact toned actions, mostly icon-only: transparent at rest, tone-tinted hover. Canonical source: `frontend/src/components/ui/button.tsx`.
-- Neutral controls use `Button` too, never a raw `<button>` with its own styling: `ghost` (borderless, muted, highlight-tint hover) for tool buttons inside a denser surface (drawer and table headers, rows, field labels), `subtle` (the same with a resting border) for a tool button that stands alone, `link` for a text action that should read as the next step (show more, clear filters) and `link-muted` for one that should recede (reset, close); show/hide toggles take whichever fits how prominent the hidden content is. `outline` is for labelled button actions like Reload and Log in: it has its own fill and shadow. Controls that sit on a line of text take `size="inline"` so they don't change the line's height; controls that need a 44px touch target below the `sidebar` breakpoint take `touch`. A raw `<button>` is only for surfaces that don't look like buttons: table-header sort and filter controls, the config section toggle, the "Jump to" button, list rows, cards, and tab/pill groups.
+- Page-level actions (Reload, Stop) sit at the far end of the title row, as pills (`PILL_CLASS` and `MAIN_PILL_CLASS` in `components/new-look/new-look-page.tsx`). Only one is filled.
+- Button variants carry semantic meaning, not just visual weight. Canonical source: `frontend/src/components/ui/button.tsx`. The `*-ghost` variants are for compact toned actions, mostly icon-only: transparent at rest, tone-tinted hover.
+- Neutral controls use `Button` too, never a raw `<button>` with its own styling: `ghost` (borderless, muted, highlight-tint hover) for tool buttons inside a denser surface (drawer and table headers, rows, field labels), `subtle` (the same with a resting border) for a tool button that stands alone, `link` for a text action that should read as the next step (show more, clear filters) and `link-muted` for one that should recede (reset, close); show/hide toggles take whichever fits how prominent the hidden content is. `outline` is for labelled button actions like Reload and Log in: it has its own fill and shadow. Controls that sit on a line of text take `size="inline"` so they don't change the line's height; controls that need a 44px touch target below the `sidebar` breakpoint take `touch`. A raw `<button>` is only for surfaces that don't look like buttons: table-header sort and filter controls, the config section toggle, sidebar group headers, the palette launcher, list rows, cards, and tab/pill groups.
 
 ### Tabs
 
-- No underline indicator — the active tab is distinguished by background tint and text color, not a border. Don't add one back.
-- The tab bar sits inside a bordered, rounded container, distinct from the page background.
-- Badge counts in tab labels (e.g. "handlers 2") render as plain muted text next to the label, not a separate badge component.
+A row of words with the active one underlined in blue. Canonical implementation: `frontend/src/components/new-look/tabs.tsx`.
 
 ### Code Viewer
 
-Canonical implementation: `frontend/src/components/app-detail/code-tab.tsx` (Shiki-powered). Line numbers are muted and right-aligned; the header bar puts the filename on the left and metadata on the right. Match its existing look rather than re-deriving one.
+Canonical implementation: `frontend/src/components/app-detail/code-tab.tsx` (Shiki-powered). Line numbers are muted and right-aligned; the panel's header holds the filename and "Copy path".
 
 ## Data Formatting
 
@@ -624,7 +625,7 @@ All timestamps, durations, rates, counts, and IDs go through the formatters in `
 
 **Refetches** (changing the time window, filtering) keep the already-loaded data on screen; don't swap content back to a spinner once a page has rendered.
 
-**Failures surface at the level they affect.** A failed or empty query renders `EmptyState` (`components/shared/`) with a specific title and body in the section that needed the data (e.g. "failed to load execution" vs. "execution not found" in `execution-detail.tsx`), and the rest of the page keeps working. Connection state lives in the persistent `ConnectionIndicator` (`components/shared/system-health.tsx`), not in per-page errors. Failed apps are status, not loading errors: they show through their status dot/badge, and the page-level `AlertBanner` (`components/layout/alert-banner.tsx`) lists every failed app with its error.
+**Failures surface at the level they affect.** A failed or empty query renders `EmptyState` (`components/shared/`) with a specific title and body in the section that needed the data (e.g. "Source file not found" in `app-detail/code-tab.tsx`), and the rest of the page keeps working. Connection state lives in the persistent `ConnectionIndicator` (`components/shared/system-health.tsx`), not in per-page errors. Failed apps are status, not loading errors: they show through their status dot/badge, and the page-level `AlertBanner` (`components/layout/alert-banner.tsx`) lists every failed app with its error.
 
 ## Accessibility
 

@@ -41,19 +41,16 @@ The filter takes effect only while Tier 2 is active. `AppTestHarness` doesn't in
 
 ## Finding Blocking Calls
 
-Every detection is also recorded in the telemetry database. The web UI and CLI read those records back, so a blocking call stays findable long after its warning scrolled out of the logs.
+Every detection is also recorded in the telemetry database, so a blocking call stays findable long after its warning scrolled out of the logs.
 
-**On the app's overview.** When an app blocked the loop in the selected time window, its Overview tab shows a **blocking calls** section with one entry per line of app code to fix. For a multi-instance app, the app-wide overview lists call sites from every instance and names the instances that hit each one. Each instance's own overview counts only that instance's events.
-
-![Blocking calls on an app's overview](../../_static/web_ui_blocking_findings.png)
+**From the CLI.** [`hassette blocking`](../cli/commands.md#hassette-blocking) lists one entry per line of app code to fix, across every app, plus the stalls Hassette couldn't pin on an app. `--app` narrows it to one app.
 
 Each entry shows:
 
-- **The call site**: the innermost line of app code on the stack, such as `calendar_service.py:98 in get_calendar_events`, with the path relative to the app directory.
+- **The call site**: the innermost line of app code on the stack, such as `calendar_service.py:98 in get_calendar_events`.
 - **What it calls**: the library function it called into, such as `gcsa/_services/events_service.py get_events`, or for Tier 2, the intercepted primitive such as `time.sleep`.
-- **Every handler and job that reached it**, linked to its detail page. Two handlers that call the same blocking helper produce one entry, because there's one line to fix.
-- **How often and how badly**: the event count, the longest and average stall, and when it last happened.
-- **A show stack toggle** that expands the most recent event's stack with absolute paths. For a Tier 1 stall, it runs from the event loop callback that was running down to the blocking call. A stall outside any callback shows the whole stack. A Tier 2 entry holds only the intercepted call site.
+- **Which instances hit it.** A call site that several handlers or instances reach is one entry, because there's one line to fix.
+- **How often and how badly**: the event count, the longest stall, and when it last happened.
 
 Two other labels can appear in place of a call site. "Detected inside `<package>`" means Tier 2 caught the call inside a library, so the library line isn't presented as the place to fix. The handler that called into the library is further up the stack. "Call site not captured" means no line of app code was found for those events: `capture_stack_on_block` is off, the recorded stack holds no frame from the app's directory, or the events were recorded by an older Hassette version that didn't store stacks in this form. Those events are grouped per handler instead.
 
@@ -61,15 +58,11 @@ A Tier 1 entry appears only once its call site has stalled `blocking_io.min_even
 
 With both tiers on (Tier 2 runs by default in `dev_mode`), one blocking call usually produces two entries: a Tier 1 stall at the app line and a Tier 2 entry naming the intercepted primitive. Both point at the same line to fix.
 
-**On the app's page.** The app-wide overview lists the findings for that app. The Apps page doesn't mark them, since a stall only makes things late.
-
-**On the diagnostics page.** Stalls that Hassette couldn't pin on an app appear in a [loop stalls panel](../web-ui/diagnostics.md#loop-stalls). These are never credited to an app, even when the stack contains app code.
-
-**From the CLI.** [`hassette blocking`](../cli/commands.md#hassette-blocking) lists the same findings for every app, plus the unattributed stalls. `--app` narrows it to one app.
+**In the web UI.** An app's page doesn't list them, since a stall only makes things late. Stalls that Hassette couldn't pin on an app appear in a [loop stalls panel](../web-ui/diagnostics.md#loop-stalls) on the diagnostics page. These are never credited to an app, even when the stack contains app code.
 
 ### What an empty list means
 
-An empty list doesn't certify an app clean. Detection is best-effort: a row can be dropped when the database write queue is full. The web UI's default time window also starts at the last restart, so older events stay hidden until a wider window is picked. `hassette blocking` without `--since` covers every retained event.
+An empty list doesn't certify an app clean. Detection is best-effort: a row can be dropped when the database write queue is full. `hassette blocking` without `--since` covers every retained event.
 
 The entry's last-seen time is the check for a fix: if it stops advancing while the handler keeps running, the fix worked. Reloading an app in place doesn't reset the time window; a restart does.
 

@@ -132,7 +132,13 @@ function DropdownFrame({
         data-testid={testId}
       >
         <span>
-          {label}: <b className="font-semibold">{summary}</b>
+          {label}
+          {/* Nothing picked, in a dropdown that only goes somewhere, leaves the label alone. */}
+          {summary !== undefined && (
+            <>
+              : <b className="font-semibold">{summary}</b>
+            </>
+          )}
         </span>
         <ChevronDown size={14} className="shrink-0 text-[var(--look-ink-dim)]" aria-hidden="true" />
       </DropdownMenu.Trigger>

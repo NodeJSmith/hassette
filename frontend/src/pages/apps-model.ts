@@ -8,6 +8,7 @@ import { appLiveStatus, appNeedsRestart, instanceLiveError, instanceLiveStatus }
 import { appDetailPath, executionPath, handlerPath, urlKindFor } from "@/utils/app-routes";
 import { type DayName, dayName } from "@/utils/day-time";
 import { pluralize } from "@/utils/format";
+import { DOWN_STATUSES } from "@/utils/status";
 
 type HandlerRef = components["schemas"]["HandlerRef"];
 type StatusRow = Parameters<typeof appNeedsRestart>[1];
@@ -63,6 +64,8 @@ export interface AppItem {
   /** Why the app isn't running, when it's stopped, disabled or not started. */
   stopped: { label: string; line: string } | null;
   running: boolean;
+  /** The instances stopped while the app's others run; the app's own status still reads running. */
+  idle: string[];
   /** Some activity couldn't be read, so a problem may be missing. */
   unchecked: boolean;
   newest: AppRun | null;
@@ -186,9 +189,7 @@ function refusedCause(
 
 function problemOf({ app, activity }: AppGridEntry, live: LiveAppStatus, status: string): Problem | null {
   const row = { app_key: app.app_key, status_revision: app.status_revision, instances: app.instances ?? [] };
-  const failedInstances = row.instances.filter((inst) =>
-    ["failed", "crashed"].includes(instanceLiveStatus(live, row, inst)),
-  );
+  const failedInstances = row.instances.filter((inst) => DOWN_STATUSES.has(instanceLiveStatus(live, row, inst)));
   const affected = new Set([
     ...failedInstances.map((inst) => inst.instance_name),
     ...(activity.last_error?.failed_instances ?? []),
@@ -225,7 +226,15 @@ export function toAppItem(entry: AppGridEntry, live: LiveAppStatus): AppItem {
     else if (app.autostart === false) line = "Autostart is off.";
     stopped = { label: NOT_RUNNING[status], line };
   }
+  const row = { app_key: app.app_key, status_revision: app.status_revision, instances: app.instances ?? [] };
+  const states = row.instances
+    .filter((instance) => instance.in_current_config !== false)
+    .map((instance) => ({ name: instance.instance_name, status: instanceLiveStatus(live, row, instance) }));
+  const idle = states.some((state) => state.status === "running")
+    ? states.filter((state) => state.status === "stopped" || state.status === "not_started").map((state) => state.name)
+    : [];
   return {
+    idle,
     appKey: app.app_key,
     name: app.display_name,
     className: app.class_name,
@@ -299,7 +308,9 @@ export function headlineFor(items: readonly AppItem[], range: string): HeadlineT
   const problems = items.filter((item) => item.problem);
   const running = items.filter((item) => !item.problem && item.running).length;
   const stopped = items.filter((item) => !item.problem && item.stopped).length;
-  const stoppedNote = stopped ? ` ${stopped} ${stopped === 1 ? "is" : "are"} stopped.` : "";
+  const partly = items.filter((item) => !item.problem && item.idle.length > 0).length;
+  const partlyNote = partly ? ` ${partly} ${partly === 1 ? "has" : "have"} a stopped instance.` : "";
+  const stoppedNote = `${stopped ? ` ${stopped} ${stopped === 1 ? "is" : "are"} stopped.` : ""}${partlyNote}`;
   const unchecked = items.some((item) => item.unchecked);
   const uncheckedNote = " Some activity couldn't be read, so a failure or refused call may be missing.";
   const runningText = `${running} ${running === 1 ? "is" : "are"} running`;

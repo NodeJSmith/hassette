@@ -213,7 +213,7 @@ On a phone, the sidebar becomes a header. The connection line stays in the heade
 
 - **[Manage Apps](manage-apps.md)**: start, stop, and reload apps; check health and status
 - **[Debug a Failing Handler](debug-handler.md)**: find why a handler is not firing or is throwing errors
-- **[Execution Detail](execution-detail.md)**: status, traceback, and logs for a single run
+- **[Execution Detail](execution-detail.md)**: trigger, calls, logs and traceback of one run
 - **[Read and Filter Logs](logs.md)**: search, filter, and stream logs in real time
 - **[Inspect Configuration and Code](inspect-config-code.md)**: view global and per-app config, read app source
 - **[Check Framework Health](diagnostics.md)**: confirm internal services are running, see boot issues and telemetry drops

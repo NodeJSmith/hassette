@@ -16,15 +16,9 @@ vi.mock("../../hooks/use-query-params", () => ({
   useQueryParams: () => ({ get: () => windowParam.value, set: vi.fn() }),
 }));
 
-const crumbs = { value: [{ label: "apps" }] as { label: string; href?: string }[] };
-vi.mock("../../hooks/use-breadcrumbs", () => ({
-  useBreadcrumbs: () => crumbs.value,
-}));
-
 beforeEach(() => {
   location.value = "/apps";
   windowParam.value = null;
-  crumbs.value = [{ label: "apps" }];
 });
 
 function renderBar() {
@@ -69,17 +63,6 @@ describe("TopBar", () => {
     windowParam.value = "7d";
     renderBar();
     expect(useAppStore.getState().urlWindowParam).toBe("7d");
-  });
-
-  it("shows breadcrumbs only below a top-level page", () => {
-    renderBar();
-    expect(screen.queryByTestId("breadcrumbs")).toBeNull();
-  });
-
-  it("shows the breadcrumbs of a page beneath another", () => {
-    crumbs.value = [{ label: "apps", href: "/apps" }, { label: "stair_lights" }];
-    renderBar();
-    expect(screen.getByTestId("breadcrumbs").textContent).toContain("stair_lights");
   });
 
   it("puts a page's link back at the start of the bar", () => {

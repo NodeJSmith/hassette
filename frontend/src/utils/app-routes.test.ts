@@ -46,7 +46,11 @@ describe("appDetailPath", () => {
   });
 
   it("builds app tab path", () => {
-    expect(appDetailPath("my_app", "handlers")).toBe("/apps/my_app/handlers");
+    expect(appDetailPath("my_app", "code")).toBe("/apps/my_app/code");
+  });
+
+  it("gives the Activity tab the app's own address", () => {
+    expect(appDetailPath("my_app", "activity")).toBe("/apps/my_app");
   });
 
   it("appends query params", () => {

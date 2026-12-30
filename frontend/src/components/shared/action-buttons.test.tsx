@@ -2,7 +2,10 @@ import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { ApiError } from "../../api/client";
 import type { ActionResponse } from "../../api/endpoints";
+import { planActions } from "../../utils/instances";
+import { type ActionButtonStatusKey } from "../../utils/status";
 import { ActionButtons } from "./action-buttons";
 
 // Mock the API endpoints — we test the component logic, not the network.
@@ -30,6 +33,34 @@ const reloadInstance = vi.mocked(endpoints.reloadInstance);
 // Import after mock so the spy reference is captured.
 const { toast } = await import("sonner");
 
+/** The buttons the header shows for a single-instance app, or for a picked instance of an app with several. */
+function Buttons({
+  status,
+  instance,
+  instanceOrphaned = false,
+}: {
+  status: ActionButtonStatusKey;
+  instance?: string;
+  instanceOrphaned?: boolean;
+}) {
+  const only = {
+    name: instance ?? "MyApp.0",
+    status: status as "running",
+    needsRestart: false,
+    inConfig: !instanceOrphaned,
+  };
+  const actions = planActions({
+    appKey: "my_app",
+    instances: [only],
+    picked: instance,
+    status,
+    several: instance !== undefined,
+    blocked: status === "blocked",
+    removed: false,
+  });
+  return <ActionButtons appKey="my_app" actions={actions} />;
+}
+
 describe("ActionButtons", () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -38,39 +69,39 @@ describe("ActionButtons", () => {
   // -- Button visibility by status --
 
   it("shows Start when status is stopped", () => {
-    const { getByTestId, queryByTestId } = render(<ActionButtons appKey="my_app" status="stopped" />);
+    const { getByTestId, queryByTestId } = render(<Buttons status="stopped" />);
     expect(getByTestId("btn-start-my_app")).toBeDefined();
     expect(queryByTestId("btn-stop-my_app")).toBeNull();
     expect(queryByTestId("btn-reload-my_app")).toBeNull();
   });
 
   it("shows Start when status is failed", () => {
-    const { getByTestId, queryByTestId } = render(<ActionButtons appKey="my_app" status="failed" />);
+    const { getByTestId, queryByTestId } = render(<Buttons status="failed" />);
     expect(getByTestId("btn-start-my_app")).toBeDefined();
     expect(queryByTestId("btn-stop-my_app")).toBeNull();
   });
 
   it("shows Start when status is disabled", () => {
-    const { getByTestId } = render(<ActionButtons appKey="my_app" status="disabled" />);
+    const { getByTestId } = render(<Buttons status="disabled" />);
     expect(getByTestId("btn-start-my_app")).toBeDefined();
   });
 
   it("shows Stop and Reload when status is running", () => {
-    const { getByTestId, queryByTestId } = render(<ActionButtons appKey="my_app" status="running" />);
+    const { getByTestId, queryByTestId } = render(<Buttons status="running" />);
     expect(queryByTestId("btn-start-my_app")).toBeNull();
     expect(getByTestId("btn-stop-my_app")).toBeDefined();
     expect(getByTestId("btn-reload-my_app")).toBeDefined();
   });
 
   it("shows Stop and Reload (not Start) when status is degraded", () => {
-    const { getByTestId, queryByTestId } = render(<ActionButtons appKey="my_app" status="degraded" />);
+    const { getByTestId, queryByTestId } = render(<Buttons status="degraded" />);
     expect(queryByTestId("btn-start-my_app")).toBeNull();
     expect(getByTestId("btn-stop-my_app")).toBeDefined();
     expect(getByTestId("btn-reload-my_app")).toBeDefined();
   });
 
   it("shows no buttons for unknown statuses like starting", () => {
-    const { queryByTestId } = render(<ActionButtons appKey="my_app" status="starting" />);
+    const { queryByTestId } = render(<Buttons status="starting" />);
     expect(queryByTestId("btn-start-my_app")).toBeNull();
     expect(queryByTestId("btn-stop-my_app")).toBeNull();
     expect(queryByTestId("btn-reload-my_app")).toBeNull();
@@ -92,7 +123,7 @@ describe("ActionButtons", () => {
         }),
     );
 
-    const { getByTestId } = render(<ActionButtons appKey="my_app" status="stopped" />);
+    const { getByTestId } = render(<Buttons status="stopped" />);
 
     const btn = getByTestId("btn-start-my_app") as HTMLButtonElement;
     expect(btn.disabled).toBe(false);
@@ -115,9 +146,10 @@ describe("ActionButtons", () => {
     const user = userEvent.setup();
     stopApp.mockResolvedValue({ app_key: "my_app", action: "stop", instance_name: null, outcomes: [] });
 
-    const { getByTestId } = render(<ActionButtons appKey="my_app" status="running" />);
+    const { getByTestId } = render(<Buttons status="running" />);
 
     await user.click(getByTestId("btn-stop-my_app"));
+    await user.click(screen.getByTestId("confirm-btn-danger"));
     expect(stopApp).toHaveBeenCalledWith("my_app");
 
     await waitFor(() => {
@@ -131,7 +163,7 @@ describe("ActionButtons", () => {
     const user = userEvent.setup();
     reloadApp.mockResolvedValue({ app_key: "my_app", action: "reload", instance_name: null, outcomes: [] });
 
-    const { getByTestId } = render(<ActionButtons appKey="my_app" status="running" />);
+    const { getByTestId } = render(<Buttons status="running" />);
 
     await user.click(getByTestId("btn-reload-my_app"));
     expect(reloadApp).toHaveBeenCalledWith("my_app");
@@ -156,21 +188,46 @@ describe("ActionButtons", () => {
       ],
     });
 
-    const { getByTestId } = render(<ActionButtons appKey="my_app" status="running" />);
+    const { getByTestId } = render(<Buttons status="running" />);
     await user.click(getByTestId("btn-reload-my_app"));
 
     await waitFor(() => {
-      expect(toast.success).toHaveBeenCalledWith("App 'my_app' reloaded", { description: "newer code on disk" });
+      expect(toast.success).toHaveBeenCalledWith("kitchen and den of 'my_app' reloaded", {
+        description: "newer code on disk",
+      });
     });
   });
 
   // -- Error handling --
 
+  it("lists each instance that failed and why, then the ones that didn't", async () => {
+    const user = userEvent.setup();
+    const outcome = { needs_restart: false, result: "failed" } as const;
+    reloadApp.mockRejectedValue(
+      new ApiError(500, "Internal Server Error", "reloaded 1 of 3", "action_failed", [
+        { ...outcome, instance_name: "kitchen", reason: "no such entity" },
+        { ...outcome, instance_name: "hall", result: "succeeded", reason: null },
+        { ...outcome, instance_name: "porch", result: "refused", reason: null },
+      ]),
+    );
+
+    render(<Buttons status="running" />);
+    await user.click(screen.getByTestId("btn-reload-my_app"));
+
+    await waitFor(() => expect(toast.error).toHaveBeenCalled());
+    expect(toast.error).toHaveBeenCalledWith(
+      "Failed to reload 2 of 3 instances of 'my_app'",
+      expect.objectContaining({
+        description: "kitchen: no such entity\nporch: needs a Hassette restart\nReloaded: hall.",
+      }),
+    );
+  });
+
   it("toasts error and re-enables button when action fails", async () => {
     const user = userEvent.setup();
     startApp.mockRejectedValue(new Error("Connection refused"));
 
-    const { getByTestId } = render(<ActionButtons appKey="my_app" status="stopped" />);
+    const { getByTestId } = render(<Buttons status="stopped" />);
 
     const btn = getByTestId("btn-start-my_app") as HTMLButtonElement;
     await user.click(btn);
@@ -187,7 +244,7 @@ describe("ActionButtons", () => {
     const user = userEvent.setup();
     startApp.mockRejectedValue("raw string error");
 
-    const { getByTestId } = render(<ActionButtons appKey="my_app" status="stopped" />);
+    const { getByTestId } = render(<Buttons status="stopped" />);
 
     const btn = getByTestId("btn-start-my_app") as HTMLButtonElement;
     await user.click(btn);
@@ -209,7 +266,7 @@ describe("ActionButtons", () => {
         }),
     );
 
-    const { getByTestId } = render(<ActionButtons appKey="my_app" status="stopped" />);
+    const { getByTestId } = render(<Buttons status="stopped" />);
 
     const btn = getByTestId("btn-start-my_app") as HTMLButtonElement;
 
@@ -233,9 +290,9 @@ describe("ActionButtons", () => {
 
   // -- Stop confirmation dialog --
 
-  it("opens a confirm dialog instead of stopping immediately when confirmStop is set", async () => {
+  it("opens a confirm dialog instead of stopping immediately when is set", async () => {
     const user = userEvent.setup();
-    render(<ActionButtons appKey="my_app" status="running" confirmStop />);
+    render(<Buttons status="running" />);
 
     await user.click(screen.getByTestId("btn-stop-my_app"));
 
@@ -248,7 +305,7 @@ describe("ActionButtons", () => {
     const user = userEvent.setup();
     stopApp.mockResolvedValue({ app_key: "my_app", action: "stop", instance_name: null, outcomes: [] });
 
-    render(<ActionButtons appKey="my_app" status="running" confirmStop />);
+    render(<Buttons status="running" />);
 
     await user.click(screen.getByTestId("btn-stop-my_app"));
     await user.click(screen.getByTestId("confirm-btn-danger"));
@@ -262,7 +319,7 @@ describe("ActionButtons", () => {
 
   it("does not call stopApp when the confirm dialog is cancelled", async () => {
     const user = userEvent.setup();
-    render(<ActionButtons appKey="my_app" status="running" confirmStop />);
+    render(<Buttons status="running" />);
 
     await user.click(screen.getByTestId("btn-stop-my_app"));
     await user.click(screen.getByText("Cancel"));
@@ -281,7 +338,7 @@ describe("ActionButtons", () => {
     const user = userEvent.setup();
     startInstance.mockResolvedValue({ app_key: "my_app", action: "start", instance_name: "office", outcomes: [] });
 
-    const { getByTestId } = render(<ActionButtons appKey="my_app" status="stopped" instance={instance} />);
+    const { getByTestId } = render(<Buttons status="stopped" instance={instance} />);
 
     await user.click(getByTestId("btn-start-my_app-office"));
 
@@ -293,9 +350,11 @@ describe("ActionButtons", () => {
     const user = userEvent.setup();
     stopInstance.mockResolvedValue({ app_key: "my_app", action: "stop", instance_name: "office", outcomes: [] });
 
-    const { getByTestId } = render(<ActionButtons appKey="my_app" status="running" instance={instance} />);
+    const { getByTestId } = render(<Buttons status="running" instance={instance} />);
 
     await user.click(getByTestId("btn-stop-my_app-office"));
+
+    await user.click(screen.getByTestId("confirm-btn-danger"));
 
     expect(stopInstance).toHaveBeenCalledWith("my_app", "office");
     expect(stopApp).not.toHaveBeenCalled();
@@ -305,7 +364,7 @@ describe("ActionButtons", () => {
     const user = userEvent.setup();
     reloadInstance.mockResolvedValue({ app_key: "my_app", action: "reload", instance_name: "office", outcomes: [] });
 
-    const { getByTestId } = render(<ActionButtons appKey="my_app" status="running" instance={instance} />);
+    const { getByTestId } = render(<Buttons status="running" instance={instance} />);
 
     await user.click(getByTestId("btn-reload-my_app-office"));
 
@@ -314,41 +373,35 @@ describe("ActionButtons", () => {
   });
 
   it("shows only Stop for a running instance no longer in the config", () => {
-    const { getByTestId, queryByTestId } = render(
-      <ActionButtons appKey="my_app" status="running" instance={instance} instanceOrphaned />,
-    );
+    const { getByTestId, queryByTestId } = render(<Buttons status="running" instance={instance} instanceOrphaned />);
     expect(getByTestId("btn-stop-my_app-office")).toBeDefined();
     expect(queryByTestId("btn-reload-my_app-office")).toBeNull();
     expect(queryByTestId("btn-start-my_app-office")).toBeNull();
   });
 
   it("shows no Start for a failed instance no longer in the config", () => {
-    const { queryByTestId } = render(
-      <ActionButtons appKey="my_app" status="failed" instance={instance} instanceOrphaned />,
-    );
+    const { queryByTestId } = render(<Buttons status="failed" instance={instance} instanceOrphaned />);
     expect(queryByTestId("btn-start-my_app-office")).toBeNull();
   });
 
   it("ignores instanceOrphaned for app-level buttons", () => {
-    const { getByTestId } = render(<ActionButtons appKey="my_app" status="running" instanceOrphaned />);
+    const { getByTestId } = render(<Buttons status="running" instanceOrphaned />);
     expect(getByTestId("btn-reload-my_app")).toBeDefined();
   });
 
   it("uses instance-aware testid and aria-label when instance prop is provided", () => {
-    const { getByTestId } = render(<ActionButtons appKey="my_app" status="stopped" instance={instance} />);
+    const { getByTestId } = render(<Buttons status="stopped" instance={instance} />);
 
     const btn = getByTestId("btn-start-my_app-office");
     expect(btn).toBeDefined();
     expect(btn.getAttribute("aria-label")).toBe("Start instance 'office'");
-    // Icon-button tooltip must match the accessible name, not a static per-action label.
-    expect(btn.getAttribute("title")).toBe("Start instance 'office'");
   });
 
   it("uses instance-aware toast text when instance prop is provided", async () => {
     const user = userEvent.setup();
     reloadInstance.mockResolvedValue({ app_key: "my_app", action: "reload", instance_name: "office", outcomes: [] });
 
-    const { getByTestId } = render(<ActionButtons appKey="my_app" status="running" instance={instance} />);
+    const { getByTestId } = render(<Buttons status="running" instance={instance} />);
 
     await user.click(getByTestId("btn-reload-my_app-office"));
 
@@ -361,7 +414,7 @@ describe("ActionButtons", () => {
     const user = userEvent.setup();
     startInstance.mockRejectedValue(new Error("Connection refused"));
 
-    const { getByTestId } = render(<ActionButtons appKey="my_app" status="stopped" instance={instance} />);
+    const { getByTestId } = render(<Buttons status="stopped" instance={instance} />);
 
     await user.click(getByTestId("btn-start-my_app-office"));
 
@@ -375,7 +428,7 @@ describe("ActionButtons", () => {
     const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
     startInstance.mockResolvedValue({ app_key: "my_app", action: "start", instance_name: "warehouse", outcomes: [] });
 
-    const { getByTestId } = render(<ActionButtons appKey="my_app" status="stopped" instance={instance} />);
+    const { getByTestId } = render(<Buttons status="stopped" instance={instance} />);
 
     await user.click(getByTestId("btn-start-my_app-office"));
 
@@ -393,7 +446,7 @@ describe("ActionButtons", () => {
     const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
     startInstance.mockResolvedValue({ app_key: "my_app", action: "start", instance_name: "office", outcomes: [] });
 
-    const { getByTestId } = render(<ActionButtons appKey="my_app" status="stopped" instance={instance} />);
+    const { getByTestId } = render(<Buttons status="stopped" instance={instance} />);
 
     await user.click(getByTestId("btn-start-my_app-office"));
 
@@ -407,7 +460,7 @@ describe("ActionButtons", () => {
 
   it("shows instance name in stop confirm dialog title and description when instance prop is provided", async () => {
     const user = userEvent.setup();
-    render(<ActionButtons appKey="my_app" status="running" confirmStop instance={instance} />);
+    render(<Buttons status="running" instance={instance} />);
 
     await user.click(screen.getByTestId("btn-stop-my_app-office"));
 
@@ -422,7 +475,7 @@ describe("ActionButtons", () => {
     const user = userEvent.setup();
     stopInstance.mockResolvedValue({ app_key: "my_app", action: "stop", instance_name: "office", outcomes: [] });
 
-    render(<ActionButtons appKey="my_app" status="running" confirmStop instance={instance} />);
+    render(<Buttons status="running" instance={instance} />);
 
     await user.click(screen.getByTestId("btn-stop-my_app-office"));
     await user.click(screen.getByTestId("confirm-btn-danger"));

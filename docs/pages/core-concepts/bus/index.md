@@ -38,7 +38,7 @@ Subscription methods are plain calls and take no `await`. Each returns the `Subs
 
 ## Verify It's Working
 
-Run `hassette listener --app <key>` to see registered listeners and invocation counts, where `<key>` is the app identifier from `hassette.toml` (e.g., `motion_lights`). Run `hassette log --app <key> --since 5m` to see handler log output. The [monitoring UI's](../../web-ui/index.md) Handlers tab shows invocation history and last-seen timestamps.
+Run `hassette listener --app <key>` to see registered listeners and invocation counts, where `<key>` is the app identifier from `hassette.toml` (e.g., `motion_lights`). Run `hassette log --app <key> --since 5m` to see handler log output. The [monitoring UI's](../../web-ui/index.md) app page shows each handler's runs and when it last ran.
 
 ## Next Steps
 

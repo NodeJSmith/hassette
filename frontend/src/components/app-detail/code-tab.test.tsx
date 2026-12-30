@@ -6,7 +6,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useAppStore } from "../../state/store";
 import { createListener } from "../../test/factories";
 import { server } from "../../test/server";
-import { buildAnnotationMap, CodeTab } from "./code-tab";
+import { handlerLines } from "../../utils/handler-lines";
+import { CodeTab, registeredIn } from "./code-tab";
 
 // Mock shiki to avoid async highlighting in tests
 vi.mock("shiki", () => ({
@@ -50,7 +51,7 @@ describe("CodeTab", () => {
   };
 
   async function renderAndWaitForLoad(props: Partial<ComponentProps<typeof CodeTab>> = {}) {
-    const result = render(<CodeTab appKey={defaultSource.app_key} listeners={[]} {...props} />);
+    const result = render(<CodeTab appKey={defaultSource.app_key} lines={[]} {...props} />);
     await waitFor(() => {
       expect(screen.getByTestId("code-tab-content")).toBeDefined();
     });
@@ -67,7 +68,7 @@ describe("CodeTab", () => {
   });
 
   it("shows loading spinner initially", () => {
-    render(<CodeTab appKey={defaultSource.app_key} listeners={[]} />);
+    render(<CodeTab appKey={defaultSource.app_key} lines={[]} />);
     expect(screen.getByRole("status")).toBeDefined();
   });
 
@@ -117,7 +118,7 @@ describe("CodeTab", () => {
         return HttpResponse.json({ detail: "not found" }, { status: 404 });
       }),
     );
-    render(<CodeTab appKey={defaultSource.app_key} listeners={[]} />);
+    render(<CodeTab appKey={defaultSource.app_key} lines={[]} />);
     await waitFor(() => {
       expect(screen.getByTestId("code-tab-error")).toBeDefined();
     });
@@ -127,19 +128,9 @@ describe("CodeTab", () => {
   it("shows the session-expired view instead of an inline error on a 401 that isn't Hassette's", async () => {
     useAppStore.setState({ sessionExpired: false });
     server.use(http.get(SOURCE_ENDPOINT, () => HttpResponse.json({}, { status: 401 })));
-    render(<CodeTab appKey={defaultSource.app_key} listeners={[]} />);
+    render(<CodeTab appKey={defaultSource.app_key} lines={[]} />);
     await waitFor(() => expect(useAppStore.getState().sessionExpired).toBe(true));
     expect(screen.queryByTestId("code-tab-error")).toBeNull();
-  });
-
-  it("shows line count in header", async () => {
-    await renderAndWaitForLoad();
-    expect(screen.getByTestId("code-tab-header").textContent).toContain(`${defaultSource.line_count} lines`);
-  });
-
-  it("shows read-only label in header", async () => {
-    await renderAndWaitForLoad();
-    expect(screen.getByTestId("code-tab-header").textContent).toContain("read-only");
   });
 
   it("shows copy path button in header", async () => {
@@ -147,14 +138,10 @@ describe("CodeTab", () => {
     expect(screen.getByTestId("copy-path-btn")).toBeDefined();
   });
 
-  it("annotates handler lines with title tooltip on hover", async () => {
-    const listeners = [
-      createListener({ listener_id: 1, handler_method: "on_state_change", source_location: "test_app.py:2" }),
-    ];
-    await renderAndWaitForLoad({ listeners });
-    const line2 = screen.getByTestId("code-line-2");
-    expect(line2.getAttribute("title")).toContain("on_state_change");
-    expect(line2.classList.contains("line--annotated")).toBe(true);
+  it("offers to go to a handler registered in this file", async () => {
+    const listeners = [createListener({ handler_method: "app.on_state_change", source_location: "test_app.py:2" })];
+    await renderAndWaitForLoad({ lines: handlerLines(listeners, []) });
+    expect(screen.getByTestId("code-handler").textContent).toBe("Go to a handler");
   });
 
   // CodeTab reads ?line= from URL instead of focusLine prop
@@ -185,7 +172,7 @@ describe("CodeTab", () => {
       }),
     );
 
-    const { unmount } = render(<CodeTab appKey={defaultSource.app_key} listeners={[]} />);
+    const { unmount } = render(<CodeTab appKey={defaultSource.app_key} lines={[]} />);
     expect(screen.getByRole("status")).toBeDefined();
 
     await waitFor(() => expect(requestSignal).toBeDefined());
@@ -195,30 +182,17 @@ describe("CodeTab", () => {
   });
 });
 
-describe("buildAnnotationMap", () => {
-  it("shows one annotation when two instances register the same handler on a line", () => {
-    const map = buildAnnotationMap([
-      createListener({
-        listener_id: 1,
-        instance_name: "bedroom",
-        handler_method: "on_motion",
-        source_location: "a.py:10",
-      }),
-      createListener({
-        listener_id: 2,
-        instance_name: "office",
-        handler_method: "on_motion",
-        source_location: "a.py:10",
-      }),
-    ]);
-    expect(map.get(10)).toEqual(["on_motion"]);
-  });
+describe("registeredIn", () => {
+  it("lists each handler once, at its first line in the file shown", () => {
+    const lines = handlerLines(
+      [
+        createListener({ listener_id: 1, handler_method: "a.App.on_motion", source_location: "/apps/a.py:30" }),
+        createListener({ listener_id: 2, handler_method: "a.App.on_motion", source_location: "/apps/a.py:10" }),
+        createListener({ listener_id: 3, handler_method: "a.App.on_door", source_location: "/apps/helpers.py:5" }),
+      ],
+      [],
+    );
 
-  it("keeps distinct handlers registered on the same line", () => {
-    const map = buildAnnotationMap([
-      createListener({ listener_id: 1, handler_method: "on_motion", source_location: "a.py:10" }),
-      createListener({ listener_id: 2, handler_method: "on_door", source_location: "a.py:10" }),
-    ]);
-    expect(map.get(10)).toEqual(["on_motion", "on_door"]);
+    expect(registeredIn(lines, "a.py")).toEqual([{ method: "a.App.on_motion", name: "on_motion", line: 10 }]);
   });
 });

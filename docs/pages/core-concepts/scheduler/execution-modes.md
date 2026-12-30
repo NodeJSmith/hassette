@@ -164,11 +164,10 @@ Each job with a non-`parallel` mode tracks two live counters:
 - **Dropped** — ticks discarded by `queued` when the queue was at its
   cap.
 
-These counts appear in the job's detail view, inside the app's
-[Handlers tab](../../web-ui/debug-handler.md#drilling-into-handler-history),
-when non-zero, alongside the job's mode. They are live-only diagnostics
-— held in memory, reset to zero when the process restarts, never
-persisted to the database.
+The monitoring UI shows them as one count of skipped triggers for the
+[picked job](../../web-ui/debug-handler.md#reading-an-apps-page) on its app's
+page. They are live-only diagnostics, held in memory, reset to zero when the
+process restarts, and never persisted to the database.
 
 A non-zero suppressed count on a `single` job indicates ticks arrive
 faster than the job completes. If that represents lost work, consider
@@ -206,12 +205,7 @@ such as `240s (80% of its 300s timeout)`.
 The per-job `timeout` still applies and ultimately releases the guard
 when it fires. The stall WARNING is an early signal and doesn't stop the job.
 
-### Mode in the monitoring UI
-
-The mode is persisted for each job. The monitoring UI shows it in the job's
-detail view, inside the app's
-[Handlers tab](../../web-ui/debug-handler.md#drilling-into-handler-history).
-It sits alongside the job's next run time and its suppressed and dropped counts.
+### Seeing a job's mode
 
 Run `hassette job` on a running instance to see each job's mode from
 the command line. The live suppressed and dropped counts are not in the

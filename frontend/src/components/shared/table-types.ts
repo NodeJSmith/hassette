@@ -19,11 +19,10 @@ export interface ColumnFilter {
 export type ColumnFilters = Record<string, ColumnFilter>;
 
 // Shared column metadata fields TanStack doesn't model natively, common to
-// every table in this app (log-table-view.tsx and execution-table.tsx both
-// need per-cell classNames and per-cell extra props). Each table file adds
-// its own additional augmentation for fields unique to that table (e.g.
-// `ariaLabel` for log-table-view, `headerClassName` for execution-table) —
-// TanStack's ColumnMeta is a single interface per program, so these merge.
+// its tables (per-cell classNames and per-cell extra props). A table file adds
+// its own augmentation for fields unique to that table (`ariaLabel` for
+// log-table-view) — TanStack's ColumnMeta is a single interface per program,
+// so these merge.
 declare module "@tanstack/react-table" {
   /* eslint-disable @typescript-eslint/no-unused-vars -- must match TanStack's ColumnMeta<TFeatures, TData, TValue> signature exactly for declaration merging */
   interface ColumnMeta<

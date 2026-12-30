@@ -132,8 +132,8 @@ Each listener with a non-`parallel` mode tracks two live counters:
 - **Suppressed** — triggers dropped by `single` while the handler was running.
 - **Dropped** — triggers discarded by `queued` when the queue was at its cap.
 
-These counts appear in the [monitoring UI's Handlers tab](../../web-ui/debug-handler.md)
-when non-zero. The UI counters are held in memory and reset to zero when the
+These counts appear in the [monitoring UI](../../web-ui/debug-handler.md#reading-an-apps-page)
+for the picked handler, as one count of skipped triggers. The UI counters are held in memory and reset to zero when the
 process restarts.
 
 For app listeners, Hassette also stores hourly counts of the same drops in the
@@ -153,13 +153,7 @@ handler accumulates cancelled invocations. Cancelled is a persisted execution
 status, not a live counter. The telemetry database records each one, and the
 monitoring UI surfaces a cancelled count separate from failures.
 
-A `restart` handler working as designed shows a high cancelled count and a
-100% success rate. Cancellation is the intended outcome, so it never counts
-against the success rate. The handler detail pane surfaces the cancelled
-count alongside the error rate, and marks each cancelled invocation with a
-blue diamond to set it apart from the red square of an error.
-
-![Restart handler detail with cancelled invocations](../../../_static/web_ui_cancelled_detail.png)
+A `restart` handler working as designed shows many cancelled runs and no failures. Cancellation is the intended outcome, so it never counts against the success rate. In the monitoring UI, **Show: Cancelled or skipped** on the app's page lists those runs.
 
 ### Stall detection
 
@@ -176,12 +170,6 @@ source, such as `240s (80% of its 300s timeout)`.
 
 The per-listener `timeout` still applies and ultimately releases the guard when
 it fires. The stall WARNING is an early signal and doesn't stop the handler.
-
-### Mode in the monitoring UI
-
-The mode is persisted for each listener and displayed as a chip in the
-[app detail Handlers tab](../../web-ui/debug-handler.md). The mode chip is
-visible alongside invocation counts and last-seen timestamps.
 
 ## Composition
 

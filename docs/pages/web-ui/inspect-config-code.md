@@ -45,6 +45,8 @@ If a `HASSETTE__APPS__<APP_KEY>__CONFIG__<FIELD>` override doesn't appear in the
 
 The **Code** tab on an app detail page displays the Python source of the app as deployed. The view is read-only and syntax-highlighted.
 
+**Go to a handler** lists the handlers and jobs registered in that file, with the line that registers each one. Picking one scrolls there and marks the line. **Copy path** copies the file's path.
+
 If Hassette runs in Docker, the container's app directory may differ from your local copy. The Code tab shows what is on disk inside the running container, without needing a shell.
 
 The tab is on the same app detail page as the Config tab.

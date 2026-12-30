@@ -113,7 +113,6 @@
   --chip-tint: 12%;
   --job-bg: color-mix(in srgb, var(--job) var(--chip-tint), transparent);
   --job-border: color-mix(in srgb, var(--job) 30%, transparent);
-  --listener-bg: color-mix(in srgb, var(--listener) var(--chip-tint), transparent);
   --listener-border: color-mix(in srgb, var(--listener) 30%, transparent);
   /* Mode chip tint. There is no bare --mode hue token like --job/--listener have:
      the mode chip deliberately reuses the brand color. Declared once here and NOT
@@ -121,8 +120,6 @@
      the same root element these are declared on, so the color-mix() below already
      substitutes whichever --primary the active theme won. That equivalence depends
      on theming staying on :root; move it to a descendant and these stop tracking. */
-  --mode-bg: color-mix(in srgb, var(--primary) 10%, transparent);
-  --mode-border: color-mix(in srgb, var(--primary) 25%, transparent);
   --input-bg: var(--look-panel);
   --code-bg: var(--bg-sunken);
   --font-display: "Newsreader", "Source Serif Pro", Georgia, serif;
@@ -198,8 +195,6 @@
   --op-disabled: 0.5;
   --op-muted: 0.7;
   --op-subtle: 0.9;
-  --code-annotate-bg: oklch(0.97 0.005 80);
-  --code-focus-bg: oklch(0.93 0.04 80);
   --ease: cubic-bezier(0.4, 0, 0.2, 1);
   --t-fast: 120ms;
   --t-med: 200ms;
@@ -271,7 +266,6 @@
   --primary-hover: var(--accent-hover);
   --primary-soft: var(--accent-soft);
   --primary-border: var(--accent-border);
-  --primary-bg: var(--accent-bg);
   --status-success: var(--ok);
   --status-success-bg: var(--ok-bg);
   --status-warning: var(--warn);
@@ -285,18 +279,9 @@
   --status-warning-vivid: var(--warn-vivid);
   --destructive-vivid: var(--err-vivid);
   --status-cancel-vivid: var(--cancel-vivid);
-  --handler-job: var(--job);
   --handler-listener: var(--listener);
   --handler-chip-tint: var(--chip-tint);
-  --handler-job-bg: var(--job-bg);
-  --handler-job-border: var(--job-border);
-  --handler-listener-bg: var(--listener-bg);
-  --handler-listener-border: var(--listener-border);
-  --handler-mode-bg: var(--mode-bg);
-  --handler-mode-border: var(--mode-border);
   --code-background: var(--code-bg);
-  --code-annotate-background: var(--code-annotate-bg);
-  --code-focus-background: var(--code-focus-bg);
   --font-heading: var(--font-display);
   --font-sans: var(--font-body);
   --font-weight-normal: var(--fw-normal);
@@ -372,7 +357,6 @@
   --duration-breathe: var(--t-breathe);
   --blur-overlay-amount: var(--blur-overlay);
   --border-width-medium: var(--border-med);
-  --border-width-thick: var(--border-thick);
   --z-table-header: var(--z-table-head);
   --z-tooltip-layer: var(--z-tooltip);
   --z-drawer-backdrop: var(--z-drawer-bg);
@@ -410,8 +394,6 @@
   --job: oklch(0.76 0.125 292);
   --listener: oklch(0.78 0.12 200);
   --chip-tint: 8%;
-  --code-annotate-bg: oklch(0.18 0.005 250);
-  --code-focus-bg: oklch(0.22 0.03 80);
   --overlay-bg: rgb(0 0 0 / 0.5);
   --shadow-1: 0 1px 2px rgb(0 0 0 / 0.3);
   --shadow-2: 0 2px 8px rgb(0 0 0 / 0.4), 0 1px 2px rgb(0 0 0 / 0.3);

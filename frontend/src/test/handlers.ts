@@ -186,6 +186,23 @@ export const handlers = [
   }),
 
   // GET /api/telemetry/status
+  http.get("/api/timeline", () =>
+    HttpResponse.json({ entries: [], next_cursor: null, live_losses: {}, heartbeat_interval_seconds: 30 }),
+  ),
+
+  http.get("/api/timeline/counts", () => HttpResponse.json({ handlers: [], restarts: 0 })),
+
+  http.get("/api/executions/:execution_id", () =>
+    HttpResponse.json({
+      execution: null,
+      api_writes: [],
+      api_writes_truncated: false,
+      logs: [],
+      logs_truncated: false,
+      retention_expired: false,
+    }),
+  ),
+
   http.get("/api/telemetry/status", () => {
     return HttpResponse.json<TelemetryStatusResponse>(createTelemetryStatus());
   }),

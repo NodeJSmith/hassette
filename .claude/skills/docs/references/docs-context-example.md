@@ -46,7 +46,7 @@ Run every item on every page before marking a writing task complete. Each item i
 
 17. **"How It Works" uses flowing prose paragraphs, NOT bullet lists with bolded lead-ins.** Each paragraph covers one decision. No `- **method_name** does X` patterns. *(Rule 21)*
 18. **"How It Works" uses system-as-subject.** The code is the subject when explaining behavior. "you" belongs only in procedural steps and variations. *(Rule 10, 21)*
-19. **"Verify it's working" names a concrete command or UI action.** `hassette log --app <key>`, Handlers tab, or similar — not a theoretical description. *(FR#4)*
+19. **"Verify it's working" names a concrete command or UI action.** `hassette log --app <key>`, the app's page, or similar — not a theoretical description. *(FR#4)*
 
 ### Reference pages (addendum)
 

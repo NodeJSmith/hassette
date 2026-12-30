@@ -1,6 +1,7 @@
-import type { ExecutionKind } from "../components/shared/execution-table";
+/** What ran: a bus listener's handler, or a scheduled job. */
+export type ExecutionKind = "handler" | "job";
 
-export type AppDetailTab = "overview" | "handlers" | "code" | "logs" | "config";
+export type AppDetailTab = "activity" | "code" | "logs" | "config";
 
 type QueryValue = string | number | null | undefined;
 
@@ -16,11 +17,6 @@ function buildQuery(query?: Record<string, QueryValue>): string {
 
   const queryString = params.toString();
   return queryString ? `?${queryString}` : "";
-}
-
-/** The `?instance=<name>` query for a page scoped to one instance, or an empty string for the whole app. */
-export function instanceQueryString(instanceName: string | undefined): string {
-  return buildQuery({ instance: instanceName });
 }
 
 export interface NavPage {
@@ -61,12 +57,9 @@ export function parseInstanceParam(param: string | null): string | undefined {
 }
 
 export function appDetailPath(appKey: string, tab?: AppDetailTab, query?: RouteQuery): string {
-  const path = tab ? `/apps/${appKey}/${tab}` : `/apps/${appKey}`;
+  // Activity is the app's own page, so it has no segment.
+  const path = tab && tab !== "activity" ? `/apps/${appKey}/${tab}` : `/apps/${appKey}`;
   return path + buildQuery(query);
-}
-
-export function appHandlersPath(appKey: string, query?: RouteQuery): string {
-  return `/apps/${appKey}/handlers` + buildQuery(query);
 }
 
 /** The URL segment naming a handler or job: the database entity name, not the "handler"/"job" that `kind` fields in

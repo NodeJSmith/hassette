@@ -1,45 +1,37 @@
 # Execution Detail
 
-The execution detail page shows the full record of one handler invocation or job run: status, timing, trigger info, traceback, and the logs it emitted. Click any row in a handler's invocations table to open it.
+A run of a handler or scheduled job opens in place, in the **Activity** list on its app's page. It shows what set the run off, what the run logged, and the calls it made to Home Assistant.
 
-![Execution detail](../../_static/web_ui_execution_detail.png)
+![An opened run](../../_static/web_ui_execution_detail.png)
 
-## Header
+## Open a Run
 
-A status shape and a truncated execution ID open the page. Status badges appear next to the ID for non-success outcomes: **failed**, **timed out**, **cancelled**, **skipped**, and **thread leaked** (the handler kept running past its timeout).
+Click a row in Activity. Click it again to close it. When a handler or job failed, or Home Assistant refused one of its calls, in the selected time range, the latest such run is already open. A failure comes first.
 
-A skipped execution means the job's `where=` predicate — a function that decides whether the job should run this time (see [Conditional execution with where](../core-concepts/scheduler/methods.md#conditional-execution-with-where)) — returned `False`.
+Runs of the same handler for the same reason, seconds apart, share one row marked with a count, such as **×2**. Opening it lists each trigger, and the calls of all of them, with the logs of the newest ten.
 
-Below the header, the full execution ID appears in a monospace block with a copy button.
+## What an Opened Run Shows
 
-## Meta Stats
+**Trigger** says what set the run off: a state change with its old and new values, an event, a schedule, or a start by hand.
 
-A stats row shows duration, timestamp, and status for the run.
+**Logs** lists the lines the app wrote during the run, plus Hassette's warnings and errors, with any traceback. A run that failed without logging anything still shows its traceback. **Logs around this time** opens the [Logs page](logs.md) at that moment.
 
-## Trigger
+**Calls to Home Assistant** lists each call: the service or event, the devices it acted on, and how Home Assistant answered. Refused calls come first, with Home Assistant's reason. A call that was accepted shows how long the answer took. An accepted call doesn't prove the device moved.
 
-A trigger section appears for executions that carry trigger data. It shows the trigger mode (currently only `manual`, for jobs triggered via the run-now button — absent for regular scheduled fires and handler invocations), a truncated context ID linking related executions, and the origin, when known.
+## Events That Did Not Pass a Filter
 
-## Error or Outcome
+An event that matched a handler but was stopped by one of its filters gets a row of its own, such as "`light_the_stairs` did not pass filter". Opening it shows the event and the filter that stopped it. When several were stopped for the same reason in the same clock hour, one row covers all of them and shows the last.
 
-Failed executions show the full Python traceback in a dedicated viewer. Failures with no captured traceback, such as dependency-injection errors, show the error type and message instead. Timed-out and cancelled executions show a single duration line ("exceeded 5.0s budget", "cancelled after 2.0s") and no traceback. The framework doesn't capture a traceback for these outcomes. Successful executions show a single line: a green status shape and the elapsed duration.
+Hassette stores these about 30 seconds after they happen.
 
-Skipped executions get their own label instead of a duration — a scheduled job whose `where=` predicate returned `False` never ran, so there's no elapsed time to show.
+## Link to a Run
 
-![A skipped job execution's result label](../../_static/web_ui_skipped_result.png)
+The URL `/apps/{appKey}/handlers/{kind}/{id}/exec/{executionId}`, where `kind` is `listener` or `job`, opens the app's page with that run open. The run is listed even when it's older than the time range, or is a routine run that Activity would otherwise only count.
 
-## Logs
+Runs are kept for [30 days](../core-concepts/database-telemetry.md) by default. After that, the page says the run is no longer recorded.
 
-An inline log table lists every entry the execution emitted, filtered to its execution ID. A **View all logs** link opens the [Logs page](logs.md) with the same filter applied, for cross-referencing against other executions or framework activity nearby.
+## Related Pages
 
-## Navigation
-
-The page has no back link. The browser's back button, or reselecting the handler in the Handlers tab, returns to its detail panel.
-
-The URL follows `/apps/{appKey}/handlers/{kind}/{id}/exec/{executionId}`, where `kind` is `listener` or `job`. The URL can be shared or bookmarked directly.
-
-## Related pages
-
-- [Debug a Failing Handler](debug-handler.md): the invocations table that links to this page
-- [Logs](logs.md): the full log view behind "View all logs"
+- [Debug a Failing Handler](debug-handler.md): finding the run that went wrong
+- [Logs](logs.md): every log line, with search and filters
 - [Web UI overview](index.md): navigation, layout, and top bar controls

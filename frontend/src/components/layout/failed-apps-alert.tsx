@@ -35,9 +35,8 @@ function computeFailedApps(manifests: AppManifest[], appStatuses: LiveAppStatus)
  * so a naive `useAppStore((s) => s.appStatus)` selector would return a new reference (and force a
  * re-render + full manifest re-scan) on every unrelated status write anywhere in the system.
  *
- * The zustand selector below returns a stable, sorted primitive string instead — the same
- * "selector must return a primitive" invariant `app-detail.tsx`'s `liveStatus` selector relies on
- * for referential equality to actually hold (a freshly-built object or array compares unequal on
+ * The zustand selector below returns a stable, sorted primitive string instead — a
+ * "selector must return a primitive" invariant, needed for referential equality to actually hold (a freshly-built object or array compares unequal on
  * every store write no matter its contents, which is also why zustand's `useShallow` doesn't help
  * here: its one-level shallow-equal check still sees fresh `{app_key, error_message}` objects as
  * different on every recompute). Zustand still re-invokes the selector on every `appStatus` write

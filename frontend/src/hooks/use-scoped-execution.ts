@@ -1,6 +1,6 @@
 import type { ExecutionCompletedData } from "../api/ws-types";
-import type { ExecutionKind } from "../components/shared/execution-table";
 import { useAppStore } from "../state/store";
+import type { ExecutionKind } from "../utils/app-routes";
 
 /**
  * Pick the first execution completion matching `match` out of the latest fleet-wide WS batch.
@@ -36,9 +36,4 @@ export function useAppExecution(appKey: string, kind?: ExecutionKind): Execution
 /** This job's first completion in the latest batch. */
 export function useJobExecution(jobId: number): ExecutionCompletedData | undefined {
   return useScopedExecution((e) => e.kind === "job" && e.job_id === jobId);
-}
-
-/** This listener's first completion in the latest batch. */
-export function useListenerExecution(listenerId: number): ExecutionCompletedData | undefined {
-  return useScopedExecution((e) => e.kind === "handler" && e.listener_id === listenerId);
 }

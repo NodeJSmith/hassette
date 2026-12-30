@@ -1,0 +1,115 @@
+import { describe, expect, it } from "vitest";
+
+import type { TimelineEntry } from "../api/endpoints";
+import { createApiWrite, createAppRun, createExecution } from "../test/factories";
+import { sentenceText } from "../utils/run-description";
+import type { RunEntry } from "./app-detail-activity-model";
+import { headlineFor, type HeadlineInput, problemFrom } from "./app-detail-model";
+
+const name = (id: string) => (id === "valve.greenhouse" ? "Greenhouse valve" : id);
+const NOW_MS = new Date(2026, 11, 29, 16, 16).getTime();
+const TS = new Date(2026, 11, 29, 10, 5, 33).getTime() / 1000;
+
+function entry(overrides: Parameters<typeof createExecution>[1], calls: ReturnType<typeof createApiWrite>[] = []) {
+  return {
+    type: "run",
+    ts: TS,
+    app_key: "plants",
+    instance_name: "inst_0",
+    run: createAppRun({
+      execution: createExecution("handler", { execution_start_ts: TS, ...overrides }),
+      handler: { kind: "handler", id: 1, name: "water", handler_method: "plants.Plants.water_if_dry" },
+      calls,
+      call_count: calls.length,
+    }),
+  } satisfies RunEntry;
+}
+
+const headline = (input: Partial<HeadlineInput>) =>
+  headlineFor(
+    {
+      notWorking: null,
+      problem: null,
+      failedRuns: 0,
+      lastRun: null,
+      stopped: null,
+      range: "in the last 24 hours",
+      ...input,
+    },
+    name,
+    NOW_MS,
+  );
+
+const rejected = createApiWrite({
+  operation: "valve.open_valve",
+  target: { entity_id: ["valve.greenhouse"] },
+  outcome: "rejected",
+  error_message: "Device is offline",
+  sent_ts: TS,
+});
+
+describe("headlineFor", () => {
+  it("puts an app that isn't working before anything it ran", () => {
+    const text = headline({ notWorking: { title: "It didn't start.", message: "boom" } });
+
+    expect(text).toMatchObject({ tone: "bad", title: "It didn't start." });
+    expect(sentenceText(text.detail)).toBe("boom.");
+  });
+
+  it("names the failed handler, when, and what it raised", () => {
+    const failed = entry({ status: "error", error_type: "KeyError", error_message: "lamp" });
+
+    const text = headline({ problem: { kind: "failed", entry: failed }, failedRuns: 3 });
+
+    expect(text.title).toBe("water_if_dry failed at 10:05:33 AM.");
+    expect(sentenceText(text.detail)).toBe("KeyError: lamp. The latest of 3 failed runs.");
+  });
+
+  it("counts a run's refused calls and says why", () => {
+    const run = entry({ refused_call_count: 1 }, [rejected, createApiWrite({ outcome: "success" })]);
+
+    const text = headline({ problem: { kind: "refused", call: rejected, entry: run } });
+
+    expect(text).toMatchObject({ tone: "warn", title: "Home Assistant refused 1 of 2 calls at 10:05:33 AM." });
+    expect(sentenceText(text.detail)).toBe(
+      "water_if_dry called valve.open_valve on Greenhouse valve. Device is offline.",
+    );
+  });
+
+  it("says a call that got no answer wasn't answered", () => {
+    const lost = { ...rejected, outcome: "connection_lost" as const };
+
+    expect(headline({ problem: { kind: "refused", call: lost, entry: null } }).title).toBe(
+      "A call was not answered at 10:05:33 AM.",
+    );
+  });
+
+  it("says what ran last when nothing went wrong", () => {
+    const text = headline({ lastRun: { name: "copy_offsite", ts: TS }, stopped: "It's stopped." });
+
+    expect(text).toMatchObject({ tone: "good", title: "No failures in the last 24 hours." });
+    expect(sentenceText(text.detail)).toBe("It's stopped. copy_offsite was the last to run, at 10:05:33 AM.");
+  });
+});
+
+describe("problemFrom", () => {
+  it("prefers a failure to a refused call", () => {
+    const failed = entry({ status: "error" });
+    const refused = entry({ refused_call_count: 1 }, [rejected]);
+
+    expect(problemFrom([failed], [refused])?.kind).toBe("failed");
+    expect(problemFrom([], [refused])).toMatchObject({ kind: "refused", call: rejected });
+  });
+
+  it("reports a refused call made outside any run", () => {
+    const write: TimelineEntry = {
+      type: "write",
+      ts: TS,
+      app_key: "plants",
+      instance_name: "inst_0",
+      write: { ...rejected, execution_id: null },
+    };
+
+    expect(problemFrom([], [write])).toMatchObject({ kind: "refused", entry: null });
+  });
+});

@@ -167,7 +167,7 @@ def test_spa_navigates_without_full_reload(page: Page, base_url: str) -> None:
 def test_spa_handles_direct_deep_link(page: Page, base_url: str) -> None:
     """Direct navigation to a deep link (e.g. /apps/my_app) works."""
     page.goto(base_url + "/apps/my_app")
-    # App detail title shows the app_key
-    expect(page.locator("[data-testid='app-title']")).to_contain_text("my_app")
-    # Overview tab renders by default
-    expect(page.locator("[data-testid='overview-tab']")).to_be_visible()
+    # App detail title shows the display name
+    expect(page.locator("[data-testid='app-title']")).to_contain_text("My App")
+    # The Activity tab renders by default
+    expect(page.locator("[data-testid='handler-lines']")).to_be_visible()

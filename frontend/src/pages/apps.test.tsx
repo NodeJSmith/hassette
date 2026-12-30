@@ -12,6 +12,7 @@ import {
   createAppRun,
   createExecution,
   createGridEntryFor,
+  createInstance,
   restartEpochFor,
 } from "../test/factories";
 import { createWouterMock } from "../test/mock-wouter";
@@ -131,6 +132,25 @@ describe("AppsPage", () => {
     expect(problems.textContent).toContain("1 run failed");
     expect(problems.textContent).not.toContain("fine");
     expect(getByRole("heading", { level: 1 }).textContent).toBe("1 app needs a look.");
+  });
+
+  it("names the stopped instance of an app whose others run", async () => {
+    serveApps(
+      createAppGridEntry({
+        app: {
+          app_key: "lights",
+          instance_count: 2,
+          instances: [
+            createInstance({ app_key: "lights", instance_name: "kitchen", status: "stopped" }),
+            createInstance({ app_key: "lights", instance_name: "hall" }),
+          ],
+        },
+      }),
+    );
+    const { findByTestId, getByRole } = renderPage();
+
+    expect((await findByTestId("app-row-lights")).textContent).toContain("kitchen stopped");
+    expect(getByRole("heading", { level: 1 }).parentElement?.textContent).toContain("1 has a stopped instance.");
   });
 
   it("follows live status over the fetched one", async () => {

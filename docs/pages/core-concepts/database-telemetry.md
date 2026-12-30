@@ -197,7 +197,7 @@ Disk exhaustion, a permissions error, or corruption can make the database unavai
 Failed reads change the web UI until the database recovers:
 
 - The Apps page says it couldn't check every app, or fails to load. [Registration data](#registration-persistence) lives in the same SQLite file.
-- The app detail and Handlers pages show an error message.
+- The app and Handlers pages show an error message.
 - When the status endpoint reports `degraded`, an indicator appears in the sidebar, or in the header menu on a phone. A "Telemetry is degraded" banner appears with it.
 
 ### Recovery

@@ -1,5 +1,5 @@
 import { QueryClientProvider } from "@tanstack/react-query";
-import { lazy, Suspense, useEffect, useMemo, useState } from "react";
+import { type ComponentProps, lazy, Suspense, useEffect, useMemo, useState } from "react";
 import { Toaster } from "sonner";
 import { Redirect, Route, Router, Switch, useLocation } from "wouter";
 
@@ -17,7 +17,6 @@ import { useWebSocket } from "./hooks/use-websocket";
 import { ROUTER_BASE } from "./lib/base-path";
 import { focusInPageTarget } from "./lib/in-page-anchor";
 import { createQueryClient } from "./lib/query-client";
-import { AppDetailPage } from "./pages/app-detail";
 import { AppsPage } from "./pages/apps";
 import { DesignPage } from "./pages/design";
 import { DiagnosticsPage } from "./pages/diagnostics";
@@ -29,8 +28,19 @@ import { SessionExpiredPage } from "./pages/session-expired";
 import { ELAPSED_TIME_TICK_MS, useAppStore } from "./state/store";
 import { CONFIG_PATH, HOME_PATH, LOGIN_PATH } from "./utils/app-routes";
 
-// Loaded on first visit: nothing else needs the page, and the entry chunk has a size budget (.size-limit.json).
+// Loaded on first visit: nothing else needs these pages, and the entry chunk has a size budget (.size-limit.json).
+const LazyAppDetailPage = lazy(() =>
+  import("./pages/app-detail").then((module) => ({ default: module.AppDetailPage })),
+);
 const ConfigPage = lazy(() => import("./pages/config").then((module) => ({ default: module.ConfigPage })));
+
+function AppDetailPage(props: ComponentProps<typeof LazyAppDetailPage>) {
+  return (
+    <Suspense fallback={<Spinner />}>
+      <LazyAppDetailPage {...props} />
+    </Suspense>
+  );
+}
 
 export const MAIN_CONTENT_ID = "main-content";
 /** The skip link's click handler (a handler, built once): see `lib/in-page-anchor.ts`. */
@@ -132,39 +142,26 @@ function AppShell() {
                     <Route key={`${kind}-exec`} path={`/apps/:key/handlers/${kind}/:id/exec/:execId`}>
                       {(params: { key: string; id: string; execId: string }) => (
                         <AppDetailPage
-                          params={{
-                            key: params.key,
-                            tab: "handlers",
-                            handler: `${kind}/${params.id}`,
-                            execId: params.execId,
-                          }}
+                          params={{ key: params.key, handler: `${kind}/${params.id}`, execId: params.execId }}
                         />
                       )}
                     </Route>,
                     <Route key={kind} path={`/apps/:key/handlers/${kind}/:id`}>
                       {(params: { key: string; id: string }) => (
-                        <AppDetailPage params={{ key: params.key, tab: "handlers", handler: `${kind}/${params.id}` }} />
+                        <AppDetailPage params={{ key: params.key, handler: `${kind}/${params.id}` }} />
                       )}
                     </Route>,
                   ])}
-                  <Route path="/apps/:key/handlers">
-                    {(params: { key: string }) => <AppDetailPage params={{ key: params.key, tab: "handlers" }} />}
-                  </Route>
-                  <Route path="/apps/:key/code">
-                    {(params: { key: string }) => <AppDetailPage params={{ key: params.key, tab: "code" }} />}
-                  </Route>
-                  <Route path="/apps/:key/logs">
-                    {(params: { key: string }) => <AppDetailPage params={{ key: params.key, tab: "logs" }} />}
-                  </Route>
-                  <Route path="/apps/:key/config">
-                    {(params: { key: string }) => <AppDetailPage params={{ key: params.key, tab: "config" }} />}
-                  </Route>
-                  <Route path="/apps/:key/overview">
-                    {(params: { key: string }) => <AppDetailPage params={{ key: params.key, tab: "overview" }} />}
-                  </Route>
-                  <Route path="/apps/:key">
-                    {(params: { key: string }) => <AppDetailPage params={{ key: params.key }} />}
-                  </Route>
+                  {(["code", "logs", "config"] as const).map((tab) => (
+                    <Route key={tab} path={`/apps/:key/${tab}`}>
+                      {(params: { key: string }) => <AppDetailPage params={{ key: params.key, tab }} />}
+                    </Route>
+                  ))}
+                  {["/apps/:key/handlers", "/apps/:key/overview", "/apps/:key"].map((path) => (
+                    <Route key={path} path={path}>
+                      {(params: { key: string }) => <AppDetailPage params={{ key: params.key }} />}
+                    </Route>
+                  ))}
                   <Route path="/apps" component={AppsPage} />
                   <Route path="/handlers" component={HandlersPage} />
                   <Route path="/diagnostics" component={DiagnosticsPage} />

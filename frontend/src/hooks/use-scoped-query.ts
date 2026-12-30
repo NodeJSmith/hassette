@@ -1,7 +1,6 @@
 import { keepPreviousData, useQuery, type UseQueryOptions, type UseQueryResult } from "@tanstack/react-query";
 
-import { useAppStore } from "@/state/store";
-import { resolveSince } from "@/utils/time-window";
+import { useTimeScope } from "./use-time-scope";
 
 export interface UseScopedQueryOptions<T = unknown> {
   placeholderData?: typeof keepPreviousData;
@@ -66,28 +65,18 @@ export function useScopedQuery<T>(
   fetcher: (since: number | null, signal: AbortSignal) => Promise<T>,
   options?: UseScopedQueryOptions<T>,
 ): UseQueryResult<T> & { queryKey: readonly unknown[] } {
-  const timePreset = useAppStore((s) => s.timePreset);
-  const urlWindowParam = useAppStore((s) => s.urlWindowParam);
-  const restartEpochSeconds = useAppStore((s) => s.restartEpochSeconds);
-
-  const preset = urlWindowParam ?? timePreset;
-  const waitForRestartEpoch = options?.waitForRestartEpoch ?? true;
-
+  const scope = useTimeScope();
   // Block fetches for since-restart until the WS connected message sets the restart epoch,
   // unless the caller opted out via waitForRestartEpoch: false.
-  const waitingForRestartEpoch = waitForRestartEpoch && preset === "since-restart" && restartEpochSeconds === null;
-
-  // Include the epoch in the key only for since-restart (where it is the window boundary).
-  // Fixed-window presets omit it so cache entries survive reconnects.
-  const queryKey = [...baseKey, preset, ...(preset === "since-restart" ? [restartEpochSeconds] : [])] as const;
+  const waitingForRestartEpoch = (options?.waitForRestartEpoch ?? true) && !scope.ready;
+  const queryKey = [...baseKey, ...scope.key] as const;
 
   const result = useQuery<T>({
     queryKey,
     queryFn: ({ signal }) => {
-      // Falls back to an all-time window (since=null) when waitForRestartEpoch opted out of the blocking
-      // gate above and the epoch hasn't arrived yet.
-      const since = resolveSince(preset, restartEpochSeconds);
-      return fetcher(since, signal);
+      // An all-time window (since=null) when waitForRestartEpoch opted out of the blocking gate above and the
+      // epoch hasn't arrived yet.
+      return fetcher(scope.since(), signal);
     },
     // Picked individually rather than `...options` — a blind spread would also forward
     // waitForRestartEpoch, which useQuery doesn't recognize. Add new UseScopedQueryOptions fields here too.

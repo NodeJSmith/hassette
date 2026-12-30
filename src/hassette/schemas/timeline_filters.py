@@ -63,6 +63,8 @@ class TimelineFilters:
             matching: set[TimelineEntryType] = set()
             if any(show not in ("filtered", "restart") for show in self.show):
                 matching.add("run")
+            if "refused" in self.show:
+                matching.add("write")
             if "filtered" in self.show:
                 matching.add("near_miss")
             if "restart" in self.show:

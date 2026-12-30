@@ -8,9 +8,7 @@ interface ErrorAlertProps {
 }
 
 /**
- * Single-message error alert for a failed page load or form submission.
- *
- * Use `ErrorBanner` instead when the error carries a heading, type, or traceback. The bottom margin
+ * Single-message error alert for a failed page load or form submission. The bottom margin
  * is dropped because every call site sits in a flex/gap layout that already spaces it.
  */
 export function ErrorAlert({ children, "data-testid": testId }: ErrorAlertProps) {

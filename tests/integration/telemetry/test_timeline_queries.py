@@ -334,3 +334,43 @@ class TestTimeline:
         await insert_lifecycle(db_svc, 2, 200.0, "service", "failed", details={"service": "BusService"})
 
         assert await read(query_service, app_key=APP, since=200.0) == ["service@200"]
+
+
+@pytest.mark.usefixtures("seeded")
+async def test_show_refused_lists_a_call_made_outside_any_run(
+    query_service: TelemetryQueryService, db: DbFixture
+) -> None:
+    db_svc, _ = db
+    await insert_write(db_svc, 200, None, outcome="rejected")
+    await insert_write(db_svc, 201, None)
+    # A run's own refused calls don't get rows of their own, so they can't push its row off a full page.
+    for ts in (202, 203, 204):
+        await insert_write(db_svc, ts, "refused-poll", outcome="rejected")
+
+    rows = await read(query_service, app_key=APP, include=("run", "write"), show=("refused",), limit=2)
+
+    assert rows == ["write@200", "refused-poll"]
+
+
+@pytest.mark.usefixtures("seeded")
+async def test_show_refused_lists_the_call_of_a_run_that_started_before_the_range(
+    query_service: TelemetryQueryService, db: DbFixture
+) -> None:
+    db_svc, _ = db
+    await insert_write(db_svc, 300, "refused-poll", outcome="rejected")
+
+    rows = await read(query_service, app_key=APP, include=("run", "write"), show=("refused",), since=300.0)
+
+    assert rows == ["write@300"]
+
+
+@pytest.mark.usefixtures("seeded")
+async def test_show_refused_lists_a_call_another_apps_run_made_through_this_app(
+    query_service: TelemetryQueryService, db: DbFixture
+) -> None:
+    db_svc, _ = db
+    await insert_write(db_svc, 300, "refused-poll", outcome="rejected", app_key="other_app")
+
+    rows = await read(query_service, app_key="other_app", include=("run", "write"), show=("refused",))
+
+    assert rows == ["write@300"]
