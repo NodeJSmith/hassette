@@ -60,6 +60,7 @@ LOG_RECORD_COLUMNS = (
     "lineno",
     "message",
     "exc_info",
+    "stack",
     "app_key",
     "instance_name",
     "execution_id",

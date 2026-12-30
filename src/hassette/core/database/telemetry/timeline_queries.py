@@ -294,7 +294,10 @@ class TimelineQueriesMixin:
             )""",
             """EXISTS (
                 SELECT 1 FROM log_records g
-                WHERE g.execution_id = e.execution_id AND instr(lower(g.message), :needle) > 0
+                WHERE g.execution_id = e.execution_id AND (
+                    instr(lower(g.message), :needle) > 0
+                    OR instr(lower(COALESCE(g.stack, '')), :needle) > 0
+                )
             )""",
             named=json.dumps(list(filters.named_entities)),
         )

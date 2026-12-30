@@ -450,6 +450,23 @@ def test_fmt_log_message_picks_the_exception_line(exc_info: str | None, expected
     assert fmt_log_message(make_log_entry(message="Handler failed", exc_info=exc_info)) == expected
 
 
+def test_fmt_log_message_shows_the_stack_under_the_message() -> None:
+    entry = make_log_entry(message="where am I", stack="Stack (most recent call last):\n  File x\n")
+
+    assert fmt_log_message(entry) == "where am I\nStack (most recent call last):\n  File x"
+
+
+def test_fmt_log_message_puts_the_exception_line_after_the_stack() -> None:
+    entry = make_log_entry(
+        message="Handler failed",
+        stack="Stack (most recent call last):\n  File x",
+        exc_info="Traceback (most recent call last):\n  File y\nValueError: kaboom\n",
+    )
+
+    expected = "Handler failed\nStack (most recent call last):\n  File x\nValueError: kaboom"
+    assert fmt_log_message(entry) == expected
+
+
 def test_fmt_log_message_picks_the_exception_group_header() -> None:
     """An exception group's traceback is indented throughout; the group's own header line is picked."""
     try:

@@ -28,6 +28,9 @@ class LogEntry(BaseModel):
     before file names were saved."""
     lineno: int | None = None
     message: str
+    stack: str | None = None
+    """The call stack the line was logged with, such as by ``stack_info=True``. ``None`` without one, and for a
+    record stored before stacks were saved apart, which has it at the end of ``message``."""
     exc_info: str | None = None
     app_key: str | None = None
     execution_id: str | None = None

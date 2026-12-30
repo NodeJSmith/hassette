@@ -493,8 +493,8 @@ def seed_failed_execution(ctx: SeedContext, conn: sqlite3.Connection, base: Base
     """Seed one failed execution of ``base``'s listener, newest in the database, with everything linked to it.
 
     It has a UUIDv7 id (``/api/executions/{id}`` only accepts UUIDs, which no seed scenario uses), an error
-    with a traceback, trigger fields, two log records (one with ``exc_info``), one rejected API write, and the
-    blocking events in :data:`BLOCKING_STACKS`.
+    with a traceback, trigger fields, two log records (one with ``stack``, one with ``exc_info``), one rejected API
+    write, and the blocking events in :data:`BLOCKING_STACKS`.
     """
     started = first_value(conn, "SELECT MAX(execution_start_ts) FROM executions") + 60.0
     seq = first_value(conn, "SELECT COALESCE(MAX(seq), 0) + 1 FROM log_records")
@@ -533,6 +533,7 @@ def seed_failed_execution(ctx: SeedContext, conn: sqlite3.Connection, base: Base
         level="INFO",
         message="reading sensor",
         lineno=40,
+        stack='Stack (most recent call last):\n  File "handler.py", line 40, in on_change',
         execution_id=execution_id,
         **log_fields,
     )

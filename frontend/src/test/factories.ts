@@ -312,6 +312,7 @@ export function createLogEntry(overrides: Partial<LogEntry> = {}): LogEntry {
     file_name: "test_app.py",
     lineno: 1,
     message: "test log message",
+    stack: null,
     exc_info: null,
     app_key: null,
     ...overrides,

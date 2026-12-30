@@ -7,6 +7,7 @@ import {
   functionRole,
   HASSETTE_APP,
   isListed,
+  lineText,
   type LogFilters,
   logHeadline,
   logSections,
@@ -148,5 +149,13 @@ describe("functionRole", () => {
     });
     expect(functionRole(createLogEntry({ func_name: "on_initialize" }))?.role).toBe("Startup hook");
     expect(functionRole(createLogEntry({ func_name: null }))).toBeNull();
+  });
+});
+
+describe("lineText", () => {
+  it("copies the call stack and traceback under the line", () => {
+    const entry = createLogEntry({ message: "boom", stack: "the stack", exc_info: "the traceback" });
+    expect(lineText(entry, "Stairs").split("\n").slice(1)).toEqual(["the stack", "the traceback"]);
+    expect(lineText(createLogEntry({ message: "boom" }), "Stairs")).not.toContain("\n");
   });
 });

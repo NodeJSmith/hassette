@@ -280,6 +280,19 @@ class TestTimeline:
     ) -> None:
         assert await read(query_service, app_key=APP, search=search, named_entities=named) == expected
 
+    @pytest.mark.parametrize("search", ["about to call", "turn_on_lamp"])
+    async def test_search_reads_a_runs_log_lines_and_their_stacks(
+        self, db: DbFixture, query_service: TelemetryQueryService, search: str
+    ) -> None:
+        db_svc, _ = db
+        cursor = await db_svc.db.execute(
+            """INSERT INTO log_records (seq, timestamp, level, logger_name, message, stack, execution_id)
+               VALUES (1, 103.0, 'INFO', 'porch', 'About to call', 'File "porch.py", in turn_on_lamp', 'called')"""
+        )
+        await commit_returning_id(db_svc, cursor)
+
+        assert await read(query_service, app_key=APP, search=search) == ["called"]
+
     async def test_miss_reason_narrows_near_misses(self, query_service: TelemetryQueryService) -> None:
         rows = await read(query_service, include=("near_miss",), miss_reasons=("filter",))
 

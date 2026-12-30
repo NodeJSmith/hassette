@@ -24,6 +24,7 @@ from hassette.logging_processors import (
     persisted_exc_text,
     persisted_level,
     persisted_message,
+    persisted_stack,
     structlog_event_dict,
 )
 from hassette.pipeline_counters import PipelineCounter, PipelineCounters
@@ -452,6 +453,7 @@ class LogPersistenceHandler(logging.Handler):
             "logger_name": record.name,
             **persisted_call_site(record),
             "message": persisted_message(record),
+            "stack": persisted_stack(record),
             "exc_info": persisted_exc_text(record),
             **_extract_correlation_attrs(record),
         }

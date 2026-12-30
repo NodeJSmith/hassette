@@ -208,6 +208,7 @@ def make_log_record_row(seq: int, timestamp: float, message: str, *, level: str 
         "lineno": seq,
         "message": message,
         "exc_info": None,
+        "stack": None,
         "app_key": "a",
         "instance_name": "a_0",
         "execution_id": None,

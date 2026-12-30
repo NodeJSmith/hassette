@@ -112,7 +112,6 @@ _API_WRITE_COLUMNS = (
     "resolved_ts",
 )
 
-
 # listener_misses table columns (see migrations_sql/025.sql), excluding the autoincrement id.
 _LISTENER_MISS_COLUMNS = (
     "listener_id",
@@ -130,7 +129,6 @@ _LISTENER_MISS_COLUMNS = (
     "trigger_parent_id",
     "trigger_origin",
 )
-
 
 _COUNTER_SLICE_COLUMNS = ("session_id", "counter", "slice_start", "count", "first_ts", "last_ts")
 
@@ -349,6 +347,7 @@ class SeedContext:
         file_name: str | None = None,
         lineno: int | None = None,
         exc_info: str | None = None,
+        stack: str | None = None,
         app_key: str | None = None,
         instance_name: str | None = None,
         execution_id: str | None = None,
@@ -365,6 +364,7 @@ class SeedContext:
             "lineno": lineno,
             "message": message,
             "exc_info": exc_info,
+            "stack": stack,
             "app_key": app_key,
             "instance_name": instance_name,
             "execution_id": execution_id,
