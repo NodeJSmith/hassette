@@ -52,14 +52,26 @@ _SESSION_ROWS_QUERY = """
     SELECT le.session_id, le.from_status, le.to_status, le.details, le.ts, s.stopped_at
     FROM sessions s
     JOIN lifecycle_events le ON le.session_id = s.id AND le.kind = :kind
-    WHERE (s.stopped_at IS NULL OR s.stopped_at >= :since) AND s.started_at <= :until
+    WHERE (
+        s.stopped_at IS NULL OR s.stopped_at >= :since
+        OR EXISTS (SELECT 1 FROM lifecycle_events late WHERE late.session_id = s.id AND late.ts >= :since)
+    ) AND s.started_at <= :until
     ORDER BY le.session_id, le.id
 """
 """One kind's rows from every session that overlaps the range, whole sessions so a pair that straddles an end of
-the range is still paired."""
+the range is still paired. A crashed run's ``stopped_at`` is its last heartbeat, so its rows can be later."""
 
 _FREEZE_WHERE = "be.tier = 'watchdog' AND be.detected_ts >= :since AND be.detected_ts <= :until"
 """Only the watchdog measures how long the loop was held."""
+
+
+def session_end(rows: Sequence[Mapping[str, Any]]) -> float | None:
+    """When the run these rows belong to ended, or ``None`` while it's running.
+
+    A crashed run's ``stopped_at`` is its last heartbeat, which can precede what it recorded afterwards.
+    """
+    stopped_at = rows[-1]["stopped_at"]
+    return None if stopped_at is None else max(stopped_at, rows[-1]["ts"])
 
 
 def pair_outages(rows: Sequence[Mapping[str, Any]], *, now: float) -> list[ConnectionOutage]:
@@ -112,10 +124,7 @@ def pair_outages(rows: Sequence[Mapping[str, Any]], *, now: float) -> list[Conne
 
     if started is None:
         return outages
-    stopped_at = rows[-1]["stopped_at"]
-    if stopped_at is not None:
-        # After a crash the session ends at its last heartbeat, which can precede the drop.
-        stopped_at = max(stopped_at, started)
+    stopped_at = session_end(rows)
     if stopped_at is None:
         outages.append(close(started, None, "still_down"))
     # Stopping Hassette closes the socket, which looks like a drop: one that was never retried and names no cause.
@@ -158,12 +167,9 @@ def pair_service_failures(rows: Sequence[Mapping[str, Any]], *, now: float) -> l
             failures.append(close(open_failures.pop(service), row["ts"], "recovered"))
 
     if open_failures:
-        stopped_at = rows[-1]["stopped_at"]
+        stopped_at = session_end(rows)
         ending: ServiceFailureEnding = "still_down" if stopped_at is None else "hassette_stopped"
-        for failure in open_failures.values():
-            # After a crash the session ends at its last heartbeat, which can precede the failure.
-            ended = None if stopped_at is None else max(stopped_at, failure["started_ts"])
-            failures.append(close(failure, ended, ending))
+        failures.extend(close(failure, stopped_at, ending) for failure in open_failures.values())
     return failures
 
 

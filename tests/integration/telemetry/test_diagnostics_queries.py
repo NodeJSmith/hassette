@@ -172,3 +172,20 @@ class TestQueries:
 
         assert [o.started_ts for o in await query_service.get_connection_outages(since=50.0, until=None)] == [10.0]
         assert await query_service.get_connection_outages(since=95.0, until=None) == []
+
+    async def test_rows_after_a_crashed_runs_last_heartbeat_are_still_in_range(
+        self, query_service: TelemetryQueryService, db: DbFixture
+    ) -> None:
+        db_svc, session_id = db
+        cursor = await db_svc.db.execute(
+            """INSERT INTO lifecycle_events (session_id, kind, from_status, to_status, details, ts)
+               VALUES (?, 'service', 'running', 'failed', '{"service": "Bus"}', 90.0)""",
+            (session_id,),
+        )
+        await commit_returning_id(db_svc, cursor)
+        await db_svc.db.execute("UPDATE sessions SET started_at = 1.0, stopped_at = 80.0, status = 'unknown'")
+        await db_svc.db.commit()
+
+        [failure] = await query_service.get_service_failures(since=85.0, until=None)
+
+        assert (failure.started_ts, failure.ended_ts) == (90.0, 90.0)
