@@ -263,7 +263,8 @@ function AppShell() {
             <StatusBar onMenuClick={toggleDrawer} drawerOpen={drawerOpen} hamburgerRef={hamburgerRef} />
             <div inert={drawerOpen}>
               <TelemetryDegradedBanner />
-              <FailedAppsAlert />
+              {/* The Apps page leads with the apps that failed, so the banner would say it twice. */}
+              {location !== HOME_PATH && <FailedAppsAlert />}
               <ErrorBoundary resetKey={location}>
                 <Switch>
                   <Route path="/">

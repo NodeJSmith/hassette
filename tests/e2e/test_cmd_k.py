@@ -28,7 +28,8 @@ def _search_input(page: Page):
 
 
 def open_palette(page: Page) -> None:
-    """Open the command palette via Ctrl+K."""
+    """Open the command palette via Ctrl+K, once the page is up and the shortcut is listening."""
+    expect(page.locator("[data-testid='apps-page']")).to_be_visible()
     page.keyboard.press("Control+k")
     expect(_palette(page)).to_be_visible()
 
@@ -42,6 +43,7 @@ def test_cmd_k_opens_palette(page: Page, base_url: str) -> None:
 def test_meta_k_opens_palette(page: Page, base_url: str) -> None:
     """Meta+K (Mac Cmd) also opens the command palette."""
     page.goto(base_url + "/")
+    expect(page.locator("[data-testid='apps-page']")).to_be_visible()
     page.keyboard.press("Meta+k")
     # Either Ctrl or Meta opens it — just verify dialog appears
     expect(_palette(page)).to_be_visible()

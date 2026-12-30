@@ -33,6 +33,8 @@ export const ZERO_STATUS_COUNTS = Object.freeze({
   stopping: 0,
 });
 
+type ApiWrite = components["schemas"]["ApiWrite"];
+type AppRun = components["schemas"]["AppRun"];
 type AppSummary = components["schemas"]["AppSummary"];
 type AppListResponse = components["schemas"]["AppListResponse"];
 type AppGridEntry = components["schemas"]["AppGridEntry"];
@@ -140,6 +142,48 @@ export function createAppActivity(overrides: Partial<AppActivity> = {}): AppActi
     refused_calls: { count: 0, latest: null, instances: [] },
     ...overrides,
   } satisfies AppActivity;
+}
+
+/** A successful handler run of `on_motion`, triggered by a motion sensor, that made no calls. */
+export function createAppRun(overrides: Partial<AppRun> = {}): AppRun {
+  return {
+    execution: createExecution("handler", {
+      execution_id: "run-1",
+      trigger: {
+        topic: "hass.event.state_changed",
+        entity_id: "binary_sensor.stair_motion",
+        old_value: "on",
+        new_value: "off",
+      },
+    }),
+    handler: { kind: "handler", id: 1, name: "on_motion", handler_method: "on_motion", instance_name: "inst_0" },
+    trigger_type: null,
+    trigger_label: null,
+    trigger_detail: null,
+    calls: [],
+    call_count: 0,
+    ...overrides,
+  } satisfies AppRun;
+}
+
+export function createApiWrite(overrides: Partial<ApiWrite> = {}): ApiWrite {
+  return {
+    write_id: "write-1",
+    app_key: "test_app",
+    instance_name: "inst_0",
+    execution_id: "run-1",
+    kind: "call_service",
+    operation: "light.turn_off",
+    target: { entity_id: ["light.stair_ceiling"] },
+    data: null,
+    outcome: "success",
+    error_code: null,
+    error_message: null,
+    context_id: null,
+    sent_ts: FIXED_TEST_TIMESTAMP,
+    resolved_ts: FIXED_TEST_TIMESTAMP,
+    ...overrides,
+  } satisfies ApiWrite;
 }
 
 export function createAppGridEntry(

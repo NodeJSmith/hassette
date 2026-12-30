@@ -641,6 +641,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/entities/names": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Entity Names
+         * @description Return the friendly name of every entity that has one, from the states Hassette holds.
+         */
+        get: operations["entity_names_api_entities_names_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/telemetry/status": {
         parameters: {
             query?: never;
@@ -1492,6 +1512,12 @@ export interface components {
              */
             trigger_label?: string | null;
             /**
+             * Trigger Detail
+             * @description What the job's schedule was set to (``JobSummary.trigger_detail``), such as ``"300s"`` or ``"07:00"``.
+             *     ``None`` for a handler, and when an older server didn't send it.
+             */
+            trigger_detail?: string | null;
+            /**
              * Calls
              * @description The calls the run made, oldest first. The server caps the list, so compare its length with ``call_count``.
              *     Empty when the run made none, and when their records were deleted or never stored. Includes calls made through
@@ -2042,6 +2068,20 @@ export interface components {
              * @enum {string}
              */
             platform: "button" | "switch" | "sensor" | "binary_sensor";
+        };
+        /**
+         * EntityNamesResponse
+         * @description Response for ``GET /api/entities/names``: what Home Assistant calls each entity.
+         */
+        EntityNamesResponse: {
+            /**
+             * Names
+             * @description Friendly name by entity id, from the states Hassette holds. An entity with no friendly name is left out, so a
+             *     client shows its id. Empty until Hassette has read the states from Home Assistant.
+             */
+            names: {
+                [key: string]: string;
+            };
         };
         /**
          * Execution
@@ -4796,6 +4836,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ConfigSchemaResponse"];
+                };
+            };
+        };
+    };
+    entity_names_api_entities_names_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EntityNamesResponse"];
                 };
             };
         };

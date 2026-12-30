@@ -1,0 +1,205 @@
+import type { ReactNode } from "react";
+
+import { Row } from "@/components/new-look/row";
+import { Called, Flag, HandlerName, RunText, SentenceText } from "@/components/new-look/run-text";
+import { TriggerIcon } from "@/components/new-look/trigger-icon";
+import { clockTime, dayAndTime, dayName } from "@/utils/day-time";
+import { pluralize } from "@/utils/format";
+import {
+  calledParts,
+  type EntityName,
+  isFailedRun,
+  isRefused,
+  runIcon,
+  sentenceText,
+  triggerSentence,
+} from "@/utils/run-description";
+
+import { type AppItem, type AppsView, type Problem, type ProblemDetail, runHref, shownRun } from "./apps-model";
+
+interface AppRowProps {
+  item: AppItem;
+  view: AppsView;
+  name: EntityName;
+  nowMs: number;
+  /** Set when the row's group already names the day, so the time doesn't repeat it. */
+  underDay: boolean;
+}
+
+const BLOCK_REASONS: Record<string, ReactNode> = {
+  only_app: (
+    <>
+      Left out by <code>hassette run --app</code>.
+    </>
+  ),
+};
+
+/** How a call that wasn't accepted ended, in words. */
+function refusalReason(detail: Extract<ProblemDetail, { kind: "refused" }>): string {
+  const { outcome, error_message: message } = detail.call;
+  if (outcome === "connection_lost") return "No answer, connection lost";
+  if (outcome === "unresolved") return "No answer";
+  if (outcome === "not_sent") return "Never sent";
+  return message ?? "Home Assistant refused it";
+}
+
+function sentenceEnd(text: string): string {
+  return /[.!?…]$/.test(text) ? text : `${text}.`;
+}
+
+function problemLine(detail: ProblemDetail, name: EntityName): ReactNode {
+  switch (detail.kind) {
+    case "needs_restart":
+      return <>Restart Hassette to recover it. {detail.reason && sentenceEnd(detail.reason)}</>;
+    case "blocked":
+      return detail.reason ? (BLOCK_REASONS[detail.reason] ?? sentenceEnd(detail.reason)) : "It was blocked.";
+    case "not_started":
+      return detail.message ? <>Failed to start: {sentenceEnd(detail.message)}</> : "It failed to start.";
+    case "failed_run":
+      return (
+        <>
+          {detail.handler ? <HandlerName method={detail.handler.handler_method} /> : "A run"} raised{" "}
+          {detail.errorType ? <code>{detail.errorType}</code> : "an error"}
+          {detail.message ? `: ${sentenceEnd(detail.message)}` : "."}
+        </>
+      );
+    case "refused":
+      return (
+        <>
+          {detail.handler ? (
+            <HandlerName method={detail.handler.handler_method} />
+          ) : (
+            "A call outside any handler or job"
+          )}{" "}
+          <Called calls={[detail.call]} name={name} />. {sentenceEnd(refusalReason(detail))}
+        </>
+      );
+  }
+}
+
+function problemSearchText(detail: ProblemDetail, name: EntityName): string {
+  switch (detail.kind) {
+    case "needs_restart":
+      return detail.reason;
+    case "blocked":
+      return detail.reason ?? "";
+    case "not_started":
+      return detail.message ?? "";
+    case "failed_run":
+      return `${detail.handler?.handler_method ?? ""} ${detail.errorType ?? ""} ${detail.message}`;
+    case "refused":
+      return `${detail.handler?.handler_method ?? ""} ${sentenceText(calledParts([detail.call], 1, name))}`;
+  }
+}
+
+/** Everything a search matches against: the app's names, what went wrong and what its row says it did. */
+export function searchText(item: AppItem, view: AppsView, name: EntityName): string {
+  const run = shownRun(item, view);
+  const parts = [item.name, item.appKey, item.className];
+  if (item.problem) {
+    parts.push(problemSearchText(item.problem.detail, name), ...item.problem.flags.map((flag) => flag.text));
+  }
+  if (run) {
+    parts.push(
+      run.handler.handler_method,
+      sentenceText(triggerSentence(run, name)),
+      sentenceText(calledParts(run.calls, run.call_count, name)),
+      run.execution.error_type ?? "",
+    );
+  }
+  return parts.join(" ").toLowerCase();
+}
+
+function ProblemRow({
+  item,
+  problem,
+  name,
+  nowMs,
+  underDay,
+}: Pick<AppRowProps, "item" | "name" | "nowMs" | "underDay"> & { problem: Problem }) {
+  const { detail, at } = problem;
+  const instance = "instance" in detail ? detail.instance : null;
+  let time: string | null = null;
+  if (at !== null) time = underDay && dayName(at, nowMs) === "Today" ? clockTime(at) : dayAndTime(at, nowMs);
+  return (
+    <Row
+      href={problem.href}
+      testId={`app-row-${item.appKey}`}
+      icon={<TriggerIcon kind={problem.tone} />}
+      title={item.name}
+      status={
+        <>
+          {problem.flags.map((flag) => (
+            <Flag key={flag.text} tone={flag.tone}>
+              {flag.text}
+            </Flag>
+          ))}
+          {item.stopped && <span>{item.stopped.label}</span>}
+          {time && <span>{time}</span>}
+        </>
+      }
+    >
+      {instance && <>{instance}: </>}
+      {problemLine(detail, name)}
+    </Row>
+  );
+}
+
+export function AppRow({ item, view, name, nowMs, underDay }: AppRowProps) {
+  if (item.problem) {
+    return <ProblemRow item={item} problem={item.problem} name={name} nowMs={nowMs} underDay={underDay} />;
+  }
+  const testId = `app-row-${item.appKey}`;
+  if (item.stopped) {
+    return (
+      <Row
+        href={runHref(item, null)}
+        testId={testId}
+        icon={<TriggerIcon kind="none" />}
+        title={item.name}
+        status={<span>{item.stopped.label}</span>}
+      >
+        {item.stopped.line}
+      </Row>
+    );
+  }
+  const run = shownRun(item, view);
+  if (!run) {
+    return (
+      <Row
+        href={runHref(item, null)}
+        testId={testId}
+        icon={<TriggerIcon kind="none" />}
+        title={item.name}
+        status={!underDay && <span>No runs recorded</span>}
+      >
+        {item.runsUnknown ? "Its runs couldn't be read." : <SentenceText sentence={["Waiting for a trigger."]} />}
+      </Row>
+    );
+  }
+
+  const started = run.execution.execution_start_ts;
+  const day = dayName(started, nowMs);
+  // The group of apps that only ran holds every day, so its rows say which.
+  const namedByGroup = underDay && day !== "Earlier" && !(view === "action" && !item.action);
+  const refused = run.calls.filter(isRefused).length;
+  return (
+    <Row
+      href={runHref(item, run)}
+      testId={testId}
+      icon={<TriggerIcon kind={runIcon(run)} />}
+      title={item.name}
+      status={
+        <>
+          {isFailedRun(run) && (
+            <Flag tone="bad">{run.execution.status === "timed_out" ? "Run timed out" : "Run failed"}</Flag>
+          )}
+          {refused > 0 && <Flag tone="warn">{pluralize(refused, "call")} refused</Flag>}
+          <span>{namedByGroup ? clockTime(started) : dayAndTime(started, nowMs)}</span>
+        </>
+      }
+    >
+      <RunText run={run} name={name} />
+    </Row>
+  );
+}

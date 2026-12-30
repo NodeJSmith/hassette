@@ -24,6 +24,7 @@ CoverageKind = Literal["route", "empty", "problem"]
 
 EXCLUDED: dict[tuple[CoverageKind, str], str] = {
     ("route", "POST /api/auth/session"): "browser-only: hassette-client has no method for it",
+    ("route", "GET /api/entities/names"): "browser-only: hassette-client has no method for it",
     ("problem", ProblemCode.INVALID_TOKEN.value): (
         "only POST /api/auth/session answers it, and that route is excluded; a wrong bearer token gets "
         "not_authenticated"
