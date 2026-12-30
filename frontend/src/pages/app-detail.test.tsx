@@ -19,7 +19,9 @@ import { renderWithAppState } from "../test/render-helpers";
 import { server } from "../test/server";
 import { AppDetailPage } from "./app-detail";
 
-vi.mock("../components/app-detail/config-tab", () => ({ ConfigTab: () => <div data-testid="config-tab" /> }));
+vi.mock("../components/app-detail/config-tab", () => ({
+  ConfigTab: ({ instanceName }: { instanceName?: string }) => <div data-testid="config-tab">{instanceName}</div>,
+}));
 
 const NOW = Date.now() / 1000;
 
@@ -291,6 +293,13 @@ describe("AppDetailPage", () => {
 
     await waitFor(() => expect(asked).toContain("inst_1"));
     expect(asked.every((name) => name === "inst_1")).toBe(true);
+  });
+
+  it("shows only the picked instance's settings on the Config tab", async () => {
+    setup({ manifest: twoInstances });
+    renderPage("/apps/test_app/config?instance=inst_1", { tab: "config" });
+
+    expect((await screen.findByTestId("config-tab")).textContent).toBe("inst_1");
   });
 
   describe("with three instances in mixed states", () => {

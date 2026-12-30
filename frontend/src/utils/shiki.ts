@@ -1,15 +1,14 @@
 import type { HighlighterGeneric } from "shiki";
 
-/** Theme pair used everywhere we highlight source with Shiki (code tab, config tab). */
+/** Theme pair used everywhere we highlight source with Shiki (code tab). */
 export const SHIKI_THEMES = { light: "github-light", dark: "github-dark" } as const;
 
 const highlighterCache = new Map<string, Promise<HighlighterGeneric<never, never>>>();
 
 /**
  * Returns a cached Shiki highlighter for a single language, creating it lazily on
- * first use. Each language gets its own cache entry so loading one grammar (e.g.
- * "toml" for the config tab) never blocks or evicts another (e.g. "python" for the
- * code tab).
+ * first use. Each language gets its own cache entry, so loading one grammar never
+ * blocks or evicts another.
  *
  * On failure the cache entry is dropped so the next call retries instead of
  * replaying a rejected promise forever.

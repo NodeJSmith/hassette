@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 
 import { cn } from "@/lib/utils";
 
+import { SECRET_TEXT } from "../../utils/setting-value";
 import { OpenRow } from "./open-row";
 
 const COLUMNS = "grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-x-3.5 gap-y-0.5 px-2 py-[9px] max-mobile:grid-cols-1";
@@ -67,4 +68,9 @@ export function SettingNote({ tone = "dim", children }: { tone?: "dim" | "warn";
       {children}
     </span>
   );
+}
+
+/** A value's words, quieter when they stand in for a secret. */
+export function SettingText({ text }: { text: string }) {
+  return text === SECRET_TEXT ? <span className="font-normal text-[var(--look-ink-dim)]">{text}</span> : text;
 }

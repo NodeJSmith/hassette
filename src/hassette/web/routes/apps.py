@@ -7,7 +7,6 @@ from http import HTTPStatus
 from logging import getLogger
 from typing import TYPE_CHECKING, Any, assert_never
 
-import tomli_w
 from fastapi import APIRouter, Depends, Request
 from fastapi.types import DecoratedCallable
 from hassette_wire import (
@@ -46,7 +45,6 @@ from hassette.web.config_view import (
     app_instance_settings,
     by_field_name,
     deref_schema,
-    mask_app_config,
     mask_setting_values,
     resolve_app_config_cls,
 )
@@ -76,12 +74,16 @@ ACTION_PAST_TENSE: dict[AppAction, str] = {"start": "Started", "stop": "Stopped"
 
 #: ``AppManifest`` fields injected into the config view's schema (see ``_build_app_config_schema``).
 MANIFEST_FIELDS = ("enabled", "autostart")
+#: The manifest field described in the schema. Not ``enabled``, so an app's own field by that name stands alone.
+MANIFEST_SCHEMA_FIELDS = ("autostart",)
 MANIFEST_FIELD_SCHEMAS: dict[str, dict[str, Any]] = {
-    name: schema for name, schema in AppManifest.model_json_schema()["properties"].items() if name in MANIFEST_FIELDS
+    name: schema
+    for name, schema in AppManifest.model_json_schema()["properties"].items()
+    if name in MANIFEST_SCHEMA_FIELDS
 }
 
 # Base AppConfig fields are already in the schema via class inheritance; manifest fields
-# are injected by _build_app_config_schema. Both groups land in the frontend's "Hassette Settings" section.
+# are served beside them. The Config tab keeps its own list of these (``EVERY_APP`` in ``config-model.ts``).
 FRAMEWORK_FIELDS: list[str] = sorted(set(AppConfig.model_fields.keys()) | set(MANIFEST_FIELDS))
 
 
@@ -324,28 +326,12 @@ def describe_not_succeeded(outcome: CoreInstanceOutcome) -> str:
     return f"{outcome.instance_name!r} failed: {outcome.reason}{restart}"
 
 
-def _strip_none(obj: Any) -> Any:
-    """Recursively drop None-valued keys — TOML has no null type."""
-    if isinstance(obj, dict):
-        return {k: _strip_none(v) for k, v in obj.items() if v is not None}
-    if isinstance(obj, list):
-        return [_strip_none(v) for v in obj if v is not None]
-    return obj
-
-
 def _build_config_response(
     app_key: str,
     manifest: AppManifest,
-    app_config: dict[str, Any] | list[dict[str, Any]],
     config_schema: dict[str, Any] | None,
     instances: list[AppInstanceSettings],
 ) -> AppConfigResponse:
-    toml_wrapper: dict[str, Any] = {"hassette": {"apps": {app_key: {"config": _strip_none(app_config)}}}}
-    try:
-        config_toml = tomli_w.dumps(toml_wrapper)
-    except (TypeError, ValueError):
-        LOGGER.warning("Failed to render TOML for %s", app_key, exc_info=True)
-        config_toml = ""
     return AppConfigResponse(
         app_key=app_key,
         filename=manifest.filename,
@@ -353,8 +339,6 @@ def _build_config_response(
         enabled=manifest.enabled,
         autostart=manifest.autostart,
         framework_fields=FRAMEWORK_FIELDS,
-        app_config=app_config,
-        config_toml=config_toml,
         config_schema=config_schema,
         instances=instances,
     )
@@ -384,15 +368,37 @@ def _instance_settings(
     return settings
 
 
-def _build_app_config_schema(schema: dict[str, Any]) -> dict[str, Any]:
-    """Build the deref'd schema of an app config.
+def _build_app_config_schema(app_config_cls: type[AppConfig]) -> dict[str, Any]:
+    """Build the deref'd schema of an app config, keyed by field name, with its defaults masked like its values.
 
-    Manifest-level fields (enabled, autostart) are injected into the schema so the frontend can render them
-    alongside config fields in the framework section.
+    Only each field's own default is served. A default nested inside a model's schema isn't shown anywhere, and
+    masking it would need the nested model's types, so it is left out. The manifest's ``autostart`` is injected
+    so the Config tab can describe it alongside config fields.
     """
-    plain_schema = deref_schema(schema)
-    config_props = plain_schema.get("properties", {})
+    # merge_ref_siblings keeps the default and docstring a field writes beside an enum or model $ref
+    plain_schema = deref_schema(app_config_cls.model_json_schema(by_alias=False), merge_ref_siblings=True)
+    config_props: dict[str, Any] = {}
+    for name, node in plain_schema.get("properties", {}).items():
+        served = _without_defaults(node)
+        if "default" in node:
+            served["default"] = mask_setting_values(app_config_cls, {name: node["default"]})[name]
+        config_props[name] = served
     return {**plain_schema, "properties": {**MANIFEST_FIELD_SCHEMAS, **config_props}}
+
+
+def _without_defaults(node: Any) -> Any:
+    """Return a schema node with no ``default`` keyword at any depth. A property *named* default stays."""
+    if isinstance(node, list):
+        return [_without_defaults(item) for item in node]
+    if not isinstance(node, dict):
+        return node
+    return {
+        key: {name: _without_defaults(sub) for name, sub in value.items()}
+        if key in ("properties", "patternProperties")
+        else _without_defaults(value)
+        for key, value in node.items()
+        if key != "default"
+    }
 
 
 @router.get(
@@ -583,32 +589,31 @@ def _set_debug_capture(
     dependencies=[Depends(require_valid_app_key)],
 )
 async def get_app_config(app_key: str, hassette: HassetteDep) -> AppConfigResponse:
-    """Return the app configuration with schema-driven masking for the given app key.
+    """Return each configured instance's settings and the app config's schema, secrets masked.
 
     A value is shown only when the config class declares its key with a type that can't hold
     a secret; ``SecretStr``, ``Secret[...]``, undeclared keys and unrecognized types are
     replaced by a masked placeholder. Plain ``str`` fields are never masked by name.
-    The ``config_schema`` is fully inlined (no ``$ref`` nodes remain).
+    The ``config_schema`` is fully inlined (no ``$ref`` nodes remain) and keyed by field name,
+    like ``instances[].values``.
 
-    Masking needs the app's config class. It comes from the running instance when the
-    app is active, otherwise from the app class if it has already been loaded. When no
-    class can be had (a disabled app whose class was never loaded) or its schema
-    generation fails, every value is masked as a safe floor.
+    The config class comes from the running instance when the app is active, otherwise from
+    the app class if it has already been loaded. When it can't be had (a disabled app whose
+    class was never loaded), every value is masked and there is no schema. A class whose schema
+    can't be generated has no schema either, though its values are masked by type as usual.
     """
     manifest = _require_manifest(app_key, hassette)
 
     app_config_cls = resolve_app_config_cls(hassette, app_key, manifest)
-    instances = _instance_settings(hassette, app_key, manifest, app_config_cls)
+    config_schema = None
     if app_config_cls is not None:
         try:
-            raw_schema = app_config_cls.model_json_schema()
-            config_schema = _build_app_config_schema(raw_schema)
-            masked_config = mask_app_config(app_config_cls, manifest.app_config)
-            return _build_config_response(app_key, manifest, masked_config, config_schema, instances)
+            config_schema = _build_app_config_schema(app_config_cls)
         except Exception:
             LOGGER.warning("Failed to generate config schema for %s", app_key, exc_info=True)
 
-    return _build_config_response(app_key, manifest, mask_app_config(None, manifest.app_config), None, instances)
+    instances = _instance_settings(hassette, app_key, manifest, app_config_cls)
+    return _build_config_response(app_key, manifest, config_schema, instances)
 
 
 @router.get(

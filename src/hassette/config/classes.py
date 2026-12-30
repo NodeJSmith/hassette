@@ -155,7 +155,7 @@ class AppManifest(BaseModel):
     autostart: bool = Field(
         default=True,
         description=(
-            "Whether the app starts automatically when Hassette starts. Orthogonal to `enabled`: an enabled app "
+            "Whether it starts when Hassette does.\n\nOrthogonal to `enabled`: an enabled app "
             "with autostart=false is registered and startable on demand, but is not started at startup or by a "
             "live config reload."
         ),

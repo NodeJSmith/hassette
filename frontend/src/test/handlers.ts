@@ -228,9 +228,8 @@ export const handlers = [
       class_name: "TestApp",
       enabled: true,
       autostart: true,
-      app_config: {},
-      config_toml: "",
       framework_fields: [],
+      instances: [],
     });
   }),
 

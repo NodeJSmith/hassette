@@ -256,7 +256,7 @@ hassette app activity my-app --since 30m --limit 20
 
 ### `hassette app config <key>`
 
-The resolved configuration for an app, as loaded from all sources (TOML, env vars, defaults).
+The settings of each configured instance of an app, with secrets masked. A running instance lists every declared field. A stopped one lists what its config entry sets.
 
 ```bash
 hassette app config my-app

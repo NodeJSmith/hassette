@@ -59,7 +59,6 @@ dependencies = [
     "uvicorn[standard]>=0.52.1",
     "watchfiles>=1.1.0",
     "whenever>=0.11,<0.12",
-    "tomli-w>=1.2.0",
     # Lockstep with the release train: release-please rewrites these pins on the marked lines
     # (the `version` above is bumped by its python release-type, so it needs no marker).
     "hassette-wire==0.72.0",  # x-release-please-version
@@ -79,6 +78,7 @@ Changelog = "https://github.com/nodejsmith/hassette/blob/main/CHANGELOG.md"
 
 [dependency-groups]
 dev = [
+    "tomli-w>=1.2.0",
     "bcrypt>=4.0",
     "hassette-codegen",
     "house-lint[duplicates]>=0.7.1",

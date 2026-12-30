@@ -12,6 +12,7 @@ from typing import Any
 
 from pydantic import BaseModel, Field
 
+from hassette.app.app_config import AppConfig
 from hassette.config.config import HassetteConfig
 from hassette.config.setting_ui import SettingGroup
 from hassette.web.config_view import MASK_SENTINEL, build_config_view
@@ -64,8 +65,16 @@ class TestEverySettingIsPresented:
         assert not wrong
 
     def test_the_web_ui_knows_a_masked_secret(self) -> None:
-        model = (_HASSETTE_PARTS_TS.parents[1] / "pages" / "config-model.ts").read_text()
-        assert f'"{MASK_SENTINEL}"' in model
+        script = (_HASSETTE_PARTS_TS.parent / "setting-value.ts").read_text()
+        assert f'"{MASK_SENTINEL}"' in script
+
+    def test_the_config_tab_lists_every_framework_field_as_one(self) -> None:
+        """A field added to ``AppConfig`` must not show up among an app author's own settings."""
+        model = (_HASSETTE_PARTS_TS.parents[1] / "components" / "app-detail" / "config-model.ts").read_text()
+        every_app = model.split("const EVERY_APP = [")[1].split("]")[0]
+        assert [
+            name for name in AppConfig.model_fields if name != "instance_name" and f'"{name}"' not in every_app
+        ] == []
 
     def test_the_web_ui_lists_every_group(self) -> None:
         listed = _HASSETTE_PARTS_TS.read_text()

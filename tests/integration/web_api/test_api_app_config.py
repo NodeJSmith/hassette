@@ -1,7 +1,7 @@
 """Integration tests for GET /api/apps/{app_key}/config."""
 
 import json
-import tomllib
+from enum import StrEnum
 from pathlib import Path
 from typing import Any
 from unittest.mock import patch
@@ -9,9 +9,10 @@ from unittest.mock import patch
 import pytest
 from hassette_wire import SettingSource
 from httpx2 import AsyncClient, Response
-from pydantic import BaseModel, SecretStr
+from pydantic import BaseModel, Field, SecretStr
 from whenever import Instant
 
+from hassette.app.app_config import AppConfig
 from hassette.config import HassetteConfig
 from hassette.config.state import PendingRestart, RejectedLoad
 from hassette.web.config_view import MASK_SENTINEL
@@ -28,7 +29,7 @@ async def get_app_config(
     `app_cls=None` models a disabled app: no live instance, so no schema is available and masking
     falls back to its safe floor. Returns the raw `Response` rather than parsed JSON because
     several tests assert against the whole body text, proving a plaintext secret never reaches the
-    wire in *any* surface (JSON or the rendered TOML).
+    wire anywhere.
     """
     mock_hassette._app_handler.registry.get_manifest.return_value = make_manifest_mock(
         app_key=app_key, **manifest_kwargs
@@ -43,9 +44,9 @@ async def get_app_config(
     return response
 
 
-def config_toml_section(response: Response, app_key: str = "my_app") -> Any:
-    """Parse `config_toml` out of an app-config response and return that app's `config` section."""
-    return tomllib.loads(response.json()["config_toml"])["hassette"]["apps"][app_key]["config"]
+def entry_values(response: Response, index: int = 0) -> Any:
+    """The settings served for one instance. None is running here, so these are what its config entry sets."""
+    return response.json()["instances"][index]["values"]
 
 
 def manifest_entry(app_config: Any, app_key: str = "my_app") -> dict:
@@ -89,11 +90,8 @@ class TestAppConfigEndpoint:
         assert data["class_name"] == "MyApp"
         assert data["enabled"] is True
         # Plain (non-secret) fields render unmasked through the schema-driven path.
-        assert data["app_config"]["brightness"] == 100
-        assert data["app_config"]["instance_name"] == "myapp_0"
-        # config_toml is a valid TOML string wrapping the masked config.
-        assert "config_toml" in data
-        assert config_toml_section(response)["brightness"] == 100
+        assert entry_values(response)["brightness"] == 100
+        assert entry_values(response)["instance_name"] == "myapp_0"
 
     async def test_unknown_app_returns_404(self, client, mock_hassette) -> None:
         """Returns 404 when app_key is not in the registry."""
@@ -114,27 +112,9 @@ class TestAppConfigEndpoint:
         )
 
         data = response.json()
-        assert isinstance(data["app_config"], list)
-        assert len(data["app_config"]) == 2
-        assert data["app_config"][0]["zone"] == "kitchen"
-        assert data["app_config"][1]["zone"] == "bedroom"
-        # Multi-instance config roundtrips through TOML as a list under the app key.
-        instances = config_toml_section(response)
-        assert isinstance(instances, list)
-        assert len(instances) == 2
-        assert instances[0]["zone"] == "kitchen"
-
-    async def test_multi_instance_array_of_tables_syntax(self, client, mock_hassette) -> None:
-        """Multi-instance config with enough fields renders as [[section]] array-of-tables."""
-        list_config = [
-            {"instance_name": "myapp_0", "zone": "kitchen", "host": "192.168.1.1", "port": 8080, "enabled": True},
-            {"instance_name": "myapp_1", "zone": "bedroom", "host": "192.168.1.2", "port": 8081, "enabled": False},
-        ]
-        response = await get_app_config(
-            client, mock_hassette, app_cls=AppWithBasicConfig, class_name="MyApp", app_config=list_config
-        )
-
-        assert "[[hassette.apps.my_app.config]]" in response.json()["config_toml"]
+        assert len(data["instances"]) == 2
+        assert entry_values(response, 0)["zone"] == "kitchen"
+        assert entry_values(response, 1)["zone"] == "bedroom"
 
     async def test_disabled_app_secrets_masked_without_schema(self, client, mock_hassette) -> None:
         """A disabled app has no running instance and no loaded class, so no schema is
@@ -153,13 +133,10 @@ class TestAppConfigEndpoint:
         assert data["enabled"] is False
         # The plaintext secret never reaches the wire.
         assert "hunter2" not in response.text
-        assert data["app_config"]["password"] == MASK_SENTINEL
+        assert entry_values(response)["password"] == MASK_SENTINEL
         # A number can be a secret too (a PIN), so it is masked like a string.
-        assert data["app_config"]["retries"] == MASK_SENTINEL
+        assert entry_values(response)["retries"] == MASK_SENTINEL
         assert data["config_schema"] is None
-        # Secrets stay masked in the TOML output too.
-        assert "hunter2" not in data["config_toml"]
-        assert MASK_SENTINEL in data["config_toml"]
 
     async def test_invalid_app_key_returns_400(self, client) -> None:
         """Invalid app_key format returns 400."""
@@ -181,34 +158,6 @@ class TestAppConfigEndpoint:
         assert "autostart" in framework_fields
         assert "brightness" not in framework_fields
 
-    async def test_none_values_omitted_from_toml(self, client, mock_hassette) -> None:
-        """None-valued config fields are stripped from TOML — TOML has no null type."""
-        response = await get_app_config(
-            client,
-            mock_hassette,
-            app_cls=AppWithBasicConfig,
-            app_config={"host": "localhost", "token": None, "port": 8080},
-        )
-
-        cfg = config_toml_section(response)
-        # Undeclared keys are masked; only the None one is left out.
-        assert cfg["host"] == MASK_SENTINEL
-        assert cfg["port"] == MASK_SENTINEL
-        assert "token" not in cfg
-
-    async def test_none_values_in_lists_omitted_from_toml(self, client, mock_hassette) -> None:
-        """None entries inside arrays are filtered out — TOML has no null type."""
-        response = await get_app_config(
-            client,
-            mock_hassette,
-            app_cls=AppWithBasicConfig,
-            app_config={"tags": ["a", None, "b"], "nested": [{"x": 1}, None]},
-        )
-
-        cfg = config_toml_section(response)
-        assert cfg["tags"] == [MASK_SENTINEL, MASK_SENTINEL]
-        assert cfg["nested"] == [{"x": MASK_SENTINEL}]
-
     async def test_autostart_returned(self, client, mock_hassette) -> None:
         """Response includes autostart from the manifest."""
         response = await get_app_config(
@@ -218,14 +167,13 @@ class TestAppConfigEndpoint:
         assert response.json()["autostart"] is False
 
     async def test_manifest_fields_in_schema(self, client, mock_hassette) -> None:
-        """Config schema includes enabled and autostart property definitions."""
+        """Config schema describes autostart, and leaves the name ``enabled`` to the app."""
         response = await get_app_config(
             client, mock_hassette, app_cls=AppWithBasicConfig, app_config={"brightness": 100}
         )
 
         props = response.json()["config_schema"]["properties"]
-        assert "enabled" in props
-        assert props["enabled"]["type"] == "boolean"
+        assert "enabled" not in props
         assert "autostart" in props
         assert props["autostart"]["type"] == "boolean"
 
@@ -330,7 +278,7 @@ class TestAppConfigTypeDrivenMasking:
             client, mock_hassette, app_cls=AppWithUnmaskedKey, app_config={"api_key": "my-real-value"}
         )
 
-        assert response.json()["app_config"]["api_key"] == "my-real-value"
+        assert entry_values(response)["api_key"] == "my-real-value"
 
     async def test_secret_str_field_renders_masked(self, client, mock_hassette) -> None:
         """api_key: SecretStr IS masked — the schema marks it as a secret."""
@@ -338,7 +286,7 @@ class TestAppConfigTypeDrivenMasking:
             client, mock_hassette, app_cls=AppWithMaskedKey, app_config={"api_key": "plaintext-secret"}
         )
 
-        assert response.json()["app_config"]["api_key"] == MASK_SENTINEL
+        assert entry_values(response)["api_key"] == MASK_SENTINEL
 
     async def test_plaintext_never_appears_for_secret_str_field(self, client, mock_hassette) -> None:
         """Plaintext of a SecretStr field must not appear anywhere in the response body."""
@@ -353,8 +301,6 @@ class TestAppConfigContainerMasking:
     """Secrets held inside containers are masked in the response, not just in ``mask_values``.
 
     A unit test proves the masking function; these prove the bytes that leave the endpoint.
-    ``config_toml`` is rendered from the already-masked values, so asserting on the full
-    response body covers the JSON and TOML surfaces together.
     """
 
     async def test_list_of_secrets_masked_in_response(self, client, mock_hassette) -> None:
@@ -366,7 +312,7 @@ class TestAppConfigContainerMasking:
             app_config={"api_keys": ["first-plaintext", "second-plaintext"]},
         )
 
-        assert response.json()["app_config"]["api_keys"] == [MASK_SENTINEL, MASK_SENTINEL]
+        assert entry_values(response)["api_keys"] == [MASK_SENTINEL, MASK_SENTINEL]
 
     async def test_dict_of_secrets_masked_in_response(self, client, mock_hassette) -> None:
         """creds: dict[str, SecretStr] is masked by value, keys preserved."""
@@ -377,7 +323,7 @@ class TestAppConfigContainerMasking:
             app_config={"creds": {"prod": "prod-plaintext", "dev": "dev-plaintext"}},
         )
 
-        assert response.json()["app_config"]["creds"] == {"prod": MASK_SENTINEL, "dev": MASK_SENTINEL}
+        assert entry_values(response)["creds"] == {"prod": MASK_SENTINEL, "dev": MASK_SENTINEL}
 
     async def test_secret_in_listed_model_masked_in_response(self, client, mock_hassette) -> None:
         """A secret on a model nested under a list is masked; its plain sibling is not."""
@@ -388,12 +334,12 @@ class TestAppConfigContainerMasking:
             app_config={"holders": [{"label": "broker", "token": "broker-plaintext"}]},
         )
 
-        holder = response.json()["app_config"]["holders"][0]
+        holder = entry_values(response)["holders"][0]
         assert holder["token"] == MASK_SENTINEL
         assert holder["label"] == "broker"
 
     async def test_container_plaintext_never_appears_in_response_body(self, client, mock_hassette) -> None:
-        """No container-held plaintext survives anywhere in the body, TOML rendering included."""
+        """No container-held plaintext survives anywhere in the body."""
         response = await get_app_config(
             client,
             mock_hassette,
@@ -408,17 +354,12 @@ class TestAppConfigContainerMasking:
         assert "listed-secret-12345" not in response.text
         assert "mapped-secret-67890" not in response.text
         assert "nested-secret-abcde" not in response.text
-        # The TOML surface is rendered from the same masked values, so it is covered above --
-        # parse it anyway to prove the masked value is what actually reaches the rendering.
-        assert config_toml_section(response)["api_keys"] == [MASK_SENTINEL]
 
 
 class TestSchemaDeref:
     """Both config endpoints return schemas with all $refs resolved.
 
-    The global endpoint uses field name ``config_values``; the app endpoint keeps
-    its existing ``app_config`` field.  ``config_schema`` is the deref'd schema on
-    both.
+    ``config_schema`` is the deref'd schema on both.
     """
 
     async def test_app_config_schema_has_no_ref(self, client, mock_hassette) -> None:
@@ -436,14 +377,6 @@ class TestSchemaDeref:
         assert not has_ref(data["config_schema"]), (
             f"config_schema still contains $ref: {json.dumps(data['config_schema'], indent=2)}"
         )
-
-    async def test_app_config_response_uses_app_config_field_not_config_values(self, client, mock_hassette) -> None:
-        """App endpoint keeps app_config (not config_values) for the values field."""
-        response = await get_app_config(client, mock_hassette, app_cls=AppWithNested, app_config={"name": "test"})
-
-        data = response.json()
-        assert "app_config" in data
-        assert "config_values" not in data
 
     async def test_global_config_schema_has_no_ref(self, client) -> None:
         """Global config endpoint: config_schema is fully inlined (no $ref after deref)."""
@@ -624,3 +557,38 @@ config = { TOKEN = "as-written-value" }
     assert response.status_code == 200, response.text
     assert "apps" not in response.json()["config_values"]["apps"]
     assert "as-written-value" not in response.text
+
+
+class Speed(StrEnum):
+    """The enum's own docstring."""
+
+    FAST = "fast"
+
+
+class Nested(BaseModel):
+    anything: Any = "nested-default"
+    default: str = "a field named default"
+
+
+class AppWithDefaults:
+    class app_config_cls(AppConfig):  # noqa: D106 - stands where an app class holds its config class
+        token: SecretStr = SecretStr("default-token")
+        anything: Any = "default-anything"
+        enabled: bool = True
+        speed: Speed = Speed.FAST
+        """How fast."""
+        nested: list[Nested] = Field(default_factory=list)
+
+
+async def test_schema_defaults_are_masked_like_values(client, mock_hassette) -> None:
+    response = await get_app_config(client, mock_hassette, app_cls=AppWithDefaults, app_config={})
+
+    properties = response.json()["config_schema"]["properties"]
+    assert properties["token"]["default"] == MASK_SENTINEL
+    assert properties["anything"]["default"] == MASK_SENTINEL
+    assert "default-anything" not in response.text
+    assert properties["enabled"]["type"] == "boolean", "an app's own field named `enabled` is its own"
+    assert properties["speed"]["default"] == "fast"
+    assert properties["speed"]["description"] == "How fast."
+    assert "nested-default" not in response.text
+    assert "default" in properties["nested"]["items"]["properties"]

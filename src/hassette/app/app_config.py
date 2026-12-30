@@ -72,13 +72,14 @@ class AppConfig(BaseSettings):
     `hassette.config.classes.resolve_instance_name`, so an App built directly must set it too. The empty default
     only lets a bare config object be built without an App."""
 
+    # An app's Config tab shows the first paragraph of each field's docstring below.
     log_level: LogLevel | None = None
-    """Log level for the app instance.
+    """How much this app logs.
 
     When ``None`` (default), the global ``logging.apps`` level from ``hassette.toml`` is used."""
 
     framework_log_level: LogLevel | None = None
-    """Log level for the lines Hassette writes about this app instance.
+    """How much Hassette logs about this app.
 
     Covers every framework logger this instance owns (its lifecycle logger and the loggers of its Bus,
     Scheduler, Api, StateManager and other children) but not the app's own logger. When ``None``
@@ -86,7 +87,7 @@ class AppConfig(BaseSettings):
     ``logging.app_handler`` and so on)."""
 
     blocking_io_behavior: BlockingIOBehavior | None = None
-    """Per-app control for blocking-call detection behavior.
+    """What happens when this app's code holds everything else up.
 
     When ``None`` (default), the global ``HassetteConfig.blocking_io.behavior`` is used,
     which itself defaults to ``"warn"``. Set to ``"ignore"`` to suppress detection for this app,

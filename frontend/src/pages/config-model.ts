@@ -2,15 +2,8 @@
 
 import type { ConfigRecord, SchemaNode, UiHints } from "../api/config-view-types";
 import type { SystemConfig } from "../api/endpoints";
-import { pluralize, SECONDS_PER_DAY, SECONDS_PER_HOUR, SECONDS_PER_MINUTE } from "../utils/format";
 import { HASSETTE_PARTS, type HassettePart } from "../utils/hassette-parts";
-
-/** What the server sends in place of a secret that is set (`MASK_SENTINEL` in `web/config_view.py`). */
-export const MASKED_SECRET = "••••••••";
-
-export const SECRET_TEXT = "Set, hidden";
-
-const NOT_SET_TEXT = "Not set";
+import { NOT_SET_TEXT, valueText } from "../utils/setting-value";
 
 export type SettingSource = SystemConfig["config_sources"][string];
 export type PendingSetting = SystemConfig["pending_restart"][number];
@@ -32,32 +25,6 @@ export interface Setting {
 
 /** Someone set it, or a change to it is waiting for a restart. */
 export const isOverride = (setting: Setting): boolean => setting.source !== null || setting.pending !== null;
-
-const DURATIONS = [
-  { seconds: SECONDS_PER_DAY, word: "day" },
-  { seconds: SECONDS_PER_HOUR, word: "hour" },
-  { seconds: SECONDS_PER_MINUTE, word: "minute" },
-];
-
-/** A number of seconds in the largest unit that holds it evenly: 3600 is "1 hour", 90 stays "90 seconds". */
-function duration(seconds: number): string {
-  const unit = DURATIONS.find((each) => seconds >= each.seconds && seconds % each.seconds === 0);
-  return unit ? pluralize(seconds / unit.seconds, unit.word) : pluralize(seconds, "second");
-}
-
-/** A value the way a person would say it. */
-export function valueText(value: unknown, ui: UiHints = {}): string {
-  if (value === null || value === undefined || value === "") return ui.unset ?? NOT_SET_TEXT;
-  if (Array.isArray(value)) return value.length === 0 ? (ui.unset ?? "None") : value.map(String).join(", ");
-  if (value === MASKED_SECRET) return SECRET_TEXT;
-  if (typeof value === "boolean") return value ? "On" : "Off";
-  if (typeof value === "number") {
-    if (ui.unit === "seconds") return duration(value);
-    if (ui.unit === "days") return pluralize(value, "day");
-    return ui.unit ? `${value} ${ui.unit}` : String(value);
-  }
-  return typeof value === "object" ? JSON.stringify(value) : String(value);
-}
 
 const isRecord = (value: unknown): value is ConfigRecord =>
   typeof value === "object" && value !== null && !Array.isArray(value);

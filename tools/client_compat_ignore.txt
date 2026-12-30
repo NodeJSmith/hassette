@@ -10,4 +10,20 @@
 # released client caught up) or no longer exists. Remove those lines once the release that handles the
 # change ships, so this file empties itself after each release.
 #
-# This file intentionally starts empty (comment lines only).
+# This file starts each release cycle with comment lines only.
+
+# #5272: app_config and config_toml are removed from the app config response. instances[] replaces them.
+GET /api/apps/{app_key}/config (adversarial--app-config.json)
+GET /api/apps/{app_key}/config (adversarial--app-multi-config.json)
+GET /api/apps/{app_key}/config (degraded--app-config.json)
+GET /api/apps/{app_key}/config (degraded--app-multi-config.json)
+GET /api/apps/{app_key}/config (empty--app-config.json)
+GET /api/apps/{app_key}/config (empty--app-multi-config.json)
+GET /api/apps/{app_key}/config (error--app-config.json)
+GET /api/apps/{app_key}/config (error--app-multi-config.json)
+GET /api/apps/{app_key}/config (healthy--app-config.json)
+GET /api/apps/{app_key}/config (healthy--app-multi-config.json)
+GET /api/apps/{app_key}/config (lifecycle--app-config.json)
+GET /api/apps/{app_key}/config (lifecycle--app-multi-config.json)
+GET /api/apps/{app_key}/config (mixed-instance--app-config.json)
+GET /api/apps/{app_key}/config (mixed-instance--app-multi-config.json)

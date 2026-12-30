@@ -446,3 +446,7 @@ GET /api/telemetry/listener/{listener_id}/misses removed the `action_in_progress
 # Spec 192 D7: a handler reference says "handler", like every execution, not "listener".
 GET /api/telemetry/app/{app_key}/blocking removed the `listener` enum value from the `findings/items/handlers/items/kind` response property for the response status `200`
 GET /api/telemetry/blocking/findings removed the `listener` enum value from the `findings/items/handlers/items/kind` response property for the response status `200`
+
+# #5272: app_config and config_toml are removed from the app config response. instances[] replaces them.
+GET /api/apps/{app_key}/config removed the required property `app_config` from the response with the `200` status
+GET /api/apps/{app_key}/config removed the required property `config_toml` from the response with the `200` status

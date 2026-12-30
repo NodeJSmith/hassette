@@ -3,6 +3,8 @@ export const queryKeys = {
   systemStatus: () => ["system-status"] as const,
   telemetryStatus: () => ["telemetry-status"] as const,
   manifests: () => ["manifests"] as const,
+  appConfig: (appKey: string) => ["app-config", appKey] as const,
+  appConfigs: () => ["app-config"] as const,
   manifest: {
     base: (appKey: string) => ["manifest", appKey] as const,
     prefix: () => ["manifest"] as const,

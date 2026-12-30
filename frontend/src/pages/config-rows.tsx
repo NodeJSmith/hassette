@@ -2,10 +2,10 @@
 
 import { OpenRow } from "../components/new-look/open-row";
 import { Panel } from "../components/new-look/panel";
-import { SettingNote, SettingRow } from "../components/new-look/setting-row";
+import { SettingNote, SettingRow, SettingText } from "../components/new-look/setting-row";
 import { HASSETTE_PARTS, type HassettePart } from "../utils/hassette-parts";
 import { parseRstInline } from "../utils/rst-inline";
-import { SECRET_TEXT, type Setting, type SettingSource } from "./config-model";
+import type { Setting, SettingSource } from "./config-model";
 
 /** What each group holds, said on its closed row. */
 const GROUP_ABOUT: Record<Exclude<HassettePart, "Integration">, string> = {
@@ -81,7 +81,7 @@ function SettingValue({ setting }: { setting: Setting }) {
   const { value, standard, source, pending } = setting;
   return (
     <>
-      <span className={value === SECRET_TEXT ? "font-normal text-[var(--look-ink-dim)]" : undefined}>{value}</span>
+      <SettingText text={value} />
       {pending ? (
         <SettingNote tone="warn">{pending.next} after a restart</SettingNote>
       ) : (
