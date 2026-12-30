@@ -26,7 +26,7 @@ The default bind address is `0.0.0.0:8126`. The `host` and `port` fields under `
     once; the token itself is never logged.
     [`data_dir`](../core-concepts/configuration/index.md#data-directory-and-upgrades)
     is `/data` in Docker and depends on the platform elsewhere. Open the dashboard and paste
-    that token into the login screen, or send it as
+    the generated token into the login screen, or send it as
     `Authorization: Bearer <token>` from a script. The `hassette` CLI doesn't
     find this token by itself: set `cli.token_file` to the same file once, as
     [CLI Configuration](../cli/configuration.md#web-api-token) describes.
