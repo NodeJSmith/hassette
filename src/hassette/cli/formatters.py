@@ -139,7 +139,7 @@ def fmt_log_author(value: Any) -> str:
 
 
 def fmt_log_location(entry: LogEntry) -> str:
-    """Where the entry was logged, as ``file.py:44``; the line alone for an entry with no file name."""
+    """Where the entry was logged, as ``file.py:44``, or whichever of the two it has."""
     if entry.lineno is None:
         return entry.file_name or EMPTY_VALUE
     return f"{entry.file_name}:{entry.lineno}" if entry.file_name else str(entry.lineno)

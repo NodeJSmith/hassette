@@ -1917,10 +1917,10 @@
                   "type": "null"
                 }
               ],
-              "description": "Only records whose message, traceback, function, logger, app key or running handler or job contains this text, ignoring the case of ASCII letters.",
+              "description": "Only records whose message, traceback, function, logger, file name, app key or running handler or job contains this text, ignoring the case of ASCII letters.",
               "title": "Search"
             },
-            "description": "Only records whose message, traceback, function, logger, app key or running handler or job contains this text, ignoring the case of ASCII letters."
+            "description": "Only records whose message, traceback, function, logger, file name, app key or running handler or job contains this text, ignoring the case of ASCII letters."
           },
           {
             "name": "author",
@@ -2076,10 +2076,10 @@
                   "type": "null"
                 }
               ],
-              "description": "Only records whose message, traceback, function, logger, app key or running handler or job contains this text, ignoring the case of ASCII letters.",
+              "description": "Only records whose message, traceback, function, logger, file name, app key or running handler or job contains this text, ignoring the case of ASCII letters.",
               "title": "Search"
             },
-            "description": "Only records whose message, traceback, function, logger, app key or running handler or job contains this text, ignoring the case of ASCII letters."
+            "description": "Only records whose message, traceback, function, logger, file name, app key or running handler or job contains this text, ignoring the case of ASCII letters."
           },
           {
             "name": "after_id",

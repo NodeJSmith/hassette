@@ -14,7 +14,7 @@ The headline counts the errors in the selected time range, or the warnings when 
 | **Handler** | Lists the lines from one handler or scheduled job, by method name. |
 | **Level** | Lists any mix of Error, Warning, Info, and Debug. Error includes `CRITICAL`. |
 | **Sort** | Orders by newest, oldest, level with the worst first, or app. With one app picked, **App** becomes **Handler**. |
-| **Search** | Matches the message, traceback, function, logger name, app key, and handler or job name. |
+| **Search** | Matches the message, traceback, function, logger name, file name, app key, and handler or job name. |
 
 Each **App**, **Handler**, and **Level** option shows how many lines it would list. The filters and the sort are kept in the address, so a filtered view can be bookmarked.
 
