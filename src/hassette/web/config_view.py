@@ -473,7 +473,7 @@ def _extras_type(model: type[BaseModel]) -> Any:
 def _declared_fields(cls: type) -> list[tuple[list[str], Any]]:
     """Return each field of a model, dataclass, ``TypedDict`` or named tuple: the keys that name it, and its type.
 
-    A model's typed extras count as a field no key names. Any other class has none.
+    A model's typed extras count as a field no key names, and so does each type a class fills its generic bases with.
     """
     if issubclass(cls, BaseModel):
         declared: list[tuple[list[str], Any]] = []
@@ -483,16 +483,18 @@ def _declared_fields(cls: type) -> list[tuple[list[str], Any]]:
         if (extras := _extras_type(cls)) is not None:
             declared.append(([], extras))
         return declared
+    # What a class fills its bases in with, as in `class Tokens(list[SecretStr])`. ``cls`` is asked by itself too
+    # because a TypedDict's bases aren't in its MRO.
+    bases = [base for parent in (cls, *cls.__mro__) for base in getattr(parent, "__orig_bases__", ())]
+    filled: list[tuple[list[str], Any]] = [([], arg) for base in bases for arg in get_args(base)]
     if not (is_dataclass(cls) or is_typeddict(cls) or (issubclass(cls, tuple) and hasattr(cls, "_fields"))):
-        return []
+        return filled
     try:
         hints = get_type_hints(cls, include_extras=True)
     except Exception:
         LOGGER.warning("Can't read the annotations of %s; masking it", cls, exc_info=True)
         return [([], _UNINSPECTABLE)]
-    # `class Login(Pair[SecretStr])`: the fields it inherits still name the type variable
-    filled = [arg for base in getattr(cls, "__orig_bases__", ()) for arg in get_args(base)]
-    return [*(([name], annotation) for name, annotation in hints.items()), *(([], arg) for arg in filled)]
+    return [*(([name], annotation) for name, annotation in hints.items()), *filled]
 
 
 def _reachable_fields(annotation: Any) -> Iterator[tuple[list[str], bool]]:

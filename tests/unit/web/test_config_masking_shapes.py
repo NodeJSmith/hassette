@@ -24,6 +24,7 @@ from pydantic import (
     ValidationError,
     WithJsonSchema,
 )
+from pydantic_core import CoreSchema
 from typing_extensions import TypeVar
 
 from hassette.app.app_config import AppConfig
@@ -339,6 +340,22 @@ class FilledDataclass(Holding[SecretStr]):
     pass
 
 
+class Delegated:
+    """A custom type pydantic validates as the container it subclasses."""
+
+    @classmethod
+    def __get_pydantic_core_schema__(cls, source: Any, handler: GetCoreSchemaHandler) -> CoreSchema:
+        return handler(list[SecretStr])
+
+
+class Tokens(Delegated, list[SecretStr]):
+    pass
+
+
+class MoreTokens(Tokens):
+    pass
+
+
 class BackportedDict(typing_extensions.TypedDict):
     password: SecretStr
 
@@ -386,6 +403,8 @@ class Dog(BaseModel):
         (SetupOnly, {"token": PLAINTEXT}),
         (FilledDataclass, {"held": PLAINTEXT}),
         (BackportedDict, {"password": PLAINTEXT}),
+        (Tokens, [PLAINTEXT]),
+        (MoreTokens, [PLAINTEXT]),
         (PostponedSecretExtras, {"api": PLAINTEXT}),
     ],
 )
