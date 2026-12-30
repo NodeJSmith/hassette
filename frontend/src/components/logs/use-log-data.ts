@@ -2,7 +2,7 @@ import { type InfiniteData, keepPreviousData, useInfiniteQuery, useQuery, useQue
 import { useEffect, useState } from "react";
 
 import { getLogCounts, getLogs, type LogCountsQuery, type LogPage, type LogsQuery } from "@/api/endpoints";
-import { useQueryInvalidator } from "@/hooks/use-query-invalidator";
+import { useQueryInvalidator, WS_DEBOUNCE_DELAY_MS, WS_DEBOUNCE_MAX_WAIT_MS } from "@/hooks/use-query-invalidator";
 import { queryKeys } from "@/lib/query-keys";
 import { type TimePreset, useAppStore } from "@/state/store";
 import { resolveSince } from "@/utils/time-window";
@@ -20,7 +20,7 @@ import {
 export const PAGE_SIZE = 200;
 /** How often the list asks whether anything new was logged, besides when the server says so. */
 export const NEW_LINES_CHECK_MS = 5000;
-/** How often a followed list is read again with nothing new, so old lines leave a range such as "the last hour". */
+/** How often a followed list and its counts are read again with nothing new, so old lines leave a range such as "the last hour". */
 export const ROLL_RANGE_MS = 60_000;
 /** The closest together the list reads itself again, however fast lines arrive. */
 export const FOLLOW_MIN_GAP_MS = 2000;
@@ -67,8 +67,9 @@ function useLogCounts(query: LogCountsQuery, enabled: boolean) {
     queryFn: ({ signal }) => getLogCounts(query, signal),
     enabled,
     placeholderData: keepPreviousData,
-    // A quiet log never changes this query's key, so a failed count has to ask again itself.
-    refetchInterval: (current) => (current.state.status === "error" ? NEW_LINES_CHECK_MS : false),
+    // A quiet log never changes this query's key, so it asks again itself: after a failure, and because a line's
+    // handler is known only once its run is saved, which can be after the line.
+    refetchInterval: (current) => (current.state.status === "error" ? NEW_LINES_CHECK_MS : ROLL_RANGE_MS),
   });
 }
 
@@ -114,6 +115,11 @@ export function useLogData({ filters: typed, sort, scope, window: stretch, openI
 
   const query: LogsQuery = logsQuery(filters, sort, scope, handlerMethods);
   const listKey = queryKeys.logs({ ...query, range });
+  // A list takes new lines by itself only while nobody is reading further into it, and only if they'd be on screen.
+  const takesNewLines = ({ pages }: InfiniteData<ScopedPage, PageParam>) =>
+    pages.length === 1 &&
+    (sort === "newest" || pages[0].next_cursor === null) &&
+    !pages[0].entries.some((entry) => entry.id === openId);
   const list = useInfiniteQuery({
     queryKey: listKey,
     queryFn: async ({ pageParam, signal }): Promise<ScopedPage> => {
@@ -141,8 +147,7 @@ export function useLogData({ filters: typed, sort, scope, window: stretch, openI
       const { data, status } = current.state;
       // With no first page there's nothing to count arrivals against, so a failed read tries again by itself.
       if (!data) return status === "error" ? NEW_LINES_CHECK_MS : false;
-      const reading = data.pages.length > 1 || data.pages[0].entries.some((entry) => entry.id === openId);
-      return reading || stretch ? false : ROLL_RANGE_MS;
+      return stretch || !takesNewLines(data) ? false : ROLL_RANGE_MS;
     },
   });
 
@@ -160,15 +165,22 @@ export function useLogData({ filters: typed, sort, scope, window: stretch, openI
   // search the two are one query.
   const arrived = useArrivals(arrivalsQuery, canCount);
   const matched = useArrivals({ ...arrivalsQuery, search: filters.search || undefined }, canCount);
-  useQueryInvalidator(logHintVersion, (version) => version > 0, queryKeys.newLogCounts.prefix);
+  useQueryInvalidator(
+    logHintVersion,
+    (version) => version > 0,
+    queryKeys.newLogCounts.prefix,
+    WS_DEBOUNCE_DELAY_MS,
+    WS_DEBOUNCE_MAX_WAIT_MS,
+    // Under steady logging, hints come faster than a slow count is answered.
+    { cancelRefetch: false },
+  );
 
   // Rows left over from before a handler was picked aren't that handler's.
   const unfiltered = handlerNames.isError && list.isPlaceholderData;
   const entries = unfiltered ? [] : (list.data?.pages.flatMap((page) => page.entries) ?? []);
   const arrivedCount = arrived.data ? sumCounts(arrived.data.groups) : 0;
   const fresh = matched.data ? countListed(matched.data.groups, filters, scope) : 0;
-  // Only a list nobody is reading further into takes new lines by itself.
-  const follows = (list.data?.pages.length ?? 0) <= 1 && !entries.some((entry) => entry.id === openId);
+  const follows = !list.data || takesNewLines(list.data);
   const { refetch, isFetching, dataUpdatedAt, errorUpdatedAt } = list;
 
   useEffect(() => {

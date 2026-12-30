@@ -4,6 +4,7 @@ import { http, HttpResponse } from "msw";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { LogCountGroup, LogEntry } from "../api/endpoints";
+import { ROLL_RANGE_MS } from "../components/logs/use-log-data";
 import { createAppList, createAppSummary, createLogCountGroup, createLogEntry } from "../test/factories";
 import { createWouterMock } from "../test/mock-wouter";
 import { renderWithAppState } from "../test/render-helpers";
@@ -185,6 +186,47 @@ describe("LogsPage", () => {
     );
     renderPage();
     await waitFor(() => expect(screen.getByRole("heading", { level: 1 }).textContent).toContain("1 error"));
+  });
+
+  it("offers new lines when they belong on a page that isn't loaded", async () => {
+    mockSearch = "sort=oldest";
+    const added = createLogCountGroup({ level: "INFO", count: 1, latest_timestamp: NOW_SECONDS });
+    serveLogs([]);
+    server.use(
+      http.get("/api/logs", ({ request }) => {
+        listRequests.push(new URL(request.url));
+        return HttpResponse.json({ entries: [errorLine], next_cursor: "next", snapshot_id: 100 });
+      }),
+      http.get("/api/logs/counts", ({ request }) => {
+        const arrivals = new URL(request.url).searchParams.has("after_id");
+        return HttpResponse.json({ groups: arrivals ? [added] : [], snapshot_id: 100 });
+      }),
+    );
+    renderPage();
+
+    expect((await screen.findByTestId("logs-new")).textContent).toBe("Show 1 new line");
+  });
+
+  it("counts again on a quiet log, since a line's handler is known only once its run is saved", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      let counted = 0;
+      serveLogs([errorLine]);
+      server.use(
+        http.get("/api/logs/counts", ({ request }) => {
+          if (!new URL(request.url).searchParams.has("after_id")) counted += 1;
+          return HttpResponse.json({ groups: [], snapshot_id: 100 });
+        }),
+      );
+      renderPage();
+      await waitFor(() => expect(counted).toBeGreaterThan(0));
+      const before = counted;
+
+      await vi.advanceTimersByTimeAsync(ROLL_RANGE_MS);
+      await waitFor(() => expect(counted).toBeGreaterThan(before));
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("says which instance a line is from once an app with several is picked", async () => {
