@@ -73,7 +73,7 @@ People come here because something happened that shouldn't have, or something di
 **Apps**
 
 - The headline counts the apps that need a look: a failure or refused call in the time range, or an app that failed to start or is blocked. Those apps come next, each with what went wrong in words.
-- An app gets one row, however many instances it has. If only one instance has the problem, the row names it.
+- An app gets one row, however many instances it has. If only one instance has the problem, the row names it. A row also names any instance stopped while the others run.
 - Every other app follows, so someone can work back from when something happened. Each row describes one run: what triggered it, then on its own line the handler, what it called and the device, as in "`darken_the_stairs` called `light.turn_off` on **Stair ceiling**". It names up to two devices and counts the rest. A run with no calls stays on one line: "Every 2 minutes. `ping_router` made no calls". The time and day are when that run started.
 - Opening an app from its row lands on App Detail with that same run already open. Activity lists that run even when it would normally leave it out: a routine interval run, or one from before the time range.
 - A "Run" dropdown picks which run. Rows are newest first by that run, split by day. "Last action", the default, is the app's latest run that made a call or failed. "Most recent" is its latest run of any kind. Nothing about a run's trigger or timing hides it.
@@ -95,6 +95,11 @@ People come here because something happened that shouldn't have, or something di
 - With no run chosen on the way in, the newest failed or refused run starts open. With neither, none does.
 - Opening a row shows its trigger, what it logged, and its calls to Home Assistant with each answer. A call leads with the action, then "on" and its devices one per line, or "No device". Refused calls come first. A near miss opens to its trigger and the filter that stopped it.
 - The Code tab shows the app's file with line numbers, its name and a "Copy path" button. A "Go to a handler" dropdown lists the app's handlers and jobs with their lines, and picking one scrolls to where it's registered and marks that line. "View code" in an opened handler goes to the same place.
+- An app with one instance says nothing about instances. With several, the status line says how many are running and what each other one is doing ("2 of 3 running. kitchen is stopped."), and the Instance dropdown marks each one that isn't running. "since" appears under All only when all are running and each start is on record, giving the last one's.
+- Under All, the buttons say their scope ("Reload all 3", "Stop all 3"), and Start is offered for whichever aren't running and can be started, named ("Start kitchen", "Start 2 not running"). Stop asks first and names what it will stop. Reload starts every configured instance, so when one was stopped it asks first and says so. With one picked, the buttons, their accessible names and the question are about that instance.
+- A failure on several instances lists each one that failed with its reason, then the ones that succeeded.
+- Debug capture follows the same scope. When only some instances are capturing, the button turns it on for the rest and the page names the ones already on, so one press never turns another instance's capture off.
+- The picked instance stays across tabs. A job that exists on several instances says which one each "Run now" runs.
 - The Activity tab replaces the Overview and Handlers tabs. Logs, Code and Config stay, and Logs is the Logs page for that app: its headline, which counts only this app and names the handler the latest line came from, then the list with no App dropdown. The site-wide Handlers page goes too, since App Detail lists every handler and job.
 
 **Logs**

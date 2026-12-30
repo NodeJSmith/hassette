@@ -5,6 +5,7 @@ import { Called, Flag, HandlerName, refusalReason, RunText, unnamedCaller } from
 import { TriggerIcon } from "@/components/new-look/trigger-icon";
 import { clockTime, dayAndTime, dayName } from "@/utils/day-time";
 import { pluralize, sentenceEnd } from "@/utils/format";
+import { nameList } from "@/utils/instances";
 import {
   calledParts,
   type EntityName,
@@ -104,6 +105,12 @@ export function searchText(item: AppItem, view: AppsView, name: EntityName): str
   return parts.join(" ").toLowerCase();
 }
 
+/** "kitchen stopped", on the row of an app whose other instances run. */
+function IdleInstances({ item }: { item: AppItem }) {
+  if (item.idle.length === 0) return null;
+  return <span>{nameList(item.idle)} stopped</span>;
+}
+
 function ProblemRow({
   item,
   problem,
@@ -129,6 +136,7 @@ function ProblemRow({
             </Flag>
           ))}
           {item.stopped && <span>{item.stopped.label}</span>}
+          <IdleInstances item={item} />
           {time && <span>{time}</span>}
         </>
       }
@@ -165,7 +173,12 @@ export function AppRow({ item, view, name, nowMs, grouped }: AppRowProps) {
         testId={testId}
         icon={<TriggerIcon kind="none" />}
         title={item.name}
-        status={!grouped && !runUnknown(item, view) && <span>No runs recorded</span>}
+        status={
+          <>
+            <IdleInstances item={item} />
+            {!grouped && !runUnknown(item, view) && <span>No runs recorded</span>}
+          </>
+        }
       >
         {runUnknown(item, view) ? "Its runs couldn't be read." : "Waiting for a trigger."}
       </Row>
@@ -190,6 +203,7 @@ export function AppRow({ item, view, name, nowMs, grouped }: AppRowProps) {
             <Flag tone="bad">{run.execution.status === "timed_out" ? "Run timed out" : "Run failed"}</Flag>
           )}
           {refused > 0 && <Flag tone="warn">{pluralize(refused, "call")} refused</Flag>}
+          <IdleInstances item={item} />
           <span>{namedByGroup ? clockTime(started) : dayAndTime(started, nowMs)}</span>
         </>
       }

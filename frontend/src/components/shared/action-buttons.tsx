@@ -14,11 +14,11 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 
+import { ApiError } from "../../api/client";
 import type { ActionResponse } from "../../api/endpoints";
 import { reloadApp, reloadInstance, startApp, startInstance, stopApp, stopInstance } from "../../api/endpoints";
 import { useAsyncAction } from "../../hooks/use-async-action";
-import type { ActionButtonStatusKey } from "../../utils/status";
-import { CAN_START, CAN_STOP, isReloadableStatus } from "../../utils/status";
+import { type ActionName, nameList, type PlannedAction } from "../../utils/instances";
 
 interface ActionConfig {
   request: (appKey: string) => Promise<ActionResponse>;
@@ -34,15 +34,35 @@ const ACTIONS = {
   start: { request: startApp, instanceRequest: startInstance, verb: "start", outcome: "started" },
   stop: { request: stopApp, instanceRequest: stopInstance, verb: "stop", outcome: "stopped" },
   reload: { request: reloadApp, instanceRequest: reloadInstance, verb: "reload", outcome: "reloaded" },
-} satisfies Record<ActionResponse["action"], ActionConfig>;
+} satisfies Record<ActionName, ActionConfig>;
 
-type ActionName = keyof typeof ACTIONS;
-interface ActionButtonSpec {
-  action: ActionName;
-  visible: boolean;
-  label: string;
-  ariaLabel: string;
-  onClick: () => void;
+/** A failure's toast stays long enough to read a line per instance. */
+const FAILURE_TOAST_MS = 15_000;
+/** Notes on an instance the action had nothing to do to. */
+const NOTHING_TO_DO = /^already /;
+
+function capitalized(text: string): string {
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+/** An action that reached several instances and didn't succeed on all of them: a line each, then the ones it did. */
+function reportPartialFailure(appKey: string, name: ActionName, error: ApiError): boolean {
+  const { verb, outcome } = ACTIONS[name];
+  const outcomes = error.outcomes ?? [];
+  if (outcomes.length < 2) return false;
+  const failed = outcomes.filter((entry) => entry.result !== "succeeded");
+  const done = outcomes.filter((entry) => entry.result === "succeeded" && !NOTHING_TO_DO.test(entry.reason ?? ""));
+  const lines = failed.map(
+    (entry) =>
+      `${entry.instance_name}: ${entry.reason ?? (entry.result === "refused" ? "needs a Hassette restart" : "failed")}`,
+  );
+  if (done.length > 0) lines.push(`${capitalized(outcome)}: ${nameList(done.map((entry) => entry.instance_name))}.`);
+  toast.error(`Failed to ${verb} ${failed.length} of ${outcomes.length} instances of '${appKey}'`, {
+    description: lines.join("\n"),
+    classNames: { description: "whitespace-pre-line" },
+    duration: FAILURE_TOAST_MS,
+  });
+  return true;
 }
 
 // The request returns 200 once the action has finished on every instance, and an error
@@ -63,6 +83,7 @@ async function performAction(appKey: string, name: ActionName, instance?: string
       response = await request(appKey);
     }
   } catch (err) {
+    if (!instance && err instanceof ApiError && reportPartialFailure(appKey, name, err)) throw err;
     const message = err instanceof Error ? err.message : String(err);
     if (instance) {
       toast.error(`Failed to ${verb} instance '${instance}' of '${appKey}': ${message}`);
@@ -71,9 +92,15 @@ async function performAction(appKey: string, name: ActionName, instance?: string
     }
     throw err;
   }
-  const subject = instance ? `Instance '${instance}' of '${appKey}'` : `App '${appKey}'`;
+  const done = response.outcomes.filter((entry) => !NOTHING_TO_DO.test(entry.reason ?? ""));
+  let subject = instance ? `Instance '${instance}' of '${appKey}'` : `App '${appKey}'`;
+  if (!instance && response.outcomes.length > 1) {
+    subject = `${nameList(done.map((entry) => entry.instance_name))} of '${appKey}'`;
+  }
   // A success can carry a note, such as newer code on disk that this action didn't load.
-  const notes = [...new Set(response.outcomes.flatMap(({ reason }) => (reason ? [reason] : [])))];
+  const notes = [
+    ...new Set((response.outcomes.length > 1 ? done : response.outcomes).flatMap((o) => (o.reason ? [o.reason] : []))),
+  ];
   if (notes.length > 0) {
     toast.success(`${subject} ${outcome}`, { description: notes.join("; ") });
   } else {
@@ -81,151 +108,60 @@ async function performAction(appKey: string, name: ActionName, instance?: string
   }
 }
 
-function buildButtonSpecs(
-  status: ActionButtonStatusKey,
-  handlers: Record<ActionName, () => void>,
-  instance?: string,
-  instanceOrphaned = false,
-): ActionButtonSpec[] {
-  return [
-    {
-      action: "start",
-      visible: CAN_START[status] && !instanceOrphaned,
-      label: "Start",
-      ariaLabel: instance ? `Start instance '${instance}'` : "Start app",
-      onClick: handlers.start,
-    },
-    {
-      action: "reload",
-      visible: status !== "unknown" && isReloadableStatus(status) && !instanceOrphaned,
-      label: "Reload",
-      ariaLabel: instance ? `Reload instance '${instance}'` : "Reload app",
-      onClick: handlers.reload,
-    },
-    {
-      action: "stop",
-      visible: CAN_STOP[status],
-      label: "Stop",
-      ariaLabel: instance ? `Stop instance '${instance}'` : "Stop app",
-      onClick: handlers.stop,
-    },
-  ];
-}
-
-interface ActionButtonProps {
-  spec: ActionButtonSpec;
-  appKey: string;
-  disabled: boolean;
-  instance?: string;
-}
-
-/** A pill on the page's header. Stop is plain; Reload, or Start when there's nothing to reload, is filled. */
-function ActionButton({ spec, appKey, disabled, instance }: ActionButtonProps) {
-  return (
-    <Button
-      variant="outline"
-      size="sm"
-      className={spec.action === "stop" ? PILL_CLASS : MAIN_PILL_CLASS}
-      data-testid={instance ? `btn-${spec.action}-${appKey}-${instance}` : `btn-${spec.action}-${appKey}`}
-      disabled={disabled}
-      onClick={spec.onClick}
-      aria-label={spec.ariaLabel}
-    >
-      {spec.label}
-    </Button>
-  );
-}
-
-interface StopConfirmDialogProps {
-  appKey: string;
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-  onConfirm: () => void;
-  instanceName?: string;
-}
-
-function StopConfirmDialog({ appKey, open, onOpenChange, onConfirm, instanceName }: StopConfirmDialogProps) {
-  const title = instanceName ? `Stop instance '${instanceName}'?` : "Stop app?";
-  const description = instanceName ? (
-    `Stop instance '${instanceName}' of '${appKey}'? It will stop processing events until restarted.`
-  ) : (
-    <>Stop &apos;{appKey}&apos;? It will stop processing events until restarted.</>
-  );
-  return (
-    <AlertDialog open={open} onOpenChange={onOpenChange}>
-      <AlertDialogContent>
-        <AlertDialogHeader>
-          <AlertDialogTitle>{title}</AlertDialogTitle>
-          <AlertDialogDescription>{description}</AlertDialogDescription>
-        </AlertDialogHeader>
-        <AlertDialogFooter>
-          <AlertDialogCancel>Cancel</AlertDialogCancel>
-          <AlertDialogAction variant="destructive" data-testid="confirm-btn-danger" onClick={onConfirm}>
-            Stop
-          </AlertDialogAction>
-        </AlertDialogFooter>
-      </AlertDialogContent>
-    </AlertDialog>
-  );
-}
-
 interface Props {
   appKey: string;
-  // `unknown` is a defensive placeholder for a status that hasn't loaded yet — not a backend enum value.
-  status: ActionButtonStatusKey;
-  confirmStop?: boolean;
-  instance?: string;
-  // The instance's name is no longer in the app's configuration (its `in_current_config` is
-  // false) — the backend rejects start/reload for it with a 404, so only Stop is offered.
-  instanceOrphaned?: boolean;
+  actions: readonly PlannedAction[];
 }
 
-export function ActionButtons({ appKey, status, confirmStop = false, instance, instanceOrphaned = false }: Props) {
+/** The header's Start, Reload and Stop pills. Stop is plain; the others are filled. */
+export function ActionButtons({ appKey, actions }: Props) {
   const { loading, run } = useAsyncAction();
-  const [showStopConfirm, setShowStopConfirm] = useState(false);
+  const [asking, setAsking] = useState<PlannedAction | null>(null);
 
-  const exec = (name: ActionName) => run(() => performAction(appKey, name, instance));
-
-  const handleStop = () => {
-    if (confirmStop) {
-      setShowStopConfirm(true);
-    } else {
-      void exec("stop");
-    }
-  };
-
-  const buttons = buildButtonSpecs(
-    status,
-    {
-      start: () => void exec("start"),
-      reload: () => void exec("reload"),
-      stop: handleStop,
-    },
-    instance,
-    instance !== undefined && instanceOrphaned,
-  );
+  const exec = ({ action, instance }: PlannedAction) => void run(() => performAction(appKey, action, instance));
 
   return (
     <>
       <div className="flex flex-wrap gap-2" data-role="action-buttons" data-testid="action-buttons">
-        {buttons.map(
-          (btn) =>
-            btn.visible && (
-              <ActionButton key={btn.action} spec={btn} appKey={appKey} disabled={loading} instance={instance} />
-            ),
-        )}
+        {actions.map((planned) => {
+          const { action, instance } = planned;
+          return (
+            <Button
+              key={action}
+              variant="outline"
+              size="sm"
+              className={action === "stop" ? PILL_CLASS : MAIN_PILL_CLASS}
+              data-testid={instance ? `btn-${action}-${appKey}-${instance}` : `btn-${action}-${appKey}`}
+              disabled={loading}
+              onClick={() => (planned.confirm ? setAsking(planned) : exec(planned))}
+              aria-label={planned.ariaLabel}
+            >
+              {planned.label}
+            </Button>
+          );
+        })}
       </div>
-      {confirmStop && (
-        <StopConfirmDialog
-          appKey={appKey}
-          open={showStopConfirm}
-          onOpenChange={setShowStopConfirm}
-          onConfirm={() => {
-            void exec("stop");
-          }}
-          instanceName={instance}
-        />
-      )}
+      <AlertDialog open={asking !== null} onOpenChange={(open) => !open && setAsking(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{asking?.confirm?.title}</AlertDialogTitle>
+            <AlertDialogDescription>{asking?.confirm?.body}</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              variant={asking?.action === "stop" ? "destructive" : "default"}
+              data-testid="confirm-btn-danger"
+              onClick={() => {
+                if (asking) exec(asking);
+                setAsking(null);
+              }}
+            >
+              {asking?.label}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </>
   );
 }

@@ -53,6 +53,7 @@ const REFRESH_MAX_WAIT_MS = 10_000;
 /** How many status changes are read to find the latest start. */
 const STARTS_LIMIT = 40;
 const REFUSED_LIMIT = 50;
+const REFUSED_RESYNC_MS = 30_000;
 
 interface Props {
   params: {
@@ -154,7 +155,8 @@ export function AppDetailPage({ params }: Props) {
         { appKey, instanceName, since, include: ["run", "write"], show: ["refused"], limit: REFUSED_LIMIT },
         signal,
       ),
-    { placeholderData: keepPreviousData },
+    // A call made outside any run is announced by nothing, so this asks again on its own.
+    { placeholderData: keepPreviousData, refetchInterval: REFUSED_RESYNC_MS },
   );
   // Every status change on record, whatever the time range: the app may have started long before it.
   const changes = useQuery({
@@ -281,7 +283,7 @@ export function AppDetailPage({ params }: Props) {
         manifest={manifest}
         instanceName={instanceName}
         onPickInstance={(next) => navigate(appDetailPath(appKey, tab, { instance: next }))}
-        status={state.status}
+        state={state}
         statusText={statusText(manifest, state, changes.data?.entries ?? [], nowMs)}
         onDebugChanged={() => queryClient.invalidateQueries({ queryKey: queryKeys.manifest.base(appKey) })}
       />
@@ -358,7 +360,7 @@ export function AppDetailPage({ params }: Props) {
         {tab === "code" && <CodeTab appKey={appKey} lines={lines} />}
         {tab === "config" && (
           <div className="mt-4">
-            <ConfigTab appKey={appKey} />
+            <ConfigTab appKey={appKey} instanceName={instanceName} />
           </div>
         )}
       </div>

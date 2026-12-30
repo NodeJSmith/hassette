@@ -7,6 +7,7 @@ import type { components } from "./generated-types";
 
 type ProblemCode = components["schemas"]["ProblemCode"];
 type ProblemDetail = components["schemas"]["ProblemDetail"];
+type InstanceOutcome = components["schemas"]["InstanceOutcome"];
 
 /**
  * A non-ok response's parsed JSON, unvalidated. Keyed by the generated `ProblemDetail` members, so a rename
@@ -29,6 +30,8 @@ export class ApiError extends Error {
      * backend may send a code this build's generated union doesn't list.
      */
     public readonly code?: string,
+    /** What a start, stop or reload did to each instance it targeted, on a failure that says. */
+    public readonly outcomes?: InstanceOutcome[],
   ) {
     super(message ?? formatApiError(status, statusText));
     this.name = "ApiError";
@@ -81,6 +84,7 @@ export function handleUnauthorized(
 interface ErrorBody {
   message?: string;
   code?: string;
+  outcomes?: InstanceOutcome[];
 }
 
 /** Extracts a human-readable message and problem code from a non-ok response's JSON body, if present. */
@@ -91,6 +95,7 @@ async function extractErrorBody(response: Response): Promise<ErrorBody> {
     return {
       message: typeof raw === "string" ? raw : undefined,
       code: typeof body.code === "string" ? body.code : undefined,
+      outcomes: Array.isArray(body.outcomes) ? body.outcomes : undefined,
     };
   } catch {
     return {};
@@ -108,8 +113,8 @@ export async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> 
   });
 
   if (!response.ok) {
-    const { message, code } = await extractErrorBody(response);
-    throw new ApiError(response.status, response.statusText, message, code);
+    const { message, code, outcomes } = await extractErrorBody(response);
+    throw new ApiError(response.status, response.statusText, message, code, outcomes);
   }
 
   return response.json() as Promise<T>;

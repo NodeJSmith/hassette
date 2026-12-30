@@ -45,7 +45,13 @@ function nextRunWords(job: JobData, nowMs: number): string | null {
   return scheduleStatusDisplay(job.schedule_status, job.schedule_status_reason)?.text ?? null;
 }
 
-function RunNowButton({ jobId, label }: { jobId: number; label: string }) {
+/** The `where=` a job checks before each run, which is why a run can be skipped. */
+function conditionWords(job: JobData): string | null {
+  const condition = job.human_description || job.predicate_description;
+  return condition ? `Runs only if ${condition}` : null;
+}
+
+function RunNowButton({ jobId, label, instance }: { jobId: number; label: string; instance: string | null }) {
   const { loading, error, run } = useAsyncAction();
   const { startWatching, cancelWatching } = useRunNowFeedback(jobId);
   return (
@@ -68,7 +74,7 @@ function RunNowButton({ jobId, label }: { jobId: number; label: string }) {
           })
         }
       >
-        {loading ? "Running…" : "Run now"}
+        {loading ? "Running…" : instance ? `Run now on ${instance}` : "Run now"}
       </button>
       {error && (
         <span className="text-[var(--look-bad)]" role="alert">
@@ -132,11 +138,16 @@ function Details({
               line.jobs.length > 1 ? job.job_name : null,
               allInstances ? job.instance_name : null,
               nextRunWords(job, nowMs),
+              conditionWords(job),
             ]
               .filter(Boolean)
               .join(". ")}
           </span>
-          <RunNowButton jobId={job.job_id} label={job.job_name} />
+          <RunNowButton
+            jobId={job.job_id}
+            label={allInstances ? `${job.job_name} on ${job.instance_name}` : job.job_name}
+            instance={allInstances && line.jobs.length > 1 ? job.instance_name : null}
+          />
         </div>
       ))}
       {notes.length > 0 && <p className="m-0 border-t border-[var(--look-edge)] py-[9px]">{notes.join(". ")}.</p>}

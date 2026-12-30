@@ -64,6 +64,8 @@ export interface AppItem {
   /** Why the app isn't running, when it's stopped, disabled or not started. */
   stopped: { label: string; line: string } | null;
   running: boolean;
+  /** The instances stopped while the app's others run; the app's own status still reads running. */
+  idle: string[];
   /** Some activity couldn't be read, so a problem may be missing. */
   unchecked: boolean;
   newest: AppRun | null;
@@ -224,7 +226,16 @@ export function toAppItem(entry: AppGridEntry, live: LiveAppStatus): AppItem {
     else if (app.autostart === false) line = "Autostart is off.";
     stopped = { label: NOT_RUNNING[status], line };
   }
+  const row = { app_key: app.app_key, status_revision: app.status_revision, instances: app.instances ?? [] };
+  const idle =
+    stopped === null && row.instances.length > 1
+      ? row.instances
+          .filter((instance) => instance.in_current_config !== false)
+          .filter((instance) => ["stopped", "not_started"].includes(instanceLiveStatus(live, row, instance)))
+          .map((instance) => instance.instance_name)
+      : [];
   return {
+    idle,
     appKey: app.app_key,
     name: app.display_name,
     className: app.class_name,
@@ -298,7 +309,9 @@ export function headlineFor(items: readonly AppItem[], range: string): HeadlineT
   const problems = items.filter((item) => item.problem);
   const running = items.filter((item) => !item.problem && item.running).length;
   const stopped = items.filter((item) => !item.problem && item.stopped).length;
-  const stoppedNote = stopped ? ` ${stopped} ${stopped === 1 ? "is" : "are"} stopped.` : "";
+  const partly = items.filter((item) => !item.problem && item.idle.length > 0).length;
+  const partlyNote = partly ? ` ${partly} ${partly === 1 ? "has" : "have"} a stopped instance.` : "";
+  const stoppedNote = `${stopped ? ` ${stopped} ${stopped === 1 ? "is" : "are"} stopped.` : ""}${partlyNote}`;
   const unchecked = items.some((item) => item.unchecked);
   const uncheckedNote = " Some activity couldn't be read, so a failure or refused call may be missing.";
   const runningText = `${running} ${running === 1 ? "is" : "are"} running`;

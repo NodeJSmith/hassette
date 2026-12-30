@@ -10,7 +10,7 @@ The apps page is the landing page of the web UI. Navigating to `/` redirects to 
 
 The headline answers the first question: is anything wrong? It counts the apps that need a look, in red when something failed or didn't start, amber when Home Assistant refused a call, and green when there's neither. Failures and refused calls are counted over the time range picked at the top of the screen.
 
-An app needs a look when, in that range, a run failed or timed out, or a call to Home Assistant was refused, got no answer or was never sent. An app that failed to start, is blocked, or [needs a restart](../operating/index.md#instances-that-need-a-restart) needs one whatever the range. Those apps come first, each with what went wrong in words. When only one instance of an app has the problem, the row names it.
+An app needs a look when, in that range, a run failed or timed out, or a call to Home Assistant was refused, got no answer or was never sent. An app that failed to start, is blocked, or [needs a restart](../operating/index.md#instances-that-need-a-restart) needs one whatever the range. Those apps come first, each with what went wrong in words. When only one instance of an app has the problem, the row names it. A row also names any instance stopped while the app's others run.
 
 ### Find out what happened when
 
@@ -39,7 +39,9 @@ The top of the page names the app and says since when it has been running. The *
 
 An app with several instances gets one row on the Apps page and one page. The page covers all instances together: one line per handler, and each run names its instance. When only one instance has a failure or refused call on a line, the line says which.
 
-The **Instance** dropdown narrows the page to one instance. The header's buttons then act on that instance alone.
+The top of the page says how many instances are running and what each other one is doing. With **All** picked in the **Instance** dropdown, each button says how many instances it covers, and **Start** names the ones it would start. **Reload** starts every configured instance, so when one is stopped it asks first and says which will start. When the action fails on some instances, the message lists each one with its reason, then the ones that succeeded.
+
+Picking an instance in the dropdown narrows the page to it, and the header's buttons then act on that instance alone.
 
 The REST API exposes per-instance start, stop, and reload endpoints (see [Start, Stop, and Reload](#start-stop-and-reload) below) — a sibling instance keeps running untouched when one instance restarts. With automatic reloads on (set [`dev_mode`](../core-concepts/configuration/index.md#development-and-debugging) or [`allow_reload_in_prod`](../core-concepts/configuration/index.md#development-and-debugging) in `hassette.toml`), a config change to just one instance in `hassette.toml` triggers a selective reload: Hassette restarts only the instance whose config changed, not the whole app. Adding or removing an instance works the same way: Hassette creates the new instance or stops the removed one, and the other instances keep running. See [Passing Configuration](../core-concepts/apps/configuration.md#multiple-instances) for the config side of this behavior.
 
@@ -53,7 +55,9 @@ Action buttons appear at the top of an app's page. Which buttons appear depends 
 | **Stop** | `RUNNING` or `DEGRADED` | Shuts the app down gracefully and cancels its scheduled jobs. The app [stays stopped](#how-long-a-stop-lasts) until you start it. |
 | **Reload** | `RUNNING` or `DEGRADED` | Stops the app and starts it again, on the code Hassette already loaded. Hassette itself keeps running. See [When Code Edits Take Effect](#when-code-edits-take-effect). |
 
-**Stop** and **Reload** are both available for `DEGRADED` apps, not just `RUNNING` ones — a degraded app still has at least one instance running, so stopping or restarting it is a meaningful recovery action. **Start** is not: nothing about `DEGRADED` implies a fully stopped app.
+With several instances and **All** picked, **Start** is also offered while some run and others don't.
+
+**Stop** and **Reload** are both available for `DEGRADED` apps, not just `RUNNING` ones — a degraded app still has at least one instance running, so stopping or restarting it is a meaningful recovery action. A single-instance app is never `DEGRADED`, so it offers **Start** only when nothing is running.
 
 **Start**, **Stop** and **Reload** skip an instance flagged as [needing a restart](../operating/index.md#instances-that-need-a-restart). Its siblings still start, stop or reload. The action's error message names the flagged instance and says to restart Hassette.
 
@@ -63,7 +67,7 @@ Hassette works on one set of changes at a time: a start, a stop, a reload, or ev
 
 **Start** and **Reload** act on the named app only, and keep the config as Hassette last loaded it. To load an edit to `hassette.toml`, use [Reload changed](#reload-changed).
 
-**Capture debug logs**, beside them, turns on `DEBUG` logging for the app, or for the picked instance, until you turn it off or Hassette restarts.
+**Capture debug logs**, beside them, turns on `DEBUG` logging for the app, or for the picked instance, until you turn it off or Hassette restarts. When only some instances are capturing, the button turns it on for the rest and names the ones already on.
 
 These actions call the REST API — `POST /api/apps/{key}/start`, `/stop`, `/reload` for the whole app, or `POST /api/apps/{key}/instances/{instance_name}/start`, `/stop`, `/reload` for a single instance. The CLI exposes the same three actions as `hassette app start|stop|reload`, with `--instance` routing to the per-instance endpoint. See [CLI Commands](../cli/commands.md) for the full command reference.
 

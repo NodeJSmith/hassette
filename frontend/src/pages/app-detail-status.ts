@@ -4,6 +4,7 @@ import type { AppManifest, TimelineEntry } from "@/api/endpoints";
 import type { LiveAppStatus } from "@/state/store";
 import { appLiveStatus, appNeedsRestart, instanceLiveError, instanceLiveStatus } from "@/utils/app-data";
 import { clockTime, dayAtTime } from "@/utils/day-time";
+import { instanceStates, stateSentence } from "@/utils/instances";
 import { DOWN_STATUSES } from "@/utils/status";
 
 import type { NotWorking } from "./app-detail-model";
@@ -36,7 +37,8 @@ export function appState(manifest: AppManifest, instanceName: string | undefined
   const down = instances.filter((instance) => DOWN_STATUSES.has(instanceLiveStatus(live, row, instance)));
   // A blocked app's instances read "stopped", so being blocked is asked of the app as a whole.
   const blocked = appLiveStatus(live, { ...row, status: manifest.status }) === "blocked";
-  return { row, instances, status: blocked ? "blocked" : status, down };
+  const all = instanceStates(manifest, live);
+  return { row, instances, status: blocked ? "blocked" : status, down, all };
 }
 
 export type AppState = ReturnType<typeof appState>;
@@ -70,10 +72,33 @@ export function statusText(
 ): string {
   if (manifest.in_current_config === false) return "Not in the config";
   const words = STATUS_WORDS[state.status] ?? state.status;
+  const names = state.instances.map((instance) => instance.instance_name);
+  if (names.length > 1) return severalText(state, changes, nowMs);
   if (state.status !== "running") return words;
-  const names = new Set(state.instances.map((instance) => instance.instance_name));
-  const started = changes.find(
-    (entry) => entry.type === "app" && entry.to_status === "running" && names.has(entry.instance_name),
+  return `${words}${since(names, changes, nowMs)}`;
+}
+
+/** " since today at 3:12 AM": when the last of them to start did, or nothing unless each one's start is on record. */
+function since(names: readonly string[], changes: readonly TimelineEntry[], nowMs: number): string {
+  // Newest first, so the first match is each one's latest start.
+  const starts = names.map((name) =>
+    changes.find((entry) => entry.type === "app" && entry.to_status === "running" && entry.instance_name === name),
   );
-  return started ? `${words} since ${dayAtTime(started.ts, nowMs, clockTime(started.ts))}` : words;
+  const times = starts.flatMap((entry) => (entry ? [entry.ts] : []));
+  if (times.length === 0 || times.length < names.length) return "";
+  const last = Math.max(...times);
+  return ` since ${dayAtTime(last, nowMs, clockTime(last))}`;
+}
+
+/** Several instances at once: how many run, and what the others are doing. */
+function severalText(state: AppState, changes: readonly TimelineEntry[], nowMs: number): string {
+  if (state.status === "blocked") return STATUS_WORDS.blocked;
+  const running = state.all.filter((instance) => instance.status === "running" && !instance.needsRestart);
+  const off = state.status === "disabled" ? ` ${STATUS_WORDS.disabled}.` : "";
+  if (running.length === state.all.length) {
+    const names = running.map((instance) => instance.name);
+    return `All ${running.length} running${since(names, changes, nowMs)}${off && `.${off}`}`;
+  }
+  const others = state.all.filter((instance) => !running.includes(instance)).map(stateSentence);
+  return `${running.length} of ${state.all.length} running. ${others.join(" ")}${off}`;
 }

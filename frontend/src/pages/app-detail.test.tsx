@@ -12,6 +12,7 @@ import {
   createAppSummary,
   createExecution,
   createInstance,
+  createJob,
   createListener,
 } from "../test/factories";
 import { renderWithAppState } from "../test/render-helpers";
@@ -226,6 +227,123 @@ describe("AppDetailPage", () => {
 
     expect(await screen.findByTestId("instance-picker")).toBeDefined();
     await waitFor(() => expect(activityRuns()[0].textContent).toContain("inst_0."));
+  });
+
+  describe("a scheduled job's line", () => {
+    const manifest = createAppSummary({
+      instance_count: 2,
+      instances: [createInstance({ instance_name: "inst_0" }), createInstance({ instance_name: "inst_1" })],
+    });
+    const job = createJob({ job_id: 1, job_name: "poll", human_description: "someone is home" });
+
+    async function openJob(response: Response) {
+      setup({ manifest, listeners: [] });
+      const triggered: string[] = [];
+      server.use(
+        http.get("/api/telemetry/app/:app_key/jobs", () =>
+          HttpResponse.json([job, { ...job, job_id: 2, instance_name: "inst_1" }]),
+        ),
+        http.post("/api/scheduler/jobs/:job_id/trigger", ({ params }) => {
+          triggered.push(String(params.job_id));
+          return response.clone();
+        }),
+      );
+      renderPage();
+      const line = await screen.findByTestId("handler-line-run_task");
+      await userEvent.click(within(line).getByRole("button", { expanded: false }));
+      return triggered;
+    }
+
+    it("runs it on the instance its button names", async () => {
+      const triggered = await openJob(HttpResponse.json({ job_id: 2 }, { status: 202 }) as Response);
+
+      expect(screen.getByTestId("handler-details").textContent).toContain("Runs only if someone is home");
+      expect(screen.getByTestId("run-now-2").textContent).toBe("Run now on inst_1");
+      await userEvent.click(screen.getByTestId("run-now-2"));
+
+      await waitFor(() => expect(triggered).toEqual(["2"]));
+    });
+
+    it("says why a run couldn't be started", async () => {
+      await openJob(HttpResponse.json({ detail: "the app is stopped" }, { status: 409 }) as Response);
+
+      await userEvent.click(screen.getByTestId("run-now-1"));
+
+      expect((await screen.findByRole("alert")).textContent).toContain("the app is stopped");
+    });
+  });
+
+  it("moves between tabs with the arrow keys, keeping the picked instance", async () => {
+    setup({
+      manifest: createAppSummary({
+        instance_count: 2,
+        instances: [createInstance({ instance_name: "inst_0" }), createInstance({ instance_name: "inst_1" })],
+      }),
+    });
+    const location = renderPage("/apps/test_app?instance=inst_1");
+    const activity = await screen.findByRole("tab", { name: "Activity" });
+
+    activity.focus();
+    await userEvent.keyboard("{ArrowRight}");
+
+    expect(location.history[location.history.length - 1]).toBe("/apps/test_app/logs?instance=inst_1");
+  });
+
+  describe("with three instances in mixed states", () => {
+    const manifest = createAppSummary({
+      app_key: "test_app",
+      instance_count: 3,
+      status: "degraded",
+      instances: [
+        createInstance({ instance_name: "kitchen", status: "stopped" }),
+        createInstance({ instance_name: "hall", debug_capture: true }),
+        createInstance({ instance_name: "porch", status: "failed", error_message: "boom" }),
+      ],
+    });
+    const status = () => screen.getByTestId("app-status").textContent;
+
+    it("says which are in what state, and the scope of each action", async () => {
+      setup({ manifest });
+      renderPage();
+
+      await screen.findByTestId("instance-picker");
+      expect(status()).toBe("1 of 3 running. kitchen is stopped. porch failed.");
+      const buttons = within(screen.getByTestId("action-buttons")).getAllByRole("button");
+      expect(buttons.map((button) => button.textContent)).toEqual([
+        "Start 2 not running",
+        "Reload all 3",
+        "Stop all 3",
+      ]);
+      expect(screen.getByTestId("btn-debug-capture").textContent).toBe("Capture debug logs for all 3");
+      expect(screen.getByTestId("debug-partial").textContent).toBe("Already on for hall.");
+    });
+
+    it("acts on and describes only the picked one", async () => {
+      setup({ manifest });
+      renderPage("/apps/test_app?instance=kitchen");
+
+      await screen.findByTestId("instance-picker");
+      expect(status()).toBe("Stopped");
+      expect(screen.getByRole("button", { name: "Start instance 'kitchen'" })).toBeDefined();
+      expect(screen.queryByRole("button", { name: /Reload|Stop/ })).toBeNull();
+      expect(screen.queryByTestId("debug-partial")).toBeNull();
+    });
+
+    it("turns capture on for the rest rather than off for the one that has it", async () => {
+      setup({ manifest });
+      const bodies: unknown[] = [];
+      server.use(
+        http.put("/api/apps/:app_key/debug", async ({ request }) => {
+          bodies.push(await request.json());
+          return HttpResponse.json({ app_key: "test_app", instances: {} });
+        }),
+      );
+      renderPage();
+
+      await userEvent.click(await screen.findByTestId("btn-debug-capture"));
+
+      await waitFor(() => expect(bodies).toEqual([{ enabled: true }]));
+    });
   });
 
   it("drops an instance that isn't configured", async () => {
