@@ -2,13 +2,7 @@
 
 import type { AppManifest, TimelineEntry } from "@/api/endpoints";
 import type { LiveAppStatus } from "@/state/store";
-import {
-  appLiveStatus,
-  appNeedsRestart,
-  instanceLiveError,
-  instanceLiveErrorType,
-  instanceLiveStatus,
-} from "@/utils/app-data";
+import { appLiveStatus, appNeedsRestart, instanceLiveStatus, startFailure } from "@/utils/app-data";
 import { clockTime, dayAtTime } from "@/utils/day-time";
 import { nameList } from "@/utils/format";
 import { instanceStates, stateSentence } from "@/utils/instances";
@@ -57,16 +51,11 @@ export function notWorkingOf(manifest: AppManifest, state: AppState, live: LiveA
   if (restart.count > 0) return { title: "It needs a Hassette restart.", message: restart.flag?.reason ?? null };
   if (state.status === "blocked") return { title: "It's blocked.", message: manifest.block_reason ?? null };
   if (down.length === 0 && !DOWN_STATUSES.has(state.status)) return null;
-  const [first] = down;
-  const ownMessage = first && instanceLiveError(live, row, first);
-  const message = ownMessage ?? manifest.error_message ?? null;
-  // The type goes with the instance's own message: the app's rolled-up one has no type on record.
-  const errorType = (ownMessage && instanceLiveErrorType(live, row, first)) || null;
   const title =
     down.length === 0 || down.length === instances.length
       ? "It didn't start."
       : `${nameList(down.map((instance) => instance.instance_name))} didn't start.`;
-  return { title, message, errorType };
+  return { title, ...startFailure(live, manifest, down[0]) };
 }
 
 /** Why an app that isn't broken isn't running. */

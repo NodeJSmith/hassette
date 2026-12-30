@@ -68,25 +68,20 @@ export function instanceLiveStatus(
   return liveInstanceEntry(live, row, inst.instance_name)?.status ?? inst.status;
 }
 
-/** One instance's error message. An applying delta's `exception` is authoritative, including `null`
- *  (the instance recovered). */
-export function instanceLiveError(
+/**
+ * Why an app isn't up: its failed instance's error, else the message rolled up for the whole app, which has no type
+ * on record. An applying delta's `exception` is authoritative, including `null` (the instance recovered). An exception
+ * raised without a message leaves an empty one, and its type still says something.
+ */
+export function startFailure(
   live: LiveAppStatus,
-  row: StatusRow,
-  inst: { instance_name: string; error_message?: string | null },
-): string | null | undefined {
-  const entry = liveInstanceEntry(live, row, inst.instance_name);
-  return entry ? entry.exception : inst.error_message;
-}
-
-/** The type name of the exception behind `instanceLiveError`, read from the same source. */
-export function instanceLiveErrorType(
-  live: LiveAppStatus,
-  row: StatusRow,
-  inst: { instance_name: string; error_type?: string | null },
-): string | null | undefined {
-  const entry = liveInstanceEntry(live, row, inst.instance_name);
-  return entry ? entry.exception_type : inst.error_type;
+  app: StatusRow & { error_message?: string | null },
+  failed: { instance_name: string; error_message?: string | null; error_type?: string | null } | undefined,
+): { errorType: string | null; message: string | null } {
+  const entry = failed && liveInstanceEntry(live, app, failed.instance_name);
+  const message = entry ? entry.exception : failed?.error_message;
+  if (message === null || message === undefined) return { errorType: null, message: app.error_message ?? null };
+  return { errorType: (entry ? entry.exception_type : failed?.error_type) ?? null, message };
 }
 
 /** One instance's needs-restart flag: an applying delta's, else the snapshot instance's. A newer delta with no flag

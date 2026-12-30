@@ -4,13 +4,7 @@ import type { ApiWrite, AppGridEntry, AppRun } from "@/api/endpoints";
 import type { components } from "@/api/generated-types";
 import type { HeadlineTone } from "@/components/new-look/headline";
 import type { LiveAppStatus } from "@/state/store";
-import {
-  appLiveStatus,
-  appNeedsRestart,
-  instanceLiveError,
-  instanceLiveErrorType,
-  instanceLiveStatus,
-} from "@/utils/app-data";
+import { appLiveStatus, appNeedsRestart, instanceLiveStatus, startFailure } from "@/utils/app-data";
 import { appDetailPath, executionPath, handlerPath, urlKindFor } from "@/utils/app-routes";
 import { type DayName, dayName } from "@/utils/day-time";
 import { pluralize } from "@/utils/format";
@@ -143,11 +137,7 @@ function startCause(
   if (status === "blocked") return cause("Blocked", { kind: "blocked", reason: app.block_reason ?? null });
   if (status !== "failed" && status !== "crashed" && failedInstances.length === 0) return null;
   const failed = failedInstances[0];
-  const ownMessage = failed && instanceLiveError(live, row, failed);
-  const message = ownMessage ?? app.error_message ?? null;
-  // The type goes with the instance's own message: the app's rolled-up one has no type on record.
-  const errorType = (ownMessage && instanceLiveErrorType(live, row, failed)) || null;
-  return cause("Didn't start", { kind: "not_started", instance, errorType, message });
+  return cause("Didn't start", { kind: "not_started", instance, ...startFailure(live, app, failed) });
 }
 
 function failureCause(

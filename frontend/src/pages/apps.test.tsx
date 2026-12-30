@@ -176,6 +176,14 @@ describe("AppsPage", () => {
     expect((await findByTestId("app-row-a")).textContent).toContain("Failed to start: ValueError: boom.");
   });
 
+  it("names the error of an app that failed without a message", async () => {
+    const entry = createGridEntryFor("a", "failed");
+    entry.app.instances = [createInstance({ status: "failed", error_type: "TimeoutError", error_message: "" })];
+    serveApps(entry);
+    const { findByTestId } = renderPage();
+    expect((await findByTestId("app-row-a")).textContent).toContain("Failed to start: TimeoutError.");
+  });
+
   it("searches what an app did, and says when nothing matches", async () => {
     mockSearch = "search=turn_off";
     serveApps(actingEntry, createGridEntryFor("alarm_app"));
