@@ -35,23 +35,34 @@ async def get_config(hassette: HassetteDep) -> ConfigSchemaResponse:
     values = hassette.config.model_dump(mode="json", exclude={"apps": {"apps"}})
     view = build_config_view(schema, values)
     view["config_values"] = _mask_manifest_configs(hassette, view["config_values"])
-    view["config_defaults"] = _with_mode_defaults(view["config_defaults"], dev=hassette.config.dev_mode)
     state = hassette.config.state
+    sources = state.setting_sources()
+    overridden = {key for key, source in sources.items() if source.kind != "default"}
+    view["config_defaults"] = _with_mode_defaults(view["config_defaults"], overridden, dev=hassette.config.dev_mode)
     return ConfigSchemaResponse(
         **view,
         pending_restart=pending_restart_from(state),
         reload_error=config_reload_error_from(state.rejected),
-        config_sources=state.setting_sources(),
+        config_sources=sources,
         last_read_at=state.loaded_at.timestamp(),
         unread_files=unread_files_from(state),
     )
 
 
-def _with_mode_defaults(defaults: dict[str, Any], *, dev: bool) -> dict[str, Any]:
-    """Return the schema defaults overlaid with the dev or production ones, which apply to an unset setting."""
+def _with_mode_defaults(defaults: dict[str, Any], overridden: set[str], *, dev: bool) -> dict[str, Any]:
+    """Return what each setting would fall back to: the schema defaults with the dev or production ones on top.
+
+    ``HassetteConfig.model_post_init`` applies a group's mode defaults only when nothing in the group is set, so
+    a setting whose neighbor is overridden falls back to the schema default.
+    """
     merged = dict(defaults)
     for key, value in get_defaults_dict(dev=dev).items():
-        merged[key] = {**merged.get(key, {}), **value} if isinstance(value, dict) else value
+        if not isinstance(value, dict):
+            merged[key] = value
+            continue
+        set_in_group = {name for name in overridden if name.startswith(f"{key}.")}
+        applies = {field: default for field, default in value.items() if not set_in_group - {f"{key}.{field}"}}
+        merged[key] = {**merged.get(key, {}), **applies}
     return merged
 
 
