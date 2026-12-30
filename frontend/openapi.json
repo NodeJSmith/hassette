@@ -1043,7 +1043,7 @@
           "apps"
         ],
         "summary": "Get App Config",
-        "description": "Return the app configuration with schema-driven masking for the given app key.\n\nSecret fields are masked by type: any field declared ``SecretStr`` is replaced\nby a masked placeholder; plain ``str`` fields are never masked by name.\nThe ``config_schema`` is fully inlined (no ``$ref`` nodes remain).\n\nMasking needs the app's config schema. It comes from the running instance when the\napp is active, otherwise from the app class if it has already been loaded. When no\nschema can be obtained (a disabled app whose class was never loaded, or a class whose\nschema generation fails), every string value is masked as a safe floor so no secret\nleaks \u2014 the masked path is the only path.",
+        "description": "Return the app configuration with schema-driven masking for the given app key.\n\nA value is shown only when the config class declares its key with a type that can't hold\na secret; ``SecretStr``, ``Secret[...]``, undeclared keys and unrecognized types are\nreplaced by a masked placeholder. Plain ``str`` fields are never masked by name.\nThe ``config_schema`` is fully inlined (no ``$ref`` nodes remain).\n\nMasking needs the app's config class. It comes from the running instance when the\napp is active, otherwise from the app class if it has already been loaded. When no\nclass can be had (a disabled app whose class was never loaded) or its schema\ngeneration fails, every value is masked as a safe floor.",
         "operationId": "get_app_config_api_apps__app_key__config_get",
         "parameters": [
           {
@@ -3135,7 +3135,7 @@
           "config"
         ],
         "summary": "Get Config",
-        "description": "Return the complete Hassette configuration as a JSON schema plus current values.\n\n``config_schema`` is the fully-inlined JSON schema derived from the\n``HassetteConfig`` class (all ``$ref``/``$defs`` resolved server-side).\n``config_values`` is the current configuration serialized to JSON with\nany ``SecretStr`` field replaced by a masked placeholder \u2014 the plaintext\nvalue is never sent over the wire. Every field and nested group is present;\nnothing is omitted. ``config_defaults`` mirrors the shape of ``config_values``\nand holds each field's schema default, omitting fields that have none.",
+        "description": "Return the complete Hassette configuration as a JSON schema plus current values.\n\n``config_schema`` is the fully-inlined JSON schema derived from the\n``HassetteConfig`` class (all ``$ref``/``$defs`` resolved server-side).\n``config_values`` is the current configuration serialized to JSON with\nany ``SecretStr`` field replaced by a masked placeholder \u2014 the plaintext\nvalue is never sent over the wire. Every setting and nested group is present;\nonly ``apps.apps``, the app tables as written, is left out. ``config_defaults``\nmirrors the shape of ``config_values`` and holds each field's schema default, omitting fields that have none.",
         "operationId": "get_config_api_config_get",
         "responses": {
           "200": {

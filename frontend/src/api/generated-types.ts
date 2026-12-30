@@ -316,15 +316,15 @@ export interface paths {
          * Get App Config
          * @description Return the app configuration with schema-driven masking for the given app key.
          *
-         *     Secret fields are masked by type: any field declared ``SecretStr`` is replaced
-         *     by a masked placeholder; plain ``str`` fields are never masked by name.
+         *     A value is shown only when the config class declares its key with a type that can't hold
+         *     a secret; ``SecretStr``, ``Secret[...]``, undeclared keys and unrecognized types are
+         *     replaced by a masked placeholder. Plain ``str`` fields are never masked by name.
          *     The ``config_schema`` is fully inlined (no ``$ref`` nodes remain).
          *
-         *     Masking needs the app's config schema. It comes from the running instance when the
+         *     Masking needs the app's config class. It comes from the running instance when the
          *     app is active, otherwise from the app class if it has already been loaded. When no
-         *     schema can be obtained (a disabled app whose class was never loaded, or a class whose
-         *     schema generation fails), every string value is masked as a safe floor so no secret
-         *     leaks — the masked path is the only path.
+         *     class can be had (a disabled app whose class was never loaded) or its schema
+         *     generation fails, every value is masked as a safe floor.
          */
         get: operations["get_app_config_api_apps__app_key__config_get"];
         put?: never;
@@ -690,9 +690,9 @@ export interface paths {
          *     ``HassetteConfig`` class (all ``$ref``/``$defs`` resolved server-side).
          *     ``config_values`` is the current configuration serialized to JSON with
          *     any ``SecretStr`` field replaced by a masked placeholder — the plaintext
-         *     value is never sent over the wire. Every field and nested group is present;
-         *     nothing is omitted. ``config_defaults`` mirrors the shape of ``config_values``
-         *     and holds each field's schema default, omitting fields that have none.
+         *     value is never sent over the wire. Every setting and nested group is present;
+         *     only ``apps.apps``, the app tables as written, is left out. ``config_defaults``
+         *     mirrors the shape of ``config_values`` and holds each field's schema default, omitting fields that have none.
          */
         get: operations["get_config_api_config_get"];
         put?: never;

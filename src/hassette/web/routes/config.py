@@ -24,12 +24,13 @@ async def get_config(hassette: HassetteDep) -> ConfigSchemaResponse:
     ``HassetteConfig`` class (all ``$ref``/``$defs`` resolved server-side).
     ``config_values`` is the current configuration serialized to JSON with
     any ``SecretStr`` field replaced by a masked placeholder — the plaintext
-    value is never sent over the wire. Every field and nested group is present;
-    nothing is omitted. ``config_defaults`` mirrors the shape of ``config_values``
-    and holds each field's schema default, omitting fields that have none.
+    value is never sent over the wire. Every setting and nested group is present;
+    only ``apps.apps``, the app tables as written, is left out. ``config_defaults``
+    mirrors the shape of ``config_values`` and holds each field's schema default, omitting fields that have none.
     """
     schema = HassetteConfig.model_json_schema()
-    values = hassette.config.model_dump(mode="json")
+    # apps.apps is the app tables as written, secrets and all; apps.manifests carries the same entries, masked below
+    values = hassette.config.model_dump(mode="json", exclude={"apps": {"apps"}})
     view = build_config_view(schema, values)
     view["config_values"] = _mask_manifest_configs(hassette, view["config_values"])
     state = hassette.config.state
@@ -50,7 +51,7 @@ def _mask_manifest_configs(hassette: "Hassette", config_values: dict[str, Any]) 
     masking in ``build_config_view`` has no ``writeOnly``/``format: password`` markers to
     act on. This post-processing step resolves each app's real config class via
     ``resolve_app_config_cls`` and re-masks with the type-accurate schema. When no schema
-    is available, every string value is masked as a safe floor.
+    is available, every value is masked as a safe floor.
     """
     manifests = config_values.get("apps", {}).get("manifests")
     if not manifests:
