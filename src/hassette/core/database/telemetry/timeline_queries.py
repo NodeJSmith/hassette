@@ -178,7 +178,8 @@ def decode_timeline_cursor(cursor: str) -> tuple[float, int, int]:
         # Numbers past SQLite's 64 bits would fail at the query rather than here.
         case [int() | float() as ts, int(rank), int(row_id)] if abs(ts) < 2**63 and abs(row_id) < 2**63:
             return float(ts), rank, row_id
-    raise InvalidTimelineCursorError("cursor is not one this server issued")
+        case _:
+            raise InvalidTimelineCursorError("cursor is not one this server issued")
 
 
 def session_end_kind(status: str | None) -> str | None:

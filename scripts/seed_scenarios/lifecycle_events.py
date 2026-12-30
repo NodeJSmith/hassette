@@ -11,10 +11,11 @@ several kinds can only get ids in time order once all of them are known.
 
 from dataclasses import dataclass
 
+from hassette_wire import TimelineBlockStatus
+
 from hassette.core.database.telemetry.lifecycle_rows import (
     AppDetails,
     BlockDetails,
-    BlockStatus,
     ConnectionDetails,
     LifecycleDetails,
     serialize_details,
@@ -159,7 +160,7 @@ def app_lifecycle_steps(
     ]
 
 
-def block_change_step(*, app_key: str, to_status: BlockStatus, at_offset: float) -> LifecycleStep:
+def block_change_step(*, app_key: str, to_status: TimelineBlockStatus, at_offset: float) -> LifecycleStep:
     """Build one block step for an app excluded by ``run --app``."""
     return LifecycleStep(
         at=ts(at_offset),
