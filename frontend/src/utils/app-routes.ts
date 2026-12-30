@@ -4,12 +4,9 @@ export type AppDetailTab = "overview" | "handlers" | "code" | "logs" | "config";
 
 type QueryValue = string | number | null | undefined;
 
-interface RouteQuery {
-  instance?: string | null;
-  line?: QueryValue;
-}
+type RouteQuery = Partial<Record<"instance" | "line", QueryValue>>;
 
-function buildQuery(query?: RouteQuery): string {
+function buildQuery(query?: Record<string, QueryValue>): string {
   if (!query) return "";
 
   const params = new URLSearchParams();
@@ -84,6 +81,23 @@ export function executionPath(
   query?: RouteQuery,
 ): string {
   return `/apps/${appKey}/handlers/${kind}/${handlerId}/exec/${executionId}` + buildQuery(query);
+}
+
+/** What Logs shows around a moment: every app's lines a few minutes either side. */
+export interface LogsAround {
+  /** Epoch seconds. */
+  at: number;
+  /** A run whose own lines are marked. */
+  executionId?: string | null;
+  /** One line to mark, for a line written outside a run (`LogEntry.id`). */
+  lineId?: number | null;
+  /** The in-app path to go back to, which adds a "Back to the run" link. */
+  from?: string | null;
+}
+
+/** The "Logs around this time" link. */
+export function logsAroundPath({ at, executionId, lineId, from }: LogsAround): string {
+  return "/logs" + buildQuery({ at, execution_id: executionId, line_id: lineId, from });
 }
 
 export function logEntryExecutionHref(entry: {
