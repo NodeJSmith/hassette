@@ -56,10 +56,16 @@ export type UnattributedStall = components["schemas"]["UnattributedStall"];
 /** App-relative; resolve it with `resolveWsUrl` (`lib/base-path.ts`). */
 export const WS_PATH = `${BASE_URL}/ws`;
 
-function buildUrl(path: string, params: Record<string, string | number | null | undefined>): string {
+/** A URL with what's set as its query; a list repeats its parameter for each value. */
+function buildUrl(
+  path: string,
+  params: Record<string, string | number | readonly string[] | null | undefined>,
+): string {
   const search = new URLSearchParams();
   for (const [key, value] of Object.entries(params)) {
-    if (value !== null && value !== undefined) search.set(key, String(value));
+    if (value === null || value === undefined) continue;
+    if (typeof value === "object") value.forEach((item) => search.append(key, item));
+    else search.set(key, String(value));
   }
   const qs = search.toString();
   return qs ? `${path}?${qs}` : path;
@@ -122,31 +128,17 @@ export const getTelemetryStatus = (signal?: AbortSignal) => apiFetch<TelemetrySt
 
 export const getConfig = () => apiFetch<SystemConfig>("/config");
 
-export type LogAuthorQuery = NonNullable<
-  NonNullable<operations["get_logs_api_logs_recent_get"]["parameters"]["query"]>["author"]
->;
+export type LogPage = components["schemas"]["LogPage"];
+export type LogCounts = components["schemas"]["LogCounts"];
+export type LogCountGroup = components["schemas"]["LogCountGroup"];
+export type LogsQuery = NonNullable<operations["get_log_page_api_logs_get"]["parameters"]["query"]>;
+export type LogCountsQuery = NonNullable<operations["get_log_counts_api_logs_counts_get"]["parameters"]["query"]>;
 
-interface LogFilterParams {
-  level?: string;
-  appKey?: string;
-  limit?: number;
-  since?: number | null;
-  executionId?: string | null;
-  /** Omit for the server's default view (app lines plus framework lines at WARNING and above). */
-  author?: LogAuthorQuery;
-}
+export const getLogs = (query: LogsQuery, signal?: AbortSignal) =>
+  apiFetch<LogPage>(buildUrl("/logs", query), { signal });
 
-const buildLogFilterParams = (params?: LogFilterParams) => ({
-  level: params?.level,
-  app_key: params?.appKey,
-  limit: params?.limit,
-  since: params?.since,
-  execution_id: params?.executionId,
-  author: params?.author,
-});
-
-export const getRecentLogs = (params?: LogFilterParams, signal?: AbortSignal) =>
-  apiFetch<LogEntry[]>(buildUrl("/logs/recent", buildLogFilterParams(params)), { signal });
+export const getLogCounts = (query: LogCountsQuery, signal?: AbortSignal) =>
+  apiFetch<LogCounts>(buildUrl("/logs/counts", query), { signal });
 
 export const getAllListeners = (since?: number | null, signal?: AbortSignal) =>
   apiFetch<ListenerData[]>(buildUrl("/bus/listeners", { since }), { signal });
@@ -206,9 +198,12 @@ export const getTimelineCounts = (
 /** The most calls, and the most log lines, the server returns for one run. */
 const EXECUTION_DETAIL_MAX = 5000;
 
-/** One run's record, its calls to Home Assistant and what it logged. */
-export const getExecutionDetail = (executionId: string, signal?: AbortSignal) =>
-  apiFetch<ExecutionDetail>(`/executions/${encodeURIComponent(executionId)}?limit=${EXECUTION_DETAIL_MAX}`, { signal });
+/** One run's record, its calls to Home Assistant and what it logged. `author: "all"` adds Hassette's quiet lines. */
+export const getExecutionDetail = (executionId: string, signal?: AbortSignal, author?: "all") =>
+  apiFetch<ExecutionDetail>(
+    buildUrl(`/executions/${encodeURIComponent(executionId)}`, { limit: EXECUTION_DETAIL_MAX, author }),
+    { signal },
+  );
 
 /** Debug logging for every instance of an app, or for one. */
 export const setDebugCapture = (appKey: string, instanceName: string | undefined, enabled: boolean) => {

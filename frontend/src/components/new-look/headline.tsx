@@ -2,16 +2,18 @@ import type { ReactNode } from "react";
 
 import { cn } from "@/lib/utils";
 
-export type HeadlineTone = "good" | "warn" | "bad";
+export type HeadlineTone = "good" | "warn" | "bad" | "moment";
 
 const TONE_CLASS: Record<HeadlineTone, string> = {
   good: "bg-[var(--look-head-good)] shadow-[inset_0_0_0_1px_var(--look-head-good-edge)]",
   warn: "bg-[var(--look-head-warn)] shadow-[inset_0_0_0_1px_var(--look-head-warn-edge)]",
   bad: "bg-[var(--look-head-bad)] shadow-[inset_0_0_0_1px_var(--look-head-bad-edge)]",
+  moment: "bg-[var(--look-accent-bg)]",
 };
 
 interface HeadlineProps {
-  /** The worst thing the headline reports: `bad` for a failure, `warn` for a refused call, `good` for neither. */
+  /** The worst thing the headline reports: `bad` for a failure, `warn` for a refused call, `good` for neither.
+   *  `moment` reports nothing: it names the time a page is showing. */
   tone: HeadlineTone;
   title: ReactNode;
   /** The smaller line under it. */

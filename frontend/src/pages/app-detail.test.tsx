@@ -20,11 +20,13 @@ import { server } from "../test/server";
 import { AppDetailPage } from "./app-detail";
 
 vi.mock("../components/app-detail/config-tab", () => ({ ConfigTab: () => <div data-testid="config-tab" /> }));
-vi.mock("../components/app-detail/app-logs-panel", () => ({
-  AppLogsPanel: () => <div data-testid="app-logs" />,
-}));
 
 const NOW = Date.now() / 1000;
+
+const twoInstances = createAppSummary({
+  instance_count: 2,
+  instances: [createInstance({ instance_name: "inst_0" }), createInstance({ instance_name: "inst_1" })],
+});
 
 const listener = createListener({
   listener_id: 7,
@@ -217,12 +219,7 @@ describe("AppDetailPage", () => {
   });
 
   it("offers one instance or all of them, and names the instance on each run", async () => {
-    setup({
-      manifest: createAppSummary({
-        instance_count: 2,
-        instances: [createInstance({ instance_name: "inst_0" }), createInstance({ instance_name: "inst_1" })],
-      }),
-    });
+    setup({ manifest: twoInstances });
     renderPage();
 
     expect(await screen.findByTestId("instance-picker")).toBeDefined();
@@ -230,10 +227,7 @@ describe("AppDetailPage", () => {
   });
 
   describe("a scheduled job's line", () => {
-    const manifest = createAppSummary({
-      instance_count: 2,
-      instances: [createInstance({ instance_name: "inst_0" }), createInstance({ instance_name: "inst_1" })],
-    });
+    const manifest = twoInstances;
     const job = createJob({ job_id: 1, job_name: "poll", human_description: "someone is home" });
 
     async function openJob(response: Response) {
@@ -274,12 +268,7 @@ describe("AppDetailPage", () => {
   });
 
   it("moves between tabs with the arrow keys, keeping the picked instance", async () => {
-    setup({
-      manifest: createAppSummary({
-        instance_count: 2,
-        instances: [createInstance({ instance_name: "inst_0" }), createInstance({ instance_name: "inst_1" })],
-      }),
-    });
+    setup({ manifest: twoInstances });
     const location = renderPage("/apps/test_app?instance=inst_1");
     const activity = await screen.findByRole("tab", { name: "Activity" });
 
@@ -287,6 +276,21 @@ describe("AppDetailPage", () => {
     await userEvent.keyboard("{ArrowRight}");
 
     expect(location.history[location.history.length - 1]).toBe("/apps/test_app/logs?instance=inst_1");
+  });
+
+  it("asks for only the picked instance's lines on the Logs tab", async () => {
+    setup({ manifest: twoInstances });
+    const asked: (string | null)[] = [];
+    server.use(
+      http.get("/api/logs", ({ request }) => {
+        asked.push(new URL(request.url).searchParams.get("instance_name"));
+        return HttpResponse.json({ entries: [], next_cursor: null, snapshot_id: 0 });
+      }),
+    );
+    renderPage("/apps/test_app/logs?instance=inst_1", { tab: "logs" });
+
+    await waitFor(() => expect(asked).toContain("inst_1"));
+    expect(asked.every((name) => name === "inst_1")).toBe(true);
   });
 
   describe("with three instances in mixed states", () => {
@@ -366,7 +370,7 @@ describe("AppDetailPage", () => {
   });
 
   it.each([
-    ["logs", "app-logs"],
+    ["logs", "log-view"],
     ["config", "config-tab"],
   ] as const)("renders the %s tab", async (tab, testId) => {
     setup();

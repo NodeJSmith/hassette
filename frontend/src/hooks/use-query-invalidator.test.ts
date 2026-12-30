@@ -54,7 +54,23 @@ describe("useQueryInvalidator", () => {
     // Advance past the delay
     advanceTime(1);
     expect(invalidateSpy).toHaveBeenCalledOnce();
-    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ["test-delay"] });
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ["test-delay"] }, undefined);
+  });
+
+  it("lets a request in flight finish when asked to", () => {
+    const filterFn = (v: string | null) => v !== null;
+    const { rerender, invalidateSpy } = renderInvalidatorHook<string | null>(
+      (value) =>
+        useQueryInvalidator(value, filterFn, ["test-keep"], WS_DEBOUNCE_DELAY_MS, WS_DEBOUNCE_MAX_WAIT_MS, {
+          cancelRefetch: false,
+        }),
+      null,
+    );
+
+    triggerEvent(rerender, "event-1");
+    advanceTime(WS_DEBOUNCE_DELAY_MS);
+
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ["test-keep"] }, { cancelRefetch: false });
   });
 
   it("does not invalidate when filter returns false", async () => {

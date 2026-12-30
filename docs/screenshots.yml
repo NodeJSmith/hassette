@@ -136,6 +136,7 @@
   width: 1400
   height: 900
   wait: 2000
+  wait_for: "document.querySelector('[data-testid=\"log-line\"]')"
 
 - url: "http://localhost:{port}/config"
   output: docs/_static/web_ui_config.png
@@ -230,41 +231,28 @@
   wait_for: "document.querySelector('[data-testid=\"jump-input\"]')"
   javascript: "document.dispatchEvent(new KeyboardEvent('keydown', {key: 'k', ctrlKey: true, bubbles: true}))"
 
-- url: "http://localhost:{port}/logs"
-  output: docs/_static/web_ui_detail_log_drawer.png
-  selector: "[data-testid='log-detail-drawer']"
-  width: 1400
-  height: 400
-  wait: 4000
-  wait_for: "document.querySelector('[data-testid=\"log-detail-drawer\"]')"
-  javascript: >-
-    (async()=>{
-    for(let i=0;i<60;i++){
-    const r=document.querySelector('[data-testid="log-table"] tbody tr');
-    if(r){r.click();return}
-    await new Promise(r=>setTimeout(r,500));
-    }
-    })()
-
 # demo_stimulator's cooldown job logs one handled exception via logger.exception().
 # JS types into the (React-controlled) search box through the native value setter so
-# React sees the input event, then clicks the matching row; wait_for gates on the
-# drawer's exception block, which only renders when the row carries exc_info.
+# React sees the input event, then opens the matching line; wait_for gates on the
+# opened line's traceback, which only renders when the line carries exc_info.
 - url: "http://localhost:{port}/logs"
-  output: docs/_static/web_ui_detail_log_drawer_exception.png
-  selector: "[data-testid='log-detail-drawer']"
+  output: docs/_static/web_ui_detail_log_line.png
+  selector: "[data-testid='log-section']"
   width: 1400
-  height: 580
+  height: 700
   wait: 2000
-  wait_for: "document.querySelector('[data-testid=\"log-detail-drawer\"] [aria-label=\"Copy exception\"]')"
+  wait_for: "document.querySelector('[data-testid=\"log-line-detail\"] pre')"
   javascript: >-
     (async()=>{
-    const input=document.querySelector('[data-testid="logs-search"]');
+    let input=null;
+    for(let i=0;i<60;i++){
+    input=input||document.querySelector('[data-testid="logs-search"]');
+    if(input&&input.value!=='malformed humidity'){
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(input,'malformed humidity');
     input.dispatchEvent(new Event('input',{bubbles:true}));
-    for(let i=0;i<60;i++){
-    const r=[...document.querySelectorAll('[data-testid="log-table"] tbody tr')].find(e=>e.textContent.includes('malformed humidity'));
-    if(r){r.click();return}
+    }
+    const lines=input?[...document.querySelectorAll('[data-testid="log-line"] button')]:[];
+    if(lines.length&&lines.every(e=>e.textContent.includes('malformed humidity'))){lines[0].click();return}
     await new Promise(r=>setTimeout(r,500));
     }
     })()

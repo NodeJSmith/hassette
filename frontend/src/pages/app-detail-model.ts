@@ -3,7 +3,7 @@
 import type { ApiWrite, TimelineEntry } from "@/api/endpoints";
 import type { HeadlineTone } from "@/components/new-look/headline";
 import { refusalReason, unnamedCaller } from "@/components/new-look/run-text";
-import { clockTimeWithSeconds, dayAtTime, dayName } from "@/utils/day-time";
+import { clockTimeSeconds, dayAtTime, dayName } from "@/utils/day-time";
 import { lastDotSegment, pluralize, sentenceEnd } from "@/utils/format";
 import { calledParts, type EntityName, isRefused, type Sentence } from "@/utils/run-description";
 
@@ -39,7 +39,7 @@ export interface HeadlineText {
 /** "at 3:22:09 PM" today, else "yesterday at 3:22:09 PM" or "on Dec 24 at 3:22:09 PM". */
 export function whenWords(ts: number, nowMs: number): string {
   const day = dayName(ts, nowMs);
-  const time = clockTimeWithSeconds(ts);
+  const time = clockTimeSeconds(ts);
   if (day === "Today") return `at ${time}`;
   return `${day === "Earlier" ? "on " : ""}${dayAtTime(ts, nowMs, time)}`;
 }

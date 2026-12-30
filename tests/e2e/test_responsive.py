@@ -98,48 +98,6 @@ def test_touch_targets_44px(page: Page, base_url: str) -> None:
     assert box["height"] >= MIN_TOUCH_TARGET_PX, f"Theme toggle height {box['height']}px < {MIN_TOUCH_TARGET_PX}px"
 
 
-def test_log_table_app_tag_at_375px(page: Page, base_url: str) -> None:
-    """Log table on mobile hides the App column header entirely."""
-    page.set_viewport_size(MOBILE_VIEWPORT)
-    page.goto(base_url + "/logs")
-
-    # Wait for log entries to load
-    page.locator("text=/\\d+ entr/").wait_for(timeout=DATA_LOAD_TIMEOUT_MS)
-
-    # App column header should not be rendered at mobile breakpoint
-    # (the component conditionally omits the App <th>/<td> on mobile)
-    headers = page.locator("[data-testid='log-table'] th")
-    header_texts = [headers.nth(i).text_content() for i in range(headers.count())]
-    assert not any("App" in (t or "") for t in header_texts), f"App header found in: {header_texts}"
-
-    # Log entries should still be visible despite missing App column
-    rows = page.locator("[data-testid='log-table'] tbody tr")
-    assert rows.count() > 0, "Expected at least one log row on mobile"
-
-
-@pytest.mark.parametrize(
-    "viewport",
-    [SMALL_MOBILE_VIEWPORT, MOBILE_VIEWPORT],
-    ids=["small-mobile-320", "mobile-375"],
-)
-def test_log_table_no_horizontal_scroll(page: Page, base_url: str, viewport: ViewportSize) -> None:
-    """Log table must not allow horizontal scrolling on mobile viewports."""
-    page.set_viewport_size(viewport)
-    page.goto(base_url + "/logs")
-    page.locator("text=/\\d+ entr/").wait_for(timeout=DATA_LOAD_TIMEOUT_MS)
-
-    table = page.locator("[data-testid='log-table']")
-    expect(table).to_be_visible()
-
-    overflow_x = table.evaluate("el => getComputedStyle(el).overflowX")
-    assert overflow_x not in ("auto", "scroll"), (
-        f"Log table has overflow-x: {overflow_x} — must be hidden or visible to prevent horizontal scroll"
-    )
-
-    page_scrollable = page.evaluate("document.documentElement.scrollWidth > document.documentElement.clientWidth")
-    assert not page_scrollable, "Page is horizontally scrollable — table content is breaking out of viewport"
-
-
 @pytest.mark.parametrize("viewport", [SMALL_MOBILE_VIEWPORT, MOBILE_VIEWPORT], ids=["small-mobile-320", "mobile-375"])
 def test_apps_page_no_horizontal_scroll(page: Page, base_url: str, viewport: ViewportSize) -> None:
     """The Apps page's rows wrap rather than pushing the page past a phone's width."""

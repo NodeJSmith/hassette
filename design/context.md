@@ -22,7 +22,7 @@ The interface is an operational and diagnostic tool. It should make a quick heal
 
 ## Target Direction
 
-This is the approved direction for the redesign, covering all five pages: Apps, App Detail, Logs, Config and Diagnostics. **Apps, App Detail, the Config page and the shared shell (sidebar, top bar, Jump to) are built** (App Detail's Logs and Config tabs still hold their old contents), with the shared pieces in `frontend/src/components/new-look/` and `frontend/src/components/layout/`, and the look's tokens (`--look-*`) in `frontend/src/styles/new-look.css`. Structure and look are approved for every page, in light and dark. The sections after this one describe the pages that haven't been rebuilt.
+This is the approved direction for the redesign, covering all five pages: Apps, App Detail, Logs, Config and Diagnostics. **Apps, App Detail, Logs, the Config page and the shared shell (sidebar, top bar, Jump to) are built** (App Detail's Config tab still holds its old contents), with the shared pieces in `frontend/src/components/new-look/` and `frontend/src/components/layout/`, and the look's tokens (`--look-*`) in `frontend/src/styles/new-look.css`. Structure and look are approved for every page, in light and dark. The sections after this one describe the pages that haven't been rebuilt.
 
 - **Redesigning a page:** follow this section. Where it conflicts with a later section, this one wins.
 - **Fixing or extending a page that hasn't been redesigned:** follow the later sections. Don't mix the two looks on one page.

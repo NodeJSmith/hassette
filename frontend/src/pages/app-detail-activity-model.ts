@@ -1,7 +1,7 @@
 /** Turns timeline entries into App Detail's Activity rows: which ones get a row, and which share one. */
 
 import type { AppRun, TimelineEntry } from "@/api/endpoints";
-import { dayHeading } from "@/utils/day-time";
+import { dayLabel } from "@/utils/day-time";
 import { type EntityName, sentenceText, triggerSentence } from "@/utils/run-description";
 import { DOWN_STATUSES } from "@/utils/status";
 
@@ -127,7 +127,7 @@ export function activityRows(entries: readonly TimelineEntry[], name: EntityName
 export function rowsByDay(rows: readonly ActivityRow[], nowMs: number): [string, ActivityRow[]][] {
   const days = new Map<string, ActivityRow[]>();
   for (const row of rows) {
-    const day = dayHeading(row.ts, nowMs);
+    const day = dayLabel(row.ts, nowMs);
     days.set(day, [...(days.get(day) ?? []), row]);
   }
   return [...days];

@@ -11,10 +11,10 @@ import {
   type JobData,
   type ListenerData,
 } from "@/api/endpoints";
-import { AppLogsPanel } from "@/components/app-detail/app-logs-panel";
 import { CodeTab } from "@/components/app-detail/code-tab";
 import { ConfigTab } from "@/components/app-detail/config-tab";
 import { BackLink } from "@/components/layout/back-link";
+import { LazyLogView } from "@/components/logs/lazy-log-view";
 import { Headline } from "@/components/new-look/headline";
 import { NewLookPage } from "@/components/new-look/new-look-page";
 import { NothingMatches } from "@/components/new-look/panel";
@@ -353,8 +353,8 @@ export function AppDetailPage({ params }: Props) {
           </>
         )}
         {tab === "logs" && (
-          <div className="mt-4 flex flex-col gap-3">
-            <AppLogsPanel appKey={appKey} />
+          <div className="mt-4">
+            <LazyLogView appKey={appKey} instanceName={instanceName} />
           </div>
         )}
         {tab === "code" && <CodeTab appKey={appKey} lines={lines} />}

@@ -29,7 +29,6 @@ type JobSummary = components["schemas"]["JobSummary"];
 type Execution = components["schemas"]["Execution"];
 type AppGridResponse = components["schemas"]["AppGridResponse"];
 type TelemetryStatusResponse = components["schemas"]["TelemetryStatusResponse"];
-type LogEntry = components["schemas"]["LogEntry"];
 type ActionResponse = components["schemas"]["ActionResponse"];
 type ReloadResponse = components["schemas"]["ReloadResponse"];
 type ActivityFeedEntry = components["schemas"]["ActivityFeedEntry"];
@@ -207,10 +206,9 @@ export const handlers = [
     return HttpResponse.json<TelemetryStatusResponse>(createTelemetryStatus());
   }),
 
-  // GET /api/logs/recent
-  http.get("/api/logs/recent", () => {
-    return HttpResponse.json<LogEntry[]>([]);
-  }),
+  // GET /api/logs and /api/logs/counts
+  http.get("/api/logs", () => HttpResponse.json({ entries: [], next_cursor: null, snapshot_id: 0 })),
+  http.get("/api/logs/counts", () => HttpResponse.json({ groups: [], snapshot_id: 0 })),
 
   // GET /api/apps/:app_key/source
   http.get("/api/apps/:app_key/source", ({ params }) => {

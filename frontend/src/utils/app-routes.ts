@@ -101,6 +101,11 @@ export function logsAroundPath({ at, executionId, lineId, from }: LogsAround): s
   return "/logs" + buildQuery({ at, execution_id: executionId, line_id: lineId, from });
 }
 
+/** Whether a URL shows Logs around a moment, where no time range applies. */
+export function isLogsAround(path: string, query: (key: string) => string | null): boolean {
+  return path === "/logs" && (query("at") !== null || query("execution_id") !== null);
+}
+
 export function logEntryExecutionHref(entry: {
   app_key?: string | null;
   execution_kind?: string | null;

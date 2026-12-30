@@ -1,8 +1,11 @@
+import { useLocation } from "wouter";
+
 import { cn } from "@/lib/utils";
 
 import { useQueryParams } from "../../hooks/use-query-params";
 import type { TimePreset } from "../../state/store";
 import { useAppStore } from "../../state/store";
+import { isLogsAround } from "../../utils/app-routes";
 
 const PRESETS: { value: TimePreset; label: string }[] = [
   { value: "since-restart", label: "Since restart" },
@@ -18,12 +21,16 @@ export function TimePresetSelector() {
   const setUrlWindowParam = useAppStore((s) => s.setUrlWindowParam);
   const qp = useQueryParams();
 
-  const current = urlWindowParam ?? timePreset;
+  const [location, navigate] = useLocation();
+  // Logs around a moment covers its own few minutes, so no range is picked there, and picking one leaves it.
+  const atMoment = isLogsAround(location.split("?")[0], qp.get);
+  const current = atMoment ? null : (urlWindowParam ?? timePreset);
 
   const handlePreset = (value: TimePreset) => {
     setTimePreset(value);
     setUrlWindowParam(value);
-    qp.set({ window: value });
+    if (atMoment) navigate(`/logs?window=${value}`);
+    else qp.set({ window: value });
   };
 
   return (
