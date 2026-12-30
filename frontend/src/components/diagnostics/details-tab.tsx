@@ -300,7 +300,7 @@ export function DetailsTab(props: DetailsTabProps) {
           key={section.part}
           id={sectionId(section.part)}
           data-lit={lit === section.part || undefined}
-          className="-mx-2 mt-[14px] rounded-lg px-2 pt-2 pb-2 transition-colors duration-700 data-lit:bg-[var(--look-accent-bg)] [&>h3]:mt-0"
+          className="-mx-2 mt-[14px] rounded-lg px-2 pt-2 pb-2 transition-[background-color,box-shadow] duration-700 data-lit:bg-[var(--look-accent-bg)] data-lit:shadow-[0_0_0_2px_var(--look-accent)] [&>h3]:mt-0"
         >
           <DayHeading>{section.part}</DayHeading>
           {section.part === "History" && (
