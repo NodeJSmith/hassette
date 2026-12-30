@@ -52,8 +52,15 @@ UPSERT_ENTRY_SQL = (
 )
 """Insert or replace one row. Parameters: key, value, expires_at."""
 
-DELETE_EXPIRED_SQL = f"DELETE FROM {TABLE} WHERE key = ? AND value = ? AND expires_at IS ?"  # noqa: S608
-"""Delete a row only if it is still the one the reader saw. Parameters: key, value, expires_at."""
+DELETE_EXPIRED_SQL = (
+    f"DELETE FROM {TABLE} "  # noqa: S608
+    "WHERE key = ? AND CAST(value AS BLOB) = CAST(? AS BLOB) AND expires_at IS ?"
+)
+"""Delete a row only if it is still the one the reader saw. Parameters: key, value, expires_at.
+
+The casts make the comparison byte-for-byte: both stores read an externally written TEXT value as bytes, and SQLite
+never treats a BLOB as equal to TEXT.
+"""
 
 DELETE_KEY_SQL = f"DELETE FROM {TABLE} WHERE key = ?"  # noqa: S608
 """Delete one row. Parameters: key."""

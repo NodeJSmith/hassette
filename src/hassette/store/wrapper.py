@@ -176,6 +176,9 @@ class AsyncStore:
 
         self._read = await connect_daemon(self.db_path, isolation_level=None, timeout=SQLITE_BUSY_TIMEOUT_MS / 1000)
         self._read.row_factory = aiosqlite.Row
+        # An externally written TEXT value can be invalid UTF-8. Decoding it would raise inside execute_fetchall(),
+        # which then leaves its cursor, and the snapshot every read on this connection shares, open.
+        self._read.text_factory = bytes
         for pragma in READ_PRAGMAS:
             await self._read.execute(pragma)
         return created
@@ -195,13 +198,14 @@ class AsyncStore:
         An expired row is deleted before its bytes are decoded, so an expired undecodable row never raises.
         """
         validate_key(key)
-        async with self._read_conn.execute(SELECT_ENTRY_SQL, (key,)) as cursor:
-            row = await cursor.fetchone()
-
-        if row is None:
+        # One worker-thread call, not execute() then fetchone(): a SELECT left open between two calls keeps its WAL
+        # snapshot open, and any read on this connection that starts in the gap shares it and misses writes committed
+        # since.
+        rows = list(await self._read_conn.execute_fetchall(SELECT_ENTRY_SQL, (key,)))
+        if not rows:
             return MISSING
 
-        blob, expires_at = row
+        blob, expires_at = rows[0]
         if expires_at is not None and expires_at < time.time():
             await self._delete_expired(key, blob, expires_at)
             return MISSING

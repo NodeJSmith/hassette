@@ -15,6 +15,10 @@ from hassette.store.wrapper import AsyncStore
 from hassette.utils.aiosqlite_utils import stop_connection_sync
 from tests.support.sql import SHRUNK_FRACTION, sqlite_disk_bytes
 
+CONCURRENT_READERS = 5
+STALE_READ_ROUNDS = 300
+"""Enough rounds to fail reliably if ``_lookup`` ever leaves its SELECT open between worker-thread calls."""
+
 
 @pytest.fixture
 async def store(tmp_path: Path) -> AsyncIterator[AsyncStore]:
@@ -206,6 +210,55 @@ async def test_get_or_set_does_not_call_creator_on_stored_none(store: AsyncStore
 
     result = await store.get_or_set("flag", creator)
     assert result is None
+
+
+@contextlib.asynccontextmanager
+async def concurrent_readers(store: AsyncStore) -> AsyncIterator[None]:
+    """Keep ``CONCURRENT_READERS`` tasks reading an unrelated key for the duration of the block."""
+
+    async def read_forever() -> None:
+        while True:
+            await store.get("unrelated")
+
+    await store.set("unrelated", "value")
+    tasks = [asyncio.create_task(read_forever()) for _ in range(CONCURRENT_READERS)]
+    try:
+        yield
+    finally:
+        for task in tasks:
+            task.cancel()
+        results = await asyncio.gather(*tasks, return_exceptions=True)
+    # A reader that died early would leave the block running without the concurrency it needs.
+    assert all(isinstance(result, asyncio.CancelledError) for result in results), results
+
+
+async def test_get_sees_finished_set_while_other_reads_overlap(store: AsyncStore) -> None:
+    """get() returns the value a finished set() wrote, however many other reads are in flight."""
+    stale: list[tuple[int, object]] = []
+    async with concurrent_readers(store):
+        for i in range(STALE_READ_ROUNDS):
+            await store.set("counter", i)
+            value = await store.get("counter")
+            if value != i:
+                stale.append((i, value))
+    assert stale == []
+
+
+async def test_get_or_set_sees_finished_delete_while_other_reads_overlap(store: AsyncStore) -> None:
+    """get_or_set() calls its creator after a finished delete(), however many other reads are in flight."""
+
+    async def creator() -> str:
+        return "created"
+
+    stale: list[tuple[int, object]] = []
+    async with concurrent_readers(store):
+        for i in range(STALE_READ_ROUNDS):
+            await store.set("key", "deleted")
+            await store.delete("key")
+            value = await store.get_or_set("key", creator)
+            if value != "created":
+                stale.append((i, value))
+    assert stale == []
 
 
 async def test_clear_removes_all_entries(store: AsyncStore) -> None:
