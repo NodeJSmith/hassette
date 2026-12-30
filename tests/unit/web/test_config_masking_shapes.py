@@ -7,6 +7,7 @@ from collections.abc import Sequence
 from typing import Annotated, Any, Generic, Literal, NamedTuple, NewType, TypedDict
 
 import pytest
+import typing_extensions
 from pydantic import (
     AliasChoices,
     AliasPath,
@@ -338,6 +339,23 @@ class FilledDataclass(Holding[SecretStr]):
     pass
 
 
+class BackportedDict(typing_extensions.TypedDict):
+    password: SecretStr
+
+
+class PostponedExtras(BaseModel):
+    model_config = ConfigDict(extra="allow")
+
+    __pydantic_extra__: "dict[str, int]"
+    host: str = ""
+
+
+class PostponedSecretExtras(BaseModel):
+    model_config = ConfigDict(extra="allow")
+
+    __pydantic_extra__: "dict[str, SecretStr]"
+
+
 class Cat(BaseModel):
     kind: Literal["cat"]
     pw: SecretStr
@@ -367,6 +385,8 @@ class Dog(BaseModel):
         (dict[str, Holder] | None, {"a": {"Password": PLAINTEXT}}),
         (SetupOnly, {"token": PLAINTEXT}),
         (FilledDataclass, {"held": PLAINTEXT}),
+        (BackportedDict, {"password": PLAINTEXT}),
+        (PostponedSecretExtras, {"api": PLAINTEXT}),
     ],
 )
 def test_secret_reached_through_any_type_is_masked(annotation: Any, value: Any) -> None:
@@ -386,6 +406,14 @@ def test_plain_models_in_containers_are_opened() -> None:
         "hosts": [{"host": "nas", "password": MASK_SENTINEL}],
         "named": {"a": {"host": "nas", "pw": MASK_SENTINEL}},
     }
+
+
+def test_postponed_extras_that_hold_no_secret_are_shown() -> None:
+    class Config(AppConfig):
+        nested: PostponedExtras
+
+    values = {"nested": {"host": "nas", "retries": 3}}
+    assert mask_setting_values(Config, values) == values
 
 
 def test_typed_extras_on_the_config_itself_mask_undeclared_keys() -> None:

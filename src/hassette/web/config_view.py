@@ -44,13 +44,13 @@ from typing import (
     get_args,
     get_origin,
     get_type_hints,
-    is_typeddict,
 )
 
 import jsonref
 from hassette_wire import AppInstanceSettings
 from pydantic import AliasChoices, AliasPath, BaseModel, Json, RootModel, Secret, SecretBytes, SecretStr
 from pydantic.fields import FieldInfo
+from typing_extensions import is_typeddict  # typing's own misses a typing_extensions.TypedDict
 
 from hassette.app.app_config import AppConfig
 from hassette.app.loader import cached_class
@@ -459,9 +459,14 @@ def _field_type(field: FieldInfo) -> Any:
 def _extras_type(model: type[BaseModel]) -> Any:
     """Return the type ``model`` gives its undeclared keys' values through ``__pydantic_extra__``, or None."""
     for cls in model.__mro__[: model.__mro__.index(BaseModel)]:
-        if (annotation := get_annotations(cls).get("__pydantic_extra__")) is not None:
-            args = get_args(annotation)
-            return args[1] if len(args) == 2 else _UNINSPECTABLE
+        if "__pydantic_extra__" not in get_annotations(cls):
+            continue
+        try:
+            args = get_args(get_type_hints(cls, include_extras=True)["__pydantic_extra__"])
+        except Exception:
+            LOGGER.warning("Can't read the annotations of %s; masking it", cls, exc_info=True)
+            return _UNINSPECTABLE
+        return args[1] if len(args) == 2 else _UNINSPECTABLE
     return None
 
 
