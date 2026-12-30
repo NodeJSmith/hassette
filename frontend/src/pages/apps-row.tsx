@@ -182,7 +182,7 @@ export function AppRow({ item, view, name, nowMs, grouped }: AppRowProps) {
         testId={testId}
         icon={<TriggerIcon kind="none" />}
         title={item.name}
-        status={!grouped && <span>No runs recorded</span>}
+        status={!grouped && !runUnknown(item, view) && <span>No runs recorded</span>}
       >
         {runUnknown(item, view) ? "Its runs couldn't be read." : "Waiting for a trigger."}
       </Row>
@@ -192,7 +192,8 @@ export function AppRow({ item, view, name, nowMs, grouped }: AppRowProps) {
   const started = run.execution.execution_start_ts;
   const day = dayName(started, nowMs);
   // A day's heading already names it. The group of apps that only ran holds every day, so its rows say which.
-  const namedByGroup = grouped && day !== "Earlier" && !(view === "action" && !item.action);
+  const onlyRan = view === "action" && !item.action && !item.actionUnknown;
+  const namedByGroup = grouped && day !== "Earlier" && !onlyRan;
   const refused = run.calls.filter(isRefused).length;
   return (
     <Row

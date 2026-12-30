@@ -13,7 +13,8 @@ type HandlerRef = components["schemas"]["HandlerRef"];
 type StatusRow = Parameters<typeof appNeedsRestart>[1];
 
 export type AppsView = "action" | "recent";
-export type AppsGroup = "Needs a look" | DayName | "Ran, but made no calls" | "No runs recorded" | "Not running";
+export type AppsGroup =
+  "Needs a look" | DayName | "Ran, but made no calls" | "Runs couldn't be read" | "No runs recorded" | "Not running";
 
 export const GROUP_ORDER: readonly AppsGroup[] = [
   "Needs a look",
@@ -21,6 +22,7 @@ export const GROUP_ORDER: readonly AppsGroup[] = [
   "Yesterday",
   "Earlier",
   "Ran, but made no calls",
+  "Runs couldn't be read",
   "No runs recorded",
   "Not running",
 ];
@@ -253,7 +255,7 @@ export function groupOf(item: AppItem, view: AppsView, nowMs: number): AppsGroup
   if (item.problem) return "Needs a look";
   if (item.stopped) return "Not running";
   const run = shownRun(item, view);
-  if (!run) return "No runs recorded";
+  if (!run) return runUnknown(item, view) ? "Runs couldn't be read" : "No runs recorded";
   // With the last action unread, the app can't be said to have made no calls.
   if (view === "action" && !item.action && !item.actionUnknown) return "Ran, but made no calls";
   return dayName(run.execution.execution_start_ts, nowMs);
