@@ -132,7 +132,7 @@ When something did or didn't happen at a known time, start with everything recor
 hassette timeline --around 2026-05-22T05:00:00
 ```
 
-The rows run oldest first: runs, restarts, app status changes and Home Assistant connection changes within 15 minutes either side. Narrow to one app to add its writes and the events its listeners dropped:
+The rows run oldest first: runs, restarts, service failures, app status changes and Home Assistant connection changes within 15 minutes either side. Narrow to one app to add its writes and the events its listeners dropped:
 
 ```bash
 hassette timeline --around 2026-05-22T05:00:00 --window 5m --app porch

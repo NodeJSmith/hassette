@@ -32,6 +32,12 @@ class ServiceInfo(BaseModel):
     status: OpenResourceStatus
     ready_phase: str | None = None
     """Human-readable description of the current readiness phase, or None if not available."""
+    error: str | None = None
+    """The message of the error behind a failed or crashed status; ``None`` in every other status."""
+    error_type: str | None = None
+    """That error's exception class name."""
+    changed_at: float | None = None
+    """When ``status`` last changed (Unix epoch seconds); ``None`` before the first change."""
 
 
 class SystemStatusResponse(BaseModel):

@@ -138,16 +138,22 @@ SERVICE_CHILDREN = (
         class_name="WebsocketService",
         status=ResourceStatus.RUNNING,
         _ready_reason="connected",
+        status_error=None,
+        status_changed_at=1.0,
     ),
     SimpleNamespace(
         class_name="DatabaseService",
         status=ResourceStatus.FAILED,
         _ready_reason=None,
+        status_error=OSError("disk full"),
+        status_changed_at=2.0,
     ),
     SimpleNamespace(
         class_name="StateProxy",
         status=ResourceStatus.STARTING,
         _ready_reason=None,
+        status_error=None,
+        status_changed_at=None,
     ),
 )
 """The stub's framework children, which ``/api/health`` lists as services: a ready service, a failed one,

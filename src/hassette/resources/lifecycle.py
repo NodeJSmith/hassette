@@ -341,6 +341,7 @@ async def handle_running(resource: LifecycleMixin) -> None:
 
     resource.lifecycle_logger.debug("%s running", resource.unique_name, stacklevel=2)
     resource.status = ResourceStatus.RUNNING
+    resource.hassette.record_service_status(resource)
     event = create_service_status_event(resource, ResourceStatus.RUNNING)
     await resource.hassette.send_event(event)
 
@@ -386,6 +387,8 @@ async def send_failure_status(resource: LifecycleMixin, status: ResourceStatus, 
     status error escape would replace that failure on the way out with one nobody reports, so it is absorbed and
     reported here instead. Cancellation is not an ``Exception`` and still propagates.
     """
+    resource._status_error = exception
+    resource.hassette.record_service_status(resource)
     try:
         event = create_service_status_event(resource, status, exception)
         await resource.hassette.send_event(event)

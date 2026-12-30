@@ -50,6 +50,7 @@ from .bus_service import BusService
 from .command_executor import CommandExecutor
 from .database.service import DatabaseService
 from .database.session_manager import SessionManager
+from .database.telemetry.lifecycle_rows import record_service_change
 from .database.telemetry.query_service import TelemetryQueryService
 from .event_stream_service import ChannelState, EventStreamService
 from .file_watcher import FileWatcherService
@@ -142,6 +143,8 @@ class Hassette(HassetteAccessorsMixin, Resource):
         """Receives each failure ``report_failure()`` reports. One slot: the test harness passes its sink in."""
 
         # Set by escalate_service_failure() or a startup failure; run_forever() then raises FatalError after teardown.
+        self._failed_services: set[str] = set()
+        """Class names of the root's services that failed and haven't run since, for ``record_service_status``."""
         self._fatal_shutdown_reason: str | None = None
 
         # Tier 1 loop-responsiveness watchdog — installed in run_forever(), torn down in before_shutdown().
@@ -530,6 +533,24 @@ class Hassette(HassetteAccessorsMixin, Resource):
         ``hassette.resources.failure_report``).
         """
         deliver_failure(self, owner, exc, note=note)
+
+    def record_service_status(self, resource: Resource) -> None:
+        """Record one of this root's own services failing, or running again after it did. Never raises.
+
+        Only direct children count, the services ``GET /api/health`` lists. A first start, and every change of an
+        app or a service's own children, records nothing.
+        """
+        if resource.parent is not self:
+            return
+        name = resource.class_name
+        status = resource.status
+        if status in (ResourceStatus.FAILED, ResourceStatus.CRASHED):
+            self._failed_services.add(name)
+        elif name in self._failed_services:
+            self._failed_services.discard(name)
+        else:
+            return
+        record_service_change(self, name, resource._previous_status, status, resource.status_error)
 
     def report_service_failure(self, service: "Service", exc: BaseException) -> None:
         """Route a post-handoff service failure, never awaiting (spec 134 D8); the seam harnesses replace."""

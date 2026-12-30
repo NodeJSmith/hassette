@@ -558,6 +558,8 @@ class TestSystemStatus:
         mock_child.class_name = "WebsocketService"
         mock_child.status = ResourceStatus.RUNNING
         mock_child._ready_reason = "connected to HA"
+        mock_child.status_error = None
+        mock_child.status_changed_at = 100.0
         runtime.hassette.children = [mock_child]
 
         status = runtime.get_system_status()
@@ -567,6 +569,20 @@ class TestSystemStatus:
         assert len(status.services) == 1
         for service in status.services:
             assert isinstance(service.status, ResourceStatus)
+            assert (service.error, service.error_type, service.changed_at) == (None, None, 100.0)
+
+    def test_system_status_carries_a_failed_services_error(self, runtime: RuntimeQueryService) -> None:
+        failed = MagicMock()
+        failed.class_name = "BusService"
+        failed.status = ResourceStatus.FAILED
+        failed._ready_reason = None
+        failed.status_error = ValueError("boom")
+        failed.status_changed_at = 100.0
+        runtime.hassette.children = [failed]
+
+        [service] = runtime.get_system_status().services
+
+        assert (service.error, service.error_type, service.changed_at) == ("boom", "ValueError", 100.0)
 
     def test_get_system_status_reports_log_drop_counters_independently(self, runtime: RuntimeQueryService) -> None:
         cast("AsyncMock", runtime.hassette).get_log_queue_drops.return_value = 3

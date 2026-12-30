@@ -11,6 +11,7 @@ from hassette_wire import LogLevel
 from hassette.core.database.service import DatabaseService
 from hassette.core.database.telemetry.blocking_queries import BlockingQueriesMixin
 from hassette.core.database.telemetry.call_queries import CallQueriesMixin
+from hassette.core.database.telemetry.diagnostics_queries import DiagnosticsQueriesMixin
 from hassette.core.database.telemetry.execution_queries import ExecutionQueriesMixin
 from hassette.core.database.telemetry.helpers import STORAGE_ERRORS, fetch_all_as_dicts, row_to_dict, run_read_cleanup
 from hassette.core.database.telemetry.log_queries import LogQueriesMixin
@@ -28,6 +29,7 @@ if TYPE_CHECKING:
 class TelemetryQueryService(
     BlockingQueriesMixin,
     CallQueriesMixin,
+    DiagnosticsQueriesMixin,
     ExecutionQueriesMixin,
     LogQueriesMixin,
     RegistrationQueriesMixin,

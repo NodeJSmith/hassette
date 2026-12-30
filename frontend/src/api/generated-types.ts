@@ -607,6 +607,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/diagnostics/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Diagnostics History
+         * @description Return the range's restarts, lost Home Assistant connections, service failures and freezes.
+         */
+        get: operations["get_diagnostics_history_api_diagnostics_history_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/executions/{execution_id}": {
         parameters: {
             query?: never;
@@ -2020,6 +2040,40 @@ export interface components {
             unread_files?: components["schemas"]["UnreadFile"][];
         };
         /**
+         * ConnectionOutage
+         * @description One lost Home Assistant connection, from the drop until it came back.
+         */
+        ConnectionOutage: {
+            /** Started Ts */
+            started_ts: number;
+            /**
+             * Ended Ts
+             * @description When it reconnected, or when Hassette stopped. ``None`` while still down.
+             */
+            ended_ts?: number | null;
+            /**
+             * Duration Seconds
+             * @description Until ``ended_ts``, or until now while still down. ``None`` when ``rows_missing``.
+             */
+            duration_seconds?: number | null;
+            /**
+             * Ending
+             * @enum {string}
+             */
+            ending: "reconnected" | "hassette_stopped" | "still_down";
+            /**
+             * Cause
+             * @description Why it dropped or couldn't come back, in words. For display, not parsing.
+             */
+            cause?: string | null;
+            /**
+             * Rows Missing
+             * @description A connection change in this outage was never stored, so its length isn't known.
+             * @default false
+             */
+            rows_missing: boolean;
+        };
+        /**
          * DebugCaptureRequest
          * @description Request body for ``PUT /api/apps/{app_key}/debug`` and its instance-scoped twin.
          */
@@ -2189,6 +2243,37 @@ export interface components {
              * @description How many calls match, counting a call that named several of the devices once.
              */
             total: number;
+        };
+        /**
+         * DiagnosticsHistoryResponse
+         * @description What happened to Hassette in the requested range. Every list is newest first.
+         */
+        DiagnosticsHistoryResponse: {
+            /**
+             * Restarts
+             * @description Each start that followed an earlier run.
+             */
+            restarts: components["schemas"]["TimelineSessionStart"][];
+            /**
+             * Outages
+             * @description Lost connections that overlap the range.
+             */
+            outages: components["schemas"]["ConnectionOutage"][];
+            /**
+             * Service Failures
+             * @description Service failures that overlap the range.
+             */
+            service_failures: components["schemas"]["ServiceFailure"][];
+            /**
+             * Freezes
+             * @description The newest freezes in the range, capped.
+             */
+            freezes: components["schemas"]["Freeze"][];
+            /**
+             * Freeze Count
+             * @description Every freeze in the range, including any the cap left out of ``freezes``.
+             */
+            freeze_count: number;
         };
         /**
          * EntityCommandResponse
@@ -2480,6 +2565,41 @@ export interface components {
              *     runs.
              */
             caused_by?: components["schemas"]["CausingWrite"] | null;
+        };
+        /**
+         * Freeze
+         * @description One stretch in which a piece of code held the event loop, so nothing else ran.
+         */
+        Freeze: {
+            /**
+             * Ts
+             * @description When the freeze was detected.
+             */
+            ts: number;
+            /** Duration Seconds */
+            duration_seconds?: number | null;
+            /**
+             * App Key
+             * @description The app that caused it, when that's known.
+             */
+            app_key?: string | null;
+            /** Instance Name */
+            instance_name?: string | null;
+            /** @description The handler or job that was running, when ``app_key`` is set and its run was recorded. */
+            handler?: components["schemas"]["HandlerRef"] | null;
+            /**
+             * Reason
+             * @description Why no app is named: ``displaced``, an app was running but something else held the loop, or ``framework``,
+             *     no app was running. ``None`` when ``app_key`` is set.
+             */
+            reason?: ("displaced" | "framework") | null;
+            /** @description Innermost app-code frame in the stack, if any. */
+            app_frame?: components["schemas"]["BlockingFrameRef"] | null;
+            /**
+             * Stack
+             * @description The captured stack, innermost first. Empty when none was stored.
+             */
+            stack: components["schemas"]["StackFrame"][];
         };
         /**
          * HandlerRef
@@ -3372,6 +3492,40 @@ export interface components {
          */
         ScheduleStatusReason: "legacy_unknown" | "trigger_error";
         /**
+         * ServiceFailure
+         * @description One of Hassette's own services failing, until it ran again.
+         */
+        ServiceFailure: {
+            /**
+             * Service
+             * @description The service's class name, as ``GET /api/health`` lists it.
+             */
+            service: string;
+            /** Started Ts */
+            started_ts: number;
+            /**
+             * Ended Ts
+             * @description When it ran again, or when Hassette stopped. ``None`` while still down.
+             */
+            ended_ts?: number | null;
+            /**
+             * Duration Seconds
+             * @description Until ``ended_ts``, or until now while still down.
+             */
+            duration_seconds: number;
+            /**
+             * Ending
+             * @enum {string}
+             */
+            ending: "recovered" | "hassette_stopped" | "still_down";
+            /** @description The worst status it reached: ``crashed`` or ``failed``. */
+            status: components["schemas"]["ResourceStatus"];
+            /** Error */
+            error?: string | null;
+            /** Exception Type */
+            exception_type?: string | null;
+        };
+        /**
          * ServiceInfo
          * @description One framework service and its lifecycle status, listed in ``SystemStatusResponse.services``.
          */
@@ -3384,6 +3538,21 @@ export interface components {
              * @description Human-readable description of the current readiness phase, or None if not available.
              */
             ready_phase?: string | null;
+            /**
+             * Error
+             * @description The message of the error behind a failed or crashed status; ``None`` in every other status.
+             */
+            error?: string | null;
+            /**
+             * Error Type
+             * @description That error's exception class name.
+             */
+            error_type?: string | null;
+            /**
+             * Changed At
+             * @description When ``status`` last changed (Unix epoch seconds); ``None`` before the first change.
+             */
+            changed_at?: number | null;
         };
         /**
          * SessionRequest
@@ -3738,7 +3907,7 @@ export interface components {
              * Entries
              * @description Newest first. A lenient parse leaves out rows of a ``type`` this version doesn't know.
              */
-            entries: (components["schemas"]["TimelineRun"] | components["schemas"]["TimelineNearMiss"] | components["schemas"]["TimelineWrite"] | components["schemas"]["TimelineAppStatus"] | components["schemas"]["TimelineConnection"] | components["schemas"]["TimelineBlock"] | components["schemas"]["TimelineSessionStart"] | components["schemas"]["TimelineSessionEnd"])[];
+            entries: (components["schemas"]["TimelineRun"] | components["schemas"]["TimelineNearMiss"] | components["schemas"]["TimelineWrite"] | components["schemas"]["TimelineAppStatus"] | components["schemas"]["TimelineConnection"] | components["schemas"]["TimelineBlock"] | components["schemas"]["TimelineService"] | components["schemas"]["TimelineSessionStart"] | components["schemas"]["TimelineSessionEnd"])[];
             /**
              * Next Cursor
              * @description Pass as ``cursor``, with the same filters, for the next older page. ``None`` on the last page.
@@ -3778,6 +3947,33 @@ export interface components {
             /** Instance Name */
             instance_name: string;
             run: components["schemas"]["AppRun"];
+        };
+        /**
+         * TimelineService
+         * @description One of Hassette's own services failed, or ran again after failing.
+         */
+        TimelineService: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "service";
+            /** Ts */
+            ts: number;
+            /**
+             * Service
+             * @description The service's class name, as ``GET /api/health`` lists it.
+             */
+            service: string;
+            from_status?: components["schemas"]["ResourceStatus"] | null;
+            to_status: components["schemas"]["ResourceStatus"];
+            /** Exception Type */
+            exception_type?: string | null;
+            /**
+             * Error
+             * @description The failure's message, on a failed or crashed service.
+             */
+            error?: string | null;
         };
         /**
          * TimelineSessionEnd
@@ -5284,7 +5480,7 @@ export interface operations {
                 /** @description App instance name. Omit for every instance of the app. */
                 instance_name?: string | null;
                 /** @description Entry types to list. Omit for runs and framework rows, plus near misses and writes when app_key is given. handler, miss_reason and show=filtered also list near misses. */
-                include?: ("run" | "near_miss" | "write" | "app" | "connection" | "block" | "session_start" | "session_end")[] | null;
+                include?: ("run" | "near_miss" | "write" | "app" | "connection" | "block" | "service" | "session_start" | "session_end")[] | null;
                 /** @description Only these handler or job methods' runs and near misses, and no writes. Framework rows are still listed. */
                 handler?: string[] | null;
                 /** @description Only rows matching one of these; see TimelineShow. */
@@ -5360,6 +5556,48 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TimelineCountsResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description `telemetry_unavailable`: the telemetry store could not be read */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    get_diagnostics_history_api_diagnostics_history_get: {
+        parameters: {
+            query?: {
+                since?: number | null;
+                /** @description Upper time bound (epoch seconds). A near-miss hour that began before it is listed even when its last drop, the row's ts, came after. */
+                until?: number | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DiagnosticsHistoryResponse"];
                 };
             };
             /** @description Validation Error */

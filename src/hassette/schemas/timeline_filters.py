@@ -11,10 +11,11 @@ SOURCE_RANKS: dict[TimelineEntryType, int] = {
     "connection": 1,
     "block": 2,
     "app": 3,
-    "near_miss": 4,
-    "run": 5,
-    "write": 6,
-    "session_end": 7,
+    "service": 4,
+    "near_miss": 5,
+    "run": 6,
+    "write": 7,
+    "session_end": 8,
 }
 """Orders rows that share a timestamp, lowest first in time: a process starts before anything it records and ends
 after it. Stored in cursors, so a change invalidates the ones already issued."""

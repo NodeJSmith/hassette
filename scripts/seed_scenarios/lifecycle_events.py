@@ -18,6 +18,7 @@ from hassette.core.database.telemetry.lifecycle_rows import (
     BlockDetails,
     ConnectionDetails,
     LifecycleDetails,
+    ServiceDetails,
     serialize_details,
 )
 from hassette.types.enums import BlockReason, ConnectionState, ResourceStatus
@@ -157,6 +158,26 @@ def app_lifecycle_steps(
             details=details,
         )
         for offset, old, new, details in steps
+    ]
+
+
+def service_failure_steps(*, service: str, at_offset: float, down_seconds: float) -> list[LifecycleStep]:
+    """Build one framework service failing and running again ``down_seconds`` later."""
+    return [
+        LifecycleStep(
+            at=ts(at_offset),
+            kind="service",
+            from_status=ResourceStatus.RUNNING,
+            to_status=ResourceStatus.FAILED,
+            details=ServiceDetails(service=service, exception_type="OSError", error="disk I/O error"),
+        ),
+        LifecycleStep(
+            at=ts(at_offset + down_seconds),
+            kind="service",
+            from_status=ResourceStatus.STARTING,
+            to_status=ResourceStatus.RUNNING,
+            details=ServiceDetails(service=service),
+        ),
     ]
 
 

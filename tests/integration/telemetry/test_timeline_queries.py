@@ -326,3 +326,11 @@ class TestTimeline:
         assert await read(query_service, app_key=APP, include=("near_miss",)) == ["near_miss@106"]
         handlers, _ = await query_service.get_timeline_counts(TimelineFilters(app_key=APP))
         assert WAIT_FOR_HANDLER_METHOD not in [row.handler_method for row in handlers]
+
+    async def test_service_rows_are_listed_whichever_app_is_picked(
+        self, query_service: TelemetryQueryService, db: DbFixture
+    ) -> None:
+        db_svc, _ = db
+        await insert_lifecycle(db_svc, 2, 200.0, "service", "failed", details={"service": "BusService"})
+
+        assert await read(query_service, app_key=APP, since=200.0) == ["service@200"]

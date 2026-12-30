@@ -322,6 +322,7 @@ def success_requests(ids: SeedIds) -> list[FixtureRequest]:
         FixtureRequest("called-devices", "GET", "/api/calls/devices"),
         FixtureRequest("timeline", "GET", "/api/timeline"),
         FixtureRequest("timeline-counts", "GET", "/api/timeline/counts"),
+        FixtureRequest("diagnostics-history", "GET", "/api/diagnostics/history"),
         FixtureRequest("bus-listeners", "GET", "/api/bus/listeners", query=ALL_TIERS),
         FixtureRequest("config", "GET", "/api/config"),
         FixtureRequest("telemetry-status", "GET", "/api/telemetry/status"),

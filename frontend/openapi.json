@@ -2490,6 +2490,7 @@
                       "app",
                       "connection",
                       "block",
+                      "service",
                       "session_start",
                       "session_end"
                     ],
@@ -2808,6 +2809,87 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/TimelineCountsResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "`telemetry_unavailable`: the telemetry store could not be read",
+            "x-problem-codes": [
+              "telemetry_unavailable"
+            ],
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/diagnostics/history": {
+      "get": {
+        "tags": [
+          "diagnostics"
+        ],
+        "summary": "Get Diagnostics History",
+        "description": "Return the range's restarts, lost Home Assistant connections, service failures and freezes.",
+        "operationId": "get_diagnostics_history_api_diagnostics_history_get",
+        "parameters": [
+          {
+            "name": "since",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Since"
+            }
+          },
+          {
+            "name": "until",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Upper time bound (epoch seconds). A near-miss hour that began before it is listed even when its last drop, the row's ts, came after.",
+              "title": "Until"
+            },
+            "description": "Upper time bound (epoch seconds). A near-miss hour that began before it is listed even when its last drop, the row's ts, came after."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DiagnosticsHistoryResponse"
                 }
               }
             }
@@ -6159,6 +6241,72 @@
         "title": "ConfigSchemaResponse",
         "description": "Complete Hassette configuration as a JSON schema plus current values.\n\n``config_schema`` is the fully-inlined JSON schema (all ``$ref``/``$defs`` resolved)\nderived from ``HassetteConfig.model_json_schema()``.  ``config_values`` is the current\nconfiguration serialized to JSON with ``SecretStr`` fields replaced by a masked\nplaceholder.  Every field and nested group is present \u2014 nothing is omitted.\n``config_defaults`` mirrors the shape of ``config_values`` and holds each field's schema\ndefault; a field with no schema default (including ``default_factory`` fields) is omitted."
       },
+      "ConnectionOutage": {
+        "properties": {
+          "started_ts": {
+            "type": "number",
+            "title": "Started Ts"
+          },
+          "ended_ts": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ended Ts",
+            "description": "When it reconnected, or when Hassette stopped. ``None`` while still down."
+          },
+          "duration_seconds": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Duration Seconds",
+            "description": "Until ``ended_ts``, or until now while still down. ``None`` when ``rows_missing``."
+          },
+          "ending": {
+            "type": "string",
+            "enum": [
+              "reconnected",
+              "hassette_stopped",
+              "still_down"
+            ],
+            "title": "Ending"
+          },
+          "cause": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cause",
+            "description": "Why it dropped or couldn't come back, in words. For display, not parsing."
+          },
+          "rows_missing": {
+            "type": "boolean",
+            "title": "Rows Missing",
+            "description": "A connection change in this outage was never stored, so its length isn't known.",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "started_ts",
+          "ending"
+        ],
+        "title": "ConnectionOutage",
+        "description": "One lost Home Assistant connection, from the drop until it came back."
+      },
       "DebugCaptureRequest": {
         "properties": {
           "enabled": {
@@ -6467,6 +6615,57 @@
         ],
         "title": "DeviceCallsResponse",
         "description": "Recorded calls to the devices that match a request."
+      },
+      "DiagnosticsHistoryResponse": {
+        "properties": {
+          "restarts": {
+            "items": {
+              "$ref": "#/components/schemas/TimelineSessionStart"
+            },
+            "type": "array",
+            "title": "Restarts",
+            "description": "Each start that followed an earlier run."
+          },
+          "outages": {
+            "items": {
+              "$ref": "#/components/schemas/ConnectionOutage"
+            },
+            "type": "array",
+            "title": "Outages",
+            "description": "Lost connections that overlap the range."
+          },
+          "service_failures": {
+            "items": {
+              "$ref": "#/components/schemas/ServiceFailure"
+            },
+            "type": "array",
+            "title": "Service Failures",
+            "description": "Service failures that overlap the range."
+          },
+          "freezes": {
+            "items": {
+              "$ref": "#/components/schemas/Freeze"
+            },
+            "type": "array",
+            "title": "Freezes",
+            "description": "The newest freezes in the range, capped."
+          },
+          "freeze_count": {
+            "type": "integer",
+            "title": "Freeze Count",
+            "description": "Every freeze in the range, including any the cap left out of ``freezes``."
+          }
+        },
+        "type": "object",
+        "required": [
+          "restarts",
+          "outages",
+          "service_failures",
+          "freezes",
+          "freeze_count"
+        ],
+        "title": "DiagnosticsHistoryResponse",
+        "description": "What happened to Hassette in the requested range. Every list is newest first."
       },
       "EntityCommandResponse": {
         "properties": {
@@ -6939,6 +7138,102 @@
         "type": "object",
         "title": "ExecutionTrigger",
         "description": "The event that fired a handler execution: which event, entity and value change.\n\nOld and new values are display strings, not typed values: a string as Home Assistant reports\nit, anything else as compact JSON, cut to 255 characters with a trailing ``\u2026``. Duration and\ndebounced runs describe the event that started the hold or debounce, not the state when the\nhandler ran."
+      },
+      "Freeze": {
+        "properties": {
+          "ts": {
+            "type": "number",
+            "title": "Ts",
+            "description": "When the freeze was detected."
+          },
+          "duration_seconds": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Duration Seconds"
+          },
+          "app_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "App Key",
+            "description": "The app that caused it, when that's known."
+          },
+          "instance_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Instance Name"
+          },
+          "handler": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/HandlerRef"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The handler or job that was running, when ``app_key`` is set and its run was recorded."
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "displaced",
+                  "framework"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason",
+            "description": "Why no app is named: ``displaced``, an app was running but something else held the loop, or ``framework``,\nno app was running. ``None`` when ``app_key`` is set."
+          },
+          "app_frame": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BlockingFrameRef"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Innermost app-code frame in the stack, if any."
+          },
+          "stack": {
+            "items": {
+              "$ref": "#/components/schemas/StackFrame"
+            },
+            "type": "array",
+            "title": "Stack",
+            "description": "The captured stack, innermost first. Empty when none was stored."
+          }
+        },
+        "type": "object",
+        "required": [
+          "ts",
+          "stack"
+        ],
+        "title": "Freeze",
+        "description": "One stretch in which a piece of code held the event loop, so nothing else ran."
       },
       "HandlerRef": {
         "properties": {
@@ -8606,6 +8901,81 @@
         "title": "ScheduleStatusReason",
         "description": "Qualifies a ``ScheduleStatus`` when the status alone does not explain the job's state.\n\nAbsent when the status needs no qualification."
       },
+      "ServiceFailure": {
+        "properties": {
+          "service": {
+            "type": "string",
+            "title": "Service",
+            "description": "The service's class name, as ``GET /api/health`` lists it."
+          },
+          "started_ts": {
+            "type": "number",
+            "title": "Started Ts"
+          },
+          "ended_ts": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ended Ts",
+            "description": "When it ran again, or when Hassette stopped. ``None`` while still down."
+          },
+          "duration_seconds": {
+            "type": "number",
+            "title": "Duration Seconds",
+            "description": "Until ``ended_ts``, or until now while still down."
+          },
+          "ending": {
+            "type": "string",
+            "enum": [
+              "recovered",
+              "hassette_stopped",
+              "still_down"
+            ],
+            "title": "Ending"
+          },
+          "status": {
+            "$ref": "#/components/schemas/ResourceStatus",
+            "description": "The worst status it reached: ``crashed`` or ``failed``."
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "exception_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Exception Type"
+          }
+        },
+        "type": "object",
+        "required": [
+          "service",
+          "started_ts",
+          "duration_seconds",
+          "ending",
+          "status"
+        ],
+        "title": "ServiceFailure",
+        "description": "One of Hassette's own services failing, until it ran again."
+      },
       "ServiceInfo": {
         "properties": {
           "name": {
@@ -8626,6 +8996,42 @@
             ],
             "title": "Ready Phase",
             "description": "Human-readable description of the current readiness phase, or None if not available."
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error",
+            "description": "The message of the error behind a failed or crashed status; ``None`` in every other status."
+          },
+          "error_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error Type",
+            "description": "That error's exception class name."
+          },
+          "changed_at": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Changed At",
+            "description": "When ``status`` last changed (Unix epoch seconds); ``None`` before the first change."
           }
         },
         "type": "object",
@@ -9261,6 +9667,9 @@
                   "$ref": "#/components/schemas/TimelineBlock"
                 },
                 {
+                  "$ref": "#/components/schemas/TimelineService"
+                },
+                {
                   "$ref": "#/components/schemas/TimelineSessionStart"
                 },
                 {
@@ -9275,6 +9684,7 @@
                   "connection": "#/components/schemas/TimelineConnection",
                   "near_miss": "#/components/schemas/TimelineNearMiss",
                   "run": "#/components/schemas/TimelineRun",
+                  "service": "#/components/schemas/TimelineService",
                   "session_end": "#/components/schemas/TimelineSessionEnd",
                   "session_start": "#/components/schemas/TimelineSessionStart",
                   "write": "#/components/schemas/TimelineWrite"
@@ -9354,6 +9764,69 @@
         ],
         "title": "TimelineRun",
         "description": "One run of a handler or job."
+      },
+      "TimelineService": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "service",
+            "title": "Type",
+            "default": "service"
+          },
+          "ts": {
+            "type": "number",
+            "title": "Ts"
+          },
+          "service": {
+            "type": "string",
+            "title": "Service",
+            "description": "The service's class name, as ``GET /api/health`` lists it."
+          },
+          "from_status": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ResourceStatus"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "to_status": {
+            "$ref": "#/components/schemas/ResourceStatus"
+          },
+          "exception_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Exception Type"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error",
+            "description": "The failure's message, on a failed or crashed service."
+          }
+        },
+        "type": "object",
+        "required": [
+          "ts",
+          "service",
+          "to_status"
+        ],
+        "title": "TimelineService",
+        "description": "One of Hassette's own services failed, or ran again after failing."
       },
       "TimelineSessionEnd": {
         "properties": {

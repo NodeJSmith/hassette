@@ -1,4 +1,5 @@
 import asyncio
+import time
 import typing
 from typing import Any, Protocol
 
@@ -36,6 +37,7 @@ class _HassetteP(Protocol):
 
     async def send_event(self, event: Any) -> None: ...
     def report_failure(self, owner: Any, exc: BaseException, *, note: str | None = None) -> None: ...
+    def record_service_status(self, resource: Any) -> None: ...
 
 
 # shim for typing only - LifecycleMixin needs these attributes to be present
@@ -152,6 +154,12 @@ class LifecycleMixin(_LifecycleHostP):
     _status: ResourceStatus = ResourceStatus.NOT_STARTED
     """Current status of the instance."""
 
+    _status_changed_at: float | None = None
+    """When ``status`` last changed (Unix epoch seconds); ``None`` before the first change."""
+
+    _status_error: BaseException | None = None
+    """The exception behind the current FAILED or CRASHED status; ``None`` in every other status."""
+
     def __init__(self) -> None:
         self.ready_event = asyncio.Event()
         self.shutdown_event = asyncio.Event()
@@ -221,6 +229,19 @@ class LifecycleMixin(_LifecycleHostP):
 
         self._previous_status = old
         self._status = value
+        self._status_changed_at = time.time()
+        # Set again by whoever moved to a failure status, right after this.
+        self._status_error = None
+
+    @property
+    def status_changed_at(self) -> float | None:
+        """When ``status`` last changed (Unix epoch seconds); ``None`` before the first change."""
+        return self._status_changed_at
+
+    @property
+    def status_error(self) -> BaseException | None:
+        """The exception behind the current FAILED or CRASHED status, or ``None``."""
+        return self._status_error
 
     def is_ready(self) -> bool:
         """Check if the instance is ready.

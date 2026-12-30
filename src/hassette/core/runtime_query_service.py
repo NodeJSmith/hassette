@@ -40,6 +40,7 @@ from hassette.schemas.app_snapshots import AppInstanceInfo, AppListingSnapshot, 
 from hassette.schemas.ws_queue import WsClientSignal, WsQueueItem
 from hassette.types.enums import ResourceRole, Topic
 from hassette.utils import get_version
+from hassette.utils.exception_utils import failure_type_name
 from hassette.web.mappers import config_reload_error_from, declared_entity_from
 
 if TYPE_CHECKING:
@@ -421,6 +422,9 @@ class RuntimeQueryService(Resource):
                 name=child.class_name,
                 status=child.status,
                 ready_phase=getattr(child, "_ready_reason", None),
+                error=None if child.status_error is None else str(child.status_error),
+                error_type=None if child.status_error is None else failure_type_name(child.status_error),
+                changed_at=child.status_changed_at,
             )
             for child in self.hassette.children
         ]
