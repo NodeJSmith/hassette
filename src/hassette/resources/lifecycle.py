@@ -381,7 +381,9 @@ async def handle_crash(resource: LifecycleMixin, exception: Exception) -> None:
 
 
 async def send_failure_status(resource: LifecycleMixin, status: ResourceStatus, exception: BaseException) -> None:
-    """Emit the FAILED or CRASHED status event; an error building or sending it is reported as a failure of its own.
+    """Keep the error on the resource, record the change, and emit the FAILED or CRASHED status event.
+
+    An error building or sending the event is reported as a failure of its own.
 
     The failure being recorded was already reported by the caller, which re-raises it or carries on. Letting the
     status error escape would replace that failure on the way out with one nobody reports, so it is absorbed and

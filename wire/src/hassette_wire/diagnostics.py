@@ -83,7 +83,7 @@ class DiagnosticsHistoryResponse(BaseModel):
     model_config = ConfigDict(use_attribute_docstrings=True)
 
     restarts: list[TimelineSessionStart]
-    """Each start that followed an earlier run."""
+    """Each start that followed an earlier run, the newest 500."""
     outages: list[ConnectionOutage]
     """Lost connections that overlap the range."""
     service_failures: list[ServiceFailure]

@@ -22,7 +22,7 @@ from hassette_wire import ResourceStatus, TimelineBlockStatus
 from pydantic import BaseModel, ConfigDict
 
 from hassette.types.enums import BlockReason, ConnectionState
-from hassette.utils.exception_utils import failure_type_name
+from hassette.utils.exception_utils import exception_message, failure_type_name
 
 if typing.TYPE_CHECKING:
     from hassette import Hassette
@@ -150,7 +150,7 @@ def record_service_change(
             details=ServiceDetails(
                 service=service,
                 exception_type=None if error is None else failure_type_name(error),
-                error=None if error is None else str(error),
+                error=None if error is None else exception_message(error),
             ),
         ),
     )

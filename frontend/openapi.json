@@ -2401,7 +2401,7 @@
           "timeline"
         ],
         "summary": "Get Timeline",
-        "description": "Return recorded runs, near misses, writes, app, connection and block changes and restarts, newest first.\n\nIt reports what was recorded and draws no conclusions. Near misses are stored about 30 seconds after the drop.",
+        "description": "Return recorded runs, near misses, writes, restarts, service failures and other changes, newest first.\n\nIt reports what was recorded and draws no conclusions. Near misses are stored about 30 seconds after the drop.",
         "operationId": "get_timeline_api_timeline_get",
         "parameters": [
           {
@@ -2451,10 +2451,10 @@
                   "type": "null"
                 }
               ],
-              "description": "Only this app. Connection changes and restarts are still listed, since they affect every app.",
+              "description": "Only this app. Restarts, service failures and connection changes are still listed, since they affect every app.",
               "title": "App Key"
             },
-            "description": "Only this app. Connection changes and restarts are still listed, since they affect every app."
+            "description": "Only this app. Restarts, service failures and connection changes are still listed, since they affect every app."
           },
           {
             "name": "instance_name",
@@ -2745,10 +2745,10 @@
                   "type": "null"
                 }
               ],
-              "description": "Only this app. Connection changes and restarts are still listed, since they affect every app.",
+              "description": "Only this app. Restarts, service failures and connection changes are still listed, since they affect every app.",
               "title": "App Key"
             },
-            "description": "Only this app. Connection changes and restarts are still listed, since they affect every app."
+            "description": "Only this app. Restarts, service failures and connection changes are still listed, since they affect every app."
           },
           {
             "name": "instance_name",
@@ -2877,10 +2877,10 @@
                   "type": "null"
                 }
               ],
-              "description": "Upper time bound (epoch seconds). A near-miss hour that began before it is listed even when its last drop, the row's ts, came after.",
+              "description": "Only records at or before this time.",
               "title": "Until"
             },
-            "description": "Upper time bound (epoch seconds). A near-miss hour that began before it is listed even when its last drop, the row's ts, came after."
+            "description": "Only records at or before this time."
           }
         ],
         "responses": {
@@ -6624,7 +6624,7 @@
             },
             "type": "array",
             "title": "Restarts",
-            "description": "Each start that followed an earlier run."
+            "description": "Each start that followed an earlier run, the newest 500."
           },
           "outages": {
             "items": {
@@ -9009,7 +9009,7 @@
             "title": "Error",
             "description": "The message of the error behind a failed or crashed status; ``None`` in every other status."
           },
-          "error_type": {
+          "exception_type": {
             "anyOf": [
               {
                 "type": "string"
@@ -9018,7 +9018,7 @@
                 "type": "null"
               }
             ],
-            "title": "Error Type",
+            "title": "Exception Type",
             "description": "That error's exception class name."
           },
           "changed_at": {

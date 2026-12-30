@@ -574,7 +574,7 @@ export interface paths {
         };
         /**
          * Get Timeline
-         * @description Return recorded runs, near misses, writes, app, connection and block changes and restarts, newest first.
+         * @description Return recorded runs, near misses, writes, restarts, service failures and other changes, newest first.
          *
          *     It reports what was recorded and draws no conclusions. Near misses are stored about 30 seconds after the drop.
          */
@@ -2251,7 +2251,7 @@ export interface components {
         DiagnosticsHistoryResponse: {
             /**
              * Restarts
-             * @description Each start that followed an earlier run.
+             * @description Each start that followed an earlier run, the newest 500.
              */
             restarts: components["schemas"]["TimelineSessionStart"][];
             /**
@@ -3544,10 +3544,10 @@ export interface components {
              */
             error?: string | null;
             /**
-             * Error Type
+             * Exception Type
              * @description That error's exception class name.
              */
-            error_type?: string | null;
+            exception_type?: string | null;
             /**
              * Changed At
              * @description When ``status`` last changed (Unix epoch seconds); ``None`` before the first change.
@@ -5475,7 +5475,7 @@ export interface operations {
                 since?: number | null;
                 /** @description Upper time bound (epoch seconds). A near-miss hour that began before it is listed even when its last drop, the row's ts, came after. */
                 until?: number | null;
-                /** @description Only this app. Connection changes and restarts are still listed, since they affect every app. */
+                /** @description Only this app. Restarts, service failures and connection changes are still listed, since they affect every app. */
                 app_key?: string | null;
                 /** @description App instance name. Omit for every instance of the app. */
                 instance_name?: string | null;
@@ -5536,7 +5536,7 @@ export interface operations {
                 since?: number | null;
                 /** @description Upper time bound (epoch seconds). A near-miss hour that began before it is listed even when its last drop, the row's ts, came after. */
                 until?: number | null;
-                /** @description Only this app. Connection changes and restarts are still listed, since they affect every app. */
+                /** @description Only this app. Restarts, service failures and connection changes are still listed, since they affect every app. */
                 app_key?: string | null;
                 /** @description App instance name. Omit for every instance of the app. */
                 instance_name?: string | null;
@@ -5582,7 +5582,7 @@ export interface operations {
         parameters: {
             query?: {
                 since?: number | null;
-                /** @description Upper time bound (epoch seconds). A near-miss hour that began before it is listed even when its last drop, the row's ts, came after. */
+                /** @description Only records at or before this time. */
                 until?: number | null;
             };
             header?: never;

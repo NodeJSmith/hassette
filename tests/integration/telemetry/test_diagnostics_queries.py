@@ -99,6 +99,15 @@ class TestOutagePairing:
         assert (outage.rows_missing, outage.duration_seconds, outage.ending) == (True, None, "reconnected")
 
 
+def test_a_crashed_runs_end_never_precedes_what_it_cut_short() -> None:
+    [failure] = pair_service_failures(service_rows((10.0, "Bus", "failed"), stopped_at=8.0), now=NOW)
+
+    assert (failure.ended_ts, failure.duration_seconds) == (10.0, 0.0)
+    assert outages((10.0, "connected", "connecting", "refused"), stopped_at=8.0) == [
+        (10.0, 10.0, 0.0, "hassette_stopped", "refused")
+    ]
+
+
 class TestServicePairing:
     def test_failure_ends_when_the_service_runs_again(self) -> None:
         rows = service_rows((10.0, "Bus", "failed"), (11.0, "Bus", "crashed"), (15.0, "Bus", "running"))

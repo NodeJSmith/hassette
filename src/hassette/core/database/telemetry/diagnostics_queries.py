@@ -12,11 +12,25 @@ from itertools import groupby
 from operator import itemgetter
 from typing import TYPE_CHECKING, Any
 
-from hassette_wire import ConnectionOutage, Freeze, ResourceStatus, ServiceFailure, TimelineSessionStart
+from hassette_wire import (
+    ConnectionOutage,
+    Freeze,
+    OutageEnding,
+    ResourceStatus,
+    ServiceFailure,
+    ServiceFailureEnding,
+    TimelineSessionStart,
+)
 
-from hassette.core.database.telemetry.blocking_findings import all_apps_classifier, classifier_for_apps, decode_stacks
+from hassette.core.database.telemetry.blocking_findings import (
+    all_apps_classifier,
+    classifier_for_apps,
+    decode_stacks,
+    unattributed_reason,
+)
 from hassette.core.database.telemetry.helpers import (
     SQL_HANDLER_REF_COLUMNS,
+    SQL_REGISTRATION_JOINS,
     SQL_SOURCE_TIER_APP,
     fetch_all_as_dicts,
     handler_ref,
@@ -60,7 +74,7 @@ def pair_outages(rows: Sequence[Mapping[str, Any]], *, now: float) -> list[Conne
     rows_missing = retried = False
     previous: str | None = None
 
-    def close(started: float, ended: float | None, ending: str) -> ConnectionOutage:
+    def close(started: float, ended: float | None, ending: OutageEnding) -> ConnectionOutage:
         duration = None if rows_missing else max(0.0, (now if ended is None else ended) - started)
         return ConnectionOutage.model_validate(
             {
@@ -74,16 +88,20 @@ def pair_outages(rows: Sequence[Mapping[str, Any]], *, now: float) -> list[Conne
         )
 
     for row in rows:
-        broken = previous is not None and row["from_status"] != previous
-        # A connection that was up and now leaves a state other than connected lost the row for its drop.
-        dropped = row["from_status"] == ConnectionState.CONNECTED or (broken and previous == ConnectionState.CONNECTED)
+        row_gap = previous is not None and row["from_status"] != previous
+        # The row says it left connected, or the one before it connected and the row for the drop is missing.
+        left_connected = row["from_status"] == ConnectionState.CONNECTED or (
+            row_gap and previous == ConnectionState.CONNECTED
+        )
         previous = row["to_status"]
         if started is None:
-            if not dropped or (row["to_status"] == ConnectionState.CONNECTED and not broken):
+            # A row that reaches connected ends nothing unless rows before it are missing. Then the drop and the
+            # recovery are both this row: an outage of unknown length.
+            if not left_connected or (row["to_status"] == ConnectionState.CONNECTED and not row_gap):
                 continue
-            started, cause, rows_missing, retried = row["ts"], None, broken, False
+            started, cause, rows_missing, retried = row["ts"], None, row_gap, False
         else:
-            rows_missing = rows_missing or broken
+            rows_missing = rows_missing or row_gap
         cause = cause or json.loads(row["details"]).get("cause")
         if row["to_status"] == ConnectionState.CONNECTED:
             outages.append(close(started, row["ts"], "reconnected"))
@@ -94,6 +112,9 @@ def pair_outages(rows: Sequence[Mapping[str, Any]], *, now: float) -> list[Conne
     if started is None:
         return outages
     stopped_at = rows[-1]["stopped_at"]
+    if stopped_at is not None:
+        # After a crash the session ends at its last heartbeat, which can precede the drop.
+        stopped_at = max(stopped_at, started)
     if stopped_at is None:
         outages.append(close(started, None, "still_down"))
     # Stopping Hassette closes the socket, which looks like a drop: one that was never retried and names no cause.
@@ -103,11 +124,14 @@ def pair_outages(rows: Sequence[Mapping[str, Any]], *, now: float) -> list[Conne
 
 
 def pair_service_failures(rows: Sequence[Mapping[str, Any]], *, now: float) -> list[ServiceFailure]:
-    """Turn one session's service rows, in ``id`` order, into each service's failures."""
+    """Turn one session's service rows, in ``id`` order, into each service's failures.
+
+    A failure keeps its first error, and the worst status it reached.
+    """
     open_failures: dict[str, dict[str, Any]] = {}
     failures: list[ServiceFailure] = []
 
-    def close(failure: dict[str, Any], ended: float | None, ending: str) -> ServiceFailure:
+    def close(failure: dict[str, Any], ended: float | None, ending: ServiceFailureEnding) -> ServiceFailure:
         duration = max(0.0, (now if ended is None else ended) - failure["started_ts"])
         return ServiceFailure.model_validate(
             {**failure, "ended_ts": ended, "duration_seconds": duration, "ending": ending}
@@ -134,8 +158,11 @@ def pair_service_failures(rows: Sequence[Mapping[str, Any]], *, now: float) -> l
 
     if open_failures:
         stopped_at = rows[-1]["stopped_at"]
-        ending = "still_down" if stopped_at is None else "hassette_stopped"
-        failures.extend(close(failure, stopped_at, ending) for failure in open_failures.values())
+        ending: ServiceFailureEnding = "still_down" if stopped_at is None else "hassette_stopped"
+        for failure in open_failures.values():
+            # After a crash the session ends at its last heartbeat, which can precede the failure.
+            ended = None if stopped_at is None else max(stopped_at, failure["started_ts"])
+            failures.append(close(failure, ended, ending))
     return failures
 
 
@@ -193,8 +220,7 @@ class DiagnosticsQueriesMixin:
                    be.source_tier = {SQL_SOURCE_TIER_APP} AS attributed, {SQL_HANDLER_REF_COLUMNS}
             FROM blocking_events be
             LEFT JOIN executions e ON e.execution_id = be.execution_id
-            LEFT JOIN listeners l ON l.id = e.listener_id
-            LEFT JOIN scheduled_jobs sj ON sj.id = e.job_id
+            {SQL_REGISTRATION_JOINS}
             WHERE {_FREEZE_WHERE}
             ORDER BY be.detected_ts DESC, be.id DESC
             LIMIT :limit
@@ -213,9 +239,7 @@ def freezes_from_rows(rows: list[dict[str, Any]], app_dirs: "Mapping[str, PurePa
         attributed = bool(row["attributed"])
         classifier = for_app(row["app_key"]) if attributed else any_app
         index = classifier.find_call_site(frames)
-        reason = None
-        if not attributed:
-            reason = "displaced" if row["reason"] == "displaced" else "framework"
+        reason = None if attributed else unattributed_reason(row["reason"])
         duration_ms = row["stall_duration_ms"]
         freezes.append(
             Freeze(

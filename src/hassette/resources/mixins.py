@@ -230,7 +230,7 @@ class LifecycleMixin(_LifecycleHostP):
         self._previous_status = old
         self._status = value
         self._status_changed_at = time.time()
-        # Set again by whoever moved to a failure status, right after this.
+        # send_failure_status() sets it again right after moving to FAILED or CRASHED.
         self._status_error = None
 
     @property

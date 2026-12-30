@@ -142,9 +142,10 @@ class Hassette(HassetteAccessorsMixin, Resource):
         self.failure_sink: FailureSinkT | None = None
         """Receives each failure ``report_failure()`` reports. One slot: the test harness passes its sink in."""
 
-        # Set by escalate_service_failure() or a startup failure; run_forever() then raises FatalError after teardown.
         self._failed_services: set[str] = set()
         """Class names of the root's services that failed and haven't run since, for ``record_service_status``."""
+
+        # Set by escalate_service_failure() or a startup failure; run_forever() then raises FatalError after teardown.
         self._fatal_shutdown_reason: str | None = None
 
         # Tier 1 loop-responsiveness watchdog — installed in run_forever(), torn down in before_shutdown().

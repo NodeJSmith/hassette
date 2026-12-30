@@ -22,6 +22,7 @@ from hassette_wire import (
     HandlerRef,
     StackFrame,
     UnattributedBlockingResponse,
+    UnattributedReason,
     UnattributedStall,
 )
 
@@ -87,6 +88,14 @@ class FindingBuilder:
             last_seen_ts=self.last_seen_ts,
             latest_stack=self.latest_stack,
         )
+
+
+def unattributed_reason(stored: str | None) -> UnattributedReason:
+    """Why a framework-tier event names no app.
+
+    A NULL reason predates migration 007; ``source_tier='framework'`` is all it can say.
+    """
+    return "displaced" if stored == "displaced" else "framework"
 
 
 def all_apps_classifier(app_dirs: Mapping[str, PurePath]) -> FrameClassifier:
@@ -220,8 +229,7 @@ def summarize_unattributed(
             UnattributedStall(
                 detected_ts=row["detected_ts"],
                 tier=row["tier"],
-                # NULL reason predates migration 007; source_tier='framework' is all it can say.
-                reason="displaced" if row["reason"] == "displaced" else "framework",
+                reason=unattributed_reason(row["reason"]),
                 stall_duration_ms=row["stall_duration_ms"],
                 primitive=row["primitive"],
                 app_frame=classifier.ref(frames[idx]) if idx is not None else None,

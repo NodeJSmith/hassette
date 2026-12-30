@@ -3,9 +3,8 @@
 from fastapi import APIRouter
 from hassette_wire import DiagnosticsHistoryResponse, ProblemCode
 
-from hassette.web.dependencies import SinceQuery, TelemetryDep
+from hassette.web.dependencies import SinceQuery, TelemetryDep, UntilQuery
 from hassette.web.errors import problem_responses
-from hassette.web.routes.timeline import UntilQuery
 
 router = APIRouter(prefix="/diagnostics", tags=["diagnostics"])
 

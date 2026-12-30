@@ -569,7 +569,7 @@ class TestSystemStatus:
         assert len(status.services) == 1
         for service in status.services:
             assert isinstance(service.status, ResourceStatus)
-            assert (service.error, service.error_type, service.changed_at) == (None, None, 100.0)
+            assert (service.error, service.exception_type, service.changed_at) == (None, None, 100.0)
 
     def test_system_status_carries_a_failed_services_error(self, runtime: RuntimeQueryService) -> None:
         failed = MagicMock()
@@ -582,7 +582,7 @@ class TestSystemStatus:
 
         [service] = runtime.get_system_status().services
 
-        assert (service.error, service.error_type, service.changed_at) == ("boom", "ValueError", 100.0)
+        assert (service.error, service.exception_type, service.changed_at) == ("boom", "ValueError", 100.0)
 
     def test_get_system_status_reports_log_drop_counters_independently(self, runtime: RuntimeQueryService) -> None:
         cast("AsyncMock", runtime.hassette).get_log_queue_drops.return_value = 3
