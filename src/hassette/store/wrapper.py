@@ -195,13 +195,13 @@ class AsyncStore:
         An expired row is deleted before its bytes are decoded, so an expired undecodable row never raises.
         """
         validate_key(key)
-        async with self._read_conn.execute(SELECT_ENTRY_SQL, (key,)) as cursor:
-            row = await cursor.fetchone()
-
-        if row is None:
+        # One worker-thread call, not execute() then fetchone(): a SELECT left open between two calls keeps its WAL
+        # snapshot open, and any read that starts in the gap shares it and misses writes committed since.
+        rows = list(await self._read_conn.execute_fetchall(SELECT_ENTRY_SQL, (key,)))
+        if not rows:
             return MISSING
 
-        blob, expires_at = row
+        blob, expires_at = rows[0]
         if expires_at is not None and expires_at < time.time():
             await self._delete_expired(key, blob, expires_at)
             return MISSING
