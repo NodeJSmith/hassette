@@ -23,7 +23,7 @@ export function resolveSince(preset: TimePreset, restartEpochSeconds: number | n
   return Date.now() / MS_PER_SECOND - PRESET_WINDOW_SECONDS[preset];
 }
 
-/** What a redesigned page's headline says its counts cover, for each time range. */
+/** What a page's headline says its counts cover, for each time range. */
 export const RANGE_TEXT: Record<TimePreset, string> = {
   "since-restart": "since the last restart",
   "1h": "in the last hour",

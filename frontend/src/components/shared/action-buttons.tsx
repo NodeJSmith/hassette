@@ -116,7 +116,7 @@ interface Props {
   actions: readonly PlannedAction[];
 }
 
-/** The header's Start, Reload and Stop pills. One is filled: Start when it's offered, else Reload. */
+/** The header's Start, Reload and Stop pills. At most one is filled: Start when it's offered, else Reload. */
 export function ActionButtons({ appKey, actions }: Props) {
   const { loading, run } = useAsyncAction();
   const [asking, setAsking] = useState<PlannedAction | null>(null);

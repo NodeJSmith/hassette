@@ -1,10 +1,10 @@
 import type { AppStatus, ResourceStatus } from "../api/endpoints";
 
 /** Legacy frontend-only status value, not present in either backend enum — kept for
- * `INACTIVE_STATUSES` and the maps below that accept it. See `INACTIVE_STATUSES`. */
+ * `INACTIVE_STATUSES`. */
 type ShuttingDownStatus = "shutting_down";
 
-/** Defensive placeholder used while a live status hasn't loaded yet (e.g. `ActionButtons`' `status` prop) — not a
+/** Defensive placeholder used while a live status hasn't loaded yet (e.g. `ActionPlanInput.status`) — not a
  * backend enum value. */
 type UnknownStatus = "unknown";
 
@@ -32,7 +32,7 @@ export function isFailureStatus(status: AppStatus | ResourceStatus): boolean {
 }
 
 /** Status key type for the per-app Start/Stop action-enablement maps below, and for
- * `ActionButtons`' own `status` prop. */
+ * `ActionPlanInput.status`. */
 export type ActionButtonStatusKey = AppStatus | ResourceStatus | UnknownStatus;
 
 /**

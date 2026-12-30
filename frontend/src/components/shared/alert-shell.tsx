@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 
 import { cn } from "@/lib/utils";
 
-/** Semantic tone of a banner — selects the destructive or warning token pair. */
+/** Semantic tone of a banner — selects the headline tint and edge. */
 export type AlertTone = "danger" | "warning";
 
 // The tints a page's headline uses, so a banner above a page reads as part of it.

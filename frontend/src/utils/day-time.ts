@@ -1,4 +1,4 @@
-/** Times as the redesigned pages show them: 12-hour, with the day as "Today", "Yesterday" or a date. */
+/** Times as the pages show them: 12-hour, with the day as "Today", "Yesterday" or a date. */
 
 import { MS_PER_SECOND } from "./format";
 

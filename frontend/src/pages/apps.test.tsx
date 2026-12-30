@@ -159,17 +159,21 @@ describe("AppsPage", () => {
     await findByTestId("app-row-a");
 
     act(() => {
-      useAppStore
-        .getState()
-        .updateAppStatus(
-          "a",
-          { status: "failed", instance_name: "inst_0", status_revision: 101, exception: "boom" },
-          { app_status: "failed", status_revision: 101 },
-        );
+      useAppStore.getState().updateAppStatus(
+        "a",
+        {
+          status: "failed",
+          instance_name: "inst_0",
+          status_revision: 101,
+          exception: "boom",
+          exception_type: "ValueError",
+        },
+        { app_status: "failed", status_revision: 101 },
+      );
     });
 
     expect(getByRole("heading", { level: 1 }).textContent).toBe("1 app needs a look.");
-    expect((await findByTestId("app-row-a")).textContent).toContain("Failed to start: boom.");
+    expect((await findByTestId("app-row-a")).textContent).toContain("Failed to start: ValueError: boom.");
   });
 
   it("searches what an app did, and says when nothing matches", async () => {

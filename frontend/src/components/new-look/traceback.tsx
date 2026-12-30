@@ -5,7 +5,7 @@ import { cn } from "@/lib/utils";
 export const CODE_BLOCK_CLASS =
   "overflow-x-auto rounded-lg bg-[var(--look-page)] px-3.5 py-3 font-mono text-[13px] leading-[1.55] whitespace-pre-wrap";
 
-/** A traceback on a redesigned page. */
+/** A traceback, with its files and line numbers coloured. */
 export function Traceback({ text, className }: { text: string; className?: string }) {
   return (
     <pre className={cn(CODE_BLOCK_CLASS, "my-1.5 block", className)}>

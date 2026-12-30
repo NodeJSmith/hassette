@@ -37,8 +37,8 @@ Core components: App (user automations), Bus (event pub/sub), Scheduler (trigger
 
 - **React** function components with hooks. No class components. Every `useEffect` with subscriptions must return a cleanup function.
 - **Tailwind utilities in JSX.** Compose conditional classes with `cn()` from `@/lib/utils`. No CSS Modules, no `@apply`, no raw hex colors — use the design tokens.
-- **Design tokens** live in `frontend/src/global.css`, the single CSS entry point. Prefer the shadcn-named tokens (`--background`, `--foreground`, `--primary`, `--border`); reference project tokens without a Tailwind utility as arbitrary values (`text-[var(--handler-job)]`). `--accent` is Hassette's brand color, not shadcn's highlight role (that is `--highlight-bg`).
-- **Primitives** (`Button`, `Badge`, `Card`, `Dialog`, `Table`, etc.) are shadcn components in `components/ui/`; composites live in `components/shared/`. Use them instead of rebuilding standard controls with raw markup.
+- **Design tokens** live in `frontend/src/global.css`, the single CSS entry point. Prefer the shadcn-named tokens (`--background`, `--foreground`, `--primary`, `--border`); reference project tokens without a Tailwind utility as arbitrary values (`text-[var(--look-ink-dim)]`). `--accent` is Hassette's brand color, not shadcn's highlight role (that is `--highlight-bg`).
+- **Primitives** (`Button`, `Card`, `Dialog`, etc.) are shadcn components in `components/ui/`; the pages' components live in `components/new-look/` and other composites in `components/shared/`. Use them instead of rebuilding standard controls with raw markup.
 - Module-level Tailwind class-string constants are named `FOO_CLASS` / `FOO_CLASSES` so the `no-unknown-classes` lint rule can validate them.
 
 ## Commits and PR Titles

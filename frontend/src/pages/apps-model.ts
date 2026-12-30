@@ -4,7 +4,13 @@ import type { ApiWrite, AppGridEntry, AppRun } from "@/api/endpoints";
 import type { components } from "@/api/generated-types";
 import type { HeadlineTone } from "@/components/new-look/headline";
 import type { LiveAppStatus } from "@/state/store";
-import { appLiveStatus, appNeedsRestart, instanceLiveError, instanceLiveStatus } from "@/utils/app-data";
+import {
+  appLiveStatus,
+  appNeedsRestart,
+  instanceLiveError,
+  instanceLiveErrorType,
+  instanceLiveStatus,
+} from "@/utils/app-data";
 import { appDetailPath, executionPath, handlerPath, urlKindFor } from "@/utils/app-routes";
 import { type DayName, dayName } from "@/utils/day-time";
 import { pluralize } from "@/utils/format";
@@ -31,7 +37,7 @@ export const GROUP_ORDER: readonly AppsGroup[] = [
 export type ProblemDetail =
   | { kind: "needs_restart"; instance: string | null; reason: string }
   | { kind: "blocked"; reason: string | null }
-  | { kind: "not_started"; instance: string | null; message: string | null }
+  | { kind: "not_started"; instance: string | null; errorType: string | null; message: string | null }
   | {
       kind: "failed_run";
       instance: string | null;
@@ -137,8 +143,11 @@ function startCause(
   if (status === "blocked") return cause("Blocked", { kind: "blocked", reason: app.block_reason ?? null });
   if (status !== "failed" && status !== "crashed" && failedInstances.length === 0) return null;
   const failed = failedInstances[0];
-  const message = (failed && instanceLiveError(live, row, failed)) ?? app.error_message ?? null;
-  return cause("Didn't start", { kind: "not_started", instance, message });
+  const ownMessage = failed && instanceLiveError(live, row, failed);
+  const message = ownMessage ?? app.error_message ?? null;
+  // The type goes with the instance's own message: the app's rolled-up one has no type on record.
+  const errorType = (ownMessage && instanceLiveErrorType(live, row, failed)) || null;
+  return cause("Didn't start", { kind: "not_started", instance, errorType, message });
 }
 
 function failureCause(

@@ -103,7 +103,7 @@
   --look-raise-small: none;
 }
 
-/* Tints the whole content area behind a redesigned page, past the page's own width. Unlayered so it beats the
+/* Tints the whole content area behind a page, past the page's own width. Unlayered so it beats the
    shell's background utility. */
 main:has([data-look="new"]) {
   background: var(--look-page);

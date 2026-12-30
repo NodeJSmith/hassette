@@ -10,6 +10,7 @@ import {
   instanceLiveStatus,
 } from "@/utils/app-data";
 import { clockTime, dayAtTime } from "@/utils/day-time";
+import { nameList } from "@/utils/format";
 import { instanceStates, stateSentence } from "@/utils/instances";
 import { DOWN_STATUSES } from "@/utils/status";
 
@@ -64,7 +65,7 @@ export function notWorkingOf(manifest: AppManifest, state: AppState, live: LiveA
   const title =
     down.length === 0 || down.length === instances.length
       ? "It didn't start."
-      : `${down.map((instance) => instance.instance_name).join(", ")} didn't start.`;
+      : `${nameList(down.map((instance) => instance.instance_name))} didn't start.`;
   return { title, message, errorType };
 }
 

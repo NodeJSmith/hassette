@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 
 import { cn } from "@/lib/utils";
 
-/** A button on a redesigned page's header, such as "Reload all". */
+/** A button in a page's header, such as "Reload all". */
 export const PILL_CLASS =
   "h-auto rounded-full border-[var(--look-edge)] bg-[var(--look-panel)] px-[13px] py-1.5 text-sm font-normal text-[var(--look-ink)] shadow-[var(--look-raise-small)] hover:bg-[var(--look-hover)] hover:text-[var(--look-ink)] dark:bg-[var(--look-panel)] dark:border-[var(--look-edge)] dark:hover:bg-[var(--look-hover)]";
 
@@ -13,7 +13,7 @@ export const MAIN_PILL_CLASS = cn(
 );
 
 /**
- * The frame of a redesigned page. Rendering it is how a page opts in to the new look: it sets the font and text
+ * The frame of a page. Rendering it is what gives a page its look: it sets the font and text
  * color, and the content area behind it takes the tinted page color.
  */
 export function NewLookPage({ children, testId }: { children: ReactNode; testId?: string }) {

@@ -64,7 +64,7 @@ Feed analysis subagents these sources rather than letting them invent design opi
 
 | Source | What it defines |
 |--------|-----------------|
-| `design/context.md` | Design system reference: tokens, component specs, status system, layout patterns, responsive rules, table behavior, density, hierarchy |
+| `design/context.md` | The one look: principles, tokens, page structure, wording, states, and responsive and accessibility rules |
 | `frontend/src/global.css` | All design tokens — anything not derived from these is a finding |
 
 ## Verification battery (after any fix)

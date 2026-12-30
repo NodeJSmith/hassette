@@ -50,7 +50,18 @@ function problemLine(detail: ProblemDetail, name: EntityName): ReactNode {
     case "blocked":
       return detail.reason ? (BLOCK_REASONS[detail.reason] ?? sentenceEnd(detail.reason)) : "It was blocked.";
     case "not_started":
-      return detail.message ? <>Failed to start: {sentenceEnd(detail.message)}</> : "It failed to start.";
+      if (!detail.message) return "It failed to start.";
+      return (
+        <>
+          Failed to start:{" "}
+          {detail.errorType && (
+            <>
+              <code>{detail.errorType}</code>:{" "}
+            </>
+          )}
+          {sentenceEnd(detail.message)}
+        </>
+      );
     case "failed_run":
       return (
         <>

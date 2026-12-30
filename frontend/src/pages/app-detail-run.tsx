@@ -197,6 +197,26 @@ export function OpenedRun({ runs, name, from }: OpenedRunProps) {
   else if (failed) logs = <Nothing>Couldn't read the logs.</Nothing>;
   else logs = <Nothing>{expired ? "No longer kept." : "Nothing."}</Nothing>;
 
+  // A traceback needs the whole width, so its logs go under both columns.
+  const wideLogs = showTraceback || lines.some((line) => line.exc_info);
+  const logSection = (
+    <Section title="Logs">
+      {logs}
+      {runs.length > logged.length && (
+        <Nothing>
+          Logs of the newest {logged.length} of {runs.length} runs.
+        </Nothing>
+      )}
+      {truncated && <Nothing>There are more lines than are shown here.</Nothing>}
+      {!loading && failed && lines.length > 0 && <Nothing>Some logs couldn't be read.</Nothing>}
+      {showTraceback && <Traceback text={traceback} />}
+      {message && <Line>{message}</Line>}
+      <p className="m-0 pt-1">
+        <LogsAroundLink at={execution.execution_start_ts} executionId={execution.execution_id} from={from} />
+      </p>
+    </Section>
+  );
+
   return (
     <div className={OPENED_CLASS} data-testid="opened-run">
       <div>
@@ -213,27 +233,14 @@ export function OpenedRun({ runs, name, from }: OpenedRunProps) {
             </Line>
           ))}
         </Section>
-        <Section title="Logs">
-          {logs}
-          {runs.length > logged.length && (
-            <Nothing>
-              Logs of the newest {logged.length} of {runs.length} runs.
-            </Nothing>
-          )}
-          {truncated && <Nothing>There are more lines than are shown here.</Nothing>}
-          {!loading && failed && lines.length > 0 && <Nothing>Some logs couldn't be read.</Nothing>}
-          {showTraceback && <Traceback text={traceback} />}
-          {message && <Line>{message}</Line>}
-          <p className="m-0 pt-1">
-            <LogsAroundLink at={execution.execution_start_ts} executionId={execution.execution_id} from={from} />
-          </p>
-        </Section>
+        {!wideLogs && logSection}
       </div>
       <div>
         <Section title="Calls to Home Assistant">
           <Calls calls={calls} total={total} name={name} />
         </Section>
       </div>
+      {wideLogs && <div className="col-span-full">{logSection}</div>}
     </div>
   );
 }

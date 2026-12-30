@@ -178,8 +178,6 @@
   --blur-overlay: 2px;
   --border-med: 2px;
   --border-thick: 3px;
-  --z-table-head: 1;
-  --z-tooltip: 15;
   --z-top-bar: 65;
   /* Popups that must float above the sticky top bar; derived from it so the layering relationship
      can't drift. */
@@ -306,8 +304,6 @@
   --duration-breathe: var(--t-breathe);
   --blur-overlay-amount: var(--blur-overlay);
   --border-width-medium: var(--border-med);
-  --z-table-header: var(--z-table-head);
-  --z-tooltip-layer: var(--z-tooltip);
   --z-popup-layer: var(--z-popup);
   --z-top-bar-layer: var(--z-top-bar);
   --z-dialog-layer: var(--z-dialog);
@@ -410,16 +406,6 @@
   a:hover {
     color: var(--primary-hover);
     text-decoration: underline;
-  }
-
-  table td a {
-    text-decoration: underline;
-    text-decoration-color: var(--foreground-faint);
-    text-underline-offset: var(--spacing-0-5);
-  }
-
-  table td a:hover {
-    text-decoration-color: var(--primary);
   }
 
   strong {

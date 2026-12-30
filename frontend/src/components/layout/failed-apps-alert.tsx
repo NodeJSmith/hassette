@@ -31,7 +31,7 @@ function saidByPage(manifest: AppManifest, appStatuses: LiveAppStatus, page: Pag
   return !picked || DOWN_STATUSES.has(instanceLiveStatus(appStatuses, manifest, picked));
 }
 
-/** Single source of truth for "which manifests are currently failed" — shared by the zustand
+/** Single source of truth for which failed apps the banner lists — shared by the zustand
  * selector and the `useMemo` below so the two can never drift out of lockstep with each other
  * (a field added to `FailedApp` only has to be added here, not mirrored into a second hand-joined
  * key string). */
@@ -48,12 +48,15 @@ function computeFailedApps(manifests: AppManifest[], appStatuses: LiveAppStatus,
  * Renders the alert banner when apps have failed.
  *
  * The shell mounts this above the routed `<Switch>` on every page but Apps, which leads with the
- * same apps and renders this itself only when its list fails to load. An app's own page leaves that app out. `updateAppStatus` in `state/store.ts` spreads the ENTIRE `appStatus` record
+ * same apps and renders this itself only when its list fails to load, and Diagnostics, which is about Hassette
+ * itself. An app's own page leaves that app out (`saidByPage`).
+ *
+ * `updateAppStatus` in `state/store.ts` spreads the ENTIRE `appStatus` record
  * into a brand-new object on every single `app_status_changed` WS message, for any app/instance —
  * so a naive `useAppStore((s) => s.appStatus)` selector would return a new reference (and force a
  * re-render + full manifest re-scan) on every unrelated status write anywhere in the system.
  *
- * The zustand selector below returns a stable, sorted primitive string instead — a
+ * The zustand selector below returns a stable primitive string instead — a
  * "selector must return a primitive" invariant, needed for referential equality to actually hold (a freshly-built object or array compares unequal on
  * every store write no matter its contents, which is also why zustand's `useShallow` doesn't help
  * here: its one-level shallow-equal check still sees fresh `{app_key, error_message}` objects as

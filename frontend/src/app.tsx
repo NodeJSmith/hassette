@@ -57,9 +57,9 @@ const SKIP_LINK_CLASS =
   "sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-[var(--z-skip-link)] focus:rounded-md focus:border-2 focus:border-primary focus:bg-card focus:px-4 focus:py-2 focus:text-foreground";
 const LAYOUT_CLASS =
   "relative grid min-h-dvh [grid-template-columns:var(--size-sidebar)_minmax(0,1fr)] max-sidebar:flex max-sidebar:flex-col";
-// `clip`, not `auto`: a scroll container here would stop the top bar sticking to the page.
 // Lines the banners up with the page under them (`NewLookPage`), and takes no room while there are none.
 const BANNERS_CLASS = "w-full max-w-[1140px] px-9 pt-3 empty:hidden max-mobile:px-3.5";
+// `clip`, not `auto`: a scroll container here would stop the top bar sticking to the page.
 const MAIN_CLASS = "flex min-w-0 flex-1 flex-col overflow-x-clip bg-card";
 
 /** Routes are relative to the `<base href>` the backend injected (see `lib/base-path.ts`). */

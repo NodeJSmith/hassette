@@ -30,7 +30,6 @@ export function instanceStates(manifest: AppManifest, live: LiveAppStatus): Inst
   }));
 }
 
-/** "a", "a and b", "a, b and c". */
 /** One word or two for an instance that isn't running, for a list of instances. `null` while it's running. */
 export function shortState({ status, needsRestart }: InstanceState): string | null {
   if (needsRestart) return "needs restart";
