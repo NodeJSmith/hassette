@@ -84,3 +84,11 @@ export function RunText({ run, name }: { run: AppRun; name: EntityName }) {
     </>
   );
 }
+
+/** How a call that wasn't accepted ended, in words. */
+export function refusalReason({ outcome, error_message: message }: ApiWrite): string {
+  if (outcome === "connection_lost") return "No answer, connection lost";
+  if (outcome === "unresolved") return "No answer";
+  if (outcome === "not_sent") return "Never sent";
+  return message ?? "Home Assistant refused it";
+}

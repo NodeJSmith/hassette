@@ -50,10 +50,18 @@ function domainOf(entityId: string): string {
   return entityId.split(".")[0];
 }
 
+/** The parts of a run that say what started it. */
+export type RunCause = Pick<AppRun, "execution" | "trigger_type" | "trigger_label" | "trigger_detail">;
+
 /** The icon for what started a run, or the warning icon when it failed or had a call refused. */
 export function runIcon(run: AppRun): IconKind {
   if (isFailedRun(run)) return "bad";
   if (run.calls.some(isRefused)) return "warn";
+  return startIcon(run);
+}
+
+/** The icon for what started a run, however the run went. */
+export function startIcon(run: RunCause): IconKind {
   const { execution } = run;
   if (execution.trigger_mode === "manual") return "press";
   if (execution.kind === "job") return run.trigger_type === "interval" ? "timer" : "clock";
@@ -63,7 +71,7 @@ export function runIcon(run: AppRun): IconKind {
 }
 
 /** What set a run off. */
-export function triggerSentence(run: AppRun, name: EntityName): Sentence {
+export function triggerSentence(run: RunCause, name: EntityName): Sentence {
   const { execution } = run;
   if (execution.trigger_mode === "manual") return ["Started by hand"];
   if (execution.kind === "job") return scheduleSentence(run.trigger_label, run.trigger_detail, name);

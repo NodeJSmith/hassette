@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 
 import { Row } from "@/components/new-look/row";
-import { Called, Flag, HandlerName, RunText } from "@/components/new-look/run-text";
+import { Called, Flag, HandlerName, refusalReason, RunText } from "@/components/new-look/run-text";
 import { TriggerIcon } from "@/components/new-look/trigger-icon";
 import { clockTime, dayAndTime, dayName } from "@/utils/day-time";
 import { pluralize } from "@/utils/format";
@@ -43,15 +43,6 @@ const BLOCK_REASONS: Record<string, ReactNode> = {
   ),
 };
 
-/** How a call that wasn't accepted ended, in words. */
-function refusalReason(detail: Extract<ProblemDetail, { kind: "refused" }>): string {
-  const { outcome, error_message: message } = detail.call;
-  if (outcome === "connection_lost") return "No answer, connection lost";
-  if (outcome === "unresolved") return "No answer";
-  if (outcome === "not_sent") return "Never sent";
-  return message ?? "Home Assistant refused it";
-}
-
 function sentenceEnd(text: string): string {
   return /[.!?…]$/.test(text) ? text : `${text}.`;
 }
@@ -80,7 +71,7 @@ function problemLine(detail: ProblemDetail, name: EntityName): ReactNode {
           ) : (
             "A call outside any handler or job"
           )}{" "}
-          <Called calls={[detail.call]} name={name} />. {sentenceEnd(refusalReason(detail))}
+          <Called calls={[detail.call]} name={name} />. {sentenceEnd(refusalReason(detail.call))}
         </>
       );
   }
@@ -98,7 +89,7 @@ function problemSearchText(detail: ProblemDetail, name: EntityName): string {
       return `${detail.handler?.handler_method ?? ""} ${detail.errorType ?? ""} ${detail.message}`;
     case "refused": {
       const called = sentenceText(calledParts([detail.call], 1, name));
-      return `${detail.handler?.handler_method ?? ""} ${called} ${refusalReason(detail)}`;
+      return `${detail.handler?.handler_method ?? ""} ${called} ${refusalReason(detail.call)}`;
     }
   }
 }

@@ -10,6 +10,7 @@ import {
   createAppGridEntry,
   createAppGridResponse,
   createAppRun,
+  createExecution,
   createGridEntryFor,
   restartEpochFor,
 } from "../test/factories";
@@ -157,6 +158,49 @@ describe("AppsPage", () => {
     const { findByTestId, queryByTestId } = renderPage();
     expect(await findByTestId("app-row-stair_lights")).toBeDefined();
     expect(queryByTestId("app-row-alarm_app")).toBeNull();
+  });
+
+  it("lists the calls to a device the search names, and shows the rest on request", async () => {
+    mockSearch = "search=ceiling";
+    const limits: string[] = [];
+    server.use(
+      http.get("/api/calls", ({ request }) => {
+        limits.push(new URL(request.url).searchParams.get("limit") ?? "");
+        return HttpResponse.json({
+          devices: [
+            {
+              kind: "entity",
+              id: "light.stair_ceiling",
+              name: "Stair ceiling",
+              call_count: 7,
+              last_called_ts: 1000,
+            },
+          ],
+          calls: [
+            {
+              call: createApiWrite({ app_key: "stair_lights", outcome: "rejected" }),
+              execution: createExecution("handler", { execution_id: "run-9" }),
+              handler: { kind: "handler", id: 3, name: "darken", handler_method: "darken", instance_name: "inst_0" },
+            },
+          ],
+          total: 7,
+        });
+      }),
+    );
+    const user = userEvent.setup();
+    serveApps(actingEntry);
+    const { findByTestId, findByRole } = renderPage();
+
+    const section = await findByTestId("device-calls");
+    expect(section.textContent).toContain("Calls to Stair ceiling, since the last restart");
+    expect(section.textContent).toContain("Stair lights");
+    expect(section.textContent).toContain("Refused");
+    expect(section.querySelector("a")?.getAttribute("href")).toBe(
+      "/apps/stair_lights/handlers/listener/3/exec/run-9?instance=inst_0",
+    );
+
+    await user.click(await findByRole("button", { name: "Show all 7 calls" }));
+    await vi.waitFor(() => expect(limits).toEqual(["5", "500"]));
   });
 
   it("says when a search matches no app", async () => {

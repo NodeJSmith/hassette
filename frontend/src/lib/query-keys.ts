@@ -16,6 +16,10 @@ export const queryKeys = {
   allJobs: () => ["all-jobs"] as const,
   appGrid: () => ["app-grid"] as const,
   entityNames: () => ["entity-names"] as const,
+  deviceCalls: {
+    base: (search: string, limit: number) => ["device-calls", search, limit] as const,
+    prefix: () => ["device-calls"] as const,
+  },
   listenerExecutions: (listenerId: number) => ["listener-executions", listenerId] as const,
   jobExecutions: (jobId: number) => ["job-executions", jobId] as const,
   // The instance slot is `null` for every instance, which no instance name can collide with.

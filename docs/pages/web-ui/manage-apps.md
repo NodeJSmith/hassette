@@ -25,7 +25,9 @@ Two dropdowns change the list:
 
 Apps with no runs recorded come after the rest, followed by the ones that aren't running. Runs are kept for [30 days](../core-concepts/database-telemetry.md), so an app that last ran before that shows none.
 
-**Search apps** matches app names and what their runs did: the handler, the action, the device and the error.
+The search box matches app names and what their runs did: the handler, the action, the device and the error.
+
+It also answers "which app did that?" when you know what changed but not which app changed it. Type part of a device's name or entity id, and the calls made to matching devices are listed under the apps, newest first. These follow the time range.
 
 ### Drill into an app
 

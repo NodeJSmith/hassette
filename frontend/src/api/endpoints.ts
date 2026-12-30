@@ -17,6 +17,8 @@ export type AppActivity = components["schemas"]["AppActivity"];
 export type AppRun = components["schemas"]["AppRun"];
 export type ApiWrite = components["schemas"]["ApiWrite"];
 export type EntityNames = components["schemas"]["EntityNamesResponse"];
+export type DeviceCall = components["schemas"]["DeviceCall"];
+export type DeviceCalls = components["schemas"]["DeviceCallsResponse"];
 export type AppGridResponse = components["schemas"]["AppGridResponse"];
 export type JobData = components["schemas"]["JobSummary"];
 export type ExecutionData = components["schemas"]["Execution"];
@@ -154,6 +156,9 @@ export const getAppGrid = (since?: number | null, signal?: AbortSignal) =>
   apiFetch<AppGridResponse>(buildUrl("/telemetry/app-grid", { since }), { signal });
 
 export const getEntityNames = (signal?: AbortSignal) => apiFetch<EntityNames>("/entities/names", { signal });
+
+export const getDeviceCalls = (search: string, since: number | null, limit: number, signal?: AbortSignal) =>
+  apiFetch<DeviceCalls>(buildUrl("/calls", { search, since, limit }), { signal });
 
 export const getTelemetryStatus = (signal?: AbortSignal) => apiFetch<TelemetryStatus>("/telemetry/status", { signal });
 

@@ -28,6 +28,7 @@ import { queryKeys } from "@/lib/query-keys";
 import { type TimePreset, useAppStore } from "@/state/store";
 import { hasFailedActivityPart } from "@/utils/app-data";
 
+import { DeviceCallList } from "./apps-calls";
 import {
   type AppItem,
   type AppsView,
@@ -200,12 +201,21 @@ export function AppsPage() {
             <SearchBox
               value={search}
               onChange={(value) => qp.set({ search: value || null })}
-              placeholder="Search apps"
-              label="Search apps and what they did"
+              placeholder="Search apps or devices"
+              label="Search apps, activity and devices"
               testId="apps-search"
             />
           </FilterRow>
           <div data-testid="apps-list">{appList()}</div>
+          {query && (
+            <DeviceCallList
+              search={search.trim()}
+              appNames={new Map(items.map((item) => [item.appKey, item.name]))}
+              name={name}
+              nowMs={nowMs}
+              refresh={{ debounceMs: GRID_REFRESH_DEBOUNCE_MS, maxWaitMs: GRID_REFRESH_MAX_WAIT_MS }}
+            />
+          )}
         </>
       )}
     </NewLookPage>
