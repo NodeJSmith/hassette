@@ -32,7 +32,7 @@ const TYPE_SCALE: TypeSpec[] = [
 
 const FONT_STACKS = [
   { label: "Display", cssVar: "--font-display", sample: "Newsreader — The quick brown fox" },
-  { label: "Body", cssVar: "--font-body", sample: "Geist — The quick brown fox jumps over the lazy dog" },
+  { label: "Body", cssVar: "--font-body", sample: "Schibsted Grotesk — The quick brown fox jumps over the lazy dog" },
   { label: "Mono", cssVar: "--font-mono", sample: "Geist Mono — 0123456789 => {}" },
 ];
 

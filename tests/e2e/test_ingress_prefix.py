@@ -30,9 +30,9 @@ STRAY_PREFIX = "/evil"
 """A client-sent ``X-Forwarded-Prefix``; HA core forwards it, so the app must ignore it under ingress."""
 FONT_LOADED_JS = (
     "document.fonts.ready.then(() => "
-    "[...document.fonts].some(f => f.family.includes('Geist') && f.status === 'loaded'))"
+    "[...document.fonts].some(f => f.family.includes('Schibsted') && f.status === 'loaded'))"
 )
-"""Whether a self-hosted Geist face actually loaded (a 404'd font would be ``error``, not ``loaded``)."""
+"""Whether a self-hosted body face actually loaded (a 404'd font would be ``error``, not ``loaded``)."""
 
 
 @pytest.fixture
@@ -104,7 +104,7 @@ def test_ui_works_under_ingress_prefix(page: Page, ingress_url: str) -> None:
 
     # Styles and self-hosted fonts load from under the prefix.
     assert page.evaluate(FONT_LOADED_JS)
-    assert "Geist" in page.evaluate("getComputedStyle(document.body).fontFamily")
+    assert "Schibsted Grotesk" in page.evaluate("getComputedStyle(document.body).fontFamily")
 
     # Client-side navigation stays under the prefix.
     page.locator("[data-testid='nav-logs']").first.click()

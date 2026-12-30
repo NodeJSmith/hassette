@@ -26,6 +26,13 @@ const BROWSER_STATUS: Record<Exclude<ConnectionStatus, "connected">, { tone: Dot
   unreachable: { tone: "bad", label: "Can't reach Hassette" },
 };
 
+/** `homeAssistant` is undefined until the server has said, which reads as connected. */
+function connectionLine(connection: ConnectionStatus, homeAssistant: boolean | undefined) {
+  if (connection !== "connected") return BROWSER_STATUS[connection];
+  if (homeAssistant === false) return { tone: "bad", label: "No Home Assistant" } as const;
+  return { tone: "live", label: "Connected" } as const;
+}
+
 /**
  * The one connection line. It tells two links apart: the browser's to Hassette, and Hassette's to Home Assistant,
  * which can only be known while the first one is up. Picking it opens Diagnostics.
@@ -40,13 +47,7 @@ export function ConnectionIndicator({ className }: { className?: string }) {
     queryFn: ({ signal }) => getSystemStatus(signal),
   });
 
-  const lostHomeAssistant = data?.websocket_connected === false;
-  const { tone, label } =
-    connection === "connected"
-      ? lostHomeAssistant
-        ? { tone: "bad" as const, label: "No Home Assistant" }
-        : { tone: "live" as const, label: "Connected" }
-      : BROWSER_STATUS[connection];
+  const { tone, label } = connectionLine(connection, data?.websocket_connected);
 
   // The URL that keeps failing is the useful clue when it's misresolved (e.g. a wrong base path).
   // The ingress token is masked so a shared screenshot or copied URL doesn't carry it.

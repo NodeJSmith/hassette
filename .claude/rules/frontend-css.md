@@ -34,7 +34,7 @@ import { cn } from "@/lib/utils";
 <div className={cn("rounded-md border border-border p-4", isActive && "bg-[var(--highlight-bg)]")}>
 ```
 
-Use arbitrary values for project tokens without a named Tailwind utility, e.g. `text-[var(--handler-job)]`, `max-w-[var(--size-content-narrow)]`, `z-[var(--z-status-bar-layer)]`. Do not use `@apply`; if a pattern is too awkward for inline utilities and genuinely shared, put a small named rule in `@layer components` in `global.css`.
+Use arbitrary values for project tokens without a named Tailwind utility, e.g. `text-[var(--handler-job)]`, `max-w-[var(--size-content-narrow)]`, `z-[var(--z-top-bar-layer)]`. Do not use `@apply`; if a pattern is too awkward for inline utilities and genuinely shared, put a small named rule in `@layer components` in `global.css`.
 
 A module-level constant holding a Tailwind class string is named `FOO_CLASS` / `FOO_CLASSES`, never `fooClassName`/`fooClassNames`. The `no-unknown-classes` lint rule (below) finds these constants by name via `settings.tailwindcss.variablePatterns`, so a differently-named constant escapes validation; `no-restricted-syntax` in `eslint.config.js` enforces the convention.
 

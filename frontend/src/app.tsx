@@ -100,7 +100,7 @@ function AppShell() {
       <>
         <WebSocketEffect />
         <TelemetryHealthEffect />
-        <JumpTo open={jumpOpen} onClose={() => setJumpOpen(false)} />
+        <JumpTo open={jumpOpen} onClose={() => setJumpOpen(false)} mainContentId={MAIN_CONTENT_ID} />
         <Toaster position="bottom-right" theme={theme} closeButton richColors />
 
         {/* Skip link */}

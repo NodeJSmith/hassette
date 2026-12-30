@@ -1,6 +1,6 @@
 import { MenuIcon, SearchIcon } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
-import { Link, useLocation, useSearch } from "wouter";
+import { useRef, useState } from "react";
+import { Link, useLocation } from "wouter";
 
 import { ConnectionIndicator, TelemetryIndicators } from "@/components/shared/system-health";
 import { ThemeToggle } from "@/components/shared/theme-toggle";
@@ -31,7 +31,7 @@ function Brand() {
   );
 }
 
-function NavLinks() {
+function NavLinks({ onPick }: { onPick?: () => void }) {
   const [location] = useLocation();
 
   return (
@@ -43,6 +43,7 @@ function NavLinks() {
             <li key={page.path}>
               <Link
                 href={page.path}
+                onClick={onPick}
                 className={cn(
                   "flex items-center rounded-md px-2 py-1.5 text-[var(--look-ink-dim)] no-underline hover:bg-[var(--look-hover)] hover:no-underline max-sidebar:min-h-[var(--size-touch)] max-sidebar:px-3",
                   isActive &&
@@ -80,21 +81,17 @@ function SidebarFooter() {
 
 /** On a phone the sidebar is a header: the pages open from a menu button, and "Jump to" is a search icon. */
 function PhoneHeader({ onOpenJump, mainContentId }: SidebarProps) {
-  const [location] = useLocation();
-  const search = useSearch();
   const [open, setOpen] = useState(false);
   const navigated = useRef(false);
 
-  useEffect(() => {
-    setOpen((wasOpen) => {
-      if (wasOpen) navigated.current = true;
-      return false;
-    });
-  }, [location, search]);
+  const closeForNavigation = () => {
+    navigated.current = true;
+    setOpen(false);
+  };
 
   return (
     <header
-      className="sticky top-0 z-[var(--z-status-bar-layer)] flex items-center gap-1 border-b border-[var(--look-line-page)] bg-[var(--look-sidebar)] py-1 pr-1.5 pl-1"
+      className="sticky top-0 z-[var(--z-top-bar-layer)] flex items-center gap-1 border-b border-[var(--look-line-page)] bg-[var(--look-sidebar)] py-1 pr-1.5 pl-1"
       data-testid="sidebar"
     >
       <Popover open={open} onOpenChange={setOpen}>
@@ -115,7 +112,7 @@ function PhoneHeader({ onOpenJump, mainContentId }: SidebarProps) {
             document.getElementById(mainContentId)?.focus();
           }}
         >
-          <NavLinks />
+          <NavLinks onPick={closeForNavigation} />
           <TelemetryIndicators />
           <SidebarFooter />
         </PopoverContent>

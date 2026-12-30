@@ -305,6 +305,68 @@ describe("App — Jump to", () => {
     expect(screen.queryByRole("dialog", { name: JUMP_DIALOG_NAME })).toBeNull();
   });
 
+  it("opens a multi-instance app's handler on its own instance, and tells alike rows apart", async () => {
+    const user = userEvent.setup();
+    seedManifests([
+      createAppSummary({
+        app_key: "stair_lights",
+        display_name: "Stair lights",
+        instance_count: 2,
+        instances: [
+          createInstance({ app_key: "stair_lights", instance_name: "upper" }),
+          createInstance({ app_key: "stair_lights", instance_name: "lower" }),
+        ],
+      }),
+    ]);
+    const handler = (listener_id: number, instance_name: string, topic: string) =>
+      createListener({ listener_id, app_key: "stair_lights", instance_name, handler_method: "light_up", topic });
+    server.use(
+      http.get("/api/bus/listeners", () =>
+        HttpResponse.json([
+          handler(1, "upper", "binary_sensor.top"),
+          handler(2, "upper", "binary_sensor.landing"),
+          handler(3, "lower", "binary_sensor.bottom"),
+        ]),
+      ),
+    );
+    render(<App />);
+
+    await pressShortcut(user);
+    await user.type(await screen.findByTestId("jump-input"), "light_up");
+
+    const top = await screen.findByTestId("jump-result-handler-1");
+    expect(top.textContent).toContain("Handler in Stair lights (upper), binary_sensor.top");
+    const bottom = screen.getByTestId("jump-result-handler-3");
+    expect(bottom.textContent).toBe("light_upHandler in Stair lights (lower)");
+
+    await user.click(bottom);
+    expect(mockNavigate).toHaveBeenCalledWith("/apps/stair_lights/handlers/listener/3?instance=lower");
+  });
+
+  it("says when handlers couldn't be searched, instead of that nothing matches", { timeout: 15_000 }, async () => {
+    const user = userEvent.setup();
+    server.use(http.get("/api/bus/listeners", () => new HttpResponse(null, { status: 503 })));
+    render(<App />);
+
+    await pressShortcut(user);
+    await user.type(await screen.findByTestId("jump-input"), "zzz");
+
+    expect(await screen.findByText("Couldn't search handlers and jobs.", {}, { timeout: 8000 })).toBeDefined();
+    expect(screen.queryByText("Nothing matches “zzz”.")).toBeNull();
+  });
+
+  it("returns focus to the button that opened it", async () => {
+    const user = userEvent.setup();
+    render(<App />);
+    const button = screen.getByTestId("jump-to");
+
+    await user.click(button);
+    await screen.findByRole("dialog", { name: JUMP_DIALOG_NAME });
+    await user.keyboard("{Escape}");
+
+    await vi.waitFor(() => expect(document.activeElement).toBe(button));
+  });
+
   it("says so when nothing matches", async () => {
     const user = userEvent.setup();
     render(<App />);

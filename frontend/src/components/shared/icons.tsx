@@ -71,12 +71,6 @@ export const IconMenu = () => (
 );
 
 /** Points right: "go that way" (e.g. re-open the sidebar), not an open/closed disclosure state. */
-export const IconChevronRight = () => (
-  <StrokeIcon>
-    <polyline points="9,4.5 16.5,12 9,19.5" />
-  </StrokeIcon>
-);
-
 export const IconSun = () => (
   <StrokeIcon>
     <circle cx="12" cy="12" r="5" />

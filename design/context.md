@@ -325,7 +325,7 @@ The established font roles are intentional:
 
 | Role | Family | Use |
 |---|---|---|
-| Display | Newsreader | Product wordmark and primary page titles |
+| Display | Newsreader | Primary page titles on pages not yet rebuilt |
 | Interface | Schibsted Grotesk | Navigation, controls, labels, explanations, and body text |
 | Data | Geist Mono | Code, paths, IDs, timestamps, durations, and compact numeric data |
 
@@ -464,7 +464,7 @@ Use surface tint, borders, and restrained shadows in that order. Shadows should 
 
 | Layer | Background | Shadow | What lives here |
 |---|---|---|---|
-| Page | `--bg-page` | none | Page background, sidebar background |
+| Page | `--bg-page` | none | Page background |
 | Surface | `--bg-surface` | `--shadow-2` | Main content area (the panel with rounded top corners) |
 | Elevated | `--bg-surface` | `--shadow-2` | Stats strip, handler health tiles, config groups, dialogs |
 | Sunken | `--bg-sunken` | none | Table headers, hover states, code blocks, input backgrounds |
@@ -477,7 +477,7 @@ Use surface tint, borders, and restrained shadows in that order. Shadows should 
 |---|---|---|
 | shadow-1 | `--shadow-1` | Hover lift effects, mobile cards |
 | shadow-2 | `--shadow-2` | Cards, the main content panel |
-| shadow-3 | `--shadow-3` | Overlays: dropdowns, drawers, dialogs, command palette |
+| shadow-3 | `--shadow-3` | Overlays: dropdowns, drawers, dialogs, "Jump to" |
 
 **Never stack shadows.** A card inside the main content panel doesn't get shadow-2 on top of shadow-2 — the card's shadow replaces the surface context; they sit at the same visual level. An element that needs to float above a card (tooltip, dropdown) uses shadow-3.
 
@@ -516,7 +516,7 @@ Match the canonical component rather than picking a tier ad hoc — a new card u
 | Hover states (buttons, rows, links) | background-color, color | `--t-fast` | `--ease` |
 | Card hover lift | box-shadow | `--t-fast` | `--ease` |
 | Tab active state | background, color | `--t-fast` | `--ease` |
-| Sidebar drawer open/close | transform | `--t-med` | `--ease` |
+| Drawer open/close | transform | `--t-med` | `--ease` |
 | Drawer backdrop | opacity | `--t-med` | `--ease` |
 | Focus ring | outline | `--t-fast` | `--ease` |
 | Tooltip appear | opacity | `--t-fast` | `--ease` |

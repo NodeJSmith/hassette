@@ -39,14 +39,15 @@ export function TopBar({ onOpenJump, slotRef }: TopBarProps) {
   return (
     <div
       className={cn(
-        "sticky top-0 z-[var(--z-status-bar-layer)] flex min-h-[58px] w-full max-w-[1140px] shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-b border-[var(--look-line-page)] bg-inherit px-9 py-2.5 max-sidebar:static max-mobile:px-3.5",
-        // With nothing but "Jump to" to show, a phone has no use for the bar.
+        "sticky top-0 z-[var(--z-top-bar-layer)] flex min-h-[58px] w-full max-w-[1140px] shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-b border-[var(--look-line-page)] bg-inherit px-9 py-2.5 max-sidebar:static max-mobile:px-3.5",
+        // A phone keeps "Jump to" in its header, so without a time range or a link (a way back, or a crumb) the bar
+        // would be empty there.
         !showRange && "max-sidebar:[&:not(:has(a))]:hidden",
       )}
       data-testid="top-bar"
     >
       <div className="peer flex items-center gap-3 empty:hidden" ref={slotRef} />
-      {/* A single crumb only repeats the page's name. */}
+      {/* A single crumb only repeats the page's name. A page's own link back replaces the whole trail. */}
       {crumbs.length > 1 && (
         <div className="min-w-0 peer-[:not(:empty)]:hidden">
           <Breadcrumbs items={crumbs} />

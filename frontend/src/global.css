@@ -183,7 +183,7 @@
   --sz-dialog-min: 320px;
   --sz-dialog-max: 480px;
   --sz-drawer: 400px;
-  --sz-palette: 620px;
+  --sz-jump: 620px;
   --fs-stat: 26px;
   --r-sm: 6px;
   --r-md: 8px;
@@ -210,15 +210,14 @@
   --border-thick: 3px;
   --z-table-head: 1;
   --z-tooltip: 15;
-  --z-sidebar: 30;
-  --z-status-bar: 65;
+  --z-top-bar: 65;
   /* Drawers float above the sticky chrome; keep them derived from the status
      bar so the layering relationship can't drift. */
-  --z-drawer-bg: calc(var(--z-status-bar) + 1);
-  --z-drawer: calc(var(--z-status-bar) + 2);
+  --z-drawer-bg: calc(var(--z-top-bar) + 1);
+  --z-drawer: calc(var(--z-top-bar) + 2);
   --z-dialog: 100;
-  --z-palette-bg: 200;
-  --z-palette: 201;
+  --z-jump-bg: 200;
+  --z-jump: 201;
   --z-skip: 1000;
   --background: var(--bg-page);
   --foreground: var(--ink-1);
@@ -356,7 +355,7 @@
   --size-dialog-min: var(--sz-dialog-min);
   --size-dialog-max: var(--sz-dialog-max);
   --size-drawer: var(--sz-drawer);
-  --size-palette: var(--sz-palette);
+  --size-jump: var(--sz-jump);
   --radius-pill: var(--r-pill);
   --shadow-sm: var(--shadow-1);
   --shadow-md: var(--shadow-2);
@@ -376,13 +375,12 @@
   --border-width-thick: var(--border-thick);
   --z-table-header: var(--z-table-head);
   --z-tooltip-layer: var(--z-tooltip);
-  --z-sidebar-layer: var(--z-sidebar);
   --z-drawer-backdrop: var(--z-drawer-bg);
   --z-drawer-layer: var(--z-drawer);
-  --z-status-bar-layer: var(--z-status-bar);
+  --z-top-bar-layer: var(--z-top-bar);
   --z-dialog-layer: var(--z-dialog);
-  --z-palette-backdrop: var(--z-palette-bg);
-  --z-palette-layer: var(--z-palette);
+  --z-jump-backdrop: var(--z-jump-bg);
+  --z-jump-layer: var(--z-jump);
   --z-skip-link: var(--z-skip);
 }
 

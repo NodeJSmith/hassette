@@ -1,7 +1,9 @@
+import { toast } from "sonner";
+
 import { type AppManifest, type CalledDevice, type JobData, type ListenerData, stopApp } from "@/api/endpoints";
 import type { LiveAppStatus } from "@/state/store";
 import { appLiveStatus, instanceLiveStatus } from "@/utils/app-data";
-import { appDetailPath, handlerPath, NAV_PAGES } from "@/utils/app-routes";
+import { appDetailPath, type HandlerKind, handlerPath, NAV_PAGES } from "@/utils/app-routes";
 import { DOCS_URL } from "@/utils/constants";
 import { lastDotSegment, pluralize } from "@/utils/format";
 import { reloadAllWithToast, reloadChangedWithToast } from "@/utils/reload";
@@ -75,34 +77,66 @@ function appItems({ manifests, appStatuses, navigate }: JumpSources, matches: (t
   return items;
 }
 
+/** A handler or job as it's listed, before rows that would read the same are told apart. */
+interface Registration {
+  item: JumpItem;
+  /** What a handler listens to, or a job's schedule. */
+  trigger: string;
+}
+
 function handlerItems(sources: JumpSources, matches: (text: string) => boolean): JumpItem[] {
   const { manifests, listeners, jobs, navigate } = sources;
   const names = appNames(manifests);
-  // A removed app's registrations can outlive it in the history; only offer what can still be opened.
-  const inApp = (kind: string, appKey: string) => `${kind} in ${names.get(appKey) ?? appKey}`;
+  const multiInstance = new Set(manifests.filter((m) => m.instance_count > 1).map((m) => m.app_key));
 
-  return [
+  function registration(
+    id: string,
+    name: string,
+    kind: HandlerKind,
+    handlerId: number,
+    { app_key, instance_name }: { app_key: string; instance_name: string },
+    trigger: string,
+  ): Registration {
+    // App Detail shows handlers one instance at a time, so a multi-instance app needs to be told which.
+    const instance = multiInstance.has(app_key) ? instance_name : undefined;
+    const app = names.get(app_key) ?? app_key;
+    const type = kind === "listener" ? "Handler" : "Scheduled job";
+    const item = {
+      id,
+      label: name,
+      code: true,
+      what: `${type} in ${instance ? `${app} (${instance})` : app}`,
+      run: () => navigate(handlerPath(app_key, kind, handlerId, { instance })),
+    };
+    return { item, trigger };
+  }
+
+  // The history keeps the registrations of an app that has since left the config, which can't be opened.
+  const found = [
     ...listeners
       .filter((l) => names.has(l.app_key))
-      .map((l) => ({ listener: l, name: lastDotSegment(l.handler_method) }))
-      .filter(({ name }) => matches(name))
-      .map(({ listener, name }) => ({
-        id: `handler-${listener.listener_id}`,
-        label: name,
-        code: true,
-        what: inApp("Handler", listener.app_key),
-        run: () => navigate(handlerPath(listener.app_key, "listener", listener.listener_id)),
-      })),
+      .map((l) =>
+        registration(
+          `handler-${l.listener_id}`,
+          lastDotSegment(l.handler_method),
+          "listener",
+          l.listener_id,
+          l,
+          l.topic,
+        ),
+      ),
     ...jobs
-      .filter((j) => names.has(j.app_key) && matches(j.job_name))
-      .map((job) => ({
-        id: `job-${job.job_id}`,
-        label: job.job_name,
-        code: true,
-        what: inApp("Scheduled job", job.app_key),
-        run: () => navigate(handlerPath(job.app_key, "job", job.job_id)),
-      })),
-  ];
+      .filter((j) => names.has(j.app_key))
+      .map((j) => registration(`job-${j.job_id}`, j.job_name, "job", j.job_id, j, j.trigger_label)),
+  ].filter(({ item }) => matches(item.label));
+
+  const rowText = ({ label, what }: JumpItem) => `${label}|${what}`;
+  const counts = new Map<string, number>();
+  for (const { item } of found) counts.set(rowText(item), (counts.get(rowText(item)) ?? 0) + 1);
+
+  return found.map(({ item, trigger }) =>
+    (counts.get(rowText(item)) ?? 0) > 1 ? { ...item, what: `${item.what}, ${trigger}` } : item,
+  );
 }
 
 function deviceItems({ devices, range, navigate }: JumpSources): JumpItem[] {
@@ -123,6 +157,13 @@ function pageItems({ navigate }: JumpSources): JumpItem[] {
   return NAV_PAGES.map((page) => ({ id: `page-${page.label}`, label: page.label, run: () => navigate(page.path) }));
 }
 
+/** Stops each app, and says which ones didn't stop. */
+async function stopWithToast(appKeys: string[]): Promise<void> {
+  const results = await Promise.allSettled(appKeys.map((key) => stopApp(key)));
+  const stuck = appKeys.filter((_, i) => results[i].status === "rejected");
+  if (stuck.length > 0) toast.error(`Couldn't stop ${stuck.join(", ")}`);
+}
+
 function actionItems({ manifests, appStatuses }: JumpSources): JumpItem[] {
   return [
     { id: "action-reload-changed", label: "Reload changed apps", run: () => void reloadChangedWithToast() },
@@ -133,7 +174,7 @@ function actionItems({ manifests, appStatuses }: JumpSources): JumpItem[] {
       run: () => {
         // Live status, not m.status — see appLiveStatus for why the cached manifest can be stale.
         const failing = manifests.filter((m) => isFailureStatus(appLiveStatus(appStatuses, m)));
-        void Promise.allSettled(failing.map((m) => stopApp(m.app_key)));
+        void stopWithToast(failing.map((m) => m.app_key));
       },
     },
     { id: "action-open-docs", label: "Open the docs", run: () => window.open(DOCS_URL, "_blank", "noreferrer") },
