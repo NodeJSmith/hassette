@@ -1,6 +1,6 @@
 from typing import Annotated
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 from hassette_wire.apps import AppSummary
 from hassette_wire.blocking import HandlerRef
@@ -186,6 +186,12 @@ class Execution(BaseModel):
     liveness check, this field reads False even though the thread outlived the asyncio deadline.
     This is a false-negative (undercounting), not a false-positive. Treat as a lower bound.
     """
+    call_count: int = 0
+    """How many writes are recorded for the run (see ``ApiWrite``). 0 when the run made none, when their records
+    were deleted or never stored, and when an older server didn't send it."""
+    refused_call_count: int = 0
+    """How many of those were refused: ``rejected``, ``connection_lost``, ``unresolved`` or ``not_sent``. A run can
+    succeed and still have refused calls. 0 when an older server didn't send it."""
 
 
 class ListenerMiss(BaseModel):
@@ -203,7 +209,8 @@ class ListenerMiss(BaseModel):
     reason: OpenListenerMissReason
     """Why the events didn't run the handler."""
     filter: str | None = None
-    """Summary of the filter that rejected the events, for ``reason='filter'``. None for every other reason."""
+    """Summary of the filter that rejected the events, for ``reason='filter'``. None for every other reason. It is
+    one of the listener's ``ListenerSummary.filters``, unless the listener's filters have changed since."""
     count: int
     """How many events were dropped for this reason (and filter) in the hour."""
     first_ts: float
@@ -283,6 +290,8 @@ class JobSummary(BaseModel):
     skipped: int = 0
     """Number of executions where the scheduler predicate returned ``False`` and the handler
     did not run. Counted toward ``total_executions`` per the class invariant."""
+    refused_call_count: int = 0
+    """Refused calls (see ``Execution.refused_call_count``) made by the executions counted here."""
     thread_leaked: int = 0
     """Number of executions whose sync worker thread outlived its timeout (see ``Execution.thread_leaked``).
     A non-zero value flags a job leaking worker threads.
@@ -382,6 +391,11 @@ class ListenerSummary(BaseModel):
     total_duration_ms: float = 0.0
     predicate_description: str | None = None
     human_description: str | None = None
+    filters: list[str] = Field(default_factory=list)
+    """The caller's own filters (``where=``, ``changed_from=``, ``changed_to=``, a passed ``changed=``), one
+    summary each; all must pass. Leaves out what selects the events: the entity or service and the default change
+    filter. ``ListenerMiss.filter`` names the one that rejected an event. Empty when there are none, and when an
+    older server didn't send it."""
     debounce: float | None = None
     throttle: float | None = None
     once: int = 0
@@ -394,6 +408,8 @@ class ListenerSummary(BaseModel):
     last_error_execution_id: str | None = None
     """``execution_id`` of the most recent error or timeout within the query window, or None."""
     timed_out: int = 0
+    refused_call_count: int = 0
+    """Refused calls (see ``Execution.refused_call_count``) made by the invocations counted here."""
     thread_leaked: int = 0
     source_location: str = ""
     registration_source: str | None = None

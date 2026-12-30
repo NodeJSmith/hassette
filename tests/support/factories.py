@@ -64,6 +64,7 @@ def make_listener_registration(
     name: str = "test_app.on_event",
     source_tier: SourceTier = "app",
     mode: ExecutionMode = DEFAULT_OVERLAP_MODE,
+    filters: tuple[str, ...] = (),
 ) -> ListenerRegistration:
     return ListenerRegistration(
         app_key=app_key,
@@ -80,6 +81,7 @@ def make_listener_registration(
         name=name,
         source_tier=source_tier,
         mode=mode,
+        filters=filters,
     )
 
 

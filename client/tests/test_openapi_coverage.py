@@ -61,6 +61,9 @@ BROWSER_ONLY_OPERATIONS: dict[tuple[str, str], str] = {
         "names entities the way Home Assistant's UI does, for the web UI's rows; a program reads friendly_name from "
         "Home Assistant's states"
     ),
+    ("GET", "/api/entities/{entity_id}/history"): (
+        "relays Home Assistant's history for one entity to the web UI; a program asks Home Assistant for it"
+    ),
 }
 """Routes with no client method on purpose, each with the reason."""
 

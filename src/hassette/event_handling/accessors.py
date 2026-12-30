@@ -52,7 +52,7 @@ import typing
 from collections.abc import Callable, Sequence
 from functools import cache
 from logging import getLogger
-from typing import Any, cast
+from typing import Any, TypeVar, cast
 
 from glom import PathAccessError, glom
 
@@ -63,8 +63,19 @@ from hassette.utils.hass_utils import parse_entity_ids
 if typing.TYPE_CHECKING:
     from hassette.events import HassContext, HassEvent, HassStateDict
 
+AccessorT = TypeVar("AccessorT", bound=Callable[..., Any])
 LOGGER = getLogger(__name__)
 DEFAULT_EXCLUDE = ("last_reported", "last_updated", "last_changed", "context")
+
+
+def named(accessor: AccessorT, call: str) -> AccessorT:
+    """Name a factory-built accessor by the ``call`` that made it, and return it.
+
+    Filter summaries and dependency errors show an accessor by its ``__qualname__``, and ``callable_stable_name``
+    reduces a nested function's own to ``"<callable>"``. Every factory here returns through this.
+    """
+    accessor.__qualname__ = call
+    return accessor
 
 
 @cache
@@ -85,7 +96,7 @@ def get_path(path: str) -> Callable[..., Any | FalseySentinel]:
             LOGGER.error("Error accessing path %r: %s - %s", path, type(exc).__name__, exc)
             return MISSING_VALUE
 
-    return _inner
+    return named(_inner, f"get_path({path!r})")
 
 
 # Prebuilt extractors for the fixed paths the accessors below read on every event.
@@ -137,7 +148,7 @@ def get_attr_old(name: str) -> Callable[[RawStateChangeEvent], Any]:
     def _inner(event: RawStateChangeEvent) -> Any:
         return attributes_of(event.payload.data.old_state).get(name, MISSING_VALUE)
 
-    return _inner
+    return named(_inner, f"get_attr_old({name!r})")
 
 
 def get_attr_new(name: str) -> Callable[[RawStateChangeEvent], Any]:
@@ -146,7 +157,7 @@ def get_attr_new(name: str) -> Callable[[RawStateChangeEvent], Any]:
     def _inner(event: RawStateChangeEvent) -> Any:
         return attributes_of(event.payload.data.new_state).get(name, MISSING_VALUE)
 
-    return _inner
+    return named(_inner, f"get_attr_new({name!r})")
 
 
 def get_attr_old_new(name: str) -> Callable[[RawStateChangeEvent], tuple[Any, Any]]:
@@ -157,7 +168,7 @@ def get_attr_old_new(name: str) -> Callable[[RawStateChangeEvent], tuple[Any, An
     def _inner(event: RawStateChangeEvent) -> tuple[Any, Any]:
         return (old_getter(event), new_getter(event))
 
-    return _inner
+    return named(_inner, f"get_attr_old_new({name!r})")
 
 
 def get_attrs_old(names: Sequence[str]) -> Callable[[RawStateChangeEvent], dict[str, Any]]:
@@ -167,7 +178,7 @@ def get_attrs_old(names: Sequence[str]) -> Callable[[RawStateChangeEvent], dict[
         old_attrs = attributes_of(event.payload.data.old_state)
         return {name: old_attrs.get(name, MISSING_VALUE) for name in names}
 
-    return _inner
+    return named(_inner, f"get_attrs_old({list(names)!r})")
 
 
 def get_attrs_new(names: Sequence[str]) -> Callable[[RawStateChangeEvent], dict[str, Any]]:
@@ -177,7 +188,7 @@ def get_attrs_new(names: Sequence[str]) -> Callable[[RawStateChangeEvent], dict[
         new_attrs = attributes_of(event.payload.data.new_state)
         return {name: new_attrs.get(name, MISSING_VALUE) for name in names}
 
-    return _inner
+    return named(_inner, f"get_attrs_new({list(names)!r})")
 
 
 def get_attrs_old_new(
@@ -190,7 +201,7 @@ def get_attrs_old_new(
     def _inner(event: RawStateChangeEvent) -> tuple[dict[str, Any], dict[str, Any]]:
         return (old_getter(event), new_getter(event))
 
-    return _inner
+    return named(_inner, f"get_attrs_old_new({list(names)!r})")
 
 
 def get_all_attrs_old(event: RawStateChangeEvent) -> dict[str, Any] | FalseySentinel:
@@ -299,7 +310,7 @@ def get_all_changes(
         new = cast("dict", event.payload.data.new_state or {})
         return _recursive_get_differences(old, new, exclude=exclude)
 
-    return _inner
+    return named(_inner, f"get_all_changes(exclude={list(exclude)!r})")
 
 
 def _recursive_get_differences(
@@ -356,4 +367,4 @@ def get_service_data_key(key: str) -> Callable[[CallServiceEvent], Any]:
 
         return service_data.get(key, MISSING_VALUE)
 
-    return _inner
+    return named(_inner, f"get_service_data_key({key!r})")

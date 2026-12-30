@@ -24,6 +24,7 @@ EXEMPTIONS: set[str] = {
     # Computed at registration time by BusService, not stored on sub-structs
     "predicate_description",  # describe_predicate(listener.predicate), computed from Listener.predicate at registration
     "human_description",  # summarize_top_level(listener.predicate), computed from Listener.predicate at registration
+    "filters",  # summarize_top_level of each of Listener.filters, computed at registration
     # Entity-watch fields sourced from EntityWatch, not ListenerIdentity or ListenerOptions
     "immediate",  # EntityWatch.immediate — entity-watch concern, not behavioral option or identity
     "duration",  # EntityWatch.duration — entity-watch concern, not behavioral option or identity

@@ -1,5 +1,6 @@
 """Named-parameter builders for telemetry rows, and the INSERT and upsert SQL derived from their keys."""
 
+import json
 from collections.abc import Collection, Iterable
 from typing import TYPE_CHECKING, Any
 
@@ -151,6 +152,7 @@ def listener_insert_params(registration: ListenerRegistration) -> dict[str, Any]
         "once": registration.once,
         "predicate_description": registration.predicate_description,
         "human_description": registration.human_description,
+        "filters": json.dumps(registration.filters),
         "source_location": registration.source_location,
         "registration_source": registration.registration_source,
         "name": registration.name,

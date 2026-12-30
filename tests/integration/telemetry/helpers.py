@@ -358,6 +358,26 @@ async def insert_execution(
     return await commit_returning_id(db_svc, cursor)
 
 
+async def insert_call(
+    db_svc: DatabaseService,
+    write_id: str,
+    *,
+    execution_id: str | None,
+    at: float,
+    outcome: str = "success",
+    app_key: str = "porch",
+    instance_name: str = "main",
+) -> None:
+    """Insert an ``api_writes`` row sent ``at`` seconds after ``BASE_TS``."""
+    cursor = await db_svc.db.execute(
+        """INSERT INTO api_writes (write_id, app_key, instance_name, execution_id, kind, operation, target, outcome,
+                                   sent_ts)
+           VALUES (?, ?, ?, ?, 'call_service', 'light.turn_on', '{"entity_id":["light.porch"]}', ?, ?)""",
+        (write_id, app_key, instance_name, execution_id, outcome, BASE_TS + at),
+    )
+    await commit_returning_id(db_svc, cursor)
+
+
 async def fetch_blocking_events(db_svc: DatabaseService) -> list[dict[str, Any]]:
     """Return all rows from blocking_events as plain dicts."""
     cursor = await db_svc.db.execute("SELECT * FROM blocking_events ORDER BY id")

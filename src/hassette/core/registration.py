@@ -69,6 +69,10 @@ class ListenerRegistration:
     """Configured backpressure policy (block/drop_newest). Persisted to the
     ``listeners.backpressure`` column."""
 
+    filters: tuple[str, ...] = ()
+    """One summary per caller filter (``Listener.filters``), in evaluation order, rendered as near-misses name
+    them. Persisted to the ``listeners.filters`` column as a JSON array."""
+
 
 @dataclass(frozen=True)
 class ScheduledJobRegistration:

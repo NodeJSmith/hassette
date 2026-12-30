@@ -34,7 +34,12 @@ SQL_FAILED_STATUSES = f"({SQL_STATUS_ERROR}, {SQL_STATUS_TIMED_OUT})"
 """``IN`` list of ``executions.status`` values counted as failures."""
 
 SQL_REFUSED_OUTCOMES = "('rejected', 'connection_lost', 'unresolved', 'not_sent')"
-"""``IN`` list of ``api_writes.outcome`` values counted as refused calls; see ``RefusedCalls``."""
+"""``IN`` list of ``api_writes.outcome`` values counted as refused calls; see ``RefusedCalls``.
+
+The partial index ``idx_aw_refused`` (migration 035) repeats this list, and SQLite stops using it once the two
+differ, so a change here needs a migration that recreates the index; ``test_refused_calls_use_partial_index`` fails
+if they drift.
+"""
 
 SQL_KIND_HANDLER = "'handler'"
 SQL_KIND_JOB = "'job'"

@@ -223,6 +223,7 @@ export function createListener(overrides: Partial<ListenerSummary> = {}): Listen
     di_failures: 0,
     cancelled: 0,
     timed_out: 0,
+    refused_call_count: 0,
     thread_leaked: 0,
     avg_duration_ms: 0,
     min_duration_ms: null,
@@ -230,6 +231,7 @@ export function createListener(overrides: Partial<ListenerSummary> = {}): Listen
     total_duration_ms: 0,
     predicate_description: null,
     human_description: null,
+    filters: [],
     debounce: null,
     throttle: null,
     once: 0,
@@ -298,6 +300,7 @@ export function createJob(overrides: Partial<JobSummary> = {}): JobSummary {
     failed: 0,
     cancelled: 0,
     timed_out: 0,
+    refused_call_count: 0,
     skipped: 0,
     thread_leaked: 0,
     last_executed_at: null,
@@ -436,6 +439,8 @@ export function createExecution(kind: ExecutionKind, overrides: Partial<Executio
     args_json: "[]",
     kwargs_json: "{}",
     thread_leaked: false,
+    call_count: 0,
+    refused_call_count: 0,
     ...overrides,
   } satisfies Execution;
 }
