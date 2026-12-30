@@ -18,6 +18,7 @@ from hassette_wire import (
     BlockingFindingsResponse,
     CalledDevice,
     ConfigSchemaResponse,
+    CounterHistoryResponse,
     DebugCaptureRequest,
     DebugCaptureResponse,
     DeviceCallsResponse,
@@ -517,6 +518,24 @@ class HassetteClient:
             "cursor": cursor,
         }
         return await self._transport.request("GET", "/api/timeline", TimelineResponse, params=params)
+
+    async def get_counter_history(
+        self, *, since: float | None = None, until: float | None = None, current_session: bool = False
+    ) -> CounterHistoryResponse:
+        """Get what Hassette counted about itself: records it lost and error handlers that failed, over time.
+
+        Counts are saved in the background, so the newest can take half a minute to show.
+
+        Args:
+            since: Only slices last counted at or after this Unix timestamp.
+            until: Only slices first counted at or before this Unix timestamp.
+            current_session: Only what was counted since Hassette last started.
+
+        Raises:
+            TelemetryUnavailableError: The telemetry store couldn't be read.
+        """
+        params = {"since": since, "until": until, "current_session": "true" if current_session else None}
+        return await self._transport.request("GET", "/api/diagnostics/counters", CounterHistoryResponse, params=params)
 
     async def get_listeners(
         self,

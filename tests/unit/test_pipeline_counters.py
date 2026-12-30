@@ -3,6 +3,9 @@
 import threading
 from pathlib import Path
 
+import pytest
+
+import hassette.pipeline_counters as pipeline_counters_module
 from hassette.core.core import Hassette
 from hassette.pipeline_counters import CounterKind, PipelineCounter, PipelineCounters
 from hassette.testing.config import make_test_config
@@ -26,14 +29,13 @@ def test_stage_reason_pairs_are_unique() -> None:
 
 
 def test_non_loss_kinds() -> None:
-    """Only the framework-sample filter counts as sampled and only the error handler as a failure."""
-    assert PipelineCounter.EXECUTION_FILTER_FRAMEWORK_SAMPLED.kind is CounterKind.SAMPLED
-    assert PipelineCounter.ERROR_HANDLER_HANDLER_RAISED.kind is CounterKind.FAILURE
-    others = set(PipelineCounter) - {
-        PipelineCounter.EXECUTION_FILTER_FRAMEWORK_SAMPLED,
-        PipelineCounter.ERROR_HANDLER_HANDLER_RAISED,
+    """Only the framework-sample filter is sampled, the error handler a failure and the closed socket repaired."""
+    others = {
+        PipelineCounter.EXECUTION_FILTER_FRAMEWORK_SAMPLED: CounterKind.SAMPLED,
+        PipelineCounter.ERROR_HANDLER_HANDLER_RAISED: CounterKind.FAILURE,
+        PipelineCounter.WS_CLIENT_CLOSED_TOO_SLOW: CounterKind.REPAIRED,
     }
-    assert all(c.kind is CounterKind.LOSS for c in others)
+    assert all(c.kind is others.get(c, CounterKind.LOSS) for c in PipelineCounter)
 
 
 def test_counts_start_at_zero() -> None:
@@ -88,3 +90,70 @@ def test_hassette_owns_a_registry_from_construction(tmp_path: Path) -> None:
     """Hassette sets pipeline_counters in __init__."""
     hassette = Hassette(make_test_config(data_dir=tmp_path))
     assert isinstance(hassette.pipeline_counters, PipelineCounters)
+
+
+@pytest.mark.parametrize(
+    "counter", [c for c in PipelineCounter if c.kind in (CounterKind.LOSS, CounterKind.FAILURE)], ids=lambda c: c.name
+)
+def test_every_shown_counter_is_described(counter: PipelineCounter) -> None:
+    description = counter.description
+
+    assert description is not None, "a loss or failure counter needs a part, name, meaning and reason"
+    assert all((description.subject.part, description.subject.name, description.subject.meaning, description.why))
+
+
+def test_only_losses_and_failures_are_described() -> None:
+    """A description is what gets a counter shown, so a sampled or repaired one must not have it."""
+    described = {c.kind for c in PipelineCounter if c.description is not None}
+
+    assert described == {CounterKind.LOSS, CounterKind.FAILURE}
+
+
+class Clock:
+    def __init__(self, now: float) -> None:
+        self.now = now
+
+    def time(self) -> float:
+        return self.now
+
+
+def test_increments_collect_into_five_minute_slices(monkeypatch: pytest.MonkeyPatch) -> None:
+    clock = Clock(600.0)
+    monkeypatch.setattr(pipeline_counters_module, "time", clock)
+    counters = PipelineCounters()
+    counter = PipelineCounter.LOG_QUEUE_OVERFLOW
+
+    counters.increment(counter, 2)
+    clock.now = 899.0
+    counters.increment(counter)
+    clock.now = 900.0
+    counters.increment(counter)
+
+    assert [(s.slice_start, s.count, s.first_ts, s.last_ts) for s in counters.unsaved()] == [
+        (600.0, 3, 600.0, 899.0),
+        (900.0, 1, 900.0, 900.0),
+    ]
+
+
+def test_mark_saved_keeps_what_was_counted_since(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(pipeline_counters_module, "time", Clock(600.0))
+    counters = PipelineCounters()
+    counter = PipelineCounter.LOG_QUEUE_OVERFLOW
+    counters.increment(counter, 2)
+    saved = counters.unsaved()
+    counters.increment(counter, 5)
+
+    counters.mark_saved(saved)
+
+    assert [s.count for s in counters.unsaved()] == [5]
+    counters.mark_saved(counters.unsaved())
+    assert counters.unsaved() == []
+    assert counters.get(counter) == 7
+
+
+def test_adding_nothing_leaves_no_slice() -> None:
+    counters = PipelineCounters()
+
+    counters.increment(PipelineCounter.LOG_QUEUE_OVERFLOW, 0)
+
+    assert counters.unsaved() == []

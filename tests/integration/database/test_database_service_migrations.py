@@ -195,6 +195,7 @@ EXPECTED_TABLES = {
         "details",
         "ts",
     },
+    "counter_slices": {"id", "session_id", "counter", "slice_start", "count", "first_ts", "last_ts"},
 }
 
 

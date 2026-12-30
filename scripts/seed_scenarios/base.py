@@ -27,6 +27,7 @@ from hassette.core.database.telemetry.insert_params import (
 )
 from hassette.core.execution_record import ExecutionRecord
 from hassette.core.registration import ListenerRegistration, ScheduledJobRegistration
+from hassette.pipeline_counters import SLICE_SECONDS, PipelineCounter
 from hassette.types.types import is_framework_key
 from tests.support.factories import make_execution_record, make_job_registration, make_listener_registration
 
@@ -131,6 +132,9 @@ _LISTENER_MISS_COLUMNS = (
 )
 
 
+_COUNTER_SLICE_COLUMNS = ("session_id", "counter", "slice_start", "count", "first_ts", "last_ts")
+
+
 class SeedIntegrityError(Exception):
     """Raised when a post-seed integrity check (FK check or consistency assertion) fails."""
 
@@ -167,6 +171,7 @@ _LOG_INSERT_SQL = build_insert_sql("log_records", LOG_RECORD_COLUMNS)
 _BLOCKING_EVENT_INSERT_SQL = build_insert_sql("blocking_events", _BLOCKING_EVENT_COLUMNS)
 _API_WRITE_INSERT_SQL = build_insert_sql("api_writes", _API_WRITE_COLUMNS)
 _LISTENER_MISS_INSERT_SQL = build_insert_sql("listener_misses", _LISTENER_MISS_COLUMNS)
+_COUNTER_SLICE_INSERT_SQL = build_insert_sql("counter_slices", _COUNTER_SLICE_COLUMNS)
 
 
 def insert_row(cursor: sqlite3.Cursor, sql: str, params: dict[str, Any]) -> int:
@@ -408,6 +413,23 @@ class SeedContext:
     def add_listener_miss(self, params: dict[str, Any]) -> None:
         """Insert a listener_misses row; ``params`` carries every column in ``_LISTENER_MISS_COLUMNS``."""
         insert_row(self.cursor, _LISTENER_MISS_INSERT_SQL, params)
+
+    def add_counter_slice(
+        self, *, session_id: int, counter: PipelineCounter, count: int, first_ts: float, last_ts: float
+    ) -> None:
+        """Insert a counter_slices row for ``count`` increments of ``counter`` between ``first_ts`` and ``last_ts``."""
+        insert_row(
+            self.cursor,
+            _COUNTER_SLICE_INSERT_SQL,
+            {
+                "session_id": session_id,
+                "counter": counter.id,
+                "slice_start": first_ts - first_ts % SLICE_SECONDS,
+                "count": count,
+                "first_ts": first_ts,
+                "last_ts": last_ts,
+            },
+        )
 
     def session_bounds(self, session_id: int) -> tuple[float, float | None]:
         """The ``(started_at, stopped_at)`` of a seeded session; ``stopped_at`` is ``None`` while it runs.

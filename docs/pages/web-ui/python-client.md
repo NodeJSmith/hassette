@@ -84,6 +84,7 @@ Each API route has one method. Each returns a `hassette-wire` model, or a list o
 | `get_job_executions(job_id)` | `GET /api/telemetry/job/{job_id}/executions` |
 | `get_execution(execution_id)` | `GET /api/telemetry/execution/{execution_id}` |
 | `get_telemetry_status()` | `GET /api/telemetry/status` |
+| `get_counter_history()` | `GET /api/diagnostics/counters` |
 | `get_listeners()` | `GET /api/bus/listeners` |
 | `get_jobs()` | `GET /api/scheduler/jobs` |
 | `trigger_job(job_id)` | `POST /api/scheduler/jobs/{job_id}/trigger` |

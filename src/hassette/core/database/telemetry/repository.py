@@ -34,7 +34,7 @@ from hassette.core.database.telemetry.reconcile_sql import (
 )
 from hassette.core.execution_record import ExecutionRecord
 from hassette.core.registration import ListenerRegistration, ScheduledJobRegistration
-from hassette.pipeline_counters import PipelineCounter
+from hassette.pipeline_counters import PipelineCounter, UnsavedSlice
 from hassette.schemas.log_models import BlockingEvent
 from hassette.types.types import is_framework_key
 
@@ -79,6 +79,15 @@ _LISTENER_MISS_UPSERT_SQL = f"""
         count = count + excluded.count,
         first_ts = MIN(first_ts, excluded.first_ts),
         {_LISTENER_MISS_LAST_SET}
+"""
+
+_COUNTER_SLICE_UPSERT_SQL = """
+    INSERT INTO counter_slices (session_id, counter, slice_start, count, first_ts, last_ts)
+    VALUES (:session_id, :counter, :slice_start, :count, :first_ts, :last_ts)
+    ON CONFLICT (session_id, counter, slice_start) DO UPDATE SET
+        count = count + excluded.count,
+        first_ts = MIN(first_ts, excluded.first_ts),
+        last_ts = MAX(last_ts, excluded.last_ts)
 """
 
 
@@ -469,6 +478,30 @@ class TelemetryRepository:
         for _record, fk_field, row_id, error in rejected:
             report_dropped_row(fk_field, row_id, error, registration_ids)
         return [record for record, *_ in rejected]
+
+    async def upsert_counter_slices(self, session_id: int, slices: list[UnsavedSlice]) -> None:
+        """Add ``slices`` to ``counter_slices``, merging into a row already stored for the same slice.
+
+        Args:
+            session_id: The session the counts belong to.
+            slices: What the counters went up by since the last save.
+        """
+        db = self._db_service.db
+        async with write_transaction(db, self._db_service, "counter slice upsert"):
+            await db.executemany(
+                _COUNTER_SLICE_UPSERT_SQL,
+                [
+                    {
+                        "session_id": session_id,
+                        "counter": item.counter.id,
+                        "slice_start": item.slice_start,
+                        "count": item.count,
+                        "first_ts": item.first_ts,
+                        "last_ts": item.last_ts,
+                    }
+                    for item in slices
+                ],
+            )
 
     async def insert_lifecycle_event(
         self, change: "LifecycleChange", *, session_id: int, details_json: str, ts: float

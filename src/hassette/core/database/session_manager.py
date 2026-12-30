@@ -1,5 +1,6 @@
 """SessionManager — owns all session lifecycle logic for Hassette."""
 
+import asyncio
 import time
 import typing
 from collections.abc import Callable
@@ -21,6 +22,9 @@ SESSION_STATUS_SUCCESS = "success"
 SESSION_STATUS_FAILURE = "failure"
 SESSION_STATUS_UNKNOWN = "unknown"
 
+COUNTER_SAVE_INTERVAL_SECONDS = 30.0
+"""How often what the pipeline counters went up by is written, and so the longest wait before a read shows it."""
+
 if typing.TYPE_CHECKING:
     from hassette import Hassette
 
@@ -30,7 +34,8 @@ if typing.TYPE_CHECKING:
 class SessionManager(Resource):
     """Manages session lifecycle: creation, orphan cleanup, and finalization.
 
-    This is a Resource (no background task).
+    It also saves the pipeline counters' time slices for the current session: every
+    ``COUNTER_SAVE_INTERVAL_SECONDS``, and once more when the session is finalized.
     """
 
     shutdown_hook_timeout_applies: ClassVar[bool] = False
@@ -48,9 +53,11 @@ class SessionManager(Resource):
         self._session_id: int | None = None
         self._repository = TelemetryRepository(database_service)
         self.lifecycle_drop_warn_pacer = WarnPacer()
+        self.counter_save_warn_pacer = WarnPacer()
 
     async def on_initialize(self) -> None:
-        """Signal readiness."""
+        """Start saving the pipeline counters, and signal readiness."""
+        self.task_bucket.spawn(self.save_counters_periodically(), name="session:save_counters")
         mark_ready(self, reason="SessionManager initialized")
 
     @property
@@ -117,6 +124,41 @@ class SessionManager(Resource):
             exc_info=exc_info,
         )
 
+    async def save_counters_periodically(self) -> None:
+        """Save the pipeline counters every ``COUNTER_SAVE_INTERVAL_SECONDS`` until cancelled at shutdown."""
+        while True:
+            await asyncio.sleep(COUNTER_SAVE_INTERVAL_SECONDS)
+            if self.hassette.pipeline_counters.unsaved():
+                await self.save_counters()
+
+    async def save_counters(self) -> None:
+        """Write what the pipeline counters went up by since the last save, if anything.
+
+        The write job reads the counts when it runs, so it includes what the writes queued ahead of it counted.
+        Never raises, except ``CancelledError``. What couldn't be written stays in the registry for the next save.
+        """
+        if self._session_id is None:
+            return
+        try:
+            await self._database_service.submit(self._do_save_counters())
+        except Exception:
+            if self.counter_save_warn_pacer.allow(
+                self.hassette.config.lifecycle.command_executor_capacity_warn_rate_limit_seconds
+            ):
+                self.logger.warning("Failed to save pipeline counters; retrying at the next save", exc_info=True)
+
+    async def _do_save_counters(self) -> None:
+        """Upsert the unsaved counter slices; called by the write-queue worker.
+
+        The slices are read and marked saved inside the one write job. Jobs run one at a time, so a save that was
+        cancelled or timed out on the caller's side can't be written twice.
+        """
+        slices = self.hassette.pipeline_counters.unsaved()
+        if not slices or self._session_id is None:
+            return
+        await self._repository.upsert_counter_slices(self._session_id, slices)
+        self.hassette.pipeline_counters.mark_saved(slices)
+
     async def mark_orphaned_sessions(self) -> None:
         """Mark sessions left with stopped_at NULL as orphaned, and earlier runs' pending API writes as unresolved."""
         await self._database_service.submit(self._do_mark_orphaned_sessions())
@@ -137,7 +179,7 @@ class SessionManager(Resource):
             await self._database_service.submit(self._do_cleanup_once_listeners())
 
     async def finalize_session(self) -> None:
-        """Write final session status and drop counters before shutdown.
+        """Save any unsaved counter slices, then write the final session status and dropped-record totals.
 
         Writes ``failure`` with the fatal reason as ``error_message`` when a fatal shutdown was
         recorded, otherwise ``success``. The drop counters are read from ``Hassette.pipeline_counters``.
@@ -149,6 +191,7 @@ class SessionManager(Resource):
             self.logger.warning("Cannot finalize session — database not initialized")
             return
 
+        await self.save_counters()
         await self._database_service.submit(self._do_finalize_session())
 
     async def _do_mark_orphaned_sessions(self) -> None:

@@ -703,6 +703,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/diagnostics/counters": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Counter History
+         * @description Return every loss and failure counter with its count and saved time slices for the range.
+         *
+         *     Counts are saved in the background, so the newest can take half a minute to show.
+         */
+        get: operations["get_counter_history_api_diagnostics_counters_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/entities/names": {
         parameters: {
             query?: never;
@@ -2072,6 +2094,84 @@ export interface components {
              * @default false
              */
             rows_missing: boolean;
+        };
+        /**
+         * CounterHistoryResponse
+         * @description What Hassette counted about itself, served by ``GET /api/diagnostics/counters``.
+         */
+        CounterHistoryResponse: {
+            /**
+             * Counters
+             * @description Every loss and failure counter, those at zero included.
+             */
+            counters: components["schemas"]["CounterTotal"][];
+            /**
+             * Slices
+             * @description The saved slices behind the counts, most recent first.
+             */
+            slices: components["schemas"]["CounterSlice"][];
+        };
+        /**
+         * CounterSlice
+         * @description What one counter went up by in one 5-minute slice of one session.
+         */
+        CounterSlice: {
+            /** Counter */
+            counter: string;
+            /** Session Id */
+            session_id: number;
+            /** Slice Start */
+            slice_start: number;
+            /** Count */
+            count: number;
+            /**
+             * First Ts
+             * @description When the counter first went up in this slice.
+             */
+            first_ts: number;
+            /**
+             * Last Ts
+             * @description When the counter last went up in this slice.
+             */
+            last_ts: number;
+        };
+        /**
+         * CounterTotal
+         * @description One counter, what it means, and how far it went up in the requested range.
+         */
+        CounterTotal: {
+            /**
+             * Counter
+             * @description Stable id of the counter, matching ``CounterSlice.counter``.
+             */
+            counter: string;
+            /**
+             * Part
+             * @description The part of Hassette it belongs to, as shown to users.
+             */
+            part: string;
+            /**
+             * Name
+             * @description What is lost, as shown to users. Counters that lose the same thing for different reasons share it.
+             */
+            name: string;
+            /**
+             * Meaning
+             * @description What the loss means for the reader.
+             */
+            meaning: string;
+            /**
+             * Reason
+             * @description Why this counter goes up.
+             */
+            reason: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "loss" | "failure";
+            /** Count */
+            count: number;
         };
         /**
          * DebugCaptureRequest
@@ -5725,6 +5825,50 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ConfigSchemaResponse"];
+                };
+            };
+        };
+    };
+    get_counter_history_api_diagnostics_counters_get: {
+        parameters: {
+            query?: {
+                since?: number | null;
+                /** @description Only records at or before this time. */
+                until?: number | null;
+                /** @description Only what was counted since Hassette last started. */
+                current_session?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CounterHistoryResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description `telemetry_unavailable`: the telemetry store could not be read */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
                 };
             };
         };

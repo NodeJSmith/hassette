@@ -132,6 +132,7 @@ CALLS: dict[str, list[Callable[[HassetteClient], Awaitable[Any]]]] = {
             cursor="abc",
         )
     ],
+    "get_counter_history": [lambda c: c.get_counter_history(since=1.0, until=2.0, current_session=True)],
     "get_listeners": [
         lambda c: c.get_listeners(app_key="my_app", instance_name="instance_0", since=1.0, source_tier="all"),
     ],

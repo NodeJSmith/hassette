@@ -145,6 +145,16 @@ CREATE TABLE lifecycle_events (
     ts            REAL NOT NULL
 );
 
+CREATE TABLE counter_slices (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    session_id  INTEGER NOT NULL REFERENCES sessions(id),
+    counter     TEXT NOT NULL,
+    slice_start REAL NOT NULL,
+    count       INTEGER NOT NULL,
+    first_ts    REAL NOT NULL,
+    last_ts     REAL NOT NULL
+);
+
 CREATE TABLE app_manifests (
     id           INTEGER PRIMARY KEY,
     app_key      TEXT NOT NULL UNIQUE,

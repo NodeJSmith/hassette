@@ -77,6 +77,7 @@ from hassette_wire.config import (
     SettingSource,
     UnreadFile,
 )
+from hassette_wire.counters import CounterHistoryResponse, CounterSlice, CounterTotal
 from hassette_wire.diagnostics import (
     ConnectionOutage,
     DiagnosticsHistoryResponse,
@@ -257,6 +258,9 @@ __all__ = [
     "ConnectionOutage",
     "ConnectivityData",
     "ConnectivityWsMessage",
+    "CounterHistoryResponse",
+    "CounterSlice",
+    "CounterTotal",
     "DebugCaptureRequest",
     "DebugCaptureResponse",
     "DeclaredEntity",
