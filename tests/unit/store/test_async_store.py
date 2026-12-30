@@ -17,7 +17,7 @@ from tests.support.sql import SHRUNK_FRACTION, sqlite_disk_bytes
 
 CONCURRENT_READERS = 5
 STALE_READ_ROUNDS = 300
-"""Enough rounds to hit a shared read snapshot reliably; with ``CONCURRENT_READERS`` about half of them do."""
+"""Enough rounds to fail reliably if ``_lookup`` ever leaves its SELECT open between worker-thread calls."""
 
 
 @pytest.fixture
@@ -259,6 +259,34 @@ async def test_get_or_set_sees_finished_delete_while_other_reads_overlap(store: 
             if value != "created":
                 stale.append((i, value))
     assert stale == []
+
+
+def insert_external_text_row(db_path: Path, key: str, value: bytes, expires_at: float | None) -> None:
+    """Write a row whose value is TEXT, as an outside tool might; the store itself only writes BLOBs."""
+    with contextlib.closing(sqlite3.connect(db_path)) as conn, conn:
+        conn.execute("INSERT INTO store_entries VALUES (?, CAST(? AS TEXT), ?)", (key, value, expires_at))
+
+
+async def test_reading_an_undecodable_text_row_does_not_make_later_reads_stale(store: AsyncStore) -> None:
+    """A row that isn't valid UTF-8 raises ValueError and leaves no read open to serve old values from."""
+    insert_external_text_row(store.db_path, "bad", b"\xff", None)
+    await store.set("key", "old")
+
+    with pytest.raises(ValueError, match="bad"):
+        await store.get("bad")
+
+    await store.set("key", "new")
+    assert await store.get("key") == "new"
+
+
+async def test_expired_text_row_is_deleted_on_read(store: AsyncStore) -> None:
+    """An expired row stored as TEXT is removed like any other expired row."""
+    insert_external_text_row(store.db_path, "expired", b"1", 1.0)
+
+    assert await store.get("expired") is None
+
+    with contextlib.closing(sqlite3.connect(store.db_path)) as conn:
+        assert conn.execute("SELECT COUNT(*) FROM store_entries").fetchone()[0] == 0
 
 
 async def test_clear_removes_all_entries(store: AsyncStore) -> None:
