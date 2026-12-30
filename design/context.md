@@ -22,14 +22,14 @@ The interface is an operational and diagnostic tool. It should make a quick heal
 
 ## Target Direction
 
-This is the approved direction for the redesign, starting with the Apps and App Detail pages. **It isn't built yet.** Structure and look are both approved, in light and dark. The sections after this one describe the UI as it ships today.
+This is the approved direction for the redesign, starting with the Apps, App Detail and Logs pages. **It isn't built yet.** Structure and look are both approved, in light and dark. The sections after this one describe the UI as it ships today.
 
 - **Redesigning a page:** follow this section. Where it conflicts with a later section, this one wins.
 - **Fixing or extending a page that hasn't been redesigned:** follow the later sections. Don't mix the two looks on one page.
 - **When a redesigned page ships:** move what it settled into the later sections. Keep an old rule until no page uses it.
 - **The shared shell** (sidebar, status bar, global tokens) hasn't been redesigned. Scope the new styles and tokens to the redesigned page, and leave the shell alone until it gets its own change. The mock-up's sidebar shows the colors it will take then.
 
-`design/research/2026-12-28-ui-direction/mockup.html` is the reference for both pages. Its two token blocks hold the approved light and dark colors, and its CSS holds sizes and spacing. The README beside it records what was rejected and why, the open questions, and the data the backend doesn't serve yet. No other page has an approved mock-up, so get one approved before building it.
+`design/research/2026-12-28-ui-direction/mockup.html` is the reference for those pages. Its two token blocks hold the approved light and dark colors, and its CSS holds sizes and spacing. The README beside it records what was rejected and why, the open questions, and the data the backend doesn't serve yet. No other page has an approved mock-up, so get one approved before building it.
 
 **The look**
 
@@ -50,7 +50,7 @@ The current UI reads as flat and muted. The new one uses color and depth on the 
 - Tabs are a row of words with the active one underlined in blue.
 - Spacing sits between roomy and compact. The headline stays clearly the largest thing on the page.
 
-**Both pages**
+**Every page**
 
 People come here because something happened that shouldn't have, or something didn't happen that should have. Each page answers that before it reports general health.
 
@@ -61,6 +61,7 @@ People come here because something happened that shouldn't have, or something di
 - Times are 12-hour everywhere, including inside a schedule's text. Letting someone choose is #5255.
 - A list is filtered with a row of dropdowns and a search beside them, not a row of buttons. A dropdown names what it filters and what's picked, and each option shows its count, routine runs included. An option that would show nothing is disabled and clearly fainter than the rest. The search box just says "Search" unless it covers more than the list under it.
 - Anything cut short ("Show 2 more") opens in place. Don't write "and 2 more" with no way to see them.
+- A dropdown's label says what it filters. Logs uses "Level", because "Show" hid what it was for.
 - Labels are plain nouns: Activity, Trigger, Filter, Logs. An event that a filter stopped "did not pass filter", and the reason reads "`is_dark` was False".
 - The headline never claims more than Hassette recorded. A finished run and an accepted call don't prove the device moved.
 
@@ -89,7 +90,18 @@ People come here because something happened that shouldn't have, or something di
 - A run's row shows its trigger and how many calls it made. The calls themselves are only in the opened run, so nothing repeats.
 - With no run chosen on the way in, the newest failed or refused run starts open. With neither, none does.
 - Opening a row shows its trigger, what it logged, and its calls to Home Assistant with each answer. A call leads with the action, then "on" and its devices one per line, or "No device". Refused calls come first. A near miss opens to its trigger and the filter that stopped it.
-- The Activity tab replaces the Overview and Handlers tabs. Logs, Code and Config stay. The site-wide Handlers page goes too, since App Detail lists every handler and job.
+- The Activity tab replaces the Overview and Handlers tabs. Logs, Code and Config stay, and Logs is the Logs page's list with the app already picked. The site-wide Handlers page goes too, since App Detail lists every handler and job.
+
+**Logs**
+
+- The headline counts the errors in the time range, or the warnings when there are no errors, and says where the latest came from. It's red for errors, amber for warnings, green for neither. A link filters the list to them.
+- A line shows its time, the app and the whole message, wrapped, so nothing has to be opened just to be read. The app sits beside the message, and above it on a phone. Info is nearly every line, so only Error, Warning and Debug are named.
+- The dropdowns are App, Handler, Level and Sort, always all there. Handler covers scheduled jobs too, as it does on App Detail. Once an app is picked, each line shows its handler in place of the app.
+- Sort offers newest first (the default), oldest first, level with the worst first, and app, or handler once an app is picked. Sorted by time, the list splits by day. Sorted by level or app, it splits under those headings, newest first in each, and lines from an earlier day say so.
+- Hassette's own warnings and errors are listed with everyone else's. Its info lines, and all debug lines, are counted in one "Not listed" line, and each count is a link that lists them.
+- Opening a line shows its traceback, the function that wrote it, the file and line, and links to its run and to the logs around that time. The function's name comes with what it is: Handler, Scheduled job or Startup hook.
+- While a line is open, new lines wait behind a "Show 2 new lines" link, so the list doesn't move under the reader.
+- "Logs around this time", from a run or a line, opens Logs at that moment: every app's lines for five minutes either side, quiet ones included, with that run's own lines marked in blue. A link at each end adds five more minutes. No time range is selected then, one link goes to the latest logs, and another goes back to the run when that's where the reader came from. It always opens newest first with no filters.
 
 ## Visual Baseline
 

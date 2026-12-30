@@ -1,9 +1,9 @@
-# UI direction: Apps and App Detail
+# UI direction: Apps, App Detail and Logs
 
 **Date:** 2026-12-28
-**Status:** Structure and look approved for both pages, in light and dark. The Apps page's two switches and groups, and App Detail's filters, trigger lines and call lists, were added and approved on 2026-12-29. Not built. Other pages haven't been designed in this look yet.
+**Status:** Structure and look approved for Apps and App Detail, in light and dark. The Apps page's two switches and groups, and App Detail's filters, trigger lines and call lists, were added and approved on 2026-12-29, and so was the Logs page. Not built. Other pages haven't been designed in this look yet.
 
-`mockup.html` shows both pages with made-up data. Open it in a browser. The rules it settled are in `design/context.md`, Target Direction. This file records what was tried and why, so a later session doesn't reopen it.
+`mockup.html` shows the pages with made-up data. Adding `#detail` or `#logs` to its address opens that page first. Open it in a browser. The rules it settled are in `design/context.md`, Target Direction. This file records what was tried and why, so a later session doesn't reopen it.
 
 ## What the pages are for
 
@@ -31,6 +31,20 @@ People open the UI for one of two reasons: something happened that shouldn't hav
 | The Apps switches on a phone | One "View" dropdown beside the search | Both switches at full width, which pushed the list down by two rows |
 | Finding a run or a job by handler | App Detail | A site-wide Handlers page, which went unused |
 
+### Logs
+
+| Question | Chosen | Rejected |
+|---|---|---|
+| Where a line's app goes | Beside the message, which fits about twice as many lines on a desktop screen | Above the message |
+| Sorting | A Sort dropdown, which works the same on a phone and splits the list under headings | Newest first only; sorting by column heading, since the list has no column headings |
+| Choosing columns | Not offered: the row holds what's needed to scan, and opening it shows the rest | Today's column picker |
+| Reading one line | It opens in place | Today's side drawer |
+| The level filter's name | "Level" | "Show", which was overlooked |
+| The Handler dropdown | Always there | Only once an app was picked, which hid that it existed |
+| A function's name in an open line | Says whether it's a handler, scheduled job or startup hook | The bare name, which didn't say what it was |
+| Hassette's own warnings | Listed | Hidden behind an "all framework lines" switch, as today |
+| Logs for one run | The moment it ran, with every app's lines and the run's own marked | Only the run's lines, which App Detail already shows in the opened run |
+
 ## Look: what was chosen, and over what
 
 | Question | Chosen | Rejected |
@@ -55,6 +69,10 @@ The pages were tested against a running instance with about 70 app instances.
 - Of 109 handler lines, 90 had one trigger and 19 had two to six. The longest had four devices with four filters each.
 - Over a week, 26,092 runs made calls, and 99.5% of them touched two devices or fewer. That's why a row names two.
 - 5 of 127 handlers had more than one kind of trigger. Their icon comes from the first one listed, since the text spells out all of them.
+- Over a day, that instance logged 2,508 lines from apps and 189 from Hassette. Five were errors and 12 were warnings, so the headline counts those and the list names only what isn't Info.
+- 92% of the runs that logged anything wrote a single line, so a run's own lines rarely explain it. That's why "Logs around this time" shows every app.
+- The busiest five minutes had 64 lines, so five minutes either side stays readable.
+- The longest message was 347 characters, and 37 passed 120. None had a line break. Wrapping them in full costs little.
 
 ## Still open
 
@@ -62,9 +80,11 @@ The pages were tested against a running instance with about 70 app instances.
 - **Names Hassette can't put into words.** A lambda has no name, so its filter can only say "a value" or "passes a lambda".
 - **From a device to its history.** Linking a device in an opened run to its Home Assistant history is #5256, for after the page ships.
 - **Jump to (Ctrl+K)** should find jobs. Whether it also finds calls to a device, like the Apps search, is undecided.
+- **What isn't real in the mock-up's Logs:** Copy, the time ranges, and "Open this run" for any app but the one the Situation switch picks.
 - **Headline wording** for each situation (never ran, stopped, cut off from Home Assistant) is settled in spirit, not word for word.
 - **Button icons are inferred** from the entity's domain (`event`, `button`, `input_button`). Home Assistant also uses `event` for things like doorbells, so those get the button icon too.
 - **What the backend doesn't serve yet:**
   - for App Detail: app and connection changes (#4084), refused calls counted on the run, conditions as a list instead of one joined sentence, the entity's own history around a run, and the field an event filter checks (#5060)
   - for both: a schedule's time as a time. The server writes it into the trigger text in 24-hour form
+  - for Logs: every line in the time range, a start and end around a moment, filter counts, handler names, and Hassette's own warnings by default (#5264)
   - for Apps: searching recorded calls by device. Each app's runs and refused calls are served already (`design/specs/192-last-useful-run/design.md`)
