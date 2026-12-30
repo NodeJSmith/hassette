@@ -218,7 +218,7 @@ const VERB_TAKES_DEVICE: ReadonlySet<string> = new Set(["set_state", "delete_ent
 export function calledParts(calls: readonly ApiWrite[], total: number, name: EntityName): Sentence {
   if (calls.length === 0) return ["made no calls"];
   const distinct = [
-    ...new Map(calls.map((call) => [`${call.operation} ${JSON.stringify(call.target)}`, call])).values(),
+    ...new Map(calls.map((call) => [`${call.kind} ${call.operation} ${JSON.stringify(call.target)}`, call])).values(),
   ];
   const [first] = distinct;
   const same = distinct.filter((call) => call.kind === first.kind && call.operation === first.operation);

@@ -94,6 +94,15 @@ describe("calledParts", () => {
     expect(sentenceText(calledParts(calls, 4, name))).toBe("called light.turn_off on Hall, plus 3 other calls");
   });
 
+  it("keeps different writes to one entity apart, though neither has an operation", () => {
+    const target = { entity_id: ["light.hall"] };
+    const calls = [
+      createApiWrite({ kind: "set_state", operation: null, target }),
+      createApiWrite({ kind: "delete_entity", operation: null, target }),
+    ];
+    expect(sentenceText(calledParts(calls, 2, name))).toBe("set the state of Hall, plus 1 other call");
+  });
+
   it("says a run made no calls", () => {
     expect(sentenceText(calledParts([], 0, name))).toBe("made no calls");
   });
