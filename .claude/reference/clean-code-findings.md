@@ -53,7 +53,7 @@ This file governs `topic:code-quality` only. There is a sibling track, `topic:ar
 
 ## Grouping
 
-One issue per component area or tightly-related cluster of findings. A nitpicker run that flags 3 issues in `log-table-view.tsx` and 2 in `log-detail-drawer.tsx` from the same component family becomes one issue. Unrelated findings in different subsystems become separate issues.
+One issue per component area or tightly-related cluster of findings. A nitpicker run that flags 3 issues in `log-view.tsx` and 2 in `log-row.tsx` from the same component family becomes one issue. Unrelated findings in different subsystems become separate issues.
 
 Do not create one mega-issue for an entire review run. Do not create one issue per individual finding when they share a file.
 

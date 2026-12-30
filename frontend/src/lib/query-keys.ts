@@ -9,15 +9,13 @@ export const queryKeys = {
     base: (appKey: string) => ["manifest", appKey] as const,
     prefix: () => ["manifest"] as const,
   },
-  /** Every registration ever recorded, unlike `allListeners`, which follows the time range. */
+  /** Every registration ever recorded, whatever the time range. */
   listenersForJump: () => ["jump-listeners"] as const,
   logs: (query: object) => ["logs", query] as const,
   logCounts: (query: object) => ["log-counts", query] as const,
   newLogCounts: Object.assign((query: object) => ["new-log-counts", query] as const, {
     prefix: ["new-log-counts"] as const,
   }),
-  allListeners: () => ["all-listeners"] as const,
-  allJobs: () => ["all-jobs"] as const,
   jobsForJump: () => ["jump-jobs"] as const,
   calledDevices: (search: string) => ["called-devices", search] as const,
   appGrid: () => ["app-grid"] as const,

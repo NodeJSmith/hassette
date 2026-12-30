@@ -63,8 +63,7 @@ IDENTITY_KEY = "identity"
 # Prefix on the identity column of a framework-authored line about an app.
 FRAMEWORK_MARKER = f"{HASSETTE_LOGGER_NAME}:"
 # Execution ids are UUIDv7, whose leading characters are a timestamp shared by executions close in
-# time, so the short id is the random tail. The web UI's truncateId (frontend/src/utils/format.ts)
-# shows the same tail, so a console id greps against the Log tab.
+# time, so the short id is the random tail.
 SHORT_EXECUTION_ID_LENGTH = 8
 # Event-dict keys a console line keeps besides IDENTITY_KEY. ConsoleRenderer renders each one
 # itself; the identity column takes the place of its ``logger`` column (see console_renderer).

@@ -125,7 +125,7 @@ export function useWebSocket(): void {
             // Subscribe to log streaming on every connect/reconnect
             socket.send(buildSubscribePayload(currentLogLevel));
 
-            // Wire the targeted callback so LogTable can update the level
+            // Let the store change the level on this socket
             useAppStore.getState().setSendLogLevel((level: string) => {
               currentLogLevel = level;
               if (socket.readyState === WebSocket.OPEN) {

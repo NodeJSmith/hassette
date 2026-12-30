@@ -1,7 +1,7 @@
 import { QueryClientProvider } from "@tanstack/react-query";
 import { type ComponentProps, lazy, Suspense, useEffect, useMemo, useState } from "react";
 import { Toaster } from "sonner";
-import { Redirect, Route, Router, Switch, useLocation } from "wouter";
+import { Redirect, Route, Router, Switch, useLocation, useSearch } from "wouter";
 
 import { ConfigRejectedBanner, TelemetryDegradedBanner } from "./components/layout/alert-banner";
 import { TopBarSlotContext } from "./components/layout/back-link";
@@ -19,13 +19,19 @@ import { focusInPageTarget } from "./lib/in-page-anchor";
 import { createQueryClient } from "./lib/query-client";
 import { AppsPage } from "./pages/apps";
 import { DesignPage } from "./pages/design";
-import { HandlersPage } from "./pages/handlers";
 import { LoginPage } from "./pages/login";
 import { LogsPage } from "./pages/logs";
 import { NotFoundPage } from "./pages/not-found";
 import { SessionExpiredPage } from "./pages/session-expired";
 import { ELAPSED_TIME_TICK_MS, useAppStore } from "./state/store";
-import { CONFIG_PATH, DIAGNOSTICS_PATH, HOME_PATH, LOGIN_PATH } from "./utils/app-routes";
+import {
+  CONFIG_PATH,
+  DIAGNOSTICS_PATH,
+  HANDLERS_PATH,
+  handlersRedirectPath,
+  HOME_PATH,
+  LOGIN_PATH,
+} from "./utils/app-routes";
 
 // Loaded on first visit: nothing else needs these pages, and the entry chunk has a size budget (.size-limit.json).
 const LazyAppDetailPage = lazy(() =>
@@ -166,7 +172,7 @@ function AppShell() {
                     </Route>
                   ))}
                   <Route path="/apps" component={AppsPage} />
-                  <Route path="/handlers" component={HandlersPage} />
+                  <Route path={HANDLERS_PATH} component={HandlersRedirect} />
                   <Route path="/diagnostics">
                     <Suspense fallback={<Spinner />}>
                       <DiagnosticsPage />
@@ -188,6 +194,11 @@ function AppShell() {
       </>
     </QueryClientProvider>
   );
+}
+
+/** Replaces the history entry, so Back doesn't land on the old address and bounce forward again. */
+function HandlersRedirect() {
+  return <Redirect to={handlersRedirectPath(useSearch())} replace />;
 }
 
 /** Side-effect component that wires up the WebSocket connection and its server-update reload prompt. */

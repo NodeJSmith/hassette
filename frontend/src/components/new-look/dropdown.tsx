@@ -147,7 +147,7 @@ function DropdownFrame({
           align="start"
           sideOffset={6}
           data-look="new"
-          className="z-[var(--z-drawer-layer)] max-h-[440px] min-w-[250px] overflow-y-auto rounded-[10px] border border-[var(--look-edge)] bg-[var(--look-panel)] p-1.5 shadow-[var(--look-raise)]"
+          className="z-[var(--z-popup-layer)] max-h-[440px] min-w-[250px] overflow-y-auto rounded-[10px] border border-[var(--look-edge)] bg-[var(--look-panel)] p-1.5 shadow-[var(--look-raise)]"
         >
           {children}
         </DropdownMenu.Content>

@@ -4,6 +4,7 @@ import {
   appDetailPath,
   executionPath,
   handlerPath,
+  handlersRedirectPath,
   HOME_PATH,
   logEntryExecutionHref,
   logsAroundPath,
@@ -25,7 +26,7 @@ describe("usesTimeRange", () => {
 describe("NAV_PAGES", () => {
   it("contains expected top-level pages", () => {
     const labels = NAV_PAGES.map((p) => p.label);
-    expect(labels).toEqual(["Apps", "Handlers", "Logs", "Config", "Diagnostics"]);
+    expect(labels).toEqual(["Apps", "Logs", "Config", "Diagnostics"]);
   });
 
   it("does not include internal pages", () => {
@@ -156,5 +157,17 @@ describe("logsAroundPath", () => {
     expect(logsAroundPath({ at: 100, executionId: "abc", lineId: 7, from: "/apps/a/handlers" })).toBe(
       "/logs?at=100&execution_id=abc&line_id=7&from=%2Fapps%2Fa%2Fhandlers",
     );
+  });
+});
+
+describe("handlersRedirectPath", () => {
+  it.each([
+    ["", "/apps"],
+    ["sort=failed&dir=desc", "/apps"],
+    ["app=stair_lights", "/apps/stair_lights"],
+    ["app=stair_lights&search=darken&window=7d", "/apps/stair_lights?search=darken&window=7d"],
+    ["search=motion", "/apps?search=motion"],
+  ])("sends /handlers?%s to %s", (query, expected) => {
+    expect(handlersRedirectPath(query)).toBe(expected);
   });
 });

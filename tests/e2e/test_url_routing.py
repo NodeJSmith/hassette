@@ -4,7 +4,7 @@ Covers:
 - Tab deep-links via path segments
 - Handler deep-links via /apps/:key/handlers/listener/{id} and /job/{id}
 - Filter persistence across page refresh
-- Sort persistence across page refresh
+- Old /handlers links
 - Browser back/forward for tab navigation
 - Default param omission from URL
 - Time window override via ?window=
@@ -89,49 +89,20 @@ def test_apps_dropdown_and_search_persist_on_refresh(page: Page, base_url: str) 
     expect(page.locator("[data-testid='apps-list'] [data-testid='app-row-my_app']")).to_have_count(0)
 
 
-def test_handlers_page_sort_persists_on_refresh(page: Page, base_url: str) -> None:
-    """Sort params on /handlers persist on refresh and do not create history."""
-    page.goto(base_url + "/handlers?sort=runs&dir=desc")
-    page.wait_for_load_state("networkidle")
-    # Page should load with the sort applied
-    # Reload to verify persistence
-    page.reload()
-    page.wait_for_load_state("networkidle")
-    # URL should still have sort params
-    expect(page).to_have_url(re.compile(r"sort=runs"))
-    expect(page).to_have_url(re.compile(r"dir=desc"))
+def test_old_handlers_link_opens_the_app_it_was_filtered_to(page: Page, base_url: str) -> None:
+    """The removed Handlers page's address, filtered to an app, lands on that app's page with its search."""
+    page.goto(base_url + "/handlers?app=my_app&search=light")
+    expect(page).to_have_url(re.compile(r"/apps/my_app\?search=light$"), timeout=DATA_LOAD_TIMEOUT_MS)
+    expect(page.locator("[data-testid='handler-lines']")).to_be_visible(timeout=DATA_LOAD_TIMEOUT_MS)
 
 
-def test_sort_change_does_not_push_history(page: Page, base_url: str) -> None:
-    """Changing sort column replaces history, not pushes.
-
-    Strategy: navigate to a page, change sort, then press back — should go
-    back to the page before /handlers, not to the pre-sort state.
-    """
-    # Start at /apps
-    page.goto(base_url + "/apps")
-    page.wait_for_load_state("networkidle")
-    # Navigate to /handlers
+def test_old_handlers_link_does_not_trap_back(page: Page, base_url: str) -> None:
+    """The redirect replaces the history entry, so Back returns to the page before the old link."""
+    page.goto(base_url + "/logs")
     page.goto(base_url + "/handlers")
-    page.wait_for_load_state("networkidle")
-    # Remember the initial URL (no sort params)
-    initial_url = page.url
-    # Click a sort column header to change sort
-    sort_button = page.locator("button[data-testid='sort-header-btn']").first
-    expect(sort_button).to_be_visible()
-    sort_button.click()
-    page.wait_for_timeout(ANIMATION_SETTLE_MS)
-    # URL should have changed (sort applied via replace)
-    current_url = page.url
-    # Press back — should go back to /apps (before /handlers), not to initial_url
+    expect(page).to_have_url(re.compile(r"/apps$"), timeout=DATA_LOAD_TIMEOUT_MS)
     page.go_back()
-    page.wait_for_timeout(EXTENDED_SETTLE_MS)
-    # Should be on /apps since sort used replace, not push
-    current_after_back = page.url
-    assert "/apps" in current_after_back, (
-        f"Expected back navigation to reach /apps, but got: {current_after_back}. "
-        f"Sort may have pushed history (initial_url={initial_url}, sorted_url={current_url})"
-    )
+    expect(page).to_have_url(re.compile(r"/logs$"), timeout=DATA_LOAD_TIMEOUT_MS)
 
 
 def test_browser_back_after_tab_switch(page: Page, base_url: str) -> None:
@@ -173,9 +144,9 @@ def test_apps_page_default_choice_leaves_no_query_param(page: Page, base_url: st
     expect(page).not_to_have_url(re.compile(r"sort="))
 
 
-def test_window_param_applied_to_handlers_page(page: Page, base_url: str) -> None:
-    """Navigating to /handlers?window=24h shows the 24h time preset active."""
-    page.goto(base_url + "/handlers?window=24h")
+def test_window_param_applied_on_load(page: Page, base_url: str) -> None:
+    """Navigating to /apps?window=24h shows the 24h time preset active."""
+    page.goto(base_url + "/apps?window=24h")
     page.wait_for_load_state("networkidle")
     # The time preset button/label should show 24h
     # Look for an element that indicates the active time preset
@@ -187,7 +158,7 @@ def test_window_param_applied_to_handlers_page(page: Page, base_url: str) -> Non
 
 def test_window_param_persists_on_refresh(page: Page, base_url: str) -> None:
     """Bookmarked ?window=24h URL restores the 24h window on refresh."""
-    page.goto(base_url + "/handlers?window=24h")
+    page.goto(base_url + "/apps?window=24h")
     page.wait_for_load_state("networkidle")
     # Reload
     page.reload()

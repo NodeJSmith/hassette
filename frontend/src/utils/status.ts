@@ -1,7 +1,5 @@
 import type { AppStatus, ResourceStatus } from "../api/endpoints";
 
-export type StatusVariant = "success" | "danger" | "warning" | "neutral";
-
 /** Legacy frontend-only status value, not present in either backend enum — kept for
  * `INACTIVE_STATUSES` and the maps below that accept it. See `INACTIVE_STATUSES`. */
 type ShuttingDownStatus = "shutting_down";
@@ -91,89 +89,6 @@ export const INACTIVE_STATUSES: ReadonlySet<AppStatus | ResourceStatus | Shuttin
 export function isReloadableStatus(status: AppStatus | ResourceStatus): boolean {
   return status === "running" || status === "degraded";
 }
-
-/**
- * `StatusMapKey` covers both `ResourceStatus` and `AppStatus` values plus service-health
- * values (`"success"`, `"failure"`).
- */
-type StatusMapKey = ResourceStatus | AppStatus | "success" | "failure" | UnknownStatus | ShuttingDownStatus;
-
-const APP_STATUS_MAP: Record<StatusMapKey, StatusVariant> = {
-  running: "success",
-  failed: "danger",
-  crashed: "danger",
-  stopped: "warning",
-  disabled: "neutral",
-  blocked: "warning", // Intentional: blocked = needs attention (matches small badge behavior)
-  degraded: "warning",
-  not_started: "neutral",
-  starting: "neutral",
-  stopping: "neutral",
-  shutting_down: "neutral",
-  success: "success",
-  failure: "danger",
-  unknown: "neutral",
-} satisfies Record<StatusMapKey, StatusVariant>;
-
-export function statusToVariant(status: StatusMapKey): StatusVariant {
-  return APP_STATUS_MAP[status] ?? "neutral";
-}
-
-/**
- * StatusKind: semantic shape/color for StatusShape SVG indicators.
- * Use StatusKind (via statusToKind) for shape indicators (dots, triangles, squares).
- * Use StatusVariant (via statusToVariant) for text badges and CSS class suffixes.
- *
- * These two systems intentionally diverge for some statuses:
- * - "stopped": warning badge (needs attention) vs mute shape (inactive)
- * - "starting": neutral badge vs ok shape (healthy progress)
- * - "stopping"/"shutting_down": neutral badge vs warn shape (transitional)
- *
- * APP_STATUS_MAP covers both ResourceStatus and AppStatus values plus
- * service-health values ("success", "failure", "unknown"). STATUS_KIND_MAP
- * covers both ResourceStatus and AppStatus plus the legacy "shutting_down"
- * value and the "unknown" placeholder. Log levels are not mapped here at all: they carry their own
- * styling via LOG_LEVEL_STYLES in components/shared/log-table/constants.ts.
- * New ResourceStatus or AppStatus variants must be added to both maps.
- */
-export type StatusKind = "ok" | "warn" | "err" | "cancel" | "mute";
-
-type StatusKindMapKey = ResourceStatus | AppStatus | ShuttingDownStatus | UnknownStatus;
-
-const STATUS_KIND_MAP: Record<StatusKindMapKey, StatusKind> = {
-  running: "ok",
-  starting: "ok",
-  failed: "err",
-  crashed: "err",
-  blocked: "warn",
-  degraded: "warn",
-  stopping: "warn",
-  shutting_down: "warn",
-  stopped: "mute",
-  disabled: "mute",
-  not_started: "mute",
-  unknown: "mute",
-} satisfies Record<StatusKindMapKey, StatusKind>;
-
-export function statusToKind(status: StatusKindMapKey): StatusKind {
-  return STATUS_KIND_MAP[status] ?? "mute";
-}
-
-/**
- * Text-color utility for each StatusKind, for callers that tint plain text
- * rather than render a badge or shape. Most values are CSS-variable-backed
- * arbitrary utilities so they follow the theme's status palette.
- *
- * Distinct from alert-shell.tsx's AlertTone-keyed TONE_CLASSES, which carries
- * border and background classes for a different tone vocabulary.
- */
-export const STATUS_TONE_CLASSES: Record<StatusKind, string> = {
-  ok: "text-[var(--status-success)]",
-  warn: "text-[var(--status-warning)]",
-  err: "text-destructive",
-  cancel: "text-[var(--status-cancel)]",
-  mute: "text-muted-foreground",
-};
 
 /** App and instance statuses that mean it's down with a failure. */
 export const DOWN_STATUSES: ReadonlySet<string> = new Set(["failed", "crashed"]);

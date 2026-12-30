@@ -3,7 +3,7 @@ import { Link } from "wouter";
 import type { LogEntry } from "@/api/endpoints";
 import { LogsAroundLink } from "@/components/new-look/logs-around-link";
 import { TEXT_LINK_CLASS } from "@/components/new-look/text-link";
-import { useCopy } from "@/components/shared/copy-button";
+import { useCopy } from "@/hooks/use-copy";
 import { cn } from "@/lib/utils";
 import { logEntryExecutionHref } from "@/utils/app-routes";
 import { clockTimeSeconds, dayLabel } from "@/utils/day-time";

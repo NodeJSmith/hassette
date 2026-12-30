@@ -1,7 +1,7 @@
 @import "tailwindcss";
 
 /* Registers the animate-in, animate-out, fade, zoom, and slide utilities used by the shadcn/radix
-   primitives (dialog.tsx, drawer.tsx, alert-dialog.tsx, popover.tsx, tooltip.tsx) for their
+   primitives (dialog.tsx, alert-dialog.tsx, popover.tsx) for their
    open/close transitions. Without it those classes silently produce no CSS. */
 @import "tw-animate-css";
 
@@ -40,7 +40,7 @@
   /* foreground-secondary/faint extend the foreground/muted-foreground text-color scale that
      shadcn's own slots (above) already establish as first-class utilities, so they're promoted
      here too. This block is otherwise shadcn's fixed vocabulary — other project-specific design
-     tokens (border-subtle, text-body, font-heading, etc.) are deliberately NOT registered here;
+     tokens (border-subtle, text-body, etc.) are deliberately NOT registered here;
      they're single-purpose roles meant for arbitrary-value consumption only
      (`border-[var(--border-subtle)]`, `text-[length:var(--text-body)]`), per this file's CSS
      Architecture convention (see .claude/rules/frontend-css.md). A call site using one of those bare, unprefixed
@@ -97,8 +97,7 @@
   --warn-bg: #f5eedd;
   --err: oklch(0.514 0.19 28);
   --err-bg: #f5dedc;
-  /* Declared here only, like --job-border/--listener-border below. var() resolves lazily
-     against the consuming element, and [data-theme="dark"] sets --err on the same element
+  /* Declared here only. var() resolves lazily against the consuming element, and [data-theme="dark"] sets --err on the same element
      :root matches, so this already tracks the dark palette — do not duplicate it there. */
   --err-border: color-mix(in srgb, var(--err) 30%, transparent);
   --cancel: oklch(0.515 0.108 237);
@@ -108,30 +107,15 @@
   --warn-vivid: oklch(0.78 0.15 78);
   --err-vivid: oklch(0.6 0.205 28);
   --cancel-vivid: oklch(0.66 0.132 237);
-  --job: oklch(0.5 0.17 292);
   --listener: oklch(0.5 0.082 200);
-  --chip-tint: 12%;
-  --job-bg: color-mix(in srgb, var(--job) var(--chip-tint), transparent);
-  --job-border: color-mix(in srgb, var(--job) 30%, transparent);
-  --listener-border: color-mix(in srgb, var(--listener) 30%, transparent);
-  /* Mode chip tint. There is no bare --mode hue token like --job/--listener have:
-     the mode chip deliberately reuses the brand color. Declared once here and NOT
-     repeated in the dark block, same as --err-border above — [data-theme] sits on
-     the same root element these are declared on, so the color-mix() below already
-     substitutes whichever --primary the active theme won. That equivalence depends
-     on theming staying on :root; move it to a descendant and these stop tracking. */
   --input-bg: var(--look-panel);
   --code-bg: var(--bg-sunken);
-  --font-display: "Newsreader", "Source Serif Pro", Georgia, serif;
   --font-body: var(--look-font);
   --font-mono: "Geist Mono", ui-monospace, "SF Mono", Menlo, monospace;
   --fw-normal: 400;
   --fw-medium: 500;
   --fw-semibold: 600;
   --fw-bold: 700;
-  --fs-display: 38px;
-  --lh-display: 1.05;
-  --tr-display: -0.025em;
   --fs-h1: 28px;
   --lh-h1: 1.15;
   --tr-h1: -0.02em;
@@ -173,15 +157,9 @@
   --sz-touch: 44px;
   --sz-icon-sm: 14px;
   --sz-sidebar: 200px;
-  --sz-search-min: 160px;
-  --sz-popover-min: 200px;
-  --sz-popover-max: 280px;
-  --sz-content-narrow: 320px;
   --sz-dialog-min: 320px;
   --sz-dialog-max: 480px;
-  --sz-drawer: 400px;
   --sz-jump: 620px;
-  --fs-stat: 26px;
   --r-sm: 6px;
   --r-md: 8px;
   --r-lg: 12px;
@@ -206,10 +184,9 @@
   --z-table-head: 1;
   --z-tooltip: 15;
   --z-top-bar: 65;
-  /* Drawers float above the sticky chrome; keep them derived from the status
-     bar so the layering relationship can't drift. */
-  --z-drawer-bg: calc(var(--z-top-bar) + 1);
-  --z-drawer: calc(var(--z-top-bar) + 2);
+  /* Popups that must float above the sticky top bar; derived from it so the layering relationship
+     can't drift. */
+  --z-popup: calc(var(--z-top-bar) + 2);
   --z-dialog: 100;
   --z-jump-bg: 200;
   --z-jump: 201;
@@ -280,17 +257,12 @@
   --destructive-vivid: var(--err-vivid);
   --status-cancel-vivid: var(--cancel-vivid);
   --handler-listener: var(--listener);
-  --handler-chip-tint: var(--chip-tint);
   --code-background: var(--code-bg);
-  --font-heading: var(--font-display);
   --font-sans: var(--font-body);
   --font-weight-normal: var(--fw-normal);
   --font-weight-medium: var(--fw-medium);
   --font-weight-semibold: var(--fw-semibold);
   --font-weight-bold: var(--fw-bold);
-  --text-display: var(--fs-display);
-  --text-display-leading: var(--lh-display);
-  --text-display-tracking: var(--tr-display);
   --text-h1: var(--fs-h1);
   --text-h1-leading: var(--lh-h1);
   --text-h1-tracking: var(--tr-h1);
@@ -315,7 +287,6 @@
   --text-label-tracking-wide: var(--tr-label-wide);
   --text-mono-sm: var(--fs-mono-sm);
   --text-mono-md: var(--fs-mono-md);
-  --text-stat: var(--fs-stat);
   --spacing-px: var(--sp-px);
   --spacing-0-5: var(--sp-0);
   --spacing-1: var(--sp-1);
@@ -333,13 +304,8 @@
   --size-touch: var(--sz-touch);
   --size-icon-sm: var(--sz-icon-sm);
   --size-sidebar: var(--sz-sidebar);
-  --size-search-min: var(--sz-search-min);
-  --size-popover-min: var(--sz-popover-min);
-  --size-popover-max: var(--sz-popover-max);
-  --size-content-narrow: var(--sz-content-narrow);
   --size-dialog-min: var(--sz-dialog-min);
   --size-dialog-max: var(--sz-dialog-max);
-  --size-drawer: var(--sz-drawer);
   --size-jump: var(--sz-jump);
   --radius-pill: var(--r-pill);
   --shadow-sm: var(--shadow-1);
@@ -359,8 +325,7 @@
   --border-width-medium: var(--border-med);
   --z-table-header: var(--z-table-head);
   --z-tooltip-layer: var(--z-tooltip);
-  --z-drawer-backdrop: var(--z-drawer-bg);
-  --z-drawer-layer: var(--z-drawer);
+  --z-popup-layer: var(--z-popup);
   --z-top-bar-layer: var(--z-top-bar);
   --z-dialog-layer: var(--z-dialog);
   --z-jump-backdrop: var(--z-jump-bg);
@@ -391,9 +356,7 @@
   --warn-vivid: oklch(0.8 0.15 78);
   --err-vivid: oklch(0.66 0.2 28);
   --cancel-vivid: oklch(0.74 0.14 237);
-  --job: oklch(0.76 0.125 292);
   --listener: oklch(0.78 0.12 200);
-  --chip-tint: 8%;
   --overlay-bg: rgb(0 0 0 / 0.5);
   --shadow-1: 0 1px 2px rgb(0 0 0 / 0.3);
   --shadow-2: 0 2px 8px rgb(0 0 0 / 0.4), 0 1px 2px rgb(0 0 0 / 0.3);
@@ -425,11 +388,11 @@
   }
 
   h1 {
-    font-family: var(--font-heading);
+    font-family: var(--font-sans);
     font-size: var(--text-h1);
     line-height: var(--text-h1-leading);
     letter-spacing: var(--text-h1-tracking);
-    font-weight: var(--font-weight-normal);
+    font-weight: var(--font-weight-semibold);
     color: var(--foreground);
   }
 

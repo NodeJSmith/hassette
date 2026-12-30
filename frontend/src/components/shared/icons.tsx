@@ -70,10 +70,3 @@ export const IconMoon = () => (
     <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
   </StrokeIcon>
 );
-
-/** Small inline chevron for expand/collapse toggles. */
-export const IconChevron = ({ open }: { open: boolean }) => (
-  <svg viewBox="0 0 12 12" width="10" height="10" aria-hidden="true">
-    <polyline points={open ? "2,4 6,8 10,4" : "4,2 8,6 4,10"} fill="none" stroke="currentColor" strokeWidth="1.5" />
-  </svg>
-);
