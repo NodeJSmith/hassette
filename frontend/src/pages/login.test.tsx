@@ -23,6 +23,12 @@ describe("LoginPage", () => {
     expect(screen.getByRole("button", { name: /sign in/i })).toBeDefined();
   });
 
+  it("says the token is in its file, since the log only names that file", () => {
+    render(<LoginPage />);
+    expect(screen.getByText(".web_api_token")).toBeDefined();
+    expect(screen.getByText(/startup log says where the file is/)).toBeDefined();
+  });
+
   it("submits the pasted token to POST /api/auth/session and navigates home on success", async () => {
     const user = userEvent.setup();
     let receivedBody: unknown;
