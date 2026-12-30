@@ -1,0 +1,559 @@
+"""The framework timeline: lifecycle rows, sessions, runs, near misses and API writes merged newest first.
+
+Each source is one query, ordered and limited on its own, and the pages are merged here. Every row has the sort
+key ``(ts, rank, row id)``, where ``rank`` is its source's place in ``SOURCE_RANKS``, so a cursor holding the last
+listed row's key selects exactly the older rows of every source. Rows written after a page was read are newer, so
+they never shift later pages, except a run, which is stored when it ends but placed where it started.
+"""
+
+import base64
+import binascii
+import json
+from collections.abc import Sequence
+from typing import TYPE_CHECKING, Any
+
+from hassette_wire import (
+    HandlerRef,
+    TimelineAppStatus,
+    TimelineBlock,
+    TimelineConnection,
+    TimelineEntry,
+    TimelineHandlerCounts,
+    TimelineNearMiss,
+    TimelineRun,
+    TimelineSessionEnd,
+    TimelineSessionStart,
+    TimelineShow,
+    TimelineWrite,
+)
+
+from hassette.bus.bus import WAIT_FOR_HANDLER_METHOD
+from hassette.core.database.telemetry.execution_queries import (
+    API_WRITE_COLUMNS,
+    RUN_REGISTRATION_COLUMNS,
+    RUN_REGISTRATION_JOINS,
+    RunCalls,
+    api_write_from_row,
+    app_run_from_row,
+)
+from hassette.core.database.telemetry.helpers import (
+    SQL_FAILED_STATUSES,
+    SQL_KIND_HANDLER,
+    SQL_KIND_JOB,
+    SQL_NO_FILTER,
+    SQL_REFUSED_OUTCOMES,
+    SQL_SOURCE_TIER_APP,
+    SQL_STATUS_CANCELLED,
+    SQL_STATUS_ERROR,
+    SQL_STATUS_SKIPPED,
+    SQL_STATUS_SUCCESS,
+    SQL_STATUS_TIMED_OUT,
+    fetch_all_as_dicts,
+)
+from hassette.core.database.telemetry.registration_queries import LISTENER_MISS_SELECT_COLUMNS, listener_miss_from_row
+from hassette.core.pipeline_counters import CounterKind, PipelineCounter
+from hassette.exceptions import InvalidTimelineCursorError
+from hassette.schemas.timeline_filters import SOURCE_RANKS, TimelineFilters
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+    from contextlib import AbstractAsyncContextManager
+
+    import aiosqlite
+
+    from hassette import Hassette
+
+_HAS_REFUSED_CALL = f"""EXISTS (
+    SELECT 1 FROM api_writes r WHERE r.execution_id = e.execution_id AND r.outcome IN {SQL_REFUSED_OUTCOMES}
+)"""
+_HAS_CALL = "EXISTS (SELECT 1 FROM api_writes r WHERE r.execution_id = e.execution_id)"
+
+_RUN_SHOW_SQL: dict[TimelineShow, str] = {
+    "failed": f"e.status = {SQL_STATUS_ERROR}",
+    "timed_out": f"e.status = {SQL_STATUS_TIMED_OUT}",
+    "refused": _HAS_REFUSED_CALL,
+    "called": _HAS_CALL,
+    "no_calls": f"(e.status = {SQL_STATUS_SUCCESS} AND NOT {_HAS_CALL})",
+    "cancelled": f"e.status IN ({SQL_STATUS_CANCELLED}, {SQL_STATUS_SKIPPED})",
+}
+"""The ``show`` values a run can match, each as a condition on ``executions e``."""
+
+_ROUTINE_RUN = f"""(
+    COALESCE(sj.trigger_type, '') = 'interval' AND e.status = {SQL_STATUS_SUCCESS}
+    AND COALESCE(e.trigger_mode, '') != 'manual' AND NOT {_HAS_REFUSED_CALL}
+)"""
+"""An interval job's successful run with no refused call: there are too many to be worth listing. A run started
+by hand is never routine, since someone is looking for it."""
+
+_RUNS_FROM = f"FROM executions e {RUN_REGISTRATION_JOINS}"
+_RUN_APP_KEY = "COALESCE(l.app_key, sj.app_key)"
+_RUN_INSTANCE = "COALESCE(l.instance_name, sj.instance_name)"
+_RUN_METHOD = "COALESCE(l.handler_method, sj.handler_method)"
+
+# `bus.wait_for` catches its event with a listener of Hassette's own, stored under the app. Its runs only matter
+# when they failed, which means the author's `where=` raised.
+_NOT_WAIT_FOR = f"(l.handler_method IS NOT '{WAIT_FOR_HANDLER_METHOD}' OR e.status IN {SQL_FAILED_STATUSES})"
+
+
+class Where:
+    """A source query's conditions and bind parameters."""
+
+    def __init__(self) -> None:
+        self.clauses: list[str] = []
+        self.params: dict[str, Any] = {}
+
+    def add(self, clause: str, **params: Any) -> None:
+        """Require ``clause``, which reads ``params``."""
+        self.clauses.append(clause)
+        self.params.update(params)
+
+    def add_in(self, column: str, name: str, values: Sequence[str]) -> None:
+        """Require ``column`` to be one of ``values``; adds nothing for an empty list."""
+        if values:
+            self.add(f"{column} IN (SELECT value FROM json_each(:{name}))", **{name: json.dumps(list(values))})
+
+    def add_equal(self, column: str, name: str, value: str | None) -> None:
+        """Require ``column`` to equal ``value``; adds nothing for ``None``."""
+        if value is not None:
+            self.add(f"{column} = :{name}", **{name: value})
+
+    def add_search(self, needle: str | None, columns: Sequence[str], *extra: str, **params: Any) -> None:
+        """Require one of ``columns`` to contain ``needle``, or one of the ``extra`` conditions to hold."""
+        if needle is None:
+            return
+        matches = [f"instr(lower(COALESCE({column}, '')), :needle) > 0" for column in columns]
+        self.add(f"({' OR '.join([*matches, *extra])})", needle=needle, **params)
+
+    def sql(self) -> str:
+        """The conditions as one ``WHERE`` body."""
+        return " AND ".join(self.clauses) or SQL_NO_FILTER
+
+
+def bounded(filters: TimelineFilters, after: tuple[float, int, int] | None, rank: int, ts: str, row_id: str) -> Where:
+    """Start a source's conditions with its time range and, after a cursor, the rows older than the cursor's."""
+    where = Where()
+    if filters.since is not None:
+        where.add(f"{ts} >= :since", since=filters.since)
+    if filters.until is not None:
+        where.add(f"{ts} <= :until", until=filters.until)
+    if after is None:
+        return where
+    cursor_ts, cursor_rank, cursor_id = after
+    if rank < cursor_rank:
+        where.add(f"{ts} <= :cursor_ts", cursor_ts=cursor_ts)
+    elif rank > cursor_rank:
+        where.add(f"{ts} < :cursor_ts", cursor_ts=cursor_ts)
+    else:
+        where.add(
+            f"{ts} <= :cursor_ts AND ({ts} < :cursor_ts OR {row_id} < :cursor_id)",
+            cursor_ts=cursor_ts,
+            cursor_id=cursor_id,
+        )
+    return where
+
+
+def encode_timeline_cursor(key: tuple[float, int, int]) -> str:
+    """Encode the sort key of a page's last row."""
+    return base64.urlsafe_b64encode(json.dumps(key).encode()).decode()
+
+
+def decode_timeline_cursor(cursor: str) -> tuple[float, int, int]:
+    """Return the ``(ts, rank, row id)`` a cursor holds.
+
+    Raises:
+        InvalidTimelineCursorError: The string isn't a cursor.
+    """
+    try:
+        payload = json.loads(base64.urlsafe_b64decode(cursor.encode()))
+    except (binascii.Error, UnicodeError, ValueError) as exc:
+        raise InvalidTimelineCursorError("cursor is not one this server issued") from exc
+    match payload:
+        case [int() | float() as ts, int(rank), int(row_id)]:
+            return float(ts), rank, row_id
+    raise InvalidTimelineCursorError("cursor is not one this server issued")
+
+
+def session_end_kind(status: str | None) -> str | None:
+    """How a session with this ``sessions.status`` ended, or ``None`` for one that hasn't."""
+    return {
+        "success": "clean",
+        "stopped": "clean",
+        "failure": "fatal",
+        "unknown": "unclean",
+        "crashed": "unclean",
+    }.get(status or "")
+
+
+class TimelineQueriesMixin:
+    """Framework timeline queries, mixed into TelemetryQueryService."""
+
+    if TYPE_CHECKING:
+        # Provided by TelemetryQueryService; declared for type narrowing within the mixin.
+        execute: "Callable[..., AbstractAsyncContextManager[aiosqlite.Cursor]]"
+        fetch_run_calls: "Callable[..., Any]"
+        hassette: "Hassette"
+
+    def live_losses(self) -> dict[str, int]:
+        """Records this process dropped, by ``stage.reason``, nonzero counters only."""
+        return {
+            f"{counter.stage}.{counter.reason}": count
+            for counter, count in self.hassette.pipeline_counters.snapshot().items()
+            # A browser that fell behind reconnects and refetches, so nothing is missing from the record.
+            if count and counter.kind == CounterKind.LOSS and counter != PipelineCounter.WS_CLIENT_CLOSED_TOO_SLOW
+        }
+
+    async def get_timeline(
+        self, filters: TimelineFilters, *, limit: int, cursor: str | None = None
+    ) -> tuple[list[TimelineEntry], str | None]:
+        """Return the newest ``limit`` matching rows, newest first, and the cursor for the next older page.
+
+        Args:
+            filters: What to select.
+            limit: The most entries to return; at least 1.
+            cursor: A previous page's cursor; send the same filters with it.
+
+        Raises:
+            InvalidTimelineCursorError: ``cursor`` isn't one this method issued.
+        """
+        after = None if cursor is None else decode_timeline_cursor(cursor)
+        fetchers = {
+            "run": self.timeline_runs,
+            "near_miss": self.timeline_near_misses,
+            "write": self.timeline_writes,
+            "app": self.timeline_app_rows,
+            "connection": self.timeline_connection_rows,
+            "block": self.timeline_block_rows,
+            "session_start": self.timeline_session_starts,
+            "session_end": self.timeline_session_ends,
+        }
+        keyed: list[tuple[tuple[float, int, int], TimelineEntry]] = []
+        for kind in filters.sources():
+            rank = SOURCE_RANKS[kind]
+            # One row over the limit tells whether an older page exists.
+            for row_id, entry in await fetchers[kind](filters, after, limit + 1):
+                keyed.append(((entry.ts, rank, row_id), entry))
+        keyed.sort(key=lambda item: item[0], reverse=True)
+        page = keyed[:limit]
+        next_cursor = encode_timeline_cursor(page[-1][0]) if len(keyed) > limit else None
+        return [entry for _, entry in page], next_cursor
+
+    async def timeline_rows(self, select: str, where: Where, ts: str, row_id: str, limit: int) -> list[dict[str, Any]]:
+        """Run a source query: the newest ``limit`` rows meeting ``where``."""
+        query = f"{select} WHERE {where.sql()} ORDER BY {ts} DESC, {row_id} DESC LIMIT :limit"
+        return await fetch_all_as_dicts(self.execute(query, {**where.params, "limit": limit}))
+
+    async def timeline_runs(
+        self, filters: TimelineFilters, after: tuple[float, int, int] | None, limit: int
+    ) -> list[tuple[int, TimelineRun]]:
+        """The newest matching runs, each with its row id."""
+        where = bounded(filters, after, SOURCE_RANKS["run"], "e.execution_start_ts", "e.id")
+        where.add(_NOT_WAIT_FOR)
+        if filters.app_key is None:
+            where.add(f"e.source_tier = {SQL_SOURCE_TIER_APP}")
+        where.add_equal(_RUN_APP_KEY, "app_key", filters.app_key)
+        where.add_equal(_RUN_INSTANCE, "instance_name", filters.instance_name)
+        where.add_in(_RUN_METHOD, "handlers", filters.handlers)
+        if filters.show:
+            picked = [sql for show, sql in _RUN_SHOW_SQL.items() if show in filters.show]
+            where.add(f"({' OR '.join(picked)})")
+        elif not filters.routine and filters.needle is None:
+            where.add(f"NOT {_ROUTINE_RUN}")
+        where.add_search(
+            filters.needle,
+            (
+                "l.name",
+                "sj.job_name",
+                _RUN_METHOD,
+                "e.error_type",
+                "e.error_message",
+                "e.trigger_topic",
+                "e.trigger_entity_id",
+                "e.trigger_old_value",
+                "e.trigger_new_value",
+            ),
+            "e.trigger_entity_id IN (SELECT value FROM json_each(:named))",
+            """EXISTS (
+                SELECT 1 FROM api_writes w
+                WHERE w.execution_id = e.execution_id AND (
+                    instr(lower(COALESCE(w.operation, '')), :needle) > 0
+                    OR instr(lower(COALESCE(w.target, '')), :needle) > 0
+                    OR instr(lower(COALESCE(w.error_message, '')), :needle) > 0
+                    OR EXISTS (SELECT 1 FROM json_each(:named) n WHERE instr(w.target, '"' || n.value || '"') > 0)
+                )
+            )""",
+            """EXISTS (
+                SELECT 1 FROM log_records g
+                WHERE g.execution_id = e.execution_id AND instr(lower(g.message), :needle) > 0
+            )""",
+            named=json.dumps(list(filters.named_entities)),
+        )
+        select = f"""
+            SELECT {RUN_REGISTRATION_COLUMNS}, {_RUN_APP_KEY} AS app_key, e.id AS entry_id
+            {_RUNS_FROM}
+        """
+        rows = await self.timeline_rows(select, where, "e.execution_start_ts", "e.id", limit)
+        calls: dict[str, RunCalls] = await self.fetch_run_calls(
+            [row["execution_id"] for row in rows if row["execution_id"] is not None]
+        )
+        return [
+            (
+                row["entry_id"],
+                TimelineRun(
+                    ts=row["execution_start_ts"],
+                    app_key=row["app_key"],
+                    instance_name=row["instance_name"],
+                    run=app_run_from_row(row, calls),
+                ),
+            )
+            for row in rows
+        ]
+
+    async def timeline_near_misses(
+        self, filters: TimelineFilters, after: tuple[float, int, int] | None, limit: int
+    ) -> list[tuple[int, TimelineNearMiss]]:
+        """The newest matching near-miss rollups, each with its row id."""
+        # A rollup belongs to the range when its hour of drops overlaps it, and sorts by its last drop.
+        where = bounded(TimelineFilters(since=filters.since), after, SOURCE_RANKS["near_miss"], "m.last_ts", "m.id")
+        if filters.until is not None:
+            where.add("m.first_ts <= :until", until=filters.until)
+        where.add_equal("l.app_key", "app_key", filters.app_key)
+        where.add_equal("l.instance_name", "instance_name", filters.instance_name)
+        where.add_in("l.handler_method", "handlers", filters.handlers)
+        where.add_in("m.reason", "reasons", filters.miss_reasons)
+        where.add_search(
+            filters.needle,
+            (
+                "l.name",
+                "l.handler_method",
+                "m.filter",
+                "m.trigger_topic",
+                "m.trigger_entity_id",
+                "m.trigger_old_value",
+                "m.trigger_new_value",
+            ),
+            "m.trigger_entity_id IN (SELECT value FROM json_each(:named))",
+            named=json.dumps(list(filters.named_entities)),
+        )
+        select = f"""
+            SELECT m.id AS entry_id, {LISTENER_MISS_SELECT_COLUMNS},
+                   l.id AS listener_id, l.name AS listener_name, l.handler_method AS listener_method,
+                   l.app_key, l.instance_name
+            FROM listener_misses m
+            JOIN listeners l ON l.id = m.listener_id
+        """
+        rows = await self.timeline_rows(select, where, "m.last_ts", "m.id", limit)
+        return [
+            (
+                row["entry_id"],
+                TimelineNearMiss(
+                    ts=row["last_ts"],
+                    app_key=row["app_key"],
+                    instance_name=row["instance_name"],
+                    handler=HandlerRef(
+                        kind="handler",
+                        id=row["listener_id"],
+                        name=row["listener_name"],
+                        handler_method=row["listener_method"],
+                        instance_name=row["instance_name"],
+                    ),
+                    miss=listener_miss_from_row(row),
+                ),
+            )
+            for row in rows
+        ]
+
+    async def timeline_writes(
+        self, filters: TimelineFilters, after: tuple[float, int, int] | None, limit: int
+    ) -> list[tuple[int, TimelineWrite]]:
+        """The newest matching API writes, each with its row id."""
+        where = bounded(filters, after, SOURCE_RANKS["write"], "sent_ts", "id")
+        where.add_equal("app_key", "app_key", filters.app_key)
+        where.add_equal("instance_name", "instance_name", filters.instance_name)
+        where.add_search(
+            filters.needle,
+            ("operation", "target", "error_message"),
+            "EXISTS (SELECT 1 FROM json_each(:named) n WHERE instr(target, '\"' || n.value || '\"') > 0)",
+            named=json.dumps(list(filters.named_entities)),
+        )
+        select = f"SELECT id AS entry_id, {API_WRITE_COLUMNS} FROM api_writes"
+        rows = await self.timeline_rows(select, where, "sent_ts", "id", limit)
+        return [
+            (
+                row["entry_id"],
+                TimelineWrite(
+                    ts=row["sent_ts"],
+                    app_key=row["app_key"],
+                    instance_name=row["instance_name"],
+                    write=api_write_from_row(row),
+                ),
+            )
+            for row in rows
+        ]
+
+    async def lifecycle_rows(self, kind: str, where: Where, limit: int) -> list[tuple[dict[str, Any], dict[str, Any]]]:
+        """Return ``lifecycle_events`` rows of one kind with their decoded ``details``."""
+        where.add("kind = :kind", kind=kind)
+        select = "SELECT id, app_key, instance_name, from_status, to_status, details, ts FROM lifecycle_events"
+        rows = await self.timeline_rows(select, where, "ts", "id", limit)
+        return [(row, json.loads(row["details"])) for row in rows]
+
+    async def timeline_app_rows(
+        self, filters: TimelineFilters, after: tuple[float, int, int] | None, limit: int
+    ) -> list[tuple[int, TimelineAppStatus]]:
+        """The newest matching app status changes, each with its row id."""
+        where = bounded(filters, after, SOURCE_RANKS["app"], "ts", "id")
+        where.add_equal("app_key", "app_key", filters.app_key)
+        where.add_equal("instance_name", "instance_name", filters.instance_name)
+        return [
+            (
+                row["id"],
+                TimelineAppStatus.model_validate(
+                    {
+                        **details,
+                        "ts": row["ts"],
+                        "app_key": row["app_key"],
+                        "instance_name": row["instance_name"],
+                        "from_status": row["from_status"],
+                        "to_status": row["to_status"],
+                    }
+                ),
+            )
+            for row, details in await self.lifecycle_rows("app", where, limit)
+        ]
+
+    async def timeline_connection_rows(
+        self, filters: TimelineFilters, after: tuple[float, int, int] | None, limit: int
+    ) -> list[tuple[int, TimelineConnection]]:
+        """The newest connection changes, each with its row id."""
+        where = bounded(filters, after, SOURCE_RANKS["connection"], "ts", "id")
+        return [
+            (
+                row["id"],
+                TimelineConnection.model_validate(
+                    {**details, "ts": row["ts"], "from_status": row["from_status"], "to_status": row["to_status"]}
+                ),
+            )
+            for row, details in await self.lifecycle_rows("connection", where, limit)
+        ]
+
+    async def timeline_block_rows(
+        self, filters: TimelineFilters, after: tuple[float, int, int] | None, limit: int
+    ) -> list[tuple[int, TimelineBlock]]:
+        """The newest matching block changes, each with its row id."""
+        where = bounded(filters, after, SOURCE_RANKS["block"], "ts", "id")
+        where.add_equal("app_key", "app_key", filters.app_key)
+        return [
+            (
+                row["id"],
+                TimelineBlock.model_validate(
+                    {**details, "ts": row["ts"], "app_key": row["app_key"], "to_status": row["to_status"]}
+                ),
+            )
+            for row, details in await self.lifecycle_rows("block", where, limit)
+        ]
+
+    async def timeline_session_starts(
+        self, filters: TimelineFilters, after: tuple[float, int, int] | None, limit: int
+    ) -> list[tuple[int, TimelineSessionStart]]:
+        """The newest process starts, each with how the one before it ended."""
+        where = bounded(filters, after, SOURCE_RANKS["session_start"], "s.started_at", "s.id")
+        # Only the session one id back is the previous process. A gap means retention deleted it, and an older one
+        # would overstate the time down.
+        select = """
+            SELECT s.id, s.started_at, p.stopped_at AS previous_stopped_at, p.status AS previous_status
+            FROM sessions s
+            LEFT JOIN sessions p ON p.id = s.id - 1
+        """
+        rows = await self.timeline_rows(select, where, "s.started_at", "s.id", limit)
+        entries: list[tuple[int, TimelineSessionStart]] = []
+        for row in rows:
+            stopped_at = row["previous_stopped_at"]
+            entry = TimelineSessionStart.model_validate(
+                {
+                    "ts": row["started_at"],
+                    "session_id": row["id"],
+                    "previous_stopped_at": stopped_at,
+                    "previous_end": None if stopped_at is None else session_end_kind(row["previous_status"]),
+                    "down_seconds": None if stopped_at is None else max(0.0, row["started_at"] - stopped_at),
+                }
+            )
+            entries.append((row["id"], entry))
+        return entries
+
+    async def timeline_session_ends(
+        self, filters: TimelineFilters, after: tuple[float, int, int] | None, limit: int
+    ) -> list[tuple[int, TimelineSessionEnd]]:
+        """The newest process stops, each with its session id."""
+        where = bounded(filters, after, SOURCE_RANKS["session_end"], "stopped_at", "id")
+        where.add("stopped_at IS NOT NULL")
+        select = "SELECT id, stopped_at, status, error_message FROM sessions"
+        rows = await self.timeline_rows(select, where, "stopped_at", "id", limit)
+        return [
+            (
+                row["id"],
+                TimelineSessionEnd.model_validate(
+                    {
+                        "ts": row["stopped_at"],
+                        "session_id": row["id"],
+                        "end": session_end_kind(row["status"]) or "unclean",
+                        "error_message": row["error_message"],
+                    }
+                ),
+            )
+            for row in rows
+        ]
+
+    async def get_timeline_counts(self, filters: TimelineFilters) -> tuple[list[TimelineHandlerCounts], int]:
+        """Return each handler and job method's runs and near misses in the range by result, and the restarts.
+
+        Only ``since``, ``until``, ``app_key``, ``instance_name`` and ``miss_reasons`` of ``filters`` apply.
+        """
+        runs = bounded(filters, None, SOURCE_RANKS["run"], "e.execution_start_ts", "e.id")
+        runs.add(_NOT_WAIT_FOR)
+        if filters.app_key is None:
+            runs.add(f"e.source_tier = {SQL_SOURCE_TIER_APP}")
+        runs.add_equal(_RUN_APP_KEY, "app_key", filters.app_key)
+        runs.add_equal(_RUN_INSTANCE, "instance_name", filters.instance_name)
+        sums = ", ".join(f"SUM({sql}) AS {name}" for name, sql in _RUN_SHOW_SQL.items())
+        run_query = f"""
+            SELECT {_RUN_APP_KEY} AS app_key, {_RUN_METHOD} AS handler_method,
+                   CASE e.kind WHEN {SQL_KIND_JOB} THEN {SQL_KIND_JOB} ELSE {SQL_KIND_HANDLER} END AS kind,
+                   COUNT(*) AS runs, SUM({_ROUTINE_RUN}) AS routine, {sums}
+            {_RUNS_FROM}
+            WHERE {runs.sql()}
+            GROUP BY 1, 2, 3
+        """
+        misses = Where()
+        if filters.since is not None:
+            misses.add("m.last_ts >= :since", since=filters.since)
+        if filters.until is not None:
+            misses.add("m.first_ts <= :until", until=filters.until)
+        misses.add_equal("l.app_key", "app_key", filters.app_key)
+        misses.add_equal("l.instance_name", "instance_name", filters.instance_name)
+        misses.add_in("m.reason", "reasons", filters.miss_reasons)
+        miss_query = f"""
+            SELECT l.app_key, l.handler_method, {SQL_KIND_HANDLER} AS kind, SUM(m.count) AS filtered
+            FROM listener_misses m
+            JOIN listeners l ON l.id = m.listener_id
+            WHERE {misses.sql()}
+            GROUP BY 1, 2
+        """
+        counted = ("runs", "routine", *_RUN_SHOW_SQL, "filtered")
+        totals: dict[tuple[str, str, str], dict[str, int]] = {}
+        for query, params in ((run_query, runs.params), (miss_query, misses.params)):
+            for row in await fetch_all_as_dicts(self.execute(query, params)):
+                key = (row["app_key"], row["handler_method"], row["kind"])
+                total = totals.setdefault(key, dict.fromkeys(counted, 0))
+                total.update({name: row[name] for name in counted if name in row})
+        handlers = [
+            TimelineHandlerCounts.model_validate({"app_key": app_key, "handler_method": method, "kind": kind, **total})
+            for (app_key, method, kind), total in sorted(totals.items())
+        ]
+
+        restarts = bounded(filters, None, SOURCE_RANKS["session_start"], "s.started_at", "s.id")
+        restart_query = f"""
+            SELECT COUNT(*) AS restarts FROM sessions s JOIN sessions p ON p.id = s.id - 1
+            WHERE p.stopped_at IS NOT NULL AND {restarts.sql()}
+        """
+        [row] = await fetch_all_as_dicts(self.execute(restart_query, restarts.params))
+        return handlers, row["restarts"]

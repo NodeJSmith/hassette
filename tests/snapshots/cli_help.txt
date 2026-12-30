@@ -15,6 +15,7 @@ Hassette — async-first Home Assistant automation framework.
 │ run                    Start the Hassette framework server.                                      │
 │ status                 Show system status.                                                       │
 │ telemetry              Show telemetry status.                                                    │
+│ timeline               Show what Hassette recorded around a moment.                              │
 │ --generate-completion  Print shell completion script to stdout.                                  │
 │ --help (-h)            Display this message and exit.                                            │
 │ --install-completion   Install shell completion for this application.                            │
@@ -569,6 +570,33 @@ Usage: hassette telemetry [OPTIONS]
 
 Show telemetry status.
 
+╭─ Global Options ─────────────────────────────────────────────────────────────────────────────────╮
+│ --config-dir PATH             Directory to read hassette.toml and .env from, and the default     │
+│                               home of the apps directory.                                        │
+│ --config-file -c PATH         Path to the TOML configuration file, instead of searching.         │
+│ --env-file --env -e PATH      Path to the .env file, instead of searching.                       │
+│ --json                        Output results as JSON. [default: False]                           │
+│ --debug                       Show full HTTP response on CLI errors. [default: False]            │
+│ --server-url -s STR           Base URL of a remote Hassette instance to connect to.              │
+│ --token-file PATH             Path to a file containing the bearer credential to attach.         │
+│ --verify-ssl --no-verify-ssl  Verify TLS certificates for the resolved target. Pass              │
+│                               --no-verify-ssl to disable.                                        │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+$ hassette timeline --help
+Usage: hassette timeline [OPTIONS] [ARGS]
+
+Show what Hassette recorded around a moment.
+
+╭─ Parameters ─────────────────────────────────────────────────────────────────────────────────────╮
+│ AROUND --around      The moment to look around: a timestamp (2026-05-22T14:00:00, local time) or │
+│                      how long ago (2h). Omit to look back from now.                              │
+│ WINDOW --window      How far either side of --around to look, such as 30s, 15m (the default) or  │
+│                      2h.                                                                         │
+│ APP --app            Filter by app key.                                                          │
+│ INSTANCE --instance  Filter by app instance name. Requires --app.                                │
+│ LIMIT --limit        Maximum number of results to return.                                        │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
 ╭─ Global Options ─────────────────────────────────────────────────────────────────────────────────╮
 │ --config-dir PATH             Directory to read hassette.toml and .env from, and the default     │
 │                               home of the apps directory.                                        │

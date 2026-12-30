@@ -1,0 +1,146 @@
+"""The framework timeline: what Hassette recorded happening, newest first."""
+
+from typing import TYPE_CHECKING, Annotated
+
+from fastapi import APIRouter, Query
+from hassette_wire import (
+    ListenerMissReason,
+    ProblemCode,
+    TimelineCountsResponse,
+    TimelineEntryType,
+    TimelineResponse,
+    TimelineShow,
+)
+
+from hassette.exceptions import InvalidTimelineCursorError
+from hassette.schemas.query_constants import TIMELINE_DEFAULT_LIMIT
+from hassette.schemas.timeline_filters import TimelineFilters
+from hassette.web.dependencies import (
+    HassetteDep,
+    InstanceNameQuery,
+    LimitQuery,
+    SinceQuery,
+    TelemetryDep,
+)
+from hassette.web.errors import WebApiError, problem_responses
+from hassette.web.routes.calls import friendly_name
+
+if TYPE_CHECKING:
+    from hassette import Hassette
+
+router = APIRouter(prefix="/timeline", tags=["timeline"])
+
+UntilQuery = Annotated[float | None, Query(allow_inf_nan=False, description="Upper time bound (epoch seconds).")]
+AppKeyQuery = Annotated[
+    str | None,
+    Query(description="Only this app. Connection changes and restarts are still listed, since they affect every app."),
+]
+MissReasonQuery = Annotated[
+    list[ListenerMissReason] | None, Query(description="Only near misses dropped for one of these reasons.")
+]
+
+
+@router.get("", response_model=TimelineResponse, responses=problem_responses(ProblemCode.TELEMETRY_UNAVAILABLE))
+async def get_timeline(
+    hassette: HassetteDep,
+    telemetry: TelemetryDep,
+    since: SinceQuery = None,
+    until: UntilQuery = None,
+    app_key: AppKeyQuery = None,
+    instance_name: InstanceNameQuery = None,
+    include: Annotated[
+        list[TimelineEntryType] | None,
+        Query(
+            description="Entry types to list. Omit for runs and framework rows, plus near misses and writes when "
+            "app_key is given."
+        ),
+    ] = None,
+    handler: Annotated[
+        list[str] | None,
+        Query(
+            description="Only these handler or job methods' runs and near misses, and no writes. Framework rows "
+            "are still listed."
+        ),
+    ] = None,
+    show: Annotated[
+        list[TimelineShow] | None, Query(description="Only rows matching one of these; see TimelineShow.")
+    ] = None,
+    search: Annotated[
+        str | None,
+        Query(
+            description="Only runs, near misses and writes whose handler, error, trigger, calls or log lines "
+            "contain this, ignoring case."
+        ),
+    ] = None,
+    routine: Annotated[
+        bool,
+        Query(
+            description="false leaves out an interval job's successful runs with no refused call. Ignored with "
+            "show or search."
+        ),
+    ] = True,
+    miss_reason: MissReasonQuery = None,
+    limit: LimitQuery = TIMELINE_DEFAULT_LIMIT,
+    cursor: Annotated[str | None, Query(description="The previous page's next_cursor.")] = None,
+) -> TimelineResponse:
+    """Return recorded runs, near misses, writes, app, connection and block changes and restarts, newest first.
+
+    It reports what was recorded and draws no conclusions. Near misses are stored about 30 seconds after the drop.
+    """
+    filters = TimelineFilters(
+        since=since,
+        until=until,
+        app_key=app_key,
+        instance_name=instance_name,
+        include=include or (),
+        handlers=handler or (),
+        show=show or (),
+        search=search,
+        named_entities=entities_named(hassette, search),
+        routine=routine,
+        miss_reasons=miss_reason or (),
+    )
+    try:
+        entries, next_cursor = await telemetry.get_timeline(filters, limit=limit, cursor=cursor)
+    except InvalidTimelineCursorError as exc:
+        raise WebApiError(ProblemCode.VALIDATION_FAILED, str(exc)) from exc
+    return TimelineResponse(
+        entries=entries,
+        next_cursor=next_cursor,
+        live_losses=telemetry.live_losses(),
+        heartbeat_interval_seconds=hassette.config.database.heartbeat_interval_seconds,
+    )
+
+
+@router.get(
+    "/counts",
+    response_model=TimelineCountsResponse,
+    responses=problem_responses(ProblemCode.TELEMETRY_UNAVAILABLE),
+)
+async def get_timeline_counts(
+    telemetry: TelemetryDep,
+    since: SinceQuery = None,
+    until: UntilQuery = None,
+    app_key: AppKeyQuery = None,
+    instance_name: InstanceNameQuery = None,
+    miss_reason: MissReasonQuery = None,
+) -> TimelineCountsResponse:
+    """Return each handler's and job's totals by result, and the restarts, for the timeline's filter menus."""
+    filters = TimelineFilters(
+        since=since,
+        until=until,
+        app_key=app_key,
+        instance_name=instance_name,
+        miss_reasons=miss_reason or (),
+    )
+    handlers, restarts = await telemetry.get_timeline_counts(filters)
+    return TimelineCountsResponse(handlers=handlers, restarts=restarts)
+
+
+def entities_named(hassette: "Hassette", search: str | None) -> list[str]:
+    """Ids of the entities whose friendly name contains ``search``, from Home Assistant's current states."""
+    needle = (search or "").strip().casefold()
+    if not needle:
+        return []
+    states = hassette.state_proxy.states
+    return [entity_id for entity_id in states if needle in (friendly_name(states, entity_id) or "").casefold()]

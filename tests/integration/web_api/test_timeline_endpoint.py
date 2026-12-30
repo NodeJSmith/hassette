@@ -1,0 +1,94 @@
+"""Integration tests for GET /api/timeline and /api/timeline/counts: the parameters and the response envelope."""
+
+from typing import TYPE_CHECKING
+from unittest.mock import AsyncMock, MagicMock
+
+import pytest
+
+from hassette.exceptions import InvalidTimelineCursorError
+
+from .conftest import get_json, telemetry_error
+
+if TYPE_CHECKING:
+    from httpx2 import AsyncClient
+
+PATH = "/api/timeline"
+COUNTS_PATH = "/api/timeline/counts"
+
+
+@pytest.fixture
+def telemetry(mock_hassette: MagicMock) -> MagicMock:
+    mock_hassette.state_proxy.states = {
+        "light.kitchen": {"entity_id": "light.kitchen", "attributes": {"friendly_name": "Ceiling Lamp"}}
+    }
+    service = mock_hassette.telemetry_query_service
+    service.live_losses = MagicMock(return_value={"api_write_record.dropped": 2})
+    service.get_timeline = AsyncMock(return_value=([], "next"))
+    service.get_timeline_counts = AsyncMock(return_value=([], 3))
+    return service
+
+
+async def test_response_carries_the_cursor_losses_and_heartbeat_interval(
+    client: "AsyncClient", telemetry: MagicMock, mock_hassette: MagicMock
+) -> None:
+    mock_hassette.config.database.heartbeat_interval_seconds = 30
+
+    data = await get_json(client, PATH)
+
+    assert data == {
+        "entries": [],
+        "next_cursor": "next",
+        "live_losses": {"api_write_record.dropped": 2},
+        "heartbeat_interval_seconds": 30.0,
+    }
+    telemetry.get_timeline.assert_awaited_once()
+
+
+async def test_parameters_become_filters(client: "AsyncClient", telemetry: MagicMock) -> None:
+    await get_json(
+        client,
+        f"{PATH}?since=1&until=2&app_key=porch&instance_name=main&include=run&include=app&handler=Porch.a"
+        "&show=failed&search=ceiling&routine=false&miss_reason=filter&limit=5&cursor=abc",
+    )
+
+    filters = telemetry.get_timeline.await_args.args[0]
+    assert (filters.since, filters.until, filters.app_key, filters.instance_name) == (1.0, 2.0, "porch", "main")
+    assert (list(filters.include), list(filters.handlers), list(filters.show)) == (
+        ["run", "app"],
+        ["Porch.a"],
+        ["failed"],
+    )
+    assert (filters.search, list(filters.named_entities)) == ("ceiling", ["light.kitchen"])
+    assert (filters.routine, list(filters.miss_reasons)) == (False, ["filter"])
+    assert telemetry.get_timeline.await_args.kwargs == {"limit": 5, "cursor": "abc"}
+
+
+@pytest.mark.usefixtures("telemetry")
+@pytest.mark.parametrize("query", ["include=nope", "show=nope", "miss_reason=nope", "until=nan", "limit=0"])
+async def test_invalid_parameter_is_a_422(client: "AsyncClient", query: str) -> None:
+    await get_json(client, f"{PATH}?{query}", expect_status=422)
+
+
+async def test_bad_cursor_is_a_422(client: "AsyncClient", telemetry: MagicMock) -> None:
+    telemetry.get_timeline = AsyncMock(side_effect=InvalidTimelineCursorError("cursor is not one this server issued"))
+
+    data = await get_json(client, f"{PATH}?cursor=x", expect_status=422)
+
+    assert data["code"] == "validation_failed"
+
+
+async def test_counts(client: "AsyncClient", telemetry: MagicMock) -> None:
+    data = await get_json(client, f"{COUNTS_PATH}?app_key=porch")
+
+    assert data == {"handlers": [], "restarts": 3}
+    assert telemetry.get_timeline_counts.await_args.args[0].app_key == "porch"
+
+
+@pytest.mark.parametrize("path", [PATH, COUNTS_PATH])
+async def test_unavailable_database_is_a_503(client: "AsyncClient", telemetry: MagicMock, path: str) -> None:
+    telemetry.get_timeline = telemetry_error()
+    telemetry.get_timeline_counts = telemetry_error()
+
+    data = await get_json(client, path, expect_status=503)
+
+    assert data["code"] == "telemetry_unavailable"

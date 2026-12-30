@@ -13,7 +13,12 @@ from typing import Any, Literal, get_args, get_origin, get_type_hints
 from hassette_client import HassetteClient
 from hassette_wire.lenient import LenientValue
 from hassette_wire.literals import CLOSED_VOCABULARIES
+from hassette_wire.timeline import TimelineEntry
 from pydantic import BaseModel
+
+TIMELINE_ENTRY_MODELS = get_args(get_args(TimelineEntry)[0])
+"""Told apart by a one-value ``type`` tag, which ``TimelineResponse`` handles: a lenient parse leaves out an entry
+whose tag it doesn't know."""
 
 
 def is_open(metadata: Any) -> bool:
@@ -34,7 +39,7 @@ def closed_vocabularies(annotation: Any, where: str, seen: set[type[BaseModel]])
         return [
             found
             for name, field in annotation.model_fields.items()
-            if not is_open(field.metadata)
+            if not is_open(field.metadata) and not (name == "type" and annotation in TIMELINE_ENTRY_MODELS)
             for found in closed_vocabularies(field.annotation, f"{annotation.__name__}.{name}", seen)
         ]
     if isinstance(annotation, type) and issubclass(annotation, Enum):

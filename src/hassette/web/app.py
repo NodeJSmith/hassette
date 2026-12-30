@@ -31,6 +31,7 @@ from hassette.web.routes.health import router as health_router
 from hassette.web.routes.logs import router as logs_router
 from hassette.web.routes.scheduler import router as scheduler_router
 from hassette.web.routes.telemetry import router as telemetry_router
+from hassette.web.routes.timeline import router as timeline_router
 from hassette.web.routes.ws import router as ws_router
 from hassette.web.spa import SPA_ASSETS_DIR, SPA_INDEX_FILE, load_spa_shell, resolve_base
 from hassette.web.utils import peer_address
@@ -140,6 +141,7 @@ def create_fastapi_app(
     app.include_router(auth_router, prefix=API_PREFIX)
     app.include_router(logs_router, prefix=API_PREFIX)
     app.include_router(calls_router, prefix=API_PREFIX)
+    app.include_router(timeline_router, prefix=API_PREFIX)
     app.include_router(executions_router, prefix=API_PREFIX)
     app.include_router(bus_router, prefix=API_PREFIX)
     app.include_router(config_router, prefix=API_PREFIX)

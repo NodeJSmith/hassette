@@ -16,6 +16,7 @@ from hassette.core.database.telemetry.helpers import STORAGE_ERRORS, fetch_all_a
 from hassette.core.database.telemetry.log_queries import LogQueriesMixin
 from hassette.core.database.telemetry.registration_queries import RegistrationQueriesMixin
 from hassette.core.database.telemetry.summary_queries import SummaryQueriesMixin
+from hassette.core.database.telemetry.timeline_queries import TimelineQueriesMixin
 from hassette.exceptions import TelemetryUnavailableError
 from hassette.resources.base import Resource
 from hassette.resources.lifecycle import mark_ready
@@ -31,6 +32,7 @@ class TelemetryQueryService(
     LogQueriesMixin,
     RegistrationQueriesMixin,
     SummaryQueriesMixin,
+    TimelineQueriesMixin,
     Resource,
 ):
     """Serves historical telemetry data from the SQLite database.

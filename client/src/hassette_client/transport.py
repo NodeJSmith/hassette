@@ -7,7 +7,7 @@ body is: a model to parse, a hassette problem, or something that didn't come fro
 import logging
 import re
 import time
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from enum import StrEnum
 from typing import Any, Literal, TypeVar, overload
@@ -51,6 +51,7 @@ DOT_SEGMENTS = frozenset({".", ".."})
 """Path segments that URL normalization drops or climbs."""
 
 HttpMethod = Literal["GET", "POST", "PUT"]
+QueryValue = str | int | float | Sequence[str] | None
 
 T = TypeVar("T")
 ErrorT = TypeVar("ErrorT", bound=Exception)
@@ -111,7 +112,7 @@ class Transport:
         path: str,
         response_type: type[T],
         *,
-        params: Mapping[str, str | int | float | None] | None = None,
+        params: Mapping[str, QueryValue] | None = None,
         body: BaseModel | None = None,
         status_model_on_503: bool = False,
     ) -> T: ...
@@ -123,7 +124,7 @@ class Transport:
         path: str,
         response_type: Any,
         *,
-        params: Mapping[str, str | int | float | None] | None = None,
+        params: Mapping[str, QueryValue] | None = None,
         body: BaseModel | None = None,
         status_model_on_503: bool = False,
     ) -> Any: ...
@@ -134,7 +135,7 @@ class Transport:
         path: str,
         response_type: Any,
         *,
-        params: Mapping[str, str | int | float | None] | None = None,
+        params: Mapping[str, QueryValue] | None = None,
         body: BaseModel | None = None,
         status_model_on_503: bool = False,
     ) -> Any:
@@ -158,11 +159,17 @@ class Transport:
             ResponseValidationError: A 2xx JSON body didn't parse as ``response_type``.
         """
         endpoint = f"{method} {path}"
-        query = {key: value for key, value in (params or {}).items() if value is not None}
+        # A sequence is sent as one parameter per item, under the same name.
+        query = [
+            (key, item)
+            for key, value in (params or {}).items()
+            if value is not None
+            for item in (value if isinstance(value, Sequence) and not isinstance(value, str) else (value,))
+        ]
         LOGGER.debug(
             "Sending %s (query parameters: %s, timeout %ss)",
             endpoint,
-            ", ".join(sorted(query)) or "none",
+            ", ".join(sorted({key for key, _ in query})) or "none",
             self.request_timeout,
         )
         started = time.perf_counter()
@@ -183,7 +190,7 @@ class Transport:
         method: HttpMethod,
         path: str,
         endpoint: str,
-        query: Mapping[str, str | int | float],
+        query: list[tuple[str, str | int | float]],
         body: BaseModel | None,
         status_model_on_503: bool,
     ) -> RawResponse:

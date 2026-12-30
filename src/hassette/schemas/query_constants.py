@@ -23,7 +23,10 @@ EXECUTION_DETAIL_DEFAULT_LIMIT = 500
 """Default number of log records, and separately of API writes, `/executions/{execution_id}` returns without `limit`."""
 
 APP_RUN_CALL_LIMIT = 100
-"""Most calls listed for one run in the app grid."""
+"""Most calls listed for one run in the app grid and the timeline."""
+
+TIMELINE_DEFAULT_LIMIT = 100
+"""Default number of entries one ``/timeline`` page holds."""
 
 __all__ = [
     "APP_RUN_CALL_LIMIT",
@@ -33,4 +36,5 @@ __all__ = [
     "LOG_PAGE_DEFAULT_LIMIT",
     "MAX_QUERY_LIMIT",
     "RECENT_LOGS_DEFAULT_LIMIT",
+    "TIMELINE_DEFAULT_LIMIT",
 ]

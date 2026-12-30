@@ -320,6 +320,8 @@ def success_requests(ids: SeedIds) -> list[FixtureRequest]:
         FixtureRequest("execution-detail", "GET", "/api/executions/{execution_id}", logged_execution, ALL_AUTHORS),
         FixtureRequest("calls", "GET", "/api/calls"),
         FixtureRequest("called-devices", "GET", "/api/calls/devices"),
+        FixtureRequest("timeline", "GET", "/api/timeline"),
+        FixtureRequest("timeline-counts", "GET", "/api/timeline/counts"),
         FixtureRequest("bus-listeners", "GET", "/api/bus/listeners", query=ALL_TIERS),
         FixtureRequest("config", "GET", "/api/config"),
         FixtureRequest("telemetry-status", "GET", "/api/telemetry/status"),

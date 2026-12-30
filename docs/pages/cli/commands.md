@@ -506,6 +506,33 @@ The Stall column shows how long the loop was held. A [Tier 2](../core-concepts/b
 
 **API endpoints:** `GET /api/telemetry/blocking/findings` and `GET /api/telemetry/blocking/unattributed`; with `--app`, `GET /api/telemetry/app/{app_key}/blocking`
 
+## `hassette timeline`
+
+What Hassette recorded around a moment, oldest first: handler and job runs, restarts, and changes to apps, blocked apps and the Home Assistant connection. With `--app`, it narrows to that app and adds its near misses and its writes to Home Assistant; restarts and connection changes stay, since they affect every app.
+
+It reports what was recorded and draws no conclusions about what was up. A missing row doesn't prove nothing happened: rows are written best-effort, age out with retention, and a near miss takes about 30 seconds to appear.
+
+```bash
+hassette timeline                                          # the last 15 minutes
+hassette timeline --around 2026-05-22T05:00:00             # 15 minutes either side of 5 AM
+hassette timeline --around 2h --window 5m --app porch      # around two hours ago, one app
+```
+
+A process that ended without stopping (a crash, a kill or a power loss) is shown at its last heartbeat. The crash itself came up to one [`database.heartbeat_interval_seconds`](../core-concepts/configuration/index.md) later, and the command says so. It also says when the running Hassette has dropped records since it started, and when older rows in the range didn't fit.
+
+### Flags
+
+| Flag                  | Description                                         |
+| --------------------- | --------------------------------------------------- |
+| `--around <time>`     | The moment to look around, in the [`--since` formats](#since-format). Without it, the command looks back from now. |
+| `--window <duration>` | How far either side of `--around` to look: `30s`, `15m` (the default), `2h`, `1d` or `1w`. |
+| `--app <key>`         | Only this app, with its near misses and writes. |
+| `--instance <name>`   | With `--app`, only this instance. |
+| `--limit <n>`         | The most rows to list, newest kept. Defaults to 500, the most the server returns. |
+| `--json`              | Outputs the response as JSON: `entries` (newest first), `next_cursor`, `live_losses` and `heartbeat_interval_seconds`. |
+
+**API endpoint:** `GET /api/timeline`. It also filters by entry type, handler, result and search text, and pages with `cursor`; `GET /api/timeline/counts` totals each handler's runs by result.
+
 ## `hassette dashboard`
 
 Per-app health status, invocation counts, error counts, average handler and job duration, and last activity, across all of an app's instances. Reads the same data as the web UI's Apps page, with counts over all retained history. Use it for the long view; `hassette app` covers the last hour, and `hassette app health` breaks down one app. An average is blank when nothing of that kind ran.

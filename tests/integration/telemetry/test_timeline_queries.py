@@ -1,0 +1,310 @@
+"""The framework timeline: which rows each filter selects, their order, and paging across sources."""
+
+import json
+from typing import Any
+from unittest.mock import MagicMock
+
+import pytest
+from hassette_wire import TimelineEntry, TimelineSessionStart
+
+from hassette.core.database.service import DatabaseService
+from hassette.core.database.telemetry.query_service import TelemetryQueryService
+from hassette.core.pipeline_counters import PipelineCounter, PipelineCounters
+from hassette.exceptions import InvalidTimelineCursorError
+from hassette.schemas.timeline_filters import TimelineFilters
+
+from .helpers import DbFixture, commit_returning_id, insert_job, insert_listener
+
+APP = "porch"
+OTHER = "garage"
+APP_ROWS = [
+    "near_miss@106",
+    "failed",
+    "write@103.5",
+    "called",
+    "write@102.5",
+    "refused-poll",
+    "by-hand",
+    "routine",
+    "app@91",
+    "connection@90",
+    "session_start@80",
+    "session_end@50",
+    "session_start@10",
+]
+
+
+async def insert_run(
+    db_svc: DatabaseService,
+    session_id: int,
+    ts: float,
+    *,
+    listener_id: int | None = None,
+    job_id: int | None = None,
+    status: str = "success",
+    execution_id: str,
+    trigger_mode: str | None = None,
+    error_message: str | None = None,
+    source_tier: str = "app",
+) -> None:
+    cursor = await db_svc.db.execute(
+        """INSERT INTO executions (kind, listener_id, job_id, session_id, execution_start_ts, duration_ms, status,
+                                   execution_id, trigger_mode, error_message, source_tier)
+           VALUES (?, ?, ?, ?, ?, 1.0, ?, ?, ?, ?, ?)""",
+        (
+            "handler" if listener_id is not None else "job",
+            listener_id,
+            job_id,
+            session_id,
+            ts,
+            status,
+            execution_id,
+            trigger_mode,
+            error_message,
+            source_tier,
+        ),
+    )
+    await commit_returning_id(db_svc, cursor)
+
+
+async def insert_write(
+    db_svc: DatabaseService,
+    ts: float,
+    execution_id: str | None,
+    *,
+    outcome: str = "success",
+    app_key: str = APP,
+    target: str = "light.stair",
+) -> None:
+    cursor = await db_svc.db.execute(
+        """INSERT INTO api_writes (write_id, app_key, instance_name, execution_id, kind, operation, target,
+                                   outcome, sent_ts)
+           VALUES (?, ?, 'main', ?, 'call_service', 'light.turn_on', ?, ?, ?)""",
+        (f"w{ts}", app_key, execution_id, json.dumps({"entity_id": [target]}), outcome, ts),
+    )
+    await commit_returning_id(db_svc, cursor)
+
+
+async def insert_lifecycle(
+    db_svc: DatabaseService,
+    session_id: int,
+    ts: float,
+    kind: str,
+    to_status: str,
+    *,
+    app_key: str | None = None,
+    instance_name: str | None = None,
+    details: dict[str, Any] | None = None,
+) -> None:
+    cursor = await db_svc.db.execute(
+        """INSERT INTO lifecycle_events (session_id, kind, app_key, instance_name, from_status, to_status,
+                                         details, ts)
+           VALUES (?, ?, ?, ?, NULL, ?, ?, ?)""",
+        (session_id, kind, app_key, instance_name, to_status, json.dumps(details or {}), ts),
+    )
+    await commit_returning_id(db_svc, cursor)
+
+
+async def insert_session(db_svc: DatabaseService, started_at: float, stopped_at: float | None, status: str) -> int:
+    cursor = await db_svc.db.execute(
+        "INSERT INTO sessions (started_at, last_heartbeat_at, stopped_at, status) VALUES (?, ?, ?, ?)",
+        (started_at, stopped_at or started_at, stopped_at, status),
+    )
+    return await commit_returning_id(db_svc, cursor)
+
+
+async def insert_miss(db_svc: DatabaseService, listener_id: int, first: float, last: float, reason: str) -> None:
+    cursor = await db_svc.db.execute(
+        """INSERT INTO listener_misses (listener_id, hour_ts, reason, filter, count, first_ts, last_ts,
+                                        trigger_entity_id)
+           VALUES (?, 0, ?, 'is_dark', 3, ?, ?, 'binary_sensor.stair')""",
+        (listener_id, reason, first, last),
+    )
+    await commit_returning_id(db_svc, cursor)
+
+
+@pytest.fixture
+async def seeded(db: DbFixture) -> None:
+    """One crashed session, then a running one with an app's runs, writes, near misses and framework rows.
+
+    The fixture's own session row is replaced, so ids and times are fixed.
+    """
+    db_svc, _ = db
+    await db_svc.db.execute("DELETE FROM sessions")
+    await db_svc.db.execute("DELETE FROM sqlite_sequence WHERE name = 'sessions'")
+    await insert_session(db_svc, 10.0, 50.0, "unknown")
+    session = await insert_session(db_svc, 80.0, None, "running")
+
+    handler = await insert_listener(db_svc, app_key=APP, handler_method="Porch.on_motion")
+    job = await insert_job(db_svc, app_key=APP, handler_method="Porch.poll", job_name="poll")
+    other = await insert_listener(db_svc, app_key=OTHER, handler_method="Garage.on_door")
+
+    await insert_lifecycle(db_svc, session, 90.0, "connection", "connected")
+    await insert_lifecycle(db_svc, session, 91.0, "app", "running", app_key=APP, instance_name="main")
+    await insert_lifecycle(db_svc, session, 92.0, "app", "running", app_key=OTHER, instance_name="main")
+    await insert_lifecycle(db_svc, session, 93.0, "block", "blocked", app_key=OTHER, details={"reason": "only_app"})
+    await insert_run(db_svc, session, 100.0, job_id=job, execution_id="routine")
+    await insert_run(db_svc, session, 101.0, job_id=job, execution_id="by-hand", trigger_mode="manual")
+    await insert_run(db_svc, session, 102.0, job_id=job, execution_id="refused-poll")
+    await insert_write(db_svc, 102.5, "refused-poll", outcome="rejected")
+    await insert_run(db_svc, session, 103.0, listener_id=handler, execution_id="called")
+    await insert_write(db_svc, 103.5, "called")
+    await insert_run(
+        db_svc, session, 104.0, listener_id=handler, execution_id="failed", status="error", error_message="Boom"
+    )
+    await insert_run(db_svc, session, 105.0, listener_id=other, execution_id="garage")
+    await insert_miss(db_svc, handler, 60.0, 106.0, "filter")
+    await insert_miss(db_svc, other, 60.0, 107.0, "busy")
+
+
+def labels(entries: list[TimelineEntry]) -> list[str]:
+    """One short label per entry: a run's execution id, else its type and time."""
+    return [
+        entry.run.execution.execution_id or "" if entry.type == "run" else f"{entry.type}@{entry.ts:g}"
+        for entry in entries
+    ]
+
+
+async def read(service: TelemetryQueryService, *, limit: int = 100, **filters: Any) -> list[str]:
+    entries, _ = await service.get_timeline(TimelineFilters(**filters), limit=limit)
+    return labels(entries)
+
+
+@pytest.mark.usefixtures("seeded")
+class TestTimeline:
+    async def test_without_an_app_lists_runs_and_framework_rows(self, query_service: TelemetryQueryService) -> None:
+        assert await read(query_service) == [
+            "garage",
+            "failed",
+            "called",
+            "refused-poll",
+            "by-hand",
+            "routine",
+            "block@93",
+            "app@92",
+            "app@91",
+            "connection@90",
+            "session_start@80",
+            "session_end@50",
+            "session_start@10",
+        ]
+
+    async def test_with_an_app_adds_its_near_misses_and_writes(self, query_service: TelemetryQueryService) -> None:
+        assert await read(query_service, app_key=APP) == APP_ROWS
+
+    async def test_pages_join_without_gaps_or_repeats(self, query_service: TelemetryQueryService) -> None:
+        seen: list[str] = []
+        cursor = None
+        for _ in APP_ROWS:
+            entries, cursor = await query_service.get_timeline(TimelineFilters(app_key=APP), limit=2, cursor=cursor)
+            seen += labels(entries)
+            if cursor is None:
+                break
+
+        assert seen == APP_ROWS
+
+    async def test_pages_split_rows_that_share_a_time(
+        self, query_service: TelemetryQueryService, db: DbFixture
+    ) -> None:
+        db_svc, _ = db
+        for name in ("a", "b"):
+            await insert_lifecycle(db_svc, 2, 200.0, "app", "running", app_key=name, instance_name="main")
+        await insert_lifecycle(db_svc, 2, 200.0, "connection", "connected")
+
+        first, cursor = await query_service.get_timeline(TimelineFilters(since=200.0), limit=1)
+        second, cursor = await query_service.get_timeline(TimelineFilters(since=200.0), limit=1, cursor=cursor)
+        third, cursor = await query_service.get_timeline(TimelineFilters(since=200.0), limit=1, cursor=cursor)
+
+        assert [entry.type for entry in first + second + third] == ["app", "app", "connection"]
+        assert [entry.app_key for entry in first + second if entry.type == "app"] == ["b", "a"]
+        assert cursor is None
+
+    async def test_time_range_keeps_a_near_miss_hour_that_overlaps_it(
+        self, query_service: TelemetryQueryService
+    ) -> None:
+        rows = await read(query_service, app_key=APP, since=101.0, until=103.0)
+
+        assert rows == ["near_miss@106", "called", "write@102.5", "refused-poll", "by-hand"]
+        assert await read(query_service, app_key=APP, since=60.0, until=70.0) == ["near_miss@106"]
+
+    async def test_restart_carries_how_the_previous_process_ended(self, query_service: TelemetryQueryService) -> None:
+        entries, _ = await query_service.get_timeline(TimelineFilters(include=("session_start",)), limit=10)
+
+        latest, first = (entry for entry in entries if isinstance(entry, TimelineSessionStart))
+        assert (latest.previous_stopped_at, latest.previous_end, latest.down_seconds) == (50.0, "unclean", 30.0)
+        assert (first.previous_stopped_at, first.previous_end, first.down_seconds) == (None, None, None)
+
+    async def test_hiding_routine_runs_keeps_refused_and_manual_ones(
+        self, query_service: TelemetryQueryService
+    ) -> None:
+        rows = await read(query_service, app_key=APP, include=("run",), routine=False)
+
+        assert rows == ["failed", "called", "refused-poll", "by-hand"]
+
+    async def test_handler_narrows_runs_and_keeps_framework_rows(self, query_service: TelemetryQueryService) -> None:
+        rows = await read(query_service, app_key=APP, handlers=("Porch.on_motion",))
+
+        assert rows == ["near_miss@106", "failed", "called", "app@91", "connection@90", "session_start@80",
+                        "session_end@50", "session_start@10"]  # fmt: skip
+
+    @pytest.mark.parametrize(
+        ("show", "expected"),
+        [
+            (("failed",), ["failed"]),
+            (("refused",), ["refused-poll"]),
+            (("called",), ["called", "refused-poll"]),
+            (("no_calls",), ["by-hand", "routine"]),
+            (("filtered",), ["near_miss@106"]),
+            (("restart",), ["session_start@80", "session_start@10"]),
+            (("failed", "restart"), ["failed", "session_start@80", "session_start@10"]),
+        ],
+    )
+    async def test_show_lists_only_matching_rows(
+        self, query_service: TelemetryQueryService, show: tuple[str, ...], expected: list[str]
+    ) -> None:
+        assert await read(query_service, app_key=APP, show=show, routine=False) == expected
+
+    @pytest.mark.parametrize(
+        ("search", "named", "expected"),
+        [
+            ("boom", (), ["failed"]),
+            ("on_motion", (), ["near_miss@106", "failed", "called"]),
+            ("light.stair", (), ["write@103.5", "called", "write@102.5", "refused-poll"]),
+            ("ceiling", ("light.stair",), ["write@103.5", "called", "write@102.5", "refused-poll"]),
+            ("nothing like it", (), []),
+        ],
+    )
+    async def test_search(
+        self, query_service: TelemetryQueryService, search: str, named: tuple[str, ...], expected: list[str]
+    ) -> None:
+        assert await read(query_service, app_key=APP, search=search, named_entities=named) == expected
+
+    async def test_miss_reason_narrows_near_misses(self, query_service: TelemetryQueryService) -> None:
+        rows = await read(query_service, include=("near_miss",), miss_reasons=("filter",))
+
+        assert rows == ["near_miss@106"]
+
+    async def test_counts(self, query_service: TelemetryQueryService) -> None:
+        handlers, restarts = await query_service.get_timeline_counts(TimelineFilters(app_key=APP))
+
+        by_method = {row.handler_method: row for row in handlers}
+        poll = by_method["Porch.poll"]
+        motion = by_method["Porch.on_motion"]
+        assert (poll.kind, poll.runs, poll.routine, poll.refused, poll.called, poll.no_calls) == ("job", 3, 1, 1, 1, 2)
+        assert (motion.kind, motion.runs, motion.failed, motion.called, motion.filtered) == ("handler", 2, 1, 1, 3)
+        assert restarts == 1
+
+    async def test_bad_cursor_is_refused(self, query_service: TelemetryQueryService) -> None:
+        with pytest.raises(InvalidTimelineCursorError):
+            await query_service.get_timeline(TimelineFilters(), limit=1, cursor="nonsense")
+
+    async def test_live_losses_count_only_dropped_records(
+        self, query_service: TelemetryQueryService, db_hassette: MagicMock
+    ) -> None:
+        counters = PipelineCounters()
+        counters.increment(PipelineCounter.API_WRITE_RECORD_DROPPED, 2)
+        counters.increment(PipelineCounter.WS_CLIENT_CLOSED_TOO_SLOW)
+        counters.increment(PipelineCounter.EXECUTION_FILTER_FRAMEWORK_SAMPLED)
+        db_hassette.pipeline_counters = counters
+
+        assert query_service.live_losses() == {"api_write_record.dropped": 2}

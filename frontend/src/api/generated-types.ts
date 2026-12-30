@@ -565,6 +565,48 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/timeline": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Timeline
+         * @description Return recorded runs, near misses, writes, app, connection and block changes and restarts, newest first.
+         *
+         *     It reports what was recorded and draws no conclusions. Near misses are stored about 30 seconds after the drop.
+         */
+        get: operations["get_timeline_api_timeline_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/timeline/counts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Timeline Counts
+         * @description Return each handler's and job's totals by result, and the restarts, for the timeline's filter menus.
+         */
+        get: operations["get_timeline_counts_api_timeline_counts_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/executions/{execution_id}": {
         parameters: {
             query?: never;
@@ -3433,6 +3475,314 @@ export interface components {
             error_handler_failures: number;
         };
         /**
+         * TimelineAppStatus
+         * @description An app instance changed status.
+         */
+        TimelineAppStatus: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "app";
+            /** Ts */
+            ts: number;
+            /** App Key */
+            app_key: string;
+            /** Instance Name */
+            instance_name: string;
+            from_status?: components["schemas"]["ResourceStatus"] | null;
+            to_status: components["schemas"]["ResourceStatus"];
+            /**
+             * Exception Type
+             * @description The failure's exception class name, on a failed instance.
+             */
+            exception_type?: string | null;
+            /**
+             * Needs Restart Reason
+             * @description Why the instance needs a Hassette restart, when the change says it does.
+             */
+            needs_restart_reason?: string | null;
+            /**
+             * Pending Tasks
+             * @description Tasks still pending when the flagged teardown ended.
+             */
+            pending_tasks?: string[] | null;
+        };
+        /**
+         * TimelineBlock
+         * @description An app was blocked from starting, or unblocked.
+         */
+        TimelineBlock: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "block";
+            /** Ts */
+            ts: number;
+            /** App Key */
+            app_key: string;
+            /**
+             * To Status
+             * @description ``removed`` closes a block whose app left the enabled config.
+             * @enum {string}
+             */
+            to_status: "blocked" | "unblocked" | "removed";
+            /** Reason */
+            reason?: string | null;
+        };
+        /**
+         * TimelineConnection
+         * @description The Home Assistant WebSocket connection changed state.
+         */
+        TimelineConnection: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "connection";
+            /** Ts */
+            ts: number;
+            /** From Status */
+            from_status?: ("disconnected" | "connecting" | "waiting_for_core" | "connected" | "auth_failed") | null;
+            /**
+             * To Status
+             * @enum {string}
+             */
+            to_status: "disconnected" | "connecting" | "waiting_for_core" | "connected" | "auth_failed";
+            /**
+             * Cause
+             * @description Why the connection failed, in words. For display, not parsing.
+             */
+            cause?: string | null;
+            /**
+             * Core State
+             * @description Home Assistant's core state, while waiting for it.
+             */
+            core_state?: string | null;
+            /**
+             * Close Code
+             * @description The socket's close code, when the connection dropped.
+             */
+            close_code?: number | null;
+        };
+        /**
+         * TimelineCountsResponse
+         * @description Per-handler totals for the timeline's filters.
+         */
+        TimelineCountsResponse: {
+            /** Handlers */
+            handlers: components["schemas"]["TimelineHandlerCounts"][];
+            /**
+             * Restarts
+             * @description ``session_start`` rows with an earlier process on record.
+             */
+            restarts: number;
+        };
+        /**
+         * TimelineHandlerCounts
+         * @description What one handler or job method has on the timeline in the requested range, by result.
+         */
+        TimelineHandlerCounts: {
+            /** App Key */
+            app_key: string;
+            /** Handler Method */
+            handler_method: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "handler" | "job";
+            /**
+             * Runs
+             * @description Every run, routine ones included.
+             */
+            runs: number;
+            /**
+             * Routine
+             * @description Runs of an interval job that succeeded with no call refused.
+             */
+            routine: number;
+            /** Failed */
+            failed: number;
+            /** Timed Out */
+            timed_out: number;
+            /** Refused */
+            refused: number;
+            /** Called */
+            called: number;
+            /**
+             * No Calls
+             * @description Successful runs that made no call.
+             */
+            no_calls: number;
+            /**
+             * Cancelled
+             * @description Cancelled and skipped runs.
+             */
+            cancelled: number;
+            /**
+             * Filtered
+             * @description Events dropped as near misses (the sum of their rows' ``count``).
+             */
+            filtered: number;
+        };
+        /**
+         * TimelineNearMiss
+         * @description One hour of one reason a listener dropped events (see ``ListenerMiss``).
+         */
+        TimelineNearMiss: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "near_miss";
+            /**
+             * Ts
+             * @description ``miss.last_ts``, the last drop. ``miss.count`` covers the whole hour, even where ``miss.first_ts`` falls
+             *     before the requested range.
+             */
+            ts: number;
+            /** App Key */
+            app_key: string;
+            /** Instance Name */
+            instance_name: string;
+            handler: components["schemas"]["HandlerRef"];
+            miss: components["schemas"]["ListenerMiss"];
+        };
+        /**
+         * TimelineResponse
+         * @description One page of the framework timeline.
+         */
+        TimelineResponse: {
+            /**
+             * Entries
+             * @description Newest first. A lenient parse leaves out rows of a ``type`` this version doesn't know.
+             */
+            entries: (components["schemas"]["TimelineRun"] | components["schemas"]["TimelineNearMiss"] | components["schemas"]["TimelineWrite"] | components["schemas"]["TimelineAppStatus"] | components["schemas"]["TimelineConnection"] | components["schemas"]["TimelineBlock"] | components["schemas"]["TimelineSessionStart"] | components["schemas"]["TimelineSessionEnd"])[];
+            /**
+             * Next Cursor
+             * @description Pass as ``cursor``, with the same filters, for the next older page. ``None`` on the last page.
+             */
+            next_cursor?: string | null;
+            /**
+             * Live Losses
+             * @description Records the running process dropped since it started, by ``stage.reason``, nonzero ones only. Any of them
+             *     may be a row the timeline is missing.
+             */
+            live_losses: {
+                [key: string]: number;
+            };
+            /**
+             * Heartbeat Interval Seconds
+             * @description The configured ``database.heartbeat_interval_seconds``. An earlier process may have run with another.
+             */
+            heartbeat_interval_seconds: number;
+        };
+        /**
+         * TimelineRun
+         * @description One run of a handler or job.
+         */
+        TimelineRun: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "run";
+            /**
+             * Ts
+             * @description When the run started.
+             */
+            ts: number;
+            /** App Key */
+            app_key: string;
+            /** Instance Name */
+            instance_name: string;
+            run: components["schemas"]["AppRun"];
+        };
+        /**
+         * TimelineSessionEnd
+         * @description A Hassette process ended.
+         */
+        TimelineSessionEnd: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "session_end";
+            /**
+             * Ts
+             * @description When the process stopped. For an ``unclean`` end it is the last heartbeat: the crash itself came up to one
+             *     heartbeat interval later (``TimelineResponse.heartbeat_interval_seconds``).
+             */
+            ts: number;
+            /** Session Id */
+            session_id: number;
+            /**
+             * End
+             * @enum {string}
+             */
+            end: "clean" | "fatal" | "unclean";
+            /**
+             * Error Message
+             * @description The fatal error, for a ``fatal`` end.
+             */
+            error_message?: string | null;
+        };
+        /**
+         * TimelineSessionStart
+         * @description A Hassette process started, which is a restart when an earlier one is on record.
+         */
+        TimelineSessionStart: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "session_start";
+            /** Ts */
+            ts: number;
+            /** Session Id */
+            session_id: number;
+            /**
+             * Previous Stopped At
+             * @description When the previous process stopped; for an unclean end, its last heartbeat. ``None`` when no previous
+             *     process is on record.
+             */
+            previous_stopped_at?: number | null;
+            /**
+             * Previous End
+             * @description How the previous process ended.
+             */
+            previous_end?: ("clean" | "fatal" | "unclean") | null;
+            /**
+             * Down Seconds
+             * @description From ``previous_stopped_at`` to this start. After an unclean end it overstates the gap by up to one
+             *     heartbeat interval.
+             */
+            down_seconds?: number | null;
+        };
+        /**
+         * TimelineWrite
+         * @description One write an app made to Home Assistant. A write made by a listed run also appears in that run's ``calls``.
+         */
+        TimelineWrite: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "write";
+            /**
+             * Ts
+             * @description When the write was sent.
+             */
+            ts: number;
+            /** App Key */
+            app_key: string;
+            /** Instance Name */
+            instance_name: string;
+            write: components["schemas"]["ApiWrite"];
+        };
+        /**
          * UnattributedBlockingResponse
          * @description Loop stalls that no app is credited with.
          */
@@ -4804,6 +5154,115 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CalledDevice"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description `telemetry_unavailable`: the telemetry store could not be read */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    get_timeline_api_timeline_get: {
+        parameters: {
+            query?: {
+                since?: number | null;
+                /** @description Upper time bound (epoch seconds). */
+                until?: number | null;
+                /** @description Only this app. Connection changes and restarts are still listed, since they affect every app. */
+                app_key?: string | null;
+                /** @description App instance name. Omit for every instance of the app. */
+                instance_name?: string | null;
+                /** @description Entry types to list. Omit for runs and framework rows, plus near misses and writes when app_key is given. */
+                include?: ("run" | "near_miss" | "write" | "app" | "connection" | "block" | "session_start" | "session_end")[] | null;
+                /** @description Only these handler or job methods' runs and near misses, and no writes. Framework rows are still listed. */
+                handler?: string[] | null;
+                /** @description Only rows matching one of these; see TimelineShow. */
+                show?: ("failed" | "timed_out" | "refused" | "called" | "no_calls" | "filtered" | "cancelled" | "restart")[] | null;
+                /** @description Only runs, near misses and writes whose handler, error, trigger, calls or log lines contain this, ignoring case. */
+                search?: string | null;
+                /** @description false leaves out an interval job's successful runs with no refused call. Ignored with show or search. */
+                routine?: boolean;
+                /** @description Only near misses dropped for one of these reasons. */
+                miss_reason?: ("filter" | "throttled" | "debounce_superseded" | "once_spent" | "busy" | "queue_full" | "backpressure" | "hold_cancelled" | "hold_recheck_failed" | "hold_entity_missing")[] | null;
+                limit?: number;
+                /** @description The previous page's next_cursor. */
+                cursor?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TimelineResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description `telemetry_unavailable`: the telemetry store could not be read */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    get_timeline_counts_api_timeline_counts_get: {
+        parameters: {
+            query?: {
+                since?: number | null;
+                /** @description Upper time bound (epoch seconds). */
+                until?: number | null;
+                /** @description Only this app. Connection changes and restarts are still listed, since they affect every app. */
+                app_key?: string | null;
+                /** @description App instance name. Omit for every instance of the app. */
+                instance_name?: string | null;
+                /** @description Only near misses dropped for one of these reasons. */
+                miss_reason?: ("filter" | "throttled" | "debounce_superseded" | "once_spent" | "busy" | "queue_full" | "backpressure" | "hold_cancelled" | "hold_recheck_failed" | "hold_entity_missing")[] | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TimelineCountsResponse"];
                 };
             };
             /** @description Validation Error */

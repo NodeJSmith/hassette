@@ -304,3 +304,14 @@ class TestHiddenFlags:
         _cmd, bound, _ = app.parse_args(["log", "--instance", "0"])
 
         assert bound.arguments["instance"] == "0"
+
+
+def test_timeline_converts_around_and_window() -> None:
+    cmd, bound, _ = app.parse_args(["timeline", "--around", "2026-05-22T14:00:00Z", "--window", "2h", "--app", "porch"])
+
+    assert cmd.__name__ == "cmd_timeline"
+    assert (bound.arguments["around"], bound.arguments["window"], bound.arguments["app"]) == (
+        1779458400.0,
+        7200,
+        "porch",
+    )
