@@ -29,7 +29,9 @@ import { ELAPSED_TIME_TICK_MS, useAppStore } from "./state/store";
 import { CONFIG_PATH, HOME_PATH, LOGIN_PATH } from "./utils/app-routes";
 
 // Loaded on first visit: nothing else needs these pages, and the entry chunk has a size budget (.size-limit.json).
-const LazyAppDetailPage = lazy(() => import("./pages/app-detail").then((module) => ({ default: module.AppDetailPage })));
+const LazyAppDetailPage = lazy(() =>
+  import("./pages/app-detail").then((module) => ({ default: module.AppDetailPage })),
+);
 const ConfigPage = lazy(() => import("./pages/config").then((module) => ({ default: module.ConfigPage })));
 
 function AppDetailPage(props: ComponentProps<typeof LazyAppDetailPage>) {
