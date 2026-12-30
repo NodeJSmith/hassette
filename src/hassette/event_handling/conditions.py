@@ -425,7 +425,7 @@ class NotIntersects(_CollectionCondition):
 
 @dataclass(frozen=True)
 class IsOrContains:
-    """Condition that checks if a value is equal to or contained in a given collection.
+    """Condition that checks if a value equals a given item, or is a non-string sequence containing it.
 
     Examples:
     ```python
