@@ -1,46 +1,21 @@
-import { QueryClientProvider, useQuery } from "@tanstack/react-query";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { QueryClientProvider } from "@tanstack/react-query";
+import { useEffect, useMemo, useState } from "react";
 import { Toaster } from "sonner";
-import { Redirect, Route, Router, Switch, useLocation, useSearch } from "wouter";
+import { Redirect, Route, Router, Switch, useLocation } from "wouter";
 
-import { Button } from "@/components/ui/button";
-import {
-  CommandDialog,
-  CommandEmpty,
-  CommandGroup,
-  CommandInput,
-  CommandItem,
-  CommandList,
-} from "@/components/ui/command";
-import { cn } from "@/lib/utils";
-
-import { getAllListeners } from "./api/endpoints";
 import { ConfigRejectedBanner, TelemetryDegradedBanner } from "./components/layout/alert-banner";
+import { TopBarSlotContext } from "./components/layout/back-link";
 import { ErrorBoundary } from "./components/layout/error-boundary";
 import { FailedAppsAlert } from "./components/layout/failed-apps-alert";
-import {
-  buildActionItems,
-  buildAppItems,
-  buildHandlerItems,
-  buildStaticPageItems,
-  KIND_LABEL,
-  KIND_ORDER,
-  type PaletteItem,
-  type PaletteItemKind,
-} from "./components/layout/palette-items";
+import { JumpTo } from "./components/layout/jump-to";
 import { Sidebar } from "./components/layout/sidebar";
-import { StatusBar } from "./components/layout/status-bar";
-import { IconClose } from "./components/shared/icons";
-import { StatusShape } from "./components/shared/status-shape";
-import { useManifests } from "./hooks/use-manifests";
-import { BREAKPOINT_SIDEBAR, useMediaQuery } from "./hooks/use-media-query";
+import { TopBar } from "./components/layout/top-bar";
 import { useServerUpdatePrompt } from "./hooks/use-server-update-prompt";
 import { useTelemetryHealth } from "./hooks/use-telemetry-health";
 import { useWebSocket } from "./hooks/use-websocket";
 import { ROUTER_BASE } from "./lib/base-path";
 import { focusInPageTarget } from "./lib/in-page-anchor";
 import { createQueryClient } from "./lib/query-client";
-import { queryKeys } from "./lib/query-keys";
 import { AppDetailPage } from "./pages/app-detail";
 import { AppsPage } from "./pages/apps";
 import { ConfigPage } from "./pages/config";
@@ -53,34 +28,16 @@ import { NotFoundPage } from "./pages/not-found";
 import { SessionExpiredPage } from "./pages/session-expired";
 import { ELAPSED_TIME_TICK_MS, useAppStore } from "./state/store";
 import { HOME_PATH, LOGIN_PATH } from "./utils/app-routes";
-import { COMPACT_STATUS_SHAPE_SIZE } from "./utils/constants";
-import { statusToKind } from "./utils/status";
 
-const PALETTE_STALE_TIME_MS = 300_000;
 export const MAIN_CONTENT_ID = "main-content";
 /** The skip link's click handler (a handler, built once): see `lib/in-page-anchor.ts`. */
 const skipToMainContent = focusInPageTarget(MAIN_CONTENT_ID);
 const SKIP_LINK_CLASS =
   "sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-[var(--z-skip-link)] focus:rounded-md focus:border-2 focus:border-primary focus:bg-card focus:px-4 focus:py-2 focus:text-foreground";
 const LAYOUT_CLASS =
-  "relative grid min-h-screen min-h-dvh [grid-template-columns:var(--size-sidebar)_1fr] gap-2 pt-2 pr-2 pb-2 pl-0 max-sidebar:grid-cols-1 max-sidebar:gap-0 max-sidebar:p-0";
-const MAIN_CLASS =
-  "col-start-2 flex min-w-0 flex-col overflow-y-auto rounded-t-lg bg-card shadow-md [scrollbar-gutter:stable] max-sidebar:col-start-1 max-sidebar:rounded-none max-sidebar:shadow-none";
-
-/** Where focus lands after the mobile drawer closes: the hamburger that opened it, or main content. */
-type DrawerCloseFocusTarget = "main" | "opener";
-
-/** Bare-key shortcuts must not fire while the user is typing into the app filter or palette. */
-function isTypingTarget(target: EventTarget | null): boolean {
-  if (!(target instanceof HTMLElement)) return false;
-
-  return (
-    target.isContentEditable ||
-    target instanceof HTMLInputElement ||
-    target instanceof HTMLTextAreaElement ||
-    target instanceof HTMLSelectElement
-  );
-}
+  "relative grid min-h-dvh [grid-template-columns:var(--size-sidebar)_minmax(0,1fr)] max-sidebar:flex max-sidebar:flex-col";
+// `clip`, not `auto`: a scroll container here would stop the top bar sticking to the page.
+const MAIN_CLASS = "flex min-w-0 flex-1 flex-col overflow-x-clip bg-card";
 
 /** Routes are relative to the `<base href>` the backend injected (see `lib/base-path.ts`). */
 export function App() {
@@ -95,32 +52,9 @@ function AppShell() {
   const queryClient = useMemo(() => createQueryClient(), []);
   const theme = useAppStore((s) => s.theme);
   const sessionExpired = useAppStore((s) => s.sessionExpired);
-  const sidebarCollapsed = useAppStore((s) => s.sidebarCollapsed);
   const [location] = useLocation();
-  const search = useSearch();
-  const belowSidebarBreakpoint = useMediaQuery(BREAKPOINT_SIDEBAR);
-  const [drawerOpen, setDrawerOpen] = useState(false);
-  const [drawerMounted, setDrawerMounted] = useState(false);
-  const [paletteOpen, setPaletteOpen] = useState(false);
-  const hamburgerRef = useRef<HTMLButtonElement>(null);
-  const drawerRef = useRef<HTMLDivElement>(null);
-  const drawerEverOpenedRef = useRef(false);
-  const prevDrawerOpenRef = useRef(drawerOpen);
-  const drawerCloseFocusTargetRef = useRef<DrawerCloseFocusTarget>("opener");
-
-  if (drawerOpen && !drawerMounted) setDrawerMounted(true);
-
-  // Every close/toggle records where focus should land before flipping state, so the
-  // focus-restoration effect below has exactly one place to read that decision from.
-  const closeDrawer = useCallback((focusTarget: DrawerCloseFocusTarget = "opener") => {
-    drawerCloseFocusTargetRef.current = focusTarget;
-    setDrawerOpen(false);
-  }, []);
-
-  const toggleDrawer = useCallback(() => {
-    drawerCloseFocusTargetRef.current = "opener";
-    setDrawerOpen((prev) => !prev);
-  }, []);
+  const [jumpOpen, setJumpOpen] = useState(false);
+  const [topBarSlot, setTopBarSlot] = useState<HTMLElement | null>(null);
 
   useEffect(() => {
     const tickIfVisible = () => {
@@ -135,55 +69,15 @@ function AppShell() {
   }, []);
 
   useEffect(() => {
-    closeDrawer("main");
-  }, [location, search, closeDrawer]);
-
-  useEffect(() => {
-    if (!belowSidebarBreakpoint) closeDrawer("main");
-  }, [belowSidebarBreakpoint, closeDrawer]);
-
-  useEffect(() => {
-    if (drawerOpen) {
-      drawerEverOpenedRef.current = true;
-      const firstLink = drawerRef.current?.querySelector<HTMLElement>("a[href], button:not([disabled])");
-      firstLink?.focus();
-    } else if (drawerEverOpenedRef.current && prevDrawerOpenRef.current) {
-      if (drawerCloseFocusTargetRef.current === "opener" && belowSidebarBreakpoint) {
-        hamburgerRef.current?.focus();
-      } else {
-        document.getElementById(MAIN_CONTENT_ID)?.focus();
-      }
-      drawerCloseFocusTargetRef.current = "opener";
-    }
-    prevDrawerOpenRef.current = drawerOpen;
-  }, [belowSidebarBreakpoint, drawerOpen]);
-
-  useEffect(() => {
     const handler = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key === "k") {
         e.preventDefault();
-        setPaletteOpen((prev) => !prev);
-      }
-      if (e.key === "Escape" && drawerOpen) closeDrawer();
-      // Collapsing is desktop-only: below the breakpoint the sidebar is a drawer and its
-      // collapse toggle is hidden, so honoring [ there would silently flip persisted state
-      // the user cannot see until they resize back.
-      if (
-        e.key === "[" &&
-        !belowSidebarBreakpoint &&
-        !e.metaKey &&
-        !e.ctrlKey &&
-        !e.altKey &&
-        !isTypingTarget(e.target)
-      ) {
-        e.preventDefault();
-        const next = !useAppStore.getState().sidebarCollapsed;
-        useAppStore.getState().setSidebarCollapsed(next);
+        setJumpOpen((prev) => !prev);
       }
     };
     document.addEventListener("keydown", handler);
     return () => document.removeEventListener("keydown", handler);
-  }, [drawerOpen, belowSidebarBreakpoint, closeDrawer]);
+  }, []);
 
   // An expired outer session (see SessionExpiredPage) replaces everything: every control would fail.
   if (sessionExpired) return <SessionExpiredPage />;
@@ -191,7 +85,7 @@ function AppShell() {
   // The login view bypasses the always-mounted shell entirely: WebSocketEffect and
   // TelemetryHealthEffect would immediately hit a rejected handshake / 401 against an
   // unauthenticated request, and the rejected-handshake redirect in use-websocket.ts would
-  // send us right back here, looping. Sidebar/StatusBar also fetch data that would 401.
+  // send us right back here, looping. Sidebar/TopBar also fetch data that would 401.
   if (location === LOGIN_PATH) {
     return (
       <QueryClientProvider client={queryClient}>
@@ -206,7 +100,7 @@ function AppShell() {
       <>
         <WebSocketEffect />
         <TelemetryHealthEffect />
-        <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} />
+        <JumpTo open={jumpOpen} onClose={() => setJumpOpen(false)} mainContentId={MAIN_CONTENT_ID} />
         <Toaster position="bottom-right" theme={theme} closeButton richColors />
 
         {/* Skip link */}
@@ -214,58 +108,17 @@ function AppShell() {
           Skip to main content
         </a>
 
-        {/* Off-canvas drawer (mobile) */}
-        <div
-          ref={drawerRef}
-          className={cn(
-            "fixed top-0 bottom-0 left-0 z-[var(--z-drawer-layer)] w-[var(--size-sidebar)] overflow-y-auto bg-card transition-transform duration-[var(--duration-med)] ease-[var(--ease-default)]",
-            drawerOpen ? "translate-x-0" : "-translate-x-full",
-          )}
-          aria-hidden={!drawerOpen}
-          data-testid="mobile-drawer"
-          inert={!drawerOpen}
-        >
-          {drawerMounted && (
-            <>
-              <div className="flex justify-end border-b border-border px-3 py-2">
-                <Button variant="subtle" size="icon" touch aria-label="Close navigation" onClick={() => closeDrawer()}>
-                  <IconClose />
-                </Button>
-              </div>
-              <Sidebar mobileDrawer onOpenPalette={() => setPaletteOpen(true)} />
-            </>
-          )}
-        </div>
-        {drawerOpen && (
-          <div
-            className="fixed inset-0 z-[var(--z-drawer-backdrop)] bg-[var(--overlay-background)]"
-            role="presentation"
-            data-testid="mobile-drawer-backdrop"
-            onClick={() => closeDrawer()}
-          />
-        )}
-
-        {/* Desktop layout */}
-        <div
-          className={cn(
-            LAYOUT_CLASS,
-            sidebarCollapsed &&
-              // `not-max-sidebar` is the exact complement of the `max-sidebar` (drawer) breakpoint
-              // above, so both derive from `--breakpoint-sidebar` and can never drift apart.
-              // `is-collapsed` is a test/state marker (see app.test.tsx), not a styled utility.
-              // oxlint-disable-next-line tailwindcss/no-unknown-classes
-              "is-collapsed not-max-sidebar:[grid-template-columns:0_1fr] not-max-sidebar:gap-0 not-max-sidebar:pl-2",
-          )}
-          data-testid="layout"
-        >
-          {!sidebarCollapsed && <Sidebar onOpenPalette={() => setPaletteOpen(true)} />}
+        <div className={LAYOUT_CLASS} data-testid="layout">
+          <Sidebar onOpenJump={() => setJumpOpen(true)} mainContentId={MAIN_CONTENT_ID} />
           <main className={MAIN_CLASS} id={MAIN_CONTENT_ID} tabIndex={-1}>
-            <StatusBar onMenuClick={toggleDrawer} drawerOpen={drawerOpen} hamburgerRef={hamburgerRef} />
-            <div inert={drawerOpen}>
-              <TelemetryDegradedBanner />
-              <ConfigRejectedBanner />
-              {/* The Apps page leads with the apps that failed, so the banner would say it twice. */}
-              {location !== HOME_PATH && <FailedAppsAlert />}
+            <TopBar onOpenJump={() => setJumpOpen(true)} slotRef={setTopBarSlot} />
+            <TopBarSlotContext.Provider value={topBarSlot}>
+              <div className="pt-3 empty:hidden">
+                <TelemetryDegradedBanner />
+                <ConfigRejectedBanner />
+                {/* The Apps page leads with the apps that failed, so the banner would say it twice. */}
+                {location !== HOME_PATH && <FailedAppsAlert />}
+              </div>
               <ErrorBoundary resetKey={location}>
                 <Switch>
                   <Route path="/">
@@ -317,7 +170,7 @@ function AppShell() {
                   <Route component={NotFoundPage} />
                 </Switch>
               </ErrorBoundary>
-            </div>
+            </TopBarSlotContext.Provider>
           </main>
         </div>
       </>
@@ -336,105 +189,4 @@ function WebSocketEffect() {
 function TelemetryHealthEffect() {
   useTelemetryHealth();
   return null;
-}
-
-interface CommandPaletteProps {
-  open: boolean;
-  onClose: () => void;
-}
-
-/** Cmd+K/Ctrl+K command palette: jump to pages, apps, handlers, or run quick actions. */
-function CommandPalette({ open, onClose }: CommandPaletteProps) {
-  const [, navigate] = useLocation();
-  const [query, setQuery] = useState("");
-
-  // Start with a blank search each time the palette opens.
-  useEffect(() => {
-    if (!open) setQuery("");
-  }, [open]);
-
-  const { data: allManifests = [] } = useManifests();
-  const appStatus = useAppStore((s) => s.appStatus);
-  // Palette data changes infrequently and is only fetched when open — 5min staleTime
-  // avoids refetching on every open while keeping results reasonably fresh.
-  const { data: listeners } = useQuery({
-    queryKey: queryKeys.allListenersPalette(),
-    queryFn: ({ signal }) => getAllListeners(undefined, signal),
-    enabled: open,
-    staleTime: PALETTE_STALE_TIME_MS,
-  });
-
-  const pageItems = buildStaticPageItems(navigate);
-  const actionItems = buildActionItems(allManifests, appStatus, onClose);
-  const appItems = buildAppItems(allManifests, appStatus, navigate, onClose);
-  const handlerItems = buildHandlerItems(listeners ?? [], navigate, onClose);
-
-  const allItems: PaletteItem[] = [...pageItems, ...appItems, ...handlerItems, ...actionItems];
-
-  // Groups are keyed by kind so cmdk's own fuzzy filter (matched against each item's
-  // `value`) can hide/show items and their group heading as the user types.
-  const sections: { kind: PaletteItemKind; items: PaletteItem[] }[] = KIND_ORDER.map((kind) => ({
-    kind,
-    items: allItems.filter((item) => item.kind === kind),
-  })).filter((s) => s.items.length > 0);
-
-  return (
-    <CommandDialog
-      open={open}
-      onOpenChange={(next) => {
-        if (!next) onClose();
-      }}
-      title="Command palette"
-      description="Search apps, handlers, pages, actions"
-    >
-      <CommandInput
-        placeholder="Search apps, handlers, pages, actions…"
-        value={query}
-        onValueChange={setQuery}
-        data-testid="cmd-palette-input"
-      />
-      <CommandList data-testid="cmd-palette-results">
-        <CommandEmpty data-testid="cmd-palette-empty">
-          {query ? `No results for "${query}"` : "No items available"}
-        </CommandEmpty>
-        {sections.map((section) => (
-          <CommandGroup
-            key={section.kind}
-            heading={KIND_LABEL[section.kind]}
-            data-testid={`cmd-section-${section.kind}`}
-          >
-            {section.items.map((item) => (
-              <CommandItem
-                key={item.id}
-                value={`${item.label} ${item.sub ?? ""} ${item.kind}`}
-                data-testid={`cmd-result-${item.id}`}
-                onSelect={() => item.action()}
-              >
-                {item.status !== undefined && (
-                  <StatusShape kind={statusToKind(item.status)} size={COMPACT_STATUS_SHAPE_SIZE} />
-                )}
-                <span>{item.label}</span>
-                {item.sub && <span className="ml-1 text-xs text-muted-foreground">{item.sub}</span>}
-                <span className="ml-auto text-xs text-muted-foreground">{item.kind}</span>
-              </CommandItem>
-            ))}
-          </CommandGroup>
-        ))}
-      </CommandList>
-      <div
-        className="flex items-center gap-4 border-t px-3 py-2 text-xs text-muted-foreground"
-        data-testid="cmd-palette-footer"
-      >
-        <span>
-          <kbd>↑↓</kbd> navigate
-        </span>
-        <span>
-          <kbd>↵</kbd> select
-        </span>
-        <span>
-          <kbd>esc</kbd> close
-        </span>
-      </div>
-    </CommandDialog>
-  );
 }

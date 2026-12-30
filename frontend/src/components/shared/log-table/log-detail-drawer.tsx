@@ -102,7 +102,7 @@ export function LogDetailDrawer({ selectedKey, entries, onClose, onNavigate }: P
       direction={isMobile ? "bottom" : "right"}
       modal={useOverlay}
     >
-      {/* --z-drawer* tokens derive from --z-status-bar in global.css, so the
+      {/* --z-drawer* tokens derive from --z-top-bar in global.css, so the
           drawer and its backdrop always stack above the sticky chrome. */}
       {useOverlay && <DrawerOverlay className="z-[var(--z-drawer-backdrop)] bg-[var(--overlay-background)]" />}
       <DrawerContentUnstyled

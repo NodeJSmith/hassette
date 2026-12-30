@@ -25,8 +25,9 @@ import { useQueryInvalidator } from "@/hooks/use-query-invalidator";
 import { useQueryParams } from "@/hooks/use-query-params";
 import { useScopedQuery } from "@/hooks/use-scoped-query";
 import { queryKeys } from "@/lib/query-keys";
-import { type TimePreset, useAppStore } from "@/state/store";
+import { useAppStore } from "@/state/store";
 import { hasFailedActivityPart } from "@/utils/app-data";
+import { ALL_TIME_TEXT, RANGE_TEXT } from "@/utils/time-window";
 
 import { DeviceCallList } from "./apps-calls";
 import {
@@ -50,14 +51,6 @@ export const FAILED_PART_RETRY_MS = 30_000;
  */
 export const GRID_REFRESH_DEBOUNCE_MS = 2000;
 export const GRID_REFRESH_MAX_WAIT_MS = 10_000;
-
-/** What the headline's failures and refused calls cover, for each time range. */
-const RANGE_TEXT: Record<TimePreset, string> = {
-  "since-restart": "since the last restart",
-  "1h": "in the last hour",
-  "24h": "in the last 24 hours",
-  "7d": "in the last 7 days",
-};
 
 const VIEW_OPTIONS: readonly DropdownOption<AppsView>[] = [
   { value: "action", text: "Last action" },
@@ -134,7 +127,7 @@ export function AppsPage() {
   const nowMs = Date.now();
   const items = (data?.grid.apps ?? []).map((entry) => toAppItem(entry, appStatus));
   const since = data?.grid.since;
-  const range = since === null || since === undefined ? "in the recorded history" : RANGE_TEXT[data?.preset ?? preset];
+  const range = since === null || since === undefined ? ALL_TIME_TEXT : RANGE_TEXT[data?.preset ?? preset];
   const headline = headlineFor(items, range);
   const problems = items.filter((item) => item.problem).sort(compareProblems);
 

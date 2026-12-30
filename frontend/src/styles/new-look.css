@@ -1,9 +1,16 @@
-/* The redesigned pages' look (design/context.md, Target Direction). The values come from the approved mock-up,
-   design/research/2026-12-28-ui-direction/mockup.html. They're all `--look-*`, so declaring them on the root changes
-   nothing until a page reads them; a page opts in by rendering <NewLookPage> (components/new-look). */
+/* The web UI's look (design/context.md, Target Direction). The values come from the approved mock-up,
+   design/research/2026-12-28-ui-direction/mockup.html. The shell reads them on every page,
+   and global.css maps its page, surface, text and line tokens onto them. A redesigned page renders <NewLookPage>
+   (components/new-look). */
 :root {
   --look-page: #edf1f7;
   --look-panel: #fff;
+  --look-sidebar: #fff;
+  --look-line-page: #dfe4ec;
+  --look-live-dot: #4caf7a;
+  --look-live-halo: #d5f0e0;
+  --look-idle-dot: #a9aeb9;
+  --look-bad-dot: #d1402f;
   --look-ink: #3e424c;
   --look-ink-detail: #4d525d;
   --look-ink-dim: #646975;
@@ -47,6 +54,12 @@
 [data-theme="dark"] {
   --look-page: #111a2e;
   --look-panel: #1b2743;
+  --look-sidebar: #16203a;
+  --look-line-page: #2a3858;
+  --look-live-dot: #4fc488;
+  --look-live-halo: rgb(79 196 136 / 0.25);
+  --look-idle-dot: #7f8ba1;
+  --look-bad-dot: #f2675a;
   --look-ink: #e6eaf2;
   --look-ink-detail: #e3e6ec;
   --look-ink-dim: #a9b3c5;

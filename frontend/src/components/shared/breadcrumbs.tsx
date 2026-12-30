@@ -21,7 +21,7 @@ interface Props {
  *
  * Below the sidebar breakpoint all but the last `SIDEBAR_VISIBLE_CRUMBS` crumbs are visually
  * clipped by CSS and an ellipsis stands in for them, so a deep trail cannot crowd the hamburger
- * and time selector out of the status bar. They are clipped rather than removed, so screen
+ * and time selector out of the top bar. They are clipped rather than removed, so screen
  * readers still get the whole path at every width and no layout-dependent state has to be
  * tracked in JS.
  */

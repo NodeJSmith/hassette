@@ -133,7 +133,7 @@ Time-based retention deletes from eight targets independently: framework-tier ex
 
 Retired listener and job registrations are cleaned up separately, after every one of the eight targets above has fully cleared its own cutoff window for the current cycle. If any target fails or leaves a backlog past the per-cycle batch cap, the registration cleanup is skipped for that cycle and retried on the next one — this prevents deleting a registration whose child execution records have not actually been fully removed yet.
 
-Registration cleanup also clears out apps removed from config, so it runs only on the same cycles. Once a removed app is no longer running, the next cycle retires its listener and job registrations. The app is dropped after everything it left behind has aged out: those registrations, its executions, its log records, its blocking events, its API writes, and its lifecycle history. The sidebar stops listing a removed app as soon as it leaves config. The Apps page does too, unless one of the app's instances is flagged as needing a Hassette restart. Its history stays in the database until it ages out: its detail page still opens from a direct link, and an app added back to config picks up whatever of its history has not aged out yet.
+Registration cleanup also clears out apps removed from config, so it runs only on the same cycles. Once a removed app is no longer running, the next cycle retires its listener and job registrations. The app is dropped after everything it left behind has aged out: those registrations, its executions, its log records, its blocking events, its API writes, and its lifecycle history. Jump to stops listing a removed app as soon as it leaves config. The Apps page does too, unless one of the app's instances is flagged as needing a Hassette restart. Its history stays in the database until it ages out: its detail page still opens from a direct link, and an app added back to config picks up whatever of its history has not aged out yet.
 
 Hassette decides which apps were removed from its own config and running apps, so a database belongs to one running Hassette process. Don't point two instances at the same `path` or `data_dir`.
 
@@ -196,7 +196,7 @@ Failed reads change the web UI until the database recovers:
 
 - The Apps page says it couldn't check every app, or fails to load. [Registration data](#registration-persistence) lives in the same SQLite file.
 - The app detail and Handlers pages show an error message.
-- When the status endpoint reports `degraded`, an indicator appears in the sidebar footer, or in the status bar when the sidebar is hidden. A "Telemetry is degraded" banner appears with it.
+- When the status endpoint reports `degraded`, an indicator appears in the sidebar, or in the header menu on a phone. A "Telemetry is degraded" banner appears with it.
 
 ### Recovery
 

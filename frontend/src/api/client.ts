@@ -117,7 +117,7 @@ export async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> 
 
 /**
  * POSTs JSON and routes a 401 through `handleUnauthorized` before rethrowing, because action calls
- * (buttons, palette) don't go through a query and so never reach the QueryCache's handler.
+ * (buttons, "Jump to") don't go through a query and so never reach the QueryCache's handler.
  */
 export async function apiPost<T>(path: string, body?: unknown): Promise<T> {
   try {

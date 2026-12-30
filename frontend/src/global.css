@@ -70,18 +70,19 @@
 }
 
 :root {
-  --bg-page: oklch(0.95 0.006 var(--accent-hue));
-  --bg-surface: oklch(0.995 0.002 var(--accent-hue));
-  --bg-sunken: oklch(0.955 0.006 var(--accent-hue));
+  /* Page, surface, text and line colors come from the --look-* tokens (styles/new-look.css), which carry both
+     themes. var() resolves against the consuming element, so the dark block doesn't repeat these. */
+  --bg-page: var(--look-page);
+  --bg-surface: var(--look-panel);
+  --bg-sunken: color-mix(in srgb, var(--look-page) 65%, var(--look-panel));
   --bg-active: oklch(0.92 0.01 var(--accent-hue));
-  --bg-chrome: oklch(0.96 0.005 var(--accent-hue));
-  --ink-1: #16181c;
-  --ink-2: #4a4d54;
-  --ink-3: #787c84;
-  --ink-4: #b0b3b8;
-  --line-1: #e6e6e2;
-  --line-2: #ecece8;
-  --line-strong: #d0d0cc;
+  --ink-1: var(--look-ink);
+  --ink-2: var(--look-ink-detail);
+  --ink-3: var(--look-ink-dim);
+  --ink-4: var(--look-ink-off);
+  --line-1: var(--look-line);
+  --line-2: var(--look-line);
+  --line-strong: var(--look-edge);
   --accent-hue: 255;
   --accent-chroma: 0.14;
   --accent: oklch(0.5 var(--accent-chroma) var(--accent-hue));
@@ -122,10 +123,10 @@
      on theming staying on :root; move it to a descendant and these stop tracking. */
   --mode-bg: color-mix(in srgb, var(--primary) 10%, transparent);
   --mode-border: color-mix(in srgb, var(--primary) 25%, transparent);
-  --input-bg: #ffffff;
+  --input-bg: var(--look-panel);
   --code-bg: var(--bg-sunken);
   --font-display: "Newsreader", "Source Serif Pro", Georgia, serif;
-  --font-body: "Geist", system-ui, -apple-system, sans-serif;
+  --font-body: var(--look-font);
   --font-mono: "Geist Mono", ui-monospace, "SF Mono", Menlo, monospace;
   --fw-normal: 400;
   --fw-medium: 500;
@@ -174,7 +175,7 @@
   --sp-3h: 14px;
   --sz-touch: 44px;
   --sz-icon-sm: 14px;
-  --sz-sidebar: 240px;
+  --sz-sidebar: 200px;
   --sz-search-min: 160px;
   --sz-popover-min: 200px;
   --sz-popover-max: 280px;
@@ -182,7 +183,7 @@
   --sz-dialog-min: 320px;
   --sz-dialog-max: 480px;
   --sz-drawer: 400px;
-  --sz-palette: 620px;
+  --sz-jump: 620px;
   --fs-stat: 26px;
   --r-sm: 6px;
   --r-md: 8px;
@@ -209,15 +210,14 @@
   --border-thick: 3px;
   --z-table-head: 1;
   --z-tooltip: 15;
-  --z-sidebar: 30;
-  --z-status-bar: 65;
+  --z-top-bar: 65;
   /* Drawers float above the sticky chrome; keep them derived from the status
      bar so the layering relationship can't drift. */
-  --z-drawer-bg: calc(var(--z-status-bar) + 1);
-  --z-drawer: calc(var(--z-status-bar) + 2);
+  --z-drawer-bg: calc(var(--z-top-bar) + 1);
+  --z-drawer: calc(var(--z-top-bar) + 2);
   --z-dialog: 100;
-  --z-palette-bg: 200;
-  --z-palette: 201;
+  --z-jump-bg: 200;
+  --z-jump: 201;
   --z-skip: 1000;
   --background: var(--bg-page);
   --foreground: var(--ink-1);
@@ -254,7 +254,7 @@
   --chart-4: var(--cancel-vivid);
   --chart-5: var(--primary);
   --radius: 0.625rem;
-  --sidebar: var(--bg-chrome);
+  --sidebar: var(--look-sidebar);
   --sidebar-foreground: var(--ink-1);
   --sidebar-primary: var(--primary);
   --sidebar-primary-foreground: var(--accent-ink);
@@ -355,7 +355,7 @@
   --size-dialog-min: var(--sz-dialog-min);
   --size-dialog-max: var(--sz-dialog-max);
   --size-drawer: var(--sz-drawer);
-  --size-palette: var(--sz-palette);
+  --size-jump: var(--sz-jump);
   --radius-pill: var(--r-pill);
   --shadow-sm: var(--shadow-1);
   --shadow-md: var(--shadow-2);
@@ -375,29 +375,17 @@
   --border-width-thick: var(--border-thick);
   --z-table-header: var(--z-table-head);
   --z-tooltip-layer: var(--z-tooltip);
-  --z-sidebar-layer: var(--z-sidebar);
   --z-drawer-backdrop: var(--z-drawer-bg);
   --z-drawer-layer: var(--z-drawer);
-  --z-status-bar-layer: var(--z-status-bar);
+  --z-top-bar-layer: var(--z-top-bar);
   --z-dialog-layer: var(--z-dialog);
-  --z-palette-backdrop: var(--z-palette-bg);
-  --z-palette-layer: var(--z-palette);
+  --z-jump-backdrop: var(--z-jump-bg);
+  --z-jump-layer: var(--z-jump);
   --z-skip-link: var(--z-skip);
 }
 
 [data-theme="dark"] {
-  --bg-page: #0c0e11;
-  --bg-surface: #1a1c21;
-  --bg-sunken: #141619;
-  --bg-active: #22242a;
-  --bg-chrome: #131517;
-  --ink-1: #edeff3;
-  --ink-2: #b5b9c0;
-  --ink-3: #888d97;
-  --ink-4: #5a5e66;
-  --line-1: #272a30;
-  --line-2: #1f2227;
-  --line-strong: #3a3e46;
+  --bg-active: var(--look-hover);
   --accent-hue: 255;
   --accent-chroma: 0.13;
   --accent: oklch(0.72 var(--accent-chroma) var(--accent-hue));
@@ -422,7 +410,6 @@
   --job: oklch(0.76 0.125 292);
   --listener: oklch(0.78 0.12 200);
   --chip-tint: 8%;
-  --input-bg: #1f2227;
   --code-annotate-bg: oklch(0.18 0.005 250);
   --code-focus-bg: oklch(0.22 0.03 80);
   --overlay-bg: rgb(0 0 0 / 0.5);

@@ -184,6 +184,9 @@ export function useWebSocket(): void {
             void queryClient.invalidateQueries({ queryKey: queryKeys.manifest.prefix() });
             void queryClient.invalidateQueries({ queryKey: queryKeys.appGrid() });
             void queryClient.invalidateQueries({ queryKey: queryKeys.systemStatus() });
+            // A reloaded app can register different handlers and jobs.
+            void queryClient.invalidateQueries({ queryKey: queryKeys.listenersForJump() });
+            void queryClient.invalidateQueries({ queryKey: queryKeys.jobsForJump() });
             break;
 
           case "config_read":

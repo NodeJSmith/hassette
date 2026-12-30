@@ -26,7 +26,7 @@ The **Config** tab on an app detail page shows the configuration values from `ha
 
 The tab shows the `config` values Hassette loaded for the app: `hassette.toml` plus any `HASSETTE__APPS__<APP_KEY>__CONFIG__<FIELD>` environment overrides. It omits [`AppConfig`](../core-concepts/apps/index.md) field defaults and values read through `env_prefix`, the prefix an `AppConfig` uses to read environment variables directly. Hassette applies those when it validates the app's config, so their absence from the tab is normal. Validation still happens at startup — missing required fields and wrong types surface as startup errors rather than silent misconfiguration.
 
-The tab is on the app detail page, accessible by selecting an app from the sidebar.
+The tab is on the app detail page, accessible by selecting an app on the Apps page.
 
 If a `HASSETTE__APPS__<APP_KEY>__CONFIG__<FIELD>` override doesn't appear in the tab, its name doesn't match the app key and field (see [App Configuration](../core-concepts/apps/configuration.md)). The tab can't confirm an `env_prefix` variable (see [Environment Variables](../core-concepts/apps/index.md#environment-variables)). A value set in `hassette.toml` takes precedence over an `env_prefix` variable. To check what the app received, log `self.app_config.<field>` in `on_initialize`.
 

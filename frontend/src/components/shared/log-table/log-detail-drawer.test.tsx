@@ -144,7 +144,7 @@ describe("LogDetailDrawer", () => {
     });
 
     it("uses the drawer stacking tokens for the mobile drawer and backdrop", () => {
-      // The tokens derive from --z-status-bar in global.css, which is what
+      // The tokens derive from --z-top-bar in global.css, which is what
       // keeps the modal drawer above the sticky chrome at runtime.
       viewportWidth = 390;
       const { getByTestId, container } = renderDrawer();

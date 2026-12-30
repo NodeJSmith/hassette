@@ -1,6 +1,6 @@
 # Check Framework Health
 
-The Diagnostics page (sidebar > diagnostics) answers one question: is the framework
+The Diagnostics page (sidebar > Diagnostics) answers one question: is the framework
 itself healthy? It covers Hassette's internal services, startup issues, and telemetry
 pipeline health — the layer below your apps.
 

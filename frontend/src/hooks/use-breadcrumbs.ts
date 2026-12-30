@@ -15,7 +15,7 @@ import { useScopedQuery } from "./use-scoped-query";
  * against the same key, so the two share one cache entry and one request. That sharing is
  * the point: a non-reactive read (`getQueryData`, or a `skipToken` observer — which does
  * not re-render on cache writes) leaves the crumb stuck on its cold-cache fallback
- * ("listener 42") until something unrelated happens to re-render the status bar.
+ * ("listener 42") until something unrelated happens to re-render the top bar.
  *
  * Deriving the trail from the URL rather than having pages publish it keeps the trail a
  * pure function of the route, so it can never go stale mid-navigation.

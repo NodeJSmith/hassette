@@ -23,8 +23,6 @@ from tests.e2e.conftest import (
     ANIMATION_SETTLE_MS,
     DATA_LOAD_TIMEOUT_MS,
     EXTENDED_SETTLE_MS,
-    expand_app_instances,
-    open_apps_page_with_running_group,
 )
 
 pytestmark = pytest.mark.e2e
@@ -424,17 +422,3 @@ def test_clicking_tab_button_produces_path_segment_url(page: Page, base_url: str
     page.locator("a[role='tab']", has_text="logs").click()
     page.wait_for_timeout(ANIMATION_SETTLE_MS)
     expect(page).to_have_url(re.compile(r"/apps/my_app/logs"))
-
-
-def test_sidebar_instance_link_uses_query_param_format(page: Page, base_url: str) -> None:
-    """Instance links in sidebar use ?instance=N format, not path segment."""
-    open_apps_page_with_running_group(page, base_url)
-    instance_list = expand_app_instances(page, "multi_app")
-    # Click instance 0 link
-    first_instance_link = instance_list.locator("a").first
-    expect(first_instance_link).to_be_visible()
-    href = first_instance_link.get_attribute("href")
-    assert href is not None
-    # Should use ?instance= not /0 path segment
-    assert "instance=" in href, f"Expected sidebar instance link to use ?instance= query param, got href={href}"
-    assert "/multi_app/0" not in href, f"Expected no path-segment instance in sidebar link, got href={href}"

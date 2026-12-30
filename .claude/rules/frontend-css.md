@@ -9,7 +9,7 @@ Design direction and implementation-level visual rules both live in `design/cont
 
 ## CSS Architecture
 
-The frontend uses Tailwind CSS v4 via `@tailwindcss/vite`. Tailwind Preflight is enabled through `@import "tailwindcss"` in `src/global.css`, which is the single CSS entry point for theme registration, token definitions, base element styles, and any rare shared component-layer rules. The other CSS files are both imported by `global.css`: `src/styles/fonts.css` for self-hosted `@font-face` declarations, and `src/styles/new-look.css` for the redesigned pages' `--look-*` tokens and the `[data-look="new"]` styles (`design/context.md`, Target Direction). There are no CSS Modules, no `ht-*` global utility classes, and no separate `tokens.css` file.
+The frontend uses Tailwind CSS v4 via `@tailwindcss/vite`. Tailwind Preflight is enabled through `@import "tailwindcss"` in `src/global.css`, which is the single CSS entry point for theme registration, token definitions, base element styles, and any rare shared component-layer rules. The other CSS files are both imported by `global.css`: `src/styles/fonts.css` for self-hosted `@font-face` declarations, and `src/styles/new-look.css` for the `--look-*` tokens and the `[data-look="new"]` styles (`design/context.md`, Target Direction). There are no CSS Modules, no `ht-*` global utility classes, and no separate `tokens.css` file.
 
 Besides the custom screens (below) and the radius scale, `@theme inline` registers only shadcn's fixed color vocabulary plus the `foreground-secondary`/`foreground-faint` text colors. Other project tokens (`--border-subtle`, `--text-body`, `--font-heading`, etc.) are deliberately not registered: they are consumed only as arbitrary values (`border-[var(--border-subtle)]`, `text-[length:var(--text-body)]`). A bare `text-body` at a call site is a bug at the call site, not a reason to register the token.
 
@@ -34,7 +34,7 @@ import { cn } from "@/lib/utils";
 <div className={cn("rounded-md border border-border p-4", isActive && "bg-[var(--highlight-bg)]")}>
 ```
 
-Use arbitrary values for project tokens without a named Tailwind utility, e.g. `text-[var(--handler-job)]`, `max-w-[var(--size-content-narrow)]`, `z-[var(--z-status-bar-layer)]`. Do not use `@apply`; if a pattern is too awkward for inline utilities and genuinely shared, put a small named rule in `@layer components` in `global.css`.
+Use arbitrary values for project tokens without a named Tailwind utility, e.g. `text-[var(--handler-job)]`, `max-w-[var(--size-content-narrow)]`, `z-[var(--z-top-bar-layer)]`. Do not use `@apply`; if a pattern is too awkward for inline utilities and genuinely shared, put a small named rule in `@layer components` in `global.css`.
 
 A module-level constant holding a Tailwind class string is named `FOO_CLASS` / `FOO_CLASSES`, never `fooClassName`/`fooClassNames`. The `no-unknown-classes` lint rule (below) finds these constants by name via `settings.tailwindcss.variablePatterns`, so a differently-named constant escapes validation; `no-restricted-syntax` in `eslint.config.js` enforces the convention.
 

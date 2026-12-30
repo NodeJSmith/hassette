@@ -1,13 +1,8 @@
-import { useEffect } from "react";
-
 import { cn } from "@/lib/utils";
 
-import { BREAKPOINT_MOBILE, useMediaQuery } from "../../hooks/use-media-query";
 import { useQueryParams } from "../../hooks/use-query-params";
-import { useUptimeSeconds } from "../../hooks/use-uptime-seconds";
 import type { TimePreset } from "../../state/store";
-import { isTimePreset, useAppStore } from "../../state/store";
-import { formatUptime } from "../../utils/format";
+import { useAppStore } from "../../state/store";
 
 const PRESETS: { value: TimePreset; label: string }[] = [
   { value: "since-restart", label: "Since restart" },
@@ -18,24 +13,12 @@ const PRESETS: { value: TimePreset; label: string }[] = [
 
 export function TimePresetSelector() {
   const timePreset = useAppStore((s) => s.timePreset);
+  const urlWindowParam = useAppStore((s) => s.urlWindowParam);
   const setTimePreset = useAppStore((s) => s.setTimePreset);
-  const uptime = useUptimeSeconds();
   const setUrlWindowParam = useAppStore((s) => s.setUrlWindowParam);
   const qp = useQueryParams();
-  const isMobile = useMediaQuery(BREAKPOINT_MOBILE);
 
-  useEffect(() => {
-    const windowParam = qp.get("window");
-    if (windowParam !== null && isTimePreset(windowParam)) {
-      setUrlWindowParam(windowParam);
-    } else {
-      setUrlWindowParam(null);
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- mount-only; qp/setUrlWindowParam are stable
-  }, []);
-
-  const current = timePreset;
-  const showUptime = uptime !== null && Number.isFinite(uptime);
+  const current = urlWindowParam ?? timePreset;
 
   const handlePreset = (value: TimePreset) => {
     setTimePreset(value);
@@ -43,36 +26,11 @@ export function TimePresetSelector() {
     qp.set({ window: value });
   };
 
-  if (isMobile) {
-    return (
-      <div
-        className="flex items-center gap-0 rounded-md border-0 bg-transparent max-mobile:border-0 max-mobile:bg-transparent"
-        data-testid="time-preset-selector"
-      >
-        <select
-          className="min-h-9 cursor-pointer appearance-auto border-none bg-popover px-2 py-1 text-xs font-medium text-foreground/90"
-          value={current}
-          onChange={(e) => handlePreset(e.currentTarget.value as TimePreset)}
-          aria-label="Time window"
-        >
-          {PRESETS.map(({ value, label }) => (
-            <option key={value} value={value}>
-              {label}
-            </option>
-          ))}
-        </select>
-        {showUptime && (
-          <span className="px-2 font-mono text-xs text-[var(--ink-4)] max-mobile:hidden">
-            up {formatUptime(uptime)}
-          </span>
-        )}
-      </div>
-    );
-  }
-
   return (
     <div
-      className="flex items-center gap-0 overflow-hidden rounded-md border bg-popover"
+      className="flex rounded-[9px] border border-[var(--look-edge)] bg-[var(--look-panel)] p-[3px] text-sm shadow-[var(--look-raise-small)]"
+      role="group"
+      aria-label="Time range"
       data-testid="time-preset-selector"
     >
       {PRESETS.map(({ value, label }) => {
@@ -82,9 +40,9 @@ export function TimePresetSelector() {
             key={value}
             type="button"
             className={cn(
-              "min-h-9 cursor-pointer border-0 border-r border-r-[var(--line-2)] bg-transparent px-2 py-0 text-xs leading-relaxed font-medium whitespace-nowrap text-muted-foreground transition-colors last:border-r-0",
-              !active && "hover:bg-[var(--bg-active)] hover:text-foreground",
-              active && "bg-[var(--accent-soft)] text-[var(--accent)]",
+              "cursor-pointer rounded-md border-0 bg-transparent px-3 py-[5px] [font-family:inherit] whitespace-nowrap text-[var(--look-ink-dim)] max-sidebar:min-h-9 max-small-mobile:px-2.5",
+              !active && "hover:bg-[var(--look-hover)]",
+              active && "bg-[var(--look-accent-bg)] font-semibold text-[var(--look-accent)]",
             )}
             aria-pressed={active}
             onClick={() => handlePreset(value)}
@@ -93,11 +51,6 @@ export function TimePresetSelector() {
           </button>
         );
       })}
-      {showUptime && (
-        <span className="border-l border-l-[var(--line-2)] px-2 font-mono text-xs text-[var(--ink-4)]">
-          up {formatUptime(uptime)}
-        </span>
-      )}
     </div>
   );
 }

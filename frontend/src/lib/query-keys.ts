@@ -9,11 +9,14 @@ export const queryKeys = {
     base: (appKey: string) => ["manifest", appKey] as const,
     prefix: () => ["manifest"] as const,
   },
-  allListenersPalette: () => ["all-listeners-palette"] as const,
+  /** Every registration ever recorded, unlike `allListeners`, which follows the time range. */
+  listenersForJump: () => ["jump-listeners"] as const,
   recentLogs: (appKey?: string, executionId?: string | null, author?: LogAuthorQuery) =>
     ["recent-logs", appKey ?? null, executionId ?? null, author ?? null] as const,
   allListeners: () => ["all-listeners"] as const,
   allJobs: () => ["all-jobs"] as const,
+  jobsForJump: () => ["jump-jobs"] as const,
+  calledDevices: (search: string) => ["called-devices", search] as const,
   appGrid: () => ["app-grid"] as const,
   entityNames: () => ["entity-names"] as const,
   deviceCalls: {

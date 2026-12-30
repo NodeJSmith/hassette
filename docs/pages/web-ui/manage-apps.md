@@ -100,7 +100,7 @@ A message then shows how it ended: how many apps were reloaded, started or stopp
 - **You can deploy by switching a link.** Set `apps.directory` to an absolute path that goes through the link, such as `/srv/current/apps`. Point the link at the new release, then use **Reload changed**. The old release can stay on disk. A relative path stays with the release Hassette started in.
 - **Some edits still need a Hassette restart:** every setting other than `apps` and `only_apps` ([What a Reload Applies](../core-concepts/configuration/index.md#what-a-reload-applies)), and Python files or packages outside the [apps directory](../core-concepts/configuration/index.md#apps-directory).
 
-**Reload changed apps** in the command palette does the same. From a script, use [`hassette app reload --changed`](../cli/commands.md#hassette-app-reload-changed), or `POST /api/apps/reload` with the body `{"changed_only": true}`.
+**Reload changed apps** in [Jump to](index.md#layout) does the same. From a script, use [`hassette app reload --changed`](../cli/commands.md#hassette-app-reload-changed), or `POST /api/apps/reload` with the body `{"changed_only": true}`.
 
 ### Reload All
 
@@ -112,7 +112,7 @@ A message then shows how it ended: how many apps were reloaded, started or stopp
 
 Apps you stopped stay stopped, and an invalid `hassette.toml` stops nothing, as above.
 
-**Reload all apps** in the command palette does the same without asking. From a script, use [`hassette app reload --all`](../cli/commands.md#hassette-app-reload-all) or `POST /api/apps/reload`.
+**Reload all apps** in Jump to does the same without asking. From a script, use [`hassette app reload --all`](../cli/commands.md#hassette-app-reload-all) or `POST /api/apps/reload`.
 
 ### When Code Edits Take Effect
 

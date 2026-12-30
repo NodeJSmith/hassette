@@ -47,7 +47,7 @@ describe("useBreadcrumbs", () => {
   it("upgrades the job crumb to its name once the query lands", async () => {
     // Regression: the trail used to read the cache non-reactively (getQueryData, then a
     // skipToken observer). Neither re-renders on a cache write, so the crumb stayed on
-    // its "job 7" fallback until something unrelated happened to re-render the status bar.
+    // its "job 7" fallback until something unrelated happened to re-render the top bar.
     server.use(
       http.get("/api/telemetry/app/:app_key/jobs", () =>
         HttpResponse.json([{ job_id: 7, job_name: "sensor_health_check" }]),

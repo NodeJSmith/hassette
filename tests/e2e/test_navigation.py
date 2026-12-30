@@ -1,18 +1,11 @@
-"""E2E tests for page navigation, sidebar, and theme toggle in the new Ink UI."""
+"""E2E tests for page navigation and the sidebar."""
 
 import re
 
 import pytest
 from playwright.sync_api import Page, expect
 
-from tests.e2e.conftest import (
-    ANIMATION_SETTLE_MS,
-    DESKTOP_VIEWPORT,
-    MOBILE_VIEWPORT,
-    click_mobile_drawer_backdrop,
-    expand_app_instances,
-    open_apps_page_with_running_group,
-)
+from tests.e2e.conftest import DESKTOP_VIEWPORT, MOBILE_VIEWPORT, click_outside_menu
 
 pytestmark = pytest.mark.e2e
 
@@ -73,7 +66,7 @@ def test_sidebar_navigation(page: Page, base_url: str, testid: str, expected_pat
     page.wait_for_load_state("networkidle")
     page.locator(f'[data-testid="{testid}"]').click()
     expect(page).to_have_url(re.compile(re.escape(expected_path)))
-    expect(page.locator("body")).to_contain_text(expected_content)
+    expect(page.locator("body")).to_contain_text(expected_content, ignore_case=True)
 
 
 @pytest.mark.parametrize(("path", "testid"), SIDEBAR_ACTIVE, ids=[p for p, _ in SIDEBAR_ACTIVE])
@@ -81,8 +74,6 @@ def test_sidebar_active_state(page: Page, base_url: str, path: str, testid: str)
     """Active nav item is marked aria-current='page' on each page."""
     page.goto(base_url + path)
     active_item = page.locator(f'[data-testid="{testid}"]')
-    # The sidebar's Tailwind restyle replaced the old .is-active CSS Module class with
-    # aria-current="page" (the correct semantic marker) plus Tailwind utility classes.
     expect(active_item).to_have_attribute("aria-current", "page")
 
 
@@ -101,52 +92,31 @@ def test_brand_link_navigates_to_apps(page: Page, base_url: str) -> None:
     expect(page).to_have_url(re.compile(r"/apps"))
 
 
-def test_mobile_sidebar_hidden(page: Page, base_url: str) -> None:
-    """Desktop sidebar is hidden on mobile viewports."""
+def test_mobile_menu_opens(page: Page, base_url: str) -> None:
+    """On a phone the pages are behind a menu button."""
     page.set_viewport_size(MOBILE_VIEWPORT)
     page.goto(base_url + "/apps")
-    sidebar = page.locator("[data-testid='layout'] > [data-testid='sidebar']")
-    expect(sidebar).not_to_be_visible()
+    expect(page.locator("[data-testid='nav-logs']")).to_have_count(0)
+    page.locator("[data-testid='hamburger']").click()
+    expect(page.locator("[data-testid='mobile-menu']")).to_be_visible()
 
 
-def test_mobile_hamburger_opens_drawer(page: Page, base_url: str) -> None:
-    """Hamburger button is visible on mobile and opens the off-canvas drawer."""
-    page.set_viewport_size(MOBILE_VIEWPORT)
-    page.goto(base_url + "/apps")
-    hamburger = page.locator("[data-testid='hamburger']")
-    expect(hamburger).to_be_visible()
-    hamburger.click()
-    # The mobile drawer is a hand-rolled Tailwind off-canvas panel (not the shadcn/vaul
-    # Drawer used elsewhere) — open/closed state is a translate-x utility class toggle,
-    # identified via data-testid rather than the pre-migration .ht-drawer CSS Module class.
-    drawer = page.locator("[data-testid='mobile-drawer']")
-    expect(drawer).to_have_class(re.compile(r"\btranslate-x-0\b"))
-
-
-def test_mobile_drawer_closes_on_backdrop_click(page: Page, base_url: str) -> None:
-    """Off-canvas drawer closes when backdrop is clicked."""
+def test_mobile_menu_closes_on_outside_click(page: Page, base_url: str) -> None:
     page.set_viewport_size(MOBILE_VIEWPORT)
     page.goto(base_url + "/apps")
     page.locator("[data-testid='hamburger']").click()
-    drawer = page.locator("[data-testid='mobile-drawer']")
-    # Drawer is open
-    expect(drawer).to_have_class(re.compile(r"\btranslate-x-0\b"))
-    # Click backdrop to close
-    click_mobile_drawer_backdrop(page)
-    expect(drawer).to_have_class(re.compile(r"-translate-x-full"))
+    expect(page.locator("[data-testid='mobile-menu']")).to_be_visible()
+    click_outside_menu(page)
+    expect(page.locator("[data-testid='mobile-menu']")).to_have_count(0)
 
 
-def test_mobile_drawer_closes_on_navigation(page: Page, base_url: str) -> None:
-    """Drawer closes automatically when the user navigates to a new page."""
+def test_mobile_menu_closes_on_navigation(page: Page, base_url: str) -> None:
     page.set_viewport_size(MOBILE_VIEWPORT)
     page.goto(base_url + "/apps")
     page.locator("[data-testid='hamburger']").click()
-    drawer = page.locator("[data-testid='mobile-drawer']")
-    expect(drawer).to_have_class(re.compile(r"\btranslate-x-0\b"))
-    # Click a navigation link in the drawer
-    drawer.locator("[data-testid='nav-logs']").click()
+    page.locator("[data-testid='mobile-menu'] [data-testid='nav-logs']").click()
     expect(page).to_have_url(re.compile(r"/logs"))
-    expect(drawer).to_have_class(re.compile(r"-translate-x-full"))
+    expect(page.locator("[data-testid='mobile-menu']")).to_have_count(0)
 
 
 def test_skip_nav_link_exists(page: Page, base_url: str) -> None:
@@ -182,48 +152,6 @@ def test_sidebar_icons_are_aria_hidden(page: Page, base_url: str) -> None:
         expect(nav_svgs.nth(i)).to_have_attribute("aria-hidden", "true")
 
 
-def test_sidebar_app_list_renders(page: Page, base_url: str) -> None:
-    """Sidebar renders the app list with app names from seed data."""
-    open_apps_page_with_running_group(page, base_url)
-    # Apps are grouped by status in the sidebar app-nav section.
-    # FAILING group (broken_app) is open by default.
-    app_nav = page.locator("[data-testid='app-nav']")
-    expect(app_nav).to_be_visible()
-    expect(app_nav).to_contain_text("Broken App")
-    expect(app_nav).to_contain_text("My App")
-
-
-def test_sidebar_app_search_filters(page: Page, base_url: str) -> None:
-    """Typing in the sidebar search box filters the app list."""
-    page.set_viewport_size(DESKTOP_VIEWPORT)
-    page.goto(base_url + "/apps")
-    page.wait_for_load_state("networkidle")
-    search = page.locator("[data-testid='app-filter-input']")
-    expect(search).to_be_visible()
-    search.fill("My App")
-    page.wait_for_timeout(ANIMATION_SETTLE_MS)
-    # Only My App should be visible in the app nav section
-    app_nav = page.locator("[data-testid='app-nav']")
-    expect(app_nav).to_contain_text("My App")
-    expect(app_nav).not_to_contain_text("Broken App")
-
-
-def test_sidebar_clicking_app_navigates(page: Page, base_url: str) -> None:
-    """Clicking an app in the sidebar navigates to its detail page."""
-    open_apps_page_with_running_group(page, base_url)
-    # Click the app link in the sidebar
-    page.locator("[data-testid='app-link']", has_text="My App").click()
-    expect(page).to_have_url(re.compile(r"/apps/my_app"))
-
-
-def test_sidebar_multi_instance_expand(page: Page, base_url: str) -> None:
-    """Multi-instance apps show an expand button in the sidebar."""
-    open_apps_page_with_running_group(page, base_url)
-    # multi_app has 3 instances — expanding it reveals the instance list
-    instance_list = expand_app_instances(page, "multi_app")
-    expect(instance_list.locator("a")).to_have_count(3)
-
-
 def test_spa_navigates_without_full_reload(page: Page, base_url: str) -> None:
     """Client-side navigation between pages does not trigger a full page reload."""
     page.goto(base_url + "/apps")
@@ -232,7 +160,7 @@ def test_spa_navigates_without_full_reload(page: Page, base_url: str) -> None:
     expect(page.locator("[data-testid='log-table']")).to_be_visible()
     assert page.evaluate("window.__test_marker") is True
     page.locator("[data-testid='nav-apps']").click()
-    expect(page.locator("body")).to_contain_text("apps")
+    expect(page.locator("[data-testid='apps-page']")).to_be_visible()
     assert page.evaluate("window.__test_marker") is True
 
 

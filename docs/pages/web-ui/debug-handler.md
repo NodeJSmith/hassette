@@ -38,11 +38,11 @@ Find your handler by searching the name box or filtering by app with the **App**
 
 Rows with any failure are highlighted in red. Click the handler name to go straight to the handler detail in the app's Handlers tab.
 
-The time window for all counts comes from the preset selector in the status bar. If you see zero runs for a handler you expect to have fired, select **7d**, the widest preset the UI offers. A handler that last fired more than 7 days ago still shows zero runs. **Since restart**, the default, covers only the time since Hassette last started. After a recent restart, it hides older invocations.
+The time window for all counts comes from the time range in the top bar. If you see zero runs for a handler you expect to have fired, select **7d**, the widest preset the UI offers. A handler that last fired more than 7 days ago still shows zero runs. **Since restart**, the default, covers only the time since Hassette last started. After a recent restart, it hides older invocations.
 
 ## Drilling into Handler History
 
-Open the app from the sidebar, then select the **Handlers** tab. The left panel lists every handler and job for this app. The right panel shows detail for the selected item.
+Open the app from the Apps page, then select the **Handlers** tab. The left panel lists every handler and job for this app. The right panel shows detail for the selected item.
 
 ![Handler detail panel](../../_static/web_ui_app_detail_handlers.png)
 
@@ -74,7 +74,7 @@ A **View all logs** link on the execution detail page opens the [Logs page](logs
 
 ## Related Pages
 
-- [Web UI overview](index.md): navigation, layout, and status bar controls
+- [Web UI overview](index.md): navigation, layout, and top bar controls
 - [Manage Apps](manage-apps.md): app health, start/stop/reload, and status badges
 - [Execution Detail](execution-detail.md): status, traceback, and logs for a single run
 - [Logs](logs.md): full log view with execution ID filtering
