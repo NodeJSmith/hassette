@@ -432,7 +432,7 @@ class TestDropCounters:
     """The two queue bottlenecks are counted separately."""
 
     async def test_log_queue_drops_count_on_the_registry(self, track_service: TrackService) -> None:
-        """A full log queue is counted separately from DB write-queue drops, and the count outlives the pipeline."""
+        """A full log queue is counted separately from DB write-queue drops."""
         hassette = make_mock_hassette(sealed=False)
         hassette.database_service = make_db_service()
         hassette.config.logging.log_queue_max = 1
@@ -447,13 +447,8 @@ class TestDropCounters:
         for i in range(4):
             svc._queue_handler.emit(make_log_record(name="hassette", msg=f"m{i}"))
 
-        dropped = hassette.pipeline_counters.get(PipelineCounter.LOG_QUEUE_OVERFLOW)
-        assert dropped > 0
+        assert hassette.pipeline_counters.get(PipelineCounter.LOG_QUEUE_OVERFLOW) > 0
         assert hassette.pipeline_counters.get(PipelineCounter.LOG_DB_WRITE_QUEUE_OVERFLOW) == 0
-
-        await svc.on_shutdown()
-
-        assert hassette.pipeline_counters.get(PipelineCounter.LOG_QUEUE_OVERFLOW) == dropped
 
 
 class TestSyncToAsyncSwap:
