@@ -9,7 +9,6 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from hassette_wire import SettingSource, SettingSourceKind
-from pydantic import BaseModel
 
 from hassette.config.locations import ENV_NESTED_DELIMITER, SETTINGS_ENV_PREFIX
 
@@ -28,13 +27,11 @@ class SettingLayer:
     def holds(self, path: Sequence[str]) -> bool:
         """Whether this layer provides the setting at ``path``.
 
-        A value that isn't a table but sits above the end of ``path`` (a list of app instances, say) provides
-        everything under it.
+        A value that isn't a table but sits above the end of ``path`` provides everything under it: a list of app
+        instances, or a model passed as an init kwarg, whose every field pydantic-settings dumps into the source.
         """
         node: Any = self.data
         for part in path:
-            if isinstance(node, BaseModel):  # a model passed as an init kwarg provides only what was set on it
-                node = {name: getattr(node, name) for name in node.model_fields_set}
             if not isinstance(node, Mapping):
                 return True
             if part not in node:

@@ -7,6 +7,7 @@ from pathlib import Path
 import pytest
 
 from hassette.config import HassetteConfig
+from hassette.config.models import LoggingConfig
 
 APP = """
 [hassette.apps.porch]
@@ -185,3 +186,20 @@ def test_removing_an_override_is_timed_at_the_reload(tmp_path: Path) -> None:
     config.reload()
 
     assert config.state.pending["base_url"].changed_at.timestamp() > 1_700_000_000
+
+
+def test_source_matches_what_pydantic_settings_applied(tmp_path: Path) -> None:
+    """An empty path in a file leaves the setting unset, and a model kwarg provides every field it has."""
+    write(tmp_path / "hassette.toml", "[hassette]\ndata_dir = ''\n")
+
+    config = HassetteConfig(
+        environ={"HASSETTE__LOGGING__LOG_QUEUE_MAX": "5"},
+        cwd=tmp_path,
+        config_file="hassette.toml",
+        env_file=[],
+        logging=LoggingConfig(log_level="INFO"),  # pyright: ignore[reportCallIssue]
+    )
+
+    assert config.state.source_of("data_dir").kind == "default"
+    assert config.logging.log_queue_max != 5
+    assert config.state.source_of("logging.log_queue_max").kind == "argument"

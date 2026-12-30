@@ -1,6 +1,6 @@
 import os
 from collections.abc import Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from logging import getLogger
 from pathlib import Path
 from typing import Any
@@ -478,7 +478,7 @@ class HassetteConfig(ExcludeExtrasMixin, BaseSettings):
             cli_flags=dict(cli_flags or {}),
         )
         self._locations = locations
-        layers = (*build.layers, *build.secret_layers, *toml_layers(build.toml_tables))
+        layers = (*build.layers, *build.secret_layers, *toml_layers(type(self), build.toml_tables))
         env_names = {name: str_aliases(info) for name, info in type(self).model_fields.items() if str_aliases(info)}
         provenance = Provenance(layers, environ, env_names, self._load_inputs.cli_flags)
         self._state = ConfigState.from_load(dict(setting_items(self)), provenance)
@@ -592,12 +592,14 @@ def record_init_layer(
     return values
 
 
-def toml_layers(tables: list[TomlTable]) -> list[SettingLayer]:
+def toml_layers(settings_cls: type[BaseSettings], tables: list[TomlTable]) -> list[SettingLayer]:
     """One layer per TOML file, highest priority first, following `HassetteTomlConfigSettingsSource`'s merge.
 
     A later base file replaces whole top-level keys of an earlier one, so an earlier file's layer drops the keys
     a later base file holds. An overlay merges, so it hides only what it actually holds.
     """
+    # anchored as the TOML source anchors them, which drops an empty path: that leaves the setting unset
+    tables = [replace(t, data=anchor_paths(settings_cls, t.data, t.path.parent)) for t in tables]
     layers: list[SettingLayer] = []
     replaced: set[str] = set()
     for table in reversed([t for t in tables if not t.overlay]):
