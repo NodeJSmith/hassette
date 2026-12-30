@@ -25,6 +25,9 @@
   --look-button-ink: #fff;
   --look-warn: #8a5700;
   --look-bad: #b8372d;
+  --look-good: #1f7346;
+  --look-good-dot: #36a269;
+  --look-warn-dot: #e0a02c;
   --look-head-ink: #3e424c;
   --look-head-good: #e2f4ea;
   --look-head-warn: #fff0d2;
@@ -73,6 +76,9 @@
   --look-button-hover: #3265cb;
   --look-warn: #f5c56b;
   --look-bad: #ff9d93;
+  --look-good: #7ad9a8;
+  --look-good-dot: #45b87d;
+  --look-warn-dot: #f0b13c;
   --look-head-ink: #fff;
   --look-head-good: #17402f;
   --look-head-warn: #4a3711;

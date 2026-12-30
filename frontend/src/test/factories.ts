@@ -13,8 +13,8 @@
 
 import type { components } from "../api/generated-types";
 import type { ConnectedData, ExecutionCompletedData } from "../api/ws-types";
-import type { ExecutionKind } from "../components/shared/execution-table";
 import { BUNDLE_VERSION, type ServiceStatusEntry } from "../state/store";
+import type { ExecutionKind } from "../utils/app-routes";
 import { MS_PER_SECOND } from "../utils/format";
 import type { UnifiedRow } from "../utils/handler-rows";
 
@@ -43,7 +43,6 @@ type AppActivityStats = components["schemas"]["AppActivityStats"];
 type AppHealth = components["schemas"]["AppHealth"];
 type ListenerSummary = components["schemas"]["ListenerSummary"];
 type JobSummary = components["schemas"]["JobSummary"];
-type ActivityFeedEntry = components["schemas"]["ActivityFeedEntry"];
 type LogEntry = components["schemas"]["LogEntry"];
 type TelemetryStatusResponse = components["schemas"]["TelemetryStatusResponse"];
 type AppInstance = components["schemas"]["AppInstance"];
@@ -339,21 +338,6 @@ export function createLogEntry(overrides: Partial<LogEntry> = {}): LogEntry {
     app_key: null,
     ...overrides,
   } satisfies LogEntry;
-}
-
-export function createActivityFeedEntry(overrides: Partial<ActivityFeedEntry> = {}): ActivityFeedEntry {
-  return {
-    row_id: "00000000-0000-0000-0000-000000000001",
-    status: "success",
-    timestamp: FIXED_TEST_TIMESTAMP + 100,
-    app_key: "test_app",
-    handler_id: 1,
-    handler_name: "on_motion",
-    duration_ms: 42,
-    error_type: null,
-    kind: "handler",
-    ...overrides,
-  } satisfies ActivityFeedEntry;
 }
 
 export function createExecutionCompletedPayload(

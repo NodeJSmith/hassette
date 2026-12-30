@@ -153,14 +153,9 @@ def test_apps_page_no_horizontal_scroll(page: Page, base_url: str, viewport: Vie
     assert overflow <= 0, f"Apps page is {overflow}px wider than the viewport"
 
 
-def test_handler_detail_accessible_on_narrow_viewport(page: Page, base_url: str) -> None:
-    """Handler row click opens detail pane even on narrow viewport."""
+def test_handler_line_opens_on_narrow_viewport(page: Page, base_url: str) -> None:
+    """A handler line opens its details on a narrow viewport."""
     page.set_viewport_size(NARROW_DESKTOP_VIEWPORT)
-    page.goto(base_url + "/apps/my_app/handlers")
-
-    row = page.locator("[data-testid='unified-row-listener-1']")
-    expect(row).to_be_visible()
-    row.click()
-
-    detail = page.locator("[data-testid='listener-detail-1']")
-    expect(detail).to_be_visible(timeout=DATA_LOAD_TIMEOUT_MS)
+    page.goto(base_url + "/apps/my_app")
+    page.locator("[data-testid='handler-line-on_light_change'] button").first.click()
+    expect(page.locator("[data-testid='handler-details']")).to_be_visible(timeout=DATA_LOAD_TIMEOUT_MS)

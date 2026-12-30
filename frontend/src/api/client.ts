@@ -116,13 +116,13 @@ export async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> 
 }
 
 /**
- * POSTs JSON and routes a 401 through `handleUnauthorized` before rethrowing, because action calls
+ * Sends JSON and routes a 401 through `handleUnauthorized` before rethrowing, because action calls
  * (buttons, "Jump to") don't go through a query and so never reach the QueryCache's handler.
  */
-export async function apiPost<T>(path: string, body?: unknown): Promise<T> {
+async function apiSend<T>(method: "POST" | "PUT", path: string, body?: unknown): Promise<T> {
   try {
     return await apiFetch<T>(path, {
-      method: "POST",
+      method,
       headers: { "Content-Type": JSON_CONTENT_TYPE },
       body: body === undefined ? undefined : JSON.stringify(body),
     });
@@ -131,6 +131,9 @@ export async function apiPost<T>(path: string, body?: unknown): Promise<T> {
     throw error;
   }
 }
+
+export const apiPost = <T>(path: string, body?: unknown) => apiSend<T>("POST", path, body);
+export const apiPut = <T>(path: string, body?: unknown) => apiSend<T>("PUT", path, body);
 
 export type PostSessionResult = { ok: true } | { ok: false; message: string };
 

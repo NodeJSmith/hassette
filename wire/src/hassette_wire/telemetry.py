@@ -498,7 +498,8 @@ class AppRun(BaseModel):
     """What the job's schedule was set to (``JobSummary.trigger_detail``), such as ``"300s"`` or ``"07:00"``.
     ``None`` for a handler, and when an older server didn't send it."""
     calls: list[ApiWrite]
-    """The calls the run made, oldest first. The server caps the list, so compare its length with ``call_count``.
+    """The calls the run made, oldest first. The server caps the list, so compare its length with ``call_count``; a
+    capped list keeps the refused calls.
     Empty when the run made none, and when their records were deleted or never stored. Includes calls made through
     another app's ``Api``, which don't count toward making it a ``last_action``."""
     call_count: int

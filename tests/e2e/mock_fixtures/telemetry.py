@@ -7,12 +7,13 @@ reads top-to-bottom without jumping across the file.
 
 from collections.abc import Callable, Mapping
 from typing import TypeVar
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, MagicMock
 
-from hassette_wire import Execution, ExecutionStatus, JobSummary, ScheduleStatus
+from hassette_wire import AppRun, Execution, ExecutionStatus, HandlerRef, JobSummary, ScheduleStatus, TimelineRun
 
 from hassette.schemas.listener_models import ListenerSummaryRow
 from hassette.schemas.summary_models import AppHealthAggregates, AppHealthSummary
+from hassette.schemas.timeline_filters import TimelineFilters
 from tests.e2e.mock_fixtures.constants import (
     APP_KEY_BROKEN_APP,
     APP_KEY_MY_APP,
@@ -301,6 +302,7 @@ def build_executions() -> list[Execution]:
             kind="handler",
             listener_id=1,
             execution_start_ts=TS_BASE,
+            execution_id="01900000-0000-7000-8000-000000000001",
             duration_ms=2.5,
             status=ExecutionStatus.SUCCESS,
             error_type=None,
@@ -311,6 +313,7 @@ def build_executions() -> list[Execution]:
             kind="handler",
             listener_id=1,
             execution_start_ts=TS_RECENT,
+            execution_id="01900000-0000-7000-8000-000000000002",
             duration_ms=3.1,
             status=ExecutionStatus.ERROR,
             error_type="ValueError",
@@ -322,8 +325,9 @@ def build_executions() -> list[Execution]:
         ),
         Execution(
             kind="job",
-            job_id=7,
+            job_id=1,
             execution_start_ts=TS_BASE,
+            execution_id="01900000-0000-7000-8000-000000000003",
             duration_ms=3.0,
             status=ExecutionStatus.SUCCESS,
             error_type=None,
@@ -331,8 +335,9 @@ def build_executions() -> list[Execution]:
         ),
         Execution(
             kind="job",
-            job_id=7,
+            job_id=1,
             execution_start_ts=TS_RECENT,
+            execution_id="01900000-0000-7000-8000-000000000004",
             duration_ms=4.2,
             status=ExecutionStatus.ERROR,
             error_type="TimeoutError",
@@ -371,6 +376,73 @@ def wire_invocation_telemetry(hassette, executions: list[Execution]) -> None:
         return rows[:limit]
 
     hassette._telemetry_query_service.get_executions = AsyncMock(side_effect=executions_side_effect)
+
+
+def build_timeline_runs(
+    listeners_by_app: dict[str, list[ListenerSummaryRow]], jobs_by_app: dict[str, list[JobSummary]]
+) -> list[TimelineRun]:
+    """The seeded executions as timeline rows, newest first, each with its handler's name."""
+    listeners = {row.listener_id: row for rows in listeners_by_app.values() for row in rows}
+    scheduled = {job.job_id: job for jobs in jobs_by_app.values() for job in jobs}
+    runs = []
+    for execution in build_executions():
+        row_id = execution.listener_id if execution.kind == "handler" else execution.job_id
+        if row_id is None:
+            continue
+        owner = listeners.get(row_id) if execution.kind == "handler" else scheduled.get(row_id)
+        if owner is None:
+            continue
+        runs.append(
+            TimelineRun(
+                ts=execution.execution_start_ts,
+                app_key=owner.app_key,
+                instance_name=owner.instance_name,
+                run=AppRun(
+                    execution=execution,
+                    handler=HandlerRef(
+                        kind=execution.kind,
+                        id=row_id,
+                        name=owner.handler_method,
+                        handler_method=owner.handler_method,
+                    ),
+                    calls=[],
+                    call_count=0,
+                ),
+            )
+        )
+    return sorted(runs, key=lambda entry: entry.ts, reverse=True)
+
+
+def wire_timeline(hassette, runs: list[TimelineRun]) -> None:
+    """Serve the seeded runs from the timeline, its menu counts and a run's own record.
+
+    The time range is ignored: the seeded timestamps are fixed, and the page asks for a range ending now.
+    """
+
+    async def get_timeline(
+        filters: TimelineFilters,
+        *,
+        limit: int,
+        cursor: str | None = None,  # noqa: ARG001 - the seeded rows are one page
+    ) -> tuple[list[TimelineRun], str | None]:
+        wanted = [
+            entry
+            for entry in runs
+            if "run" in filters.sources()
+            and filters.app_key in (None, entry.app_key)
+            and filters.instance_name in (None, entry.instance_name)
+            and (not filters.handlers or entry.run.handler.handler_method in filters.handlers)
+            and (not filters.show or ("failed" in filters.show and entry.run.execution.status == "error"))
+        ]
+        return wanted[:limit], None
+
+    async def get_execution(execution_id: str) -> Execution | None:
+        return next((e for e in build_executions() if e.execution_id == execution_id), None)
+
+    hassette._telemetry_query_service.get_timeline = AsyncMock(side_effect=get_timeline)
+    hassette._telemetry_query_service.get_timeline_counts = AsyncMock(return_value=([], 0))
+    hassette._telemetry_query_service.live_losses = MagicMock(return_value={})
+    hassette._telemetry_query_service.get_execution_by_id = AsyncMock(side_effect=get_execution)
 
 
 def build_app_health_summaries() -> dict[str, AppHealthSummary]:

@@ -129,7 +129,7 @@ autostart = false
 instance_name = "stuck"
 
 # blocking_demo blocks the event loop on purpose for the blocking-calls docs screenshots
-# (docs/_static/web_ui_blocking_findings.png and web_ui_diagnostics_loop_stalls.png). Two instances so the app-wide overview lists both.
+# (docs/_static/web_ui_diagnostics_loop_stalls.png). Two instances, so the CLI lists both.
 # autostart=false keeps it from stalling the demo until the first of those entries starts it.
 # Don't remove without updating docs/screenshots.yml, blocking-io-detection.md and diagnostics.md.
 [hassette.apps.blocking_demo]

@@ -151,41 +151,26 @@
   wait: 2000
 
 # demo_stimulator has active handlers, errors, and timing data — more informative than motion_lights
-- url: "http://localhost:{port}/apps/demo_stimulator/overview"
+- url: "http://localhost:{port}/apps/demo_stimulator"
   output: docs/_static/web_ui_app_detail_overview.png
   width: 1400
   height: 1508
   wait: 2000
+  wait_for: "document.querySelector('[data-testid=\"opened-run\"]')"
 
-# JS clicks the failing handler to populate the detail pane
-- url: "http://localhost:{port}/apps/demo_stimulator/handlers"
+# JS picks the line with a failure, so its devices, file and options show
+- url: "http://localhost:{port}/apps/demo_stimulator"
   output: docs/_static/web_ui_app_detail_handlers.png
+  selector: "[data-testid='handler-lines']"
   width: 1400
-  height: 900
+  height: 1100
   wait: 2000
-  wait_for: "document.querySelector('[data-testid=\"handler-row-failed-count\"]')"
-  javascript: "document.querySelector('[data-testid=\"handler-row-failed-count\"]')?.closest('[data-testid^=\"unified-row-\"]')?.click()"
-
-# manual_job_app: triggers a job via the API, then captures the "manual" badge
-# in the execution table. The async JS clicks the job row, fires a POST trigger,
-# polls until the manual-badge element appears, then scrolls it into view.
-- url: "http://localhost:{port}/apps/manual_job_app/handlers"
-  output: docs/_static/web_ui_manual_trigger_badge.png
-  width: 1400
-  height: 1200
-  wait: 2000
-  wait_for: "document.querySelector('[data-testid^=\"unified-row-job-\"]')"
+  wait_for: "document.querySelector('[data-testid=\"handler-details\"]')"
   javascript: >-
     (async()=>{
-    const row=document.querySelector('[data-testid^=\"unified-row-job-\"]');
-    if(row)row.click();
-    await new Promise(r=>setTimeout(r,500));
-    const jobs=await(await fetch('/api/scheduler/jobs')).json();
-    const job=jobs.find(j=>j.app_key==='manual_job_app');
-    if(job){await fetch('/api/scheduler/jobs/'+job.job_id+'/trigger',{method:'POST'})}
-    for(let i=0;i<40;i++){
-    const badge=document.querySelector('[aria-label=\"manually triggered\"]');
-    if(badge){badge.scrollIntoView({block:'center'});break}
+    for(let i=0;i<60;i++){
+    const line=[...document.querySelectorAll('[data-testid^="handler-line-"]')].find(e=>e.textContent.includes('failed'));
+    if(line){line.querySelector('button').click();return}
     await new Promise(r=>setTimeout(r,500));
     }
     })()
@@ -245,32 +230,6 @@
   wait_for: "document.querySelector('[data-testid=\"jump-input\"]')"
   javascript: "document.dispatchEvent(new KeyboardEvent('keydown', {key: 'k', ctrlKey: true, bubbles: true}))"
 
-- url: "http://localhost:{port}/apps/demo_stimulator/overview"
-  output: docs/_static/web_ui_detail_error_spotlight.png
-  selector: "[data-testid='overview-error-spotlight']"
-  width: 1400
-  height: 900
-  wait: 2000
-
-# JS clicks the failing handler to open the detail pane, then captures the error banner
-- url: "http://localhost:{port}/apps/demo_stimulator/handlers"
-  output: docs/_static/web_ui_detail_handler_error.png
-  selector: "[data-testid='job-error-banner']"
-  width: 1400
-  height: 900
-  wait: 2000
-  wait_for: "document.querySelector('[data-testid=\"job-error-banner\"]')"
-  javascript: "document.querySelector('[data-testid=\"handler-row-failed-count\"]')?.closest('[data-testid^=\"unified-row-\"]')?.click()"
-
-# instance=<name> selects a specific instance so the switcher tab bar renders
-- url: "http://localhost:{port}/apps/motion_lights/overview?instance=backyard_kitchen"
-  output: docs/_static/web_ui_detail_instance_switcher.png
-  selector: "[data-testid='instance-switcher']"
-  width: 1400
-  height: 900
-  wait: 2000
-  wait_for: "document.querySelector('[data-testid=\"instance-switcher\"]')"
-
 - url: "http://localhost:{port}/logs"
   output: docs/_static/web_ui_detail_log_drawer.png
   selector: "[data-testid='log-detail-drawer']"
@@ -311,186 +270,65 @@
     })()
 
 # ===========================================================================
-# Execution detail page
-# Navigates to the detail view for a specific execution. The demo_stimulator
-# has a failing handler, so we click its error row then click through to the
-# execution detail to capture the full page (status, meta stats, traceback,
-# and execution logs).
+# An opened run
+# demo_stimulator has a failing handler, and its latest failed run arrives open.
 # ===========================================================================
 
-- url: "http://localhost:{port}/apps/demo_stimulator/handlers"
+- url: "http://localhost:{port}/apps/demo_stimulator"
   output: docs/_static/web_ui_execution_detail.png
+  selector: "[data-testid='activity-run']:has([data-testid='opened-run'])"
   width: 1400
   height: 1300
   wait: 4000
-  wait_for: "document.querySelector('[data-testid=\"execution-meta-stats\"]')"
-  javascript: >-
-    (async()=>{
-    const poll=(sel,ms=20000)=>new Promise((res,rej)=>{const t=setTimeout(()=>rej(new Error('timeout: '+sel)),ms);(function c(){const e=document.querySelector(sel);if(e){clearTimeout(t);res(e)}else{requestAnimationFrame(c)}})()});
-    const chip=await poll('[data-testid="handler-row-failed-count"]');
-    chip.closest('[data-testid^="unified-row-"]').click();
-    const row=await poll('[data-testid="invocation-row"],[data-testid="execution-row"]');
-    row.click();
-    })()
+  wait_for: "document.querySelector('[data-testid=\"opened-run\"]')"
 
 # ===========================================================================
-# Scheduler where= predicate (skipped executions)
+# Scheduler where= predicate (skipped runs)
 # The predicate_demo app runs a short-interval job gated on motion detection.
 # The demo_stimulator toggles motion on/off, so the job accumulates a mix of
-# success and skipped executions. The longer wait gives the predicate enough
-# firing cycles to accumulate skipped entries in the execution table.
+# successful and skipped runs. The longer wait gives the predicate enough
+# firing cycles to accumulate skipped ones.
 # ===========================================================================
 
-# Job detail pane showing predicate description, skipped stat, and execution
-# history with skipped entries. JS clicks the job row, then wait_for gates on
-# the predicate description element appearing in the detail pane.
-- url: "http://localhost:{port}/apps/predicate_demo/handlers"
+- url: "http://localhost:{port}/apps/predicate_demo?show=cancelled"
   output: docs/_static/web_ui_predicate_skipped.png
-  selector: "[data-testid^='job-detail-']"
+  selector: "[data-testid='activity']"
   width: 1400
-  height: 1300
+  height: 900
   wait: 6000
-  wait_for: "document.querySelector('[data-testid=\"job-predicate-description\"]')"
-  javascript: "const click=()=>{const r=document.querySelector('[data-testid^=\"unified-row-job-\"]');if(r){r.click();return true}return false};if(!click()){const i=setInterval(()=>{if(click())clearInterval(i)},200)}"
+  wait_for: "document.querySelector('[data-testid=\"activity-run\"]')"
 
 # ===========================================================================
-# Cancelled execution status (restart/replace overlap modes)
-# The bus_overlap and scheduler_overlap demo apps self-drive restart-mode
-# handlers/jobs, so their restart entry accumulates cancelled executions.
-# Longer waits give the self-driving bursts time to accumulate cancellations
-# before capture.
+# Cancelled runs (restart/replace overlap modes)
+# bus_overlap and scheduler_overlap self-drive restart-mode handlers and jobs.
+# Both are autostart=false (too noisy for the log page), so the JS starts them
+# through the API and waits for cancellations to pile up. Crop to the scroll
+# wrapper (bounded by max-height) rather than the inner table container.
 # ===========================================================================
-
-# Bus restart handler detail — blue diamond invocation rows, "cancelled"
-# labels, and the Cancelled stat cell. bus_overlap is autostart=false (too
-# noisy for the log page), so the JS starts it via the API, waits for
-# invocation data, then clicks the restart handler row.
-- url: "http://localhost:{port}/apps/bus_overlap/handlers"
-  output: docs/_static/web_ui_cancelled_detail.png
-  selector: "[data-testid^='listener-detail-']"
-  width: 1400
-  height: 1300
-  wait: 2000
-  wait_for: "document.querySelector('[data-testid^=\"listener-detail-\"]')?.textContent.includes('Cancelled')"
-  javascript: >-
-    (async()=>{
-    await fetch('/api/apps/bus_overlap/start',{method:'POST'});
-    await fetch('/api/apps/scheduler_overlap/start',{method:'POST'});
-    for(let i=0;i<60;i++){
-    const c=[...document.querySelectorAll('[data-testid="handler-row-mode-chip"]')].find(e=>e.getAttribute('aria-label')==='mode: restart');
-    const row=c?.closest('[data-testid^="unified-row-"]');
-    if(row&&row.textContent.match(/[1-9]\d* calls/)){row.click();return}
-    await new Promise(r=>setTimeout(r,500));
-    }
-    })()
-
-# Global handlers table with the cancelled column populated. bus_overlap and
-# scheduler_overlap were started by the preceding entries; wait for their
-# rows to appear in the global table. Crop to the scroll wrapper (bounded by
-# max-height) rather than the inner table container (unbounded row set).
 - url: "http://localhost:{port}/handlers"
   output: docs/_static/web_ui_handlers_cancelled.png
   selector: "[data-testid='table-card-scroll']"
   width: 1400
   height: 900
-  wait: 6000
-
-# ===========================================================================
-# Backpressure dropped stat (drop_newest policy)
-# The backpressure_demo demo app self-drives a slow drop_newest listener
-# past the bus's dispatch slots, so its listener detail accumulates a non-zero
-# backpressure-dropped count and rate. The longer wait gives the self-driving
-# bursts time to shed enough events for a representative rate.
-# ===========================================================================
-
-# Listener detail — the "Backpressure Dropped" stat cell (count + rate). JS
-# opens the app's only listener row (retrying until it exists); wait_for gates
-# on the detail panel actually showing the Backpressure Dropped label, since
-# that cell only renders once the drop count is non-zero. The first burst fires
-# one interval (12s) after startup, so the gate — not a fixed wait — is what
-# makes this entry timing-robust against a freshly-started demo. The 6000ms
-# wait (matching the cancelled_detail entries) lets the rate settle past the
-# first-drop instant to a representative value rather than a momentary 100%.
-- url: "http://localhost:{port}/apps/backpressure_demo/handlers"
-  output: docs/_static/web_ui_backpressure_dropped.png
-  selector: "[data-testid^='listener-detail-']"
-  width: 1400
-  height: 1300
   wait: 2000
-  wait_for: "document.querySelector('[data-testid^=\"listener-detail-\"]')?.textContent.includes('Backpressure Dropped')"
   javascript: >-
     (async()=>{
-    await fetch('/api/apps/backpressure_demo/start',{method:'POST'});
-    for(let i=0;i<60;i++){
-    const r=document.querySelector('[data-testid^="unified-row-listener-"]');
-    if(r){r.click();return}
-    await new Promise(r=>setTimeout(r,500));
-    }
+    await fetch('/api/apps/bus_overlap/start',{method:'POST'});
+    await fetch('/api/apps/scheduler_overlap/start',{method:'POST'});
+    await new Promise(r=>setTimeout(r,12000));
     })()
 
 # ===========================================================================
-# Skipped execution result label
-# predicate_demo's job accumulates skipped executions (see the
-# web_ui_predicate_skipped entry above). JS opens the job detail pane, then
-# clicks the first execution row whose text includes "skipped" to navigate to
-# its execution detail page, capturing the dedicated "skipped" result label
-# (as opposed to the misleading "completed in Xms" it showed before this fix).
-# Runs BEFORE the degraded_banner entry below on purpose: shot-scraper runs a
-# manifest's entries in order within one long-lived browser/demo-stack session
-# with no per-entry teardown hook, and degraded_demo's alert banner ("1 app
-# failed") would otherwise still be on screen for this entry's full-page shot.
-# ===========================================================================
-- url: "http://localhost:{port}/apps/predicate_demo/handlers"
-  output: docs/_static/web_ui_skipped_result.png
-  width: 1400
-  height: 1300
-  wait: 4000
-  wait_for: "document.querySelector('[data-testid=\"execution-meta-stats\"]')"
-  javascript: >-
-    (async()=>{
-    const poll=(sel,ms=20000)=>new Promise((res,rej)=>{const t=setTimeout(()=>rej(new Error('timeout: '+sel)),ms);(function c(){const e=document.querySelector(sel);if(e){clearTimeout(t);res(e)}else{requestAnimationFrame(c)}})()});
-    const jobRow=await poll('[data-testid^="unified-row-job-"]');
-    jobRow.click();
-    await poll('[data-testid="job-predicate-description"]');
-    for(let i=0;i<60;i++){
-    const rows=[...document.querySelectorAll('[data-testid="execution-row"]')];
-    const skipped=rows.find(r=>r.textContent.includes('skipped'));
-    if(skipped){skipped.click();break}
-    await new Promise(r=>setTimeout(r,500));
-    }
-    })()
-
-# ===========================================================================
-# Blocking calls: app-wide findings, apps-list badge, diagnostics loop stalls
+# Blocking calls: diagnostics loop stalls
 # blocking_demo has autostart=false and two instances (office, kitchen). Two jobs
 # (every 5s / 7s) call one helper that blocks the loop with time.sleep; a third
 # (every 11s) hands it to a loop callback and a separate task, which records
-# framework and displaced stalls no app is credited with. The first entry starts
-# the app via the API, waits until the app-wide finding lists both jobs and both
-# instances, and until the unattributed API reports both stall reasons, so the
-# next two entries load pages that already have data (neither refetches on its
-# own). Started apps persist for the rest of the run, so these sit after every
-# entry whose shot would show the stalls or the apps-list badge, and before
+# framework and displaced stalls no app is credited with. The JS starts the app
+# through the API, waits for both stall reasons, then reloads the panel's data by
+# moving to the page again. Started apps persist for the rest of the run, so this
+# sits after every entry whose shot would show the stalls, and before
 # degraded_banner (a banner crop the stalls don't affect).
 # ===========================================================================
-- url: "http://localhost:{port}/apps/blocking_demo/overview"
-  output: docs/_static/web_ui_blocking_findings.png
-  selector: "[data-testid='overview-blocking-findings']"
-  width: 1400
-  height: 900
-  wait: 1000
-  wait_for: "document.querySelector('[data-testid=\"overview-blocking-finding-0-stack\"]')"
-  javascript: >-
-    (async()=>{
-    const until=(label,check,ms=60000)=>new Promise((res,rej)=>{const t=setTimeout(()=>rej(new Error('timeout: '+label)),ms);(async function c(){let v;try{v=await check()}catch(e){v=null}if(v){clearTimeout(t);res(v)}else{setTimeout(c,250)}})()});
-    const text=(sel)=>document.querySelector(sel)?.textContent??'';
-    await fetch('/api/apps/blocking_demo/start',{method:'POST'});
-    await until('both jobs and instances',()=>{const f=text('[data-testid="overview-blocking-finding-0"]');return f.includes('sync_calendar')&&f.includes('refresh_dashboard')&&f.includes('office')&&f.includes('kitchen')});
-    await until('both stall reasons',async()=>{const r=await (await fetch('/api/telemetry/blocking/unattributed')).json();return r.displaced_count>0&&r.framework_count>0});
-    const toggle=await until('stack toggle',()=>document.querySelector('[data-testid="overview-blocking-finding-0-stack-toggle"]'));
-    toggle.click();
-    })()
-
 - url: "http://localhost:{port}/diagnostics"
   output: docs/_static/web_ui_diagnostics_loop_stalls.png
   selector: "[data-testid='diag-loop-stalls-panel']"
@@ -500,8 +338,13 @@
   wait_for: "document.querySelector('[data-testid=\"diag-stall-0-stack\"]')"
   javascript: >-
     (async()=>{
-    const poll=(sel,ms=30000)=>new Promise((res,rej)=>{const t=setTimeout(()=>rej(new Error('timeout: '+sel)),ms);(function c(){const e=document.querySelector(sel);if(e){clearTimeout(t);res(e)}else{requestAnimationFrame(c)}})()});
-    (await poll('[data-testid="diag-stall-0-stack-toggle"]')).click();
+    const until=(label,check,ms=60000)=>new Promise((res,rej)=>{const t=setTimeout(()=>rej(new Error('timeout: '+label)),ms);(async function c(){let v;try{v=await check()}catch(e){v=null}if(v){clearTimeout(t);res(v)}else{setTimeout(c,250)}})()});
+    await fetch('/api/apps/blocking_demo/start',{method:'POST'});
+    await until('both stall reasons',async()=>{const r=await (await fetch('/api/telemetry/blocking/unattributed')).json();return r.displaced_count>0&&r.framework_count>0});
+    document.querySelector('[data-testid="nav-logs"]').click();
+    await new Promise(r=>setTimeout(r,500));
+    document.querySelector('[data-testid="nav-diagnostics"]').click();
+    (await until('stack toggle',()=>document.querySelector('[data-testid="diag-stall-0-stack-toggle"]'))).click();
     })()
 
 # ===========================================================================
@@ -510,7 +353,8 @@
 # the other is configured (crash_on_init=true) to raise during on_initialize()
 # so AppRegistry computes AppStatus.DEGRADED for the app as a whole. JS
 # starts the app via the API, then waits for the alert banner to mention it.
-# Runs LAST on purpose — see the note on the skipped_result entry above.
+# Runs LAST on purpose: entries share one browser and demo stack, so its "app
+# failed" banner would otherwise show in every full-page shot after it.
 # ===========================================================================
 - url: "http://localhost:{port}/logs"
   output: docs/_static/web_ui_degraded_banner.png

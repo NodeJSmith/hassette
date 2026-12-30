@@ -98,7 +98,7 @@ The bus delivers `hassette.event.websocket_disconnected` when the connection dro
 
 The disconnect handler sets a flag that the app's other handlers check before acting. The connect handler clears it and reconciles. It reads the current `binary_sensor.front_door` state and turns off `light.porch` if the door is closed. Events missed during the outage are not replayed, so the handler acts on current state instead of waiting for the next change.
 
-Running apps keep reading the last-known states (marked stale) through an outage. Each Api call that fails while HA is down records an error in the telemetry database, so a long outage leaves a trail of failed invocations in the Handlers tab.
+Running apps keep reading the last-known states (marked stale) through an outage. Each Api call that fails while HA is down records an error in the telemetry database, so a long outage leaves a trail of failed invocations on each app's page.
 
 !!! warning "`on_initialize` no longer reruns after an HA restart"
     `on_initialize` runs once per Hassette process, and Hassette stays up through an HA restart. Work that HA forgets on restart belongs in a `hassette.event.websocket_connected` handler like the one above. One example is an entity an app creates with `set_state`. That handler runs on every reconnect. Earlier releases exited on an HA restart, so the process restart reran `on_initialize`. Apps that relied on that need the handler. `on_homeassistant_start` can tell an app that HA itself restarted, but Hassette doesn't see every restart, so don't rely on it for recovery. Events missed during the gap are not replayed. A handler that depends on seeing a transition must re-read state on reconnect.
@@ -115,7 +115,7 @@ Running apps keep reading the last-known states (marked stale) through an outage
 
 When a bus handler or scheduled-job handler raises an unhandled exception, Hassette catches it, logs it at ERROR level, and moves on. The exception does not crash the process, does not affect other handlers running concurrently, and does not prevent future invocations of the same handler.
 
-The telemetry database records the invocation with `status='error'`, including the exception type, message, and traceback. The Handlers tab in the monitoring UI surfaces these records.
+The telemetry database records the invocation with `status='error'`, including the exception type, message, and traceback. The app's page in the monitoring UI surfaces these records.
 
 The failure logs as one ERROR with its traceback. A note at the end of the traceback names the handler:
 

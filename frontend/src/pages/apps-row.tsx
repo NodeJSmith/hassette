@@ -4,7 +4,7 @@ import { Row } from "@/components/new-look/row";
 import { Called, Flag, HandlerName, refusalReason, RunText, unnamedCaller } from "@/components/new-look/run-text";
 import { TriggerIcon } from "@/components/new-look/trigger-icon";
 import { clockTime, dayAndTime, dayName } from "@/utils/day-time";
-import { pluralize } from "@/utils/format";
+import { pluralize, sentenceEnd } from "@/utils/format";
 import {
   calledParts,
   type EntityName,
@@ -42,10 +42,6 @@ const BLOCK_REASONS: Record<string, ReactNode> = {
     </>
   ),
 };
-
-function sentenceEnd(text: string): string {
-  return /[.!?…]$/.test(text) ? text : `${text}.`;
-}
 
 function problemLine(detail: ProblemDetail, name: EntityName): ReactNode {
   switch (detail.kind) {

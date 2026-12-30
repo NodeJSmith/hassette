@@ -23,8 +23,17 @@ export const queryKeys = {
     base: (search: string, limit: number) => ["device-calls", search, limit] as const,
     prefix: () => ["device-calls"] as const,
   },
-  listenerExecutions: (listenerId: number) => ["listener-executions", listenerId] as const,
-  jobExecutions: (jobId: number) => ["job-executions", jobId] as const,
+  executionDetail: (executionId: string) => ["execution-detail", executionId] as const,
+  timeline: {
+    base: (appKey: string, instanceName: string | undefined, filters: readonly unknown[]) =>
+      ["timeline", appKey, instanceName ?? null, ...filters] as const,
+    prefix: (appKey: string) => ["timeline", appKey] as const,
+  },
+  timelineCounts: {
+    base: (appKey: string, instanceName: string | undefined) =>
+      ["timeline-counts", appKey, instanceName ?? null] as const,
+    prefix: (appKey: string) => ["timeline-counts", appKey] as const,
+  },
   // The instance slot is `null` for every instance, which no instance name can collide with.
   appListeners: {
     base: (appKey: string, instanceName: string | undefined) =>
@@ -35,17 +44,5 @@ export const queryKeys = {
     base: (appKey: string, instanceName: string | undefined) => ["app-jobs", appKey, instanceName ?? null] as const,
     prefix: (appKey: string) => ["app-jobs", appKey] as const,
   },
-  appBlocking: {
-    base: (appKey: string, instanceName: string | undefined) => ["app-blocking", appKey, instanceName ?? null] as const,
-    prefix: (appKey: string) => ["app-blocking", appKey] as const,
-  },
   unattributedBlocking: () => ["unattributed-blocking"] as const,
-  appActivity: {
-    base: (appKey: string, instanceName: string | undefined) => ["app-activity", appKey, instanceName ?? null] as const,
-    prefix: (appKey: string) => ["app-activity", appKey] as const,
-  },
-  appHealth: {
-    base: (appKey: string, instanceName: string | undefined) => ["app-health", appKey, instanceName ?? null] as const,
-    prefix: (appKey: string) => ["app-health", appKey] as const,
-  },
 };

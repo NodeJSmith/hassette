@@ -30,7 +30,7 @@ def test_app_row_links_to_detail(page: Page, base_url: str) -> None:
     page.goto(base_url + "/apps")
     page.locator("[data-testid='app-row-my_app']").click()
     expect(page).to_have_url(re.compile(r"/apps/my_app"))
-    expect(page.locator("[data-testid='app-title']")).to_contain_text("my_app")
+    expect(page.locator("[data-testid='app-title']")).to_contain_text("My App")
 
 
 def test_sort_dropdown_lists_every_app_a_to_z(page: Page, base_url: str) -> None:

@@ -480,20 +480,25 @@ class ExecutionQueriesMixin:
         return {row["app_key"]: AppRunResult(run=app_run_from_row(row, calls)) for row in rows}
 
     async def fetch_run_calls(self, execution_ids: list[str]) -> dict[str, RunCalls]:
-        """Return each run's first ``APP_RUN_CALL_LIMIT`` calls, oldest first, and how many it made in all.
+        """Return up to ``APP_RUN_CALL_LIMIT`` of each run's calls, oldest first, and how many it made in all.
+
+        A run over the limit keeps its refused calls ahead of its other ones, so what went wrong stays listed.
 
         Runs with no recorded call are absent.
         """
         query = f"""
             SELECT * FROM (
                 SELECT {API_WRITE_COLUMNS},
-                       ROW_NUMBER() OVER (PARTITION BY execution_id ORDER BY sent_ts, id) AS position,
+                       id AS row_id,
+                       ROW_NUMBER() OVER (
+                           PARTITION BY execution_id ORDER BY outcome IN {SQL_REFUSED_OUTCOMES} DESC, sent_ts, id
+                       ) AS position,
                        COUNT(*) OVER (PARTITION BY execution_id) AS call_count
                 FROM api_writes
                 WHERE execution_id IN (SELECT value FROM json_each(:execution_ids))
             )
             WHERE position <= :limit
-            ORDER BY execution_id, position
+            ORDER BY execution_id, sent_ts, row_id
         """
         params = {"execution_ids": json.dumps(execution_ids), "limit": APP_RUN_CALL_LIMIT}
         rows = await fetch_all_as_dicts(self.execute(query, params))

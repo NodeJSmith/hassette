@@ -3,12 +3,10 @@ import { useLocation } from "wouter";
 
 import { cn } from "@/lib/utils";
 
-import { useBreadcrumbs } from "../../hooks/use-breadcrumbs";
 import { useQueryParams } from "../../hooks/use-query-params";
 import { isTimePreset, useAppStore } from "../../state/store";
 import { usesTimeRange } from "../../utils/app-routes";
 import { SHORTCUT_HINT } from "../../utils/keyboard";
-import { Breadcrumbs } from "../shared/breadcrumbs";
 import { TimePresetSelector } from "./time-preset-selector";
 
 interface TopBarProps {
@@ -32,7 +30,6 @@ function useWindowParam(): void {
 /** The bar above every page: the way back, the time range, and "Jump to". A phone has "Jump to" in its header. */
 export function TopBar({ onOpenJump, slotRef }: TopBarProps) {
   const [location] = useLocation();
-  const crumbs = useBreadcrumbs();
   const showRange = usesTimeRange(location);
   useWindowParam();
 
@@ -40,19 +37,12 @@ export function TopBar({ onOpenJump, slotRef }: TopBarProps) {
     <div
       className={cn(
         "sticky top-0 z-[var(--z-top-bar-layer)] flex min-h-[58px] w-full max-w-[1140px] shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-b border-[var(--look-line-page)] bg-inherit px-9 py-2.5 max-sidebar:static max-mobile:px-3.5",
-        // A phone keeps "Jump to" in its header, so without a time range or a link (a way back, or a crumb) the bar
-        // would be empty there.
+        // A phone keeps "Jump to" in its header, so without a time range or a way back the bar would be empty there.
         !showRange && "max-sidebar:[&:not(:has(a))]:hidden",
       )}
       data-testid="top-bar"
     >
-      <div className="peer flex items-center gap-3 empty:hidden" ref={slotRef} />
-      {/* A single crumb only repeats the page's name. A page's own link back replaces the whole trail. */}
-      {crumbs.length > 1 && (
-        <div className="min-w-0 peer-[:not(:empty)]:hidden">
-          <Breadcrumbs items={crumbs} />
-        </div>
-      )}
+      <div className="flex items-center gap-3 empty:hidden" ref={slotRef} />
       <div className="ml-auto flex items-center gap-3">
         {showRange && <TimePresetSelector />}
         <button

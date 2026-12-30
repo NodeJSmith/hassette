@@ -75,9 +75,9 @@ Use `register()` for maintenance routines, on-demand reports, or any job that sh
 
 A predicate with no [`Job`][hassette.scheduler.classes.Job] annotation takes zero arguments (the common case). A predicate with a positional parameter annotated as `Job` receives the job instance, for access to `job.args` and `job.kwargs`. Recurring jobs keep their schedule regardless of the outcome. Only a one-shot job (`run_in`, `run_once`) is consumed when skipped. Register a new one-shot job to retry a skipped execution.
 
-A skipped run still shows up in telemetry, with a `skipped` status and no error. The [monitoring UI](../../web-ui/index.md) distinguishes "didn't run because the condition wasn't met" from "ran and failed."
+A skipped run still shows up in telemetry, with a `skipped` status and no error. In the [monitoring UI](../../web-ui/index.md), the app's Activity list reads "was skipped" for it, so a condition that wasn't met is told apart from a failure. **Show: Cancelled or skipped** lists the skipped and cancelled runs.
 
-![Job detail showing a where= predicate, the Skipped stat, and a skipped execution row](../../../_static/web_ui_predicate_skipped.png)
+![Skipped runs in an app's Activity list](../../../_static/web_ui_predicate_skipped.png)
 
 See [Scheduling Methods](methods.md#conditional-execution-with-where) for the full parameter reference, including predicate arity rules and exception handling.
 

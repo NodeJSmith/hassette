@@ -8,7 +8,7 @@ import { Link } from "wouter";
  */
 export const TopBarSlotContext = createContext<HTMLElement | null | undefined>(undefined);
 
-/** A page's way back, shown at the start of the top bar in place of the breadcrumbs: `‹ Apps`. */
+/** A page's way back, shown at the start of the top bar: `‹ Apps`. */
 export function BackLink({ href, children }: { href: string; children: ReactNode }) {
   const slot = useContext(TopBarSlotContext);
   const link = (

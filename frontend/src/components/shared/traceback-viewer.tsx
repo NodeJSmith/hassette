@@ -1,18 +1,7 @@
 import type { JSX } from "react";
 
-import { cn } from "@/lib/utils";
-
-import { FIELD_LABEL_CLASS } from "./field-label";
-
 /** `  File "/app/x.py", line 42, in handler` — the only structured line in a traceback. */
 const FRAME_RE = /^(\s*)File "(.*)", line (\d+), in (.*)$/;
-
-function splitTraceback(traceback: string): { frames: string; errorLine: string } | null {
-  const trimmed = traceback.trimEnd();
-  const lastNewline = trimmed.lastIndexOf("\n");
-  if (lastNewline <= 0) return null;
-  return { frames: trimmed.slice(0, lastNewline), errorLine: trimmed.slice(lastNewline + 1) };
-}
 
 /**
  * Colour one traceback line by its role.
@@ -62,38 +51,4 @@ function renderLine(line: string, key: number): JSX.Element {
 /** The coloured lines on their own, for callers that supply their own framing. */
 export function TracebackLines({ traceback }: { traceback: string }) {
   return <>{traceback.trimEnd().split("\n").map(renderLine)}</>;
-}
-
-interface Props {
-  traceback: string;
-  testIdPrefix: string;
-}
-
-export function TracebackViewer({ traceback, testIdPrefix }: Props) {
-  const split = splitTraceback(traceback);
-
-  return (
-    <div className="mt-3 border-t border-border pt-3">
-      <span className={cn("mb-2 block", FIELD_LABEL_CLASS)}>traceback</span>
-      {split ? (
-        <>
-          <div className="mb-3 rounded-sm bg-[var(--destructive-bg)] px-3 py-2">
-            <pre className="m-0 whitespace-pre-wrap break-words font-mono text-[length:var(--text-mono-sm)] font-medium text-destructive">
-              {split.errorLine}
-            </pre>
-          </div>
-          <pre
-            className="m-0 whitespace-pre-wrap break-words font-mono text-[length:var(--text-mono-sm)] text-foreground-secondary"
-            data-testid={`${testIdPrefix}-traceback`}
-          >
-            {split.frames.split("\n").map(renderLine)}
-          </pre>
-        </>
-      ) : (
-        <pre className={cn("font-mono text-destructive")} data-testid={`${testIdPrefix}-traceback`}>
-          {traceback}
-        </pre>
-      )}
-    </div>
-  );
 }

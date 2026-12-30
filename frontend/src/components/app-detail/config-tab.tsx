@@ -11,7 +11,8 @@ import { getShikiHighlighter, SHIKI_THEMES } from "../../utils/shiki";
 import { ConfigSchemaView, ExpandableValue } from "../shared/config-schema-view";
 import { EmptyState } from "../shared/empty-state";
 import { Spinner } from "../shared/spinner";
-import { SECTION_LABEL_CLASS } from "./overview-section";
+
+const SECTION_LABEL_CLASS = "mb-2 font-sans text-[length:var(--text-h3)] font-semibold text-foreground";
 
 interface Props {
   appKey: string;

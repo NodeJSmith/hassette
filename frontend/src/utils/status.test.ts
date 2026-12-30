@@ -1,13 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import {
-  executionStatusKind,
-  INACTIVE_STATUSES,
-  isFailureStatus,
-  isReloadableStatus,
-  statusToKind,
-  statusToVariant,
-} from "./status";
+import { INACTIVE_STATUSES, isFailureStatus, isReloadableStatus, statusToKind, statusToVariant } from "./status";
 
 describe("statusToVariant", () => {
   it("maps known app statuses to correct variants", () => {
@@ -62,25 +55,6 @@ describe("isReloadableStatus", () => {
     expect(isReloadableStatus("stopped")).toBe(false);
     expect(isReloadableStatus("failed")).toBe(false);
     expect(isReloadableStatus("disabled")).toBe(false);
-  });
-});
-
-describe("executionStatusKind", () => {
-  it("maps each execution status to its shape kind", () => {
-    expect(executionStatusKind("success")).toBe("ok");
-    expect(executionStatusKind("timed_out")).toBe("warn");
-    expect(executionStatusKind("cancelled")).toBe("cancel");
-    expect(executionStatusKind("error")).toBe("err");
-    expect(executionStatusKind("skipped")).toBe("mute");
-  });
-
-  it("does not treat cancelled as an error", () => {
-    expect(executionStatusKind("cancelled")).not.toBe("err");
-  });
-
-  it("returns err for an unknown execution status", () => {
-    // @ts-expect-error — validates that executionStatusKind still rejects arbitrary strings.
-    expect(executionStatusKind("exploding")).toBe("err");
   });
 });
 

@@ -1,0 +1,139 @@
+/** Turns timeline entries into App Detail's Activity rows: which ones get a row, and which share one. */
+
+import type { AppRun, TimelineEntry } from "@/api/endpoints";
+import { dayHeading } from "@/utils/day-time";
+import { type EntityName, sentenceText, triggerSentence } from "@/utils/run-description";
+import { DOWN_STATUSES } from "@/utils/status";
+
+export type RunEntry = Extract<TimelineEntry, { type: "run" }>;
+export type MissEntry = Extract<TimelineEntry, { type: "near_miss" }>;
+
+export type ActivityRow =
+  /** One run, or quick repeats of the same one, newest first. */
+  | { kind: "run"; key: string; ts: number; runs: RunEntry[] }
+  | { kind: "miss"; key: string; ts: number; entry: MissEntry }
+  /** Something that happened to the app or to Hassette, which has nothing to open. */
+  | { kind: "note"; key: string; ts: number; text: string; detail?: string; instance?: string };
+
+/** Runs of the same handler, for the same reason, with the same result, this close together share a row. */
+const REPEAT_SECONDS = 10;
+/** Status changes this close to a restart are part of it, and the restart's own row says it. */
+const RESTART_SECONDS = 120;
+
+export function runKey(run: AppRun): string {
+  const { execution } = run;
+  return execution.execution_id ?? `${execution.listener_id}-${execution.job_id}-${execution.execution_start_ts}`;
+}
+
+function sameRun(a: RunEntry, b: RunEntry, name: EntityName): boolean {
+  return (
+    a.instance_name === b.instance_name &&
+    a.run.handler.handler_method === b.run.handler.handler_method &&
+    a.run.execution.status === b.run.execution.status &&
+    a.run.execution.error_type === b.run.execution.error_type &&
+    a.run.execution.error_message === b.run.execution.error_message &&
+    a.run.execution.error_traceback === b.run.execution.error_traceback &&
+    a.run.calls.length === b.run.calls.length &&
+    sentenceText(triggerSentence(a.run, name)) === sentenceText(triggerSentence(b.run, name))
+  );
+}
+
+function downFor(seconds: number): string {
+  const rounded = Math.max(1, Math.round(seconds));
+  if (rounded < 120) return `${rounded} ${rounded === 1 ? "second" : "seconds"}`;
+  if (rounded < 7200) return `${Math.round(rounded / 60)} minutes`;
+  return `${Math.round(rounded / 3600)} hours`;
+}
+
+type FrameworkEntry = Exclude<TimelineEntry, { type: "run" | "near_miss" | "write" }>;
+type Note = Extract<ActivityRow, { kind: "note" }>;
+
+const LOST_STATES: ReadonlySet<string> = new Set(["disconnected", "auth_failed"]);
+
+/** The row for an app, connection or restart entry, or `null` when it says nothing a reader can use. */
+function noteFor(entry: FrameworkEntry, restarts: readonly number[]): Omit<Note, "kind" | "key" | "ts"> | null {
+  const restarting = restarts.some((ts) => Math.abs(ts - entry.ts) <= RESTART_SECONDS);
+  switch (entry.type) {
+    case "session_start": {
+      if (entry.previous_stopped_at === null || entry.previous_stopped_at === undefined) return null;
+      const down = entry.down_seconds;
+      const crashed = entry.previous_end === "unclean" || entry.previous_end === "fatal";
+      const parts = [
+        down === null || down === undefined ? null : `Down for ${downFor(down)}`,
+        crashed ? "It didn't stop normally" : null,
+      ].filter((part) => part !== null);
+      return { text: "Hassette restarted", detail: parts.join(". ") || undefined };
+    }
+    // A framework service failing is Diagnostics' news, and App Detail doesn't ask for it.
+    case "session_end":
+    case "service":
+      return null;
+    case "app": {
+      const instance = entry.instance_name;
+      if (DOWN_STATUSES.has(entry.to_status)) {
+        const why = entry.exception_type ?? entry.needs_restart_reason ?? undefined;
+        return { text: "The app failed", detail: why, instance };
+      }
+      if (restarting) return null;
+      if (entry.to_status === "running") return { text: "The app started", instance };
+      if (entry.to_status === "stopped") return { text: "The app stopped", instance };
+      return null;
+    }
+    case "connection":
+      if (LOST_STATES.has(entry.to_status)) {
+        // A failed reconnect attempt repeats "disconnected"; only losing a connection is news.
+        if (entry.from_status !== "connected") return null;
+        return { text: "Lost the connection to Home Assistant", detail: entry.cause ?? undefined };
+      }
+      if (entry.to_status === "connected" && !restarting) return { text: "Reconnected to Home Assistant" };
+      return null;
+    case "block":
+      if (entry.to_status === "blocked") return { text: "The app was blocked", detail: entry.reason ?? undefined };
+      if (entry.to_status === "unblocked") return { text: "The app was unblocked" };
+      return null;
+  }
+}
+
+/** @param entries Newest first, as the timeline serves them. */
+export function activityRows(entries: readonly TimelineEntry[], name: EntityName): ActivityRow[] {
+  // Only restarts that get a row of their own can stand for the status changes around them.
+  const restarts = entries
+    .filter((e) => e.type === "session_start" && typeof e.previous_stopped_at === "number")
+    .map((e) => e.ts);
+  const rows: ActivityRow[] = [];
+  for (const entry of entries) {
+    if (entry.type === "write") continue;
+    if (entry.type === "run") {
+      const last = rows[rows.length - 1];
+      if (last?.kind === "run" && last.ts - entry.ts <= REPEAT_SECONDS && sameRun(last.runs[0], entry, name)) {
+        last.runs.push(entry);
+        continue;
+      }
+      rows.push({ kind: "run", key: runKey(entry.run), ts: entry.ts, runs: [entry] });
+      continue;
+    }
+    if (entry.type === "near_miss") {
+      const { handler, miss, instance_name: instance } = entry;
+      const key = `miss-${instance}-${handler.kind}-${handler.id}-${miss.hour_ts}-${miss.filter}`;
+      rows.push({ kind: "miss", key, ts: entry.ts, entry });
+      continue;
+    }
+    const note = noteFor(entry, restarts);
+    if (note) rows.push({ kind: "note", key: `${entry.type}-${entry.ts}-${rows.length}`, ts: entry.ts, ...note });
+  }
+  return rows;
+}
+
+export function rowsByDay(rows: readonly ActivityRow[], nowMs: number): [string, ActivityRow[]][] {
+  const days = new Map<string, ActivityRow[]>();
+  for (const row of rows) {
+    const day = dayHeading(row.ts, nowMs);
+    days.set(day, [...(days.get(day) ?? []), row]);
+  }
+  return [...days];
+}
+
+export function findRun(rows: readonly ActivityRow[], executionId: string): string | null {
+  const row = rows.find((r) => r.kind === "run" && r.runs.some((e) => e.run.execution.execution_id === executionId));
+  return row?.key ?? null;
+}

@@ -1,10 +1,10 @@
 import { render } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
-import { IconArrowRight, IconChevron, IconPlay, IconRefresh, IconSquare, IconWarning } from "./icons";
+import { IconChevron, IconRefresh, IconWarning } from "./icons";
 
 /** Every icon built on the shared `StrokeIcon` wrapper. `IconChevron` renders its own svg, so it is tested separately. */
-const STROKE_ICONS = [IconPlay, IconSquare, IconRefresh, IconArrowRight, IconWarning];
+const STROKE_ICONS = [IconRefresh, IconWarning];
 
 const STROKE_ICON_CASES = STROKE_ICONS.map((Icon) => [Icon.name, Icon] as const);
 

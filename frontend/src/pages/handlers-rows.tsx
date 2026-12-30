@@ -11,7 +11,7 @@ import { EMPTY_PLACEHOLDER, formatDurationOrDash, formatRate, MS_PER_SECOND } fr
 import type { UnifiedRow } from "../utils/handler-rows";
 import { scheduleStatusLabel } from "../utils/handler-rows";
 
-// Coarse kind labels for the table view — overview-tab-helpers uses handlerKindLabel() for richer per-listener kinds
+// Coarse kind labels for the table view
 const KIND_LABELS: Record<"listener" | "job", string> = {
   listener: "event",
   job: "job",

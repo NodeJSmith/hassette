@@ -29,8 +29,8 @@ import type { ColumnId, LogSortState } from "./types";
 import { rowKey } from "./types";
 import type { LogTableViewProps } from "./use-log-table";
 
-// cellClassName/cellProps are declared once, shared with execution-table.tsx,
-// in table-types.ts. This file only adds the field unique to log tables.
+// cellClassName/cellProps are declared in table-types.ts. This file only adds the
+// field unique to log tables.
 declare module "@tanstack/react-table" {
   /* eslint-disable @typescript-eslint/no-unused-vars -- must match TanStack's ColumnMeta<TFeatures, TData, TValue> signature exactly for declaration merging */
   interface ColumnMeta<

@@ -1,7 +1,7 @@
-import type { ComponentProps, ReactNode } from "react";
 import { useState } from "react";
 import { toast } from "sonner";
 
+import { MAIN_PILL_CLASS, PILL_CLASS } from "@/components/new-look/new-look-page";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -19,7 +19,6 @@ import { reloadApp, reloadInstance, startApp, startInstance, stopApp, stopInstan
 import { useAsyncAction } from "../../hooks/use-async-action";
 import type { ActionButtonStatusKey } from "../../utils/status";
 import { CAN_START, CAN_STOP, isReloadableStatus } from "../../utils/status";
-import { IconPlay, IconRefresh, IconSquare } from "./icons";
 
 interface ActionConfig {
   request: (appKey: string) => Promise<ActionResponse>;
@@ -38,14 +37,9 @@ const ACTIONS = {
 } satisfies Record<ActionResponse["action"], ActionConfig>;
 
 type ActionName = keyof typeof ACTIONS;
-type ButtonVariant = ComponentProps<typeof Button>["variant"];
-
 interface ActionButtonSpec {
   action: ActionName;
   visible: boolean;
-  iconVariant: ButtonVariant;
-  textVariant: ButtonVariant;
-  icon: ReactNode;
   label: string;
   ariaLabel: string;
   onClick: () => void;
@@ -97,9 +91,6 @@ function buildButtonSpecs(
     {
       action: "start",
       visible: CAN_START[status] && !instanceOrphaned,
-      iconVariant: "success-ghost",
-      textVariant: "success",
-      icon: <IconPlay />,
       label: "Start",
       ariaLabel: instance ? `Start instance '${instance}'` : "Start app",
       onClick: handlers.start,
@@ -107,9 +98,6 @@ function buildButtonSpecs(
     {
       action: "reload",
       visible: status !== "unknown" && isReloadableStatus(status) && !instanceOrphaned,
-      iconVariant: "info-ghost",
-      textVariant: "outline",
-      icon: <IconRefresh />,
       label: "Reload",
       ariaLabel: instance ? `Reload instance '${instance}'` : "Reload app",
       onClick: handlers.reload,
@@ -117,9 +105,6 @@ function buildButtonSpecs(
     {
       action: "stop",
       visible: CAN_STOP[status],
-      iconVariant: "warning-ghost",
-      textVariant: "danger",
-      icon: <IconSquare />,
       label: "Stop",
       ariaLabel: instance ? `Stop instance '${instance}'` : "Stop app",
       onClick: handlers.stop,
@@ -130,30 +115,23 @@ function buildButtonSpecs(
 interface ActionButtonProps {
   spec: ActionButtonSpec;
   appKey: string;
-  isIcon: boolean;
   disabled: boolean;
   instance?: string;
 }
 
-function ActionButton({ spec, appKey, isIcon, disabled, instance }: ActionButtonProps) {
-  const testId = instance ? `btn-${spec.action}-${appKey}-${instance}` : `btn-${spec.action}-${appKey}`;
+/** A pill on the page's header. Stop is plain; Reload, or Start when there's nothing to reload, is filled. */
+function ActionButton({ spec, appKey, disabled, instance }: ActionButtonProps) {
   return (
     <Button
-      variant={isIcon ? spec.iconVariant : spec.textVariant}
-      size={isIcon ? "icon" : "sm"}
-      data-testid={testId}
+      variant="outline"
+      size="sm"
+      className={spec.action === "stop" ? PILL_CLASS : MAIN_PILL_CLASS}
+      data-testid={instance ? `btn-${spec.action}-${appKey}-${instance}` : `btn-${spec.action}-${appKey}`}
       disabled={disabled}
       onClick={spec.onClick}
-      title={isIcon ? spec.ariaLabel : undefined}
       aria-label={spec.ariaLabel}
     >
-      {isIcon ? (
-        spec.icon
-      ) : (
-        <>
-          {spec.icon} {spec.label}
-        </>
-      )}
+      {spec.label}
     </Button>
   );
 }
@@ -193,10 +171,8 @@ function StopConfirmDialog({ appKey, open, onOpenChange, onConfirm, instanceName
 
 interface Props {
   appKey: string;
-  // `unknown` is a defensive placeholder the app-detail page passes while a status hasn't
-  // loaded yet (see `AppDetailPage`'s `liveStatus` selector) — not a backend enum value.
+  // `unknown` is a defensive placeholder for a status that hasn't loaded yet — not a backend enum value.
   status: ActionButtonStatusKey;
-  variant?: "icon" | "text";
   confirmStop?: boolean;
   instance?: string;
   // The instance's name is no longer in the app's configuration (its `in_current_config` is
@@ -204,14 +180,7 @@ interface Props {
   instanceOrphaned?: boolean;
 }
 
-export function ActionButtons({
-  appKey,
-  status,
-  variant = "icon",
-  confirmStop = false,
-  instance,
-  instanceOrphaned = false,
-}: Props) {
+export function ActionButtons({ appKey, status, confirmStop = false, instance, instanceOrphaned = false }: Props) {
   const { loading, run } = useAsyncAction();
   const [showStopConfirm, setShowStopConfirm] = useState(false);
 
@@ -225,7 +194,6 @@ export function ActionButtons({
     }
   };
 
-  const isIcon = variant === "icon";
   const buttons = buildButtonSpecs(
     status,
     {
@@ -239,18 +207,11 @@ export function ActionButtons({
 
   return (
     <>
-      <div className="flex flex-nowrap gap-1" data-role="action-buttons" data-testid="action-buttons">
+      <div className="flex flex-wrap gap-2" data-role="action-buttons" data-testid="action-buttons">
         {buttons.map(
           (btn) =>
             btn.visible && (
-              <ActionButton
-                key={btn.action}
-                spec={btn}
-                appKey={appKey}
-                isIcon={isIcon}
-                disabled={loading}
-                instance={instance}
-              />
+              <ActionButton key={btn.action} spec={btn} appKey={appKey} disabled={loading} instance={instance} />
             ),
         )}
       </div>

@@ -63,7 +63,7 @@ The author and subject of an error line point to where the problem lives.
 - **A `framework` ERROR with an app subject** is Hassette reporting on that app. "Handler error" and "Job error" lines are this kind. The traceback below the message shows where the exception started. A traceback ending in the app's file points at the app. One ending inside `hassette` points at Hassette, or at the app call just above it.
 - **A `framework` ERROR with no subject** concerns Hassette itself, such as the Home Assistant connection or the database.
 
-Framework WARNING lines about an app, such as a handler timeout, stay hidden until the opt-in is on. The Handlers tab records every timeout and error regardless of log settings.
+Framework WARNING lines about an app, such as a handler timeout, stay hidden until the opt-in is on. The app's page records every timeout and error regardless of log settings.
 
 When the default view shows nothing wrong, the opt-in plus `framework_log_level = "DEBUG"` or `hassette app debug <key> on` (see [The Opt-In and `framework_log_level`](#the-opt-in-and-framework_log_level)) is the next step. Hassette's lifecycle, listener, job and API detail about the app then appears beside the app's own lines.
 

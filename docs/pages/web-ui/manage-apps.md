@@ -31,28 +31,21 @@ It also answers "which app did that?" when you know what changed but not which a
 
 ### Drill into an app
 
-Picking a row that describes a run opens the app's detail view with that run open. A row for a failed run in the list of problems opens the handler or job that failed. The detail view shows health indicators, a handler list, recent activity, and error details across five tabs.
+Picking a row that describes a run opens the app's page with that run open. A row for a failed run in the list of problems opens that app with the handler or job picked. [Debug a Failing Handler](debug-handler.md#reading-an-apps-page) covers what the page shows.
 
-![App detail overview](../../_static/web_ui_app_detail_overview.png)
-
-The strip at the top of the overview shows the instance's health over the selected time window: error rate, average handler duration, and average job duration (skipped job runs aren't included). It reads the same numbers as `hassette app health`. **Handlers** counts the handlers and jobs registered now.
-
-When no instance is selected in the URL (`?instance=`), the health numbers cover the whole app. They then include runs under [renamed or removed instance names](../core-concepts/apps/configuration.md#instance-names). `hassette app health --instance <name>` counts one name only.
-
-Health counts every run in the window, including runs of handlers that no longer exist, so an error can show in the error rate without a matching failing row in the handler list.
-
-??? note "Which runs count toward health"
-    Health includes runs of handlers and jobs removed since they ran: a `once=True` listener after it fires, a finished `wait_for`, a cancelled subscription, or a removed job. The handler list shows only current registrations, so an error from one of these appears in the health numbers and on the Apps page, but not as a failing row.
+The top of the page names the app and says since when it has been running. The **Logs**, **Code** and **Config** tabs sit beside **Activity**.
 
 ### Multi-instance apps
 
-An app with several instances gets one row on the Apps page. Its detail view opens on an app-wide overview: a card per instance with its status, plus anything that spans instances, such as [blocking calls](../core-concepts/blocking-io-detection.md#finding-blocking-calls) from every instance. Click a card to open that instance's detail view, where the header's action buttons target that instance alone.
+An app with several instances gets one row on the Apps page and one page. The page covers all instances together: one line per handler, and each run names its instance. When only one instance has a failure or refused call on a line, the line says which.
+
+The **Instance** dropdown narrows the page to one instance. The header's buttons then act on that instance alone.
 
 The REST API exposes per-instance start, stop, and reload endpoints (see [Start, Stop, and Reload](#start-stop-and-reload) below) — a sibling instance keeps running untouched when one instance restarts. With automatic reloads on (set [`dev_mode`](../core-concepts/configuration/index.md#development-and-debugging) or [`allow_reload_in_prod`](../core-concepts/configuration/index.md#development-and-debugging) in `hassette.toml`), a config change to just one instance in `hassette.toml` triggers a selective reload: Hassette restarts only the instance whose config changed, not the whole app. Adding or removing an instance works the same way: Hassette creates the new instance or stops the removed one, and the other instances keep running. See [Passing Configuration](../core-concepts/apps/configuration.md#multiple-instances) for the config side of this behavior.
 
 ## Start, Stop, and Reload
 
-Action buttons appear in the App Detail header. Which buttons appear depends on the app's current status:
+Action buttons appear at the top of an app's page. Which buttons appear depends on the app's current status:
 
 | Button | Available when | What it does |
 |--------|---------------|-------------|
@@ -69,6 +62,8 @@ An action finishes before it answers. When it fails on one instance, the error m
 Hassette works on one set of changes at a time: a start, a stop, a reload, or everything one saved edit touched. An action that arrives meanwhile waits and then runs, even when the earlier work is on another app. Nothing is rejected for being busy. An app that is slow to start or stop can therefore hold up the next action by its [startup or shutdown timeout](../operating/index.md#startup-and-shutdown-timeouts). The log says when an action is waiting, and names any apps that are starting or stopping.
 
 **Start** and **Reload** act on the named app only, and keep the config as Hassette last loaded it. To load an edit to `hassette.toml`, use [Reload changed](#reload-changed).
+
+**Capture debug logs**, beside them, turns on `DEBUG` logging for the app, or for the picked instance, until you turn it off or Hassette restarts.
 
 These actions call the REST API — `POST /api/apps/{key}/start`, `/stop`, `/reload` for the whole app, or `POST /api/apps/{key}/instances/{instance_name}/start`, `/stop`, `/reload` for a single instance. The CLI exposes the same three actions as `hassette app start|stop|reload`, with `--instance` routing to the per-instance endpoint. See [CLI Commands](../cli/commands.md) for the full command reference.
 
@@ -157,8 +152,8 @@ An app's detail view shows its current lifecycle state. When more than one appli
 |-------|---------|
 | `DISABLED` | The app has `enabled = false` in `hassette.toml`. **Start** runs its instances until you stop them or Hassette restarts, but the app's badge still reads `DISABLED` and keeps offering **Start**. `hassette app instances <key>` shows whether it is running, and `hassette app stop <key>` stops it. Setting `enabled = true` in config makes the change permanent. |
 | `BLOCKED` | Hassette is restricted to a different set of apps via [`hassette run --app <key>`](../core-concepts/apps/index.md#restricting-which-apps-run), so this app is excluded. The block lasts for the life of the process. |
-| `DEGRADED` | A multi-instance app has at least one failed instance and at least one that is still running, starting or stopping. The app is partially working — check which instance failed in its [app-wide overview](#multi-instance-apps). |
-| `FAILED` | The app encountered an unhandled error. Check the App Detail error banner for the traceback. |
+| `DEGRADED` | A multi-instance app has at least one failed instance and at least one that is still running, starting or stopping. The app is partially working — check which instance failed on the [app's page](#multi-instance-apps). |
+| `FAILED` | The app encountered an unhandled error. The headline on the app's page shows the error, with **Show traceback** under it. |
 | `STARTING` | An instance is starting up (running its `on_initialize`). A multi-instance app shows this while any one instance restarts. |
 | `STOPPING` | An instance is shutting down. A multi-instance app shows this while any one instance stops. |
 | `RUNNING` | The app is processing events normally. |

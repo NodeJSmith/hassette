@@ -340,8 +340,6 @@ describe("ActionButtons", () => {
     const btn = getByTestId("btn-start-my_app-office");
     expect(btn).toBeDefined();
     expect(btn.getAttribute("aria-label")).toBe("Start instance 'office'");
-    // Icon-button tooltip must match the accessible name, not a static per-action label.
-    expect(btn.getAttribute("title")).toBe("Start instance 'office'");
   });
 
   it("uses instance-aware toast text when instance prop is provided", async () => {

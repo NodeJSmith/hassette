@@ -10,7 +10,7 @@ Covers:
 - Time window override via ?window=
 - Invalid handler ID correction
 - Multi-instance routing via ?instance= query param
-- Parent overview when no instance param
+- Every instance on one page when no instance param
 - View in code ?line= param persistence
 """
 
@@ -35,8 +35,8 @@ def test_logs_tab_deep_link(page: Page, base_url: str) -> None:
     # Logs tab content should be visible, not the handlers tab
     logs_section = page.locator("[data-testid='logs-section']")
     expect(logs_section).to_be_visible(timeout=DATA_LOAD_TIMEOUT_MS)
-    # Handler list should NOT be visible (wrong tab)
-    handler_list = page.locator("[data-testid='handler-list']")
+    # The Activity tab's lines aren't on this tab
+    handler_list = page.locator("[data-testid='handler-lines']")
     expect(handler_list).to_have_count(0)
 
 
@@ -46,48 +46,37 @@ def test_code_tab_deep_link(page: Page, base_url: str) -> None:
     page.wait_for_load_state("networkidle")
     code_content = page.locator("[data-testid='code-tab-content']")
     expect(code_content).to_be_visible(timeout=DATA_LOAD_TIMEOUT_MS)
-    handler_list = page.locator("[data-testid='handler-list']")
+    handler_list = page.locator("[data-testid='handler-lines']")
     expect(handler_list).to_have_count(0)
 
 
-def test_handlers_tab_deep_link(page: Page, base_url: str) -> None:
-    """Direct navigation to /apps/:key/handlers activates the handlers tab."""
+def test_old_handlers_tab_link_opens_the_app(page: Page, base_url: str) -> None:
+    """The old Handlers tab address lands on the app's page."""
     page.goto(base_url + "/apps/my_app/handlers")
-    page.wait_for_load_state("networkidle")
-    handler_list = page.locator("[data-testid='handler-list']")
-    expect(handler_list).to_be_visible(timeout=DATA_LOAD_TIMEOUT_MS)
+    expect(page).to_have_url(re.compile(r"/apps/my_app$"), timeout=DATA_LOAD_TIMEOUT_MS)
+    expect(page.locator("[data-testid='handler-lines']")).to_be_visible(timeout=DATA_LOAD_TIMEOUT_MS)
 
 
-def test_handler_deep_link_selects_handler(page: Page, base_url: str) -> None:
-    """Navigating to /apps/:key/handlers/listener/{id} selects the handler."""
-    # listener_id=1 in seed data (on_light_change)
+def test_handler_deep_link_picks_the_handler(page: Page, base_url: str) -> None:
+    """A link to a listener opens the app's page with its line picked."""
     page.goto(base_url + "/apps/my_app/handlers/listener/1")
-    page.wait_for_load_state("networkidle")
-    # Detail pane for listener 1 should be visible
-    detail = page.locator("[data-testid='listener-detail-1']")
-    expect(detail).to_be_visible(timeout=DATA_LOAD_TIMEOUT_MS)
+    expect(page).to_have_url(re.compile(r"handler=on_light_change"), timeout=DATA_LOAD_TIMEOUT_MS)
+    expect(page.locator("[data-testid='handler-details']")).to_be_visible(timeout=DATA_LOAD_TIMEOUT_MS)
 
 
-def test_job_deep_link_selects_job(page: Page, base_url: str) -> None:
-    """Navigating to /apps/:key/handlers/job/{id} selects the job."""
-    # job_id=1 in seed data (check_lights)
+def test_job_deep_link_picks_the_job(page: Page, base_url: str) -> None:
+    """A link to a job opens the app's page with its line picked."""
     page.goto(base_url + "/apps/my_app/handlers/job/1")
-    page.wait_for_load_state("networkidle")
-    detail = page.locator("[data-testid='job-detail-1']")
-    expect(detail).to_be_visible(timeout=DATA_LOAD_TIMEOUT_MS)
+    expect(page).to_have_url(re.compile(r"handler=check_lights"), timeout=DATA_LOAD_TIMEOUT_MS)
+    expect(page.locator("[data-testid='handler-details']")).to_be_visible(timeout=DATA_LOAD_TIMEOUT_MS)
 
 
-def test_handler_deep_link_url_persists_on_refresh(page: Page, base_url: str) -> None:
-    """After navigating to a handler deep-link, refreshing keeps handler selected."""
+def test_picked_handler_persists_on_refresh(page: Page, base_url: str) -> None:
+    """Refreshing keeps the handler a link named picked."""
     page.goto(base_url + "/apps/my_app/handlers/listener/1")
-    page.wait_for_load_state("networkidle")
-    # Verify handler is selected
-    expect(page.locator("[data-testid='listener-detail-1']")).to_be_visible(timeout=DATA_LOAD_TIMEOUT_MS)
-    # Reload the page
+    expect(page.locator("[data-testid='handler-details']")).to_be_visible(timeout=DATA_LOAD_TIMEOUT_MS)
     page.reload()
-    page.wait_for_load_state("networkidle")
-    # Handler should still be selected after refresh
-    expect(page.locator("[data-testid='listener-detail-1']")).to_be_visible(timeout=DATA_LOAD_TIMEOUT_MS)
+    expect(page.locator("[data-testid='handler-details']")).to_be_visible(timeout=DATA_LOAD_TIMEOUT_MS)
 
 
 def test_logs_tab_with_level_filter_deep_link(page: Page, base_url: str) -> None:
@@ -183,46 +172,24 @@ def test_sort_change_does_not_push_history(page: Page, base_url: str) -> None:
 
 def test_browser_back_after_tab_switch(page: Page, base_url: str) -> None:
     """Pressing back after switching tabs returns to the previous tab."""
-    # Start on handlers tab
-    page.goto(base_url + "/apps/my_app/handlers")
-    page.wait_for_load_state("networkidle")
-    expect(page.locator("[data-testid='handler-list']")).to_be_visible(timeout=DATA_LOAD_TIMEOUT_MS)
-    # Click the Logs tab (should push a history entry)
-    logs_tab_btn = page.locator("a[role='tab']", has_text="logs")
-    expect(logs_tab_btn).to_be_visible()
-    logs_tab_btn.click()
-    page.wait_for_timeout(EXTENDED_SETTLE_MS)
-    # Verify we're on logs tab
+    page.goto(base_url + "/apps/my_app")
+    page.get_by_role("tab", name="Logs").click()
     expect(page).to_have_url(re.compile(r"/apps/my_app/logs"))
-    # Press back
     page.go_back()
-    page.wait_for_timeout(EXTENDED_SETTLE_MS)
-    # Should be back on handlers tab
-    expect(page).to_have_url(re.compile(r"/apps/my_app/handlers"))
-    handler_list = page.locator("[data-testid='handler-list']")
-    expect(handler_list).to_be_visible(timeout=DATA_LOAD_TIMEOUT_MS)
+    expect(page).to_have_url(re.compile(r"/apps/my_app$"))
+    expect(page.locator("[data-testid='handler-lines']")).to_be_visible(timeout=DATA_LOAD_TIMEOUT_MS)
 
 
 def test_browser_forward_after_back(page: Page, base_url: str) -> None:
     """Browser forward works after going back through tab history."""
-    page.goto(base_url + "/apps/my_app/handlers")
-    page.wait_for_load_state("networkidle")
-    # Switch to code tab
-    code_tab_btn = page.locator("a[role='tab']", has_text="code")
-    expect(code_tab_btn).to_be_visible()
-    code_tab_btn.click()
-    page.wait_for_timeout(EXTENDED_SETTLE_MS)
+    page.goto(base_url + "/apps/my_app")
+    page.get_by_role("tab", name="Code").click()
     expect(page).to_have_url(re.compile(r"/apps/my_app/code"))
-    # Go back to handlers
     page.go_back()
-    page.wait_for_timeout(EXTENDED_SETTLE_MS)
-    expect(page).to_have_url(re.compile(r"/apps/my_app/handlers"))
-    # Go forward to code
+    expect(page).to_have_url(re.compile(r"/apps/my_app$"))
     page.go_forward()
-    page.wait_for_timeout(EXTENDED_SETTLE_MS)
     expect(page).to_have_url(re.compile(r"/apps/my_app/code"))
-    code_content = page.locator("[data-testid='code-tab-content']")
-    expect(code_content).to_be_visible(timeout=DATA_LOAD_TIMEOUT_MS)
+    expect(page.locator("[data-testid='code-tab-content']")).to_be_visible(timeout=DATA_LOAD_TIMEOUT_MS)
 
 
 def test_apps_page_default_state_has_no_query_params(page: Page, base_url: str) -> None:
@@ -294,16 +261,11 @@ def test_time_preset_button_updates_url_and_preference(page: Page, base_url: str
     expect(page).to_have_url(re.compile(r"\?.*window=24h"))
 
 
-def test_invalid_handler_id_shows_no_selection(page: Page, base_url: str) -> None:
-    """Navigating to an invalid handler ID shows handlers tab with no selection."""
+def test_invalid_handler_id_picks_nothing(page: Page, base_url: str) -> None:
+    """A link to a handler that doesn't exist opens the app with nothing picked."""
     page.goto(base_url + "/apps/my_app/handlers/listener/99999")
-    page.wait_for_load_state("networkidle")
-    # Handler list should be visible (on handlers tab)
-    handler_list = page.locator("[data-testid='handler-list']")
-    expect(handler_list).to_be_visible(timeout=DATA_LOAD_TIMEOUT_MS)
-    # No handler detail pane should be shown — placeholder should be visible
-    placeholder = page.locator("[data-testid='detail-placeholder']")
-    expect(placeholder).to_be_visible(timeout=DATA_LOAD_TIMEOUT_MS)
+    expect(page.locator("[data-testid='handler-lines']")).to_be_visible(timeout=DATA_LOAD_TIMEOUT_MS)
+    expect(page.locator("[data-testid='handler-details']")).to_have_count(0)
 
 
 def test_invalid_handler_id_corrects_url(page: Page, base_url: str) -> None:
@@ -320,37 +282,28 @@ def test_invalid_handler_id_corrects_url(page: Page, base_url: str) -> None:
 
 
 def test_instance_query_param_loads_instance(page: Page, base_url: str) -> None:
-    """Navigating to /apps/multi_app?instance=multiapp_1 loads that instance."""
+    """Navigating to /apps/multi_app?instance=multiapp_1 narrows the page to that instance."""
     page.goto(base_url + "/apps/multi_app?instance=multiapp_1")
-    page.wait_for_load_state("networkidle")
-    # Instance switcher should be visible (we're in instance detail mode, not overview)
-    switcher = page.locator("[data-testid='instance-switcher']")
-    expect(switcher).to_be_visible(timeout=DATA_LOAD_TIMEOUT_MS)
-    # Instance 1 should be selected in the switcher
-    expect(switcher).to_contain_text("multiapp_1")
+    expect(page.locator("[data-testid='instance-picker']")).to_contain_text("multiapp_1", timeout=DATA_LOAD_TIMEOUT_MS)
 
 
-def test_no_instance_param_shows_parent_overview(page: Page, base_url: str) -> None:
-    """Navigating to /apps/multi_app (no instance) shows the parent overview grid."""
+def test_no_instance_param_shows_every_instance(page: Page, base_url: str) -> None:
+    """Navigating to /apps/multi_app (no instance) covers all instances."""
     page.goto(base_url + "/apps/multi_app")
-    page.wait_for_load_state("networkidle")
-    overview = page.locator("[data-testid='multi-instance-overview']")
-    expect(overview).to_be_visible(timeout=DATA_LOAD_TIMEOUT_MS)
-    instance_grid = page.locator("[data-testid='instance-grid']")
-    expect(instance_grid).to_be_visible()
+    expect(page.locator("[data-testid='instance-picker']")).to_contain_text("All", timeout=DATA_LOAD_TIMEOUT_MS)
 
 
 def test_instance_param_persists_on_refresh(page: Page, base_url: str) -> None:
     """Instance selection via ?instance= persists on page refresh."""
     page.goto(base_url + "/apps/multi_app?instance=multiapp_1")
     page.wait_for_load_state("networkidle")
-    expect(page.locator("[data-testid='instance-switcher']")).to_be_visible(timeout=DATA_LOAD_TIMEOUT_MS)
+    expect(page.locator("[data-testid='instance-picker']")).to_contain_text("multiapp_1", timeout=DATA_LOAD_TIMEOUT_MS)
     # Reload
     page.reload()
     page.wait_for_load_state("networkidle")
     # Should still be on instance 1
     expect(page).to_have_url(re.compile(r"instance=multiapp_1"))
-    expect(page.locator("[data-testid='instance-switcher']")).to_be_visible(timeout=DATA_LOAD_TIMEOUT_MS)
+    expect(page.locator("[data-testid='instance-picker']")).to_contain_text("multiapp_1", timeout=DATA_LOAD_TIMEOUT_MS)
 
 
 def test_stale_instance_param_is_dropped(page: Page, base_url: str) -> None:
@@ -358,7 +311,7 @@ def test_stale_instance_param_is_dropped(page: Page, base_url: str) -> None:
     page.goto(base_url + "/apps/multi_app?instance=99")
     page.wait_for_load_state("networkidle")
     expect(page).not_to_have_url(re.compile(r"instance="), timeout=DATA_LOAD_TIMEOUT_MS)
-    expect(page.locator("[data-testid='instance-card-multiapp_0']")).to_be_visible(timeout=DATA_LOAD_TIMEOUT_MS)
+    expect(page.locator("[data-testid='instance-picker']")).to_contain_text("All", timeout=DATA_LOAD_TIMEOUT_MS)
 
 
 def test_code_tab_with_line_param(page: Page, base_url: str) -> None:
@@ -382,36 +335,18 @@ def test_code_tab_line_param_persists_on_refresh(page: Page, base_url: str) -> N
     expect(page).to_have_url(re.compile(r"line=15"))
 
 
-def test_view_in_code_from_handler_sets_line_param(page: Page, base_url: str) -> None:
-    """Clicking 'view in code' from a handler navigates to code tab with ?line=."""
-    # Select a handler that has source_location defined
+def test_view_code_from_handler_sets_line_param(page: Page, base_url: str) -> None:
+    """The View code button on an open handler line goes to the Code tab at that line."""
     page.goto(base_url + "/apps/my_app/handlers/listener/1")
-    page.wait_for_load_state("networkidle")
-    # Wait for handler detail to load
-    detail = page.locator("[data-testid='listener-detail-1']")
-    expect(detail).to_be_visible(timeout=DATA_LOAD_TIMEOUT_MS)
-    # Click the "view in code" button
-    view_in_code = page.locator("[data-testid='view-in-code-btn']")
-    expect(view_in_code).to_be_visible()
-    view_in_code.click()
-    page.wait_for_timeout(EXTENDED_SETTLE_MS)
-    # Should navigate to code tab
-    expect(page).to_have_url(re.compile(r"/apps/my_app/code"))
-    # URL should contain line= parameter
-    expect(page).to_have_url(re.compile(r"line=\d+"))
+    page.get_by_role("button", name="View code").click()
+    expect(page).to_have_url(re.compile(r"/apps/my_app/code\?.*line=\d+"))
 
 
-def test_clicking_handler_row_produces_new_format_url(page: Page, base_url: str) -> None:
-    """Clicking a handler row produces /apps/:key/handlers/listener/{id} URL."""
-    page.goto(base_url + "/apps/my_app/handlers")
-    page.wait_for_load_state("networkidle")
-    # Click listener row 1
-    row = page.locator("[data-testid='unified-row-listener-1']")
-    expect(row).to_be_visible()
-    row.click()
-    page.wait_for_timeout(ANIMATION_SETTLE_MS)
-    # URL should use the new path-based format: listener/<id>
-    expect(page).to_have_url(re.compile(r"/apps/my_app/handlers/listener/1"))
+def test_picking_a_handler_line_is_in_the_url(page: Page, base_url: str) -> None:
+    """Picking a handler line puts it in the URL."""
+    page.goto(base_url + "/apps/my_app")
+    page.locator("[data-testid='handler-line-on_light_change'] button").first.click()
+    expect(page).to_have_url(re.compile(r"/apps/my_app\?handler=on_light_change"))
 
 
 def test_clicking_tab_button_produces_path_segment_url(page: Page, base_url: str) -> None:

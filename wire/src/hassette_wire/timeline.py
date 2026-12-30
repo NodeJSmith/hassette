@@ -24,7 +24,9 @@ TimelineEntryType = Literal[
 
 TimelineShow = Literal["failed", "timed_out", "refused", "called", "no_calls", "filtered", "cancelled", "restart"]
 """The values of the ``show`` query parameter: a run that failed, timed out, had a call refused, made calls,
-succeeded without one, or was cancelled or skipped; ``filtered`` for near misses and ``restart`` for restarts."""
+succeeded without one, or was cancelled or skipped; ``filtered`` for near misses and ``restart`` for restarts.
+``refused`` also lists refused writes that no listed run stands for, such as one made outside any run, when writes
+are included."""
 
 TimelineConnectionState = Literal["disconnected", "connecting", "waiting_for_core", "connected", "auth_failed"]
 OpenTimelineConnectionState = Annotated[TimelineConnectionState | UnknownValue, LenientValue("TimelineConnectionState")]

@@ -1,16 +1,13 @@
 import type { AppStatus, ResourceStatus } from "../api/endpoints";
-import type { components } from "../api/generated-types";
 
 export type StatusVariant = "success" | "danger" | "warning" | "neutral";
-
-type ExecutionStatus = components["schemas"]["ExecutionStatus"];
 
 /** Legacy frontend-only status value, not present in either backend enum — kept for
  * `INACTIVE_STATUSES` and the maps below that accept it. See `INACTIVE_STATUSES`. */
 type ShuttingDownStatus = "shutting_down";
 
-/** Defensive placeholder used while a live status hasn't loaded yet (e.g. `AppDetailPage`'s
- * `liveStatus` selector, `ActionButtons`' `status` prop) — not a backend enum value. */
+/** Defensive placeholder used while a live status hasn't loaded yet (e.g. `ActionButtons`' `status` prop) — not a
+ * backend enum value. */
 type UnknownStatus = "unknown";
 
 /**
@@ -122,18 +119,6 @@ export function statusToVariant(status: StatusMapKey): StatusVariant {
   return APP_STATUS_MAP[status] ?? "neutral";
 }
 
-const EXECUTION_STATUS_KIND: Record<ExecutionStatus, StatusKind> = {
-  success: "ok",
-  timed_out: "warn",
-  cancelled: "cancel",
-  error: "err",
-  skipped: "mute",
-} satisfies Record<ExecutionStatus, StatusKind>;
-
-export function executionStatusKind(status: ExecutionStatus): StatusKind {
-  return EXECUTION_STATUS_KIND[status] ?? "err";
-}
-
 /**
  * StatusKind: semantic shape/color for StatusShape SVG indicators.
  * Use StatusKind (via statusToKind) for shape indicators (dots, triangles, squares).
@@ -147,8 +132,7 @@ export function executionStatusKind(status: ExecutionStatus): StatusKind {
  * APP_STATUS_MAP covers both ResourceStatus and AppStatus values plus
  * service-health values ("success", "failure", "unknown"). STATUS_KIND_MAP
  * covers both ResourceStatus and AppStatus plus the legacy "shutting_down"
- * value and the "unknown" placeholder — use executionStatusKind() for
- * execution results. Log levels are not mapped here at all: they carry their own
+ * value and the "unknown" placeholder. Log levels are not mapped here at all: they carry their own
  * styling via LOG_LEVEL_STYLES in components/shared/log-table/constants.ts.
  * New ResourceStatus or AppStatus variants must be added to both maps.
  */
@@ -191,18 +175,5 @@ export const STATUS_TONE_CLASSES: Record<StatusKind, string> = {
   mute: "text-muted-foreground",
 };
 
-export const TIMED_OUT_LABEL = "timed out";
-
-/** Derive a display chip label from handler/job metadata.
- * Listeners use backend-provided `listener_kind`; jobs use trigger_type.
- */
-export function handlerKindLabel(
-  kind: "listener" | "job",
-  listenerKind: string | null | undefined,
-  triggerType: string | null | undefined = null,
-): string {
-  if (kind === "job") {
-    return triggerType?.toLowerCase() || "schedule";
-  }
-  return listenerKind || "event";
-}
+/** App and instance statuses that mean it's down with a failure. */
+export const DOWN_STATUSES: ReadonlySet<string> = new Set(["failed", "crashed"]);

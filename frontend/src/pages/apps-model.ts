@@ -8,6 +8,7 @@ import { appLiveStatus, appNeedsRestart, instanceLiveError, instanceLiveStatus }
 import { appDetailPath, executionPath, handlerPath, urlKindFor } from "@/utils/app-routes";
 import { type DayName, dayName } from "@/utils/day-time";
 import { pluralize } from "@/utils/format";
+import { DOWN_STATUSES } from "@/utils/status";
 
 type HandlerRef = components["schemas"]["HandlerRef"];
 type StatusRow = Parameters<typeof appNeedsRestart>[1];
@@ -186,9 +187,7 @@ function refusedCause(
 
 function problemOf({ app, activity }: AppGridEntry, live: LiveAppStatus, status: string): Problem | null {
   const row = { app_key: app.app_key, status_revision: app.status_revision, instances: app.instances ?? [] };
-  const failedInstances = row.instances.filter((inst) =>
-    ["failed", "crashed"].includes(instanceLiveStatus(live, row, inst)),
-  );
+  const failedInstances = row.instances.filter((inst) => DOWN_STATUSES.has(instanceLiveStatus(live, row, inst)));
   const affected = new Set([
     ...failedInstances.map((inst) => inst.instance_name),
     ...(activity.last_error?.failed_instances ?? []),

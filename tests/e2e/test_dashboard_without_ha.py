@@ -44,4 +44,4 @@ def test_app_detail_renders_when_starting(page: Page, live_server_starting: str)
     seed_time_preset_1h(page, live_server_starting)
     page.goto(live_server_starting + "/apps/my_app")
 
-    expect(page.locator("[data-testid='overview-tab']")).to_be_visible()
+    expect(page.locator("[data-testid='handler-lines']")).to_be_visible()
