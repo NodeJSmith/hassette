@@ -123,6 +123,7 @@ from hassette_wire.literals import (
     QueryLogSort,
     QuerySourceTier,
     SettingSourceKind,
+    ShownCounterKind,
     SourceTier,
     SystemHealthStatus,
 )
@@ -334,6 +335,7 @@ __all__ = [
     "SessionResponse",
     "SettingSource",
     "SettingSourceKind",
+    "ShownCounterKind",
     "SourceTier",
     "StackFrame",
     "SystemHealthStatus",
