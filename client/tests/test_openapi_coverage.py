@@ -65,6 +65,7 @@ BROWSER_ONLY_OPERATIONS: dict[tuple[str, str], str] = {
         "relays Home Assistant's history for one entity to the web UI; a program asks Home Assistant for it"
     ),
     ("GET", "/api/timeline/counts"): "the totals behind the web UI's timeline filter menus",
+    ("GET", "/api/diagnostics/history"): "the web UI's Diagnostics page; get_timeline is how code reads history",
 }
 """Routes with no client method on purpose, each with the reason."""
 

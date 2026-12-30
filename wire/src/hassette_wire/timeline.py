@@ -17,7 +17,9 @@ from hassette_wire.telemetry import ApiWrite, AppRun, ListenerMiss
 
 LOGGER = logging.getLogger(__name__)
 
-TimelineEntryType = Literal["run", "near_miss", "write", "app", "connection", "block", "session_start", "session_end"]
+TimelineEntryType = Literal[
+    "run", "near_miss", "write", "app", "connection", "block", "service", "session_start", "session_end"
+]
 """The ``type`` of a timeline entry, and the values of the ``include`` query parameter."""
 
 TimelineShow = Literal["failed", "timed_out", "refused", "called", "no_calls", "filtered", "cancelled", "restart"]
@@ -130,6 +132,22 @@ class TimelineBlock(BaseModel):
     reason: str | None = None
 
 
+class TimelineService(BaseModel):
+    """One of Hassette's own services failed, or ran again after failing."""
+
+    model_config = ConfigDict(use_attribute_docstrings=True)
+
+    type: Literal["service"] = "service"
+    ts: float
+    service: str
+    """The service's class name, as ``GET /api/health`` lists it."""
+    from_status: OpenResourceStatus | None = None
+    to_status: OpenResourceStatus
+    exception_type: str | None = None
+    error: str | None = None
+    """The failure's message, on a failed or crashed service."""
+
+
 class TimelineSessionStart(BaseModel):
     """A Hassette process started, which is a restart when an earlier one is on record."""
 
@@ -170,6 +188,7 @@ TimelineEntry = Annotated[
     | TimelineAppStatus
     | TimelineConnection
     | TimelineBlock
+    | TimelineService
     | TimelineSessionStart
     | TimelineSessionEnd,
     Field(discriminator="type"),

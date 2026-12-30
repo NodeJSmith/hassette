@@ -1,4 +1,5 @@
 import asyncio
+import time
 import typing
 import uuid
 from logging import Logger, getLogger
@@ -426,6 +427,8 @@ class Resource(LifecycleMixin, metaclass=FinalMeta):
         self.task_bucket.cancel_all_sync()
         # Direct assignment: no transition log or _previous_status update for a forced stop.
         self._status = ResourceStatus.STOPPED
+        self._status_error = None
+        self._status_changed_at = time.time()
         mark_not_ready(self, "shutdown timed out")
         for child in self.children:
             child._force_terminal()

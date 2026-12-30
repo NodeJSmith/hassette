@@ -8,6 +8,7 @@ from hassette_wire import (
     TimelineNearMiss,
     TimelineResponse,
     TimelineRun,
+    TimelineService,
     TimelineSessionEnd,
     TimelineSessionStart,
     TimelineWrite,
@@ -114,6 +115,14 @@ def describe_block(entry: TimelineBlock) -> str:
     return f"app {entry.to_status}" + ("" if entry.reason is None else f" ({entry.reason})")
 
 
+def describe_service(entry: TimelineService) -> str:
+    """The service and its status change, with the failure."""
+    text = f"{entry.service} {entry.to_status}"
+    if entry.error is None and entry.exception_type is None:
+        return text
+    return f"{text}; {entry.exception_type}: {entry.error}"
+
+
 def describe_session_start(entry: TimelineSessionStart) -> str:
     """A start, with how long Hassette was down and how the previous run ended."""
     if entry.previous_end is None or entry.down_seconds is None:
@@ -150,6 +159,8 @@ def describe(entry: TimelineEntry) -> str:
             return describe_connection(entry)
         case TimelineBlock():
             return describe_block(entry)
+        case TimelineService():
+            return describe_service(entry)
         case TimelineSessionStart():
             return describe_session_start(entry)
         case TimelineSessionEnd():
@@ -201,9 +212,9 @@ def cmd_timeline(
 ) -> None:
     """Show what Hassette recorded around a moment, oldest first (GET /api/timeline).
 
-    Lists runs, restarts and app, connection and block changes. --app adds that app's near misses and writes and
-    leaves out other apps; restarts and connection changes are always listed. It reports what was recorded and
-    draws no conclusions.
+    Lists runs, restarts, service failures and app, connection and block changes. --app adds that app's near
+    misses and writes and leaves out other apps; restarts, service failures and connection changes are always
+    listed. It reports what was recorded and draws no conclusions.
     """
     client = make_client(ctx)
     if instance is not None and app is None:

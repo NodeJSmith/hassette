@@ -23,6 +23,7 @@ from hassette_wire import (
     TimelineHandlerCounts,
     TimelineNearMiss,
     TimelineRun,
+    TimelineService,
     TimelineSessionEnd,
     TimelineSessionStart,
     TimelineShow,
@@ -233,6 +234,7 @@ class TimelineQueriesMixin:
             "app": self.timeline_app_rows,
             "connection": self.timeline_connection_rows,
             "block": self.timeline_block_rows,
+            "service": self.timeline_service_rows,
             "session_start": self.timeline_session_starts,
             "session_end": self.timeline_session_ends,
         }
@@ -463,6 +465,21 @@ class TimelineQueriesMixin:
                 ),
             )
             for row, details in await self.fetch_lifecycle_rows("block", where, limit)
+        ]
+
+    async def timeline_service_rows(
+        self, filters: TimelineFilters, after: tuple[float, int, int] | None, limit: int
+    ) -> list[tuple[int, TimelineService]]:
+        """The newest service failures and recoveries, each with its row id."""
+        where = bounded(filters, after, SOURCE_RANKS["service"], "ts", "id")
+        return [
+            (
+                row["id"],
+                TimelineService.model_validate(
+                    {**details, "ts": row["ts"], "from_status": row["from_status"], "to_status": row["to_status"]}
+                ),
+            )
+            for row, details in await self.fetch_lifecycle_rows("service", where, limit)
         ]
 
     async def timeline_session_starts(

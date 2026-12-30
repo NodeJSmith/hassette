@@ -512,7 +512,7 @@ The Stall column shows how long the loop was held. A [Tier 2](../core-concepts/b
 
 ## `hassette timeline`
 
-What Hassette recorded around a moment, oldest first: handler and job runs, restarts, and changes to apps, blocked apps and the Home Assistant connection. With `--app`, it narrows to that app and adds its near misses and its writes to Home Assistant; restarts and connection changes stay, since they affect every app.
+What Hassette recorded around a moment, oldest first: handler and job runs, restarts, Hassette's own services failing and recovering, and changes to apps, blocked apps and the Home Assistant connection. With `--app`, it narrows to that app and adds its near misses and its writes to Home Assistant; restarts, service failures and connection changes stay, since they affect every app.
 
 It reports what was recorded and draws no conclusions about what was up. A missing row doesn't prove nothing happened: rows are written best-effort, age out with retention, and a near miss takes about 30 seconds to appear.
 

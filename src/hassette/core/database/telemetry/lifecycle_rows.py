@@ -1,7 +1,8 @@
 """Rows of the ``lifecycle_events`` table: the per-kind details models and the functions owners call to write one.
 
-Three owners write rows, each at the moment its state changes: ``AppInstanceLifecycleMixin.set_app_status`` (app
-status), ``WebsocketService.set_connection_state`` (connection state) and ``reconcile_blocked_apps`` (block state).
+Four owners write rows, each at the moment its state changes: ``AppInstanceLifecycleMixin.set_app_status`` (app
+status), ``WebsocketService.set_connection_state`` (connection state), ``reconcile_blocked_apps`` (block state) and
+``Hassette.record_service_status`` (a framework service failing or recovering).
 Each calls one ``record_*`` function here, which hands a builder for the row to ``SessionManager.write_lifecycle_row``.
 
 Writing is best-effort and never raises into the owner (design/specs/152-lifecycle-history-writers, Posture): a row
@@ -17,19 +18,19 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Literal
 
-from hassette_wire import TimelineBlockStatus
+from hassette_wire import ResourceStatus, TimelineBlockStatus
 from pydantic import BaseModel, ConfigDict
 
 from hassette.types.enums import BlockReason, ConnectionState
-from hassette.utils.exception_utils import failure_type_name
+from hassette.utils.exception_utils import exception_message, failure_type_name
 
 if typing.TYPE_CHECKING:
     from hassette import Hassette
     from hassette.core.app_lifecycle.registry import StatusChange
 
 
-LifecycleKind = Literal["app", "connection", "block"]
-"""The ``kind`` column, one per row source; ``026.sql`` constrains it to these."""
+LifecycleKind = Literal["app", "connection", "block", "service"]
+"""The ``kind`` column, one per row source; ``036.sql`` constrains it to these."""
 
 
 class AppDetails(BaseModel):
@@ -67,7 +68,20 @@ class BlockDetails(BaseModel):
     reason: BlockReason
 
 
-LifecycleDetails = AppDetails | ConnectionDetails | BlockDetails
+class ServiceDetails(BaseModel):
+    """``details`` of a service row."""
+
+    model_config = ConfigDict(frozen=True)
+
+    service: str
+    """The service's class name, as ``GET /api/health`` lists it."""
+    exception_type: str | None = None
+    """The failure's exception class name, on FAILED and CRASHED rows."""
+    error: str | None = None
+    """The failure's message, on FAILED and CRASHED rows."""
+
+
+LifecycleDetails = AppDetails | ConnectionDetails | BlockDetails | ServiceDetails
 
 
 def serialize_details(details: LifecycleDetails) -> str:
@@ -115,6 +129,29 @@ def record_block_change(
         hassette,
         lambda: LifecycleChange(
             kind="block", app_key=app_key, from_status=None, to_status=to_status, details=BlockDetails(reason=reason)
+        ),
+    )
+
+
+def record_service_change(
+    hassette: "Hassette",
+    service: str,
+    old: ResourceStatus,
+    new: ResourceStatus,
+    error: BaseException | None,
+) -> None:
+    """Record a framework service failing, or running again after it did."""
+    record_lifecycle_change(
+        hassette,
+        lambda: LifecycleChange(
+            kind="service",
+            from_status=old,
+            to_status=new,
+            details=ServiceDetails(
+                service=service,
+                exception_type=None if error is None else failure_type_name(error),
+                error=None if error is None else exception_message(error),
+            ),
         ),
     )
 

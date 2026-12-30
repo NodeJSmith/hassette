@@ -135,6 +135,7 @@ def make_mock_hassette(
     # Service failure reports — a synchronous no-op, like the harness's. Sealed, an unconfigured
     # attribute raises; unsealed, AsyncMock would return an unawaited coroutine.
     hassette.report_service_failure = Mock(return_value=None)
+    hassette.record_service_status = Mock(return_value=None)
     # The real failure channel, so sites still log their one ERROR; a Mock so tests can assert on reports.
     hassette.failure_sink = None
     hassette.report_failure = Mock(side_effect=partial(deliver_failure, hassette))

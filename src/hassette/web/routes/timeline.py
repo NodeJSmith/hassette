@@ -30,7 +30,7 @@ if TYPE_CHECKING:
 
 router = APIRouter(prefix="/timeline", tags=["timeline"])
 
-UntilQuery = Annotated[
+TimelineUntilQuery = Annotated[
     float | None,
     Query(
         allow_inf_nan=False,
@@ -40,7 +40,10 @@ UntilQuery = Annotated[
 ]
 AppKeyQuery = Annotated[
     str | None,
-    Query(description="Only this app. Connection changes and restarts are still listed, since they affect every app."),
+    Query(
+        description="Only this app. Restarts, service failures and connection changes are still listed, since they "
+        "affect every app."
+    ),
 ]
 MissReasonQuery = Annotated[
     list[ListenerMissReason] | None, Query(description="Only near misses dropped for one of these reasons.")
@@ -52,7 +55,7 @@ async def get_timeline(
     hassette: HassetteDep,
     telemetry: TelemetryDep,
     since: SinceQuery = None,
-    until: UntilQuery = None,
+    until: TimelineUntilQuery = None,
     app_key: AppKeyQuery = None,
     instance_name: InstanceNameQuery = None,
     include: Annotated[
@@ -90,7 +93,7 @@ async def get_timeline(
     limit: LimitQuery = TIMELINE_DEFAULT_LIMIT,
     cursor: Annotated[str | None, Query(description="The previous page's next_cursor.")] = None,
 ) -> TimelineResponse:
-    """Return recorded runs, near misses, writes, app, connection and block changes and restarts, newest first.
+    """Return recorded runs, near misses, writes, restarts, service failures and other changes, newest first.
 
     It reports what was recorded and draws no conclusions. Near misses are stored about 30 seconds after the drop.
     """
@@ -127,7 +130,7 @@ async def get_timeline(
 async def get_timeline_counts(
     telemetry: TelemetryDep,
     since: SinceQuery = None,
-    until: UntilQuery = None,
+    until: TimelineUntilQuery = None,
     app_key: AppKeyQuery = None,
     instance_name: InstanceNameQuery = None,
     miss_reason: MissReasonQuery = None,
