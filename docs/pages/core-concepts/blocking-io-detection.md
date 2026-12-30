@@ -59,11 +59,9 @@ Two other labels can appear in place of a call site. "Detected inside `<package>
 
 A Tier 1 entry appears only once its call site has stalled `blocking_io.min_events` times (default `2`) in the window. A lag finding is evidence, not proof: the stall may come from a busy host rather than the app line on the stack. A recurring stall at one line is much stronger evidence. One-off stalls stay in telemetry but are left off the list. Setting `min_events = 1` lists every Tier 1 stall. Tier 2 entries always appear, because interception catches the blocking call itself.
 
-With both tiers on (Tier 2 runs by default in `dev_mode`), one blocking call usually produces two entries: a Tier 1 stall at the app line and a Tier 2 entry naming the intercepted primitive. Both point at the same line to fix. The apps-list badge counts events from both tiers, so it also counts that call twice.
+With both tiers on (Tier 2 runs by default in `dev_mode`), one blocking call usually produces two entries: a Tier 1 stall at the app line and a Tier 2 entry naming the intercepted primitive. Both point at the same line to fix.
 
-**On the apps list.** An app that blocked the loop shows an amber **N blocking** badge next to its status. N is the sum of event counts over the entries on the app-wide overview, so one-off Tier 1 stalls below `min_events` don't count. The badge links to the app's overview.
-
-![The blocking badge on an apps-list row](../../_static/web_ui_apps_blocking_badge.png)
+**On the app's page.** The app-wide overview lists the findings for that app. The Apps page doesn't mark them, since a stall only makes things late.
 
 **On the diagnostics page.** Stalls that Hassette couldn't pin on an app appear in a [loop stalls panel](../web-ui/diagnostics.md#loop-stalls). These are never credited to an app, even when the stack contains app code.
 

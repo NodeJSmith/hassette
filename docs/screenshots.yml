@@ -123,6 +123,7 @@
   width: 1400
   height: 900
   wait: 2000
+  wait_for: "document.querySelector('[data-testid=\"apps-list\"]')"
 
 - url: "http://localhost:{port}/handlers"
   output: docs/_static/web_ui_handlers.png
@@ -234,18 +235,6 @@
   height: 900
   wait: 2000
 
-# cover_scheduler has autostart=false in scripts/demo_apps/hassette.toml, so its row
-# stays STOPPED and renders the "no autostart" chip. Crop to the whole row so
-# the chip shows in context (status dot, app key, class, chip, STATUS badge).
-# wait_for gates on the chip existing before the crop.
-- url: "http://localhost:{port}/apps"
-  output: docs/_static/web_ui_no_autostart_chip.png
-  selector: "[data-testid='app-row-cover_scheduler']"
-  width: 1400
-  height: 900
-  wait: 2000
-  wait_for: "document.querySelector('[data-testid=\"no-autostart-chip\"]')"
-
 # Full viewport capture to show the palette against the darkened backdrop
 - url: "http://localhost:{port}/apps"
   output: docs/_static/web_ui_detail_command_palette.png
@@ -280,18 +269,6 @@
   height: 900
   wait: 2000
   wait_for: "document.querySelector('[data-testid=\"instance-switcher\"]')"
-
-# JS expands the multi-instance row to reveal its per-instance action buttons. height
-# must be tall enough to contain the row in-viewport (a too-short viewport produced a
-# blank crop) even though the crop itself is tight to the row's bounding box.
-- url: "http://localhost:{port}/apps"
-  output: docs/_static/web_ui_instance_action_buttons.png
-  selector: "[data-testid='instance-row-motion_lights-backyard_kitchen']"
-  width: 1400
-  height: 900
-  wait: 2000
-  javascript: "document.querySelector('[data-testid=\"app-row-motion_lights\"]')?.querySelector('[data-testid=\"app-row-expand\"]')?.click()"
-  wait_for: "document.querySelector('[data-testid=\"instance-row-motion_lights-backyard_kitchen\"]')"
 
 - url: "http://localhost:{port}/logs"
   output: docs/_static/web_ui_detail_log_drawer.png
@@ -513,14 +490,6 @@
     toggle.click();
     })()
 
-- url: "http://localhost:{port}/apps"
-  output: docs/_static/web_ui_apps_blocking_badge.png
-  selector: "[data-testid='app-row-blocking_demo']"
-  width: 1400
-  height: 900
-  wait: 1000
-  wait_for: "document.querySelector('[data-testid=\"app-row-blocking_demo\"] [data-testid=\"blocking-badge\"]')"
-
 - url: "http://localhost:{port}/diagnostics"
   output: docs/_static/web_ui_diagnostics_loop_stalls.png
   selector: "[data-testid='diag-loop-stalls-panel']"
@@ -542,7 +511,7 @@
 # starts the app via the API, then waits for the alert banner to mention it.
 # Runs LAST on purpose — see the note on the skipped_result entry above.
 # ===========================================================================
-- url: "http://localhost:{port}/apps"
+- url: "http://localhost:{port}/logs"
   output: docs/_static/web_ui_degraded_banner.png
   selector: "[data-testid='alert-banner']"
   width: 1400
@@ -550,23 +519,6 @@
   wait: 2000
   wait_for: "document.querySelector('[data-testid=\"alert-banner\"]')?.textContent.includes('degraded_demo')"
   javascript: "fetch('/api/apps/degraded_demo/start',{method:'POST'})"
-
-# ===========================================================================
-# Needs-restart badge
-# stuck_demo has autostart=false. Its on_initialize starts a task that ignores
-# cancellation and then raises, so the failed-init teardown leaves the task
-# pending and flags the instance as needing a restart. JS starts the app via
-# the API, then waits for the badge on its row. Runs after degraded_banner: the
-# flag (and the alert banner it adds) persists for the rest of the run.
-# ===========================================================================
-- url: "http://localhost:{port}/apps"
-  output: docs/_static/web_ui_needs_restart_badge.png
-  selector: "[data-testid='app-row-stuck_demo']"
-  width: 1400
-  height: 900
-  wait: 1000
-  wait_for: "document.querySelector('[data-testid=\"app-row-stuck_demo\"] [data-testid=\"needs-restart-badge\"]')"
-  javascript: "fetch('/api/apps/stuck_demo/start',{method:'POST'})"
 
 # ===========================================================================
 # Session-expired view

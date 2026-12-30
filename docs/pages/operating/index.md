@@ -246,7 +246,7 @@ A flagged instance:
 
 - logs one ERROR naming the instance and what may still be running, such as the pending task names
 - reports `failed` with that reason until Hassette restarts, even after the app is stopped or removed from the config
-- appears in `hassette status`, is counted in the `Restart` column of `hassette app`, and gets a "needs restart" badge in the web UI
+- appears in `hassette status`, is counted in the `Restart` column of `hassette app`, and is listed on the web UI's Apps page as needing a look
 - carries `needs_restart` (the reason, pending task names and when it was flagged) on its instance in `GET /api/apps` and on `app_status_changed` WebSocket events, and its app carries `needs_restart_count`
 - isn't replaced until Hassette restarts, as described below
 
@@ -269,7 +269,7 @@ A job that fires more than `scheduler.behind_schedule_threshold_seconds` (defaul
 
 ## Database Degraded Mode
 
-When telemetry database reads fail, the web UI loses its telemetry data. Handler and job counts on the Apps page show a placeholder (`—`), or the page fails to load. Failed reads alone don't stop automations.
+When telemetry database reads fail, the web UI loses its telemetry data. The Apps page says it couldn't check every app, or fails to load. Failed reads alone don't stop automations.
 
 Sustained write failures do stop them. The database service fails after `max_consecutive_heartbeat_failures` health checks in a row (default 3) with no write progress. It is a required service, so Hassette exits non-zero. Automations stop until a restart policy or a manual start brings it back. A database that can't be opened at startup is fatal as well.
 
