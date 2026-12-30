@@ -23,6 +23,7 @@ from hassette.web.middleware import API_PREFIX, DefaultDenyMiddleware, FailedAut
 from hassette.web.routes.apps import router as apps_router
 from hassette.web.routes.auth import router as auth_router
 from hassette.web.routes.bus import router as bus_router
+from hassette.web.routes.calls import router as calls_router
 from hassette.web.routes.config import router as config_router
 from hassette.web.routes.executions import router as executions_router
 from hassette.web.routes.health import router as health_router
@@ -137,6 +138,7 @@ def create_fastapi_app(
     app.include_router(apps_router, prefix=API_PREFIX)
     app.include_router(auth_router, prefix=API_PREFIX)
     app.include_router(logs_router, prefix=API_PREFIX)
+    app.include_router(calls_router, prefix=API_PREFIX)
     app.include_router(executions_router, prefix=API_PREFIX)
     app.include_router(bus_router, prefix=API_PREFIX)
     app.include_router(config_router, prefix=API_PREFIX)

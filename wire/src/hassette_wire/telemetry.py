@@ -18,6 +18,7 @@ from hassette_wire.literals import (
     OpenAcceptedStatus,
     OpenApiWriteKind,
     OpenApiWriteOutcome,
+    OpenCallTargetKind,
     OpenErrorRateClass,
     OpenExecutionKind,
     OpenHealthStatus,
@@ -617,3 +618,53 @@ class JobTriggerResponse(BaseModel):
     status: OpenAcceptedStatus = "accepted"
     job_id: int
     job_name: str
+
+
+class CalledDevice(BaseModel):
+    """Something apps' service calls named as their target, and how many calls named it."""
+
+    model_config = ConfigDict(use_attribute_docstrings=True)
+
+    kind: OpenCallTargetKind
+    """What ``id`` identifies. A call that targets an area, device, floor or label is listed under that id, not under
+    the entities it reached, which aren't recorded."""
+    id: str
+    name: str | None = None
+    """The entity's friendly name in Home Assistant's current states. None when it has none, the entity is gone, or
+    ``kind`` isn't ``"entity"``."""
+    call_count: int
+    """How many calls in the time range named it."""
+    last_called_ts: float
+    """When the latest of those calls was sent."""
+
+
+class DeviceCall(BaseModel):
+    """One recorded write that named a device, with the run that made it."""
+
+    model_config = ConfigDict(use_attribute_docstrings=True)
+
+    call: ApiWrite
+    execution: Execution | None
+    """The run that made the call; its ``trigger`` and ``trigger_mode`` say what started it. None for a call made
+    outside any run, when the run's record isn't saved yet or was lost, and when the run is another app's, calling
+    through this app's ``Api``."""
+    handler: HandlerRef | None
+    """The handler or job that ran, as recorded with the run: it may since have been removed or renamed. None exactly
+    when ``execution`` is."""
+    trigger_type: str | None = None
+    """What kind of schedule started a job (``JobSummary.trigger_type``). None for a handler."""
+    trigger_label: str | None = None
+    """The job's schedule in words (``JobSummary.trigger_label``). None for a handler."""
+
+
+class DeviceCallsResponse(BaseModel):
+    """Recorded calls to the devices that match a request."""
+
+    model_config = ConfigDict(use_attribute_docstrings=True)
+
+    devices: list[CalledDevice]
+    """Every matching device with a call in the time range, most recently called first."""
+    calls: list[DeviceCall]
+    """The matching calls, newest first, up to the request's ``limit``."""
+    total: int
+    """How many calls match, counting a call that named several of the devices once."""

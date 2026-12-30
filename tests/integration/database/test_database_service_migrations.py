@@ -153,6 +153,7 @@ EXPECTED_TABLES = {
         "sent_ts",
         "resolved_ts",
     },
+    "api_write_targets": {"target_kind", "target_id", "sent_ts", "write_rowid"},
     "listener_misses": {
         "id",
         "listener_id",

@@ -105,6 +105,11 @@ reached Home Assistant."""
 
 OpenApiWriteOutcome = Annotated[ApiWriteOutcome | UnknownValue, LenientValue("ApiWriteOutcome")]
 
+CallTargetKind = Literal["entity", "device", "area", "floor", "label"]
+"""What kind of id a service call's target named: one of Home Assistant's target keys, without its ``_id``."""
+
+OpenCallTargetKind = Annotated[CallTargetKind | UnknownValue, LenientValue("CallTargetKind")]
+
 ListenerMissReason = Literal[
     "filter",
     "throttled",

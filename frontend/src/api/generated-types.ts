@@ -483,6 +483,48 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/calls": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Device Calls
+         * @description Return the newest recorded calls to matching devices, how many there are, and the devices.
+         *
+         *     With neither ``search`` nor ``entity_id``, every call that targeted something matches.
+         */
+        get: operations["get_device_calls_api_calls_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/calls/devices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Called Devices
+         * @description Return each matching device that had a call, with its call count, most recently called first.
+         */
+        get: operations["get_called_devices_api_calls_devices_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/executions/{execution_id}": {
         parameters: {
             query?: never;
@@ -1669,6 +1711,37 @@ export interface components {
             detail: string;
         };
         /**
+         * CalledDevice
+         * @description Something apps' service calls named as their target, and how many calls named it.
+         */
+        CalledDevice: {
+            /**
+             * Kind
+             * @description What ``id`` identifies. A call that targets an area, device, floor or label is listed under that id, not under
+             *     the entities it reached, which aren't recorded.
+             * @enum {string}
+             */
+            kind: "entity" | "device" | "area" | "floor" | "label";
+            /** Id */
+            id: string;
+            /**
+             * Name
+             * @description The entity's friendly name in Home Assistant's current states. None when it has none, the entity is gone, or
+             *     ``kind`` isn't ``"entity"``.
+             */
+            name?: string | null;
+            /**
+             * Call Count
+             * @description How many calls in the time range named it.
+             */
+            call_count: number;
+            /**
+             * Last Called Ts
+             * @description When the latest of those calls was sent.
+             */
+            last_called_ts: number;
+        };
+        /**
          * CausingWrite
          * @description The recorded API write whose Home Assistant context fired a handler execution.
          *
@@ -1843,6 +1916,55 @@ export interface components {
              * @default true
              */
             available: boolean;
+        };
+        /**
+         * DeviceCall
+         * @description One recorded write that named a device, with the run that made it.
+         */
+        DeviceCall: {
+            call: components["schemas"]["ApiWrite"];
+            /**
+             * @description The run that made the call; its ``trigger`` and ``trigger_mode`` say what started it. None for a call made
+             *     outside any run, when the run's record isn't saved yet or was lost, and when the run is another app's, calling
+             *     through this app's ``Api``.
+             */
+            execution: components["schemas"]["Execution"] | null;
+            /**
+             * @description The handler or job that ran, as recorded with the run: it may since have been removed or renamed. None exactly
+             *     when ``execution`` is.
+             */
+            handler: components["schemas"]["HandlerRef"] | null;
+            /**
+             * Trigger Type
+             * @description What kind of schedule started a job (``JobSummary.trigger_type``). None for a handler.
+             */
+            trigger_type?: string | null;
+            /**
+             * Trigger Label
+             * @description The job's schedule in words (``JobSummary.trigger_label``). None for a handler.
+             */
+            trigger_label?: string | null;
+        };
+        /**
+         * DeviceCallsResponse
+         * @description Recorded calls to the devices that match a request.
+         */
+        DeviceCallsResponse: {
+            /**
+             * Devices
+             * @description Every matching device with a call in the time range, most recently called first.
+             */
+            devices: components["schemas"]["CalledDevice"][];
+            /**
+             * Calls
+             * @description The matching calls, newest first, up to the request's ``limit``.
+             */
+            calls: components["schemas"]["DeviceCall"][];
+            /**
+             * Total
+             * @description How many calls match, counting a call that named several of the devices once.
+             */
+            total: number;
         };
         /**
          * EntityCommandResponse
@@ -4188,6 +4310,93 @@ export interface operations {
             };
             /** @description Validation Error */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    get_device_calls_api_calls_get: {
+        parameters: {
+            query?: {
+                /** @description Only devices whose friendly name or id contains this, ignoring case. An underscore in an id also matches a space. */
+                search?: string | null;
+                /** @description Only this entity. */
+                entity_id?: string | null;
+                since?: number | null;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeviceCallsResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description `telemetry_unavailable`: the telemetry store could not be read */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    get_called_devices_api_calls_devices_get: {
+        parameters: {
+            query?: {
+                /** @description Only devices whose friendly name or id contains this, ignoring case. An underscore in an id also matches a space. */
+                search?: string | null;
+                since?: number | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CalledDevice"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description `telemetry_unavailable`: the telemetry store could not be read */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };

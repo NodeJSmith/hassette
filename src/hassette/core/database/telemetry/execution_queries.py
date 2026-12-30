@@ -77,7 +77,7 @@ The write whose context the row's event carries: at most one (the earliest sent)
 never duplicates rows. Uses idx_aw_context. A row with no trigger_context_id reads NULL.
 """
 
-_EXECUTION_SELECT_COLUMNS = (
+EXECUTION_SELECT_COLUMNS = (
     "e.kind, e.listener_id, e.job_id, e.execution_start_ts, e.duration_ms, "
     "e.status, e.source_tier, e.error_type, e.error_message, e.error_traceback, "
     "e.execution_id, e.trigger_mode, e.retry_count, e.attempt_number, e.args_json, e.kwargs_json, "
@@ -87,7 +87,7 @@ _EXECUTION_SELECT_COLUMNS = (
     + CAUSED_BY_SUBQUERY.format(alias="e")
 )
 
-_API_WRITE_COLUMNS = (
+API_WRITE_COLUMNS = (
     "write_id, app_key, instance_name, execution_id, kind, operation, target, data, outcome, "
     "error_code, error_message, context_id, sent_ts, resolved_ts"
 )
@@ -222,7 +222,7 @@ class ExecutionQueriesMixin:
 
         where = " AND ".join(clauses) if clauses else SQL_NO_FILTER
         query = f"""
-            SELECT {_EXECUTION_SELECT_COLUMNS}
+            SELECT {EXECUTION_SELECT_COLUMNS}
             FROM executions e
             WHERE {where} {since_sql}
             ORDER BY e.execution_start_ts DESC
@@ -234,7 +234,7 @@ class ExecutionQueriesMixin:
     async def get_execution_by_id(self, execution_id: str) -> Execution | None:
         """Return a single execution record by its UUID, or None if not found."""
         query = f"""
-            SELECT {_EXECUTION_SELECT_COLUMNS}
+            SELECT {EXECUTION_SELECT_COLUMNS}
             FROM executions e
             WHERE e.execution_id = :execution_id
             LIMIT 1
@@ -248,7 +248,7 @@ class ExecutionQueriesMixin:
     async def get_api_writes_by_execution(self, execution_id: str, *, limit: int) -> tuple[list[ApiWrite], bool]:
         """Return one execution's API writes, oldest first, and whether more than ``limit`` exist."""
         query = f"""
-            SELECT {_API_WRITE_COLUMNS}
+            SELECT {API_WRITE_COLUMNS}
             FROM api_writes
             WHERE execution_id = :execution_id
             ORDER BY sent_ts, id
@@ -451,7 +451,7 @@ class ExecutionQueriesMixin:
             WITH picked AS (
                 SELECT app_key, run_id, MAX(start_ts) FROM ({candidates}) GROUP BY app_key
             )
-            SELECT {_EXECUTION_SELECT_COLUMNS},
+            SELECT {EXECUTION_SELECT_COLUMNS},
                    p.app_key,
                    COALESCE(l.instance_name, sj.instance_name) AS instance_name,
                    {SQL_HANDLER_REF_COLUMNS},
@@ -472,7 +472,7 @@ class ExecutionQueriesMixin:
         """
         query = f"""
             SELECT * FROM (
-                SELECT {_API_WRITE_COLUMNS},
+                SELECT {API_WRITE_COLUMNS},
                        ROW_NUMBER() OVER (PARTITION BY execution_id ORDER BY sent_ts, id) AS position,
                        COUNT(*) OVER (PARTITION BY execution_id) AS call_count
                 FROM api_writes
@@ -504,7 +504,7 @@ class ExecutionQueriesMixin:
         # that run's handler from being reported as this app's.
         query = f"""
             WITH refused AS (
-                SELECT {_API_WRITE_COLUMNS}, COUNT(*) AS refused_count, MAX(sent_ts) AS latest_ts
+                SELECT {API_WRITE_COLUMNS}, COUNT(*) AS refused_count, MAX(sent_ts) AS latest_ts
                 FROM api_writes
                 WHERE outcome IN {SQL_REFUSED_OUTCOMES} {since_sql}
                 GROUP BY app_key, instance_name

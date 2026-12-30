@@ -88,6 +88,8 @@ Each API route has one method. Each returns a `hassette-wire` model, or a list o
 | `trigger_job(job_id)` | `POST /api/scheduler/jobs/{job_id}/trigger` |
 | `get_recent_logs()` | `GET /api/logs/recent` |
 | `get_execution_detail(execution_id)` | `GET /api/executions/{execution_id}` |
+| `get_device_calls()` | `GET /api/calls` |
+| `get_called_devices()` | `GET /api/calls/devices` |
 | `set_log_level(logger, level)` | `PUT /api/logs/level` |
 | `get_config()` | `GET /api/config` |
 
