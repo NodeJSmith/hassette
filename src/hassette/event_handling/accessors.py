@@ -18,7 +18,8 @@ Examples:
     value_is = P.ValueIs(source=A.get_service_data_key("brightness_pct"), condition=100)
 
     self.bus.on_call_service(
-        "light.turn_on",
+        "light",
+        "turn_on",
         handler=handler,
         where=value_is,
         name="full_brightness_turn_on",
@@ -39,7 +40,8 @@ Examples:
     self.bus.on_state_change(
         "sensor.my_device_location",
         handler=handler,
-        changed_to=value_is,
+        changed=False,
+        where=value_is,
         name="device_location",
     )
     ```
@@ -271,7 +273,7 @@ def get_all_changes(
     """Get a dict of changed state and attribute values between old and new states.
 
     Args:
-        exclude (Sequence[str], optional): List of attribute names to exclude from the changes. Defaults to fields
+        exclude (Sequence[str], optional): Keys to leave out, at every nesting level. Defaults to fields
             that change every state update (e.g., `last_updated`, `last_changed`, `context`).
 
     Returns:
