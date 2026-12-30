@@ -48,7 +48,7 @@ People come here because something happened that shouldn't have, or something di
 - What a list leaves out is counted in a "Not listed" line above it, and each count is a link that lists them.
 - A row's problem comes before its time: "1 call refused", then "Ran today 10:05 AM".
 - A search or filter that finds nothing says so in one panel where the list would be.
-- Labels are plain nouns: Activity, Trigger, Filter, Logs. An event that a filter stopped "did not pass filter", and the reason reads "`is_dark` was False".
+- Wording follows `.claude/rules/ui-wording.md`. Labels are plain nouns: Activity, Trigger, Filter, Logs. An event that a filter stopped "did not pass filter", and the reason reads "`is_dark` was False".
 - The headline never claims more than Hassette recorded. A finished run and an accepted call don't prove the device moved.
 
 ## Apps
@@ -120,12 +120,12 @@ This page is about Hassette itself: is it working, and was it working when somet
 - Details lists what Hassette lost or failed to do, under the same parts, including counters at zero. A part with no counters is named at the end. Counters that lose the same thing for different reasons share a row, which opens to the reasons, the times and what it means for the reader. Amber marks a count above zero. A freeze only made things late, so it's never amber.
 - Leave out anything Hassette skips on purpose or that fixes itself, such as a browser that fell behind and reconnected.
 - Counters that belong to one handler or job, such as triggers skipped because it was still running, go on App Detail with that handler.
-- When Hassette can't reach Home Assistant, the sidebar says so on every page. That's separate from the browser losing Hassette.
+- When Hassette can't reach Home Assistant, the top bar says so on every page. That's separate from the browser losing Hassette.
 - Status comes from the running process and history from the database, so the page still says what's wrong when the database can't be read. "Working normally" waits for the database to answer.
 
 ## Jump to
 
-- "Jump to" sits at the end of the top bar on every page and opens with Ctrl+K or Cmd+K. On a phone it's a search icon at the far end of the header, after the connection status, with the menu button at the other end.
+- "Jump to" sits in the top bar on every page, with only the connection dot after it, and opens with Ctrl+K or Cmd+K. On a phone it's a search icon at the far end of the header, after the connection status, with the menu button at the other end.
 - It finds apps, handlers, scheduled jobs, the devices apps called, pages, and actions such as "Reload changed apps". Before anything is typed, it lists the pages and actions. Enter picks the first match and Esc closes it.
 - A device gets one line however many calls it had, with the count: "Stair ceiling, 7 calls in the last 24 hours". The count follows the selected time range, or on Config the one last selected. Picking it opens Apps with that device in the search, which lists the calls. The calls themselves aren't listed in Jump to.
 - A handler or job opens App Detail with that handler picked.
@@ -150,7 +150,7 @@ Each of these exists once, in `frontend/src/components/new-look/` unless another
 | Setting row | `setting-row.tsx` | Config, and App Detail's Config tab |
 | Devices, names from code and what a run did | `run-text.tsx` | Apps, App Detail |
 | A docstring's description | `rst-text.tsx` | Config, and App Detail's Config tab |
-| Status dot | `dot.tsx` | App Detail, Logs, Diagnostics, sidebar |
+| Status dot | `dot.tsx` | App Detail, Logs, Diagnostics, top bar |
 | Traceback and other preformatted blocks | `traceback.tsx` | App Detail, Logs, Diagnostics |
 | Text link | `text-link.ts` | Every page |
 | Tabs | `tabs.tsx` | App Detail, Diagnostics |
@@ -191,7 +191,7 @@ This trail should be visible in page structure and links, not only available thr
 
 ### Lead With Health
 
-Connection state and app health should be understandable at a glance. The sidebar keeps the connection status visible. Failed apps lead the Apps page. No banner repeats them on other pages.
+Connection state and app health should be understandable at a glance. The far end of the top bar keeps the connection status visible: a dot, with words only when something is wrong. Failed apps lead the Apps page. No banner repeats them on other pages.
 
 ### Make Exceptions Louder
 
@@ -255,7 +255,7 @@ Breakpoints are registered in `frontend/src/global.css`'s `@theme inline` block 
 - A page shows `Spinner` until its main query answers. A refetch (a new time range, a filter) keeps what's on screen.
 - A failure shows at the level it affects, as `ErrorAlert` or in the headline, and the rest of the page keeps working.
 - A list with nothing to show says so in `NothingMatches`, in a sentence about what was asked for.
-- Connection state lives in the sidebar (`components/shared/system-health.tsx`), not in per-page errors. Failed apps are status, not loading errors: Apps leads with them. The banners (`components/layout/alert-banner.tsx`) are for a rejected config edit and degraded telemetry.
+- Connection state lives in the top bar, or a phone's header (`components/shared/system-health.tsx`), not in per-page errors. Failed apps are status, not loading errors: Apps leads with them. The banners (`components/layout/alert-banner.tsx`) are for a rejected config edit and degraded telemetry.
 
 ## Accessibility
 
