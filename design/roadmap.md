@@ -50,7 +50,7 @@ milestone that turned out not to be needed out of it, then close the milestone.
 **Web UI redesign** (milestone *Web UI Redesign*). Every page gets an approved mock-up before any is
 built (#5251), so the shared pieces fit all of them. Then the build: Apps first, because it's smaller
 and creates the shared pieces, then App Detail, then the sidebar and status bar, then the other four
-pages. Direction: `design/context.md`, Target Direction.
+pages. Direction: `design/context.md`.
 
 *App Reload Without Restart* is all on `main` and is being tried in a downstream app before it's
 released. If the trial finds a problem, fixing it comes first. Once the release is out, close that

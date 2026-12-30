@@ -1,7 +1,6 @@
-/* The web UI's look (design/context.md, Target Direction). The values come from the approved mock-up,
+/* The web UI's look (design/context.md, The Look). The values come from the approved mock-up,
    design/research/2026-12-28-ui-direction/mockup.html. The shell reads them on every page,
-   and global.css maps its page, surface, text and line tokens onto them. A redesigned page renders <NewLookPage>
-   (components/new-look). */
+   and global.css maps its own and shadcn's tokens onto them. A page renders <NewLookPage> (components/new-look). */
 :root {
   --look-page: #edf1f7;
   --look-panel: #fff;

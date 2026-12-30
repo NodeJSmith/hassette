@@ -1,9 +1,9 @@
 # UI direction: Apps, App Detail, Logs, Diagnostics and Config
 
 **Date:** 2026-12-28
-**Status:** All five pages and every App Detail tab are approved, in light and dark, and were reviewed side by side on 2026-12-29. Not built.
+**Status:** All five pages and every App Detail tab are approved, in light and dark, and were reviewed side by side on 2026-12-29. Since built.
 
-`mockup.html` shows the pages with made-up data. Adding `#detail`, `#logs`, `#diagnostics` or `#config` to its address opens that page first. Open it in a browser. The rules it settled are in `design/context.md`, Target Direction. This file records what was tried and why, so a later session doesn't reopen it.
+`mockup.html` shows the pages with made-up data. Adding `#detail`, `#logs`, `#diagnostics` or `#config` to its address opens that page first. Open it in a browser. The rules it settled are in `design/context.md`. This file records what was tried and why, so a later session doesn't reopen it.
 
 ## What the pages are for
 
