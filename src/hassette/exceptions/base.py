@@ -18,21 +18,21 @@ class HassetteBlockingIOWarning(RuntimeWarning):
 
     Integrates with ``-W error``/``pytest.warns``/``filterwarnings`` like any ``RuntimeWarning``.
 
-    ``str()`` gives the headline followed by ``stack``, when there is one. Hassette's log pipeline stores the two
-    apart, as ``summary`` and ``stack``.
+    ``str()`` gives ``summary`` followed by ``stack``, when there is one. Hassette stores the two apart: a log
+    record's message holds ``summary``, and its ``stack`` holds ``stack``.
     """
+
+    summary: str
+    """The message without the stack."""
 
     stack: str | None
     """The blocked thread's stack as text, headed by a line saying what it is. ``None`` when none was captured."""
 
-    def __init__(self, *args: object, stack: str | None = None) -> None:
-        super().__init__(*args)
+    def __init__(self, summary: str = "", stack: str | None = None) -> None:
+        # Both go into ``args``: pytest-xdist and pickle rebuild a warning by calling its class with them.
+        super().__init__(summary, stack)
+        self.summary = summary
         self.stack = stack
-
-    @property
-    def summary(self) -> str:
-        """The message without the stack."""
-        return super().__str__()
 
     def __str__(self) -> str:
         return f"{self.summary}\n{self.stack}" if self.stack else self.summary

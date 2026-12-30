@@ -131,6 +131,15 @@ This applies when upgrading from 0.72 or earlier, to code that reads blocking fi
 - **`kind`:** each entry in a finding's `handlers` now has `"handler"` or `"job"` as its `kind`. It said `"listener"` where every other response said `"handler"`. Change any check for `"listener"`.
 - **`BlockingHandlerRef`** is now `HandlerRef`, imported from `hassette_wire`. Its fields are the same.
 
+## Log Messages No Longer Include the Call Stack
+
+This applies when upgrading from 0.72 or earlier, to code that reads log lines from the web API, `hassette log --json` or `hassette-client`. Nothing changes for apps.
+
+- **`stack`:** a line logged with `stack_info=True` now has its call stack in `stack`. It used to be at the end of `message`. The event loop stall warning's stack moved the same way.
+- **Blocking warnings:** the `message` of a logged `HassetteBlockingIOWarning` now starts with `HassetteBlockingIOWarning:`. It used to start with a file path and line number inside Hassette.
+
+Lines stored before the upgrade keep the stack in `message`, and their `stack` is empty.
+
 ## The App Config Response Lists Instances
 
 This applies when upgrading from 0.72 or earlier, to code that reads `GET /api/apps/{key}/config`, `hassette app config --json` or `hassette-client`. Nothing changes for apps.

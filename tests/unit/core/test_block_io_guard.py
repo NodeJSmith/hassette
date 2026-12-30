@@ -292,6 +292,13 @@ def test_warning_survives_pickling_with_its_stack() -> None:
     assert (copied.summary, copied.stack) == ("stalled", "s")
 
 
+def test_warning_can_be_rebuilt_from_its_args() -> None:
+    """pytest-xdist sends a warning's ``args`` to the controller and calls the class with them."""
+    rebuilt = HassetteBlockingIOWarning(*HassetteBlockingIOWarning("stalled", stack="s").args)
+
+    assert (rebuilt.summary, rebuilt.stack) == ("stalled", "s")
+
+
 def test_warning_without_a_stack_prints_its_message_alone() -> None:
     warning = HassetteBlockingIOWarning("stalled")
 
