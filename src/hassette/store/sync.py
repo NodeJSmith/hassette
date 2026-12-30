@@ -58,6 +58,7 @@ class SyncStore:
 
     def _connect(self) -> sqlite3.Connection:
         conn = sqlite3.connect(self.db_path, isolation_level=None, timeout=SQLITE_BUSY_TIMEOUT_MS / 1000)
+        conn.text_factory = bytes  # an externally written TEXT value can be invalid UTF-8, which decode() reports
         for pragma in WRITE_PRAGMAS:
             conn.execute(pragma)
         return conn

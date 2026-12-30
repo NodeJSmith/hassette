@@ -34,6 +34,15 @@ def write_raw_row(db_path: Path, key: str, blob: bytes, expires_at: float | None
         conn.close()
 
 
+def write_raw_text_row(db_path: Path, key: str, value: bytes, expires_at: float | None = None) -> None:
+    """Write a row whose value is TEXT, as an outside tool might; the store itself only writes BLOBs."""
+    conn = sqlite3.connect(db_path, isolation_level=None)
+    try:
+        conn.execute("INSERT INTO store_entries VALUES (?, CAST(? AS TEXT), ?)", (key, value, expires_at))
+    finally:
+        conn.close()
+
+
 def row_count(db_path: Path) -> int:
     conn = sqlite3.connect(db_path)
     try:
@@ -118,6 +127,41 @@ async def test_expired_unreadable_row_is_deleted_and_returns_default(store: Asyn
     write_raw_row(store.db_path, "old", b"not json", expires_at=time.time() - 10)
 
     assert await store.get("old", default="fallback") == "fallback"
+    assert row_count(store.db_path) == 0
+
+
+async def test_reading_an_undecodable_text_row_does_not_make_later_reads_stale(store: AsyncStore) -> None:
+    """A row that isn't valid UTF-8 raises ValueError and leaves no read open to serve old values from."""
+    write_raw_text_row(store.db_path, "bad", b"\xff")
+    await store.set("key", "old")
+
+    with pytest.raises(ValueError, match="'bad'"):
+        await store.get("bad")
+
+    await store.set("key", "new")
+    assert await store.get("key") == "new"
+
+
+async def test_sync_undecodable_text_row_raises_value_error(store: AsyncStore) -> None:
+    write_raw_text_row(store.db_path, "bad", b"\xff")
+
+    with pytest.raises(ValueError, match="'bad'"):
+        await asyncio.to_thread(store.sync.get, "bad")
+
+
+@pytest.mark.parametrize("value", [b"1", b"\xff"], ids=["valid", "undecodable"])
+async def test_expired_text_row_is_deleted_on_read(store: AsyncStore, value: bytes) -> None:
+    write_raw_text_row(store.db_path, "old", value, expires_at=time.time() - 10)
+
+    assert await store.get("old", default="fallback") == "fallback"
+    assert row_count(store.db_path) == 0
+
+
+@pytest.mark.parametrize("value", [b"1", b"\xff"], ids=["valid", "undecodable"])
+async def test_sync_expired_text_row_is_deleted_on_read(store: AsyncStore, value: bytes) -> None:
+    write_raw_text_row(store.db_path, "old", value, expires_at=time.time() - 10)
+
+    assert await asyncio.to_thread(store.sync.get, "old", default="fallback") == "fallback"
     assert row_count(store.db_path) == 0
 
 

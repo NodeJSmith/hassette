@@ -58,8 +58,8 @@ DELETE_EXPIRED_SQL = (
 )
 """Delete a row only if it is still the one the reader saw. Parameters: key, value, expires_at.
 
-The casts compare bytes: ``AsyncStore`` reads an externally written TEXT value as bytes, and SQLite never treats a
-BLOB as equal to TEXT.
+The casts make the comparison byte-for-byte: both stores read an externally written TEXT value as bytes, and SQLite
+never treats a BLOB as equal to TEXT.
 """
 
 DELETE_KEY_SQL = f"DELETE FROM {TABLE} WHERE key = ?"  # noqa: S608
