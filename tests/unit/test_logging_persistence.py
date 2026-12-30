@@ -18,6 +18,7 @@ import pytest
 
 from hassette.exceptions import WriteQueueUnavailableError
 from hassette.logging_ import DEQUEUE_TIMEOUT_SECONDS, HassetteQueueListener, LogPersistenceHandler
+from hassette.pipeline_counters import PipelineCounter, PipelineCounters
 from tests.support.log_factories import make_log_record
 
 
@@ -61,7 +62,7 @@ def _persistence_handler(
     loop = asyncio.new_event_loop()
     if db_service is None:
         db_service = _make_dropping_db_service()
-    handler = LogPersistenceHandler(db_service, loop)
+    handler = LogPersistenceHandler(db_service, loop, PipelineCounters())
     try:
         yield handler, loop
     finally:
@@ -75,6 +76,11 @@ def _emit_records(handler: LogPersistenceHandler, count: int) -> None:
         handler.emit(make_log_record(msg=f"msg{i}"))
 
 
+def _dropped(handler: LogPersistenceHandler) -> int:
+    """Records ``handler`` counted as never reaching the DB write queue."""
+    return handler.counters.get(PipelineCounter.LOG_DB_WRITE_QUEUE_OVERFLOW)
+
+
 class TestLogPersistenceHandlerBatching:
     """LogPersistenceHandler batches records and flushes at threshold."""
 
@@ -85,7 +91,7 @@ class TestLogPersistenceHandlerBatching:
 
             # enqueue() returns False → the whole batch is dropped after flush
             loop.run_until_complete(asyncio.sleep(0))
-            assert handler.db_write_queue_drops == LogPersistenceHandler.BATCH_SIZE
+            assert _dropped(handler) == LogPersistenceHandler.BATCH_SIZE
             assert len(handler._batch) == 0
 
     def test_batch_does_not_flush_below_threshold(self) -> None:
@@ -96,7 +102,7 @@ class TestLogPersistenceHandlerBatching:
         with _persistence_handler(db_service) as (handler, _loop):
             _emit_records(handler, LogPersistenceHandler.BATCH_SIZE - 1)
 
-            assert handler.db_write_queue_drops == 0
+            assert _dropped(handler) == 0
             assert len(handler._batch) == LogPersistenceHandler.BATCH_SIZE - 1
 
     def test_flush_if_pending_drains_partial_batch(self) -> None:
@@ -106,19 +112,19 @@ class TestLogPersistenceHandlerBatching:
 
             handler.flush_if_pending()
             loop.run_until_complete(asyncio.sleep(0))
-            assert handler.db_write_queue_drops == 10
+            assert _dropped(handler) == 10
             assert len(handler._batch) == 0
 
     def test_drops_records_on_queue_full(self) -> None:
         """Records are counted as dropped when enqueue() returns False (queue full)."""
         with _persistence_handler() as (handler, loop):
-            assert handler.db_write_queue_drops == 0
+            assert _dropped(handler) == 0
 
             _emit_records(handler, 100)
 
             handler.flush_if_pending()
             loop.run_until_complete(asyncio.sleep(0))
-            assert handler.db_write_queue_drops == 100
+            assert _dropped(handler) == 100
 
     def test_batches_records_at_every_level(self) -> None:
         """The handler has no level floor of its own: a DEBUG record a logger emitted is stored (spec 148 D2)."""
@@ -135,7 +141,7 @@ class TestLogPersistenceHandlerBatching:
 
             handler.close()
             loop.run_until_complete(asyncio.sleep(0))
-            assert handler.db_write_queue_drops == 5
+            assert _dropped(handler) == 5
             assert len(handler._batch) == 0
 
     def test_flush_on_closed_loop_counts_dropped(self) -> None:
@@ -146,7 +152,7 @@ class TestLogPersistenceHandlerBatching:
             loop.close()
             handler.close()
 
-            assert handler.db_write_queue_drops == 3
+            assert _dropped(handler) == 3
             assert len(handler._batch) == 0
 
     def test_drops_a_record_without_author_alone(self) -> None:
@@ -191,22 +197,13 @@ class TestRecordLevelNormalization:
     def test_level_comes_from_the_number(self, levelno: int, levelname: str, expected: str) -> None:
         record = make_log_record(level=levelno)
         record.levelname = levelname
-        handler = LogPersistenceHandler(db_service=MagicMock(), loop=MagicMock())
+        handler = LogPersistenceHandler(db_service=MagicMock(), loop=MagicMock(), counters=PipelineCounters())
 
         assert handler.record_to_dict(record)["level"] == expected
 
 
 class TestLogPersistenceDropCountWithDB:
     """LogPersistenceHandler counts drops caused by DB queue-full backpressure."""
-
-    def test_db_write_queue_drops_increments_on_enqueue_failure(self) -> None:
-        """When enqueue() returns False (queue full), db_write_queue_drops increases."""
-        with _persistence_handler() as (handler, loop):
-            _emit_records(handler, LogPersistenceHandler.BATCH_SIZE)
-
-            loop.run_until_complete(asyncio.sleep(0))
-
-            assert handler.db_write_queue_drops == LogPersistenceHandler.BATCH_SIZE
 
     def test_db_write_queue_drops_increments_on_db_shutdown(self) -> None:
         """When enqueue() raises WriteQueueUnavailableError (DB shut down), db_write_queue_drops increases."""
@@ -216,7 +213,7 @@ class TestLogPersistenceDropCountWithDB:
 
             loop.run_until_complete(asyncio.sleep(0))
 
-            assert handler.db_write_queue_drops == LogPersistenceHandler.BATCH_SIZE
+            assert _dropped(handler) == LogPersistenceHandler.BATCH_SIZE
 
 
 class TestDequeueTimeoutFlush:
@@ -229,7 +226,7 @@ class TestDequeueTimeoutFlush:
         q: queue.Queue[logging.LogRecord] = queue.Queue()
         loop = asyncio.new_event_loop()
         db_service = _make_dropping_db_service()
-        persistence = LogPersistenceHandler(db_service, loop)
+        persistence = LogPersistenceHandler(db_service, loop, PipelineCounters())
 
         listener = HassetteQueueListener(q, persistence)
         listener.start()
@@ -241,7 +238,10 @@ class TestDequeueTimeoutFlush:
         # listener thread schedules onto ``loop``, so each iteration runs the loop briefly.
         deadline = time.monotonic() + DEQUEUE_TIMEOUT_SECONDS * 10
         try:
-            while persistence.db_write_queue_drops < 1 and time.monotonic() < deadline:
+            while (
+                persistence.counters.get(PipelineCounter.LOG_DB_WRITE_QUEUE_OVERFLOW) < 1
+                and time.monotonic() < deadline
+            ):
                 loop.run_until_complete(asyncio.sleep(0.01))
         finally:
             listener.stop()
@@ -249,7 +249,7 @@ class TestDequeueTimeoutFlush:
             loop.close()
 
         # The record was flushed by the timeout, then dropped (enqueue returns False)
-        assert persistence.db_write_queue_drops == 1, (
+        assert persistence.counters.get(PipelineCounter.LOG_DB_WRITE_QUEUE_OVERFLOW) == 1, (
             f"dequeue-timeout flush did not happen within {DEQUEUE_TIMEOUT_SECONDS * 10:.1f}s"
         )
         assert len(persistence._batch) == 0

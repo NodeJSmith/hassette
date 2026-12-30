@@ -9,6 +9,7 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 
 from hassette.bus.error_context import BusErrorContext
+from hassette.pipeline_counters import PipelineCounter
 from hassette.scheduler.error_context import SchedulerErrorContext
 from tests.support.factories import make_invoke_handler_cmd
 from tests.support.helpers import HANG_GUARD_TIMEOUT_SECONDS
@@ -177,7 +178,7 @@ class TestBusErrorHandlerInvocation:
         await drain_spawned_tasks(executor)
 
         # No tasks spawned
-        assert executor._error_handler_failures == 0
+        assert executor.hassette.pipeline_counters.get(PipelineCounter.ERROR_HANDLER_HANDLER_RAISED) == 0
 
     async def test_error_handler_failure_reported_with_owner(self) -> None:
         """An error handler that raises is reported with the listener's owner, never propagated."""
@@ -194,14 +195,14 @@ class TestBusErrorHandlerInvocation:
         await executor.execute_handler(cmd)
         await drain_spawned_tasks(executor)
 
-        assert executor._error_handler_failures == 1
+        assert executor.hassette.pipeline_counters.get(PipelineCounter.ERROR_HANDLER_HANDLER_RAISED) == 1
         report = cast("MagicMock", executor.hassette.report_failure)
         last = report.call_args_list[-1]
         assert last.args == (listener.invoker.task_bucket.parent, handler_exc)
         assert "raised by an error handler" in last.kwargs["note"]
 
     async def test_error_handler_failure_increments_counter(self) -> None:
-        """_error_handler_failures is incremented each time a handler fails."""
+        """ERROR_HANDLER_HANDLER_RAISED is incremented each time a handler fails."""
         executor = make_executor()
 
         async def bad_handler(_ctx: BusErrorContext) -> None:
@@ -214,10 +215,10 @@ class TestBusErrorHandlerInvocation:
             await executor.execute_handler(cmd)
 
         await drain_spawned_tasks(executor)
-        assert executor._error_handler_failures == 3
+        assert executor.hassette.pipeline_counters.get(PipelineCounter.ERROR_HANDLER_HANDLER_RAISED) == 3
 
     async def test_error_handler_timeout_logs_warning(self) -> None:
-        """When error handler times out, _error_handler_failures is incremented."""
+        """When error handler times out, ERROR_HANDLER_HANDLER_RAISED is incremented."""
         executor = make_executor()
         executor.hassette.config.lifecycle.error_handler_timeout_seconds = 0.01
 
@@ -231,7 +232,7 @@ class TestBusErrorHandlerInvocation:
         await executor.execute_handler(cmd)
         await drain_spawned_tasks(executor)
 
-        assert executor._error_handler_failures == 1
+        assert executor.hassette.pipeline_counters.get(PipelineCounter.ERROR_HANDLER_HANDLER_RAISED) == 1
 
     async def test_error_handler_runs_in_owner_bucket(self) -> None:
         """The error handler is spawned in the failed handler's owner's bucket, not the executor's (D2)."""
@@ -293,10 +294,10 @@ class TestBusErrorHandlerInvocation:
         assert "in handler Listener<test>" in report.call_args.kwargs["note"]
         assert len(error_handler_called) == 1
 
-    async def test_get_error_handler_failures_api(self) -> None:
-        """get_error_handler_failures() returns the counter value."""
+    async def test_error_handler_failures_are_counted(self) -> None:
+        """A failing error handler counts under ERROR_HANDLER_HANDLER_RAISED."""
         executor = make_executor()
-        assert executor.get_error_handler_failures() == 0
+        assert executor.hassette.pipeline_counters.get(PipelineCounter.ERROR_HANDLER_HANDLER_RAISED) == 0
 
         async def bad_handler(_ctx: BusErrorContext) -> None:
             raise RuntimeError("oops")
@@ -308,7 +309,7 @@ class TestBusErrorHandlerInvocation:
         await executor.execute_handler(cmd)
         await drain_spawned_tasks(executor)
 
-        assert executor.get_error_handler_failures() == 1
+        assert executor.hassette.pipeline_counters.get(PipelineCounter.ERROR_HANDLER_HANDLER_RAISED) == 1
 
 
 class TestSchedulerErrorHandlerInvocation:
@@ -399,10 +400,10 @@ class TestSchedulerErrorHandlerInvocation:
         await executor.execute_job(cmd)
         await drain_spawned_tasks(executor)
 
-        assert executor._error_handler_failures == 0
+        assert executor.hassette.pipeline_counters.get(PipelineCounter.ERROR_HANDLER_HANDLER_RAISED) == 0
 
     async def test_error_handler_failure_increments_counter(self) -> None:
-        """_error_handler_failures incremented when scheduler handler raises."""
+        """ERROR_HANDLER_HANDLER_RAISED incremented when scheduler handler raises."""
         executor = make_executor()
 
         async def bad(_ctx: SchedulerErrorContext) -> None:
@@ -414,10 +415,10 @@ class TestSchedulerErrorHandlerInvocation:
         await executor.execute_job(cmd)
         await drain_spawned_tasks(executor)
 
-        assert executor._error_handler_failures == 1
+        assert executor.hassette.pipeline_counters.get(PipelineCounter.ERROR_HANDLER_HANDLER_RAISED) == 1
 
     async def test_error_handler_timeout_increments_counter(self) -> None:
-        """_error_handler_failures incremented when scheduler handler times out."""
+        """ERROR_HANDLER_HANDLER_RAISED incremented when scheduler handler times out."""
         executor = make_executor()
         executor.hassette.config.lifecycle.error_handler_timeout_seconds = 0.01
 
@@ -430,4 +431,4 @@ class TestSchedulerErrorHandlerInvocation:
         await executor.execute_job(cmd)
         await drain_spawned_tasks(executor)
 
-        assert executor._error_handler_failures == 1
+        assert executor.hassette.pipeline_counters.get(PipelineCounter.ERROR_HANDLER_HANDLER_RAISED) == 1

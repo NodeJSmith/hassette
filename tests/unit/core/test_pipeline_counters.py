@@ -4,7 +4,7 @@ import threading
 from pathlib import Path
 
 from hassette.core.core import Hassette
-from hassette.core.pipeline_counters import CounterKind, PipelineCounter, PipelineCounters
+from hassette.pipeline_counters import CounterKind, PipelineCounter, PipelineCounters
 from hassette.testing.config import make_test_config
 
 THREAD_COUNT = 8

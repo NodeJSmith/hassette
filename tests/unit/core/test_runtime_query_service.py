@@ -12,12 +12,12 @@ from pydantic import TypeAdapter, ValidationError
 from hassette.clock import Clock
 from hassette.core.app_lifecycle.handler import AppHandler
 from hassette.core.app_lifecycle.registry import AppRegistry, StatusChange
-from hassette.core.pipeline_counters import PipelineCounter, PipelineCounters
 from hassette.core.runtime_query_service import WS_CLIENT_QUEUE_MAX, RuntimeQueryService
 from hassette.events.hassette import (
     HassetteExecutionCompletedEvent,
     HassetteServiceEvent,
 )
+from hassette.pipeline_counters import PipelineCounter, PipelineCounters
 from hassette.schemas import NeedsRestartInfo
 from hassette.schemas.app_snapshots import AppFullSnapshot, AppStatusSnapshot
 from hassette.schemas.ws_queue import WsClientSignal
@@ -64,9 +64,7 @@ def mock_hassette():
     hassette.runtime_query_service = hassette._runtime_query_service
     hassette.pipeline_counters = PipelineCounters()
 
-    # The log health helpers are synchronous; replace AsyncMock with Mock
-    hassette.get_log_queue_drops = Mock(return_value=0)
-    hassette.get_db_write_queue_drops = Mock(return_value=0)
+    # The log health helper is synchronous; replace AsyncMock with Mock
     hassette.is_log_persistence_active = Mock(return_value=True)
     hassette._bus_service.pending_wait_for_count = 0
 
@@ -569,8 +567,8 @@ class TestSystemStatus:
             assert isinstance(service.status, ResourceStatus)
 
     def test_get_system_status_reports_log_drop_counters_independently(self, runtime: RuntimeQueryService) -> None:
-        cast("AsyncMock", runtime.hassette).get_log_queue_drops.return_value = 3
-        cast("AsyncMock", runtime.hassette).get_db_write_queue_drops.return_value = 7
+        runtime.hassette.pipeline_counters.increment(PipelineCounter.LOG_QUEUE_OVERFLOW, 3)
+        runtime.hassette.pipeline_counters.increment(PipelineCounter.LOG_DB_WRITE_QUEUE_OVERFLOW, 7)
 
         status = runtime.get_system_status()
 

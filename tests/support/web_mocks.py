@@ -25,6 +25,7 @@ from hassette.config.models import DEFAULT_WEB_API_PORT
 from hassette.core.runtime_query_service import RuntimeQueryService
 from hassette.core.state_proxy_sync import StateCacheFreshness
 from hassette.integration.declarations import CommandDispatchResult, CommittedEntity, IntegrationPlatform
+from hassette.pipeline_counters import PipelineCounters
 from hassette.schemas.app_outcomes import AppReload, InstanceOutcome, OutcomeResult
 from hassette.schemas.app_snapshots import AppManifestInfo, AppStatusSnapshot
 from hassette.schemas.summary_models import AppHealthAggregates
@@ -101,12 +102,7 @@ def wire_root_fields(hassette: MagicMock) -> None:
     # fast path instead of silently no-op'ing through a MagicMock .loop.call_soon_threadsafe().
     hassette.loop_thread_id = threading.get_ident()
 
-    hassette.get_drop_counters.return_value = (0, 0, 0)
-
-    # Pydantic coerces a bare MagicMock through __int__/__bool__, so an unstubbed call here
-    # yields a healthy-looking 1 drop. Pin both to a genuinely healthy pipeline.
-    hassette.get_log_queue_drops.return_value = 0
-    hassette.get_db_write_queue_drops.return_value = 0
+    hassette.pipeline_counters = PipelineCounters()
     hassette.is_log_persistence_active.return_value = True
 
     hassette.children = []

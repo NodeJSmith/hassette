@@ -13,6 +13,7 @@ import pytest
 from hassette_wire import LogHintWsMessage
 
 from hassette.logging_ import HassetteQueueHandler, LogCaptureHandler
+from hassette.pipeline_counters import PipelineCounter, PipelineCounters
 from tests.support.log_factories import build_log_entry, make_log_record, make_recording_log_capture_handler
 from tests.unit.conftest import LoggingPipelineFixture
 
@@ -136,28 +137,28 @@ class TestHassetteQueueHandlerDrops:
     def test_records_enqueue_without_dropping_when_space_remains(self) -> None:
         """A record that fits in the queue is enqueued and not counted as dropped."""
         q: queue.Queue[logging.LogRecord] = queue.Queue(maxsize=2)
-        handler = HassetteQueueHandler(q)
+        handler = HassetteQueueHandler(q, PipelineCounters())
 
         handler.emit(make_log_record())
 
-        assert handler.log_queue_drops == 0
+        assert handler.counters.get(PipelineCounter.LOG_QUEUE_OVERFLOW) == 0
         assert q.qsize() == 1
 
     def test_counts_drops_when_queue_is_full(self) -> None:
         """Records emitted against a full queue increment log_queue_drops instead of raising."""
         q: queue.Queue[logging.LogRecord] = queue.Queue(maxsize=2)
-        handler = HassetteQueueHandler(q)
+        handler = HassetteQueueHandler(q, PipelineCounters())
 
         for i in range(5):
             handler.emit(make_log_record(msg=f"msg{i}"))
 
         assert q.qsize() == 2
-        assert handler.log_queue_drops == 3
+        assert handler.counters.get(PipelineCounter.LOG_QUEUE_OVERFLOW) == 3
 
     def test_drop_does_not_reach_handle_error(self) -> None:
         """A full queue is a counted drop, not a handler error written to stderr."""
         q: queue.Queue[logging.LogRecord] = queue.Queue(maxsize=1)
-        handler = HassetteQueueHandler(q)
+        handler = HassetteQueueHandler(q, PipelineCounters())
         errors: list[logging.LogRecord] = []
         handler.handleError = errors.append  # pyright: ignore[reportAttributeAccessIssue]
 
@@ -165,7 +166,7 @@ class TestHassetteQueueHandlerDrops:
             handler.emit(make_log_record(msg=f"msg{i}"))
 
         assert errors == []
-        assert handler.log_queue_drops == 2
+        assert handler.counters.get(PipelineCounter.LOG_QUEUE_OVERFLOW) == 2
 
 
 def make_wired_capture_handler(

@@ -42,6 +42,7 @@ from hassette_wire import (
 )
 
 from hassette.exceptions import TelemetryUnavailableError
+from hassette.pipeline_counters import PipelineCounter, execution_drop_totals
 from hassette.schemas.query_constants import DEFAULT_QUERY_LIMIT, DEFAULT_SPARKLINE_BUCKETS
 from hassette.schemas.summary_models import AppHealthAggregates, AppHealthSummary
 from hassette.types.types import APP_SOURCE_TIER, is_framework_key
@@ -107,25 +108,14 @@ async def telemetry_status(
         response.status_code = HTTPStatus.SERVICE_UNAVAILABLE
         return TelemetryStatusResponse(degraded=True)
 
-    try:
-        overflow, exhausted, shutdown = hassette.get_drop_counters()
-    except (AttributeError, RuntimeError):
-        overflow, exhausted, shutdown = 0, 0, 0
-    try:
-        filtered = hassette.command_executor.get_filtered_count()
-    except (AttributeError, RuntimeError):
-        filtered = 0
-    try:
-        error_handler_failures = hassette.get_error_handler_failures()
-    except (AttributeError, RuntimeError):
-        error_handler_failures = 0
+    drops = execution_drop_totals(hassette.pipeline_counters)
     return TelemetryStatusResponse(
         degraded=False,
-        dropped_overflow=overflow,
-        dropped_exhausted=exhausted,
-        dropped_shutdown=shutdown,
-        dropped_filtered=filtered,
-        error_handler_failures=error_handler_failures,
+        dropped_overflow=drops.overflow,
+        dropped_exhausted=drops.exhausted,
+        dropped_shutdown=drops.shutdown,
+        dropped_filtered=hassette.pipeline_counters.get(PipelineCounter.EXECUTION_FILTER_FRAMEWORK_SAMPLED),
+        error_handler_failures=hassette.pipeline_counters.get(PipelineCounter.ERROR_HANDLER_HANDLER_RAISED),
     )
 
 

@@ -29,6 +29,7 @@ from hassette.logging_ import (
     LogPersistenceHandler,
 )
 from hassette.logging_setup import enable_basic_logging
+from hassette.pipeline_counters import PipelineCounters
 
 ANSI_ESCAPE = re.compile(r"\x1b\[[0-9;]*m")
 STDLIB_LOGGER_NAME = "hassette.apps.example_stdlib"
@@ -50,7 +51,7 @@ def queued_pipeline(stream_handler: logging.Handler, *extra_handlers: logging.Ha
     """
     logger = logging.getLogger(HASSETTE_LOGGER_NAME)
     log_queue: queue.Queue[logging.LogRecord] = queue.Queue()
-    queue_handler = HassetteQueueHandler(log_queue)
+    queue_handler = HassetteQueueHandler(log_queue, PipelineCounters())
     queue_handler.addFilter(LogIdentityFilter())
     queue_handler.addFilter(CorrelationFilter())
     listener = HassetteQueueListener(log_queue, stream_handler, *extra_handlers)
@@ -201,7 +202,7 @@ class TestQueuedPersistedRow:
         with queued_pipeline(stream_handler, collector):
             emit()
         # record_to_dict only reads the record; the database and loop are never touched.
-        persistence = LogPersistenceHandler(db_service=MagicMock(), loop=MagicMock())
+        persistence = LogPersistenceHandler(db_service=MagicMock(), loop=MagicMock(), counters=PipelineCounters())
         return persistence.record_to_dict(collector.records[-1])
 
     def test_structlog_message_is_the_event(self) -> None:

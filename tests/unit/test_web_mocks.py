@@ -34,9 +34,7 @@ class TestRootFields:
         assert h.fatal_shutdown_reason is None
         assert isinstance(h.loop_thread_id, int)
         assert h.children == []
-        assert h.get_drop_counters() == (0, 0, 0)
-        assert h.get_log_queue_drops() == 0
-        assert h.get_db_write_queue_drops() == 0
+        assert not any(h.pipeline_counters.snapshot().values())
         assert h.is_log_persistence_active() is True
 
 

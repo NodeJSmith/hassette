@@ -14,6 +14,7 @@ from hassette_wire import ExecutionStatus
 from hassette.config.models import DatabaseConfig
 from hassette.core.execution_pipeline import enqueue_record, should_persist_framework_record
 from hassette.core.execution_record import ExecutionRecord
+from hassette.pipeline_counters import PipelineCounter
 
 from .conftest import init_executor, make_invocation
 
@@ -135,15 +136,14 @@ class TestEnqueueRecordFiltering:
         executor = _init_executor_with_filter_config(record_slow_ms=None, sample_rate=0.0)
         record = _make_framework_record(status=ExecutionStatus.SUCCESS, duration_ms=1.0)
         enqueue_record(executor, record)
-        assert executor._dropped_filtered == 1
-        assert executor._dropped_overflow == 0
-        assert executor.get_filtered_count() == 1
+        assert executor.hassette.pipeline_counters.get(PipelineCounter.EXECUTION_FILTER_FRAMEWORK_SAMPLED) == 1
+        assert executor.hassette.pipeline_counters.get(PipelineCounter.EXECUTION_WRITE_QUEUE_OVERFLOW) == 0
 
     def test_overflow_counter_not_incremented_for_filtered_records(self):
         executor = _init_executor_with_filter_config(record_slow_ms=None, sample_rate=0.0)
         record = _make_framework_record(status=ExecutionStatus.SUCCESS, duration_ms=1.0)
         enqueue_record(executor, record)
-        assert executor._dropped_overflow == 0
+        assert executor.hassette.pipeline_counters.get(PipelineCounter.EXECUTION_WRITE_QUEUE_OVERFLOW) == 0
 
 
 class TestFrameworkFilterConfig:

@@ -44,6 +44,7 @@ from hassette.logging_processors import add_execution_id, extract_record_fields,
 from hassette.models.entities.base import BaseEntity
 from hassette.models.entities.light import LightEntity
 from hassette.models.states import LightState
+from hassette.pipeline_counters import PipelineCounters
 from hassette.resources.base import Resource
 from hassette.task_bucket.interruptible_executor import InterruptibleThreadPoolExecutor
 from hassette.testing import make_state_dict
@@ -391,7 +392,7 @@ def logging_pipeline() -> Iterator["LoggingPipelineFixture"]:
     capture = RecordingLogCaptureHandler()
 
     q: queue.Queue[logging.LogRecord] = queue.Queue(maxsize=100)
-    queue_handler = HassetteQueueHandler(q)
+    queue_handler = HassetteQueueHandler(q, PipelineCounters())
     queue_handler.addFilter(LogIdentityFilter())
     queue_handler.addFilter(CorrelationFilter())
 
@@ -450,7 +451,7 @@ def persistence_handler() -> PersistenceFixture:
     mock_loop.call_soon_threadsafe = MagicMock(side_effect=lambda fn: fn())
     mock_loop.is_running = MagicMock(return_value=True)
 
-    handler = LogPersistenceHandler(mock_db_service, mock_loop)
+    handler = LogPersistenceHandler(mock_db_service, mock_loop, PipelineCounters())
 
     return PersistenceFixture(
         handler=handler,

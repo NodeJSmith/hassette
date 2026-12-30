@@ -34,6 +34,7 @@ from hassette.core.database.telemetry.reconcile_sql import (
 )
 from hassette.core.execution_record import ExecutionRecord
 from hassette.core.registration import ListenerRegistration, ScheduledJobRegistration
+from hassette.pipeline_counters import PipelineCounter
 from hassette.schemas.log_models import BlockingEvent
 from hassette.types.types import is_framework_key
 
@@ -451,19 +452,23 @@ class TelemetryRepository:
         Returns the records that were dropped; every other record was committed.
         """
         db = self._db_service.db
-        dropped: list[ExecutionRecord] = []
+        rejected: list[tuple[ExecutionRecord, str, int, sqlite3.IntegrityError]] = []
 
         if not records:
-            return dropped
+            return []
 
         async with write_transaction(db, self._db_service, "execution batch insert with FK fallback"):
             for record in records:
                 params = execution_insert_params(record)
                 fk_field = "listener_id" if record.kind == "handler" else "job_id"
-                if not await try_insert_execution_row(db, params, fk_field, registration_ids):
-                    dropped.append(record)
+                error = await try_insert_execution_row(db, params)
+                if error is not None:
+                    rejected.append((record, fk_field, params[fk_field], error))
 
-        return dropped
+        # Counted only after the commit: a rollback loses the whole batch, which the caller counts.
+        for _record, fk_field, row_id, error in rejected:
+            report_dropped_row(fk_field, row_id, error, registration_ids)
+        return [record for record, *_ in rejected]
 
     async def insert_lifecycle_event(
         self, change: "LifecycleChange", *, session_id: int, details_json: str, ts: float
@@ -516,40 +521,35 @@ def is_fk_violation(exc: sqlite3.IntegrityError) -> bool:
     return "FOREIGN KEY" in str(exc).upper()
 
 
-async def try_insert_execution_row(
-    db: aiosqlite.Connection,
-    record_params: dict,
-    fk_field: str,
-    registration_ids: "RegistrationIds",
-) -> bool:
-    """Try to INSERT one row into executions; drop it if its listener or job row is missing.
+async def try_insert_execution_row(db: aiosqlite.Connection, record_params: dict) -> sqlite3.IntegrityError | None:
+    """Try to INSERT one row into executions, returning the integrity error that means it must be dropped.
 
     An execution must point at exactly one listener or job row (the table's CHECK), so a record whose row is
-    missing can't be kept. ``registration_ids`` logs the first such drop per id and counts the rest.
+    missing can't be kept. The caller counts and logs the drop once its transaction has committed.
 
     Args:
         db: An open aiosqlite connection.
         record_params: Named-parameter dict for the INSERT.
-        fk_field: The FK column the record points through (``"listener_id"`` or ``"job_id"``).
-        registration_ids: Reports a missing registration row once per id.
 
     Returns:
-        True if the row was inserted, False if it was dropped.
+        None if the row was inserted, else the error that rejected it.
     """
     try:
         await db.execute(EXECUTION_INSERT_SQL, record_params)
-        return True
     except sqlite3.IntegrityError as exc:
-        if is_fk_violation(exc):
-            registration_ids.report_missing_row(fk_field, record_params[fk_field], LOGGER)
-        else:
-            LOGGER.error(
-                "Non-FK IntegrityError on executions row (%s=%s) — dropping: %s",
-                fk_field,
-                record_params.get(fk_field),
-                exc,
-            )
-        return False
+        return exc
+    return None
+
+
+def report_dropped_row(
+    fk_field: str, row_id: int, exc: sqlite3.IntegrityError, registration_ids: "RegistrationIds"
+) -> None:
+    """Count and log one executions row the FK fallback left out."""
+    if is_fk_violation(exc):
+        registration_ids.report_missing_row(fk_field, row_id, LOGGER)
+        return
+    registration_ids.counters.increment(PipelineCounter.EXECUTION_WRITE_NON_RETRYABLE_ERROR)
+    LOGGER.error("Non-FK IntegrityError on executions row (%s=%s) — dropping: %s", fk_field, row_id, exc)
 
 
 async def commit_returning_id(db: aiosqlite.Connection, cursor: aiosqlite.Cursor) -> int:

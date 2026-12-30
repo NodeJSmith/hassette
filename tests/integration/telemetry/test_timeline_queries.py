@@ -10,8 +10,8 @@ from hassette_wire import TimelineEntry, TimelineSessionStart
 from hassette.bus.bus import WAIT_FOR_HANDLER_METHOD
 from hassette.core.database.service import DatabaseService
 from hassette.core.database.telemetry.query_service import TelemetryQueryService
-from hassette.core.pipeline_counters import PipelineCounter, PipelineCounters
 from hassette.exceptions import InvalidTimelineCursorError
+from hassette.pipeline_counters import PipelineCounter, PipelineCounters
 from hassette.schemas.timeline_filters import TimelineFilters
 
 from .helpers import DbFixture, commit_returning_id, insert_job, insert_listener

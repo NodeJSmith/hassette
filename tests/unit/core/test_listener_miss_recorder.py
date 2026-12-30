@@ -15,8 +15,8 @@ import pytest
 
 from hassette.core import listener_miss_recorder as recorder_module
 from hassette.core.listener_miss_recorder import ListenerMissRecorder
-from hassette.core.pipeline_counters import PipelineCounter
 from hassette.event_handling import predicates as P
+from hassette.pipeline_counters import PipelineCounter
 from hassette.testing import create_state_change_event
 from tests.support.helpers import HANG_GUARD_TIMEOUT_SECONDS, create_listener, make_task_bucket
 from tests.support.mock_hassette import make_mock_hassette

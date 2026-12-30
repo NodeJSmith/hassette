@@ -11,10 +11,10 @@ from unittest.mock import AsyncMock, MagicMock, Mock, patch
 import pytest
 
 import hassette.core.websocket.io as websocket_io_module
-from hassette.core.pipeline_counters import PipelineCounter, PipelineCounters
 from hassette.core.websocket import responses as websocket_responses_module
 from hassette.core.websocket.service import WebsocketService
 from hassette.exceptions import CommandNotSentError, CommandRejectedError, ResponseLostError, ResponseTimeoutError
+from hassette.pipeline_counters import PipelineCounter, PipelineCounters
 from tests.support.helpers import HANG_GUARD_TIMEOUT_SECONDS
 
 from .conftest import last_sent_msg_id, run_cleanup

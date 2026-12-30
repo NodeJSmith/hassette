@@ -4,7 +4,6 @@ import itertools
 import logging
 import logging.handlers
 import queue
-import threading
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import PurePath
@@ -26,6 +25,7 @@ from hassette.logging_processors import (
     persisted_message,
     structlog_event_dict,
 )
+from hassette.pipeline_counters import PipelineCounter, PipelineCounters
 from hassette.utils.stack_frames import HASSETTE_PACKAGE_DIR
 
 if TYPE_CHECKING:
@@ -304,16 +304,9 @@ class HassetteQueueHandler(logging.handlers.QueueHandler):
     from DB-write-queue saturation, which ``LogPersistenceHandler`` counts separately.
     """
 
-    def __init__(self, queue: queue.Queue[logging.LogRecord]) -> None:
+    def __init__(self, queue: queue.Queue[logging.LogRecord], counters: PipelineCounters) -> None:
         super().__init__(queue)
-        self._dropped = 0
-        self._dropped_lock = threading.Lock()
-
-    @property
-    def log_queue_drops(self) -> int:
-        """Cumulative count of records dropped because the log queue was full."""
-        with self._dropped_lock:
-            return self._dropped
+        self.counters = counters
 
     def prepare(self, record: logging.LogRecord) -> logging.LogRecord:
         """Queue a copy of the record with a stdlib caller's message args merged in, and nothing else rendered.
@@ -336,8 +329,7 @@ class HassetteQueueHandler(logging.handlers.QueueHandler):
         try:
             self.queue.put_nowait(record)
         except queue.Full:
-            with self._dropped_lock:
-                self._dropped += 1
+            self.counters.increment(PipelineCounter.LOG_QUEUE_OVERFLOW)
 
 
 class HassetteQueueListener(logging.handlers.QueueListener):
@@ -392,7 +384,6 @@ class LogPersistenceHandler(logging.Handler):
     _db_service: "DatabaseService"
     _loop: asyncio.AbstractEventLoop
     _batch: list[dict]
-    _dropped: int
 
     BATCH_SIZE: int = 50
 
@@ -400,19 +391,13 @@ class LogPersistenceHandler(logging.Handler):
         self,
         db_service: "DatabaseService",
         loop: asyncio.AbstractEventLoop,
+        counters: PipelineCounters,
     ) -> None:
         super().__init__()
+        self.counters = counters
         self._db_service = db_service
         self._loop = loop
         self._batch = []
-        self._dropped = 0
-        self._dropped_lock = threading.Lock()
-
-    @property
-    def db_write_queue_drops(self) -> int:
-        """Cumulative count of records dropped because the DB write queue was full or gone."""
-        with self._dropped_lock:
-            return self._dropped
 
     def emit(self, record: logging.LogRecord) -> None:
         """Add ``record`` to the batch, flushing once it reaches ``BATCH_SIZE``.
@@ -451,9 +436,8 @@ class LogPersistenceHandler(logging.Handler):
             self.record_drop(len(batch))
 
     def record_drop(self, count: int) -> None:
-        """Add ``count`` records to the cumulative drop count."""
-        with self._dropped_lock:
-            self._dropped += count
+        """Count ``count`` records that never reached the DB write queue."""
+        self.counters.increment(PipelineCounter.LOG_DB_WRITE_QUEUE_OVERFLOW, count)
 
     def record_to_dict(self, record: logging.LogRecord) -> dict[str, Any]:
         """Convert a record into a ``log_records`` row, including its identity and correlation attributes.

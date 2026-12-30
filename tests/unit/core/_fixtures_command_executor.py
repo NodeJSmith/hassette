@@ -12,8 +12,8 @@ import pytest
 from hassette.commands import ExecuteJob
 from hassette.core.command_executor import CommandExecutor
 from hassette.core.execution_record import ExecutionRecord
-from hassette.core.pipeline_counters import PipelineCounters
 from hassette.core.registration_ids import RegistrationIds
+from hassette.pipeline_counters import PipelineCounters
 from hassette.utils.warn_pacer import WarnPacer
 from tests.support.factories import make_execution_record
 from tests.support.helpers import make_task_bucket
@@ -56,6 +56,7 @@ def make_executor(*, error_handler_timeout: float = 5.0) -> CommandExecutor:
     """Build a CommandExecutor with all dependencies mocked out."""
     require_repository_double()
     hassette = MagicMock()
+    hassette.pipeline_counters = PipelineCounters()
     hassette.config.database.telemetry_write_queue_max = 1000
     hassette.config.logging.command_executor = "DEBUG"
     hassette.config.lifecycle.error_handler_timeout_seconds = error_handler_timeout
@@ -68,17 +69,12 @@ def make_executor(*, error_handler_timeout: float = 5.0) -> CommandExecutor:
     hassette.try_session_id.return_value = TEST_SESSION_ID
     executor = CommandExecutor.__new__(CommandExecutor)
     executor._write_queue = asyncio.Queue(maxsize=1000)
-    executor._dropped_overflow = 0
-    executor._dropped_exhausted = 0
-    executor._dropped_shutdown = 0
-    executor._dropped_filtered = 0
-    executor._error_handler_failures = 0
     executor.capacity_warn_pacer = WarnPacer()
     executor.unowned_warn_pacer = WarnPacer()
     executor._timeout_warn_timestamps = {}
     executor.clock = time.monotonic
     executor.current_execution = None
-    executor.registration_ids = RegistrationIds(PipelineCounters())
+    executor.registration_ids = RegistrationIds(hassette.pipeline_counters)
     executor.hassette = hassette
     executor.logger = MagicMock()
 
@@ -127,18 +123,14 @@ def init_executor(queue_max: int = 10) -> CommandExecutor:
     require_repository_double()
     executor = CommandExecutor.__new__(CommandExecutor)
     executor._write_queue = asyncio.Queue(maxsize=queue_max)
-    executor._dropped_overflow = 0
-    executor._dropped_exhausted = 0
-    executor._dropped_shutdown = 0
-    executor._dropped_filtered = 0
-    executor._error_handler_failures = 0
     executor.capacity_warn_pacer = WarnPacer()
     executor.unowned_warn_pacer = WarnPacer()
     executor._timeout_warn_timestamps = {}
     executor.clock = time.monotonic
     executor.current_execution = None
-    executor.registration_ids = RegistrationIds(PipelineCounters())
     executor.hassette = MagicMock()
+    executor.hassette.pipeline_counters = PipelineCounters()
+    executor.registration_ids = RegistrationIds(executor.hassette.pipeline_counters)
     executor.hassette.session_id = TEST_SESSION_ID
     executor.hassette.try_session_id.return_value = TEST_SESSION_ID
     executor.hassette.config.database.telemetry_write_queue_max = queue_max

@@ -25,8 +25,8 @@ from hassette.core.database.telemetry.lifecycle_rows import (
     record_block_change,
     record_connection_change,
 )
-from hassette.core.pipeline_counters import PipelineCounter
 from hassette.exceptions import ResourceFailedError
+from hassette.pipeline_counters import PipelineCounter
 from hassette.schemas.app_snapshots import NeedsRestartInfo
 from hassette.types.enums import BlockReason, ConnectionState
 from tests.support.registration_rows import drain_db_writes

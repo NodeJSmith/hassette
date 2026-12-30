@@ -20,6 +20,7 @@ from hassette.config.models import (
 )
 from hassette.conversion import STATE_REGISTRY, TYPE_REGISTRY, StateRegistry, TypeRegistry, validate_registries
 from hassette.exceptions import FatalError
+from hassette.pipeline_counters import PipelineCounters
 from hassette.resources.base import Resource
 from hassette.resources.failure_report import FailureSinkT, deliver_failure, describe_exception
 from hassette.resources.lifecycle import create_lifecycle_task, handle_stop, mark_not_ready, start
@@ -57,7 +58,6 @@ from .hassette_accessors import HassetteAccessorsMixin
 from .integration_service import IntegrationService
 from .logging_service import LoggingService
 from .loop_watchdog import LoopWatchdog
-from .pipeline_counters import PipelineCounters
 from .runtime_query_service import RuntimeQueryService
 from .scheduler_service import SchedulerService
 from .service_failure import route_service_failure
@@ -73,9 +73,6 @@ if typing.TYPE_CHECKING:
 
     from hassette.events import AnyEvent
     from hassette.resources.service import Service
-
-NO_DROP_COUNTERS = (0, 0, 0)
-"""The session's drop counters (overflow, exhausted, shutdown) when reading them from the command executor raises."""
 
 
 class Hassette(HassetteAccessorsMixin, Resource):
@@ -687,15 +684,10 @@ class Hassette(HassetteAccessorsMixin, Resource):
         Capped at ``SESSION_FINALIZE_TIMEOUT_SECONDS``, the finalize's share of the foundation budget. A
         failure or timeout is logged, never raised.
         """
-        try:
-            counters = self._command_executor.get_drop_counters()
-        except Exception:
-            self.logger.exception("Reading drop counters failed; finalizing the session with zeros")
-            counters = NO_DROP_COUNTERS
         # A raise or a hang here must not cost the drain, close and join that follow it.
         try:
             async with asyncio.timeout(SESSION_FINALIZE_TIMEOUT_SECONDS):
-                await self._session_manager.finalize_session(drop_counters=counters)
+                await self._session_manager.finalize_session()
         except Exception:
             self.logger.exception("Session finalize failed during shutdown")
 

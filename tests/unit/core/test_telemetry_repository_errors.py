@@ -13,7 +13,7 @@ from hassette_wire import ExecutionStatus
 from hassette.core.database.telemetry.insert_params import LISTENER_UPSERT_SQL
 from hassette.core.database.telemetry.repository import TelemetryRepository
 from hassette.core.execution_record import ExecutionRecord
-from hassette.core.pipeline_counters import PipelineCounter
+from hassette.pipeline_counters import PipelineCounter
 from hassette.schemas.log_models import BlockingEvent
 from tests.support.factories import (
     DEFAULT_TEST_APP_KEY,
@@ -207,7 +207,7 @@ async def test_persist_execution_batch_with_fk_fallback_counts_repeat_drops_for_
     telemetry_repo: TelemetryRepository,
     telemetry_session_id: int,
 ) -> None:
-    """Several records for one missing listener row are all dropped; only the first drop is logged, the rest counted."""
+    """Several records for one missing listener row are all dropped; every drop is counted, only the first logged."""
     now = time.time()
     records = [
         make_execution_record(
@@ -221,7 +221,7 @@ async def test_persist_execution_batch_with_fk_fallback_counts_repeat_drops_for_
 
     assert dropped == records
     assert registration_ids.reported_missing == {("listener_id", NONEXISTENT_FK_ID)}
-    assert registration_ids.counters.get(PipelineCounter.EXECUTION_WRITE_MISSING_REGISTRATION) == 2
+    assert registration_ids.counters.get(PipelineCounter.EXECUTION_WRITE_MISSING_REGISTRATION) == 3
 
 
 async def test_persist_execution_batch_with_fk_fallback_does_not_retry_a_non_fk_integrity_error(

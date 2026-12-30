@@ -7,9 +7,9 @@ production would give a row and a way to wait until queued writes have run.
 import typing
 
 from hassette.core.database.telemetry.repository import TelemetryRepository
-from hassette.core.pipeline_counters import PipelineCounters
 from hassette.core.registration import ListenerRegistration, ScheduledJobRegistration
 from hassette.core.registration_ids import RegistrationIds
+from hassette.pipeline_counters import PipelineCounters
 from tests.support.helpers import async_noop
 
 if typing.TYPE_CHECKING:
