@@ -260,7 +260,8 @@
   output: docs/_static/web_ui_execution_detail.png
   selector: "[data-testid='activity-run']:has([data-testid='opened-run'])"
   width: 1400
-  height: 1300
+  # Taller than the opened run, or the sticky top bar is drawn across it.
+  height: 2400
   wait: 4000
   wait_for: "document.querySelector('[data-testid=\"opened-run\"]')"
 
