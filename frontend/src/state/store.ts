@@ -6,7 +6,7 @@ import { MS_PER_SECOND } from "../utils/format";
 import { getStoredValue, setStoredValue } from "../utils/local-storage";
 import { isTheme } from "../utils/theme";
 
-/** How often everything that shows elapsed time re-renders: relative times, the uptime label, runs/hr. */
+/** How often everything that shows a time relative to now re-renders, so "today" turns into "yesterday". */
 export const ELAPSED_TIME_TICK_MS = 30_000;
 /** The hassette version this bundle was built from, the baseline for detecting a server update.
  * Both it and the server's reported version come from pyproject.toml's version (build time vs.
@@ -27,10 +27,6 @@ export type TimePreset = "since-restart" | "1h" | "24h" | "7d";
 /** Type guard for TimePreset values (localStorage and URL ?window= param). */
 export function isTimePreset(v: unknown): v is TimePreset {
   return v === "since-restart" || v === "1h" || v === "24h" || v === "7d";
-}
-
-function isBoolean(v: unknown): v is boolean {
-  return typeof v === "boolean";
 }
 
 /** One instance's latest `app_status_changed` delta. Applies over a snapshot row only when its `status_revision`
@@ -138,13 +134,7 @@ export interface AppStore extends TelemetryHealth {
   /** Bumped on every `log_hint` WS message — the signal `use-log-data.ts` debounces on to
    * refetch the log view. No log content lives in the store; the WS message carries none. */
   logHintVersion: number;
-  /** Whether log views show every framework line, not just the default view's framework warnings and errors.
-   * One per-viewer preference shared by every log view, persisted like the other preferences. */
-  showAllFrameworkLogs: boolean;
-  sendLogLevel: (level: string) => void;
-  setSendLogLevel: (fn: (level: string) => void) => void;
   incrementLogHint: () => void;
-  setShowAllFrameworkLogs: (v: boolean) => void;
 
   // --- composite actions ---
   handleWsConnected: (data: ConnectedData, isReconnect: boolean) => void;
@@ -167,9 +157,7 @@ export function initialState(): Omit<
   | "setTimePreset"
   | "setUrlWindowParam"
   | "incrementTick"
-  | "setSendLogLevel"
   | "incrementLogHint"
-  | "setShowAllFrameworkLogs"
   | "handleWsConnected"
 > {
   return {
@@ -195,8 +183,6 @@ export function initialState(): Omit<
 
     // --- logs ---
     logHintVersion: 0,
-    showAllFrameworkLogs: getStoredValue<boolean>("showAllFrameworkLogs", false, isBoolean),
-    sendLogLevel: () => {},
   };
 }
 
@@ -238,13 +224,8 @@ export const useAppStore = create<AppStore>()((set) => ({
   incrementTick: () => set((state) => ({ tick: state.tick + 1 })),
 
   // --- logs ---
-  setSendLogLevel: (fn) => set({ sendLogLevel: fn }),
   incrementLogHint: () => set((state) => ({ logHintVersion: state.logHintVersion + 1 })),
   // See the preferences note above — persists alongside the state write.
-  setShowAllFrameworkLogs: (v) => {
-    setStoredValue("showAllFrameworkLogs", v);
-    set({ showAllFrameworkLogs: v });
-  },
 
   // --- composite actions ---
   handleWsConnected: (data, isReconnect) =>

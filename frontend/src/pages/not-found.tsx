@@ -10,10 +10,10 @@ export function NotFoundPage() {
       className="flex flex-1 flex-col gap-8 p-[var(--spacing-18)] text-center max-mobile:p-3 max-small-mobile:p-2"
       data-testid="not-found-page"
     >
-      <h1>404</h1>
-      <p className="text-foreground-secondary">Page not found.</p>
-      <Link href={HOME_PATH} className="text-primary hover:underline">
-        back to apps
+      <h1>Page not found</h1>
+      <p className="text-[var(--look-ink-detail)]">There is nothing at this address.</p>
+      <Link href={HOME_PATH} className="text-[var(--look-accent)] hover:underline">
+        Back to apps
       </Link>
     </div>
   );

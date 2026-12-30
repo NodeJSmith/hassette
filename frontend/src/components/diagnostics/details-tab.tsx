@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import type { DiagnosticsHistory } from "@/api/endpoints";
 import { Dot } from "@/components/new-look/dot";
 import { LogsAroundLink } from "@/components/new-look/logs-around-link";
+import { DayHeading } from "@/components/new-look/new-look-page";
 import { OpenRow } from "@/components/new-look/open-row";
 import { NothingMatches, Panel } from "@/components/new-look/panel";
 import { cn } from "@/lib/utils";
@@ -226,7 +227,7 @@ export function DetailsTab(props: DetailsTabProps) {
       )}
       {counted.map((section) => (
         <section key={section.part} id={sectionId(section.part)}>
-          <h3 className="mt-[22px] mb-2 ps-2 font-[family-name:var(--look-font)] text-base">{section.part}</h3>
+          <DayHeading>{section.part}</DayHeading>
           <Panel>
             {section.hasFreezeRow && !history && (
               <p className="m-0 px-2 py-3 text-[15px] text-[var(--look-ink-dim)]">{freezesError}</p>

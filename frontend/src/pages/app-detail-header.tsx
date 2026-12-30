@@ -5,6 +5,7 @@ import { Dot } from "@/components/new-look/dot";
 import { Dropdown } from "@/components/new-look/dropdown";
 import { PILL_CLASS } from "@/components/new-look/new-look-page";
 import { ActionButtons } from "@/components/shared/action-buttons";
+import { Button } from "@/components/ui/button";
 import { useAsyncAction } from "@/hooks/use-async-action";
 import { cn } from "@/lib/utils";
 import { nameList } from "@/utils/format";
@@ -14,6 +15,8 @@ import type { AppState } from "./app-detail-status";
 
 /** The dropdown's value for "every instance". No instance can be named with an empty string. */
 const ALL_INSTANCES = "";
+const CAPTURING_CLASS =
+  "border-[var(--look-accent)] bg-[var(--look-accent-bg)] font-semibold text-[var(--look-accent)] dark:border-[var(--look-accent)] dark:bg-[var(--look-accent-bg)]";
 
 interface HeaderProps {
   manifest: AppManifest;
@@ -40,13 +43,10 @@ function DebugButton({ manifest, instanceName, onDebugChanged }: HeaderProps) {
   const all = instanceName === undefined && configured.length > 1 ? ` for all ${configured.length}` : "";
   return (
     <span className="flex flex-col items-start gap-0.5">
-      <button
-        type="button"
-        className={cn(
-          PILL_CLASS,
-          "cursor-pointer border",
-          capturing && "border-[var(--look-accent)] bg-[var(--look-accent-bg)] font-semibold text-[var(--look-accent)]",
-        )}
+      <Button
+        variant="outline"
+        size="sm"
+        className={cn(PILL_CLASS, capturing && CAPTURING_CLASS)}
         aria-pressed={capturing}
         disabled={loading}
         data-testid="btn-debug-capture"
@@ -63,7 +63,7 @@ function DebugButton({ manifest, instanceName, onDebugChanged }: HeaderProps) {
         }
       >
         {capturing ? `Capturing debug logs${all}` : `Capture debug logs${all}`}
-      </button>
+      </Button>
       {!capturing && on.length > 0 && (
         <span className="px-2 text-sm text-[var(--look-ink-dim)]" data-testid="debug-partial">
           Already on for {nameList(on)}.
@@ -96,9 +96,9 @@ export function AppDetailHeader(props: HeaderProps) {
   return (
     <div className="flex flex-wrap items-start justify-between gap-x-5 gap-y-2.5">
       <div className="min-w-0">
-        <h1 className="m-0 font-[family-name:var(--look-font)] text-lg font-semibold" data-testid="app-title">
+        <p className="m-0 text-lg font-semibold" data-testid="app-title">
           {manifest.display_name}
-        </h1>
+        </p>
         <p className="m-0 flex items-center gap-2 text-sm text-[var(--look-ink-dim)]" data-testid="app-status">
           {allRunning && <Dot tone="good" />}
           <span>{statusText}</span>

@@ -5,7 +5,7 @@
 
 import type { ApiWrite, AppRun } from "@/api/endpoints";
 
-import { pluralize } from "./format";
+import { durationWords, pluralize, wholeUnit } from "./format";
 
 /** A piece of a sentence: plain words, a name from code, a device, or the state change that triggered a run. */
 export type SentencePiece = string | { code: string } | { device: string } | { change: string };
@@ -125,24 +125,6 @@ export function scheduleSentence(
     return [`${lead} the time in `, { device: name(entityId) }];
   }
   return ["On the schedule ", { code: detail }];
-}
-
-const UNITS: readonly [number, string][] = [
-  [86_400, "day"],
-  [3600, "hour"],
-  [60, "minute"],
-  [1, "second"],
-];
-
-/** The largest unit that divides the duration evenly. */
-function wholeUnit(seconds: number): { count: number; unit: string } {
-  const [size, unit] = UNITS.find(([length]) => seconds % length === 0) ?? UNITS[UNITS.length - 1];
-  return { count: seconds / size, unit };
-}
-
-export function durationWords(seconds: number): string {
-  const { count, unit } = wholeUnit(seconds);
-  return pluralize(count, unit);
 }
 
 function intervalWords(seconds: number): string {

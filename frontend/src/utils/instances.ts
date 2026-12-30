@@ -5,7 +5,7 @@ import type { LiveAppStatus } from "@/state/store";
 
 import { appNeedsRestart, instanceLiveStatus } from "./app-data";
 import { nameList } from "./format";
-import { type ActionButtonStatusKey, CAN_START, CAN_STOP, isReloadableStatus } from "./status";
+import { type ActionButtonStatusKey, CAN_START, CAN_STOP, isReloadableStatus, STATUS_WORDS } from "./status";
 
 export interface InstanceState {
   name: string;
@@ -34,7 +34,7 @@ export function instanceStates(manifest: AppManifest, live: LiveAppStatus): Inst
 export function shortState({ status, needsRestart }: InstanceState): string | null {
   if (needsRestart) return "needs restart";
   if (status === "running") return null;
-  return status === "not_started" ? "not started" : status;
+  return STATUS_WORDS[status].toLowerCase();
 }
 
 const STATE_PHRASES: Partial<Record<ResourceStatus, string>> = {

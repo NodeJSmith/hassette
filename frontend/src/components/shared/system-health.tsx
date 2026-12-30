@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "wouter";
 
+import { Dot, type DotTone } from "@/components/new-look/dot";
 import { cn } from "@/lib/utils";
 
 import { getSystemStatus, WS_PATH } from "../../api/endpoints";
@@ -10,16 +11,17 @@ import type { ConnectionStatus } from "../../state/store";
 import { useAppStore } from "../../state/store";
 import { pluralize } from "../../utils/format";
 
-type DotTone = "live" | "bad" | "idle";
+type LinkTone = "live" | "bad" | "idle";
 
-const DOT_CLASSES: Record<DotTone, string> = {
-  live: "bg-[var(--look-live-dot)] shadow-[0_0_0_3px_var(--look-live-halo)]",
-  bad: "bg-[var(--look-bad-dot)]",
-  idle: "bg-[var(--look-idle-dot)]",
+/** A live link also has a halo. */
+const LINK_DOTS: Record<LinkTone, { tone: DotTone; className?: string }> = {
+  live: { tone: "good", className: "bg-[var(--look-live-dot)] shadow-[0_0_0_3px_var(--look-live-halo)]" },
+  bad: { tone: "bad" },
+  idle: { tone: "idle" },
 };
 
 /** What the browser's own link to Hassette reads as while it isn't up. */
-const BROWSER_STATUS: Record<Exclude<ConnectionStatus, "connected">, { tone: DotTone; label: string }> = {
+const BROWSER_STATUS: Record<Exclude<ConnectionStatus, "connected">, { tone: LinkTone; label: string }> = {
   connecting: { tone: "idle", label: "Connecting..." },
   reconnecting: { tone: "bad", label: "Reconnecting to Hassette..." },
   disconnected: { tone: "bad", label: "Not connected to Hassette" },
@@ -64,7 +66,7 @@ export function ConnectionIndicator({ className }: { className?: string }) {
         href="/diagnostics"
         className="flex min-h-9 items-center gap-2 rounded-md px-2 py-1.5 text-sm text-[var(--look-ink-dim)] no-underline hover:bg-[var(--look-hover)] hover:no-underline max-sidebar:min-h-[var(--size-touch)]"
       >
-        <span className={cn("inline-block size-2.5 shrink-0 rounded-full", DOT_CLASSES[tone])} />
+        <Dot {...LINK_DOTS[tone]} />
         <span className="min-w-0" data-testid="health-label">
           {label}
         </span>
@@ -85,7 +87,7 @@ export function ConnectionIndicator({ className }: { className?: string }) {
 function Indicator({ label, title, testId }: { label: string; title?: string; testId: string }) {
   return (
     <span className="flex min-w-0 items-center gap-2 px-2 text-xs" title={title} data-testid={testId}>
-      <span className="inline-block size-2 shrink-0 rounded-full bg-[var(--status-warning-vivid)]" />
+      <Dot tone="warn" className="size-2" />
       <span data-testid="health-label">{label}</span>
     </span>
   );

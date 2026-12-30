@@ -447,40 +447,6 @@ describe("useWebSocket", () => {
     });
   });
 
-  it("wires sendLogLevel to send level updates", () => {
-    const { ws } = renderConnectedWebSocketHook();
-
-    // Clear the initial subscribe message
-    ws.sent.length = 0;
-
-    // Call the targeted callback
-    useAppStore.getState().sendLogLevel("WARNING");
-
-    const messages = ws.sent.map((s) => JSON.parse(s));
-    expect(messages).toHaveLength(1);
-    expect(messages[0]).toEqual({
-      type: "subscribe",
-      data: { logs: true, min_log_level: "WARNING" },
-    });
-  });
-
-  it("sendLogLevel is no-op after disconnect", () => {
-    vi.useFakeTimers();
-    const { ws } = renderConnectedWebSocketHook();
-
-    // Disconnect
-    act(() => {
-      ws.onclose?.();
-    });
-
-    // Clear sent from before disconnect
-    ws.sent.length = 0;
-
-    // Should not throw or send anything
-    useAppStore.getState().sendLogLevel("ERROR");
-    expect(ws.sent).toHaveLength(0);
-  });
-
   it("maps service_status ready and ready_phase into serviceStatus state", () => {
     const { ws } = renderConnectedWebSocketHook();
 

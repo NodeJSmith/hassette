@@ -1,4 +1,4 @@
-import { act, render, screen } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import type * as React from "react";
@@ -202,7 +202,7 @@ describe("App — visibilitychange tick recovery", () => {
 
     Object.defineProperty(document, "hidden", { value: false, writable: true, configurable: true });
 
-    // Smoke test only — tick-increment re-render behavior is covered in useRelativeTime's own tests.
+    // Smoke test only: the handler runs without error.
     act(() => {
       handlers.forEach((handler) => handler(new Event("visibilitychange")));
     });
@@ -308,6 +308,34 @@ describe("App — Jump to", () => {
     await user.click(device);
     expect(mockNavigate).toHaveBeenCalledWith("/apps?search=Stair%20ceiling");
     expect(screen.queryByRole("dialog", { name: JUMP_DIALOG_NAME })).toBeNull();
+  });
+
+  it.each([
+    ["cancel", 0],
+    ["confirm", 1],
+  ])("asks before reloading every app: %s", async (choice, reloads) => {
+    const user = userEvent.setup();
+    let requests = 0;
+    server.use(
+      http.post("/api/apps/reload", () => {
+        requests += 1;
+        return HttpResponse.json({ apps: [] });
+      }),
+    );
+    render(<App />);
+
+    await pressShortcut(user);
+    await user.click(await screen.findByTestId("jump-result-action-reload-all"));
+    const question = await screen.findByRole("alertdialog", { name: "Reload every app?" });
+    expect(requests).toBe(0);
+    await user.click(
+      choice === "cancel"
+        ? within(question).getByRole("button", { name: "Cancel" })
+        : within(question).getByTestId("confirm-jump-action"),
+    );
+
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+    await waitFor(() => expect(requests).toBe(reloads));
   });
 
   it("opens a multi-instance app's handler on its own instance, and tells alike rows apart", async () => {

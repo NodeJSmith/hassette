@@ -17,7 +17,7 @@ Color and depth go on the things people read, not on the frame around them.
 
 - One sans family throughout (`--look-font`). No serif titles. The mono family (`--font-mono`) is for names from code: handlers, services, functions, error types, event fields and file locations.
 - Content sits on raised panels over a tinted page. Panels hold rows. Don't put a panel inside a panel. A picture that has to be decoded doesn't belong.
-- The headline sits on a tint for the worst thing it reports: red for a failure or an app that isn't working, amber for a refused call, green when there's neither.
+- The headline sits on a tint for the worst thing it reports: red for a failure or an app that isn't working, amber for a refused call, green when there's neither. Logs opened at a moment is tinted blue, since it reports a time rather than a verdict.
 - Every handler, job and app row has a colored icon for what starts it: something happening, a button press or a start by hand, a clock time or delay, or a repeating interval. A row with a problem gets a warning icon instead, and an app with no runs gets a neutral one. Use `lucide-react` icons.
 - Hassette works the icon out from the registration, so app authors set nothing. The entity domains `event`, `button` and `input_button` count as a button press. With more than one kind of trigger, the first one listed wins. An app's row takes the icon of the run it describes.
 - Inside a sentence, each style means one thing. Bold is a device. Code font on a pale blue tint is a name from code. Values, times, and True or False are plain text. The change that triggered a run ("**Stair motion off → on**") is bold as a whole.
@@ -150,7 +150,7 @@ Each of these exists once, in `frontend/src/components/new-look/` unless another
 | Setting row | `setting-row.tsx` | Config, and App Detail's Config tab |
 | Devices, names from code and what a run did | `run-text.tsx` | Apps, App Detail |
 | A docstring's description | `rst-text.tsx` | Config, and App Detail's Config tab |
-| Status dot | `dot.tsx` | App Detail, Diagnostics |
+| Status dot | `dot.tsx` | App Detail, Logs, Diagnostics, sidebar |
 | Traceback and other preformatted blocks | `traceback.tsx` | App Detail, Logs, Diagnostics |
 | Text link | `text-link.ts` | Every page |
 | Tabs | `tabs.tsx` | App Detail, Diagnostics |
@@ -167,14 +167,14 @@ The visual system should reflect Hassette's actual domain:
 
 - Apps are registered runtime units with lifecycle and instance health.
 - Handlers react to events; jobs run on schedules or triggers.
-- Executions succeed, fail, skip, cancel, time out, or encounter backpressure.
+- Runs succeed, fail, skip, cancel, time out, or encounter backpressure.
 - Health combines current state with recent behavior.
 - Time windows change the evidence being inspected.
 - Logs, source, configuration, and tracebacks explain outcomes.
 - Disabled-autostart apps remain useful configuration evidence. Removed apps leave the lists; their history stays reachable from a direct link.
 - Home Assistant is a connected external system, not the visual model for this UI.
 
-Use this vocabulary in labels and explanations. Prefer `app`, `handler`, `job`, `execution`, `listener`, and `instance` over organizational or infrastructure metaphors.
+Use this vocabulary in labels and explanations. Prefer `app`, `handler`, `job`, `run`, and `instance` over organizational or infrastructure metaphors. The code and API say `execution` for a run and `listener` for a handler's registration; pages don't.
 
 ## Signature Pattern
 
@@ -182,7 +182,7 @@ Hassette's signature interaction is the **evidence trail**:
 
 1. A health summary identifies an exception.
 2. The exception leads to the relevant app, handler, or job.
-3. The detail view shows the latest outcome and execution history.
+3. The detail view shows the latest outcome and run history.
 4. The user can reach the error, log line, source registration, or configuration that explains it.
 
 This trail should be visible in page structure and links, not only available through search. Error summaries should lead somewhere useful. Detail views should keep context while revealing evidence progressively.
@@ -199,7 +199,7 @@ Healthy states should be calm. Failures, degraded states, timeouts, and blocked 
 
 ### Keep Evidence Connected
 
-Place the explanation near the status it explains or provide an obvious next step. Preserve context when moving from an app to a handler, execution, log entry, source location, or configuration value.
+Place the explanation near the status it explains or provide an obvious next step. Preserve context when moving from an app to a handler, run, log entry, source location, or configuration value.
 
 ### Be Dense, Not Tiny
 
@@ -241,12 +241,12 @@ Breakpoints are registered in `frontend/src/global.css`'s `@theme inline` block 
 - Standard controls and overlays come from `components/ui/` (shadcn) or the shared pieces above. The same control looks and acts the same everywhere.
 - A page's actions sit at the far end of its title row, as pills (`PILL_CLASS` and `MAIN_PILL_CLASS`). Only one is filled.
 - Other buttons use `Button` (`components/ui/button.tsx`), whose variants carry meaning: pick by what the action does, not by how heavy it looks. A raw `<button>` is only for surfaces that don't look like buttons, such as list rows, tabs and text links.
-- Stopping something asks first, and the confirm button is the destructive variant.
+- Stopping something asks first, and the confirm button is the destructive variant. "Reload all" asks too. Both hold wherever the action is offered, "Jump to" included.
 - The Code tab (`components/app-detail/code-tab.tsx`, Shiki-powered) shows muted, right-aligned line numbers, with the filename and "Copy path" in its header.
 
 ## Data Formatting
 
-- Times of day and days go through `frontend/src/utils/day-time.ts`; durations, counts and lists of names through `frontend/src/utils/format.ts`. A run's trigger and calls are put into words by `frontend/src/utils/run-description.ts`, and a setting's value by `frontend/src/utils/setting-value.ts`. Don't format any of these inline.
+- Times of day and days go through `frontend/src/utils/day-time.ts`; counts, lists of names and set lengths of time through `frontend/src/utils/format.ts`. A measured length, such as an outage, is rounded by `frontend/src/components/diagnostics/words.ts`. A status is named by `STATUS_WORDS` (`frontend/src/utils/status.ts`) and a log level by `LOG_LEVELS` (`frontend/src/utils/log-levels.ts`). A run's trigger and calls are put into words by `frontend/src/utils/run-description.ts`, and a setting's value by `frontend/src/utils/setting-value.ts`. Don't format any of these inline.
 - A zero count is information: show `0` or say there was none.
 - **Identifiers are never truncated.** App names, handler names, and class names are how the user finds things. Anything else cut short stays reachable in place.
 

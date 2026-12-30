@@ -8,7 +8,7 @@ import { appLiveStatus, appNeedsRestart, instanceLiveStatus, startFailure } from
 import { appDetailPath, executionPath, handlerPath, urlKindFor } from "@/utils/app-routes";
 import { type DayName, dayName } from "@/utils/day-time";
 import { pluralize } from "@/utils/format";
-import { DOWN_STATUSES } from "@/utils/status";
+import { DOWN_STATUSES, STATUS_WORDS } from "@/utils/status";
 
 type HandlerRef = components["schemas"]["HandlerRef"];
 type StatusRow = Parameters<typeof appNeedsRestart>[1];
@@ -76,14 +76,10 @@ export interface AppItem {
   instanceCount: number;
 }
 
-const NOT_RUNNING = {
-  stopped: "Stopped",
-  disabled: "Disabled",
-  not_started: "Not started",
-} as const;
+const NOT_RUNNING = ["stopped", "disabled", "not_started"] as const;
 
-function isNotRunning(status: string): status is keyof typeof NOT_RUNNING {
-  return status in NOT_RUNNING;
+function isNotRunning(status: string): status is (typeof NOT_RUNNING)[number] {
+  return (NOT_RUNNING as readonly string[]).includes(status);
 }
 
 function failureCount(activity: AppGridEntry["activity"]): number {
@@ -223,7 +219,7 @@ export function toAppItem(entry: AppGridEntry, live: LiveAppStatus): AppItem {
     let line = "Stopped.";
     if (!app.enabled) line = "Turned off in the config.";
     else if (app.autostart === false) line = "Autostart is off.";
-    stopped = { label: NOT_RUNNING[status], line };
+    stopped = { label: STATUS_WORDS[status], line };
   }
   const row = { app_key: app.app_key, status_revision: app.status_revision, instances: app.instances ?? [] };
   const states = row.instances

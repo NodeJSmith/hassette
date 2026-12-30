@@ -18,23 +18,6 @@ export function parseSourceLocation(sourceLocation: string): { filename: string;
   return { filename, line: Number.isFinite(lineNum) ? lineNum : null };
 }
 
-/** Format a Unix timestamp as a relative time string (e.g., "2m ago", "in 8m"). */
-export function formatRelativeTime(ts: number): string {
-  const now = Date.now() / MS_PER_SECOND;
-  const diff = now - ts;
-  if (diff < 0) {
-    const abs = -diff;
-    if (abs < SECONDS_PER_MINUTE) return "in <1m";
-    if (abs < SECONDS_PER_HOUR) return `in ${Math.floor(abs / SECONDS_PER_MINUTE)}m`;
-    if (abs < SECONDS_PER_DAY) return `in ${Math.floor(abs / SECONDS_PER_HOUR)}h`;
-    return `in ${Math.floor(abs / SECONDS_PER_DAY)}d`;
-  }
-  if (diff < SECONDS_PER_MINUTE) return "just now";
-  if (diff < SECONDS_PER_HOUR) return `${Math.floor(diff / SECONDS_PER_MINUTE)}m ago`;
-  if (diff < SECONDS_PER_DAY) return `${Math.floor(diff / SECONDS_PER_HOUR)}h ago`;
-  return `${Math.floor(diff / SECONDS_PER_DAY)}d ago`;
-}
-
 /** Extract the last segment after the final dot (e.g. "foo.bar.Baz" → "Baz"). */
 export function lastDotSegment(s: string): string {
   const idx = s.lastIndexOf(".");
@@ -50,4 +33,23 @@ export function sentenceEnd(text: string): string {
 export function nameList(names: readonly string[]): string {
   if (names.length < 2) return names.join("");
   return `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
+}
+
+const UNITS: readonly [number, string][] = [
+  [SECONDS_PER_DAY, "day"],
+  [SECONDS_PER_HOUR, "hour"],
+  [SECONDS_PER_MINUTE, "minute"],
+  [1, "second"],
+];
+
+/** The largest unit that holds a number of seconds evenly: 3600 is one hour, 90 stays ninety seconds. */
+export function wholeUnit(seconds: number): { count: number; unit: string } {
+  const [size, unit] = UNITS.find(([length]) => seconds >= length && seconds % length === 0) ?? UNITS[UNITS.length - 1];
+  return { count: seconds / size, unit };
+}
+
+/** A set length of time, exactly: "1 hour", "90 seconds". A measured one is rounded by Diagnostics' `words.ts`. */
+export function durationWords(seconds: number): string {
+  const { count, unit } = wholeUnit(seconds);
+  return pluralize(count, unit);
 }

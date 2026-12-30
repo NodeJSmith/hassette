@@ -11,22 +11,18 @@ type ScheduleStatus = components["schemas"]["ScheduleStatus"];
 type ScheduleStatusReason = components["schemas"]["ScheduleStatusReason"];
 
 export interface ScheduleStatusDisplay {
-  /** Short list-view label. */
-  label: string;
   /** Full sentence for the job detail view. */
   text: string;
 }
-
-const COMPLETED_DISPLAY: ScheduleStatusDisplay = { label: "completed", text: "Schedule completed." };
 
 /** status -> display info, when no reason-specific override below applies. Total over
  * `ScheduleStatus`, so a new status fails to compile until it gets an entry. "scheduled" is null:
  * it has no default text, only the "legacy_unknown" override below. */
 const SCHEDULE_STATUS_DISPLAY: Record<ScheduleStatus, ScheduleStatusDisplay | null> = {
   scheduled: null,
-  manual: { label: "manual", text: "Manual only." },
-  waiting: { label: "waiting", text: "Waiting for entity time." },
-  completed: COMPLETED_DISPLAY,
+  manual: { text: "Manual only." },
+  waiting: { text: "Waiting for entity time." },
+  completed: { text: "Schedule completed." },
 };
 
 /**
@@ -37,12 +33,10 @@ const SCHEDULE_STATUS_REASON_DISPLAY: Partial<
   Record<ScheduleStatus, Partial<Record<ScheduleStatusReason, ScheduleStatusDisplay>>>
 > = {
   completed: {
-    // Same label as the default "completed" entry — only the detail-view text differs for
-    // this reason, so it's derived by spreading rather than duplicating the label string.
-    trigger_error: { ...COMPLETED_DISPLAY, text: "Schedule stopped after trigger error." },
+    trigger_error: { text: "Schedule stopped after trigger error." },
   },
   scheduled: {
-    legacy_unknown: { label: "unknown", text: "Legacy status unknown." },
+    legacy_unknown: { text: "Legacy status unknown." },
   },
 };
 

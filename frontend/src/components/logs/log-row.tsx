@@ -1,13 +1,15 @@
 import { Link } from "wouter";
 
 import type { LogEntry } from "@/api/endpoints";
+import { Dot } from "@/components/new-look/dot";
 import { LogsAroundLink } from "@/components/new-look/logs-around-link";
 import { TEXT_LINK_CLASS } from "@/components/new-look/text-link";
-import { CODE_BLOCK_CLASS } from "@/components/new-look/traceback";
+import { Traceback } from "@/components/new-look/traceback";
 import { useCopy } from "@/hooks/use-copy";
 import { cn } from "@/lib/utils";
 import { logEntryExecutionHref } from "@/utils/app-routes";
 import { clockTimeSeconds, dayLabel } from "@/utils/day-time";
+import { LOG_LEVELS } from "@/utils/log-levels";
 
 import { functionRole, lineText } from "./logs-model";
 
@@ -31,30 +33,10 @@ interface LogRowProps {
 /** Sets what goes under a line in from its time, as the mock-up does. */
 export const LINE_INDENT_CLASS = "ps-[166px] max-mobile:ps-[26px]";
 
-const LEVEL_DOT: Partial<Record<LogEntry["level"], string>> = {
-  WARNING: "bg-[var(--look-warn-dot)]",
-  ERROR: "bg-[var(--look-bad-dot)]",
-  CRITICAL: "bg-[var(--look-bad-dot)]",
-};
-
-const LEVEL_TEXT: Partial<Record<LogEntry["level"], string>> = {
-  WARNING: "text-[var(--look-warn)]",
-  ERROR: "text-[var(--look-bad)]",
-  CRITICAL: "text-[var(--look-bad)]",
-};
-
-/** Info is nearly every line, so only the others are named. */
-const LEVEL_WORD: Partial<Record<LogEntry["level"], string>> = {
-  DEBUG: "Debug",
-  WARNING: "Warning",
-  ERROR: "Error",
-  CRITICAL: "Critical",
-};
-
 export function LogRow({ entry, appName, instance, byFunction, withDay, marked, open, onToggle, nowMs }: LogRowProps) {
   const fn = functionRole(entry);
   const day = dayLabel(entry.timestamp, nowMs);
-  const word = LEVEL_WORD[entry.level];
+  const level = LOG_LEVELS[entry.level];
 
   return (
     <div
@@ -72,13 +54,7 @@ export function LogRow({ entry, appName, instance, byFunction, withDay, marked, 
           {withDay && day !== "Today" && <span className="block max-mobile:me-1.5 max-mobile:inline">{day}</span>}
           {clockTimeSeconds(entry.timestamp)}
         </span>
-        <span
-          className={cn(
-            "mt-[7px] size-2.5 rounded-full max-mobile:col-start-1 max-mobile:row-start-1",
-            LEVEL_DOT[entry.level],
-          )}
-          aria-hidden="true"
-        />
+        <Dot tone={level.dot} className="mt-[7px] max-mobile:col-start-1 max-mobile:row-start-1" />
         <span className="min-w-0 text-[var(--look-ink-dim)] max-mobile:text-[15px] max-mobile:font-semibold">
           {/* No tint: the whole column is names from code. */}
           {byFunction ? fn && <code className="!bg-transparent !p-0 !text-inherit">{fn.name}</code> : appName}
@@ -94,7 +70,8 @@ export function LogRow({ entry, appName, instance, byFunction, withDay, marked, 
             entry.level === "DEBUG" && "text-[var(--look-ink-dim)]",
           )}
         >
-          {word && <b className={cn("font-semibold", LEVEL_TEXT[entry.level])}>{word} </b>}
+          {/* Info is nearly every line, so only the others are named. */}
+          {entry.level !== "INFO" && <b className={cn("font-semibold", level.textClass)}>{level.word} </b>}
           {entry.message}
         </span>
       </button>
@@ -111,7 +88,7 @@ function LogDetail({ entry, appName, marked }: { entry: LogEntry; appName: strin
 
   return (
     <div className={cn("pe-2 pt-0.5 pb-4 text-[15px]", LINE_INDENT_CLASS)} data-testid="log-line-detail">
-      {entry.exc_info && <pre className={cn(CODE_BLOCK_CLASS, "my-1.5 mb-2.5")}>{entry.exc_info}</pre>}
+      {entry.exc_info && <Traceback text={entry.exc_info} className="mb-2.5" />}
       <p className="m-0 flex flex-wrap items-center gap-x-[18px] gap-y-1">
         {fn && (
           <span>

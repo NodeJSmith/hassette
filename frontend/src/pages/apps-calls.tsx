@@ -7,13 +7,15 @@ import { Panel } from "@/components/new-look/panel";
 import { Row } from "@/components/new-look/row";
 import { Called, Flag, HandlerName, SentenceText, unnamedCaller } from "@/components/new-look/run-text";
 import { TriggerIcon } from "@/components/new-look/trigger-icon";
+import { ErrorAlert } from "@/components/shared/error-alert";
 import { useQueryInvalidator } from "@/hooks/use-query-invalidator";
 import { useScopedQuery } from "@/hooks/use-scoped-query";
 import { queryKeys } from "@/lib/query-keys";
-import { type TimePreset, useAppStore } from "@/state/store";
+import { useAppStore } from "@/state/store";
 import { appDetailPath, executionPath, urlKindFor } from "@/utils/app-routes";
 import { dayAndTime } from "@/utils/day-time";
 import { type EntityName, isRefused, startIcon, triggerSentence } from "@/utils/run-description";
+import { ALL_TIME_TEXT, RANGE_TEXT } from "@/utils/time-window";
 
 /** How many calls show before "Show all". */
 export const CALLS_SHOWN = 5;
@@ -25,14 +27,6 @@ const REFUSED_FLAGS: Partial<Record<DeviceCall["call"]["outcome"], string>> = {
   not_sent: "Never sent",
   connection_lost: "No answer",
   unresolved: "No answer",
-};
-
-/** The time the listed calls cover, as it reads in their heading. */
-const RANGE_HEADING: Record<TimePreset, string> = {
-  "since-restart": "since the last restart",
-  "1h": "last hour",
-  "24h": "last 24 hours",
-  "7d": "last 7 days",
 };
 
 interface DeviceCallListProps {
@@ -135,7 +129,7 @@ export function DeviceCallList({ search, appNames, name, nowMs, refresh }: Devic
     async (since, signal) => ({
       found: await getDeviceCalls(search, since, limit, signal),
       search,
-      range: since === null ? "all recorded history" : RANGE_HEADING[preset],
+      range: since === null ? ALL_TIME_TEXT : RANGE_TEXT[preset],
     }),
     { waitForRestartEpoch: false, placeholderData: keepPreviousData },
   );
@@ -147,7 +141,13 @@ export function DeviceCallList({ search, appNames, name, nowMs, refresh }: Devic
     refresh.maxWaitMs,
   );
 
-  if (error) return <DayHeading>Calls to devices couldn't be read.</DayHeading>;
+  if (error) {
+    return (
+      <div className="mt-[22px]">
+        <ErrorAlert>Calls to devices couldn't be read.</ErrorAlert>
+      </div>
+    );
+  }
   if (!data || data.found.calls.length === 0) return null;
   const { found } = data;
 

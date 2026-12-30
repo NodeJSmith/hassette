@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { getSystemStatus } from "../../api/endpoints";
 import { queryKeys } from "../../lib/query-keys";
 import { useAppStore } from "../../state/store";
-import { formatRelativeTime } from "../../utils/format";
+import { momentText } from "../../utils/day-time";
 import { AlertShell } from "../shared/alert-shell";
 import { AppLink } from "../shared/app-link";
 import { IconWarning } from "../shared/icons";
@@ -70,7 +70,7 @@ export function ConfigRejectedBanner() {
     queryKey: queryKeys.systemStatus(),
     queryFn: ({ signal }) => getSystemStatus(signal),
   });
-  useAppStore((s) => s.tick); // keeps the relative times current
+  useAppStore((s) => s.tick); // so "today" turns into "yesterday" on a page left open
   const error = data?.config_reload_error;
 
   if (!error) return null;
@@ -78,15 +78,15 @@ export function ConfigRejectedBanner() {
   return (
     <AlertShell tone="danger" className="mb-2 text-sm" role="alert" data-testid="config-rejected-banner">
       <strong>Your last config edit isn&rsquo;t being used.</strong> Hassette rejected it{" "}
-      {formatRelativeTime(error.rejected_at)} and kept the settings it had before. A restart could fail until this is
-      fixed.
+      {momentText(error.rejected_at, Date.now())} and kept the settings it had before. A restart could fail until this
+      is fixed.
       <p className="mt-1 break-words">{error.message}</p>
       {error.file && (
         <p className="mt-1 break-all text-[var(--look-ink-detail)]">
           {error.file}
           {error.file_saved_at !== null &&
             error.file_saved_at !== undefined &&
-            `, saved ${formatRelativeTime(error.file_saved_at)}`}
+            `, saved ${momentText(error.file_saved_at, Date.now())}`}
         </p>
       )}
     </AlertShell>

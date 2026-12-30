@@ -41,8 +41,8 @@ export function SessionExpiredPage({ offerLogin = AT_ROOT_BASE }: SessionExpired
   return (
     <div className={FULL_PAGE_CLASS} data-testid="session-expired-page">
       <Card className={CARD_CLASS}>
-        <h1 className={FULL_PAGE_TITLE_CLASS}>session expired</h1>
-        <p className="text-sm text-foreground-secondary">
+        <h1 className={FULL_PAGE_TITLE_CLASS}>Session expired</h1>
+        <p className="text-sm text-[var(--look-ink-detail)]">
           The session this page was opened with is no longer valid. Reload to start a new one from the page that opened
           Hassette, such as Home Assistant or your proxy's sign-in.
         </p>

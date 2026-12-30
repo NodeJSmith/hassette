@@ -329,9 +329,9 @@ export function AppDetailPage({ params }: Props) {
               !notWorking && <NothingMatches>It has no handlers or scheduled jobs.</NothingMatches>
             )}
             {linked.isError && (
-              <p className="mt-4 mb-0 text-[var(--look-bad)]" role="alert">
-                Couldn't read the run this link names: {linked.error.message}
-              </p>
+              <div className="mt-4">
+                <ErrorAlert>Couldn't read the run this link names: {linked.error.message}</ErrorAlert>
+              </div>
             )}
             {linkedGone && (
               <p className="mt-4 mb-0 text-[var(--look-ink-dim)]" data-testid="run-gone">

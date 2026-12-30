@@ -12,6 +12,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { useAsyncAction } from "@/hooks/use-async-action";
+import { RELOAD_ALL_CONFIRM } from "@/utils/constants";
 import { reloadAllWithToast } from "@/utils/reload";
 
 import { IconRefresh } from "./icons";
@@ -36,16 +37,13 @@ export function ReloadAllButton({ className }: { className?: string }) {
       <AlertDialog open={confirming} onOpenChange={setConfirming}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Reload every app?</AlertDialogTitle>
-            <AlertDialogDescription>
-              Loads edited code and config from disk, then restarts every running or failed app. Apps you stopped stay
-              stopped. Hassette stays connected to Home Assistant.
-            </AlertDialogDescription>
+            <AlertDialogTitle>{RELOAD_ALL_CONFIRM.title}</AlertDialogTitle>
+            <AlertDialogDescription>{RELOAD_ALL_CONFIRM.body}</AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>Cancel</AlertDialogCancel>
             <AlertDialogAction data-testid="confirm-reload-all" onClick={() => void run(reloadAllWithToast)}>
-              Reload all
+              {RELOAD_ALL_CONFIRM.label}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

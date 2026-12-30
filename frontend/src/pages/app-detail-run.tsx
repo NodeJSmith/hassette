@@ -12,6 +12,7 @@ import { queryKeys } from "@/lib/query-keys";
 import { cn } from "@/lib/utils";
 import { clockTimeSeconds } from "@/utils/day-time";
 import { MS_PER_SECOND, pluralize } from "@/utils/format";
+import { LOG_LEVELS } from "@/utils/log-levels";
 import { callDevices, type EntityName, isRefused, type RunCause, triggerSentence } from "@/utils/run-description";
 
 import { type MissEntry, type RunEntry, runKey } from "./app-detail-activity-model";
@@ -27,13 +28,6 @@ const SETTLING_REFETCH_MS = 3000;
 
 const OPENED_CLASS =
   "grid grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)] gap-x-9 gap-y-5 pt-1 pb-[22px] ps-[208px] pe-2 text-sm max-mobile:grid-cols-1 max-mobile:ps-[42px]";
-
-const LEVEL_WORDS: Record<string, { text: string; className: string }> = {
-  WARNING: { text: "Warning", className: "font-semibold text-[var(--look-warn)]" },
-  ERROR: { text: "Error", className: "font-semibold text-[var(--look-bad)]" },
-  CRITICAL: { text: "Error", className: "font-semibold text-[var(--look-bad)]" },
-  DEBUG: { text: "Debug", className: "text-[var(--look-ink-dim)]" },
-};
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -137,11 +131,13 @@ function Calls({ calls, total, name }: { calls: ApiWrite[]; total: number; name:
 }
 
 function LoggedLine({ entry }: { entry: LogEntry }) {
-  const level = LEVEL_WORDS[entry.level];
+  const level = LOG_LEVELS[entry.level];
   return (
     <div className="py-0.5">
       <span className="text-[var(--look-ink-dim)]">{clockTimeSeconds(entry.timestamp)}</span>{" "}
-      {level && <span className={level.className}>{level.text} </span>}
+      {entry.level !== "INFO" && (
+        <span className={cn(entry.level !== "DEBUG" && "font-semibold", level.textClass)}>{level.word} </span>
+      )}
       {entry.message}
       {entry.exc_info && <Traceback text={entry.exc_info} />}
     </div>

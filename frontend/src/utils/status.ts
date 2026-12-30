@@ -1,9 +1,5 @@
 import type { AppStatus, ResourceStatus } from "../api/endpoints";
 
-/** Legacy frontend-only status value, not present in either backend enum — kept for
- * `INACTIVE_STATUSES`. */
-type ShuttingDownStatus = "shutting_down";
-
 /** Defensive placeholder used while a live status hasn't loaded yet (e.g. `ActionPlanInput.status`) — not a
  * backend enum value. */
 type UnknownStatus = "unknown";
@@ -73,15 +69,6 @@ export const CAN_STOP: Record<ActionButtonStatusKey, boolean> = {
   unknown: false,
 } satisfies Record<ActionButtonStatusKey, boolean>;
 
-/** Statuses that represent intentionally non-active apps (not failures).
- * Typed against `AppStatus | ResourceStatus | ShuttingDownStatus | UnknownStatus` (wider
- * than just the 3 contained values) so callers passing `appLiveStatus()`'s full return union —
- * which can legitimately hold any `ResourceStatus` value, or the app-detail page's "unknown"
- * placeholder — can query membership without a cast. */
-export const INACTIVE_STATUSES: ReadonlySet<AppStatus | ResourceStatus | ShuttingDownStatus | UnknownStatus> = new Set<
-  AppStatus | ResourceStatus | ShuttingDownStatus | UnknownStatus
->(["stopped", "disabled", "shutting_down"]);
-
 /**
  * True for statuses that still have live instances worth reloading — a degraded app has some
  * failed instances but isn't fully down, so reload remains a meaningful recovery action.
@@ -89,6 +76,20 @@ export const INACTIVE_STATUSES: ReadonlySet<AppStatus | ResourceStatus | Shuttin
 export function isReloadableStatus(status: AppStatus | ResourceStatus): boolean {
   return status === "running" || status === "degraded";
 }
+
+/** A status as the UI says it. */
+export const STATUS_WORDS: Record<AppStatus | ResourceStatus, string> = {
+  running: "Running",
+  starting: "Starting",
+  stopping: "Stopping",
+  stopped: "Stopped",
+  not_started: "Not started",
+  disabled: "Disabled",
+  blocked: "Blocked",
+  failed: "Failed",
+  crashed: "Crashed",
+  degraded: "Partly running",
+};
 
 /** App and instance statuses that mean it's down with a failure. */
 export const DOWN_STATUSES: ReadonlySet<string> = new Set(["failed", "crashed"]);

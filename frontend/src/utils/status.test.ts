@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { INACTIVE_STATUSES, isFailureStatus, isReloadableStatus } from "./status";
+import { isFailureStatus, isReloadableStatus } from "./status";
 
 describe("isFailureStatus", () => {
   it("treats failed, degraded, and crashed as failures", () => {
@@ -32,18 +32,5 @@ describe("isReloadableStatus", () => {
     expect(isReloadableStatus("stopped")).toBe(false);
     expect(isReloadableStatus("failed")).toBe(false);
     expect(isReloadableStatus("disabled")).toBe(false);
-  });
-});
-
-describe("INACTIVE_STATUSES", () => {
-  it("contains exactly the intentionally non-active statuses", () => {
-    expect(INACTIVE_STATUSES).toEqual(new Set(["stopped", "disabled", "shutting_down"]));
-  });
-
-  it("does not include failure states that need attention", () => {
-    expect(INACTIVE_STATUSES.has("running")).toBe(false);
-    expect(INACTIVE_STATUSES.has("failed")).toBe(false);
-    expect(INACTIVE_STATUSES.has("blocked")).toBe(false);
-    expect(INACTIVE_STATUSES.has("starting")).toBe(false);
   });
 });

@@ -8,11 +8,6 @@ import { initialState, useAppStore } from "./store";
 const OTHER_VERSION = "999.0.0";
 
 describe("initialState", () => {
-  it("has a no-op sendLogLevel by default", () => {
-    const state = initialState();
-    expect(() => state.sendLogLevel("DEBUG")).not.toThrow();
-  });
-
   it("starts logHintVersion at 0", () => {
     const state = initialState();
     expect(state.logHintVersion).toBe(0);
@@ -191,13 +186,6 @@ describe("useAppStore", () => {
       expect(document.documentElement.getAttribute("data-theme")).toBe("dark");
       expect(localStorage.getItem("hassette:theme")).toBe('"dark"');
       expect(useAppStore.getState().theme).toBe("dark");
-    });
-
-    it("setShowAllFrameworkLogs persists to localStorage", () => {
-      useAppStore.getState().setShowAllFrameworkLogs(true);
-
-      expect(localStorage.getItem("hassette:showAllFrameworkLogs")).toBe("true");
-      expect(useAppStore.getState().showAllFrameworkLogs).toBe(true);
     });
 
     it("setTimePreset persists to localStorage", () => {
