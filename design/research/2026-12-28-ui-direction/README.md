@@ -1,9 +1,9 @@
-# UI direction: Apps, App Detail and Logs
+# UI direction: Apps, App Detail, Logs and Diagnostics
 
 **Date:** 2026-12-28
-**Status:** Structure and look approved for Apps and App Detail, in light and dark. The Apps page's two switches and groups, and App Detail's filters, trigger lines and call lists, were added and approved on 2026-12-29, and so was the Logs page. Not built. Other pages haven't been designed in this look yet.
+**Status:** Structure and look approved for Apps and App Detail, in light and dark. The Apps page's two switches and groups, and App Detail's filters, trigger lines and call lists, were added and approved on 2026-12-29, and so were the Logs and Diagnostics pages. Not built. Other pages haven't been designed in this look yet.
 
-`mockup.html` shows the pages with made-up data. Adding `#detail` or `#logs` to its address opens that page first. Open it in a browser. The rules it settled are in `design/context.md`, Target Direction. This file records what was tried and why, so a later session doesn't reopen it.
+`mockup.html` shows the pages with made-up data. Adding `#detail`, `#logs` or `#diagnostics` to its address opens that page first. Open it in a browser. The rules it settled are in `design/context.md`, Target Direction. This file records what was tried and why, so a later session doesn't reopen it.
 
 ## What the pages are for
 
@@ -45,6 +45,20 @@ People open the UI for one of two reasons: something happened that shouldn't hav
 | Hassette's own warnings | Listed | Hidden behind an "all framework lines" switch, as today |
 | Logs for one run | The moment it ran, with every app's lines and the run's own marked | Only the run's lines, which App Detail already shows in the opened run |
 
+### Diagnostics
+
+| Question | Chosen | Rejected |
+|---|---|---|
+| What the page opens with | A headline, then the part with a problem | Today's row of seven numbers, which didn't say what any of them meant |
+| Listing the services | Eight parts, named for what they do | All 23 by code name, which didn't say what stopped working |
+| Where the parts go | After What happened | Before it, where eight rows of "Working" pushed the history down the page |
+| Apps that failed to start | Only on Apps | Here as well, as today |
+| Freezes | In Details, with long ones also in What happened | Under What happened, or counted above it: on a live install they rarely had any effect |
+| The word for them | "Froze" | "Stalled", which needed explaining |
+| Showing every counter | A Details tab | Only the ones above zero; a separate page; a side pane |
+| What Details leaves out | Work skipped on purpose, and browsers that reconnected | Every counter in the code |
+| Counts over time | Stored per 5 minutes, so they follow the time range | Totals since the last restart, which couldn't say when |
+
 ## Look: what was chosen, and over what
 
 | Question | Chosen | Rejected |
@@ -73,6 +87,7 @@ The pages were tested against a running instance with about 70 app instances.
 - 92% of the runs that logged anything wrote a single line, so a run's own lines rarely explain it. That's why "Logs around this time" shows every app.
 - The busiest five minutes had 64 lines, so five minutes either side stays readable.
 - The longest message was 347 characters, and 37 passed 120. None had a line break. Wrapping them in full costs little.
+- In a week, that instance restarted 27 times and froze 92 times, for 0.7 seconds at most. No service failure is recorded, because Hassette doesn't store them.
 
 ## Still open
 
@@ -81,10 +96,12 @@ The pages were tested against a running instance with about 70 app instances.
 - **From a device to its history.** Linking a device in an opened run to its Home Assistant history is #5256, for after the page ships.
 - **Jump to (Ctrl+K)** should find jobs. Whether it also finds calls to a device, like the Apps search, is undecided.
 - **What isn't real in the mock-up's Logs:** Copy, the time ranges, and "Open this run" for any app but the one the Situation switch picks.
+- **What isn't shown in the mock-up's Diagnostics:** a freeze of a second or longer, and Hassette still starting up.
 - **Headline wording** for each situation (never ran, stopped, cut off from Home Assistant) is settled in spirit, not word for word.
 - **Button icons are inferred** from the entity's domain (`event`, `button`, `input_button`). Home Assistant also uses `event` for things like doorbells, so those get the button icon too.
 - **What the backend doesn't serve yet:**
   - for App Detail: app and connection changes (#4084), refused calls counted on the run, conditions as a list instead of one joined sentence, the entity's own history around a run, and the field an event filter checks (#5060)
   - for both: a schedule's time as a time. The server writes it into the trigger text in 24-hour form
   - for Logs: every line in the time range, a start and end around a moment, filter counts, handler names, and Hassette's own warnings by default (#5264)
+  - for Diagnostics: counters by time range (#5267); service failures, restarts and freezes (#5268)
   - for Apps: searching recorded calls by device. Each app's runs and refused calls are served already (`design/specs/192-last-useful-run/design.md`)

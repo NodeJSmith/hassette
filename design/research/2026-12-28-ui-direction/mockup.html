@@ -453,10 +453,10 @@ const RANGES = {
   week: ["7d", "12-22 16:16:00", "in the last 7 days"],
 };
 // Every counter, under the part it belongs to. Counters that lose the same thing for different reasons share a row.
-// kind: lost, failed, or skipped (on purpose, so it never counts as a problem).
+// kind: lost, failed, or delay (it ran late, so it isn't a problem). Things Hassette skips on purpose, or that fix themselves, aren't listed.
 const COUNTERS = [
   { part: "Home Assistant", id: "tracking", name: "Calls whose answer wasn't recorded", kind: "lost", means: "The call was sent, but Hassette stopped waiting to record what Home Assistant said.", reasons: ["Too many calls were waiting for an answer"] },
-  { part: "Events and handlers", id: "freezes", name: "Freezes", kind: "skipped", means: "One slow piece of code held up everything else for a moment." },
+  { part: "Events and handlers", id: "freezes", name: "Freezes", kind: "delay", means: "One slow piece of code held up everything else for a moment." },
   { part: "Events and handlers", id: "errors", name: "Error handlers that failed", kind: "failed", means: "An app's own error handler raised an error or ran out of time.", reasons: ["The error handler raised an error or timed out"] },
   { part: "History", id: "runs", name: "Runs not saved", kind: "lost", means: "These runs still happened, but Apps and App Detail don't show them.",
     reasons: ["Too many records were waiting to be saved", "Saving kept failing", "Hassette was stopping", "The database rejected the record", "Hassette hadn't finished starting", "Saving stopped with an error", "The handler or job was never recorded"] },
@@ -464,9 +464,7 @@ const COUNTERS = [
   { part: "History", id: "changes", name: "Restarts and status changes not saved", kind: "lost", means: "What happened may be missing a restart or a lost connection.", reasons: ["The record was dropped before it was saved"] },
   { part: "History", id: "misses", name: "Events that didn't pass a filter, not saved", kind: "lost", means: "Activity may be missing a “did not pass filter” row.", reasons: ["Saving failed"] },
   { part: "History", id: "unsavedfreezes", name: "Freezes not saved", kind: "lost", means: "The number of freezes above may be too low.", reasons: ["Too many records were waiting to be saved"] },
-  { part: "History", id: "own", name: "Hassette's own runs, left out on purpose", kind: "skipped", means: "Hassette's own routine work runs all day, so it isn't saved. Failures are.", reasons: ["Routine, and it succeeded"], totals: { restart: 684, hour: 52, day: 1284, week: 8940 } },
   { part: "Logs", id: "lines", name: "Log lines not saved", kind: "lost", means: "Logs doesn't show these lines.", reasons: ["Too many lines were waiting in memory", "Too many records were waiting to be saved"] },
-  { part: "Web UI and API", id: "browsers", name: "Browsers disconnected for falling behind", kind: "skipped", means: "The page reconnects by itself and loads what it missed.", reasons: ["The browser was too slow to keep up"] },
 ];
 // What was counted, by state of Hassette: counter, reason, count, first and last time. The backend would store one of these for each 5 minutes with any.
 const COUNTED = {
@@ -945,15 +943,15 @@ function calmDetail() {
 }
 
 /** One row of Details: what was counted, how many, and when. It opens to the reasons and times. */
-function counterRow({ id, name, kind, means, reasons, totals }) {
+function counterRow({ id, name, kind, means, reasons }) {
   const freezes = id === "freezes" ? FREEZES.filter(([at]) => inRange(at)) : null;
   const slices = (COUNTED[state.health] ?? []).filter(([counter, , , , last]) => counter === id && inRange(last));
-  const total = freezes ? freezes.length : totals?.[state.range] ?? slices.reduce((sum, [, , n]) => sum + n, 0);
-  const level = total && kind !== "skipped" ? "warn" : "idle";
+  const total = freezes ? freezes.length : slices.reduce((sum, [, , n]) => sum + n, 0);
+  const level = total && kind !== "delay" ? "warn" : "idle";
   const open = state.counter === id;
   const when = freezes?.length ? `Longest ${Math.max(...freezes.map(([, , , text]) => Number(text.match(/[\d.]+/)[0])))} seconds, last at ${freezes[0][0].slice(6, 11)}${freezes[0][0].startsWith(TODAY) ? "" : `, ${dayOf(freezes[0][0])}`}` : slices.length ? `${dayOf(slices[0][3])}, ${slices[0][3].slice(6, 11)} to ${slices.at(-1)[4].slice(6, 11)}` : "";
   const why = reasons?.length > 1 || total ? (reasons ?? []).map((reason, index) => {
-    const n = totals ? total : slices.filter(([, at]) => at === index).reduce((sum, [, , count]) => sum + count, 0);
+    const n = slices.filter(([, at]) => at === index).reduce((sum, [, , count]) => sum + count, 0);
     return `<li class="${n ? "" : "dim"}"><span>${reason}</span><span class="n">${n.toLocaleString("en-US")}</span></li>`;
   }).join("") : "";
   const times = slices.map(([, , n, first, last]) => `<li><span>${dayOf(first)}, ${first.slice(6)} to ${last.slice(6)} <button class="plain" data-since="${first}">Logs around this time</button></span><span class="n">${n}</span></li>`).join("");

@@ -22,7 +22,7 @@ The interface is an operational and diagnostic tool. It should make a quick heal
 
 ## Target Direction
 
-This is the approved direction for the redesign, starting with the Apps, App Detail and Logs pages. **It isn't built yet.** Structure and look are both approved, in light and dark. The sections after this one describe the UI as it ships today.
+This is the approved direction for the redesign, starting with the Apps, App Detail, Logs and Diagnostics pages. **It isn't built yet.** Structure and look are both approved, in light and dark. The sections after this one describe the UI as it ships today.
 
 - **Redesigning a page:** follow this section. Where it conflicts with a later section, this one wins.
 - **Fixing or extending a page that hasn't been redesigned:** follow the later sections. Don't mix the two looks on one page.
@@ -102,6 +102,21 @@ People come here because something happened that shouldn't have, or something di
 - Opening a line shows its traceback, the function that wrote it, the file and line, and links to its run and to the logs around that time. The function's name comes with what it is: Handler, Scheduled job or Startup hook.
 - While a line is open, new lines wait behind a "Show 2 new lines" link, so the list doesn't move under the reader.
 - "Logs around this time", from a run or a line, opens Logs at that moment: every app's lines for five minutes either side, quiet ones included, with that run's own lines marked in blue. A link at each end adds five more minutes. No time range is selected then, one link goes to the latest logs, and another goes back to the run when that's where the reader came from. It always opens newest first with no filters.
+
+**Diagnostics**
+
+This page is about Hassette itself: is it working, and was it working when something went wrong? An app that failed to start belongs to Apps, which leads with it, so it isn't repeated here.
+
+- There are two tabs. Overview says what's wrong and what happened. Details holds the counts behind it.
+- The headline says Hassette is working normally, or names the problem and what it means for apps. Red is for a part that isn't working now, amber for history that was lost. The detail line says how often it lost Home Assistant and restarted in the time range.
+- The part with a problem comes next, already open. Then "What happened", then every other part.
+- "What happened" lists restarts, lost connections, services that failed, and records that weren't saved, newest first and split by day. Each says how long it lasted. Opening one says what the reader would have missed, and links to the logs around that time.
+- Services are grouped into parts by what they do: Home Assistant, Events and handlers, Scheduler, App loading, History, Logs, Integration, and Web UI and API. Each part has one line saying what it does. Opening it shows the services' code names, any error, and a link to its counters.
+- A freeze is one slow piece of code holding everything else up. Say "froze", not "stalled" or "blocked". Freezes are listed in Details only, unless one lasts a second or longer, which also gets a row in What happened.
+- Details lists what Hassette lost or failed to do, under the same parts, including counters at zero. A part with no counters is named at the end. Counters that lose the same thing for different reasons share a row, which opens to the reasons, the times and what it means for the reader. Amber marks a count above zero. A freeze only made things late, so it's never amber.
+- Leave out anything Hassette skips on purpose or that fixes itself, such as a browser that fell behind and reconnected.
+- Counters that belong to one handler or job, such as triggers skipped because it was still running, go on App Detail with that handler.
+- When Hassette can't reach Home Assistant, the sidebar says so on every page. That's separate from the browser losing Hassette.
 
 ## Visual Baseline
 
