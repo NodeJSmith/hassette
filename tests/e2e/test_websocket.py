@@ -72,7 +72,7 @@ def test_app_detail_renders_without_ws(page: Page, base_url: str) -> None:
 def test_handler_line_opens_without_ws(page: Page, base_url: str) -> None:
     """A handler line opens in place, which needs no WS connection."""
     page.goto(base_url + "/apps/my_app")
-    page.locator("[data-testid='handler-line-on_light_change'] button").first.click()
+    page.get_by_test_id("handler-line-on_light_change").get_by_role("button").first.click()
     expect(page.locator("[data-testid='handler-details']")).to_be_visible(timeout=DATA_LOAD_TIMEOUT_MS)
 
 

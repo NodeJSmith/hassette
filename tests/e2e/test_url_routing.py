@@ -280,7 +280,7 @@ def test_view_code_from_handler_sets_line_param(page: Page, base_url: str) -> No
 def test_picking_a_handler_line_is_in_the_url(page: Page, base_url: str) -> None:
     """Picking a handler line puts it in the URL."""
     page.goto(base_url + "/apps/my_app")
-    page.locator("[data-testid='handler-line-on_light_change'] button").first.click()
+    page.get_by_test_id("handler-line-on_light_change").get_by_role("button").first.click()
     expect(page).to_have_url(re.compile(r"/apps/my_app\?handler=on_light_change"))
 
 

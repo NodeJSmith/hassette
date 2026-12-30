@@ -212,19 +212,18 @@ describe("DiagnosticsPage", () => {
     const part = await findByTestId("diag-part-History");
     expect(queryByText("DatabaseService")).toBeNull();
 
-    fireEvent.click(part.querySelector("button")!);
+    fireEvent.click(part.querySelector("[role=button]")!);
 
     expect(queryByText("DatabaseService")).not.toBeNull();
   });
 
-  it("lists every counter under Details, at zero too, and names the parts without one", async () => {
+  it("lists every counter under Details, at zero too, after saying whether anything was lost", async () => {
     withCounts();
     window.history.replaceState(null, "", "/diagnostics?tab=details");
 
-    const { findByTestId, getByTestId, getByText } = render();
+    const { findByTestId, getByTestId } = render();
 
     expect((await findByTestId("diag-counter")).textContent).toMatch(/^Log lines not saved.*0$/);
-    expect(getByText(/Nothing is counted for “Home Assistant”, .* and “Web UI and API”\./)).toBeDefined();
     expect(getByTestId("diag-verdict").textContent).toContain("Nothing was lost or failed");
   });
 

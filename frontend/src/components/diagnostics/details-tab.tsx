@@ -11,10 +11,9 @@ import { TEXT_LINK_CLASS } from "@/components/new-look/text-link";
 import { cn } from "@/lib/utils";
 import { HOME_PATH, LOGS_PATH } from "@/utils/app-routes";
 import { clockTime, dayAndTime, dayLabel, momentText } from "@/utils/day-time";
-import { nameList } from "@/utils/format";
 import { toggled } from "@/utils/toggle";
 
-import { type ActivityEntry, freezeCause, freezeEntry, LONG_FREEZE_SECONDS } from "./activity-model";
+import { type ActivityEntry, freezeCause, freezeEntry } from "./activity-model";
 import type { Burst, CounterRow } from "./counters-model";
 import { EventRows, ShowMore } from "./event-list";
 import { type Part, PART_NAMES } from "./parts";
@@ -152,13 +151,6 @@ function FreezeRow({ history, appName, open, onToggle, nowMs }: FreezeRowProps) 
     ? `${longestOf} ${freezeText(longest)}, last at ${clockTime(freezes[0].ts)}${lastDay === "Today" ? "" : `, ${lastDay}`}`
     : "";
   const cause = topCause(freezes, appName);
-  const about =
-    `One slow piece of code held everything else up. Events and jobs waited for it, then ran as normal.` +
-    (count === 0
-      ? ""
-      : longest < LONG_FREEZE_SECONDS
-        ? " These were all short, so they only made things a little late."
-        : "");
 
   return (
     <OpenRow
@@ -169,7 +161,7 @@ function FreezeRow({ history, appName, open, onToggle, nowMs }: FreezeRowProps) 
       summary={
         <RowSummary
           name="Freezes"
-          about={about}
+          about="One slow piece of code held everything else up, events and jobs included."
           when={[when, cause].filter(Boolean).join(". ")}
           count={count}
           amber={false}
@@ -284,7 +276,6 @@ export function DetailsTab(props: DetailsTabProps) {
     hasFreezeRow: part === FREEZES_PART && (history !== undefined || freezesError !== null),
   }));
   const counted = sections.filter((section) => section.rows.length > 0 || section.hasFreezeRow);
-  const without = sections.filter((section) => !counted.includes(section)).map((section) => section.part);
 
   return (
     <>
@@ -333,12 +324,6 @@ export function DetailsTab(props: DetailsTabProps) {
           </Panel>
         </section>
       ))}
-      {rows !== undefined && without.length > 0 && (
-        <p className={cn(NOTE_CLASS, "mt-[18px]")}>
-          Nothing is counted for {nameList(without.map((part) => `“${part}”`))}. Overview says whether{" "}
-          {without.length === 1 ? "it’s" : "they’re"} working.
-        </p>
-      )}
       <p className={cn(NOTE_CLASS, "mt-[18px]")} data-testid="diag-one-automation">
         Checking one automation? Open its app from{" "}
         <Link href={HOME_PATH} className={TEXT_LINK_CLASS}>

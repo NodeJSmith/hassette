@@ -3,6 +3,7 @@ import { Link } from "wouter";
 import type { LogEntry } from "@/api/endpoints";
 import { Dot } from "@/components/new-look/dot";
 import { LogsAroundLink } from "@/components/new-look/logs-around-link";
+import { RowToggle } from "@/components/new-look/row-toggle";
 import { TEXT_LINK_CLASS } from "@/components/new-look/text-link";
 import { Traceback } from "@/components/new-look/traceback";
 import { useCopy } from "@/hooks/use-copy";
@@ -44,11 +45,10 @@ export function LogRow({ entry, appName, instance, byFunction, withDay, marked, 
       data-testid="log-line"
       data-marked={marked || undefined}
     >
-      <button
-        type="button"
-        className="grid w-full cursor-pointer grid-cols-[112px_10px_168px_minmax(0,1fr)] gap-x-3.5 border-0 bg-transparent px-2 py-[7px] text-start text-[var(--look-ink)] hover:bg-[var(--look-hover)] max-mobile:grid-cols-[10px_auto_minmax(0,1fr)] max-mobile:gap-x-2"
-        aria-expanded={open}
-        onClick={onToggle}
+      <RowToggle
+        open={open}
+        onToggle={onToggle}
+        className="grid cursor-pointer grid-cols-[112px_10px_168px_minmax(0,1fr)] gap-x-3.5 px-2 py-[7px] hover:bg-[var(--look-hover)] max-mobile:grid-cols-[10px_auto_minmax(0,1fr)] max-mobile:gap-x-2"
       >
         <span className="text-end text-[15px] leading-6 whitespace-nowrap text-[var(--look-ink-dim)] max-mobile:col-start-2 max-mobile:row-start-1 max-mobile:text-start">
           {withDay && day !== "Today" && <span className="block max-mobile:me-1.5 max-mobile:inline">{day}</span>}
@@ -74,7 +74,7 @@ export function LogRow({ entry, appName, instance, byFunction, withDay, marked, 
           {entry.level !== "INFO" && <b className={cn("font-semibold", level.textClass)}>{level.word} </b>}
           {entry.message}
         </span>
-      </button>
+      </RowToggle>
       {open && <LogDetail entry={entry} appName={appName} marked={marked} />}
     </div>
   );

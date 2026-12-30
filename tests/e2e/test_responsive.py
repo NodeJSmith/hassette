@@ -106,5 +106,5 @@ def test_handler_line_opens_on_narrow_viewport(page: Page, base_url: str) -> Non
     """A handler line opens its details on a narrow viewport."""
     page.set_viewport_size(NARROW_DESKTOP_VIEWPORT)
     page.goto(base_url + "/apps/my_app")
-    page.locator("[data-testid='handler-line-on_light_change'] button").first.click()
+    page.get_by_test_id("handler-line-on_light_change").get_by_role("button").first.click()
     expect(page.locator("[data-testid='handler-details']")).to_be_visible(timeout=DATA_LOAD_TIMEOUT_MS)
