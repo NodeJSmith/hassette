@@ -78,7 +78,8 @@ def cmd_status(*, ctx: CLIContextParam = DEFAULT_CLI_CONTEXT) -> None:
     the app list can't be read (``/api/apps`` returns 503 while telemetry is down), a stderr warning
     says the check was skipped rather than failing the status command.
     """
-    client = make_client(ctx)
+    # status is where a rejected config is reported, so the same mistake mustn't stop it from connecting
+    client = make_client(ctx, tolerate_invalid_config=True)
     result = client.get("/api/health", SystemStatusResponse)
     cli_output.render_detail(result, json_mode=ctx.json_mode, exclude=("config_reload_error",))
     if ctx.json_mode:

@@ -120,6 +120,7 @@ class TestRefreshConfig:
         registry = real_registry_service.registry
         registry.set_manifests({"app_a": mock_manifest})
         object.__setattr__(mock_hassette.config, "reload", Mock(side_effect=RuntimeError("disk error")))
+        real_registry_service._bootstrapped.set()
 
         with pytest.raises(ReloadConfigInvalidError, match="see the Hassette log") as raised:
             await real_registry_service.refresh_config()

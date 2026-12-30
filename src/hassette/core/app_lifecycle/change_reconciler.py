@@ -304,7 +304,12 @@ class AppChangeReconcilerMixin:
         )
 
     async def _announce_config_read(self) -> None:
-        """Say that the config was read again, so a dashboard refetches what it shows about it."""
+        """Say that the config was read again, so a dashboard refetches what it shows about it.
+
+        Silent during the bootstrap pass: no client holds an older reading, and app starts shouldn't wait on this.
+        """
+        if not self._bootstrapped.is_set():
+            return
         await self.hassette.send_event(HassetteSimpleEvent.from_topic(topic=Topic.HASSETTE_EVENT_CONFIG_READ))
 
     async def _apply_manifests(self) -> None:

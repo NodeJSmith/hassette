@@ -26,12 +26,14 @@ from hassette_wire import (
     ReloadResponse,
 )
 from pydantic import BaseModel, ValidationError
+from rich.markup import escape
 
 import hassette.cli.output as cli_output
 from hassette.cli.client_errors import ErrorContext, emit_usage_error
 from hassette.cli.context import CLIContext
 from hassette.cli.target import resolve_cli_auth_token, resolve_server_target
 from hassette.config.config import HassetteConfig
+from hassette.config.state import describe_rejection
 from hassette.exceptions import ConfigError, FatalError
 
 ACTION_TIMEOUT_HINT = ". The action may still run: check with `hassette app` before sending it again"
@@ -477,7 +479,26 @@ class HassetteCLIClient:
         emit_usage_error(message, json_mode=self.json_mode)
 
 
-def make_client(ctx: CLIContext) -> HassetteCLIClient:
+def load_client_config(ctx: CLIContext) -> HassetteConfig:
+    """The config a CLI command finds its server with."""
+    return HassetteConfig(token=None, strict_inputs=False, **ctx.config_location_kwargs())
+
+
+def load_client_config_without_files(ctx: CLIContext, problem: ConfigError) -> HassetteConfig:
+    """The config from everything but the config files, after they failed to load with ``problem``."""
+    try:
+        config = HassetteConfig(token=None, strict_inputs=False, config_file=[], env_file=[])
+    except ConfigError:
+        emit_usage_error(f"Invalid configuration: {problem}", json_mode=ctx.json_mode)
+    cli_output.stderr_console.print(
+        f"[yellow]Warning:[/yellow] {escape(describe_rejection(problem))}. Connecting without the config files; "
+        "pass --server-url if the server isn't at the default address.",
+        highlight=False,
+    )
+    return config
+
+
+def make_client(ctx: CLIContext, *, tolerate_invalid_config: bool = False) -> HassetteCLIClient:
     """Create a CLI client from the default config (no HA token required).
 
     The single place that unpacks a :class:`CLIContext` into the keyword arguments
@@ -488,11 +509,16 @@ def make_client(ctx: CLIContext) -> HassetteCLIClient:
         ctx: The CLI context for this invocation, carrying output mode, config file
             override paths, and the remote-target flags (``--server-url``,
             ``--token-file``, ``--no-verify-ssl``/``--verify-ssl``).
+        tolerate_invalid_config: Connect even when the local config files are invalid, warning on stderr and
+            using the environment, flags and defaults instead. Only for a command that reads: the files may
+            name a different server than the one this then reaches.
     """
     try:
-        config = HassetteConfig(token=None, strict_inputs=False, **ctx.config_location_kwargs())
+        config = load_client_config(ctx)
     except ConfigError as exc:
-        emit_usage_error(f"Invalid configuration: {exc}", json_mode=ctx.json_mode)
+        if not tolerate_invalid_config:
+            emit_usage_error(f"Invalid configuration: {exc}", json_mode=ctx.json_mode)
+        config = load_client_config_without_files(ctx, exc)
     return HassetteCLIClient(
         config,
         json_mode=ctx.json_mode,

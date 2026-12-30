@@ -52,6 +52,8 @@ Reports system health: connection state, uptime, app instance count, entity coun
 
 A [rejected config reload](../core-concepts/configuration/index.md#rejected-reload) adds lines below the panel. They say what's wrong and in which file. With `--json`, read the `config_reload_error` object.
 
+`hassette status` still connects when the local config files are invalid. It warns, then ignores those files. Pass `--server-url` if the server isn't at the default address.
+
 ```console
 $ hassette status
 ╭────────────────────── System Status ─────────────────────────╮
