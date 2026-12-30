@@ -41,7 +41,7 @@ from hassette.cli.types import (
     SourceTierArg,
     YesArg,
 )
-from hassette.const.misc import LEFT_STOPPED_REASON, SECONDS_PER_HOUR
+from hassette.const.misc import SECONDS_PER_HOUR
 
 #: Past-tense verb used in success messages, keyed by action. Lowercase for CLI message
 #: construction; ``hassette.web.routes.apps`` keeps a capitalized copy for its log lines.
@@ -207,19 +207,19 @@ def confirmation_prompt(action: AppAction, key: str, instance: str | None) -> st
 def action_message(action: AppAction, key: str, instance: str | None, outcomes: Sequence[InstanceOutcome] = ()) -> str:
     """Return the success message for a completed ``action``, naming the instance when one was targeted.
 
-    Any notes from ``outcomes`` follow in parentheses. When a reload left only some instances stopped, that note
-    names them.
+    Instances a reload left stopped are named when others reloaded. Any notes from ``outcomes`` follow in parentheses.
     """
-    left = [o for o in outcomes if (o.reason or "").startswith(LEFT_STOPPED_REASON)]
-    verb = "left stopped" if left and len(left) == len(outcomes) else ACTION_PAST_TENSE[action]
     subject = f"Instance {instance!r} of {key!r}" if instance is not None else f"App {key!r}"
-    reasons = dict.fromkeys(
-        f"{o.instance_name}: {o.reason}" if o in left and len(left) < len(outcomes) else o.reason
-        for o in outcomes
-        if o.reason
-    )
-    notes = f" ({'; '.join(reasons)})" if reasons else ""
-    return f"{subject} {verb}{notes}"
+    left = [outcome.instance_name for outcome in outcomes if outcome.left_stopped]
+    if not left:
+        message = f"{subject} {ACTION_PAST_TENSE[action]}"
+    elif len(left) == len(outcomes):
+        message = f"{subject} left stopped"
+    else:
+        message = f"{subject} {ACTION_PAST_TENSE[action]}; {', '.join(left)} left stopped"
+    if reasons := list(dict.fromkeys(outcome.reason for outcome in outcomes if outcome.reason)):
+        message = f"{message} ({'; '.join(reasons)})"
+    return message
 
 
 def confirm_or_exit(client: HassetteCLIClient, action: AppAction, question: str, ctx: CLIContext) -> None:

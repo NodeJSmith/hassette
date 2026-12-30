@@ -29,7 +29,7 @@ describe("planActions with every instance shown", () => {
   });
 
   it("offers Start for the ones not running, and only those", () => {
-    expect(labels({ instances: MIXED })).toEqual(["Start 2 not running", "Reload all 3", "Stop all 3"]);
+    expect(labels({ instances: MIXED })).toEqual(["Start 2 not running", "Reload 2 not stopped", "Stop all 3"]);
     const [start] = planActions({ ...APP, status: "degraded", instances: MIXED });
     expect(start.ariaLabel).toBe("Start kitchen and porch");
     expect(start.instance).toBeUndefined();
@@ -50,14 +50,24 @@ describe("planActions with every instance shown", () => {
 
   it("offers no Start for an instance that needs a restart, or a blocked app", () => {
     const stuck = [instance("a", "stopped", { needsRestart: true }), instance("b")];
-    expect(labels({ instances: stuck })).toEqual(["Reload all 2", "Stop all 2"]);
+    expect(labels({ instances: stuck })).toEqual(["Reload b", "Stop all 2"]);
     expect(labels({ instances: MIXED, blocked: true })).toEqual(["Stop all 3"]);
   });
 
-  it("reloads without asking when an instance is stopped, since a reload leaves it that way", () => {
+  it("reloads without asking, counting only the instances it will reload", () => {
     const reload = planActions({ ...APP, status: "degraded", instances: MIXED }).find((a) => a.action === "reload");
-    expect(reload).toBeDefined();
-    expect(reload?.confirm).toBeUndefined();
+    expect([reload?.label, reload?.ariaLabel, reload?.instance, reload?.confirm]).toEqual([
+      "Reload 2 not stopped",
+      "Reload hall and porch",
+      undefined,
+      undefined,
+    ]);
+  });
+
+  it("asks for one instance by name when the others are stopped", () => {
+    const instances = [instance("a", "stopped"), instance("b")];
+    const reload = planActions({ ...APP, status: "running", instances }).find((a) => a.action === "reload");
+    expect([reload?.label, reload?.instance]).toEqual(["Reload b", "b"]);
   });
 
   it("names what a stop will stop", () => {

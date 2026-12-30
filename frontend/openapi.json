@@ -459,7 +459,7 @@
           "apps"
         ],
         "summary": "Reload App",
-        "description": "Restart the app's instances on the code already loaded, and report the result for each.\n\nAn instance stopped by hand is left stopped, and its outcome's reason says so.",
+        "description": "Restart the app's instances on the code already loaded, and report the result for each.\n\nAn instance stopped by hand is left stopped, and its outcome has ``left_stopped`` set.",
         "operationId": "reload_app_api_apps__app_key__reload_post",
         "parameters": [
           {
@@ -768,7 +768,7 @@
           "apps"
         ],
         "summary": "Reload Instance",
-        "description": "Restart one instance on the code already loaded, and report what the reload did to it.\n\nOne stopped by hand is left stopped, and its outcome's reason says so.",
+        "description": "Restart one instance on the code already loaded, and report what the reload did to it.\n\nOne stopped by hand is left stopped, and its outcome has ``left_stopped`` set.",
         "operationId": "reload_instance_api_apps__app_key__instances__instance_name__reload_post",
         "parameters": [
           {
@@ -7551,7 +7551,13 @@
               }
             ],
             "title": "Reason",
-            "description": "The failure message or refusal, or a note on a success that wasn't plain (``already running``,\n``already stopped``, ``left stopped`` by a reload, or the failed stop a reload recovered from); ``None`` for\na plain success."
+            "description": "The failure message or refusal, or a note on a success that wasn't plain (``already running``,\n``already stopped``, why a reload left it stopped, or the failed stop a reload recovered from); ``None`` for\na plain success."
+          },
+          "left_stopped": {
+            "type": "boolean",
+            "title": "Left Stopped",
+            "description": "Whether a reload left the instance stopped because it was stopped on purpose. Its ``result`` is\n``succeeded``, and nothing was started.",
+            "default": false
           }
         },
         "type": "object",

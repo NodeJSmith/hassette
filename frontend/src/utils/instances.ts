@@ -127,6 +127,21 @@ function oneInstanceActions(instance: InstanceState, { appKey, blocked, removed 
   }));
 }
 
+/** The app's Reload, naming only what it will reload. One instance is asked for by name, as Start does. */
+function reloadAction(reloadable: readonly string[], total: number, whole: string): PlannedAction {
+  if (reloadable.length === total) {
+    return { action: "reload", label: `Reload all ${total}`, ariaLabel: `Reload ${whole}` };
+  }
+  const [first] = reloadable;
+  const only = reloadable.length === 1 ? first : undefined;
+  return {
+    action: "reload",
+    label: only ? `Reload ${only}` : `Reload ${reloadable.length} not stopped`,
+    ariaLabel: `Reload ${nameList(reloadable)}`,
+    instance: only,
+  };
+}
+
 /** Every instance at once, with the scope said on each button and in each question. */
 function allInstanceActions({ appKey, instances, status, blocked }: ActionPlanInput): PlannedAction[] {
   const configured = instances.filter((instance) => instance.inConfig);
@@ -134,6 +149,8 @@ function allInstanceActions({ appKey, instances, status, blocked }: ActionPlanIn
   const whole = `all ${total} instances of ${appKey}`;
   const running = instances.filter((instance) => instance.status === "running").map((instance) => instance.name);
   const startable = configured.filter((i) => !blocked && !i.needsRestart && CAN_START[i.status]).map((i) => i.name);
+  // A reload leaves what was stopped on purpose, and refuses what needs a restart.
+  const reloadable = configured.filter((i) => !i.needsRestart && i.status !== "stopped").map((i) => i.name);
   const actions: PlannedAction[] = [];
 
   if (startable.length > 0) {
@@ -153,7 +170,7 @@ function allInstanceActions({ appKey, instances, status, blocked }: ActionPlanIn
   // One still starting is live too: a degraded app with no instance running yet can still be stopped or reloaded.
   const live = instances.filter((i) => i.status === "running" || i.status === "starting").map((i) => i.name);
   if (running.length > 0 || status === "degraded") {
-    if (!blocked) actions.push({ action: "reload", label: `Reload all ${total}`, ariaLabel: `Reload ${whole}` });
+    if (!blocked && reloadable.length > 0) actions.push(reloadAction(reloadable, total, whole));
     const idle = configured.filter((i) => !live.includes(i.name)).map((i) => i.name);
     const already = idle.length > 0 ? ` ${nameList(idle)} ${idle.length === 1 ? "isn't" : "aren't"} running.` : "";
     actions.push({

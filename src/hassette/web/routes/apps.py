@@ -29,7 +29,6 @@ from hassette_wire import (
 
 from hassette.app.app_config import AppConfig
 from hassette.config.classes import AppManifest
-from hassette.const.misc import LEFT_STOPPED_REASON
 from hassette.exceptions import (
     AppActionsClosedError,
     AppBlockedError,
@@ -313,10 +312,10 @@ def action_detail(action: AppAction, app_key: str, outcomes: Sequence[CoreInstan
     not_succeeded = [outcome for outcome in outcomes if outcome.result is not OutcomeResult.SUCCEEDED]
     parts = [describe_not_succeeded(outcome) for outcome in not_succeeded]
     if len(outcomes) > 1:
-        left_stopped = sum((outcome.reason or "").startswith(LEFT_STOPPED_REASON) for outcome in outcomes)
-        done = len(outcomes) - len(not_succeeded) - left_stopped
+        left = [f"{outcome.instance_name!r} left stopped" for outcome in outcomes if outcome.left_stopped]
+        done = len(outcomes) - len(not_succeeded) - len(left)
         verb = ACTION_PAST_TENSE[action]
-        parts.insert(0, f"{verb} {done} of {len(outcomes)} instances of app {app_key!r}")
+        parts = [f"{verb} {done} of {len(outcomes)} instances of app {app_key!r}", *left, *parts]
     return "; ".join(parts)
 
 
@@ -491,7 +490,7 @@ async def stop_app(app_key: str, hassette: HassetteDep, request: Request) -> Act
 async def reload_app(app_key: str, hassette: HassetteDep, request: Request) -> ActionResponse:
     """Restart the app's instances on the code already loaded, and report the result for each.
 
-    An instance stopped by hand is left stopped, and its outcome's reason says so.
+    An instance stopped by hand is left stopped, and its outcome has ``left_stopped`` set.
     """
     return await _run_app_action("reload", app_key, hassette, request, lambda: hassette.app_handler.reload_app(app_key))
 
@@ -526,7 +525,7 @@ async def stop_instance(app_key: str, instance_name: str, hassette: HassetteDep,
 async def reload_instance(app_key: str, instance_name: str, hassette: HassetteDep, request: Request) -> ActionResponse:
     """Restart one instance on the code already loaded, and report what the reload did to it.
 
-    One stopped by hand is left stopped, and its outcome's reason says so.
+    One stopped by hand is left stopped, and its outcome has ``left_stopped`` set.
     """
     return await _run_app_action(
         "reload",

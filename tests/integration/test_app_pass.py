@@ -13,8 +13,7 @@ from hassette_wire import ResourceStatus
 from hassette.app import loader, module_setup
 from hassette.app.loader import APP_CODE
 from hassette.config.classes import AppManifest
-from hassette.const.misc import LEFT_STOPPED_REASON
-from hassette.core.app_lifecycle.common import ALREADY_RUNNING_REASON, NEWER_CODE_NOTE
+from hassette.core.app_lifecycle.common import ALREADY_RUNNING_REASON, LEFT_STOPPED_REASON, NEWER_CODE_NOTE
 from hassette.events import AnyEvent
 from hassette.exceptions import AppBlockedError, AppRemovedError
 from hassette.schemas.app_outcomes import OutcomeResult
@@ -578,9 +577,9 @@ class TestIntent(AppPassTestBase):
 
         outcomes = await self.handler.reload_app(manifest.app_key)
 
-        assert [(item.instance_name, item.reason) for item in outcomes] == [
-            (first, LEFT_STOPPED_REASON),
-            (second, None),
+        assert [(item.instance_name, item.left_stopped, item.reason) for item in outcomes] == [
+            (first, True, LEFT_STOPPED_REASON),
+            (second, False, None),
         ]
         assert self.status(manifest, first) is None
         assert self.running(manifest, second) is not before
@@ -628,6 +627,19 @@ class TestIntent(AppPassTestBase):
 
         assert self.handler.registry.tracked_names(manifest.app_key) == {second}
         assert self.status(manifest, first) is None
+
+    async def test_reloading_an_instance_whose_stop_failed_says_why_it_still_shows_failed(self) -> None:
+        self.write_helper("VALUE = 1\n")
+        (manifest,) = await self.deploy("pbadstop", source=LOGGING_APP + "        raise RuntimeError('stop broke')\n")
+        await self.handler.stop_app(manifest.app_key)
+
+        (outcome,) = await self.handler.reload_app(manifest.app_key)
+
+        assert outcome.left_stopped
+        assert outcome.reason is not None
+        assert outcome.reason.startswith(f"{LEFT_STOPPED_REASON}; stop of app ")
+        assert "RuntimeError" in outcome.reason
+        assert self.status(manifest) is ResourceStatus.FAILED
 
     async def test_a_disabled_app_started_by_hand_survives_a_refresh(self) -> None:
         self.write_helper("VALUE = 1\n")

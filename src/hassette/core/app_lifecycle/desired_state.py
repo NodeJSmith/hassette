@@ -54,7 +54,7 @@ class IntentRecord:
 
 
 class HandIntents:
-    """The starts and stops made by hand, per app and per instance. An instance's record wins over its app's."""
+    """The starts, reloads and stops made by hand, per app and instance. An instance's record wins over its app's."""
 
     def __init__(self) -> None:
         self._records: dict[str, dict[str | None, IntentRecord]] = defaultdict(dict)

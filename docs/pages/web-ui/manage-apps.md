@@ -39,7 +39,7 @@ The top of the page names the app and says since when it has been running. The *
 
 An app with several instances gets one row on the Apps page and one page. The page covers all instances together: one line per handler, and each run names its instance. When only one instance has a failure or refused call on a line, the line says which.
 
-The top of the page says how many instances are running and what each other one is doing. With **All** picked in the **Instance** dropdown, each button says how many instances it covers, and **Start** names the instance it would start, or counts them. **Reload** leaves an instance you stopped [stopped](#how-long-a-stop-lasts). When the action fails on some instances, the message lists each one with its reason, then the ones that succeeded.
+The top of the page says how many instances are running and what each other one is doing. With **All** picked in the **Instance** dropdown, each button says how many instances it covers, and **Start** names the instance it would start, or counts them. **Reload** leaves an instance you stopped [stopped](#how-long-a-stop-lasts), and counts or names only the instances it will reload. When the action fails on some instances, the message lists each one with its reason, then the ones that succeeded.
 
 Picking an instance in the dropdown narrows the page to it, and the header's buttons then act on that instance alone.
 
