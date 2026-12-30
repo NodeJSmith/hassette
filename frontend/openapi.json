@@ -5296,7 +5296,7 @@
           "complete": {
             "type": "boolean",
             "title": "Complete",
-            "description": "Whether every setting is listed. ``False`` for an instance that isn't running: only what its config entry\nsets is known, and its defaults and environment variables are not."
+            "description": "Whether every setting is listed. ``False`` for an instance that isn't running (or whose sources couldn't be\nworked out): only what its config entry sets is known, and its defaults and environment variables are not."
           },
           "values": {
             "additionalProperties": true,

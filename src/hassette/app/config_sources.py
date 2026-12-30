@@ -18,7 +18,7 @@ from pydantic_settings import (
 )
 
 from hassette.app.app_config import AppConfig
-from hassette.config.provenance import DEFAULT_SOURCE
+from hassette.config.provenance import DEFAULT_SOURCE, find_variable
 from hassette.utils.alias_utils import str_aliases
 
 
@@ -39,21 +39,36 @@ def app_setting_sources(
     cls = type(config)
     layers = env_layers(cls)
     env_files = dotenv_paths(layers)
+    spellings = {name: (name, *str_aliases(field)) for name, field in cls.model_fields.items()}
+    aliases = {spelling for keys in spellings.values() for spelling in keys}
     sources: dict[str, SettingSource] = {}
-    for name in [*cls.model_fields, *(key for key in entry if key not in cls.model_fields)]:
-        field = cls.model_fields.get(name)
-        keys = (*str_aliases(field), name) if field is not None else (name,)
+    for name in [*cls.model_fields, *(key for key in entry if key not in aliases)]:
+        keys = spellings.get(name, (name,))
         if (written := next((key for key in keys if key in entry), None)) is not None:
             sources[name] = entry_source(written)
             continue
         for source, data in layers:
-            if (key := next((key for key in keys if key in data), None)) is not None:
-                sources[name] = name_source(source, key, environ, env_files)
+            if any(key in data for key in keys):
+                sources[name] = name_source(source, variable_names(cls, source, name), environ, env_files)
                 break
         else:
-            # set, but by a source that isn't the environment: a custom settings source or a validator
+            # set, but not by the entry or the environment: a custom settings source, a secrets directory or a validator
             sources[name] = SettingSource(kind="other") if name in config.model_fields_set else DEFAULT_SOURCE
     return sources
+
+
+def variable_names(cls: type[AppConfig], source: EnvSettingsSource, name: str) -> list[str]:
+    """The variable names ``source`` reads the field ``name`` of ``cls`` from, in the order it tries them.
+
+    An alias is read as written; the class's ``env_prefix`` goes before the field's own name, which a field with an
+    alias is read by only when the class validates by name.
+    """
+    prefixed = f"{source.env_prefix}{name}"
+    aliases = list(str_aliases(cls.model_fields[name]))
+    if not aliases:
+        return [prefixed]
+    by_name = cls.model_config.get("validate_by_name") or cls.model_config.get("populate_by_name")
+    return [*aliases, prefixed] if by_name else aliases
 
 
 def env_layers(cls: type[AppConfig]) -> list[tuple[EnvSettingsSource, Mapping[str, object]]]:
@@ -69,31 +84,30 @@ def env_layers(cls: type[AppConfig]) -> list[tuple[EnvSettingsSource, Mapping[st
 
 
 def name_source(
-    source: EnvSettingsSource, key: str, environ: Mapping[str, str], env_files: Sequence[Path]
+    source: EnvSettingsSource, names: Sequence[str], environ: Mapping[str, str], env_files: Sequence[Path]
 ) -> SettingSource:
-    """Name the variable or file behind the value ``source`` provided for ``key``."""
-    # an alias is read as written, without the class's env_prefix
-    names = {f"{source.env_prefix}{key}".lower(), key.lower()}
+    """Name the variable or file behind a value ``source`` provided, read from one of the variables ``names``."""
     delimiter = source.env_nested_delimiter
-
-    def matches(variable: str) -> bool:
-        lowered = variable.lower()
-        return lowered in names or (bool(delimiter) and any(lowered.startswith(f"{n}{delimiter}") for n in names))
-
-    # a later file wins
-    for path in reversed(env_files):
-        if path.is_file() and any(matches(name) for name in dotenv_values(path)):
-            in_file: SettingSource | None = SettingSource(kind="env_file", name=str(path))
-            break
-    else:
-        in_file = None
-
+    in_file = env_file_holding(env_files, names, delimiter)
     if isinstance(source, DotEnvSettingsSource):
         return in_file or SettingSource(kind="env_file")
-    # Hassette copies .env files into os.environ at startup, so a variable it didn't start with came from one
-    if in_file is not None and not any(matches(name) for name in environ):
+    # Hassette copies .env files into os.environ at startup, so a variable it didn't start with came from one. The
+    # app reads the live environment, which can also hold a variable set since.
+    at_start = find_variable(environ, names, delimiter)
+    if at_start is None and in_file is not None:
         return in_file
-    return SettingSource(kind="env_var", name=next((name for name in os.environ if matches(name)), None))
+    return SettingSource(kind="env_var", name=at_start or find_variable(os.environ, names, delimiter))
+
+
+def env_file_holding(env_files: Sequence[Path], names: Sequence[str], delimiter: str | None) -> SettingSource | None:
+    """The source naming the ``.env`` file that sets one of ``names``; a later file wins."""
+    for path in reversed(env_files):
+        if not path.is_file():
+            continue
+        values = {name: value or "" for name, value in dotenv_values(path).items()}
+        if find_variable(values, names, delimiter) is not None:
+            return SettingSource(kind="env_file", name=str(path.resolve()))
+    return None
 
 
 def dotenv_paths(layers: Sequence[tuple[EnvSettingsSource, Mapping[str, object]]]) -> list[Path]:

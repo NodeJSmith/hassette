@@ -1,16 +1,17 @@
 """Where an app instance's settings came from, and what the web API serves about them."""
 
+import os
 from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 from hassette_wire import SettingSource
-from pydantic import Field, SecretStr
+from pydantic import AliasChoices, Field, SecretStr
 from pydantic_settings import SettingsConfigDict
 
 from hassette.app.app_config import AppConfig
 from hassette.app.config_sources import app_setting_sources
-from hassette.web.config_view import MASK_SENTINEL, app_instance_settings
+from hassette.web.config_view import MASK_SENTINEL, app_instance_settings, mask_setting_values
 
 ENTRY_SOURCE = SettingSource(kind="config_file", name="/config/hassette.toml")
 
@@ -41,7 +42,7 @@ def test_each_setting_names_its_source(tmp_path: Path, monkeypatch: pytest.Monke
     sources = config._setting_sources
     assert sources["delay"] == ENTRY_SOURCE
     assert (sources["brightness"].kind, sources["brightness"].name) == ("env_var", "LIGHT_BRIGHTNESS")
-    assert (sources["room"].kind, sources["room"].name) == ("env_file", ".env")
+    assert (sources["room"].kind, sources["room"].name) == ("env_file", str(tmp_path / ".env"))
     assert sources["log_level"].kind == "default"
 
 
@@ -73,3 +74,30 @@ def test_served_settings_include_defaults_and_mask_secrets(tmp_path: Path, monke
     assert settings.values["token"] == MASK_SENTINEL
     assert settings.sources["token"].kind == "env_file"
     assert "secret-" not in settings.model_dump_json()
+
+
+class AliasedConfig(AppConfig):
+    model_config = SettingsConfigDict(env_prefix="light_")
+
+    api_key: SecretStr = Field(default=SecretStr(""), alias="apiKey")
+    other_key: SecretStr = Field(default=SecretStr(""), validation_alias=AliasChoices("k_a", "k_b"))
+    user: str = "nobody"
+    room: str = Field(default="hall", validation_alias=AliasChoices("room_a", "room_b"))
+
+
+@pytest.mark.parametrize("key", ["apiKey", "api_key", "k_a", "k_b", "other_key"])
+def test_a_secret_is_masked_however_the_entry_spells_it(key: str) -> None:
+    assert mask_setting_values(AliasedConfig, {key: "secret-value"}) == {key: MASK_SENTINEL}
+
+
+def test_the_variable_named_is_the_one_read(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A field without an alias is read with the class's prefix, so a shell's ``USER`` isn't its variable."""
+    monkeypatch.setenv("USER", "shell-user")
+    monkeypatch.setenv("LIGHT_USER", "bob")
+    monkeypatch.setenv("ROOM_B", "porch")
+    config = AliasedConfig.model_validate({})
+
+    sources = app_setting_sources(config, {}, lambda _: ENTRY_SOURCE, dict(os.environ))
+
+    assert (config.user, sources["user"].name) == ("bob", "LIGHT_USER")
+    assert (config.room, sources["room"].name) == ("porch", "ROOM_B")

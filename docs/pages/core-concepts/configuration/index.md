@@ -167,10 +167,10 @@ When one of those other settings changed on disk, Hassette logs a WARNING naming
 
 The web API says where each value was set, so a surprising one can be traced:
 
-- `GET /api/config` lists a source for every setting in `config_sources`: a default, a TOML file, a `.env` file, an environment variable, or a `hassette run` flag. It also gives `last_read_at`, when Hassette last read its settings, and `unread_files`, the config files saved since then, whether or not automatic reloads are on.
+- `GET /api/config` lists a source for each Hassette setting in `config_sources`: a default, a TOML file, a `.env` file, an environment variable, or a `hassette run` flag. It also gives `last_read_at`, when Hassette last read its settings, and `unread_files`, the config files saved since then, whether or not automatic reloads are on.
 - `GET /api/apps/{key}/config` lists each instance's settings under `instances`, with their sources. A running instance lists every setting, including defaults and values read through its `env_prefix`. A stopped one has `complete: false` and lists only what its config entry sets.
 
-Secrets are masked. Their source is still reported.
+`SecretStr` values are masked. Their source is still reported.
 
 ### When a Reload Is Rejected {#rejected-reload}
 

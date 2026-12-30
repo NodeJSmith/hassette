@@ -1507,8 +1507,8 @@ export interface components {
             instance_name: string;
             /**
              * Complete
-             * @description Whether every setting is listed. ``False`` for an instance that isn't running: only what its config entry
-             *     sets is known, and its defaults and environment variables are not.
+             * @description Whether every setting is listed. ``False`` for an instance that isn't running (or whose sources couldn't be
+             *     worked out): only what its config entry sets is known, and its defaults and environment variables are not.
              */
             complete: boolean;
             /**

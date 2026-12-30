@@ -65,10 +65,26 @@ class Provenance:
 
     def env_var_name(self, path: Sequence[str]) -> str | None:
         """The variable that set the setting at ``path``: its own, or the one holding the whole group as JSON."""
-        written = {name.lower(): name for name, value in self.environ.items() if value}
         for depth in range(len(path), 0, -1):
             joined = ENV_NESTED_DELIMITER.join(path[:depth])
-            for candidate in self.env_names.get(joined, (f"{SETTINGS_ENV_PREFIX}{joined}",)):
-                if (name := written.get(candidate.lower())) is not None:
-                    return name
+            candidates = self.env_names.get(joined, (f"{SETTINGS_ENV_PREFIX}{joined}",))
+            if (name := find_variable(self.environ, candidates)) is not None:
+                return name
         return None
+
+
+def find_variable(environ: Mapping[str, str], candidates: Sequence[str], delimiter: str | None = None) -> str | None:
+    """The variable of ``environ`` that sets one of ``candidates``, as it is written, trying them in order.
+
+    Names match in any case, and an empty value doesn't count, as pydantic-settings reads them. With
+    ``delimiter``, a variable that sets something nested under a candidate counts too.
+    """
+    written = {name.lower(): name for name, value in environ.items() if value}
+    for candidate in (c.lower() for c in candidates):
+        if candidate in written:
+            return written[candidate]
+        if delimiter:
+            prefix = f"{candidate}{delimiter}".lower()
+            if (name := next((n for lowered, n in written.items() if lowered.startswith(prefix)), None)) is not None:
+                return name
+    return None
