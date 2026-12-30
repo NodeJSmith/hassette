@@ -17,35 +17,24 @@ interface AlertBannerProps {
   failedApps: FailedApp[];
 }
 
-/**
- * Failed-apps notice. Stays hand-rolled rather than using `AlertShell`: it borders with
- * `border-destructive` (full-strength `--err`), while the shell's `danger` tone borders with
- * `--destructive-border` (`--err` at 30% alpha). Only `tone` selects that token and callers are
- * told not to override it via `className`, so the shell has no way to render this border. The
- * container shape also differs (`mx-8`, stacked `flex-col`, tighter `px-3 py-2`), though that
- * part `className` could express.
- */
+/** Failed-apps notice. */
 export function AlertBanner({ failedApps }: AlertBannerProps) {
   if (failedApps.length === 0) return null;
 
   return (
-    <div
-      className="mx-8 mb-2 flex flex-col items-stretch gap-2 rounded-md border border-destructive bg-[var(--destructive-bg)] px-3 py-2 text-sm text-destructive"
-      role="alert"
-      data-testid="alert-banner"
-    >
-      <strong>
+    <AlertShell tone="danger" className="mb-2 text-sm" role="alert" data-testid="alert-banner">
+      <strong className="text-[var(--look-bad)]">
         {failedApps.length} app{failedApps.length > 1 ? "s" : ""} failed
       </strong>
-      <ul className="mt-1 flex list-none flex-col gap-1 p-0">
+      <ul className="m-0 mt-1 flex list-none flex-col gap-1 p-0">
         {failedApps.map((app) => (
-          <li key={app.app_key} className="text-sm">
+          <li key={app.app_key} className="break-words">
             <AppLink appKey={app.app_key} />
-            {app.error_message && <span className="text-muted-foreground"> — {app.error_message}</span>}
+            {app.error_message && <span className="text-[var(--look-ink-detail)]">: {app.error_message}</span>}
           </li>
         ))}
       </ul>
-    </div>
+    </AlertShell>
   );
 }
 
@@ -62,7 +51,7 @@ export function TelemetryDegradedBanner() {
   return (
     <AlertShell
       tone="warning"
-      className="flex items-center gap-3 text-[var(--status-warning)]"
+      className="mb-2 flex items-center gap-3 text-sm text-[var(--look-warn)]"
       role="alert"
       data-testid="telemetry-degraded-banner"
     >
@@ -87,13 +76,13 @@ export function ConfigRejectedBanner() {
   if (!error) return null;
 
   return (
-    <AlertShell tone="danger" className="mx-8 mb-2 text-sm" role="alert" data-testid="config-rejected-banner">
+    <AlertShell tone="danger" className="mb-2 text-sm" role="alert" data-testid="config-rejected-banner">
       <strong>Your last config edit isn&rsquo;t being used.</strong> Hassette rejected it{" "}
       {formatRelativeTime(error.rejected_at)} and kept the settings it had before. A restart could fail until this is
       fixed.
       <p className="mt-1 break-words">{error.message}</p>
       {error.file && (
-        <p className="mt-1 break-all text-muted-foreground">
+        <p className="mt-1 break-all text-[var(--look-ink-detail)]">
           {error.file}
           {error.file_saved_at !== null &&
             error.file_saved_at !== undefined &&

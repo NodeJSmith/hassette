@@ -58,6 +58,8 @@ const SKIP_LINK_CLASS =
 const LAYOUT_CLASS =
   "relative grid min-h-dvh [grid-template-columns:var(--size-sidebar)_minmax(0,1fr)] max-sidebar:flex max-sidebar:flex-col";
 // `clip`, not `auto`: a scroll container here would stop the top bar sticking to the page.
+// Lines the banners up with the page under them (`NewLookPage`), and takes no room while there are none.
+const BANNERS_CLASS = "w-full max-w-[1140px] px-9 pt-3 empty:hidden max-mobile:px-3.5";
 const MAIN_CLASS = "flex min-w-0 flex-1 flex-col overflow-x-clip bg-card";
 
 /** Routes are relative to the `<base href>` the backend injected (see `lib/base-path.ts`). */
@@ -134,7 +136,7 @@ function AppShell() {
           <main className={MAIN_CLASS} id={MAIN_CONTENT_ID} tabIndex={-1}>
             <TopBar onOpenJump={() => setJumpOpen(true)} slotRef={setTopBarSlot} />
             <TopBarSlotContext.Provider value={topBarSlot}>
-              <div className="pt-3 empty:hidden">
+              <div className={BANNERS_CLASS}>
                 {/* Diagnostics says it in its own headline, and leaves apps that failed to Apps. */}
                 {location !== DIAGNOSTICS_PATH && <TelemetryDegradedBanner />}
                 {/* The Config page's headline says the same. */}

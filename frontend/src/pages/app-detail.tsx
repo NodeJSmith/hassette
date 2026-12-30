@@ -325,7 +325,8 @@ export function AppDetailPage({ params }: Props) {
                 onViewCode={(line) => navigate(appDetailPath(appKey, "code", { line, instance: instanceName }))}
               />
             ) : (
-              <NothingMatches>It has no handlers or scheduled jobs.</NothingMatches>
+              // An app that didn't start registered nothing, which the headline already explains.
+              !notWorking && <NothingMatches>It has no handlers or scheduled jobs.</NothingMatches>
             )}
             {linked.isError && (
               <p className="mt-4 mb-0 text-[var(--look-bad)]" role="alert">
