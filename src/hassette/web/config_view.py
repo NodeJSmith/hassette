@@ -29,7 +29,17 @@ Note: the OpenAPI freshness check does not cover ``ui`` annotation content (it r
 """
 
 import re
-from collections.abc import Callable, Iterator, Mapping, MutableMapping, MutableSequence, MutableSet, Sequence, Set
+from collections.abc import (
+    Callable,
+    Iterable,
+    Iterator,
+    Mapping,
+    MutableMapping,
+    MutableSequence,
+    MutableSet,
+    Sequence,
+    Set,
+)
 from dataclasses import InitVar, is_dataclass
 from inspect import get_annotations
 from logging import getLogger
@@ -452,8 +462,18 @@ def _alias_paths(field: FieldInfo) -> list[AliasPath]:
 
 
 def _field_type(field: FieldInfo) -> Any:
-    """Return ``field``'s annotation with the ``Json`` marker pydantic files apart."""
-    return Annotated[field.annotation, Json] if Json in field.metadata else field.annotation
+    """Return ``field``'s annotation, with its metadata put back when that holds the ``Json`` marker."""
+    return Annotated[field.annotation, *field.metadata] if _is_json(field.metadata) else field.annotation
+
+
+def _is_json(metadata: Iterable[Any]) -> bool:
+    """Return True when ``metadata`` marks a JSON-encoded value.
+
+    ``Json[X]`` leaves an instance there and ``Annotated[X, Json]`` the class. ``Json in metadata`` misses the
+    instance, which only equals other instances.
+    """
+    json_cls: Any = Json  # typed as an ``Annotated`` alias, which isinstance() rejects
+    return any(marker is json_cls or isinstance(marker, json_cls) for marker in metadata)
 
 
 def _extras_type(model: type[BaseModel]) -> Any:
@@ -590,7 +610,7 @@ def _mask_as(annotation: Any, value: Any, secrets: frozenset[str]) -> Any:
     cls = origin or annotation
 
     if origin is Annotated:
-        if Json not in annotation.__metadata__:
+        if not _is_json(annotation.__metadata__):
             return _mask_as(args[0], value, secrets)
     elif origin in (Union, UnionType):
         members = [member for member in args if member is not NoneType]

@@ -63,11 +63,11 @@ The app's key from `hassette.toml` is not an `AppConfig` field. Hassette exposes
 
 A field declared [`SecretStr`][pydantic.SecretStr] (or `SecretBytes`, or `Secret[...]`) is masked wherever Hassette surfaces the config — the dashboard Config tab shows `Set, hidden`, never the value. Masking follows the type, not the name: a `str` named `api_key` renders in full, while a `SecretStr` named anything renders masked.
 
-A field is masked only when its type can hold one of those secret types, directly or inside another type. Every other field is shown, including one typed `Any` or with a custom class. A config key your `AppConfig` doesn't declare is shown too. That includes a misspelled secret key: `tokn` for `token` is displayed in plain text, because nothing marks it as a secret.
+Hassette masks a field only when its type can hold one of those secret types, directly or inside another type. It shows every other field, including one typed `Any` or with a custom class. It also shows a config key that the `AppConfig` doesn't declare.
 
 Inside a type that holds a secret, the other values stay readable in a plain `BaseModel`, a `list`, `set`, `tuple` or `dict` (or their `collections.abc` forms), and any of those made optional with `| None`. Anything else is hidden whole: a union of two or more types, a `RootModel`, `TypedDict`, dataclass, named tuple, `Json[...]`, a custom container, or a model that types its extra keys with `__pydantic_extra__`.
 
-A key spelled like one of your secret fields, or one of its aliases, is masked even inside a value that would otherwise be shown. So is a secret field's key written in the wrong case. On/off and empty values are never masked.
+A key spelled like a declared secret field, or one of its aliases, is masked even inside a value that would otherwise be shown. So is a secret field's key written in the wrong case. On/off and empty values are never masked.
 
 The rejected input is also left out of a config validation error, in the log and in the app's error message.
 
@@ -75,9 +75,11 @@ The rejected input is also left out of a config validation error, in the log and
 --8<-- "pages/core-concepts/apps/snippets/app_config_secret.py"
 ```
 
-App code reads the real value with `get_secret_value()`. The plaintext stays server-side and never reaches the browser.
+App code reads the real value with `get_secret_value()`. The plaintext of a masked value stays server-side and never reaches the browser.
 
-!!! warning "Name-based masking is gone"
+!!! warning "Only declared secrets are masked"
+    A secret under a mistyped key appears in plain text. With `tokn` in the config file for a field named `token`, nothing marks the value as a secret. Correcting the key to match the `SecretStr` field masks it.
+
     Earlier versions masked fields whose name matched `token`, `password`, `secret`, and similar. That heuristic is removed — it missed names like `pat` or `connection_string` and gave false confidence. Type a field `SecretStr` to mask it.
 
 ### Setting Order and Descriptions
