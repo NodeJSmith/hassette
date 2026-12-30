@@ -6,6 +6,7 @@ import {
   handlerPath,
   HOME_PATH,
   logEntryExecutionHref,
+  logsAroundPath,
   NAV_PAGES,
   parseInstanceParam,
 } from "./app-routes";
@@ -131,5 +132,14 @@ describe("parseInstanceParam", () => {
 
   it("does not validate the shape; membership is checked against the manifest", () => {
     expect(parseInstanceParam("0")).toBe("0");
+  });
+});
+
+describe("logsAroundPath", () => {
+  it("names the moment alone, or with the run and the way back", () => {
+    expect(logsAroundPath({ at: 100.5 })).toBe("/logs?at=100.5");
+    expect(logsAroundPath({ at: 100, executionId: "abc", lineId: 7, from: "/apps/a/handlers" })).toBe(
+      "/logs?at=100&execution_id=abc&line=7&from=%2Fapps%2Fa%2Fhandlers",
+    );
   });
 });
