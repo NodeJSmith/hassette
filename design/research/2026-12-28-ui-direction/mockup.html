@@ -218,6 +218,7 @@ button.line:hover { background: var(--hover); }
 .about { padding: 2px 8px 16px 166px; font-size: 15px; }
 .about pre { margin: 6px 0 10px; padding: 12px 14px; background: var(--page); border-radius: 8px; font: 13px/1.55 "Geist Mono", ui-monospace, monospace; overflow-x: auto; }
 .about p { display: flex; flex-wrap: wrap; gap: 4px 18px; align-items: center; }
+.within .about { padding-inline: 150px 0; }
 .about .plain, .opened .plain, .headline .plain, .unlisted .plain { padding: 0; }
 .headline .plain, .unlisted .plain { min-height: 0; }
 .about pre.wrap, .within pre { white-space: pre-wrap; overflow-wrap: anywhere; }
@@ -239,6 +240,11 @@ button.part:hover { background: var(--hover); }
 .light.warn { background: var(--warn-dot); }
 .within { padding: 0 8px 14px 32px; font-size: 15px; }
 .within pre { margin: 4px 0 10px; padding: 12px 14px; background: var(--page); border-radius: 8px; font: 13px/1.55 "Geist Mono", ui-monospace, monospace; overflow-x: auto; }
+.within .plain { padding: 0; }
+.froze { margin: 10px 0 4px; }
+.within .who { display: none; }
+.within .line { grid-template-columns: 112px 10px minmax(0, 1fr); padding-inline: 0; }
+.within .time { text-align: start; }
 .services { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 2px 18px; margin: 0; padding: 0; list-style: none; }
 .services li { display: flex; gap: 10px; }
 .services code { font-size: .88em; line-height: 26px; }
@@ -283,6 +289,8 @@ button.part:hover { background: var(--hover); }
   .line .said { grid-column: 2 / -1; }
   .about, .edge { padding-inline-start: 26px; }
   .headline .plain, .unlisted .plain { min-height: 44px; }
+  .within .line { grid-template-columns: 0 auto minmax(0, 1fr); }
+  .within .about { padding-inline-start: 8px; }
   .counted { padding-inline-start: 42px; }
 }
 @media (max-width: 600px) { .stage { padding-inline: 0; } }
@@ -875,29 +883,34 @@ function partRow([name, does, services]) {
   const open = state.part === null ? health.part?.[0] === name : state.part === name;
   const list = services.map((each) => `<li><i class="light ${each === service ? level : ""}"></i><code>${each}</code></li>`).join("");
   return `<div class="piece"><button class="part" data-part="${name}" aria-expanded="${open}"><i class="light ${level ?? ""}"></i><span><b>${name}</b><span class="dim">${text ?? does}</span></span><span class="status ${level ?? "good"}">${status ?? "Working"}</span></button>
-    ${open ? `<div class="within">${error ? `<pre>${esc(error)}</pre>` : ""}<ul class="services">${list}</ul></div>` : ""}</div>`;
+    ${open ? `<div class="within">${error ? `<pre>${esc(error)}</pre>` : ""}<ul class="services">${list}</ul>${name === "Events and handlers" ? freezeList() : ""}</div>` : ""}</div>`;
+}
+
+/** Short freezes rarely matter, so they're only here, under the part that had to wait. */
+function freezeList() {
+  const link = `<button class="plain" data-freezes aria-expanded="${state.freezes}">${state.freezes ? "Hide them" : "Show them"}</button>`;
+  return `<p class="froze">Froze ${FREEZES.length} times in the last 24 hours, for half a second at most. ${link}</p>${state.freezes ? FREEZES.map(happenedRow).join("") : ""}`;
 }
 
 function happenedRow([at, part, level, text, meaning, detail]) {
   const open = state.happened === at;
   const about = !open ? "" : `<div class="about"><p>${esc(meaning)}</p>${detail ? `<pre class="wrap">${esc(detail)}</pre>` : ""}<p><button class="plain" data-since="${at}">Logs around this time</button></p></div>`;
-  return `<div class="logged lv-${level}"><button class="line" data-happened="${at}" aria-expanded="${open}"><span class="time">${at.slice(6)}</span><span class="mark"></span><span class="who">${part}</span><span class="said">${esc(text)}</span></button>${about}</div>`;
+  return `<div class="logged lv-${level}"><button class="line" data-happened="${at}" aria-expanded="${open}"><span class="time">${level === "i" && !at.startsWith(TODAY) ? '<span class="day">Yesterday</span> ' : ""}${at.slice(6)}</span><span class="mark"></span><span class="who">${part}</span><span class="said">${esc(text)}</span></button>${about}</div>`;
 }
 
 function diagnosticsPage() {
   const { title, detail, tint, events } = HEALTH[state.health];
   // Like Apps: what needs a look comes first, then the rest.
   const broken = PARTS.filter(([name]) => [HEALTH[state.health].part, HEALTH[state.health].also].some((problem) => problem?.[0] === name));
-  const listed = [...events, RECONNECTED, RESTARTED, ...(state.freezes ? FREEZES : [])].sort((a, b) => b[0].localeCompare(a[0]));
+  const listed = [...events, RECONNECTED, RESTARTED].sort((a, b) => b[0].localeCompare(a[0]));
   const days = [["Today", true], ["Yesterday", false]].map(([day, today]) => {
     const rows = listed.filter(([at]) => at.startsWith(TODAY) === today);
     return rows.length ? `<h3>${day}</h3><div class="panel">${rows.map(happenedRow).join("")}</div>` : "";
   });
-  const freezes = `<p class="unlisted">${state.freezes ? `${FREEZES.length} short freezes are listed.` : "Not listed:"} <button class="plain" data-freezes>${state.freezes ? "Hide them" : `Hassette froze ${FREEZES.length} times, for half a second at most`}</button>${state.freezes ? "" : "."}</p>`;
   return `<div class="top"><div class="name">Diagnostics</div><div class="dim small">Hassette 0.60.0, running since 03:12</div></div>
     ${headline(title, detail, tint ?? "good")}
     ${broken.length ? `<div class="panel">${broken.map(partRow).join("")}</div>` : ""}
-    <div class="section"><h2>What happened</h2></div>${freezes}${days.join("")}
+    <div class="section"><h2>What happened</h2></div>${days.join("")}
     <div class="section"><h2>${broken.length ? "Everything else" : "Parts of Hassette"}</h2></div>
     <div class="panel">${PARTS.filter((part) => !broken.includes(part)).map(partRow).join("")}</div>`;
 }
