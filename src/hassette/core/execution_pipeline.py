@@ -178,6 +178,7 @@ async def drain_and_persist(
             unhandled -= len(batch.records)
     except asyncio.CancelledError:
         # The shutdown bound ran out mid-write. These records are off the queue, so on_shutdown() can't see them.
+        # An upper bound: a write the worker had started may still commit.
         count_flush_timeout_drops(executor, unhandled)
         raise
     except Exception:  # count the loss, then let serve() log it and keep the writer loop alive
