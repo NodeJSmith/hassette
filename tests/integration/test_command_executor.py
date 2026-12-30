@@ -20,6 +20,7 @@ from hassette.core.execution_record import ExecutionRecord
 from hassette.core.execution_record_builder import build_execution_record
 from hassette.core.registration import ListenerRegistration
 from hassette.exceptions import DependencyError, HassetteError
+from hassette.pipeline_counters import execution_drop_totals
 from hassette.types.types import FRAMEWORK_APP_KEY_PREFIX
 from hassette.utils.execution import ExecutionResult
 from tests.support.factories import (
@@ -321,7 +322,7 @@ async def test_shutdown_through_the_lifecycle_flushes_queued_records(
 
     assert exc._write_queue.empty()
     assert await count_rows(db_service.db, "executions", listener_id=listener_id) == 3
-    assert exc.get_drop_counters()[2] == 0
+    assert execution_drop_totals(exc.hassette.pipeline_counters).shutdown == 0
 
 
 async def test_records_left_after_the_flush_are_counted_as_shutdown_drops(
@@ -336,7 +337,7 @@ async def test_records_left_after_the_flush_are_counted_as_shutdown_drops(
     await executor.on_shutdown()
 
     assert executor._write_queue.empty()
-    assert executor.get_drop_counters()[2] == 3
+    assert execution_drop_totals(executor.hassette.pipeline_counters).shutdown == 3
 
 
 async def test_batch_in_flight_when_the_flush_is_cancelled_is_counted_as_shutdown_drops(
@@ -362,7 +363,7 @@ async def test_batch_in_flight_when_the_flush_is_cancelled_is_counted_as_shutdow
     with pytest.raises(asyncio.CancelledError):
         await flush
 
-    assert executor.get_drop_counters()[2] == 2
+    assert execution_drop_totals(executor.hassette.pipeline_counters).shutdown == 2
 
 
 async def test_execute_job_success_record_queued(executor: CommandExecutor) -> None:

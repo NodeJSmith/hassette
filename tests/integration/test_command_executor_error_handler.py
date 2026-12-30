@@ -10,6 +10,7 @@ from hassette_wire import ExecutionStatus
 from hassette.bus.error_context import BusErrorContext
 from hassette.commands import ExecuteJob
 from hassette.core.command_executor import CommandExecutor
+from hassette.pipeline_counters import PipelineCounter
 from hassette.scheduler.error_context import SchedulerErrorContext
 from hassette.testing import wait_for
 from tests.support.factories import make_mock_listener
@@ -92,7 +93,7 @@ async def test_sync_error_handler_wraps_in_thread(executor: CommandExecutor) -> 
 
 
 async def test_double_failure_logged_and_counted(executor: CommandExecutor) -> None:
-    """When both the listener and its error handler raise, _error_handler_failures is incremented."""
+    """When both the listener and its error handler raise, ERROR_HANDLER_HANDLER_RAISED is incremented."""
     listener = owned_listener(executor, raises=ValueError("original error"))
 
     handler_ran = asyncio.Event()
@@ -106,9 +107,12 @@ async def test_double_failure_logged_and_counted(executor: CommandExecutor) -> N
     await executor.execute(cmd)
 
     await asyncio.wait_for(handler_ran.wait(), timeout=WAIT_TIMEOUT)
-    await wait_for(lambda: executor.get_error_handler_failures() >= 1, desc="error handler failure recorded")
+    await wait_for(
+        lambda: executor.hassette.pipeline_counters.get(PipelineCounter.ERROR_HANDLER_HANDLER_RAISED) >= 1,
+        desc="error handler failure recorded",
+    )
 
-    assert executor.get_error_handler_failures() >= 1
+    assert executor.hassette.pipeline_counters.get(PipelineCounter.ERROR_HANDLER_HANDLER_RAISED) >= 1
 
 
 async def test_cancelled_error_not_routed_to_handler(executor: CommandExecutor) -> None:
@@ -186,4 +190,4 @@ async def test_error_handler_timeout_counted(executor: CommandExecutor) -> None:
     # Wait for timeout to trigger
     await asyncio.sleep(0.2)
 
-    assert executor.get_error_handler_failures() >= 1
+    assert executor.hassette.pipeline_counters.get(PipelineCounter.ERROR_HANDLER_HANDLER_RAISED) >= 1

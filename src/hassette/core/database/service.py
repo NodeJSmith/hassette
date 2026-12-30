@@ -19,6 +19,7 @@ from hassette.core.database.sql import SQL_BEGIN, safe_rollback
 from hassette.core.database.telemetry.helpers import STORAGE_ERRORS
 from hassette.core.database.write_queue import WriteQueue
 from hassette.exceptions import SchemaVersionError, WriteQueueUnavailableError
+from hassette.pipeline_counters import PipelineCounter
 from hassette.resources.lifecycle import mark_not_ready, mark_ready
 from hassette.resources.service import Service
 from hassette.resources.shutdown_deadline import clamp_to_shutdown_deadline
@@ -588,7 +589,8 @@ class DatabaseService(DatabaseRetentionMixin, DatabaseSizeFailsafeMixin, Service
             await db.execute(SQL_BEGIN)
             await db.executemany(_LOG_INSERT_SQL, records)
             await db.commit()
-        except Exception:  # broad on purpose: rolls back, then re-raises whatever failed
+        except Exception:  # broad on purpose: counts, rolls back, then re-raises whatever failed
+            self.hassette.pipeline_counters.increment(PipelineCounter.LOG_DB_WRITE_FAILED, len(records))
             await safe_rollback(db, self, "log record insert")
             raise
 

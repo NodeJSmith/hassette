@@ -13,6 +13,7 @@ from hassette.core.database.migration_runner import run_migrations
 from hassette.core.database.telemetry.log_queries import LOG_RECORD_SELECT
 from hassette.exceptions import InvalidLogCursorError
 from hassette.logging_ import LogPersistenceHandler
+from hassette.pipeline_counters import PipelineCounters
 from tests.support.log_factories import make_log_record as make_stdlib_log_record
 from tests.support.sql import sqlite_conn
 
@@ -170,7 +171,7 @@ class TestCustomLevelRecords:
     async def test_captured_record(self, client: "AsyncClient", mock_hassette: MagicMock) -> None:
         record = make_stdlib_log_record(level=25)
         record.levelname = "SUCCESS"
-        handler = LogPersistenceHandler(db_service=MagicMock(), loop=MagicMock())
+        handler = LogPersistenceHandler(db_service=MagicMock(), loop=MagicMock(), counters=PipelineCounters())
         row = {**handler.record_to_dict(record), "id": 1}
 
         await self.assert_routes_return_level(client, mock_hassette, row, "INFO")

@@ -14,6 +14,7 @@ from hassette.core.database import retention as database_retention
 from hassette.core.database.retention_targets import _RETENTION_TABLES, RetentionTarget  # pyright: ignore[reportPrivateUsage]
 from hassette.core.database.service import DatabaseService
 from hassette.logging_ import LogPersistenceHandler
+from hassette.pipeline_counters import PipelineCounter, PipelineCounters
 from tests.support.log_factories import make_log_record
 
 from ._fixtures_retention import (
@@ -531,16 +532,16 @@ class TestRuntimeQueryServiceWiring:
         """LogPersistenceHandler stores db_service and loop at construction."""
         mock_db_service = MagicMock()
         loop = asyncio.get_running_loop()
-        handler = LogPersistenceHandler(mock_db_service, loop)
+        handler = LogPersistenceHandler(mock_db_service, loop, PipelineCounters())
         assert handler._db_service is mock_db_service  # pyright: ignore[reportPrivateUsage]
         assert handler._loop is loop  # pyright: ignore[reportPrivateUsage]
 
     async def test_persistence_handler_db_write_queue_drops_starts_at_zero(self) -> None:
-        """LogPersistenceHandler.db_write_queue_drops starts at 0 after construction."""
+        """A new LogPersistenceHandler has counted no drops."""
         mock_db_service = MagicMock()
         loop = asyncio.get_running_loop()
-        handler = LogPersistenceHandler(mock_db_service, loop)
-        assert handler.db_write_queue_drops == 0
+        handler = LogPersistenceHandler(mock_db_service, loop, PipelineCounters())
+        assert handler.counters.get(PipelineCounter.LOG_DB_WRITE_QUEUE_OVERFLOW) == 0
 
     async def test_persistence_handler_enqueues_records_on_flush(self) -> None:
         """Records are enqueued to db_service when flushed."""
@@ -548,7 +549,7 @@ class TestRuntimeQueryServiceWiring:
         mock_db_service.enqueue = MagicMock(return_value=True)
         mock_db_service.insert_log_records = MagicMock(return_value=MagicMock())
         loop = asyncio.get_running_loop()
-        handler = LogPersistenceHandler(mock_db_service, loop)
+        handler = LogPersistenceHandler(mock_db_service, loop, PipelineCounters())
 
         record = make_log_record(lineno=1, msg="test message")
         # Stamp required attributes

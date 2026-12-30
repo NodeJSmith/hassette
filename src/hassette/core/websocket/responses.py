@@ -17,15 +17,15 @@ from typing import Any, Protocol
 
 from hassette_wire import ApiWriteOutcome
 
-from hassette.core.pipeline_counters import PipelineCounter
 from hassette.exceptions import CommandRejectedError, WebsocketClosedError
+from hassette.pipeline_counters import PipelineCounter
 from hassette.utils.hass_utils import context_id_of
 from hassette.utils.warn_pacer import WarnPacer
 
 if typing.TYPE_CHECKING:
     import asyncio
 
-    from hassette.core.pipeline_counters import PipelineCounters
+    from hassette.pipeline_counters import PipelineCounters
 
 BACKGROUND_ENTRY_CAP = 10_000
 """Most background entries (no caller waiting) kept at once. Each holds ids and a callback, not the

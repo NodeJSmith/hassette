@@ -5,6 +5,7 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
+from hassette.pipeline_counters import PipelineCounter
 from hassette.schemas.query_constants import MAX_QUERY_LIMIT
 from hassette.web.routes.logs import LOGS_LIMIT_CAP
 
@@ -25,27 +26,22 @@ WRAPPED_STORAGE_ERRORS = [
 class TestStatusDropCounters:
     """Verify /telemetry/status returns dropped_overflow and dropped_exhausted."""
 
-    @pytest.mark.parametrize(
-        ("counters", "expected"),
-        [
-            ((0, 0, 0), (0, 0, 0)),
-            ((7, 3, 1), (7, 3, 1)),
-        ],
-        ids=["all-zero", "non-zero"],
-    )
-    async def test_drop_counters_surface_in_status(
-        self,
-        client: "AsyncClient",
-        mock_hassette: MagicMock,
-        counters: tuple[int, int, int],
-        expected: tuple[int, int, int],
-    ) -> None:
-        """Counters from Hassette.get_drop_counters() appear verbatim in the response."""
-        mock_hassette.get_drop_counters.return_value = counters
+    async def test_drop_counters_surface_in_status(self, client: "AsyncClient", mock_hassette: MagicMock) -> None:
+        """Registry counts appear in the wire totals, with every failed-write reason summed into exhausted."""
+        for counter, count in (
+            (PipelineCounter.EXECUTION_WRITE_QUEUE_OVERFLOW, 7),
+            (PipelineCounter.EXECUTION_WRITE_RETRIES_EXHAUSTED, 3),
+            (PipelineCounter.EXECUTION_WRITE_NON_RETRYABLE_ERROR, 2),
+            (PipelineCounter.EXECUTION_WRITE_SHUTDOWN, 1),
+            (PipelineCounter.EXECUTION_FILTER_FRAMEWORK_SAMPLED, 4),
+            (PipelineCounter.ERROR_HANDLER_HANDLER_RAISED, 6),
+        ):
+            mock_hassette.pipeline_counters.increment(counter, count)
 
         data = await get_json(client, TELEMETRY_STATUS_PATH)
 
-        assert (data["dropped_overflow"], data["dropped_exhausted"], data["dropped_shutdown"]) == expected
+        assert (data["dropped_overflow"], data["dropped_exhausted"], data["dropped_shutdown"]) == (7, 5, 1)
+        assert (data["dropped_filtered"], data["error_handler_failures"]) == (4, 6)
 
     async def test_status_degraded_has_zero_drop_counters(
         self, client: "AsyncClient", mock_hassette: MagicMock
@@ -79,44 +75,6 @@ class TestHassetteAppKey:
 
         call_kwargs = getattr(mock_hassette.telemetry_query_service, service_method).call_args.kwargs
         assert call_kwargs["app_key"] == path.split("/")[4]
-
-
-class TestTelemetryStatusDropCounterFallback:
-    """AttributeError/RuntimeError fallback for get_drop_counters."""
-
-    @pytest.mark.parametrize(
-        "error",
-        [AttributeError("no such attribute"), RuntimeError("not yet initialised")],
-        ids=["attribute-error", "runtime-error"],
-    )
-    async def test_get_drop_counters_failure_returns_zeros(
-        self, client: "AsyncClient", mock_hassette: MagicMock, error: Exception
-    ) -> None:
-        """A get_drop_counters failure falls back to zero counters without degrading the route."""
-        mock_hassette.get_drop_counters.side_effect = error
-
-        data = await get_json(client, TELEMETRY_STATUS_PATH)
-
-        assert data["degraded"] is False
-        assert data["dropped_overflow"] == 0
-        assert data["dropped_exhausted"] == 0
-        assert data["dropped_shutdown"] == 0
-
-    @pytest.mark.parametrize(
-        "error",
-        [AttributeError("no such attribute"), RuntimeError("not yet initialised")],
-        ids=["attribute-error", "runtime-error"],
-    )
-    async def test_get_filtered_count_failure_returns_zero(
-        self, client: "AsyncClient", mock_hassette: MagicMock, error: Exception
-    ) -> None:
-        """A command_executor.get_filtered_count() failure falls back to zero without degrading the route."""
-        mock_hassette.command_executor.get_filtered_count.side_effect = error
-
-        data = await get_json(client, TELEMETRY_STATUS_PATH)
-
-        assert data["degraded"] is False
-        assert data["dropped_filtered"] == 0
 
 
 class TestAppGridDbErrorFallback:

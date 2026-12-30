@@ -21,6 +21,7 @@ from hassette.core import execution_pipeline
 from hassette.core.execution_pipeline import RetryableBatch
 from hassette.core.execution_record import ExecutionRecord
 from hassette.core.execution_record_builder import build_execution_record
+from hassette.pipeline_counters import PipelineCounter
 from hassette.utils.execution import ExecutionResult
 
 from .conftest import init_executor, make_invocation
@@ -194,7 +195,7 @@ async def test_flush_queue_records_dropped_shutdown_when_persist_raises_outside_
 
     await execution_pipeline.flush_queue(executor)
 
-    assert executor._dropped_shutdown == 1
+    assert executor.hassette.pipeline_counters.get(PipelineCounter.EXECUTION_WRITE_SHUTDOWN) == 1
 
 
 async def test_flush_queue_counts_submit_timeout_as_dropped_not_requeued():
@@ -204,7 +205,7 @@ async def test_flush_queue_counts_submit_timeout_as_dropped_not_requeued():
     flush_queue() drains _write_queue exactly once and nothing reads it again afterward. Before
     persist_batch()/retry_or_drop() took a ``shutdown`` flag, a TimeoutError from submit() during
     this drain re-enqueued the batch the same way the steady-state drain does -- silently losing
-    it (nothing left to consume the queue) without incrementing _dropped_shutdown either.
+    it (nothing left to consume the queue) without incrementing the shutdown counter either.
     """
     executor = init_executor()
 
@@ -219,5 +220,5 @@ async def test_flush_queue_counts_submit_timeout_as_dropped_not_requeued():
 
     await execution_pipeline.flush_queue(executor)
 
-    assert executor._dropped_shutdown == 1
+    assert executor.hassette.pipeline_counters.get(PipelineCounter.EXECUTION_WRITE_SHUTDOWN) == 1
     assert executor._write_queue.empty(), "a shutdown-flush timeout must not be re-enqueued"

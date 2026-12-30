@@ -19,6 +19,7 @@ from hassette.core import execution_pipeline
 from hassette.core.command_executor import CommandExecutor
 from hassette.core.database.service import DatabaseService
 from hassette.core.database.telemetry.query_service import TelemetryQueryService
+from hassette.pipeline_counters import execution_drop_totals
 from hassette.testing import HassetteHarness
 from hassette.testing.config import TEST_TOKEN
 from tests.integration.conftest import invoke_cmd, pop_execution_record
@@ -295,24 +296,8 @@ async def test_drop_counter_overflow_when_queue_full(framework_hassette: MagicMo
     await executor.execute(cmd)
 
     # Verify drop counter incremented
-    dropped_overflow, _exhausted, _shutdown = executor.get_drop_counters()
+    dropped_overflow = execution_drop_totals(executor.hassette.pipeline_counters).overflow
     assert dropped_overflow > 0
-
-
-async def test_get_drop_counters_returns_tuple(framework_hassette: MagicMock) -> None:
-    """get_drop_counters() returns (overflow, exhausted, shutdown) counters."""
-    hassette = framework_hassette
-    executor = CommandExecutor(hassette, parent=hassette)
-    await executor.on_initialize()
-
-    # Initially all counters should be 0
-    overflow, exhausted, shutdown = executor.get_drop_counters()
-    assert isinstance(overflow, int)
-    assert isinstance(exhausted, int)
-    assert isinstance(shutdown, int)
-    assert overflow == 0
-    assert exhausted == 0
-    assert shutdown == 0
 
 
 def invoke_cmd_with_payload_event(

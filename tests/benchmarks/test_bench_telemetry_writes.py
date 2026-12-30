@@ -23,6 +23,7 @@ from hassette.core import execution_pipeline
 from hassette.core.command_executor import CommandExecutor
 from hassette.core.database.service import DatabaseService
 from hassette.core.execution_record import ExecutionRecord
+from hassette.pipeline_counters import ExecutionDropTotals, execution_drop_totals
 from tests.integration.telemetry.helpers import open_db_with_session
 from tests.support.factories import make_execution_record, make_listener_registration
 from tests.support.mock_hassette import make_mock_hassette
@@ -131,7 +132,7 @@ def test_telemetry_write_throughput(
 
     benchmark.pedantic(lambda records: run_async(write_round(records)), setup=setup, rounds=ROUNDS, iterations=1)
 
-    assert executor.get_drop_counters() == (0, 0, 0)
+    assert execution_drop_totals(executor.hassette.pipeline_counters) == ExecutionDropTotals(0, 0, 0)
     # --benchmark-disable runs the round once instead of ROUNDS times.
     total = run_async(_count_executions(executor))
     assert total == RECORDS_PER_ROUND * rounds_run

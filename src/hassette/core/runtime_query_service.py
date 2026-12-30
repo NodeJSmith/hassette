@@ -27,13 +27,13 @@ from hassette.bus import Bus
 from hassette.core.app_lifecycle.registry import StatusChange, listed_apps, overlay_runtime_state
 from hassette.core.bus_service import BusService
 from hassette.core.logging_service import LoggingService
-from hassette.core.pipeline_counters import PipelineCounter
 from hassette.core.state_proxy import StateProxy
 from hassette.event_handling import predicates as P
 from hassette.event_handling.accessors import get_path
 from hassette.events import AnyEvent
 from hassette.events.hassette import extract_exception_fields
 from hassette.integration.declarations import CommittedEntity
+from hassette.pipeline_counters import PipelineCounter
 from hassette.resources.base import Resource
 from hassette.resources.lifecycle import mark_ready
 from hassette.schemas.app_snapshots import AppInstanceInfo, AppListingSnapshot, AppManifestInfo
@@ -450,8 +450,8 @@ class RuntimeQueryService(Resource):
             api_schema_version=API_SCHEMA_VERSION,
             boot_issues=boot_issues,
             config_reload_error=config_reload_error_from(self.hassette.config.state.rejected),
-            log_queue_drops=self.hassette.get_log_queue_drops(),
-            db_write_queue_drops=self.hassette.get_db_write_queue_drops(),
+            log_queue_drops=self.hassette.pipeline_counters.get(PipelineCounter.LOG_QUEUE_OVERFLOW),
+            db_write_queue_drops=self.hassette.pipeline_counters.get(PipelineCounter.LOG_DB_WRITE_QUEUE_OVERFLOW),
             log_persistence_active=self.hassette.is_log_persistence_active(),
             pending_wait_for_count=pending_wait_for_count,
         )

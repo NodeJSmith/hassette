@@ -32,6 +32,7 @@ from hassette.core.registration_ids import RegistrationIds
 from hassette.core.sync_executor import SYNC_WORKER_HANDLE
 from hassette.error_context import ErrorContext
 from hassette.exceptions import DependencyError, HassetteError, WriteQueueUnavailableError
+from hassette.pipeline_counters import PipelineCounter
 from hassette.resources.base import Resource
 from hassette.resources.lifecycle import mark_ready
 from hassette.resources.service import Service
@@ -74,21 +75,6 @@ class CommandExecutor(Service):
     _write_queue: asyncio.Queue[ExecutionRecord | RetryableBatch]
     """Bounded queue of execution records pending DB persistence."""
 
-    _dropped_overflow: int
-    """Count of records dropped because the write queue was full."""
-
-    _dropped_exhausted: int
-    """Count of records dropped because retry_count exceeded the maximum."""
-
-    _dropped_shutdown: int
-    """Count of records dropped during shutdown flush (DB unavailable)."""
-
-    _dropped_filtered: int
-    """Count of framework-tier records filtered before reaching the write queue."""
-
-    _error_handler_failures: int
-    """Count of user-registered error handler invocations that raised an exception or timed out."""
-
     capacity_warn_pacer: WarnPacer
     """Paces the write-queue capacity WARNING, at most one per ``command_executor_capacity_warn_rate_limit_seconds``."""
 
@@ -121,11 +107,6 @@ class CommandExecutor(Service):
         super().__init__(hassette, parent=parent)
         self._write_queue = asyncio.Queue(maxsize=hassette.config.database.telemetry_write_queue_max)
         self.registration_ids = RegistrationIds(hassette.pipeline_counters)
-        self._dropped_overflow = 0
-        self._dropped_exhausted = 0
-        self._dropped_shutdown = 0
-        self._dropped_filtered = 0
-        self._error_handler_failures = 0
         self.capacity_warn_pacer = WarnPacer()
         self.unowned_warn_pacer = WarnPacer()
         self._timeout_warn_timestamps = {}
@@ -191,10 +172,9 @@ class CommandExecutor(Service):
                     try:
                         self._write_queue.put_nowait(result)
                     except asyncio.QueueFull:
-                        self._dropped_overflow += 1
+                        total = execution_pipeline.count_drop(self, PipelineCounter.EXECUTION_WRITE_QUEUE_OVERFLOW)
                         self.logger.error(
-                            "Write queue full during shutdown — dropping 1 record (total dropped: %d)",
-                            self._dropped_overflow,
+                            "Write queue full during shutdown — dropping 1 record (total dropped: %d)", total
                         )
                 await execution_pipeline.flush_queue(self)
                 return
@@ -238,32 +218,6 @@ class CommandExecutor(Service):
             left += len(item.records) if isinstance(item, RetryableBatch) else 1
         if left:
             count_flush_timeout_drops(self, left)
-
-    def get_drop_counters(self) -> tuple[int, int, int]:
-        """Return (dropped_overflow, dropped_exhausted, dropped_shutdown) counters.
-
-        Returns:
-            A tuple of counters where:
-            - overflow_count: records dropped because the write queue was full.
-            - exhausted_count: records dropped because max retries were exceeded.
-            - shutdown_count: records dropped during shutdown flush.
-        """
-        return (self._dropped_overflow, self._dropped_exhausted, self._dropped_shutdown)
-
-    def get_filtered_count(self) -> int:
-        """Return the count of framework-tier records filtered before reaching the write queue."""
-        return self._dropped_filtered
-
-    def get_error_handler_failures(self) -> int:
-        """Return the count of user error handler invocations that raised or timed out.
-
-        Incremented each time a user-registered error handler (bus or scheduler)
-        raises an exception or times out during invocation.
-
-        Returns:
-            The cumulative error handler failure count for this session.
-        """
-        return self._error_handler_failures
 
     async def execute(self, cmd: InvokeHandler | ExecuteJob) -> None:
         """Execute a command (handler invocation or scheduled job)."""
@@ -562,7 +516,7 @@ class CommandExecutor(Service):
             async with asyncio.timeout(timeout):
                 await async_handler(ctx)
         except Exception as exc:  # broad: user error-handler code can raise anything; count and report
-            self._error_handler_failures += 1
+            self.hassette.pipeline_counters.increment(PipelineCounter.ERROR_HANDLER_HANDLER_RAISED)
             if isinstance(exc, TimeoutError) and timeout is not None:
                 note = f"error handler timed out after {timeout:.1f}s ({label})"
             else:
@@ -783,9 +737,12 @@ class CommandExecutor(Service):
         # raised exception would crash the caller. The detection path is observational, so a
         # not-yet-ready queue drops the row instead of propagating.
         try:
-            self.hassette.database_service.enqueue(self.repository.insert_blocking_event(blocking_event))
+            queued = self.hassette.database_service.enqueue(self.repository.insert_blocking_event(blocking_event))
         except WriteQueueUnavailableError:
+            queued = False
             self.logger.debug("Database service not ready — dropping blocking-event row")
+        if not queued:
+            self.hassette.pipeline_counters.increment(PipelineCounter.BLOCKING_EVENT_WRITE_DROPPED)
 
 
 def job_owner_bucket(cmd: ExecuteJob, *, fallback: TaskBucket) -> TaskBucket:

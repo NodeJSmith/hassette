@@ -18,6 +18,7 @@ from hassette.logging_ import (
     LogCaptureHandler,
     LogPersistenceHandler,
 )
+from hassette.pipeline_counters import PipelineCounter, PipelineCounters
 from tests.support.log_factories import make_log_record, make_recording_log_capture_handler
 from tests.support.mock_hassette import make_mock_hassette
 
@@ -102,7 +103,6 @@ def make_logging_service(
     svc.persistence_handler = None
     svc._queue_listener = None
     svc._queue_handler = None
-    svc._retired_log_queue_drops = 0
 
     return svc
 
@@ -142,7 +142,7 @@ class TestLogPersistenceHandlerConstructor:
         db_service = make_db_service()
         loop = asyncio.new_event_loop()
         try:
-            handler = LogPersistenceHandler(db_service, loop)
+            handler = LogPersistenceHandler(db_service, loop, PipelineCounters())
             assert handler._db_service is db_service
             assert handler._loop is loop
         finally:
@@ -158,7 +158,7 @@ class TestLogPersistenceHandlerConstructor:
         """After construction, flush() should call db_service.enqueue() — no wiring step."""
         db_service = make_db_service()
         loop = asyncio.get_running_loop()
-        handler = LogPersistenceHandler(db_service, loop)
+        handler = LogPersistenceHandler(db_service, loop, PipelineCounters())
 
         # Emit a record so there's something to flush
         record = make_log_record(name="hassette", msg="test msg")
@@ -419,7 +419,6 @@ class TestPersistenceActive:
         """Pipeline runs but persistence is unavailable — DB write drops of 0 is not health."""
         svc = track_service(await make_logging_service_without_persistence())
 
-        assert svc.db_write_queue_drops == 0
         assert svc.persistence_active is False
 
     async def test_false_after_shutdown(self, track_service: TrackService) -> None:
@@ -432,50 +431,8 @@ class TestPersistenceActive:
 class TestDropCounters:
     """The two queue bottlenecks are counted separately."""
 
-    async def test_both_counters_zero_when_no_persistence_handler(self, track_service: TrackService) -> None:
-        # With persistence_handler creation failing, the DB counter has nothing to read
-        svc = track_service(await make_logging_service_without_persistence())
-
-        assert svc.db_write_queue_drops == 0
-        assert svc.log_queue_drops == 0
-
-    async def test_db_write_queue_drops_reads_from_persistence_handler(self, track_service: TrackService) -> None:
-        svc = track_service(await make_initialized_logging_service())
-
-        assert svc.persistence_handler is not None
-        # Manually bump the dropped counter via the lock
-        with svc.persistence_handler._dropped_lock:
-            svc.persistence_handler._dropped = 7
-
-        assert svc.db_write_queue_drops == 7
-        assert svc.log_queue_drops == 0
-
-    async def test_db_write_queue_drops_survives_shutdown(self, track_service: TrackService) -> None:
-        """The final count stays readable after the pipeline is torn down."""
-        svc = track_service(await make_initialized_logging_service())
-
-        assert svc.persistence_handler is not None
-        with svc.persistence_handler._dropped_lock:
-            svc.persistence_handler._dropped = 12
-
-        await svc.on_shutdown()
-
-        assert svc.db_write_queue_drops == 12
-
-    async def test_log_queue_drops_survives_shutdown(self, track_service: TrackService) -> None:
-        """The final log queue count stays readable after the pipeline is torn down."""
-        svc = track_service(await make_initialized_logging_service())
-
-        assert svc._queue_handler is not None
-        with svc._queue_handler._dropped_lock:
-            svc._queue_handler._dropped = 5
-
-        await svc.on_shutdown()
-
-        assert svc.log_queue_drops == 5
-
-    async def test_log_queue_drops_reads_from_queue_handler(self, track_service: TrackService) -> None:
-        """A full log queue is counted separately from DB write-queue drops."""
+    async def test_log_queue_drops_count_on_the_registry(self, track_service: TrackService) -> None:
+        """A full log queue is counted separately from DB write-queue drops, and the count outlives the pipeline."""
         hassette = make_mock_hassette(sealed=False)
         hassette.database_service = make_db_service()
         hassette.config.logging.log_queue_max = 1
@@ -490,14 +447,13 @@ class TestDropCounters:
         for i in range(4):
             svc._queue_handler.emit(make_log_record(name="hassette", msg=f"m{i}"))
 
-        assert svc.log_queue_drops > 0
-        assert svc.db_write_queue_drops == 0
+        dropped = hassette.pipeline_counters.get(PipelineCounter.LOG_QUEUE_OVERFLOW)
+        assert dropped > 0
+        assert hassette.pipeline_counters.get(PipelineCounter.LOG_DB_WRITE_QUEUE_OVERFLOW) == 0
 
-    async def test_log_queue_drops_zero_before_initialize(self) -> None:
-        """No queue handler exists before on_initialize(), so the counter reads 0."""
-        svc = make_logging_service()
+        await svc.on_shutdown()
 
-        assert svc.log_queue_drops == 0
+        assert hassette.pipeline_counters.get(PipelineCounter.LOG_QUEUE_OVERFLOW) == dropped
 
 
 class TestSyncToAsyncSwap:

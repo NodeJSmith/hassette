@@ -29,6 +29,7 @@ from hassette.core.event_stream_service import ChannelState
 from hassette.core.startup_tasks import run_startup_tasks
 from hassette.exceptions import FatalError
 from hassette.logging_ import HassetteQueueHandler, LogPersistenceHandler
+from hassette.pipeline_counters import PipelineCounter
 from hassette.resources.base import Resource
 from hassette.resources.shutdown_deadline import deadline_in
 from hassette.resources.shutdown_outcome import ShutdownOutcome, ShutdownResult, incomplete_outcome
@@ -88,53 +89,29 @@ class TestGetInstance:
         assert Hassette.get_instance() is built_hassette
 
 
-class TestDropCountersAndErrorHandlerFailures:
-    def test_get_drop_counters_delegates_to_command_executor(self, built_hassette: Hassette) -> None:
-        """get_drop_counters() returns exactly what command_executor.get_drop_counters() returns."""
-        command_executor = built_hassette.command_executor
-        command_executor.get_drop_counters = Mock(return_value=(1, 2, 3))
-        assert built_hassette.get_drop_counters() == (1, 2, 3)
-
-    def test_get_error_handler_failures_delegates_to_command_executor(self, built_hassette: Hassette) -> None:
-        """get_error_handler_failures() returns exactly what command_executor.get_error_handler_failures() returns."""
-        command_executor = built_hassette.command_executor
-        command_executor.get_error_handler_failures = Mock(return_value=5)
-        assert built_hassette.get_error_handler_failures() == 5
-
-
 class TestGetLogDropCounters:
-    def test_returns_zero_before_logging_service_starts(self, test_config: HassetteConfig) -> None:
-        """Both counters return 0 on a built root whose logging service hasn't started."""
-        hassette = Hassette(test_config)
-        assert hassette.get_log_queue_drops() == 0
-        assert hassette.get_db_write_queue_drops() == 0
-
     async def test_db_write_queue_drops_from_persistence_handler(self, built_hassette: Hassette) -> None:
-        """get_db_write_queue_drops() forwards real persistence-handler DB queue drops."""
-        logging_service = built_hassette.logging_service
+        """A persistence handler's DB queue drops are counted on the root's registry."""
         db_service = Mock()
         db_service.insert_log_records = Mock(return_value=object())
         db_service.enqueue = Mock(return_value=False)
-        handler = LogPersistenceHandler(db_service, asyncio.get_running_loop())
+        handler = LogPersistenceHandler(db_service, asyncio.get_running_loop(), built_hassette.pipeline_counters)
         record = make_log_record(name="hassette", msg="message")
 
         handler.emit(record)
         handler.flush_if_pending()
         await asyncio.sleep(0)
 
-        logging_service.persistence_handler = handler
-        assert built_hassette.get_db_write_queue_drops() == 1
+        assert built_hassette.pipeline_counters.get(PipelineCounter.LOG_DB_WRITE_QUEUE_OVERFLOW) == 1
 
     def test_log_queue_drops_from_queue_handler(self, built_hassette: Hassette) -> None:
-        """get_log_queue_drops() forwards real log-queue drops, not DB write drops."""
-        logging_service = built_hassette.logging_service
-        handler = HassetteQueueHandler(queue.Queue(maxsize=1))
+        """Log-queue drops are counted apart from DB write drops."""
+        handler = HassetteQueueHandler(queue.Queue(maxsize=1), built_hassette.pipeline_counters)
         handler.enqueue(make_log_record(name="hassette", msg="first"))
         handler.enqueue(make_log_record(name="hassette", msg="dropped"))
 
-        logging_service._queue_handler = handler
-        assert built_hassette.get_log_queue_drops() == 1
-        assert built_hassette.get_db_write_queue_drops() == 0
+        assert built_hassette.pipeline_counters.get(PipelineCounter.LOG_QUEUE_OVERFLOW) == 1
+        assert built_hassette.pipeline_counters.get(PipelineCounter.LOG_DB_WRITE_QUEUE_OVERFLOW) == 0
 
 
 class TestIsLogPersistenceActive:
@@ -402,7 +379,7 @@ class TestShutdownChildren:
 
         for child in hassette.children:
             stub_shutdown(child, recorder(child.class_name))
-        session_manager.finalize_session = AsyncMock(side_effect=lambda **_k: order.append("finalize"))
+        session_manager.finalize_session = AsyncMock(side_effect=lambda: order.append("finalize"))
 
         await hassette._shutdown_children()
 
@@ -518,20 +495,6 @@ class TestRootShutdown:
         assert outcome.is_restart_safe is False
         assert hassette.status == ResourceStatus.STOPPED
         assert hassette.event_streams_closed is True
-
-
-class TestFinalizeSessionCounterFallback:
-    async def test_falls_back_to_zero_counters_when_get_drop_counters_raises(self, built_hassette: Hassette) -> None:
-        """_finalize_session() finalizes the session with (0, 0, 0) if get_drop_counters() raises."""
-        hassette = built_hassette
-        session_manager = hassette.session_manager
-        command_executor = hassette.command_executor
-        command_executor.get_drop_counters = Mock(side_effect=RuntimeError("counters unavailable"))
-        session_manager.finalize_session = AsyncMock()
-
-        await hassette._finalize_session()
-
-        session_manager.finalize_session.assert_awaited_once_with(drop_counters=(0, 0, 0))
 
 
 class TestOnChildrenStopped:

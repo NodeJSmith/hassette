@@ -7,6 +7,7 @@ one ``PipelineCounters`` instance for the process.
 """
 
 import threading
+from dataclasses import dataclass
 from enum import Enum, StrEnum, auto
 
 
@@ -37,8 +38,9 @@ class PipelineCounter(Enum):
     ERROR_HANDLER_HANDLER_RAISED = ("error_handler", "handler_raised", CounterKind.FAILURE)
     LOG_QUEUE_OVERFLOW = ("log_queue", "overflow", CounterKind.LOSS)
     LOG_DB_WRITE_QUEUE_OVERFLOW = ("log_db_write_queue", "overflow", CounterKind.LOSS)
+    LOG_DB_WRITE_FAILED = ("log_db_write", "failed", CounterKind.LOSS)
     WS_CLIENT_CLOSED_TOO_SLOW = ("ws_broadcast", "client_closed_too_slow", CounterKind.LOSS)
-    BLOCKING_EVENT_WRITE_OVERFLOW = ("blocking_event_write", "overflow", CounterKind.LOSS)
+    BLOCKING_EVENT_WRITE_DROPPED = ("blocking_event_write", "dropped", CounterKind.LOSS)
     API_WRITE_RECORD_DROPPED = ("api_write_record", "dropped", CounterKind.LOSS)
     API_WRITE_TRACKING_EVICTED = ("api_write_tracking", "evicted", CounterKind.LOSS)
     LIFECYCLE_ROWS_DROPPED = ("lifecycle_row", "dropped", CounterKind.LOSS)
@@ -74,3 +76,34 @@ class PipelineCounters:
         """Return a copy of every counter's current count, taken under one lock acquisition."""
         with self._lock:
             return dict(self._counts)
+
+
+@dataclass(frozen=True)
+class ExecutionDropTotals:
+    """Lost execution records in the three totals a session row and ``/telemetry/status`` carry."""
+
+    overflow: int
+    exhausted: int
+    """Every loss to a write that failed, whether or not it was retried first."""
+
+    shutdown: int
+
+
+EXECUTION_WRITE_FAILURES = (
+    PipelineCounter.EXECUTION_WRITE_RETRIES_EXHAUSTED,
+    PipelineCounter.EXECUTION_WRITE_NON_RETRYABLE_ERROR,
+    PipelineCounter.EXECUTION_WRITE_MISSING_REGISTRATION,
+    PipelineCounter.EXECUTION_WRITE_NO_SESSION,
+    PipelineCounter.EXECUTION_WRITE_DRAIN_FAILED,
+)
+"""Counters summed into ``ExecutionDropTotals.exhausted``."""
+
+
+def execution_drop_totals(counters: PipelineCounters) -> ExecutionDropTotals:
+    """Return the execution-record losses since process start, grouped into the three wire totals."""
+    counts = counters.snapshot()
+    return ExecutionDropTotals(
+        overflow=counts[PipelineCounter.EXECUTION_WRITE_QUEUE_OVERFLOW],
+        exhausted=sum(counts[counter] for counter in EXECUTION_WRITE_FAILURES),
+        shutdown=counts[PipelineCounter.EXECUTION_WRITE_SHUTDOWN],
+    )

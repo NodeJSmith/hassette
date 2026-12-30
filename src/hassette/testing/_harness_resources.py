@@ -73,9 +73,6 @@ _REAL_METHODS = frozenset(
         "spawn_error_handler",
         "bind_execution_context",
         "unbind_execution_context",
-        "get_drop_counters",
-        "get_error_handler_failures",
-        "get_filtered_count",
         "handle_failed_result",
         "log_timeout_rate_limited",
         "record_blocking_event",
@@ -369,9 +366,6 @@ class HarnessCommandExecutor(HarnessExecution):
     handle_failed_result: MagicMock
     log_timeout_rate_limited: MagicMock
     record_blocking_event: MagicMock
-    get_drop_counters: MagicMock
-    get_filtered_count: MagicMock
-    get_error_handler_failures: MagicMock
 
     def __init__(self, hassette: Hassette, *, parent: Any = None) -> None:
         super().__init__(hassette, parent=parent)
