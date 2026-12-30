@@ -11,7 +11,8 @@ export type WsServerMessage =
   | ServiceStatusWsMessage
   | ExecutionCompletedWsMessage
   | AppsChangedWsMessage
-  | EntityStateChangedWsMessage;
+  | EntityStateChangedWsMessage
+  | ConfigReadWsMessage;
 /**
  * Enumeration for resource status.
  */
@@ -316,6 +317,23 @@ export interface DeclaredEntity {
    * the mark they last had, so check ``AppInstance.status`` too.
    */
   available?: boolean;
+}
+/**
+ * Envelope for ``ConfigReadData``.
+ */
+export interface ConfigReadWsMessage {
+  type: "config_read";
+  data: ConfigReadData;
+  timestamp: number;
+}
+/**
+ * Payload for a config re-read, sent whether it was applied or rejected.
+ *
+ * Carries no fields: it is a signal to refetch what is shown about the config, including
+ * ``SystemStatusResponse.config_reload_error``.
+ */
+export interface ConfigReadData {
+  [k: string]: never;
 }
 
 // ExecutionStatus is also defined in generated-types.ts (from OpenAPI).

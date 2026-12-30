@@ -59,7 +59,7 @@ An app's [`AppConfig`](../apps/index.md#environment-variables) that reads the en
 | `"myapp_"` | `MYAPP_API_KEY` | Read by the app |
 | `"hassette__myapp_"` | `HASSETTE__MYAPP_API_KEY` | Unknown Hassette setting: startup stops |
 
-When the [file watcher](#file-watcher) reloads a config that introduces a bad key, Hassette logs an ERROR and keeps the running config. Commands that query a running instance (`hassette status` and the like) skip the check.
+When the [file watcher](#file-watcher) reloads a config that introduces a bad key, Hassette logs an ERROR, keeps the running config, and reports the [rejected reload](#rejected-reload). Commands that query a running instance (`hassette status` and the like) skip the check.
 
 ### Exit Codes {#exit-codes}
 

@@ -1,9 +1,12 @@
 import { render } from "@testing-library/react";
+import { http, HttpResponse } from "msw";
 import { describe, expect, it, vi } from "vitest";
 
+import { createSystemStatus } from "../../test/factories";
 import { createWouterMock } from "../../test/mock-wouter";
 import { renderWithAppState } from "../../test/render-helpers";
-import { AlertBanner, TelemetryDegradedBanner } from "./alert-banner";
+import { server } from "../../test/server";
+import { AlertBanner, ConfigRejectedBanner, TelemetryDegradedBanner } from "./alert-banner";
 
 vi.mock("wouter", () => createWouterMock());
 
@@ -98,5 +101,30 @@ describe("TelemetryDegradedBanner", () => {
     });
     const banner = container.querySelector("[role='alert']");
     expect(banner).not.toBeNull();
+  });
+});
+
+describe("ConfigRejectedBanner", () => {
+  it("shows the mistake and its file while a rejection stands", async () => {
+    server.use(
+      http.get("/api/health", () =>
+        HttpResponse.json(
+          createSystemStatus({
+            config_reload_error: {
+              message: "web_api.port: not a number",
+              rejected_at: 0,
+              file: "/config/hassette.toml",
+              file_saved_at: 0,
+            },
+          }),
+        ),
+      ),
+    );
+
+    const { findByTestId } = renderWithAppState(<ConfigRejectedBanner />);
+
+    const banner = await findByTestId("config-rejected-banner");
+    expect(banner.textContent).toContain("web_api.port: not a number");
+    expect(banner.textContent).toContain("/config/hassette.toml");
   });
 });

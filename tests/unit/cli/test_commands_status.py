@@ -1,6 +1,7 @@
 """Unit tests for hassette status, telemetry, and dashboard commands."""
 
-from hassette_wire import AppInstance, AppStatus, NeedsRestart, ResourceStatus
+import pytest
+from hassette_wire import AppInstance, AppStatus, ConfigReloadError, NeedsRestart, ResourceStatus
 
 from hassette.cli.commands.status import (
     DASHBOARD_COLUMNS,
@@ -90,6 +91,29 @@ class TestCmdStatus:
         client = cli_client_factory.build_with_routes([("GET", "/api/health", 200, status_data.model_dump())])
         output = runner.stdout(client, cmd_status)
         assert "20 tracked instances" in output
+
+    @pytest.mark.parametrize("json_mode", [False, True])
+    def test_reports_a_rejected_config_reload(self, cli_client_factory: CLIClientFactory, json_mode: bool) -> None:
+        """A standing rejection shows the mistake and its file, in the panel's place for humans and as data in JSON."""
+        error = ConfigReloadError(
+            message="The configuration is invalid: web_api.port: bad",
+            rejected_at=0.0,
+            file="/config/hassette.toml",
+            file_saved_at=0.0,
+        )
+        status_data = make_system_status_response().model_copy(update={"config_reload_error": error})
+        client = cli_client_factory.build_with_routes(
+            [("GET", "/api/health", 200, status_data.model_dump(mode="json"))]
+        )
+
+        if json_mode:
+            parsed = runner.json_output(client, cmd_status)
+            assert parsed["config_reload_error"]["file"] == "/config/hassette.toml"
+            return
+        output = runner.stdout(client, cmd_status)
+        assert "Config reload rejected" in output
+        assert "web_api.port: bad" in output
+        assert "/config/hassette.toml" in output
 
     def test_lists_instances_that_need_a_restart(self, cli_client_factory: CLIClientFactory) -> None:
         """A flagged instance appears below the panel with its reason and pending tasks; a healthy one doesn't."""

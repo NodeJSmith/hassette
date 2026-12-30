@@ -36,6 +36,22 @@ class PendingRestartSetting(BaseModel):
     """Where the new value comes from; ``default`` when the setting was removed."""
 
 
+class ConfigReloadError(BaseModel):
+    """The last config reload was rejected, so Hassette is running the config it had before."""
+
+    model_config = ConfigDict(use_attribute_docstrings=True)
+
+    message: str
+    """What is wrong. A secret is never repeated; another rejected value, such as a time zone, can be quoted."""
+    rejected_at: float
+    """When the reload was rejected, in epoch seconds."""
+    file: str | None = None
+    """The path of the file the mistake is most likely in: the one the error names, else the last one saved since
+    Hassette read its config. ``None`` when no file changed."""
+    file_saved_at: float | None = None
+    """When ``file`` was saved, in epoch seconds."""
+
+
 class ConfigSchemaResponse(BaseModel):
     """Complete Hassette configuration as a JSON schema plus current values.
 
@@ -55,3 +71,5 @@ class ConfigSchemaResponse(BaseModel):
     pending_restart: list[PendingRestartSetting] = Field(default_factory=list)
     """Settings that changed on disk since Hassette started and need a restart. ``config_values`` still holds the
     running values."""
+    reload_error: ConfigReloadError | None = None
+    """Set while the last reload was rejected."""

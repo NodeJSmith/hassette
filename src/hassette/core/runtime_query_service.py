@@ -12,6 +12,7 @@ from hassette_wire import (
     AppStatus,
     AppStatusChangedData,
     BootIssue,
+    ConfigReadData,
     ConnectivityData,
     EntityStateChangedData,
     ExecutionCompletedData,
@@ -39,7 +40,7 @@ from hassette.schemas.app_snapshots import AppInstanceInfo, AppListingSnapshot, 
 from hassette.schemas.ws_queue import WsClientSignal, WsQueueItem
 from hassette.types.enums import ResourceRole, Topic
 from hassette.utils import get_version
-from hassette.web.mappers import declared_entity_from
+from hassette.web.mappers import config_reload_error_from, declared_entity_from
 
 if TYPE_CHECKING:
     from hassette import Hassette
@@ -62,6 +63,7 @@ WS_EVENT_ENTITY_STATE_CHANGED: Final = "entity_state_changed"
 WS_EVENT_APP_STATUS_CHANGED: Final = "app_status_changed"
 WS_EVENT_SERVICE_STATUS: Final = "service_status"
 WS_EVENT_APPS_CHANGED: Final = "apps_changed"
+WS_EVENT_CONFIG_READ: Final = "config_read"
 WS_EVENT_EXECUTION_COMPLETED: Final = "execution_completed"
 
 SERVICE_ROLE_PATH = "payload.data.role"
@@ -171,6 +173,14 @@ class RuntimeQueryService(Resource):
             )
         )
 
+        self._subscriptions.append(
+            self.bus.on(
+                topic=Topic.HASSETTE_EVENT_CONFIG_READ,
+                handler=self.on_config_read,
+                name=f"{RQS_LISTENER_PREFIX}on_config_read",
+            )
+        )
+
         # Wire up log capture handler for WS broadcast
         handler = self.hassette.logging_service.capture_handler
         handler.set_broadcast(self.put_to_clients, asyncio.get_running_loop())
@@ -255,6 +265,10 @@ class RuntimeQueryService(Resource):
         ``ParameterInjector`` only injects what a handler's signature actually asks for.
         """
         self.build_and_broadcast(WS_EVENT_APPS_CHANGED, AppsChangedData())
+
+    async def on_config_read(self) -> None:
+        """Broadcast a refetch signal after the config was read again."""
+        self.build_and_broadcast(WS_EVENT_CONFIG_READ, ConfigReadData())
 
     async def on_ws_connected(self) -> None:
         """Broadcast a ``connectivity`` message reporting the Home Assistant connection as up."""
@@ -435,6 +449,7 @@ class RuntimeQueryService(Resource):
             version=get_version(),
             api_schema_version=API_SCHEMA_VERSION,
             boot_issues=boot_issues,
+            config_reload_error=config_reload_error_from(self.hassette.config.state.rejected),
             log_queue_drops=self.hassette.get_log_queue_drops(),
             db_write_queue_drops=self.hassette.get_db_write_queue_drops(),
             log_persistence_active=self.hassette.is_log_persistence_active(),

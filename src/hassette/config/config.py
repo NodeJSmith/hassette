@@ -70,7 +70,7 @@ from hassette.config.sources import (
     anchor_paths,
     canonicalize_table,
 )
-from hassette.config.state import RELOADABLE_SETTINGS, ConfigState, setting_items
+from hassette.config.state import RELOADABLE_SETTINGS, ConfigState, read_file_times, setting_items
 from hassette.exceptions import ConfigError, InvalidAppConfigError
 from hassette.schemas.app_config_shape import INSTANCE_NAME_KEY, configured_instance_names, normalize_app_config
 from hassette.types.types import FRAMEWORK_APP_KEY_PREFIX, AppDict, is_framework_key
@@ -286,8 +286,7 @@ class HassetteConfig(ExcludeExtrasMixin, BaseSettings):
     @property
     def toml_files(self) -> set[Path]:
         """Return the existing TOML files that are loaded, including ``*.local.toml`` overlays."""
-        base_files = list(self._locations.toml_files)
-        return filter_paths_to_unique_existing([*base_files, *local_overlay_paths(base_files)])
+        return filter_paths_to_unique_existing(toml_paths(self._locations))
 
     def get_watchable_files(self) -> set[Path]:
         """Return a set of files to watch for changes."""
@@ -449,6 +448,9 @@ class HassetteConfig(ExcludeExtrasMixin, BaseSettings):
         if strict_inputs:
             check_explicit_locations(locations)
         build = ConfigBuild(environ, locations)
+        # before reading, so a save that lands during the read counts as unread
+        read_at = Instant.now()
+        file_times = read_file_times(config_file_paths(locations))
         try:
             with open_build(build):
                 super().__init__(**kwargs)
@@ -481,7 +483,7 @@ class HassetteConfig(ExcludeExtrasMixin, BaseSettings):
         layers = (*build.layers, *build.secret_layers, *toml_layers(type(self), build.toml_tables))
         env_names = {name: str_aliases(info) for name, info in type(self).model_fields.items() if str_aliases(info)}
         provenance = Provenance(layers, environ, env_names, self._load_inputs.cli_flags)
-        self._state = ConfigState.from_load(dict(setting_items(self)), provenance)
+        self._state = ConfigState.from_load(dict(setting_items(self)), provenance, file_times, read_at=read_at)
 
     def reload(self) -> None:
         """Re-read every source and adopt the app-facing settings, only if the whole config is valid.
@@ -490,30 +492,36 @@ class HassetteConfig(ExcludeExtrasMixin, BaseSettings):
         value, and `state` records the ones that changed on disk as needing a restart.
 
         A candidate is built and its app manifests validated first; if either step raises, this
-        config is untouched. Init kwargs are replayed because they are the highest-priority source:
-        they carry the `hassette run` flags, and a file-watcher reload that dropped them would
-        silently undo `--app` on the first save.
+        config is untouched and `state` records the rejection until a reload succeeds. Init kwargs are replayed
+        because they are the highest-priority source: they carry the `hassette run` flags, and a
+        file-watcher reload that dropped them would silently undo `--app` on the first save.
 
         Raises:
             ConfigError: The configuration on disk is invalid; the running config is unchanged.
         """
         inputs = self._load_inputs
-        started = Instant.now()
-        candidate = type(self)(
-            environ=inputs.environ,
-            cwd=inputs.cwd,
-            config_file=inputs.config_file,
-            env_file=inputs.env_file,
-            strict_inputs=inputs.strict_inputs,
-            cli_flags=inputs.cli_flags,
-            **inputs.init_kwargs,
-        )
-        candidate.set_validated_app_manifests()
+        try:
+            candidate = type(self)(
+                environ=inputs.environ,
+                cwd=inputs.cwd,
+                config_file=inputs.config_file,
+                env_file=inputs.env_file,
+                strict_inputs=inputs.strict_inputs,
+                cli_flags=inputs.cli_flags,
+                **inputs.init_kwargs,
+            )
+            candidate.set_validated_app_manifests()
+        except Exception as exc:
+            self._state.reject(exc, config_file_paths(self._locations))
+            raise
         # object.__setattr__ bypasses validate_assignment, which would rebuild the already validated groups.
         # Code still holding the previous `config.apps` object sees the old values.
         for name in RELOADABLE_SETTINGS:
             object.__setattr__(self, name, getattr(candidate, name))
-        self._state.accept(dict(setting_items(candidate)), candidate.state.boot_provenance, read_at=started)
+        loaded = candidate.state
+        self._state.accept(
+            dict(setting_items(candidate)), loaded.boot_provenance, loaded.file_times, read_at=loaded.loaded_at
+        )
 
     def model_post_init(self, *args: Any) -> None:
         """Set default values for any unset fields after initialization."""
@@ -590,6 +598,17 @@ def record_init_layer(
     values = anchor_paths(settings_cls, init_kwargs, build.locations.cwd)
     build.layers.append(SettingLayer("argument", canonicalize_table(settings_cls, values)))
     return values
+
+
+def config_file_paths(locations: ConfigLocations) -> list[Path]:
+    """Every file a load reads if it exists: the TOML files, their local overlays and the ``.env`` files."""
+    return [*toml_paths(locations), *locations.env_files]
+
+
+def toml_paths(locations: ConfigLocations) -> list[Path]:
+    """The TOML files a load reads if they exist: the base files, then their local overlays."""
+    toml_files = list(locations.toml_files)
+    return [*toml_files, *local_overlay_paths(toml_files)]
 
 
 def toml_layers(settings_cls: type[BaseSettings], tables: list[TomlTable]) -> list[SettingLayer]:

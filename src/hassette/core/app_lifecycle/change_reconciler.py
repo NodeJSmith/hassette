@@ -7,10 +7,9 @@ from dataclasses import dataclass, field
 from logging import Logger
 from pathlib import Path
 
-from pydantic import ValidationError
-
 import hassette.event_handling.accessors as A
 from hassette.app.loader import APP_CODE, CodeChange, forget_failed_import
+from hassette.config.state import describe_rejection
 from hassette.core.app_lifecycle.common import (
     ALREADY_RUNNING_REASON,
     ALREADY_STOPPED_REASON,
@@ -28,13 +27,11 @@ from hassette.exceptions import (
     AppBlockedError,
     AppRemovedError,
     ConfigError,
-    InvalidAppConfigError,
     ReloadConfigInvalidError,
 )
 from hassette.schemas.app_config_shape import configs_by_name
 from hassette.schemas.app_outcomes import AppReload, OutcomeResult
 from hassette.types import Topic
-from hassette.utils.exception_utils import validation_summary
 from hassette.utils.service_utils import cancel_and_drain
 
 if typing.TYPE_CHECKING:
@@ -47,17 +44,6 @@ if typing.TYPE_CHECKING:
 
 MAX_LOGGED_FILES = 5
 """How many changed files a log line names before it only counts the rest."""
-
-
-def config_problem(exc: Exception) -> str:
-    """Why the config on disk was rejected, without pydantic's copy of the rejected input: it can be a secret."""
-    if not isinstance(exc, ConfigError):
-        return "The configuration could not be read; see the Hassette log"
-    if not isinstance(exc.__cause__, ValidationError):
-        return f"The configuration is invalid: {exc}"
-    app = f"app {exc.app_key!r}: " if isinstance(exc, InvalidAppConfigError) else ""
-    summary = validation_summary(exc.__cause__.errors())
-    return f"The configuration is invalid: {app}{summary}"
 
 
 def eligible_apps(registry: "AppRegistry") -> set[str]:
@@ -301,10 +287,12 @@ class AppChangeReconcilerMixin:
         try:  # reload() swaps in only a valid config: on failure, config and registry stay as they are
             self.hassette.config.reload()
         except Exception as exc:  # an invalid config on disk (ConfigError) needs no traceback; a bug does
-            problem = config_problem(exc)
+            problem = describe_rejection(exc)
+            await self._announce_config_read()
             self.logger.error("Config reload rejected: %s", problem, exc_info=not isinstance(exc, ConfigError))
             raise ReloadConfigInvalidError(problem) from exc
 
+        await self._announce_config_read()
         APP_CODE.add_roots(self.hassette.config)
         self.set_apps_configs(self.hassette.config.apps.manifests)
         # Restores the --app filter before the persist await, so status reads never see it cleared.
@@ -314,6 +302,15 @@ class AppChangeReconcilerMixin:
         return ConfigRefresh(
             differs=before != registry.manifests, departed=frozenset((eligible - eligible_apps(registry)) | removed)
         )
+
+    async def _announce_config_read(self) -> None:
+        """Say that the config was read again, so a dashboard refetches what it shows about it.
+
+        Silent during the bootstrap pass: no client holds an older reading, and app starts shouldn't wait on this.
+        """
+        if not self._bootstrapped.is_set():
+            return
+        await self.hassette.send_event(HassetteSimpleEvent.from_topic(topic=Topic.HASSETTE_EVENT_CONFIG_READ))
 
     async def _apply_manifests(self) -> None:
         """Apply the ``--app`` filter to the registry's manifests and persist them."""

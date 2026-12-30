@@ -7,9 +7,10 @@ actually loaded, and the TOML files actually loaded.
 
 import difflib
 import json
-from collections.abc import Callable, Iterable, Iterator
+from collections.abc import Callable, Iterable, Iterator, Sequence
 from dataclasses import dataclass
 from functools import partial
+from pathlib import Path
 from typing import Any
 
 from pydantic import BaseModel
@@ -76,6 +77,14 @@ def check_explicit_locations(locations: ConfigLocations) -> None:
         )
 
 
+def config_error_in(sources: Sequence[str], message: str) -> ConfigError:
+    """A `ConfigError` for a mistake found in ``sources``, naming the file when they are all one file."""
+    error = ConfigError(message)
+    if len(set(sources)) == 1 and sources[0] != ENVIRONMENT_SOURCE:
+        error.path = Path(sources[0])
+    return error
+
+
 def check_config_dir_not_in_files(build: ConfigBuild) -> None:
     """Raise `ConfigError` when ``config_dir`` is set in a ``.env`` or TOML file.
 
@@ -84,10 +93,11 @@ def check_config_dir_not_in_files(build: ConfigBuild) -> None:
     sources = [key.source for key in build.env_keys if key.source != ENVIRONMENT_SOURCE and is_config_dir_env(key.name)]
     sources += [str(table.path) for table in build.toml_tables if "config_dir" in table.data]
     if sources:
-        raise ConfigError(
+        raise config_error_in(
+            sources,
             f"`config_dir` can't be set in a config file (found in {', '.join(dict.fromkeys(sources))}): "
             "Hassette finds hassette.toml and .env through config_dir, so the value would be read too late "
-            "to take effect. Set the HASSETTE__CONFIG_DIR environment variable or pass --config-dir instead."
+            "to take effect. Set the HASSETTE__CONFIG_DIR environment variable or pass --config-dir instead.",
         )
 
 
@@ -95,7 +105,7 @@ def check_unknown_keys(settings_cls: type[BaseSettings], build: ConfigBuild) -> 
     """Raise `ConfigError` listing every recorded key that matches no setting."""
     unknown = find_unknown_keys(settings_cls, build)
     if unknown:
-        raise ConfigError(format_unknown_keys(unknown))
+        raise config_error_in([key.source for key in unknown], format_unknown_keys(unknown))
 
 
 def check_env_overrides_of_instance_blocks(settings_cls: type[BaseSettings], build: ConfigBuild) -> None:

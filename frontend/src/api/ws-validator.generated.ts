@@ -91,6 +91,24 @@ const schema11 = {
       title: "AppsChangedWsMessage",
       type: "object",
     },
+    ConfigReadData: {
+      description:
+        "Payload for a config re-read, sent whether it was applied or rejected.\n\nCarries no fields: it is a signal to refetch what is shown about the config, including\n``SystemStatusResponse.config_reload_error``.",
+      properties: {},
+      title: "ConfigReadData",
+      type: "object",
+    },
+    ConfigReadWsMessage: {
+      description: "Envelope for ``ConfigReadData``.",
+      properties: {
+        type: { const: "config_read", title: "Type", type: "string" },
+        data: { $ref: "#/$defs/ConfigReadData" },
+        timestamp: { title: "Timestamp", type: "number" },
+      },
+      required: ["type", "data", "timestamp"],
+      title: "ConfigReadWsMessage",
+      type: "object",
+    },
     ConnectedData: {
       description:
         "Server state sent once, as the first message after a WebSocket connection opens.\n\n``version`` is the server's hassette version; a client can compare it with its own to detect an upgrade.",
@@ -397,9 +415,10 @@ const schema11 = {
     { $ref: "#/$defs/ExecutionCompletedWsMessage" },
     { $ref: "#/$defs/AppsChangedWsMessage" },
     { $ref: "#/$defs/EntityStateChangedWsMessage" },
+    { $ref: "#/$defs/ConfigReadWsMessage" },
   ],
 };
-const schema34 = {
+const schema36 = {
   description:
     "New log records exist; refetch them over HTTP.\n\nCarries no records. Sent only to clients that subscribed to logs.",
   properties: {
@@ -4310,6 +4329,132 @@ function validate23(data, { instancePath = "", parentData, parentDataProperty, r
   validate23.errors = vErrors;
   return errors === 0;
 }
+const schema34 = {
+  description: "Envelope for ``ConfigReadData``.",
+  properties: {
+    type: { const: "config_read", title: "Type", type: "string" },
+    data: { $ref: "#/$defs/ConfigReadData" },
+    timestamp: { title: "Timestamp", type: "number" },
+  },
+  required: ["type", "data", "timestamp"],
+  title: "ConfigReadWsMessage",
+  type: "object",
+};
+const schema35 = {
+  description:
+    "Payload for a config re-read, sent whether it was applied or rejected.\n\nCarries no fields: it is a signal to refetch what is shown about the config, including\n``SystemStatusResponse.config_reload_error``.",
+  properties: {},
+  title: "ConfigReadData",
+  type: "object",
+};
+function validate26(data, { instancePath = "", parentData, parentDataProperty, rootData = data } = {}) {
+  let vErrors = null;
+  let errors = 0;
+  if (errors === 0) {
+    if (data && typeof data == "object" && !Array.isArray(data)) {
+      let missing0;
+      if (
+        (data.type === undefined && (missing0 = "type")) ||
+        (data.data === undefined && (missing0 = "data")) ||
+        (data.timestamp === undefined && (missing0 = "timestamp"))
+      ) {
+        validate26.errors = [
+          {
+            instancePath,
+            schemaPath: "#/required",
+            keyword: "required",
+            params: { missingProperty: missing0 },
+            message: "must have required property '" + missing0 + "'",
+          },
+        ];
+        return false;
+      } else {
+        if (data.type !== undefined) {
+          let data0 = data.type;
+          const _errs1 = errors;
+          if (typeof data0 !== "string") {
+            validate26.errors = [
+              {
+                instancePath: instancePath + "/type",
+                schemaPath: "#/properties/type/type",
+                keyword: "type",
+                params: { type: "string" },
+                message: "must be string",
+              },
+            ];
+            return false;
+          }
+          if ("config_read" !== data0) {
+            validate26.errors = [
+              {
+                instancePath: instancePath + "/type",
+                schemaPath: "#/properties/type/const",
+                keyword: "const",
+                params: { allowedValue: "config_read" },
+                message: "must be equal to constant",
+              },
+            ];
+            return false;
+          }
+          var valid0 = _errs1 === errors;
+        } else {
+          var valid0 = true;
+        }
+        if (valid0) {
+          if (data.data !== undefined) {
+            let data1 = data.data;
+            const _errs3 = errors;
+            const _errs4 = errors;
+            if (errors === _errs4) {
+              if (!(data1 && typeof data1 == "object" && !Array.isArray(data1))) {
+                validate26.errors = [
+                  {
+                    instancePath: instancePath + "/data",
+                    schemaPath: "#/$defs/ConfigReadData/type",
+                    keyword: "type",
+                    params: { type: "object" },
+                    message: "must be object",
+                  },
+                ];
+                return false;
+              }
+            }
+            var valid0 = _errs3 === errors;
+          } else {
+            var valid0 = true;
+          }
+          if (valid0) {
+            if (data.timestamp !== undefined) {
+              const _errs6 = errors;
+              if (!(typeof data.timestamp == "number")) {
+                validate26.errors = [
+                  {
+                    instancePath: instancePath + "/timestamp",
+                    schemaPath: "#/properties/timestamp/type",
+                    keyword: "type",
+                    params: { type: "number" },
+                    message: "must be number",
+                  },
+                ];
+                return false;
+              }
+              var valid0 = _errs6 === errors;
+            } else {
+              var valid0 = true;
+            }
+          }
+        }
+      }
+    } else {
+      validate26.errors = [
+        { instancePath, schemaPath: "#/type", keyword: "type", params: { type: "object" }, message: "must be object" },
+      ];
+      return false;
+    }
+  }
+  validate26.errors = vErrors;
+  return errors === 0;
+}
 function validate10(data, { instancePath = "", parentData, parentDataProperty, rootData = data } = {}) {
   let vErrors = null;
   let errors = 0;
@@ -4435,6 +4580,11 @@ function validate10(data, { instancePath = "", parentData, parentDataProperty, r
         } else if (tag0 === "entity_state_changed") {
           if (!validate23(data, { instancePath, parentData, parentDataProperty, rootData })) {
             vErrors = vErrors === null ? validate23.errors : vErrors.concat(validate23.errors);
+            errors = vErrors.length;
+          }
+        } else if (tag0 === "config_read") {
+          if (!validate26(data, { instancePath, parentData, parentDataProperty, rootData })) {
+            vErrors = vErrors === null ? validate26.errors : vErrors.concat(validate26.errors);
             errors = vErrors.length;
           }
         } else {

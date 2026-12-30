@@ -2,15 +2,17 @@
 
 import json
 import tomllib
+from pathlib import Path
 from typing import Any
 from unittest.mock import patch
 
+import pytest
 from hassette_wire import SettingSource
 from httpx2 import AsyncClient, Response
 from pydantic import BaseModel, SecretStr
 from whenever import Instant
 
-from hassette.config.state import PendingRestart
+from hassette.config.state import PendingRestart, RejectedLoad
 from hassette.web.config_view import MASK_SENTINEL
 from tests.integration.conftest import make_manifest_mock
 
@@ -567,3 +569,21 @@ async def test_global_config_lists_settings_waiting_for_a_restart(client, mock_h
     assert token["changed_at"] == 1_800_000_000
     assert token["source"] == {"kind": "config_file", "name": "/config/hassette.toml"}
     assert "-secret" not in response.text
+
+
+@pytest.mark.parametrize("path", ["/api/config", "/api/health"])
+async def test_a_rejected_reload_is_reported(client, mock_hassette, path: str) -> None:
+    """Both the config and the system status say that the last reload was rejected, and where."""
+    saved = Instant.from_timestamp(1_800_000_000)
+    rejected = RejectedLoad("bad port", saved, Path("/config/hassette.toml"), saved)
+
+    with patch.object(mock_hassette.config.state, "rejected", rejected):
+        body = (await client.get(path)).json()
+
+    field = "reload_error" if path == "/api/config" else "config_reload_error"
+    assert body[field] == {
+        "message": "bad port",
+        "rejected_at": 1_800_000_000,
+        "file": "/config/hassette.toml",
+        "file_saved_at": 1_800_000_000,
+    }

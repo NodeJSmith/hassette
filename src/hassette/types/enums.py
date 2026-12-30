@@ -101,6 +101,9 @@ class Topic(StrEnum):
     HASSETTE_EVENT_FILE_WATCHER = "hassette.event.file_watcher"
     """The file watcher service detected changes to watched app or config files, carrying the changed paths"""
 
+    HASSETTE_EVENT_CONFIG_READ = "hassette.event.config_read"
+    """The config was read again after startup, and either applied or rejected"""
+
     HASSETTE_EVENT_APP_LOAD_COMPLETED = "hassette.event.app_load_completed"
     """The app lifecycle service finished bootstrapping apps or applying a config or file change to them"""
 

@@ -262,20 +262,22 @@ def warn_missing_activity(grid: AppGridResponse) -> None:
 def render_detail(
     item: BaseModel,
     json_mode: bool,
+    exclude: Collection[str] = (),
 ) -> None:
     """Render a single Pydantic model as a key-value panel or JSON object.
 
     Nested sub-models render as labeled sections with indented key-value rows.
     Lists of scalars render inline as comma-separated values. Fields annotated
     with :class:`~hassette_wire.CliFormat` are formatted via the
-    ``CLI_FORMATTERS`` registry in human mode.
+    ``CLI_FORMATTERS`` registry in human mode. Fields named in ``exclude`` are left out of
+    the panel, for a caller that reports them itself; JSON output ignores it.
     """
     if json_mode:
         _write_json(item.model_dump_json(indent=JSON_INDENT))
         return
 
     display_title = _humanize_model_name(type(item).__name__)
-    data = item.model_dump(mode="json")
+    data = item.model_dump(mode="json", exclude=set(exclude))
     field_meta = _resolve_cli_format_meta(type(item))
     _render_detail_panel(data, display_title, field_meta)
 

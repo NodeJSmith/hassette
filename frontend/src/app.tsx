@@ -15,7 +15,7 @@ import {
 import { cn } from "@/lib/utils";
 
 import { getAllListeners } from "./api/endpoints";
-import { TelemetryDegradedBanner } from "./components/layout/alert-banner";
+import { ConfigRejectedBanner, TelemetryDegradedBanner } from "./components/layout/alert-banner";
 import { ErrorBoundary } from "./components/layout/error-boundary";
 import { FailedAppsAlert } from "./components/layout/failed-apps-alert";
 import {
@@ -263,6 +263,7 @@ function AppShell() {
             <StatusBar onMenuClick={toggleDrawer} drawerOpen={drawerOpen} hamburgerRef={hamburgerRef} />
             <div inert={drawerOpen}>
               <TelemetryDegradedBanner />
+              <ConfigRejectedBanner />
               {/* The Apps page leads with the apps that failed, so the banner would say it twice. */}
               {location !== HOME_PATH && <FailedAppsAlert />}
               <ErrorBoundary resetKey={location}>

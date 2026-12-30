@@ -182,7 +182,9 @@ def anchor_paths(model: type[BaseModel], data: dict[str, Any], base: Path) -> di
 
 def config_file_error(path: Path, exc: Exception) -> ConfigError:
     """Return the `ConfigError` to raise (``from exc``) for a config file that can't be read or parsed."""
-    return ConfigError(f"Can't load config file {path}: {exc}")
+    error = ConfigError(f"Can't load config file {path}: {exc}")
+    error.path = path
+    return error
 
 
 def record_keys(

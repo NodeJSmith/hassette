@@ -69,7 +69,7 @@ from hassette_wire.blocking import (
     UnattributedStall,
 )
 from hassette_wire.cli_format import CliFormat, CliFormatStyle
-from hassette_wire.config import ConfigSchemaResponse, PendingRestartSetting, SettingSource
+from hassette_wire.config import ConfigReloadError, ConfigSchemaResponse, PendingRestartSetting, SettingSource
 from hassette_wire.entities import EntityHistoryResponse, EntityHistoryState
 from hassette_wire.enums import (
     AppStatus,
@@ -154,6 +154,8 @@ from hassette_wire.ws import (
     AppsChangedWsMessage,
     AppStatusChangedData,
     AppStatusChangedWsMessage,
+    ConfigReadData,
+    ConfigReadWsMessage,
     ConnectedData,
     ConnectedWsMessage,
     ConnectivityData,
@@ -210,6 +212,9 @@ __all__ = [
     "CausingWrite",
     "CliFormat",
     "CliFormatStyle",
+    "ConfigReadData",
+    "ConfigReadWsMessage",
+    "ConfigReloadError",
     "ConfigSchemaResponse",
     "ConnectedData",
     "ConnectedWsMessage",

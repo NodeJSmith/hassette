@@ -5,17 +5,19 @@ Hassette started with, and one that changed on disk since then is recorded here 
 """
 
 import logging
-from collections.abc import Iterator, Mapping
+from collections.abc import Iterable, Iterator, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from hassette_wire import SettingSource
-from pydantic import BaseModel, SecretStr
+from pydantic import BaseModel, SecretStr, ValidationError
 from whenever import Instant
 
 from hassette.config.classes import ExcludeExtrasMixin
 from hassette.config.provenance import DEFAULT_SOURCE, Provenance
+from hassette.exceptions import ConfigError, InvalidAppConfigError
+from hassette.utils.exception_utils import validation_summary
 
 if TYPE_CHECKING:
     from hassette.config.config import HassetteConfig
@@ -53,6 +55,19 @@ class PendingRestart:
         return isinstance(self.old, SecretStr) or isinstance(self.new, SecretStr)
 
 
+@dataclass(frozen=True)
+class RejectedLoad:
+    """A reload that found the config invalid, so nothing changed."""
+
+    message: str
+    """What is wrong. Never repeats a secret; another rejected value, such as a time zone, can be quoted."""
+    rejected_at: Instant
+    file: Path | None
+    """The file the mistake is most likely in: the one the error names, else the last one saved since the config was
+    read. ``None`` when no file changed."""
+    file_saved_at: Instant | None
+
+
 @dataclass
 class ConfigState:
     """The record of one running config. `HassetteConfig` creates it and updates it on every reload."""
@@ -64,13 +79,19 @@ class ConfigState:
     """The provenance of the last successful load."""
     loaded_at: Instant
     """When the last successful load started reading."""
+    file_times: Mapping[Path, float]
+    """The modification time of each config file as of the last successful load."""
+    rejected: RejectedLoad | None = None
+    """Set while the last reload was rejected."""
     pending: dict[str, PendingRestart] = field(default_factory=dict)
     """Settings that need a restart to take effect, keyed by dotted name."""
 
     @classmethod
-    def from_load(cls, values: Mapping[str, Any], provenance: Provenance) -> "ConfigState":
-        """The state of a config that was just built."""
-        return cls(values, provenance, provenance, Instant.now())
+    def from_load(
+        cls, values: Mapping[str, Any], provenance: Provenance, file_times: Mapping[Path, float], *, read_at: Instant
+    ) -> "ConfigState":
+        """The state of a config that was just built, having started reading at ``read_at``."""
+        return cls(values, provenance, provenance, read_at, file_times)
 
     def source_of(self, key: str) -> SettingSource:
         """Where the running value of the setting ``key`` came from."""
@@ -78,8 +99,40 @@ class ConfigState:
         provenance = self.latest_provenance if path[0] in RELOADABLE_SETTINGS else self.boot_provenance
         return provenance.source_of(path)
 
-    def accept(self, values: Mapping[str, Any], provenance: Provenance, *, read_at: Instant) -> None:
+    def changed_files(self, files: Iterable[Path]) -> dict[Path, Instant | None]:
+        """Which of ``files`` differ from what the last successful load read, with when each was saved.
+
+        A file that has since been deleted has no save time.
+        """
+        now = read_file_times(files)
+        return {
+            path: Instant.from_timestamp(now[path]) if path in now else None
+            for path in sorted({*now, *self.file_times})
+            if now.get(path) != self.file_times.get(path)
+        }
+
+    def reject(self, exc: Exception, files: Iterable[Path]) -> None:
+        """Record a reload that failed with ``exc`` after looking at ``files``."""
+        message = describe_rejection(exc)
+        path = exc.path if isinstance(exc, ConfigError) else None
+        if path is None and self.rejected is not None and self.rejected.message == message:
+            path = self.rejected.file  # the same mistake still stands, whatever was saved since
+        if path is None:
+            path = latest_saved(self.changed_files(files))
+        saved_at_time = read_file_times([path]).get(path) if path is not None else None
+        self.rejected = RejectedLoad(
+            message=message,
+            rejected_at=Instant.now(),
+            file=path,
+            file_saved_at=Instant.from_timestamp(saved_at_time) if saved_at_time is not None else None,
+        )
+
+    def accept(
+        self, values: Mapping[str, Any], provenance: Provenance, file_times: Mapping[Path, float], *, read_at: Instant
+    ) -> None:
         """Record a successful reload that started reading ``values`` at ``read_at``."""
+        self.rejected = None
+        self.file_times = file_times
         saved_since = self.loaded_at.subtract(seconds=MTIME_SLACK_SECONDS)
         self.latest_provenance = provenance
         self.loaded_at = read_at
@@ -105,6 +158,38 @@ class ConfigState:
                 "Settings changed on disk that need a Hassette restart; the running values stay in use: %s",
                 ", ".join(sorted(new_changes)),
             )
+
+
+def latest_saved(changed: Mapping[Path, Instant | None]) -> Path | None:
+    """The file of ``changed`` saved last; a deleted one only when nothing was saved."""
+    saved = {path: at for path, at in changed.items() if at is not None}
+    if saved:
+        return max(saved, key=saved.__getitem__)
+    return next(iter(changed), None)
+
+
+def read_file_times(files: Iterable[Path]) -> dict[Path, float]:
+    """The modification time of each of ``files`` that exists."""
+    times: dict[Path, float] = {}
+    for path in files:
+        try:
+            times[path] = path.stat().st_mtime
+        except FileNotFoundError:
+            continue  # most candidates, such as local overlays, usually don't exist
+        except OSError:
+            LOGGER.debug("Can't stat %s", path, exc_info=True)
+    return times
+
+
+def describe_rejection(exc: Exception) -> str:
+    """Why the config on disk was rejected, without pydantic's copy of the rejected input: it can be a secret."""
+    if not isinstance(exc, ConfigError):
+        return "The configuration could not be read; see the Hassette log"
+    if not isinstance(exc.__cause__, ValidationError):
+        return f"The configuration is invalid: {exc}"
+    app = f"app {exc.app_key!r}: " if isinstance(exc, InvalidAppConfigError) else ""
+    summary = validation_summary(exc.__cause__.errors())
+    return f"The configuration is invalid: {app}{summary}"
 
 
 def saved_at(source: SettingSource, saved_since: Instant) -> Instant:

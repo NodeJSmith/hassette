@@ -186,6 +186,12 @@ export function useWebSocket(): void {
             void queryClient.invalidateQueries({ queryKey: queryKeys.systemStatus() });
             break;
 
+          case "config_read":
+            // Signal-only: the config was read again, and applied or rejected.
+            void queryClient.invalidateQueries({ queryKey: queryKeys.systemStatus() });
+            void queryClient.invalidateQueries({ queryKey: queryKeys.config() });
+            break;
+
           case "entity_state_changed":
             // No page renders declared entities yet, so there is nothing to update (#4387 adds a consumer).
             break;

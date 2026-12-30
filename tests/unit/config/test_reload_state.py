@@ -8,6 +8,7 @@ import pytest
 
 from hassette.config import HassetteConfig
 from hassette.config.models import LoggingConfig
+from hassette.exceptions import ConfigError
 
 APP = """
 [hassette.apps.porch]
@@ -203,3 +204,83 @@ def test_source_matches_what_pydantic_settings_applied(tmp_path: Path) -> None:
     assert config.state.source_of("data_dir").kind == "default"
     assert config.logging.log_queue_max != 5
     assert config.state.source_of("logging.log_queue_max").kind == "argument"
+
+
+@pytest.mark.parametrize(
+    ("toml", "expected"),
+    [
+        ("[hassette\n", "Can't load config file"),
+        ("[hassette]\nbogus_setting = 1\n", "bogus_setting"),
+        ("[hassette.web_api]\nport = 'nope'\n", "web_api.port"),
+    ],
+)
+def test_rejected_reload_is_recorded_until_one_succeeds(tmp_path: Path, toml: str, expected: str) -> None:
+    config = load(tmp_path, "")
+
+    with pytest.raises(ConfigError):
+        reload_with(config, tmp_path, toml)
+
+    rejected = config.state.rejected
+    assert rejected is not None
+    assert expected in rejected.message
+    assert rejected.file == tmp_path / "hassette.toml"
+    assert rejected.file_saved_at is not None
+    assert rejected.file_saved_at.timestamp() == pytest.approx((tmp_path / "hassette.toml").stat().st_mtime, abs=1)
+
+    reload_with(config, tmp_path, "")
+
+    assert config.state.rejected is None
+
+
+def test_rejection_leaves_out_the_rejected_value(tmp_path: Path) -> None:
+    config = load(tmp_path, "")
+
+    with pytest.raises(ConfigError):
+        reload_with(config, tmp_path, "[hassette]\ntoken = ['secret-token-value']\n")
+
+    assert config.state.rejected is not None
+    assert "secret-token-value" not in config.state.rejected.message
+
+
+def load_with_old_files(tmp_path: Path) -> HassetteConfig:
+    """Load from an empty ``hassette.toml`` and ``.env`` that were last saved long before."""
+    for name in ("hassette.toml", ".env"):
+        write(tmp_path / name, "")
+        os.utime(tmp_path / name, (1_000_000_000, 1_000_000_000))
+    return HassetteConfig(environ={}, cwd=tmp_path, config_file="hassette.toml", env_file=".env")
+
+
+def assert_reload_rejected(config: HassetteConfig, file: Path) -> None:
+    with pytest.raises(ConfigError):
+        config.reload()
+    assert config.state.rejected is not None
+    assert config.state.rejected.file == file
+
+
+def test_rejection_names_the_file_that_changed(tmp_path: Path) -> None:
+    """An invalid value in ``.env`` points at ``.env``, not at the untouched TOML file."""
+    config = load_with_old_files(tmp_path)
+    write(tmp_path / ".env", "HASSETTE__TYPO=1\n")
+
+    assert_reload_rejected(config, tmp_path / ".env")
+
+
+def test_a_standing_mistake_keeps_its_file_when_another_is_saved(tmp_path: Path) -> None:
+    config = load_with_old_files(tmp_path)
+    write(tmp_path / "hassette.toml", "[hassette.web_api]\nport = 'nope'\n")
+    assert_reload_rejected(config, tmp_path / "hassette.toml")
+
+    write(tmp_path / ".env", "HASSETTE__BASE_URL=http://b:8123\n")
+
+    assert_reload_rejected(config, tmp_path / "hassette.toml")
+
+
+def test_an_unknown_key_names_its_own_file(tmp_path: Path) -> None:
+    """The error knows which file holds the key, so a file saved later isn't blamed."""
+    config = load_with_old_files(tmp_path)
+    write(tmp_path / "hassette.toml", "[hassette]\nbogus_setting = 1\n")
+    write(tmp_path / ".env", "")
+    later = (tmp_path / "hassette.toml").stat().st_mtime + 60
+    os.utime(tmp_path / ".env", (later, later))
+
+    assert_reload_rejected(config, tmp_path / "hassette.toml")

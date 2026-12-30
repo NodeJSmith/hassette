@@ -53,14 +53,23 @@ async def initialized_runtime(
 
 
 class TestSubscriptionWiring:
-    async def test_on_initialize_wires_app_load_completed_to_broadcast(
+    @pytest.mark.parametrize(
+        ("topic", "listener", "message_type"),
+        [
+            (Topic.HASSETTE_EVENT_APP_LOAD_COMPLETED, "on_apps_changed", "apps_changed"),
+            (Topic.HASSETTE_EVENT_CONFIG_READ, "on_config_read", "config_read"),
+        ],
+    )
+    async def test_on_initialize_wires_refetch_signals_to_broadcast(
         self,
         hassette_harness: "Callable[[HassetteConfig], HassetteHarness]",
         test_config_class: "type[HassetteConfig]",
         unused_tcp_port_factory: "Callable[[], int]",
+        topic: Topic,
+        listener: str,
+        message_type: str,
     ) -> None:
-        """The bus subscription registered in on_initialize() actually routes
-        Topic.HASSETTE_EVENT_APP_LOAD_COMPLETED to on_apps_changed.
+        """The bus subscription registered in on_initialize() actually routes each topic to its broadcast.
 
         Unlike the direct-call test in test_runtime_query_service.py, this exercises the real
         registration on a real Bus -- it would catch a wrong topic constant or a dropped
@@ -78,18 +87,16 @@ class TestSubscriptionWiring:
             initialized_runtime(harness) as (svc, broadcast_calls),
         ):
             listener_names = {sub.listener.identity.name for sub in svc._subscriptions}
-            assert "hassette.rqs.on_apps_changed" in listener_names
-            await harness.hassette.send_event(
-                HassetteSimpleEvent.from_topic(topic=Topic.HASSETTE_EVENT_APP_LOAD_COMPLETED)
-            )
+            assert f"hassette.rqs.{listener}" in listener_names
+            await harness.hassette.send_event(HassetteSimpleEvent.from_topic(topic=topic))
             await wait_for(
-                lambda: any(call["type"] == "apps_changed" for call in broadcast_calls),
-                desc="apps_changed broadcast",
+                lambda: any(call["type"] == message_type for call in broadcast_calls),
+                desc=f"{message_type} broadcast",
             )
 
-        manifest_calls = [call for call in broadcast_calls if call["type"] == "apps_changed"]
-        assert len(manifest_calls) == 1
-        assert manifest_calls[0]["data"] == {}
+        signals = [call for call in broadcast_calls if call["type"] == message_type]
+        assert len(signals) == 1
+        assert signals[0]["data"] == {}
 
     @pytest.mark.parametrize(
         ("role", "expect_broadcast"),

@@ -386,6 +386,7 @@ class TestServiceInfoExtension:
         mock_hassette.websocket_service.is_ready.return_value = True
         mock_hassette.state_proxy.states = {}
         mock_hassette.state_proxy.is_ready.return_value = True
+        mock_hassette.config.state.rejected = None
         mock_hassette.children = [mock_child, mock_failed_child]
         mock_hassette.app_handler.registry.get_full_snapshot.return_value = MagicMock(manifests=[])
         mock_hassette.app_handler.get_status_snapshot.return_value = MagicMock(total_count=0)

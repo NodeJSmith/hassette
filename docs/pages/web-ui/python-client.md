@@ -226,6 +226,7 @@ Each `AppStatusChangedWsMessage` reports one instance's new `status`, plus `app_
 
 - **Strictly newer wins.** Apply a message to an app only when its `status_revision` is greater than the `status_revision` of the `AppSummary` you last applied for that app. On a tie, keep the summary. Write `>`, not `>=`.
 - **Refetch on `AppsChangedWsMessage`.** Disabling or blocking an app, a config change, and registering an instance change status without sending `AppStatusChangedWsMessage`. They send `AppsChangedWsMessage` once the load pass ends, so listen for it and refetch.
+- **Refetch health on `ConfigReadWsMessage`.** Hassette sends it after reading its config again, whether it applied the config or rejected it. `get_health().config_reload_error` says which.
 - **No boot check needed.** `status_revision` is seeded from the server's clock, so it keeps increasing across restarts and a summary from before a restart doesn't outrank a message from after it. `boot_id` still tells you a restart happened, if you keep other state per server process.
 - **Revisions skip.** Writes that send no message move `status_revision` too, so a gap doesn't mean a message was lost. As with entity messages, a dropped message is repaired only by the next fetch.
 

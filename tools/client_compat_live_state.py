@@ -22,7 +22,7 @@ from hassette_wire import AppStatus, ExecutionStatus, ResourceStatus, SettingSou
 from seed_scenarios.base import MONKEYPATCH_TIER, REASON_ATTRIBUTED, WATCHDOG_TIER, SeedContext, make_instance_name
 from whenever import Instant, ZonedDateTime
 
-from hassette.config.state import PendingRestart
+from hassette.config.state import PendingRestart, RejectedLoad
 from hassette.exceptions import (
     AppBlockedError,
     AppBootstrapNotReleasedError,
@@ -331,12 +331,18 @@ def wire_app_outcomes(hassette: MagicMock, manifests: Iterable[AppManifestInfo])
 
 
 def wire_config_state(hassette: MagicMock) -> None:
-    """A setting changed on disk and waits for a restart, so ``GET /api/config`` lists one."""
+    """A setting waits for a restart and a reload was rejected, so the responses that report them aren't empty."""
     changed_at = Instant.from_utc(2026, 1, 1, 12)
     source = SettingSource(kind="config_file", name="/config/hassette.toml")
     hassette.config.state.pending = {
         "logging.log_level": PendingRestart("logging.log_level", "INFO", "DEBUG", changed_at, source)
     }
+    hassette.config.state.rejected = RejectedLoad(
+        message="The configuration is invalid: web_api.port: Input should be a valid integer",
+        rejected_at=changed_at,
+        file=Path("/config/hassette.toml"),
+        file_saved_at=changed_at,
+    )
 
 
 def wire_declared_entities(hassette: MagicMock, by_key: Mapping[str, AppManifestInfo]) -> None:
