@@ -99,7 +99,8 @@ def pair_outages(rows: Sequence[Mapping[str, Any]], *, now: float) -> list[Conne
             # recovery are both this row: an outage of unknown length.
             if not left_connected or (row["to_status"] == ConnectionState.CONNECTED and not row_gap):
                 continue
-            started, cause, rows_missing, retried = row["ts"], None, row_gap, False
+            started = float(row["ts"])
+            cause, rows_missing, retried = None, row_gap, False
         else:
             rows_missing = rows_missing or row_gap
         cause = cause or json.loads(row["details"]).get("cause")
