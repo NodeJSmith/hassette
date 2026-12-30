@@ -130,6 +130,14 @@ def summarize_condition(condition: Any) -> str:
     return _summarize(condition, str)
 
 
+def join_summaries(summaries: Sequence[str], separator: str) -> str:
+    """Join ``summaries`` with ``separator``, parenthesized when there are two or more."""
+    joined = separator.join(summaries)
+    if len(summaries) >= 2:
+        return f"({joined})"
+    return joined
+
+
 def _strip_outer_parens(s: str) -> str:
     """Strip balanced outer parentheses from a summary string.
 
@@ -176,10 +184,7 @@ class _PredicateCombinator(_PredicateOps):
 
     def summarize_joined(self, separator: str) -> str:
         """Join the contained predicates' summaries with ``separator``, parenthesized when there are two or more."""
-        joined = separator.join(_summarize_predicate(p) for p in self.predicates)
-        if len(self.predicates) >= 2:
-            return f"({joined})"
-        return joined
+        return join_summaries([_summarize_predicate(p) for p in self.predicates], separator)
 
 
 @dataclass(frozen=True)

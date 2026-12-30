@@ -15,7 +15,7 @@ from hassette.event_handling.conditions import Contains, EndsWith, Glob, IsIn, P
 from hassette.utils.glob_utils import is_glob
 from hassette.utils.hass_utils import parse_entity_ids
 
-from .combinators import _PredicateOps, summarize_condition
+from .combinators import _PredicateOps, join_summaries, summarize_condition
 from .comparison import compare_value
 from .state import ValueIs
 
@@ -172,9 +172,10 @@ class ServiceDataWhere(_PredicateOps):
         """Describe the check, which matches when every key in ``spec`` satisfies its condition in the service data.
 
         Returns:
-            Comma-separated ``"<key> = <condition>"`` pairs, e.g. ``"entity_id = light.*, brightness = 200"``.
+            Each key's ``"<key> = <condition>"`` joined with ``" and "``, wrapped in parentheses when there are
+            two or more, e.g. ``"(entity_id = light.* and brightness = 200)"``.
         """
-        return ", ".join(f"{k} = {summarize_condition(v)}" for k, v in self.spec.items())
+        return join_summaries([f"{k} = {summarize_condition(v)}" for k, v in self.spec.items()], " and ")
 
     @classmethod
     def from_kwargs(cls, *, auto_glob: bool = True, **spec: "ChangeType") -> "ServiceDataWhere":
