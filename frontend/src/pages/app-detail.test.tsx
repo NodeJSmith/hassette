@@ -324,7 +324,7 @@ describe("AppDetailPage", () => {
       const buttons = within(screen.getByTestId("action-buttons")).getAllByRole("button");
       expect(buttons.map((button) => button.textContent)).toEqual([
         "Start 2 not running",
-        "Reload 2 not stopped",
+        "Reload 2 of 3",
         "Stop all 3",
       ]);
       expect(screen.getByTestId("btn-debug-capture").textContent).toBe("Capture debug logs for all 3");

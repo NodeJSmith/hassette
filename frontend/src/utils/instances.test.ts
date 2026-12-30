@@ -29,7 +29,7 @@ describe("planActions with every instance shown", () => {
   });
 
   it("offers Start for the ones not running, and only those", () => {
-    expect(labels({ instances: MIXED })).toEqual(["Start 2 not running", "Reload 2 not stopped", "Stop all 3"]);
+    expect(labels({ instances: MIXED })).toEqual(["Start 2 not running", "Reload 2 of 3", "Stop all 3"]);
     const [start] = planActions({ ...APP, status: "degraded", instances: MIXED });
     expect(start.ariaLabel).toBe("Start kitchen and porch");
     expect(start.instance).toBeUndefined();
@@ -57,7 +57,7 @@ describe("planActions with every instance shown", () => {
   it("reloads without asking, counting only the instances it will reload", () => {
     const reload = planActions({ ...APP, status: "degraded", instances: MIXED }).find((a) => a.action === "reload");
     expect([reload?.label, reload?.ariaLabel, reload?.instance, reload?.confirm]).toEqual([
-      "Reload 2 not stopped",
+      "Reload 2 of 3",
       "Reload hall and porch",
       undefined,
       undefined,

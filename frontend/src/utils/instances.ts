@@ -136,7 +136,7 @@ function reloadAction(reloadable: readonly string[], total: number, whole: strin
   const only = reloadable.length === 1 ? first : undefined;
   return {
     action: "reload",
-    label: only ? `Reload ${only}` : `Reload ${reloadable.length} not stopped`,
+    label: only ? `Reload ${only}` : `Reload ${reloadable.length} of ${total}`,
     ariaLabel: `Reload ${nameList(reloadable)}`,
     instance: only,
   };
