@@ -7,6 +7,7 @@ from hassette_wire import ConfigSchemaResponse
 
 from hassette.config import HassetteConfig
 from hassette.config.defaults import get_defaults_dict
+from hassette.config.helpers import get_dev_mode
 from hassette.web.config_view import build_config_view, mask_app_config, resolve_app_config_cls
 from hassette.web.dependencies import HassetteDep
 from hassette.web.mappers import config_reload_error_from, pending_restart_from, unread_files_from
@@ -63,6 +64,8 @@ def _with_mode_defaults(defaults: dict[str, Any], overridden: set[str], *, dev: 
         set_in_group = {name for name in overridden if name.startswith(f"{key}.")}
         applies = {field: default for field, default in value.items() if not set_in_group - {f"{key}.{field}"}}
         merged[key] = {**merged.get(key, {}), **applies}
+    # dev_mode picks the mode, so the mode's files can't say what it falls back to: Hassette works that out.
+    merged["dev_mode"] = get_dev_mode()
     return merged
 
 

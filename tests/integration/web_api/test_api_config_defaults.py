@@ -11,6 +11,7 @@ from pydantic_core import PydanticUndefined
 
 from hassette.config import HassetteConfig
 from hassette.config.defaults import get_defaults_dict
+from hassette.config.helpers import get_dev_mode
 from hassette.config.models import WebSocketConfig
 
 from .conftest import CONFIG_PATH, get_json
@@ -39,6 +40,7 @@ async def test_config_defaults_match_what_an_unset_setting_gets(
     expected: dict[str, Any] = expected_defaults(HassetteConfig)
     for key, value in get_defaults_dict(dev=dev_mode).items():
         expected[key] = {**expected.get(key, {}), **value} if isinstance(value, dict) else value
+    expected["dev_mode"] = get_dev_mode()  # it picks the mode, so it doesn't follow the running one
     assert config_defaults == expected
     assert "port" in config_defaults["web_api"]
 
