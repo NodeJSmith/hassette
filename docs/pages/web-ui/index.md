@@ -189,8 +189,9 @@ The **sidebar** holds the pages: Apps, Handlers, Logs, Config, and Diagnostics. 
 | It says | What it means |
 |---|---|
 | Connected | Your browser is connected to Hassette, and Hassette is connected to Home Assistant |
-| No Home Assistant | Hassette has lost Home Assistant |
-| Connecting..., Reconnecting to Hassette..., Not connected to Hassette, or Can't reach Hassette | Your browser has lost Hassette, so the page may be out of date |
+| No Home Assistant | Hassette isn't connected to Home Assistant |
+| Connecting... | Your browser is making its first connection to Hassette |
+| Reconnecting to Hassette..., Not connected to Hassette, or Can't reach Hassette | Your browser has lost or can't reach Hassette, so the page may be out of date |
 
 Counts of dropped telemetry events and failed error handlers appear under the line when there are any. The Hassette version, how long it has been up, and the theme switch are at the bottom.
 
@@ -204,9 +205,9 @@ The **top bar** holds the time range (Since restart, 1h, 24h, 7d), which scopes 
 
 ![Jump to](../../_static/web_ui_detail_jump_to.png)
 
-On a phone, the sidebar becomes a header. The menu button opens the pages and the theme switch, and the search icon opens Jump to.
+On a phone, the sidebar becomes a header. The connection line stays in the header. The menu button opens the pages and the theme switch, and the search icon opens Jump to.
 
-**Alert banners** appear below the top bar when something needs attention. Red banners list apps that are `FAILED` or `DEGRADED` (see [Understand App States](manage-apps.md#understand-app-states)) — a degraded app is only partially working, but it still needs a look. The Apps page has no red banner, because it already leads with those apps. Amber banners mean telemetry is degraded — Hassette's health check against the telemetry database failed, so the file is unreachable, locked, or unresponsive and some execution history may be missing. The banner also reports any writes dropped separately to queue overflow or failed writes. The database service logs carry the cause.
+**Alert banners** appear below the top bar when something needs attention. Red banners list apps that are `FAILED` or `DEGRADED` (see [Understand App States](manage-apps.md#understand-app-states)) — a degraded app is only partially working, but it still needs a look. The Apps page leaves out that banner, because it already leads with those apps. A red banner on any page also says when Hassette rejected your last config edit. Amber banners mean telemetry is degraded — Hassette's health check against the telemetry database failed, so the file is unreachable, locked, or unresponsive and some execution history may be missing. The banner also reports any writes dropped separately to queue overflow or failed writes. The database service logs carry the cause.
 
 ## Pages
 

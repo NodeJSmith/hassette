@@ -1,5 +1,5 @@
 import { MenuIcon, SearchIcon } from "lucide-react";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useLocation } from "wouter";
 
 import { ConnectionIndicator, TelemetryIndicators } from "@/components/shared/system-health";
@@ -81,9 +81,20 @@ function SidebarFooter() {
 
 /** On a phone the sidebar is a header: the pages open from a menu button, and "Jump to" is a search icon. */
 function PhoneHeader({ onOpenJump, mainContentId }: SidebarProps) {
+  const [location] = useLocation();
   const [open, setOpen] = useState(false);
   const navigated = useRef(false);
 
+  // Covers a link in the menu and the browser's Back and Forward. The path alone: a page rewriting its own query
+  // string shouldn't close the menu.
+  useEffect(() => {
+    setOpen((wasOpen) => {
+      if (wasOpen) navigated.current = true;
+      return false;
+    });
+  }, [location]);
+
+  // The link to the current page changes no path, so it has to close the menu itself.
   const closeForNavigation = () => {
     navigated.current = true;
     setOpen(false);

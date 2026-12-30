@@ -248,7 +248,7 @@ def test_app_detail_logs_tab(page: Page, base_url: str) -> None:
 def test_stopped_app_renders_without_error(page: Page, base_url: str) -> None:
     """Stopped app detail page renders without errors."""
     page.goto(base_url + "/apps/other_app")
-    expect(page.locator("body")).to_contain_text("Other App")
+    expect(page.locator("[data-testid='app-title']")).to_contain_text("other_app")
 
 
 def test_app_detail_shows_display_name(page: Page, base_url: str) -> None:

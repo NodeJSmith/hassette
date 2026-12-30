@@ -4,6 +4,7 @@ import pytest
 from playwright.sync_api import Page, ViewportSize, expect
 
 from tests.e2e.conftest import (
+    ANIMATION_SETTLE_MS,
     DATA_LOAD_TIMEOUT_MS,
     DESKTOP_VIEWPORT,
     MOBILE_VIEWPORT,
@@ -88,6 +89,8 @@ def test_touch_targets_44px(page: Page, base_url: str) -> None:
         assert box["height"] >= MIN_TOUCH_TARGET_PX, f"Header button height {box['height']}px"
 
     hamburger.click()
+    # The menu scales in, which would measure its buttons short.
+    page.wait_for_timeout(ANIMATION_SETTLE_MS)
     theme_toggle = page.locator('[data-testid="theme-toggle"]')
     expect(theme_toggle).to_be_visible()
     box = theme_toggle.bounding_box()

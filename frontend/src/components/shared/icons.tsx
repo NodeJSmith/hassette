@@ -70,7 +70,6 @@ export const IconMenu = () => (
   </StrokeIcon>
 );
 
-/** Points right: "go that way" (e.g. re-open the sidebar), not an open/closed disclosure state. */
 export const IconSun = () => (
   <StrokeIcon>
     <circle cx="12" cy="12" r="5" />

@@ -48,6 +48,8 @@ def test_search_finds_an_app_and_opens_it(page: Page, base_url: str) -> None:
 
 
 def test_nothing_matches(page: Page, base_url: str) -> None:
+    # The mock server has no recorded calls to search.
+    page.route("**/api/calls/devices*", lambda route: route.fulfill(json=[]))
     page.goto(base_url + "/")
     open_jump(page).fill("zzzznonexistentxxx")
     expect(_dialog(page)).to_contain_text("Nothing matches", timeout=DATA_LOAD_TIMEOUT_MS)
