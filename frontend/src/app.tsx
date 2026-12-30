@@ -27,7 +27,7 @@ import { LogsPage } from "./pages/logs";
 import { NotFoundPage } from "./pages/not-found";
 import { SessionExpiredPage } from "./pages/session-expired";
 import { ELAPSED_TIME_TICK_MS, useAppStore } from "./state/store";
-import { HOME_PATH, LOGIN_PATH } from "./utils/app-routes";
+import { CONFIG_PATH, HOME_PATH, LOGIN_PATH } from "./utils/app-routes";
 
 export const MAIN_CONTENT_ID = "main-content";
 /** The skip link's click handler (a handler, built once): see `lib/in-page-anchor.ts`. */
@@ -115,7 +115,8 @@ function AppShell() {
             <TopBarSlotContext.Provider value={topBarSlot}>
               <div className="pt-3 empty:hidden">
                 <TelemetryDegradedBanner />
-                <ConfigRejectedBanner />
+                {/* The Config page's headline says the same. */}
+                {location !== CONFIG_PATH && <ConfigRejectedBanner />}
                 {/* The Apps page leads with the apps that failed, so the banner would say it twice. */}
                 {location !== HOME_PATH && <FailedAppsAlert />}
               </div>
@@ -165,7 +166,7 @@ function AppShell() {
                   <Route path="/handlers" component={HandlersPage} />
                   <Route path="/diagnostics" component={DiagnosticsPage} />
                   <Route path="/logs" component={LogsPage} />
-                  <Route path="/config" component={ConfigPage} />
+                  <Route path={CONFIG_PATH} component={ConfigPage} />
                   <Route path="/design" component={DesignPage} />
                   <Route component={NotFoundPage} />
                 </Switch>

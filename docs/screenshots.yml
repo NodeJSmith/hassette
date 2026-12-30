@@ -140,7 +140,8 @@
 - url: "http://localhost:{port}/config"
   output: docs/_static/web_ui_config.png
   width: 1400
-  height: 1656
+  height: 1600
+  wait_for: "document.querySelector('[data-testid=headline]')"
   wait: 2000
 
 - url: "http://localhost:{port}/diagnostics"

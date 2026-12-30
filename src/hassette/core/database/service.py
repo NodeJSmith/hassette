@@ -11,7 +11,8 @@ from typing import Any, ClassVar
 import aiosqlite
 from hassette_wire import LogLevel
 
-from hassette.config.models import SHUTDOWN_DRAIN_TIMEOUT_SECONDS, DatabaseConfig
+from hassette.config.database_models import DatabaseConfig
+from hassette.config.models import SHUTDOWN_DRAIN_TIMEOUT_SECONDS
 from hassette.core.database.failsafe import DatabaseSizeFailsafeMixin
 from hassette.core.database.migration_runner import collect_migrations, read_user_version, run_migrations
 from hassette.core.database.retention import DatabaseRetentionMixin

@@ -14,18 +14,17 @@ import pytest
 from pydantic import BaseModel, ValidationError
 from pydantic_settings import BaseSettings
 
+from hassette.config.database_models import DatabaseConfig
 from hassette.config.models import (
     DEFAULT_WEB_API_PORT,
     AppsConfig,
-    CliConfig,
-    DatabaseConfig,
     FileWatcherConfig,
     LifecycleConfig,
     LoggingConfig,
     SchedulerConfig,
-    WebApiConfig,
     WebSocketConfig,
 )
+from hassette.config.web_models import CliConfig, WebApiConfig
 
 
 @pytest.mark.parametrize(

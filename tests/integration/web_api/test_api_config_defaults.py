@@ -1,10 +1,15 @@
 """Integration tests for ``config_defaults`` on GET /api/config."""
 
+from typing import Any
+from unittest.mock import MagicMock
+
+import pytest
 from httpx2 import AsyncClient
 from pydantic import BaseModel, TypeAdapter
 from pydantic_core import PydanticUndefined
 
 from hassette.config import HassetteConfig
+from hassette.config.defaults import get_defaults_dict
 
 from .conftest import CONFIG_PATH, get_json
 
@@ -20,8 +25,17 @@ def expected_defaults(model: type[BaseModel]) -> dict[str, object]:
     return expected
 
 
-async def test_config_defaults_match_model_defaults(client: AsyncClient) -> None:
+@pytest.mark.parametrize("dev_mode", [False, True])
+async def test_config_defaults_match_what_an_unset_setting_gets(
+    client: AsyncClient, mock_hassette: MagicMock, dev_mode: bool
+) -> None:
+    """The model's defaults, with the running mode's dev or production ones on top."""
+    mock_hassette.config.dev_mode = dev_mode
+
     config_defaults = (await get_json(client, CONFIG_PATH))["config_defaults"]
 
-    assert config_defaults == expected_defaults(HassetteConfig)
+    expected: dict[str, Any] = expected_defaults(HassetteConfig)
+    for key, value in get_defaults_dict(dev=dev_mode).items():
+        expected[key] = {**expected.get(key, {}), **value} if isinstance(value, dict) else value
+    assert config_defaults == expected
     assert "port" in config_defaults["web_api"]

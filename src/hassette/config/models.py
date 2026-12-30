@@ -17,10 +17,8 @@ from hassette_wire import LogLevel
 from pydantic import (
     BaseModel,
     BeforeValidator,
-    ConfigDict,
     Field,
     PositiveFloat,
-    SecretStr,
     StringConstraints,
     field_validator,
     model_validator,
@@ -35,6 +33,7 @@ from hassette.config.helpers import (
     is_json_object,
     log_level_default_factory,
 )
+from hassette.config.setting_ui import SettingGroup, setting_ui
 from hassette.logging_ import RESERVED_EXTRA_LOGGER_NAMES, LogFormat
 from hassette.types.enums import BlockingIOBehavior
 from hassette.types.types import RawAppDict
@@ -91,105 +90,6 @@ def validate_positive_or_none(value: Any) -> float | None:
 PositiveTimeoutOrNone = Annotated[float | None, BeforeValidator(validate_positive_or_none)]
 
 
-class DatabaseConfig(ExcludeExtrasMixin, BaseModel):
-    """Database storage, retention, write-queue, and operational-interval settings."""
-
-    path: Path | None = Field(default=None)
-    """Path to the SQLite database file: absolute, or relative to the config file that sets it. Defaults to
-    data_dir / "hassette.db" when None."""
-
-    retention_days: int = Field(default=30, ge=1)
-    """Number of days to retain app-tier execution records in the ``executions`` table.
-    Framework-tier records use ``framework_retention_days`` instead."""
-
-    framework_retention_days: int = Field(default=30, ge=1)
-    """Number of days to retain framework-tier execution records. Must be <= retention_days."""
-
-    max_size_mb: float = Field(default=500, ge=0)
-    """Maximum live data in MB. The limit applies to in-use database pages, not the file on disk:
-    free pages and the WAL don't count, so the file can sit above the limit by that amount until
-    reclaim runs. When live data exceeds it, the oldest persisted DEBUG log lines are deleted
-    first, then execution and blocking-event records; log lines at INFO and above are exempt and
-    expire only on ``logging.log_retention_days``.
-    0 disables the size failsafe."""
-
-    migration_timeout_seconds: int = Field(default=120, ge=10)
-    """Maximum seconds to wait for SQL schema migrations to complete at startup. The database startup
-    phase waits this long on top of ``lifecycle.startup_timeout_seconds``."""
-
-    write_queue_max: int = Field(default=2000, ge=1)
-    """Capacity of each SQLite file's write queue, in pending writes. Fire-and-forget writes are
-    dropped while a queue is at capacity; awaited and never-drop writes join past it."""
-
-    telemetry_write_queue_max: int = Field(default=1000, ge=1)
-    """Maximum pending records in the CommandExecutor write queue before records are dropped."""
-
-    heartbeat_interval_seconds: int = Field(default=30, ge=10)
-    """Interval in seconds between database heartbeat checks. A failed check counts toward
-    ``max_consecutive_heartbeat_failures`` only when no database write completed since the previous check."""
-
-    retention_interval_seconds: int = Field(default=3600, ge=60)
-    """Interval in seconds between retention enforcement runs."""
-
-    size_failsafe_interval_seconds: int = Field(default=3600, ge=60)
-    """Interval in seconds between size failsafe enforcement runs."""
-
-    size_failsafe_max_iterations: int = Field(default=10, ge=1)
-    """Maximum number of delete-batch iterations per size failsafe run."""
-
-    size_failsafe_delete_batch: int = Field(default=1000, ge=1)
-    """Number of rows deleted per batch during size failsafe enforcement."""
-
-    retention_delete_batch: int = Field(default=1000, ge=1)
-    """Number of rows deleted per batch during age-based retention cleanup. Each batch commits
-    independently so no single transaction holds a lock across an entire target's delete."""
-
-    retention_max_batches_per_target: int = Field(default=100, ge=1)
-    """Maximum batches per retention target per cleanup invocation. Bounds worst-case occupancy
-    of the write queue when a target has a large backlog; any remainder is picked up on the
-    next retention cycle."""
-
-    write_submit_timeout_seconds: float = Field(default=60.0, ge=0.1)
-    """Maximum seconds an awaited database write may wait in the write queue before it starts
-    executing. On expiry the write is withdrawn and the caller gets a TimeoutError, so a
-    long-running retention or size-failsafe pass delays other writers instead of suspending
-    them indefinitely. A write that has already started is not interrupted."""
-
-    max_consecutive_heartbeat_failures: int = Field(default=3, ge=1)
-    """Maximum consecutive heartbeat failures before the database service is considered unhealthy."""
-
-    read_timeout_seconds: float = Field(default=10.0, ge=0.1)
-    """Maximum seconds to wait for a telemetry read query before raising TimeoutError."""
-
-    max_flush_interval_seconds: float = Field(default=5.0, ge=0.1)
-    """Maximum seconds a record may sit in the CommandExecutor write queue before a
-    time-based flush is forced, even if the batch size threshold has not been reached."""
-
-    framework_record_errors: bool = Field(default=True)
-    """Always persist framework-tier executions with any non-success status. When False,
-    framework errors are subject to the same sampling as routine successes — almost never
-    desirable."""
-
-    framework_record_slow_ms: float | None = Field(default=100.0, ge=0)
-    """Persist framework-tier executions whose duration exceeds this threshold (ms),
-    regardless of status. None disables duration-based persistence."""
-
-    framework_record_sample_rate: float = Field(default=0.0, ge=0.0, le=1.0)
-    """Fraction of routine (successful, fast) framework-tier executions to persist.
-    0.0 drops all routine framework executions; 1.0 persists all (no filtering).
-    Values between 0 and 1 sample randomly at the given rate."""
-
-    @model_validator(mode="after")
-    def validate_framework_retention_days(self) -> "DatabaseConfig":
-        """Ensure framework_retention_days stays within the standard retention window."""
-        if self.framework_retention_days > self.retention_days:
-            raise ValueError(
-                f"framework_retention_days ({self.framework_retention_days}) must be <= "
-                f"retention_days ({self.retention_days})"
-            )
-        return self
-
-
 class WebSocketConfig(ExcludeExtrasMixin, BaseModel):
     """WebSocket connection and timeout settings.
 
@@ -198,73 +98,166 @@ class WebSocketConfig(ExcludeExtrasMixin, BaseModel):
     ``hassette.core.websocket.service`` and ``hassette.core.websocket.io``.
     """
 
-    connection_timeout_seconds: int = Field(default=5, gt=0)
-    """Length of time to wait for WebSocket connection to complete. Passed to aiohttp."""
+    connection_timeout_seconds: int = Field(
+        default=5,
+        gt=0,
+        json_schema_extra=setting_ui(SettingGroup.HOME_ASSISTANT, "Connection time limit", unit="seconds"),
+    )
+    """How long Hassette waits for the connection to Home Assistant to open."""
 
-    heartbeat_interval_seconds: int = Field(default=30, gt=0)
-    """Interval to send ping messages to keep the WebSocket connection alive. Passed to aiohttp."""
+    heartbeat_interval_seconds: int = Field(
+        default=30,
+        gt=0,
+        json_schema_extra=setting_ui(SettingGroup.HOME_ASSISTANT, "Connection check interval", unit="seconds"),
+    )
+    """How often Hassette pings Home Assistant to keep the connection open."""
 
 
 class LoggingConfig(ExcludeExtrasMixin, BaseModel):
     """Logging level, format, queue, persistence, and per-service log-level settings."""
 
-    log_level: LogLevelAnnotation = Field(default=DEFAULT_LOG_LEVEL)
-    """Logging level for Hassette."""
+    log_level: LogLevelAnnotation = Field(
+        default=DEFAULT_LOG_LEVEL, json_schema_extra=setting_ui(SettingGroup.LOGS, "Log level")
+    )
+    """The least important kind of message Hassette logs."""
 
-    log_format: LogFormat = Field(default="auto")
-    """Console output format. ``"auto"`` detects TTY vs pipe automatically. ``"console"`` forces
-    colored human-readable output. ``"compact"`` is the console format with a time-only timestamp and
-    no level padding, for narrow viewers such as the add-on's Log tab; ``"auto"`` never picks it.
-    ``"json"`` forces one-JSON-object-per-line output."""
+    log_format: LogFormat = Field(default="auto", json_schema_extra=setting_ui(SettingGroup.LOGS, "Console log format"))
+    """How log lines look in the console.
 
-    log_queue_max: int = Field(default=2000, ge=1)
-    """Maximum size of the inter-thread log queue. Records are dropped when the queue is full."""
+    ``"auto"`` detects TTY vs pipe automatically. ``"console"`` forces colored human-readable output.
+    ``"compact"`` is the console format with a time-only timestamp and no level padding, for narrow viewers such
+    as the add-on's Log tab; ``"auto"`` never picks it. ``"json"`` forces one-JSON-object-per-line output.
+    """
 
-    log_retention_days: int = Field(default=30, ge=1)
-    """Number of days to retain persisted log records. Must be <= database.retention_days."""
+    log_queue_max: int = Field(default=2000, ge=1, json_schema_extra=setting_ui(SettingGroup.LOGS, "Log queue size"))
+    """How many log lines can wait to be written before new ones are dropped."""
 
-    database_service: LogLevelAnnotation = Field(default_factory=log_level_default_factory)
-    """Logging level for the database service. Defaults to log_level."""
+    log_retention_days: int = Field(
+        default=30, ge=1, json_schema_extra=setting_ui(SettingGroup.LOGS, "Keep logs for", unit="days")
+    )
+    """How long saved log lines are kept.
 
-    bus_service: LogLevelAnnotation = Field(default_factory=log_level_default_factory)
-    """Logging level for the event bus service. Defaults to log_level."""
+    Must be <= database.retention_days.
+    """
 
-    scheduler_service: LogLevelAnnotation = Field(default_factory=log_level_default_factory)
-    """Logging level for the scheduler service. Defaults to log_level."""
+    database_service: LogLevelAnnotation = Field(
+        default_factory=log_level_default_factory,
+        json_schema_extra=setting_ui(SettingGroup.LOGS, "Database log level", at_default="Same as log level"),
+    )
+    """The log level for the database.
 
-    app_handler: LogLevelAnnotation = Field(default_factory=log_level_default_factory)
-    """Logging level for the app handler service. Defaults to log_level."""
+    Defaults to log_level.
+    """
 
-    web_api: LogLevelAnnotation = Field(default_factory=log_level_default_factory)
-    """Logging level for the web API service. Defaults to log_level."""
+    bus_service: LogLevelAnnotation = Field(
+        default_factory=log_level_default_factory,
+        json_schema_extra=setting_ui(SettingGroup.LOGS, "Event bus log level", at_default="Same as log level"),
+    )
+    """The log level for event delivery.
 
-    websocket: LogLevelAnnotation = Field(default_factory=log_level_default_factory)
-    """Logging level for the WebSocket service. Defaults to log_level."""
+    Defaults to log_level.
+    """
 
-    file_watcher: LogLevelAnnotation = Field(default_factory=log_level_default_factory)
-    """Logging level for the file watcher service. Defaults to log_level."""
+    scheduler_service: LogLevelAnnotation = Field(
+        default_factory=log_level_default_factory,
+        json_schema_extra=setting_ui(SettingGroup.LOGS, "Scheduler log level", at_default="Same as log level"),
+    )
+    """The log level for the scheduler.
 
-    task_bucket: LogLevelAnnotation = Field(default_factory=log_level_default_factory)
-    """Logging level for task buckets. Defaults to log_level."""
+    Defaults to log_level.
+    """
 
-    command_executor: LogLevelAnnotation = Field(default_factory=log_level_default_factory)
-    """Logging level for the command executor service. Defaults to log_level."""
+    app_handler: LogLevelAnnotation = Field(
+        default_factory=log_level_default_factory,
+        json_schema_extra=setting_ui(SettingGroup.LOGS, "App loading log level", at_default="Same as log level"),
+    )
+    """The log level for app loading and the integration.
 
-    apps: LogLevelAnnotation = Field(default_factory=log_level_default_factory)
-    """Default logging level for apps, can be overridden in app initialization. Defaults to log_level."""
+    Defaults to log_level.
+    """
 
-    state_proxy: LogLevelAnnotation = Field(default_factory=log_level_default_factory)
-    """Logging level for the state proxy resource. Defaults to log_level."""
+    web_api: LogLevelAnnotation = Field(
+        default_factory=log_level_default_factory,
+        json_schema_extra=setting_ui(SettingGroup.LOGS, "Web API log level", at_default="Same as log level"),
+    )
+    """The log level for the web UI and API.
 
-    api: LogLevelAnnotation = Field(default_factory=log_level_default_factory)
-    """Logging level for the API resource (REST/WebSocket client). Defaults to log_level."""
+    Defaults to log_level.
+    """
+
+    websocket: LogLevelAnnotation = Field(
+        default_factory=log_level_default_factory,
+        json_schema_extra=setting_ui(
+            SettingGroup.LOGS, "Home Assistant connection log level", at_default="Same as log level"
+        ),
+    )
+    """The log level for the Home Assistant connection.
+
+    Defaults to log_level.
+    """
+
+    file_watcher: LogLevelAnnotation = Field(
+        default_factory=log_level_default_factory,
+        json_schema_extra=setting_ui(SettingGroup.LOGS, "File watching log level", at_default="Same as log level"),
+    )
+    """The log level for file watching.
+
+    Defaults to log_level.
+    """
+
+    task_bucket: LogLevelAnnotation = Field(
+        default_factory=log_level_default_factory,
+        json_schema_extra=setting_ui(SettingGroup.LOGS, "Background task log level", at_default="Same as log level"),
+    )
+    """The log level for background tasks.
+
+    Defaults to log_level.
+    """
+
+    command_executor: LogLevelAnnotation = Field(
+        default_factory=log_level_default_factory,
+        json_schema_extra=setting_ui(SettingGroup.LOGS, "Run recording log level", at_default="Same as log level"),
+    )
+    """The log level for running and recording handlers and jobs.
+
+    Defaults to log_level.
+    """
+
+    apps: LogLevelAnnotation = Field(
+        default_factory=log_level_default_factory,
+        json_schema_extra=setting_ui(SettingGroup.LOGS, "App log level", at_default="Same as log level"),
+    )
+    """The log level for apps that don't set their own.
+
+    Defaults to log_level.
+    """
+
+    state_proxy: LogLevelAnnotation = Field(
+        default_factory=log_level_default_factory,
+        json_schema_extra=setting_ui(SettingGroup.LOGS, "State cache log level", at_default="Same as log level"),
+    )
+    """The log level for the cache of entity states.
+
+    Defaults to log_level.
+    """
+
+    api: LogLevelAnnotation = Field(
+        default_factory=log_level_default_factory,
+        json_schema_extra=setting_ui(
+            SettingGroup.LOGS, "Home Assistant requests log level", at_default="Same as log level"
+        ),
+    )
+    """The log level for requests to Home Assistant.
+
+    Defaults to log_level.
+    """
 
     extra_loggers: tuple[Annotated[str, StringConstraints(min_length=1, pattern=r".*\S.*")], ...] = Field(
-        default_factory=tuple
+        default_factory=tuple, json_schema_extra=setting_ui(SettingGroup.LOGS, "Extra loggers", unset="None")
     )
-    """Additional logger names (outside the ``hassette.`` tree) to attach to Hassette's own
-    logging pipeline — same handlers, formatter, and level as the ``hassette`` logger. Use this
-    to opt an app author's own package logger (e.g. ``logging.getLogger("my_app.notify")``) into
+    """Other Python loggers whose messages Hassette logs as its own.
+
+    Use this to opt an app author's own package logger (e.g. ``logging.getLogger("my_app.notify")``) into
     structured console output, WebSocket log capture, and DB persistence, without renaming it
     into the ``hassette.`` namespace.
 
@@ -280,7 +273,8 @@ class LoggingConfig(ExcludeExtrasMixin, BaseModel):
     stdlib's special case for that same root logger object, not a distinctly-named one.
     ``"hassette"`` and ``"py.warnings"`` are also rejected: both are already managed outright by
     Hassette's own logging setup, and reconfiguring them here would silently override wiring the
-    framework depends on (see ``reject_reserved_logger_name`` below)."""
+    framework depends on (see ``reject_reserved_logger_name`` below).
+    """
 
     @field_validator("extra_loggers")
     @classmethod
@@ -309,62 +303,123 @@ class LoggingConfig(ExcludeExtrasMixin, BaseModel):
             )
         return value
 
-    all_hass_events: bool = Field(default=False)
-    """Whether to include all Home Assistant events in bus debug logging. Should be used sparingly."""
+    all_hass_events: bool = Field(
+        default=False, json_schema_extra=setting_ui(SettingGroup.LOGS, "Log every Home Assistant event")
+    )
+    """Whether debug logs include every event Home Assistant sends.
 
-    all_hassette_events: bool = Field(default=False)
-    """Whether to include all Hassette events in bus debug logging, including topics apps publish with
-    ``Bus.emit``. Should be used sparingly."""
+    Should be used sparingly.
+    """
+
+    all_hassette_events: bool = Field(
+        default=False, json_schema_extra=setting_ui(SettingGroup.LOGS, "Log every Hassette event")
+    )
+    """Whether debug logs include every event from Hassette and your apps.
+
+    Should be used sparingly.
+    """
 
 
 class LifecycleConfig(ExcludeExtrasMixin, BaseModel):
     """Startup, shutdown, and per-operation timeout settings for the resource lifecycle."""
 
-    startup_timeout_seconds: int = Field(default=30, gt=0)
-    """Length of time each wave of Hassette resources may take to initialize and become ready before startup fails.
-    Must be >= app_startup_timeout_seconds since AppHandler readiness waits for app bootstrap."""
+    startup_timeout_seconds: int = Field(
+        default=30, gt=0, json_schema_extra=setting_ui(SettingGroup.HASSETTE, "Startup time limit", unit="seconds")
+    )
+    """How long each stage of startup can take before Hassette gives up.
 
-    app_startup_timeout_seconds: int = Field(default=20, gt=0)
-    """Length of time to wait for an app to start before giving up."""
+    Must be >= app_startup_timeout_seconds since AppHandler readiness waits for app bootstrap.
+    """
 
-    shutdown_timeout_seconds: float = Field(default=SHUTDOWN_TIMEOUT_SECONDS, gt=0)
-    """Length of time each shutdown hook (an app's or a framework resource's ``on_shutdown`` and the hooks
-    around it) may run before it is cancelled. Closing an app's store gets the same limit. Both are
-    shortened when their stage has less time left."""
+    app_startup_timeout_seconds: int = Field(
+        default=20, gt=0, json_schema_extra=setting_ui(SettingGroup.APPS, "App startup time limit", unit="seconds")
+    )
+    """How long an app can take to start before Hassette gives up on it."""
 
-    total_shutdown_timeout_seconds: float = Field(default=45, gt=FOUNDATION_SHUTDOWN_BUDGET_SECONDS)
-    """Maximum wall-clock seconds for the whole Hassette shutdown. The foundation stage (command executor flush,
-    session finalize, database and worker threads) keeps a fixed budget; everything else stops within the rest, and
-    so does each runtime app stop or reload. Your supervisor's stop grace period must exceed this."""
+    shutdown_timeout_seconds: float = Field(
+        default=SHUTDOWN_TIMEOUT_SECONDS,
+        gt=0,
+        json_schema_extra=setting_ui(SettingGroup.HASSETTE, "Shutdown step time limit", unit="seconds"),
+    )
+    """How long each shutdown step, including an app's on_shutdown, can run before it's cancelled.
 
-    sync_executor_max_workers: int = Field(default_factory=lambda: min(32, (os.cpu_count() or 1) + 4), ge=1)
-    """Maximum threads in the dedicated pool that runs sync handlers. Defaults to min(32, CPU count + 4)."""
+    Closing an app's store gets the same limit. Both are shortened when their stage has less time left.
+    """
 
-    sync_executor_saturation_warn_threshold: float = Field(default=0.75, ge=0.0, le=1.0)
-    """Fraction of the sync-handler thread pool that must be occupied before Hassette logs a
-    pool-saturation WARNING. Independent from command_executor_capacity_warn_threshold — the two
-    govern different subsystems (thread-pool occupancy vs. per-entity write-queue depth) and may
-    be tuned separately."""
+    total_shutdown_timeout_seconds: float = Field(
+        default=45,
+        gt=FOUNDATION_SHUTDOWN_BUDGET_SECONDS,
+        json_schema_extra=setting_ui(SettingGroup.HASSETTE, "Total shutdown time limit", unit="seconds"),
+    )
+    """The longest the whole shutdown of Hassette can take.
 
-    sync_executor_saturation_warn_rate_limit_seconds: float = Field(default=30.0, gt=0)
-    """Minimum seconds between repeated pool-saturation WARNINGs. Raising this above the internal
-    30s probe cadence delays, but does not eliminate, probe-triggered warnings during sustained
-    pool starvation."""
+    The foundation stage (command executor flush, session finalize, database and worker threads) keeps a fixed
+    budget; everything else stops within the rest, and so does each runtime app stop or reload. Your supervisor's
+    stop grace period must exceed this.
+    """
 
-    command_executor_capacity_warn_threshold: float = Field(default=0.75, ge=0.0, le=1.0)
-    """Fraction of the telemetry write-queue capacity that must be filled before Hassette logs a
-    queue-capacity WARNING. Independent from sync_executor_saturation_warn_threshold — see there
-    for why the two are not shared."""
+    sync_executor_max_workers: int = Field(
+        default_factory=lambda: min(32, (os.cpu_count() or 1) + 4),
+        ge=1,
+        json_schema_extra=setting_ui(SettingGroup.EVENTS, "Threads for sync handlers"),
+    )
+    """How many sync handlers and jobs can run at the same time.
 
-    command_executor_capacity_warn_rate_limit_seconds: float = Field(default=30.0, gt=0)
-    """Minimum seconds between repeated queue-capacity WARNINGs."""
+    Defaults to min(32, CPU count + 4).
+    """
 
-    event_handler_timeout_seconds: PositiveTimeoutOrNone = Field(default=600.0)
-    """Default timeout in seconds for event handler execution. ``None`` disables the default timeout.
-    Individual listeners can override via ``timeout=`` or ``timeout_disabled=True``."""
+    sync_executor_saturation_warn_threshold: float = Field(
+        default=0.75, ge=0.0, le=1.0, json_schema_extra=setting_ui(SettingGroup.EVENTS, "Busy threads warning level")
+    )
+    """The share of sync handler threads, from 0 to 1, that must be busy before Hassette logs a warning.
 
-    max_concurrent_dispatches: int = Field(default=50, ge=1)
-    """Ceiling on concurrent event-handler invocations dispatched by the bus.
+    Independent from command_executor_capacity_warn_threshold — the two govern different subsystems (thread-pool
+    occupancy vs. per-entity write-queue depth) and may be tuned separately.
+    """
+
+    sync_executor_saturation_warn_rate_limit_seconds: float = Field(
+        default=30.0,
+        gt=0,
+        json_schema_extra=setting_ui(SettingGroup.EVENTS, "Busy threads warning gap", unit="seconds"),
+    )
+    """The shortest time between two warnings about busy threads.
+
+    Raising this above the internal 30s probe cadence delays, but does not eliminate, probe-triggered warnings
+    during sustained pool starvation.
+    """
+
+    command_executor_capacity_warn_threshold: float = Field(
+        default=0.75,
+        ge=0.0,
+        le=1.0,
+        json_schema_extra=setting_ui(SettingGroup.HISTORY, "Full run queue warning level"),
+    )
+    """The share of the run record queue, from 0 to 1, that must be full before Hassette logs a warning.
+
+    Independent from sync_executor_saturation_warn_threshold — see there for why the two are not shared.
+    """
+
+    command_executor_capacity_warn_rate_limit_seconds: float = Field(
+        default=30.0,
+        gt=0,
+        json_schema_extra=setting_ui(SettingGroup.HISTORY, "Full run queue warning gap", unit="seconds"),
+    )
+    """The shortest time between two warnings about a full run record queue."""
+
+    event_handler_timeout_seconds: PositiveTimeoutOrNone = Field(
+        default=600.0,
+        json_schema_extra=setting_ui(SettingGroup.EVENTS, "Handler time limit", unit="seconds", unset="No limit"),
+    )
+    """How long a handler can run before it's cancelled, unless it sets its own limit.
+
+    ``None`` disables the default timeout. Individual listeners can override via ``timeout=`` or
+    ``timeout_disabled=True``.
+    """
+
+    max_concurrent_dispatches: int = Field(
+        default=50, ge=1, json_schema_extra=setting_ui(SettingGroup.EVENTS, "Handlers running at once")
+    )
+    """How many handlers can run at the same time before new events wait.
 
     The bus fans an event out to one task per matching listener. Without a bound, a state
     storm hitting many listeners spawns unbounded tasks and can exhaust memory and the event
@@ -377,129 +432,27 @@ class LifecycleConfig(ExcludeExtrasMixin, BaseModel):
     doesn't count, even if it does other work while a task it started waits, and neither does a
     trigger waiting its turn behind a running handler. They continue as soon as their wait ends,
     so more handlers than this can be running after many waits end together. Read once at startup; changing it
-    requires a restart."""
+    requires a restart.
+    """
 
-    error_handler_timeout_seconds: PositiveTimeoutOrNone = Field(default=5.0)
-    """Default timeout in seconds for error handler execution. ``None`` disables the default timeout."""
-
-    run_sync_timeout_seconds: PositiveFloat = Field(default=6.0)
-    """Default timeout for synchronous function calls."""
-
-    task_cancellation_timeout_seconds: PositiveFloat = Field(default=5.0)
-    """Length of time to wait for tasks to cancel before forcing."""
-
-
-class WebApiConfig(ExcludeExtrasMixin, BaseModel):
-    """Web API and UI server host, port, buffer, and feature-flag settings."""
-
-    # A group label (section title) must live on the model's own `model_config`, NOT on the
-    # `Field(json_schema_extra=...)` of the group in HassetteConfig: a nested-model field is
-    # emitted as a `$ref`, and the server-side deref (`jsonref.replace_refs`) drops `$ref`
-    # sibling keys, so a `ui` block placed there is silently lost. Scalar field labels are not
-    # `$ref` nodes and so use `Field(json_schema_extra=...)` as usual.
-    model_config = ConfigDict(json_schema_extra={"ui": {"group_label": "Web API"}})
-
-    run: bool = Field(default=True)
-    """Whether to run the web API service (includes healthcheck and UI backend)."""
-
-    run_ui: bool = Field(default=True, json_schema_extra={"ui": {"label": "Run UI"}})
-    """Whether to serve the web UI dashboard. Only used when run is True."""
-
-    ui_hot_reload: bool = Field(default=False, json_schema_extra={"ui": {"label": "UI Hot Reload"}})
-    """Watch web UI static files and templates for changes and push live reloads to the browser."""
-
-    host: str = Field(default="0.0.0.0")
-    """Host to bind the web API server to."""
-
-    port: int = Field(default=DEFAULT_WEB_API_PORT, ge=1, le=65535)
-    """Port to run the web API server on."""
-
-    cors_origins: tuple[str, ...] = Field(
-        default=("http://localhost:3000", "http://localhost:5173"),
-        json_schema_extra={"ui": {"label": "CORS Origins"}},
+    error_handler_timeout_seconds: PositiveTimeoutOrNone = Field(
+        default=5.0,
+        json_schema_extra=setting_ui(SettingGroup.EVENTS, "Error handler time limit", unit="seconds", unset="No limit"),
     )
-    """Allowed CORS origins for the web API, typically the UI dev server."""
+    """How long an error handler can run before it's cancelled.
 
-    auth_enabled: bool = Field(default=True, json_schema_extra={"ui": {"label": "Auth Enabled"}})
-    """Whether the web API requires a credential before serving any ``/api/*`` route.
+    ``None`` disables the default timeout.
+    """
 
-    A valid ``Authorization: Bearer <token>`` header, a valid session cookie, or a request whose
-    peer matches ``trusted_proxies`` all satisfy this check. ``GET /api/health/live``,
-    ``GET /api/health/ready``, and ``POST /api/auth/session`` are always reachable regardless of
-    this setting. Defaults to ``True`` so a fresh install is protected with zero configuration.
+    run_sync_timeout_seconds: PositiveFloat = Field(
+        default=6.0, json_schema_extra=setting_ui(SettingGroup.EVENTS, "Blocking call time limit", unit="seconds")
+    )
+    """How long sync code waits for a call to Hassette before giving up."""
 
-    Disabling this requires ``host`` to be a loopback address — Hassette refuses to start with
-    ``auth_enabled=False`` on a non-loopback ``host``, since that combination would serve an
-    unauthenticated API to any network peer that can reach the port."""
-
-    auth_token: SecretStr | None = Field(default=None, json_schema_extra={"ui": {"label": "Auth Token"}})
-    """Bearer token / session-cookie credential for the web API.
-
-    Stored as a :class:`~pydantic.SecretStr` so the value is masked in logs, string
-    representations, and the ``GET /api/config`` response. Unwrap with
-    ``auth_token.get_secret_value()`` only at the point of use (comparing the ``Authorization``
-    header, minting a session cookie).
-
-    When ``None`` at startup, ``WebApiService`` resolves one in this order: an existing token file
-    at ``token_file``, or a freshly generated ``secrets.token_urlsafe(32)`` value written there.
-    This field carries either an explicit operator-configured value or the value resolved during
-    startup — it is not itself responsible for token generation."""
-
-    token_file: Path | None = Field(default=None, json_schema_extra={"ui": {"label": "Token File"}})
-    """Where the server reads and persists its own generated token: absolute, or relative to the
-    config file that sets it. Defaults to ``<data_dir>/.web_api_token``.
-
-    Ignored when ``auth_token`` is configured, which wins over the file; Hassette logs a warning
-    when both are set. Not to be confused with ``cli.token_file``, the credential the CLI *sends*
-    to a target."""
-
-    trusted_proxies: tuple[str, ...] = Field(default=(), json_schema_extra={"ui": {"label": "Trusted Proxies"}})
-    """Peer addresses that need no credential of their own.
-
-    Each entry is an IP, CIDR, or hostname compared against the raw ASGI ``scope["client"]`` peer
-    address — never ``X-Forwarded-For`` or any other client-suppliable header. Intended for a
-    forward-auth gateway sitting in front of Hassette (a Home Assistant add-on's ingress, or a
-    self-managed reverse proxy with its own login) so that gateway's own authentication can stand
-    in for Hassette's. Hostname entries are resolved via DNS at startup and re-resolved
-    periodically. A hostname that doesn't resolve yet (a Compose sibling that hasn't started)
-    doesn't block startup: it trusts no peer until a later refresh resolves it. A malformed entry
-    or one matching the entire address space (``0.0.0.0/0``, ``::/0``) fails startup. Entry parsing
-    and matching are implemented separately from this field declaration.
-
-    A matching peer skips the bearer-token/session-cookie check only for requests that send no
-    ``Authorization`` header. A request carrying that header is validated against ``auth_token``
-    regardless of its peer, and a wrong or malformed header is rejected rather than falling back to
-    this list — so one host can serve gateway-authenticated browsers and token-authenticated API
-    clients at the same time."""
-
-    session_ttl: int = Field(default=3600, gt=0, json_schema_extra={"ui": {"label": "Session TTL (seconds)"}})
-    """Maximum lifetime, in seconds, of a single session cookie *value* — not of a working session.
-
-    A cookie whose remaining lifetime has fallen below half of this TTL is replaced with a
-    freshly minted cookie on the next request it authenticates (sliding renewal), so an actively
-    used dashboard is never interrupted mid-session. This is the only revocation lever in the
-    design: a leaked cookie stops working within ``session_ttl`` seconds of the moment it was
-    minted, without requiring the operator to rotate ``auth_token`` (which would invalidate every
-    session and script at once)."""
-
-    @field_validator("cors_origins")
-    @classmethod
-    def reject_wildcard_cors_origin(cls, value: tuple[str, ...]) -> tuple[str, ...]:
-        """Reject a wildcard CORS origin.
-
-        ``CORSMiddleware`` is registered with ``allow_credentials=True`` as a hardcoded argument
-        (``web/app.py``), not a configurable field. Combined with ``cors_origins=("*",)``, that
-        would let any site make credentialed requests against the web API. This validator closes
-        that misconfiguration at config load rather than leaving Starlette to reject it at
-        request time with a confusing error.
-        """
-        if "*" in value:
-            raise ValueError(
-                'cors_origins may not contain "*" — combined with allow_credentials=True '
-                "(hardcoded in web/app.py), a wildcard origin would allow any site to make "
-                "credentialed requests against the web API."
-            )
-        return value
+    task_cancellation_timeout_seconds: PositiveFloat = Field(
+        default=5.0, json_schema_extra=setting_ui(SettingGroup.HASSETTE, "Task cancel time limit", unit="seconds")
+    )
+    """How long Hassette waits for background tasks to stop before moving on."""
 
 
 class AppsConfig(ExcludeExtrasMixin, BaseModel):
@@ -520,10 +473,14 @@ class AppsConfig(ExcludeExtrasMixin, BaseModel):
     dicts so both coexist in the same TOML section.
     """
 
-    warn_unconfigured: bool = Field(default=True)
-    """Whether startup warns about each ``App``/``AppSync`` subclass in the app directory that no app entry
-    configures. The scan parses files without importing them and skips virtualenv, cache, version-control,
-    and vendored-package directories."""
+    warn_unconfigured: bool = Field(
+        default=True, json_schema_extra=setting_ui(SettingGroup.APPS, "Warn about unused apps")
+    )
+    """Whether startup warns about app classes in the apps folder that your config doesn't use.
+
+    The scan parses files without importing them and skips virtualenv, cache, version-control, and vendored-
+    package directories.
+    """
 
     manifests: SkipJsonSchema[dict[str, AppManifest]] = Field(default_factory=dict)
     """Validated app manifests, keyed by app name. Derived from `apps` at startup, never an input."""
@@ -533,10 +490,15 @@ class AppsConfig(ExcludeExtrasMixin, BaseModel):
     ``[hassette.apps]`` (see `extract_app_definitions`), never an input itself."""
 
     # <config home>/apps during a config build (see hassette.config.build), else ./apps
-    directory: Path = Field(default_factory=default_apps_dir)
-    """Directory to load user apps from: absolute, or relative to the config file that sets it. Defaults to
-    ``apps`` in the config home: ``config_dir`` when it is set explicitly, else ``/config`` if it exists, else
-    the working directory."""
+    directory: Path = Field(
+        default_factory=default_apps_dir, json_schema_extra=setting_ui(SettingGroup.APPS, "Apps folder")
+    )
+    """The folder Hassette loads your apps from.
+
+    Absolute, or relative to the config file that sets it. Defaults to ``apps`` in the config home:
+    ``config_dir`` when it is set explicitly, else ``/config`` if it
+    exists, else the working directory.
+    """
 
     def as_input(self) -> dict[str, Any]:
         """Return this config in the shape the constructor accepts: settings, then each app as its own entry.
@@ -608,19 +570,27 @@ def is_app_entry(key: str, value: object) -> bool:
 class SchedulerConfig(ExcludeExtrasMixin, BaseModel):
     """Scheduler threshold and job-timeout settings."""
 
-    behind_schedule_threshold_seconds: PositiveFloat = Field(default=5.0)
-    """Threshold in seconds before a 'behind schedule' warning is logged for a job."""
+    behind_schedule_threshold_seconds: PositiveFloat = Field(
+        default=5.0, json_schema_extra=setting_ui(SettingGroup.SCHEDULER, "Late job warning after", unit="seconds")
+    )
+    """How late a job can start before Hassette logs that it's behind schedule."""
 
-    job_timeout_seconds: PositiveTimeoutOrNone = Field(default=600.0)
-    """Default timeout in seconds for scheduled job execution. ``None`` disables the default timeout.
-    Individual jobs can override via ``timeout=`` or ``timeout_disabled=True``."""
+    job_timeout_seconds: PositiveTimeoutOrNone = Field(
+        default=600.0,
+        json_schema_extra=setting_ui(SettingGroup.SCHEDULER, "Job time limit", unit="seconds", unset="No limit"),
+    )
+    """How long a job can run before it's cancelled, unless it sets its own limit.
+
+    ``None`` disables the default timeout. Individual jobs can override via ``timeout=`` or
+    ``timeout_disabled=True``.
+    """
 
 
 class FileWatcherConfig(ExcludeExtrasMixin, BaseModel):
     """File watcher enable/disable setting."""
 
-    watch_files: bool = Field(default=True)
-    """Whether to watch files for changes and reload apps automatically."""
+    watch_files: bool = Field(default=True, json_schema_extra=setting_ui(SettingGroup.APPS, "Watch files"))
+    """Whether Hassette notices when app or config files change, in dev mode or with production reload on."""
 
 
 class BlockingIODetectionConfig(ExcludeExtrasMixin, BaseModel):
@@ -631,74 +601,68 @@ class BlockingIODetectionConfig(ExcludeExtrasMixin, BaseModel):
     known blocking I/O primitives, dev-default / prod-opt-in).
     """
 
-    # Group label on the model's own config — see WebApiConfig above for why this can't go on
-    # the field reference in HassetteConfig (deref drops `$ref` sibling keys).
-    model_config = ConfigDict(json_schema_extra={"ui": {"group_label": "Blocking Calls"}})
+    behavior: BlockingIOBehavior | None = Field(
+        default=None, json_schema_extra=setting_ui(SettingGroup.EVENTS, "When code blocks Hassette", unset="Warn")
+    )
+    """What happens when an app's code holds up everything else: ignore it, warn, or raise an error.
 
-    behavior: BlockingIOBehavior | None = Field(default=None)
-    """Global default behavior for blocking-call detection.
+    When ``None`` (default), the effective behavior is ``"warn"``. Per-app ``AppConfig.blocking_io_behavior``
+    overrides this when set. Set to ``"ignore"`` to suppress detection globally, or ``"error"`` to escalate via
+    ``filterwarnings("error")``.
+    """
 
-    When ``None`` (default), the effective behavior is ``"warn"``. Per-app
-    ``AppConfig.blocking_io_behavior`` overrides this when set. Set to ``"ignore"`` to
-    suppress detection globally, or ``"error"`` to escalate via ``filterwarnings("error")``."""
+    watchdog_enabled: bool = Field(default=True, json_schema_extra=setting_ui(SettingGroup.EVENTS, "Watch for freezes"))
+    """Whether Hassette notices when it freezes because one piece of code holds everything up.
 
-    watchdog_enabled: bool = Field(default=True)
-    """Whether to run the Tier 1 loop-responsiveness watchdog. Defaults to True."""
+    Defaults to True.
+    """
 
-    lag_threshold_seconds: float = Field(default=0.1, gt=0)
-    """Tier 1: minimum loop lag in seconds before a blocking-detected event is emitted.
-    Defaults to 100ms — brief stalls under this threshold are not reported."""
+    lag_threshold_seconds: float = Field(
+        default=0.1,
+        gt=0,
+        json_schema_extra=setting_ui(SettingGroup.EVENTS, "Freeze length that counts", unit="seconds"),
+    )
+    """The shortest freeze that Hassette records.
 
-    min_events: int = Field(default=2, ge=1)
-    """Tier 1: minimum number of lag events at one call site before it is reported as a finding.
-    Defaults to 2 — a single stray stall is evidence, not proof, so it stays hidden until it
-    recurs. Set to 1 to report every stall. Tier 2 findings are exact and are never gated."""
+    Defaults to 100ms — brief stalls under this threshold are not reported.
+    """
 
-    capture_stack_on_block: bool = Field(default=True)
-    """Whether to capture a stack snapshot of the loop thread when a severe stall is detected.
-    Defaults to True. Set to False to reduce overhead on low-memory systems."""
+    min_events: int = Field(
+        default=2, ge=1, json_schema_extra=setting_ui(SettingGroup.EVENTS, "Freezes before a report")
+    )
+    """How many times the same code must cause a freeze before it's reported.
 
-    deep_detection_enabled: bool | None = Field(default=None)
-    """Whether to enable Tier 2 call-site interception (monkeypatching of blocking primitives).
+    Defaults to 2 — a single stray stall is evidence, not proof, so it stays hidden until it recurs. Set to 1 to
+    report every stall. Tier 2 findings are exact and are never gated.
+    """
+
+    capture_stack_on_block: bool = Field(
+        default=True, json_schema_extra=setting_ui(SettingGroup.EVENTS, "Record where a freeze happened")
+    )
+    """Whether Hassette saves what was running during a bad freeze.
+
+    Defaults to True. Set to False to reduce overhead on low-memory systems.
+    """
+
+    deep_detection_enabled: bool | None = Field(
+        default=None,
+        json_schema_extra=setting_ui(SettingGroup.EVENTS, "Catch blocking calls as they happen", unset="Automatic"),
+    )
+    """Whether Hassette intercepts known blocking calls and names each one.
+
+    Unset, it's on in dev mode, or in production if you allow it there.
 
     When ``None`` (default), follows ``dev_mode``: enabled in dev, disabled in production unless
-    ``allow_deep_detection_in_prod`` is set. Set explicitly to ``True`` or ``False`` to override
-    the dev_mode default."""
+    ``allow_deep_detection_in_prod`` is set. Set explicitly to ``True`` or ``False`` to override the dev_mode
+    default.
+    """
 
-    allow_deep_detection_in_prod: bool = Field(default=False)
-    """Whether to enable Tier 2 deep detection in production mode.
+    allow_deep_detection_in_prod: bool = Field(
+        default=False, json_schema_extra=setting_ui(SettingGroup.EVENTS, "Catch blocking calls in production")
+    )
+    """Whether blocking calls are also intercepted when dev mode is off.
 
-    When True, Tier 2 call-site interception is active even when ``dev_mode`` is False, without
-    also setting ``deep_detection_enabled``. An explicit ``deep_detection_enabled=False`` still
-    disables Tier 2. Mirrors ``allow_reload_in_prod`` semantics. Defaults to False."""
-
-
-class CliConfig(ExcludeExtrasMixin, BaseModel):
-    """CLI client connect target, TLS, and credential settings."""
-
-    # Group label on the model's own config — see WebApiConfig above for why this can't go on
-    # the field reference in HassetteConfig (deref drops `$ref` sibling keys).
-    model_config = ConfigDict(json_schema_extra={"ui": {"group_label": "CLI"}})
-
-    server_url: str | None = Field(default=None, json_schema_extra={"ui": {"label": "Server URL"}})
-    """Full base URL (scheme, host, port, and optional path prefix) of the Hassette instance the
-    CLI connects to. When unset, the CLI derives its target from ``web_api.host``/``web_api.port``."""
-
-    verify_ssl: bool = Field(default=True, json_schema_extra={"ui": {"label": "Verify SSL"}})
-    """Whether to verify TLS certificates when connecting to a ``https://`` server_url. Disable for
-    a self-signed deployment."""
-
-    token_file: Path | None = Field(default=None, json_schema_extra={"ui": {"label": "Token File"}})
-    """Path to a file containing the bearer credential for the target Hassette instance (absolute, or
-    relative to the config file that sets it). Applies to any target. To query the instance on
-    this machine, point it at that server's ``web_api.token_file`` (default
-    ``<data_dir>/.web_api_token``); the CLI never reads that setting itself. A server with
-    ``web_api.auth_token`` set never writes that file, so put that value in ``auth_token`` instead."""
-
-    auth_token: SecretStr | None = Field(default=None, json_schema_extra={"ui": {"label": "Auth Token"}})
-    """Bearer credential for the target Hassette instance.
-
-    Stored as a :class:`~pydantic.SecretStr` so the value is masked in logs, string
-    representations, and the ``GET /api/config`` response. Unwrap with
-    ``auth_token.get_secret_value()`` only at the point of use. Applies to any target; the CLI
-    never sends ``web_api.auth_token``."""
+    When True, Tier 2 call-site interception is active even when ``dev_mode`` is False, without also setting
+    ``deep_detection_enabled``. An explicit ``deep_detection_enabled=False`` still disables Tier 2. Mirrors
+    ``allow_reload_in_prod`` semantics. Defaults to False.
+    """

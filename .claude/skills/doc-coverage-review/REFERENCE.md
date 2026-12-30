@@ -24,7 +24,7 @@ Your area is the App base classes. Inventory: `App`/`AppSync` lifecycle hooks an
 
 ## config
 
-Your area is configuration. Inventory: every field on `HassetteConfig` (src/hassette/config/config.py) and on each nested config model in src/hassette/config/models.py (AppsConfig, LoggingConfig, WebApiConfig, DatabaseConfig, WebsocketConfig, LifecycleConfig, FileWatcherConfig, SchedulerConfig, and any others), with its TOML section; env var mechanics (prefix, nested delimiter, token aliases); file discovery locations in defaults.py. A config field a user could set but never learn about is the canonical gap for this area.
+Your area is configuration. Inventory: every field on `HassetteConfig` (src/hassette/config/config.py) and on each nested config model in src/hassette/config/models.py, database_models.py and web_models.py (AppsConfig, LoggingConfig, WebApiConfig, DatabaseConfig, WebsocketConfig, LifecycleConfig, FileWatcherConfig, SchedulerConfig, and any others), with its TOML section; env var mechanics (prefix, nested delimiter, token aliases); file discovery locations in defaults.py. A config field a user could set but never learn about is the canonical gap for this area.
 
 ## cli
 

@@ -15,7 +15,7 @@ import uvicorn
 from httpx2 import ASGITransport, AsyncClient
 
 from hassette import context as ctx
-from hassette.config.models import WebApiConfig
+from hassette.config.web_models import WebApiConfig
 from hassette.core.core import Hassette
 from hassette.core.scheduler_service import SchedulerService
 from hassette.core.web_api_service import WebApiService

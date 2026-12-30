@@ -55,38 +55,54 @@
             }
           ],
           "default": null,
-          "description": "IANA timezone name (e.g. ``\"America/Chicago\"``) used for all wall-clock\noperations: scheduler trigger resolution, event timestamp conversion, and\nstate model datetime fields.\n\nWhen ``None`` (default), the system process timezone is used. Set this when\nthe hassette process runs in a different timezone than Home Assistant (e.g.\nDocker containers running UTC while HA is configured for a local zone).",
-          "title": "Timezone"
+          "description": "The timezone for schedules and for the times your apps see.\n\nWhen ``None`` (default), the system process timezone is used. Set this when the hassette process runs in a\ndifferent timezone than Home Assistant (e.g. a container on UTC while HA uses a local zone).",
+          "title": "Timezone",
+          "ui": {
+            "group": "Hassette itself",
+            "label": "Timezone",
+            "unset": "The computer's own"
+          }
         },
         "dev_mode": {
-          "description": "Enable developer mode, which may include additional logging and features.",
+          "description": "Whether Hassette runs with its development helpers, such as reloading apps when files change.",
           "title": "Dev Mode",
-          "type": "boolean"
+          "type": "boolean",
+          "ui": {
+            "group": "Hassette itself",
+            "label": "Dev mode"
+          }
         },
         "base_url": {
           "default": "http://127.0.0.1:8123",
-          "description": "Base URL of the Home Assistant instance. A path is kept as a prefix: ``http://supervisor/core`` connects to\n``http://supervisor/core/api/`` and ``ws://supervisor/core/api/websocket``. A trailing slash is ignored, as are\na query string and fragment.",
+          "description": "Where Hassette finds Home Assistant.\n\nA path is kept as a prefix: ``http://supervisor/core`` connects to ``http://supervisor/core/api/`` and\n``ws://supervisor/core/api/websocket``. A trailing slash is ignored, as are a query string and fragment.",
           "title": "Base Url",
           "type": "string",
           "ui": {
-            "label": "Base URL"
+            "group": "Home Assistant",
+            "label": "Address"
           }
         },
         "verify_ssl": {
           "default": true,
-          "description": "Whether to verify SSL certificates when connecting to Home Assistant. Useful to disable for self-signed\ncertificates.",
+          "description": "Whether Hassette checks Home Assistant's SSL certificate, which you turn off for a self-signed one.",
           "title": "Verify Ssl",
           "type": "boolean",
           "ui": {
-            "label": "Verify SSL"
+            "group": "Home Assistant",
+            "label": "Check Home Assistant's certificate"
           }
         },
         "rest_request_timeout_seconds": {
           "default": 30.0,
-          "description": "Default total timeout in seconds for outbound REST requests to Home Assistant, applied per retry attempt.\nPassed to aiohttp as a :class:`aiohttp.ClientTimeout`. Override per call by passing a ``timeout=`` kwarg to\n:meth:`~hassette.core.api_resource.ApiResource.rest_request`. A request that runs out of time raises\n``ResponseTimeoutError``, including one whose connect, DNS lookup or wait for a pooled connection never\nfinished.",
+          "description": "How long each try of a request to Home Assistant can take.\n\nPassed to aiohttp as a :class:`aiohttp.ClientTimeout`. Override per call by passing a ``timeout=`` kwarg to\n:meth:`~hassette.core.api_resource.ApiResource.rest_request`. A request that runs out of time raises\n``ResponseTimeoutError``, including one still waiting to connect or for a pooled connection.",
           "exclusiveMinimum": 0,
           "title": "Rest Request Timeout Seconds",
-          "type": "number"
+          "type": "number",
+          "ui": {
+            "group": "Home Assistant",
+            "label": "Request time limit",
+            "unit": "seconds"
+          }
         },
         "token": {
           "anyOf": [
@@ -100,32 +116,53 @@
             }
           ],
           "default": null,
-          "description": "Access token for Home Assistant instance.\n\nStored as a :class:`~pydantic.SecretStr` so the value is masked in logs\nand string representations.  Unwrap with ``token.get_secret_value()`` when\nthe plaintext is required (e.g. HTTP auth headers, WebSocket auth payload).",
-          "title": "Token"
+          "description": "What Hassette signs in to Home Assistant with.\n\nA :class:`~pydantic.SecretStr`, so it is masked in logs and reprs. Unwrap with\n``token.get_secret_value()`` when the plaintext is required (e.g. HTTP or WebSocket authentication).",
+          "title": "Token",
+          "ui": {
+            "group": "Home Assistant",
+            "label": "Home Assistant token",
+            "unset": "Not set"
+          }
         },
         "config_dir": {
-          "description": "Directory ``hassette.toml`` and ``.env`` are read from, and the default home of ``apps.directory``.\n\nSet it with the ``HASSETTE__CONFIG_DIR`` environment variable or ``--config-dir``. It can't be set\nin ``hassette.toml`` or ``.env``, since those files are found through it, and an explicit one must\nexist. When unset, Hassette searches ``/config`` (if it exists) or the platform config directory,\nthen the working directory, then ``./config``; an existing ``/config`` is then also the home of\n``apps.directory``.",
+          "description": "The first folder searched for hassette.toml and .env, and the only one when you set it.\n\nSet it with ``HASSETTE__CONFIG_DIR`` or ``--config-dir``. It can't be set in ``hassette.toml`` or ``.env``,\nwhich are found through it, and an explicit one must exist. Unset, Hassette searches ``/config`` (if it exists)\nor the platform config directory, the working directory, then ``./config``.",
           "format": "path",
           "title": "Config Dir",
-          "type": "string"
+          "type": "string",
+          "ui": {
+            "group": "Hassette itself",
+            "label": "Config folder"
+          }
         },
         "data_dir": {
-          "description": "Directory to store Hassette data: absolute, or relative to the config file that sets it.",
+          "description": "The folder Hassette keeps its own data in.\n\nAbsolute, or relative to the config file that sets it.",
           "format": "path",
           "title": "Data Dir",
-          "type": "string"
+          "type": "string",
+          "ui": {
+            "group": "Hassette itself",
+            "label": "Data folder"
+          }
         },
         "import_dot_env_files": {
           "default": true,
-          "description": "Whether to import .env files specified in env_files. With this disabled, the .env file provided will only\nbe used for loading settings. With this enabled, the .env files will also be loaded into os.environ.",
+          "description": "Whether the values in your .env files are also set as environment variables your apps can read.",
           "title": "Import Dot Env Files",
-          "type": "boolean"
+          "type": "boolean",
+          "ui": {
+            "group": "Hassette itself",
+            "label": "Share .env values with apps"
+          }
         },
         "hassette_event_buffer_size": {
           "default": 1000,
-          "description": "Buffer capacity of the internal anyio memory channel used to route events to the bus.",
+          "description": "How many events can wait to be delivered before whatever sends them has to wait.",
           "title": "Hassette Event Buffer Size",
-          "type": "integer"
+          "type": "integer",
+          "ui": {
+            "group": "Events and handlers",
+            "label": "Event queue size"
+          }
         },
         "default_store_ttl": {
           "anyOf": [
@@ -137,50 +174,84 @@
             }
           ],
           "default": null,
-          "description": "Default TTL for app store entries in seconds. None means entries persist indefinitely.",
-          "title": "Default Store Ttl"
+          "description": "How long values in an app's store are kept, unless the app says otherwise.",
+          "title": "Default Store Ttl",
+          "ui": {
+            "group": "Hassette itself",
+            "label": "App data expires after",
+            "unit": "seconds",
+            "unset": "Never expires"
+          }
         },
         "asyncio_debug_mode": {
           "default": false,
-          "description": "Whether to enable asyncio debug mode.",
+          "description": "Whether Python's extra checks for asyncio code are on.",
           "title": "Asyncio Debug Mode",
-          "type": "boolean"
+          "type": "boolean",
+          "ui": {
+            "group": "Hassette itself",
+            "label": "Python asyncio debugging"
+          }
         },
         "state_proxy_poll_interval_seconds": {
           "default": 30,
-          "description": "Interval in seconds to poll the state proxy for updates.",
+          "description": "How often Hassette reads every entity's state from Home Assistant again.",
           "title": "State Proxy Poll Interval Seconds",
-          "type": "integer"
+          "type": "integer",
+          "ui": {
+            "group": "Home Assistant",
+            "label": "State refresh interval",
+            "unit": "seconds"
+          }
         },
         "bus_excluded_domains": {
-          "description": "Domains whose events should be skipped by the bus; supports glob patterns (e.g. 'sensor', 'media_*').",
+          "description": "Entity domains whose events no handler receives.\n\nSupports glob patterns, such as ``sensor`` or ``media_*``.",
           "items": {
             "type": "string"
           },
           "title": "Bus Excluded Domains",
-          "type": "array"
+          "type": "array",
+          "ui": {
+            "group": "Events and handlers",
+            "label": "Ignored domains",
+            "unset": "None"
+          }
         },
         "bus_excluded_entities": {
-          "description": "Entity IDs whose events should be skipped by the bus; supports glob patterns.",
+          "description": "Entities whose events no handler receives.\n\nTakes entity IDs and glob patterns.",
           "items": {
             "type": "string"
           },
           "title": "Bus Excluded Entities",
-          "type": "array"
+          "type": "array",
+          "ui": {
+            "group": "Events and handlers",
+            "label": "Ignored entities",
+            "unset": "None"
+          }
         },
         "allow_reload_in_prod": {
           "default": false,
-          "description": "Whether to enable the file watcher for automatic app reloads in production mode.\n\nWhen True, file changes trigger automatic app reloads (same as dev_mode).\nManual app management (start/stop/reload via API) is always available\nregardless of this setting. Defaults to False.",
+          "description": "Whether apps reload when their files change while dev mode is off.\n\nStarting, stopping and reloading apps through the API works whatever this is set to.",
           "title": "Allow Reload In Prod",
-          "type": "boolean"
+          "type": "boolean",
+          "ui": {
+            "group": "App loading",
+            "label": "Reload apps in production"
+          }
         },
         "only_apps": {
-          "description": "App keys to run exclusively \u2014 every other configured app is excluded.\n\nSet by ``hassette run --app <key>`` (repeat the flag or pass a comma-separated list).\nHonored in both dev and production mode.",
+          "description": "The only apps Hassette runs, with every other one left out.\n\nSet by ``hassette run --app <key>`` (repeatable, or comma-separated). Honored in dev and production.",
           "items": {
             "type": "string"
           },
           "title": "Only Apps",
-          "type": "array"
+          "type": "array",
+          "ui": {
+            "group": "App loading",
+            "label": "Only run these apps",
+            "unset": "All apps"
+          }
         }
       },
       "type": "object"
@@ -192,15 +263,23 @@
       "properties": {
         "warn_unconfigured": {
           "default": true,
-          "description": "Whether startup warns about each ``App``/``AppSync`` subclass in the app directory that no app entry\nconfigures. The scan parses files without importing them and skips virtualenv, cache, version-control,\nand vendored-package directories.",
+          "description": "Whether startup warns about app classes in the apps folder that your config doesn't use.\n\nThe scan parses files without importing them and skips virtualenv, cache, version-control, and vendored-\npackage directories.",
           "title": "Warn Unconfigured",
-          "type": "boolean"
+          "type": "boolean",
+          "ui": {
+            "group": "App loading",
+            "label": "Warn about unused apps"
+          }
         },
         "directory": {
-          "description": "Directory to load user apps from: absolute, or relative to the config file that sets it. Defaults to\n``apps`` in the config home: ``config_dir`` when it is set explicitly, else ``/config`` if it exists, else\nthe working directory.",
+          "description": "The folder Hassette loads your apps from.\n\nAbsolute, or relative to the config file that sets it. Defaults to ``apps`` in the config home:\n``config_dir`` when it is set explicitly, else ``/config`` if it\nexists, else the working directory.",
           "format": "path",
           "title": "Directory",
-          "type": "string"
+          "type": "string",
+          "ui": {
+            "group": "App loading",
+            "label": "Apps folder"
+          }
         }
       },
       "title": "AppsConfig",
@@ -229,33 +308,55 @@
             }
           ],
           "default": null,
-          "description": "Global default behavior for blocking-call detection.\n\nWhen ``None`` (default), the effective behavior is ``\"warn\"``. Per-app\n``AppConfig.blocking_io_behavior`` overrides this when set. Set to ``\"ignore\"`` to\nsuppress detection globally, or ``\"error\"`` to escalate via ``filterwarnings(\"error\")``."
+          "description": "What happens when an app's code holds up everything else: ignore it, warn, or raise an error.\n\nWhen ``None`` (default), the effective behavior is ``\"warn\"``. Per-app ``AppConfig.blocking_io_behavior``\noverrides this when set. Set to ``\"ignore\"`` to suppress detection globally, or ``\"error\"`` to escalate via\n``filterwarnings(\"error\")``.",
+          "ui": {
+            "group": "Events and handlers",
+            "label": "When code blocks Hassette",
+            "unset": "Warn"
+          }
         },
         "watchdog_enabled": {
           "default": true,
-          "description": "Whether to run the Tier 1 loop-responsiveness watchdog. Defaults to True.",
+          "description": "Whether Hassette notices when it freezes because one piece of code holds everything up.\n\nDefaults to True.",
           "title": "Watchdog Enabled",
-          "type": "boolean"
+          "type": "boolean",
+          "ui": {
+            "group": "Events and handlers",
+            "label": "Watch for freezes"
+          }
         },
         "lag_threshold_seconds": {
           "default": 0.1,
-          "description": "Tier 1: minimum loop lag in seconds before a blocking-detected event is emitted.\nDefaults to 100ms \u2014 brief stalls under this threshold are not reported.",
+          "description": "The shortest freeze that Hassette records.\n\nDefaults to 100ms \u2014 brief stalls under this threshold are not reported.",
           "exclusiveMinimum": 0,
           "title": "Lag Threshold Seconds",
-          "type": "number"
+          "type": "number",
+          "ui": {
+            "group": "Events and handlers",
+            "label": "Freeze length that counts",
+            "unit": "seconds"
+          }
         },
         "min_events": {
           "default": 2,
-          "description": "Tier 1: minimum number of lag events at one call site before it is reported as a finding.\nDefaults to 2 \u2014 a single stray stall is evidence, not proof, so it stays hidden until it\nrecurs. Set to 1 to report every stall. Tier 2 findings are exact and are never gated.",
+          "description": "How many times the same code must cause a freeze before it's reported.\n\nDefaults to 2 \u2014 a single stray stall is evidence, not proof, so it stays hidden until it recurs. Set to 1 to\nreport every stall. Tier 2 findings are exact and are never gated.",
           "minimum": 1,
           "title": "Min Events",
-          "type": "integer"
+          "type": "integer",
+          "ui": {
+            "group": "Events and handlers",
+            "label": "Freezes before a report"
+          }
         },
         "capture_stack_on_block": {
           "default": true,
-          "description": "Whether to capture a stack snapshot of the loop thread when a severe stall is detected.\nDefaults to True. Set to False to reduce overhead on low-memory systems.",
+          "description": "Whether Hassette saves what was running during a bad freeze.\n\nDefaults to True. Set to False to reduce overhead on low-memory systems.",
           "title": "Capture Stack On Block",
-          "type": "boolean"
+          "type": "boolean",
+          "ui": {
+            "group": "Events and handlers",
+            "label": "Record where a freeze happened"
+          }
         },
         "deep_detection_enabled": {
           "anyOf": [
@@ -267,21 +368,27 @@
             }
           ],
           "default": null,
-          "description": "Whether to enable Tier 2 call-site interception (monkeypatching of blocking primitives).\n\nWhen ``None`` (default), follows ``dev_mode``: enabled in dev, disabled in production unless\n``allow_deep_detection_in_prod`` is set. Set explicitly to ``True`` or ``False`` to override\nthe dev_mode default.",
-          "title": "Deep Detection Enabled"
+          "description": "Whether Hassette intercepts known blocking calls and names each one.\n\nUnset, it's on in dev mode, or in production if you allow it there.\n\nWhen ``None`` (default), follows ``dev_mode``: enabled in dev, disabled in production unless\n``allow_deep_detection_in_prod`` is set. Set explicitly to ``True`` or ``False`` to override the dev_mode\ndefault.",
+          "title": "Deep Detection Enabled",
+          "ui": {
+            "group": "Events and handlers",
+            "label": "Catch blocking calls as they happen",
+            "unset": "Automatic"
+          }
         },
         "allow_deep_detection_in_prod": {
           "default": false,
-          "description": "Whether to enable Tier 2 deep detection in production mode.\n\nWhen True, Tier 2 call-site interception is active even when ``dev_mode`` is False, without\nalso setting ``deep_detection_enabled``. An explicit ``deep_detection_enabled=False`` still\ndisables Tier 2. Mirrors ``allow_reload_in_prod`` semantics. Defaults to False.",
+          "description": "Whether blocking calls are also intercepted when dev mode is off.\n\nWhen True, Tier 2 call-site interception is active even when ``dev_mode`` is False, without also setting\n``deep_detection_enabled``. An explicit ``deep_detection_enabled=False`` still disables Tier 2. Mirrors\n``allow_reload_in_prod`` semantics. Defaults to False.",
           "title": "Allow Deep Detection In Prod",
-          "type": "boolean"
+          "type": "boolean",
+          "ui": {
+            "group": "Events and handlers",
+            "label": "Catch blocking calls in production"
+          }
         }
       },
       "title": "BlockingIODetectionConfig",
-      "type": "object",
-      "ui": {
-        "group_label": "Blocking Calls"
-      }
+      "type": "object"
     },
     "CliConfig": {
       "description": "CLI client connect target, TLS, and credential settings.",
@@ -296,19 +403,22 @@
             }
           ],
           "default": null,
-          "description": "Full base URL (scheme, host, port, and optional path prefix) of the Hassette instance the\nCLI connects to. When unset, the CLI derives its target from ``web_api.host``/``web_api.port``.",
+          "description": "The address of the Hassette that the hassette command talks to.\n\nA full base URL: scheme, host, port, and optional path prefix. When unset, the CLI derives its target from\n``web_api.host``/``web_api.port``.",
           "title": "Server Url",
           "ui": {
-            "label": "Server URL"
+            "group": "Command line",
+            "label": "Server address",
+            "unset": "This computer"
           }
         },
         "verify_ssl": {
           "default": true,
-          "description": "Whether to verify TLS certificates when connecting to a ``https://`` server_url. Disable for\na self-signed deployment.",
+          "description": "Whether the hassette command checks an https server's certificate.\n\nDisable for a self-signed deployment.",
           "title": "Verify Ssl",
           "type": "boolean",
           "ui": {
-            "label": "Verify SSL"
+            "group": "Command line",
+            "label": "Check the server's certificate"
           }
         },
         "token_file": {
@@ -322,10 +432,12 @@
             }
           ],
           "default": null,
-          "description": "Path to a file containing the bearer credential for the target Hassette instance (absolute, or\nrelative to the config file that sets it). Applies to any target. To query the instance on\nthis machine, point it at that server's ``web_api.token_file`` (default\n``<data_dir>/.web_api_token``); the CLI never reads that setting itself. A server with\n``web_api.auth_token`` set never writes that file, so put that value in ``auth_token`` instead.",
+          "description": "A file holding the token the hassette command sends.\n\nAbsolute, or relative to the config file that sets it. Applies to any target. To query the instance on\nthis machine, point it at that server's ``web_api.token_file``\n(default ``<data_dir>/.web_api_token``); the CLI never reads that setting itself. A server with\n``web_api.auth_token`` set never writes that file, so put that value in ``auth_token`` instead.",
           "title": "Token File",
           "ui": {
-            "label": "Token File"
+            "group": "Command line",
+            "label": "Command line token file",
+            "unset": "Not set"
           }
         },
         "auth_token": {
@@ -340,18 +452,17 @@
             }
           ],
           "default": null,
-          "description": "Bearer credential for the target Hassette instance.\n\nStored as a :class:`~pydantic.SecretStr` so the value is masked in logs, string\nrepresentations, and the ``GET /api/config`` response. Unwrap with\n``auth_token.get_secret_value()`` only at the point of use. Applies to any target; the CLI\nnever sends ``web_api.auth_token``.",
+          "description": "The token the hassette command sends.\n\nStored as a :class:`~pydantic.SecretStr` so the value is masked in logs, string representations, and the ``GET\n/api/config`` response. Unwrap with ``auth_token.get_secret_value()`` only at the point of use. Applies to any\ntarget; the CLI never sends ``web_api.auth_token``.",
           "title": "Auth Token",
           "ui": {
-            "label": "Auth Token"
+            "group": "Command line",
+            "label": "Command line token",
+            "unset": "Not set"
           }
         }
       },
       "title": "CliConfig",
-      "type": "object",
-      "ui": {
-        "group_label": "CLI"
-      }
+      "type": "object"
     },
     "DatabaseConfig": {
       "description": "Database storage, retention, write-queue, and operational-interval settings.",
@@ -367,133 +478,220 @@
             }
           ],
           "default": null,
-          "description": "Path to the SQLite database file: absolute, or relative to the config file that sets it. Defaults to\ndata_dir / \"hassette.db\" when None.",
-          "title": "Path"
+          "description": "The SQLite file where Hassette keeps run history and logs.\n\nAbsolute, or relative to the config file that sets it. Defaults to data_dir / \"hassette.db\" when None.",
+          "title": "Path",
+          "ui": {
+            "group": "History",
+            "label": "Database file",
+            "unset": "In the data folder"
+          }
         },
         "retention_days": {
           "default": 30,
-          "description": "Number of days to retain app-tier execution records in the ``executions`` table.\nFramework-tier records use ``framework_retention_days`` instead.",
+          "description": "How long the runs and calls of your apps are kept.\n\nFramework-tier records use ``framework_retention_days`` instead.",
           "minimum": 1,
           "title": "Retention Days",
-          "type": "integer"
+          "type": "integer",
+          "ui": {
+            "group": "History",
+            "label": "Keep history for",
+            "unit": "days"
+          }
         },
         "framework_retention_days": {
           "default": 30,
-          "description": "Number of days to retain framework-tier execution records. Must be <= retention_days.",
+          "description": "How long the runs of Hassette's internal handlers and jobs are kept.\n\nMust be <= retention_days.",
           "minimum": 1,
           "title": "Framework Retention Days",
-          "type": "integer"
+          "type": "integer",
+          "ui": {
+            "group": "History",
+            "label": "Keep Hassette's own history for",
+            "unit": "days"
+          }
         },
         "max_size_mb": {
           "default": 500,
-          "description": "Maximum live data in MB. The limit applies to in-use database pages, not the file on disk:\nfree pages and the WAL don't count, so the file can sit above the limit by that amount until\nreclaim runs. When live data exceeds it, the oldest persisted DEBUG log lines are deleted\nfirst, then execution and blocking-event records; log lines at INFO and above are exempt and\nexpire only on ``logging.log_retention_days``.\n0 disables the size failsafe.",
+          "description": "The most data the database holds before the oldest records are deleted.\n\nThe limit applies to in-use database pages, not the file on disk: free pages and the WAL don't count, so the\nfile can sit above the limit by that amount until reclaim runs. When live data exceeds it, the oldest\npersisted DEBUG log lines are deleted first, then execution and blocking-event records; log lines at INFO and\nabove are exempt and expire only on ``logging.log_retention_days``. 0 disables the size failsafe.",
           "minimum": 0,
           "title": "Max Size Mb",
-          "type": "number"
+          "type": "number",
+          "ui": {
+            "group": "History",
+            "label": "History size limit",
+            "unit": "MB"
+          }
         },
         "migration_timeout_seconds": {
           "default": 120,
-          "description": "Maximum seconds to wait for SQL schema migrations to complete at startup. The database startup\nphase waits this long on top of ``lifecycle.startup_timeout_seconds``.",
+          "description": "How long Hassette waits at startup for the database to be upgraded to a new version.\n\nThe database startup phase waits this long on top of ``lifecycle.startup_timeout_seconds``.",
           "minimum": 10,
           "title": "Migration Timeout Seconds",
-          "type": "integer"
+          "type": "integer",
+          "ui": {
+            "group": "History",
+            "label": "Database upgrade time limit",
+            "unit": "seconds"
+          }
         },
         "write_queue_max": {
           "default": 2000,
-          "description": "Capacity of each SQLite file's write queue, in pending writes. Fire-and-forget writes are\ndropped while a queue is at capacity; awaited and never-drop writes join past it.",
+          "description": "How many database writes can wait their turn before optional ones are dropped.\n\nFire-and-forget writes are dropped while a queue is at capacity; awaited and never-drop writes join past it.",
           "minimum": 1,
           "title": "Write Queue Max",
-          "type": "integer"
+          "type": "integer",
+          "ui": {
+            "group": "History",
+            "label": "Database write queue"
+          }
         },
         "telemetry_write_queue_max": {
           "default": 1000,
-          "description": "Maximum pending records in the CommandExecutor write queue before records are dropped.",
+          "description": "How many run records can wait to be saved before new ones are dropped.",
           "minimum": 1,
           "title": "Telemetry Write Queue Max",
-          "type": "integer"
+          "type": "integer",
+          "ui": {
+            "group": "History",
+            "label": "Run record queue"
+          }
         },
         "heartbeat_interval_seconds": {
           "default": 30,
-          "description": "Interval in seconds between database heartbeat checks. A failed check counts toward\n``max_consecutive_heartbeat_failures`` only when no database write completed since the previous check.",
+          "description": "How often Hassette checks that the database still works.\n\nA failed check counts toward ``max_consecutive_heartbeat_failures`` only when no database write completed\nsince the previous check.",
           "minimum": 10,
           "title": "Heartbeat Interval Seconds",
-          "type": "integer"
+          "type": "integer",
+          "ui": {
+            "group": "History",
+            "label": "Database check interval",
+            "unit": "seconds"
+          }
         },
         "retention_interval_seconds": {
           "default": 3600,
-          "description": "Interval in seconds between retention enforcement runs.",
+          "description": "How often records past their keep time are deleted.",
           "minimum": 60,
           "title": "Retention Interval Seconds",
-          "type": "integer"
+          "type": "integer",
+          "ui": {
+            "group": "History",
+            "label": "Old record cleanup interval",
+            "unit": "seconds"
+          }
         },
         "size_failsafe_interval_seconds": {
           "default": 3600,
-          "description": "Interval in seconds between size failsafe enforcement runs.",
+          "description": "How often Hassette checks the database against its size limit.",
           "minimum": 60,
           "title": "Size Failsafe Interval Seconds",
-          "type": "integer"
+          "type": "integer",
+          "ui": {
+            "group": "History",
+            "label": "Size limit check interval",
+            "unit": "seconds"
+          }
         },
         "size_failsafe_max_iterations": {
           "default": 10,
-          "description": "Maximum number of delete-batch iterations per size failsafe run.",
+          "description": "The most rounds of deleting one size limit check runs.",
           "minimum": 1,
           "title": "Size Failsafe Max Iterations",
-          "type": "integer"
+          "type": "integer",
+          "ui": {
+            "group": "History",
+            "label": "Size cleanup rounds"
+          }
         },
         "size_failsafe_delete_batch": {
           "default": 1000,
-          "description": "Number of rows deleted per batch during size failsafe enforcement.",
+          "description": "How many records each round of size limit cleanup deletes.",
           "minimum": 1,
           "title": "Size Failsafe Delete Batch",
-          "type": "integer"
+          "type": "integer",
+          "ui": {
+            "group": "History",
+            "label": "Size cleanup batch"
+          }
         },
         "retention_delete_batch": {
           "default": 1000,
-          "description": "Number of rows deleted per batch during age-based retention cleanup. Each batch commits\nindependently so no single transaction holds a lock across an entire target's delete.",
+          "description": "How many records past their keep time are deleted at once.\n\nEach batch commits independently so no single transaction holds a lock across an entire target's delete.",
           "minimum": 1,
           "title": "Retention Delete Batch",
-          "type": "integer"
+          "type": "integer",
+          "ui": {
+            "group": "History",
+            "label": "Old record cleanup batch"
+          }
         },
         "retention_max_batches_per_target": {
           "default": 100,
-          "description": "Maximum batches per retention target per cleanup invocation. Bounds worst-case occupancy\nof the write queue when a target has a large backlog; any remainder is picked up on the\nnext retention cycle.",
+          "description": "The most batches of each kind of record one cleanup deletes, leaving the rest for the next one.\n\nBounds worst-case occupancy of the write queue when a target has a large backlog; any remainder is picked up\non the next retention cycle.",
           "minimum": 1,
           "title": "Retention Max Batches Per Target",
-          "type": "integer"
+          "type": "integer",
+          "ui": {
+            "group": "History",
+            "label": "Old record cleanup rounds"
+          }
         },
         "write_submit_timeout_seconds": {
           "default": 60.0,
-          "description": "Maximum seconds an awaited database write may wait in the write queue before it starts\nexecuting. On expiry the write is withdrawn and the caller gets a TimeoutError, so a\nlong-running retention or size-failsafe pass delays other writers instead of suspending\nthem indefinitely. A write that has already started is not interrupted.",
+          "description": "How long a database write that something is waiting on can sit in the queue before it gives up.\n\nOn expiry the write is withdrawn and the caller gets a TimeoutError, so a long-running retention or size-\nfailsafe pass delays other writers instead of suspending them indefinitely. A write that has already started\nis not interrupted.",
           "minimum": 0.1,
           "title": "Write Submit Timeout Seconds",
-          "type": "number"
+          "type": "number",
+          "ui": {
+            "group": "History",
+            "label": "Database write wait limit",
+            "unit": "seconds"
+          }
         },
         "max_consecutive_heartbeat_failures": {
           "default": 3,
-          "description": "Maximum consecutive heartbeat failures before the database service is considered unhealthy.",
+          "description": "How many database checks in a row can fail before Hassette treats the database as broken.",
           "minimum": 1,
           "title": "Max Consecutive Heartbeat Failures",
-          "type": "integer"
+          "type": "integer",
+          "ui": {
+            "group": "History",
+            "label": "Failed database checks allowed"
+          }
         },
         "read_timeout_seconds": {
           "default": 10.0,
-          "description": "Maximum seconds to wait for a telemetry read query before raising TimeoutError.",
+          "description": "How long a query of the history can take before it gives up.",
           "minimum": 0.1,
           "title": "Read Timeout Seconds",
-          "type": "number"
+          "type": "number",
+          "ui": {
+            "group": "History",
+            "label": "Database read time limit",
+            "unit": "seconds"
+          }
         },
         "max_flush_interval_seconds": {
           "default": 5.0,
-          "description": "Maximum seconds a record may sit in the CommandExecutor write queue before a\ntime-based flush is forced, even if the batch size threshold has not been reached.",
+          "description": "The longest a run record waits before it's written to the database.",
           "minimum": 0.1,
           "title": "Max Flush Interval Seconds",
-          "type": "number"
+          "type": "number",
+          "ui": {
+            "group": "History",
+            "label": "Longest wait to save a record",
+            "unit": "seconds"
+          }
         },
         "framework_record_errors": {
           "default": true,
-          "description": "Always persist framework-tier executions with any non-success status. When False,\nframework errors are subject to the same sampling as routine successes \u2014 almost never\ndesirable.",
+          "description": "Whether every failed run of Hassette's internal handlers and jobs is saved.\n\nWhen False, framework errors are subject to the same sampling as routine successes \u2014 almost never desirable.",
           "title": "Framework Record Errors",
-          "type": "boolean"
+          "type": "boolean",
+          "ui": {
+            "group": "History",
+            "label": "Always keep Hassette's failures"
+          }
         },
         "framework_record_slow_ms": {
           "anyOf": [
@@ -506,16 +704,26 @@
             }
           ],
           "default": 100.0,
-          "description": "Persist framework-tier executions whose duration exceeds this threshold (ms),\nregardless of status. None disables duration-based persistence.",
-          "title": "Framework Record Slow Ms"
+          "description": "A run of an internal handler or job that takes longer than this is saved.\n\nNone disables duration-based persistence.",
+          "title": "Framework Record Slow Ms",
+          "ui": {
+            "group": "History",
+            "label": "Keep Hassette's slow runs over",
+            "unit": "ms",
+            "unset": "Off"
+          }
         },
         "framework_record_sample_rate": {
           "default": 0.0,
-          "description": "Fraction of routine (successful, fast) framework-tier executions to persist.\n0.0 drops all routine framework executions; 1.0 persists all (no filtering).\nValues between 0 and 1 sample randomly at the given rate.",
+          "description": "The fraction, from 0 to 1, of quick and successful internal runs that are saved.\n\n0.0 drops all routine framework executions; 1.0 persists all (no filtering). Values between 0 and 1 sample\nrandomly at the given rate.",
           "maximum": 1.0,
           "minimum": 0.0,
           "title": "Framework Record Sample Rate",
-          "type": "number"
+          "type": "number",
+          "ui": {
+            "group": "History",
+            "label": "Share of Hassette's routine runs kept"
+          }
         }
       },
       "title": "DatabaseConfig",
@@ -526,9 +734,13 @@
       "properties": {
         "watch_files": {
           "default": true,
-          "description": "Whether to watch files for changes and reload apps automatically.",
+          "description": "Whether Hassette notices when app or config files change, in dev mode or with production reload on.",
           "title": "Watch Files",
-          "type": "boolean"
+          "type": "boolean",
+          "ui": {
+            "group": "App loading",
+            "label": "Watch files"
+          }
         }
       },
       "title": "FileWatcherConfig",
@@ -539,67 +751,109 @@
       "properties": {
         "startup_timeout_seconds": {
           "default": 30,
-          "description": "Length of time each wave of Hassette resources may take to initialize and become ready before startup fails.\nMust be >= app_startup_timeout_seconds since AppHandler readiness waits for app bootstrap.",
+          "description": "How long each stage of startup can take before Hassette gives up.\n\nMust be >= app_startup_timeout_seconds since AppHandler readiness waits for app bootstrap.",
           "exclusiveMinimum": 0,
           "title": "Startup Timeout Seconds",
-          "type": "integer"
+          "type": "integer",
+          "ui": {
+            "group": "Hassette itself",
+            "label": "Startup time limit",
+            "unit": "seconds"
+          }
         },
         "app_startup_timeout_seconds": {
           "default": 20,
-          "description": "Length of time to wait for an app to start before giving up.",
+          "description": "How long an app can take to start before Hassette gives up on it.",
           "exclusiveMinimum": 0,
           "title": "App Startup Timeout Seconds",
-          "type": "integer"
+          "type": "integer",
+          "ui": {
+            "group": "App loading",
+            "label": "App startup time limit",
+            "unit": "seconds"
+          }
         },
         "shutdown_timeout_seconds": {
           "default": 10,
-          "description": "Length of time each shutdown hook (an app's or a framework resource's ``on_shutdown`` and the hooks\naround it) may run before it is cancelled. Closing an app's store gets the same limit. Both are\nshortened when their stage has less time left.",
+          "description": "How long each shutdown step, including an app's on_shutdown, can run before it's cancelled.\n\nClosing an app's store gets the same limit. Both are shortened when their stage has less time left.",
           "exclusiveMinimum": 0,
           "title": "Shutdown Timeout Seconds",
-          "type": "number"
+          "type": "number",
+          "ui": {
+            "group": "Hassette itself",
+            "label": "Shutdown step time limit",
+            "unit": "seconds"
+          }
         },
         "total_shutdown_timeout_seconds": {
           "default": 45,
-          "description": "Maximum wall-clock seconds for the whole Hassette shutdown. The foundation stage (command executor flush,\nsession finalize, database and worker threads) keeps a fixed budget; everything else stops within the rest, and\nso does each runtime app stop or reload. Your supervisor's stop grace period must exceed this.",
+          "description": "The longest the whole shutdown of Hassette can take.\n\nThe foundation stage (command executor flush, session finalize, database and worker threads) keeps a fixed\nbudget; everything else stops within the rest, and so does each runtime app stop or reload. Your supervisor's\nstop grace period must exceed this.",
           "exclusiveMinimum": 25.0,
           "title": "Total Shutdown Timeout Seconds",
-          "type": "number"
+          "type": "number",
+          "ui": {
+            "group": "Hassette itself",
+            "label": "Total shutdown time limit",
+            "unit": "seconds"
+          }
         },
         "sync_executor_max_workers": {
-          "description": "Maximum threads in the dedicated pool that runs sync handlers. Defaults to min(32, CPU count + 4).",
+          "description": "How many sync handlers and jobs can run at the same time.\n\nDefaults to min(32, CPU count + 4).",
           "minimum": 1,
           "title": "Sync Executor Max Workers",
-          "type": "integer"
+          "type": "integer",
+          "ui": {
+            "group": "Events and handlers",
+            "label": "Threads for sync handlers"
+          }
         },
         "sync_executor_saturation_warn_threshold": {
           "default": 0.75,
-          "description": "Fraction of the sync-handler thread pool that must be occupied before Hassette logs a\npool-saturation WARNING. Independent from command_executor_capacity_warn_threshold \u2014 the two\ngovern different subsystems (thread-pool occupancy vs. per-entity write-queue depth) and may\nbe tuned separately.",
+          "description": "The share of sync handler threads, from 0 to 1, that must be busy before Hassette logs a warning.\n\nIndependent from command_executor_capacity_warn_threshold \u2014 the two govern different subsystems (thread-pool\noccupancy vs. per-entity write-queue depth) and may be tuned separately.",
           "maximum": 1.0,
           "minimum": 0.0,
           "title": "Sync Executor Saturation Warn Threshold",
-          "type": "number"
+          "type": "number",
+          "ui": {
+            "group": "Events and handlers",
+            "label": "Busy threads warning level"
+          }
         },
         "sync_executor_saturation_warn_rate_limit_seconds": {
           "default": 30.0,
-          "description": "Minimum seconds between repeated pool-saturation WARNINGs. Raising this above the internal\n30s probe cadence delays, but does not eliminate, probe-triggered warnings during sustained\npool starvation.",
+          "description": "The shortest time between two warnings about busy threads.\n\nRaising this above the internal 30s probe cadence delays, but does not eliminate, probe-triggered warnings\nduring sustained pool starvation.",
           "exclusiveMinimum": 0,
           "title": "Sync Executor Saturation Warn Rate Limit Seconds",
-          "type": "number"
+          "type": "number",
+          "ui": {
+            "group": "Events and handlers",
+            "label": "Busy threads warning gap",
+            "unit": "seconds"
+          }
         },
         "command_executor_capacity_warn_threshold": {
           "default": 0.75,
-          "description": "Fraction of the telemetry write-queue capacity that must be filled before Hassette logs a\nqueue-capacity WARNING. Independent from sync_executor_saturation_warn_threshold \u2014 see there\nfor why the two are not shared.",
+          "description": "The share of the run record queue, from 0 to 1, that must be full before Hassette logs a warning.\n\nIndependent from sync_executor_saturation_warn_threshold \u2014 see there for why the two are not shared.",
           "maximum": 1.0,
           "minimum": 0.0,
           "title": "Command Executor Capacity Warn Threshold",
-          "type": "number"
+          "type": "number",
+          "ui": {
+            "group": "History",
+            "label": "Full run queue warning level"
+          }
         },
         "command_executor_capacity_warn_rate_limit_seconds": {
           "default": 30.0,
-          "description": "Minimum seconds between repeated queue-capacity WARNINGs.",
+          "description": "The shortest time between two warnings about a full run record queue.",
           "exclusiveMinimum": 0,
           "title": "Command Executor Capacity Warn Rate Limit Seconds",
-          "type": "number"
+          "type": "number",
+          "ui": {
+            "group": "History",
+            "label": "Full run queue warning gap",
+            "unit": "seconds"
+          }
         },
         "event_handler_timeout_seconds": {
           "anyOf": [
@@ -611,15 +865,25 @@
             }
           ],
           "default": 600.0,
-          "description": "Default timeout in seconds for event handler execution. ``None`` disables the default timeout.\nIndividual listeners can override via ``timeout=`` or ``timeout_disabled=True``.",
-          "title": "Event Handler Timeout Seconds"
+          "description": "How long a handler can run before it's cancelled, unless it sets its own limit.\n\n``None`` disables the default timeout. Individual listeners can override via ``timeout=`` or\n``timeout_disabled=True``.",
+          "title": "Event Handler Timeout Seconds",
+          "ui": {
+            "group": "Events and handlers",
+            "label": "Handler time limit",
+            "unit": "seconds",
+            "unset": "No limit"
+          }
         },
         "max_concurrent_dispatches": {
           "default": 50,
-          "description": "Ceiling on concurrent event-handler invocations dispatched by the bus.\n\nThe bus fans an event out to one task per matching listener. Without a bound, a state\nstorm hitting many listeners spawns unbounded tasks and can exhaust memory and the event\nloop. When this many handlers are already in flight, the bus waits for a slot before\nspawning more \u2014 that wait propagates back through the inbound event channel to the\nHome Assistant WebSocket reader (true backpressure).\n\nA running handler holds its slot until it returns or hits ``event_handler_timeout_seconds``,\nso a slow handler can stall dispatch up to that timeout. A handler waiting in ``Bus.wait_for``\ndoesn't count, even if it does other work while a task it started waits, and neither does a\ntrigger waiting its turn behind a running handler. They continue as soon as their wait ends,\nso more handlers than this can be running after many waits end together. Read once at startup; changing it\nrequires a restart.",
+          "description": "How many handlers can run at the same time before new events wait.\n\nThe bus fans an event out to one task per matching listener. Without a bound, a state\nstorm hitting many listeners spawns unbounded tasks and can exhaust memory and the event\nloop. When this many handlers are already in flight, the bus waits for a slot before\nspawning more \u2014 that wait propagates back through the inbound event channel to the\nHome Assistant WebSocket reader (true backpressure).\n\nA running handler holds its slot until it returns or hits ``event_handler_timeout_seconds``,\nso a slow handler can stall dispatch up to that timeout. A handler waiting in ``Bus.wait_for``\ndoesn't count, even if it does other work while a task it started waits, and neither does a\ntrigger waiting its turn behind a running handler. They continue as soon as their wait ends,\nso more handlers than this can be running after many waits end together. Read once at startup; changing it\nrequires a restart.",
           "minimum": 1,
           "title": "Max Concurrent Dispatches",
-          "type": "integer"
+          "type": "integer",
+          "ui": {
+            "group": "Events and handlers",
+            "label": "Handlers running at once"
+          }
         },
         "error_handler_timeout_seconds": {
           "anyOf": [
@@ -631,22 +895,38 @@
             }
           ],
           "default": 5.0,
-          "description": "Default timeout in seconds for error handler execution. ``None`` disables the default timeout.",
-          "title": "Error Handler Timeout Seconds"
+          "description": "How long an error handler can run before it's cancelled.\n\n``None`` disables the default timeout.",
+          "title": "Error Handler Timeout Seconds",
+          "ui": {
+            "group": "Events and handlers",
+            "label": "Error handler time limit",
+            "unit": "seconds",
+            "unset": "No limit"
+          }
         },
         "run_sync_timeout_seconds": {
           "default": 6.0,
-          "description": "Default timeout for synchronous function calls.",
+          "description": "How long sync code waits for a call to Hassette before giving up.",
           "exclusiveMinimum": 0,
           "title": "Run Sync Timeout Seconds",
-          "type": "number"
+          "type": "number",
+          "ui": {
+            "group": "Events and handlers",
+            "label": "Blocking call time limit",
+            "unit": "seconds"
+          }
         },
         "task_cancellation_timeout_seconds": {
           "default": 5.0,
-          "description": "Length of time to wait for tasks to cancel before forcing.",
+          "description": "How long Hassette waits for background tasks to stop before moving on.",
           "exclusiveMinimum": 0,
           "title": "Task Cancellation Timeout Seconds",
-          "type": "number"
+          "type": "number",
+          "ui": {
+            "group": "Hassette itself",
+            "label": "Task cancel time limit",
+            "unit": "seconds"
+          }
         }
       },
       "title": "LifecycleConfig",
@@ -657,7 +937,7 @@
       "properties": {
         "log_level": {
           "default": "INFO",
-          "description": "Logging level for Hassette.",
+          "description": "The least important kind of message Hassette logs.",
           "enum": [
             "DEBUG",
             "INFO",
@@ -666,11 +946,15 @@
             "CRITICAL"
           ],
           "title": "Log Level",
-          "type": "string"
+          "type": "string",
+          "ui": {
+            "group": "Logs",
+            "label": "Log level"
+          }
         },
         "log_format": {
           "default": "auto",
-          "description": "Console output format. ``\"auto\"`` detects TTY vs pipe automatically. ``\"console\"`` forces\ncolored human-readable output. ``\"compact\"`` is the console format with a time-only timestamp and\nno level padding, for narrow viewers such as the add-on's Log tab; ``\"auto\"`` never picks it.\n``\"json\"`` forces one-JSON-object-per-line output.",
+          "description": "How log lines look in the console.\n\n``\"auto\"`` detects TTY vs pipe automatically. ``\"console\"`` forces colored human-readable output.\n``\"compact\"`` is the console format with a time-only timestamp and no level padding, for narrow viewers such\nas the add-on's Log tab; ``\"auto\"`` never picks it. ``\"json\"`` forces one-JSON-object-per-line output.",
           "enum": [
             "auto",
             "console",
@@ -678,24 +962,37 @@
             "json"
           ],
           "title": "Log Format",
-          "type": "string"
+          "type": "string",
+          "ui": {
+            "group": "Logs",
+            "label": "Console log format"
+          }
         },
         "log_queue_max": {
           "default": 2000,
-          "description": "Maximum size of the inter-thread log queue. Records are dropped when the queue is full.",
+          "description": "How many log lines can wait to be written before new ones are dropped.",
           "minimum": 1,
           "title": "Log Queue Max",
-          "type": "integer"
+          "type": "integer",
+          "ui": {
+            "group": "Logs",
+            "label": "Log queue size"
+          }
         },
         "log_retention_days": {
           "default": 30,
-          "description": "Number of days to retain persisted log records. Must be <= database.retention_days.",
+          "description": "How long saved log lines are kept.\n\nMust be <= database.retention_days.",
           "minimum": 1,
           "title": "Log Retention Days",
-          "type": "integer"
+          "type": "integer",
+          "ui": {
+            "group": "Logs",
+            "label": "Keep logs for",
+            "unit": "days"
+          }
         },
         "database_service": {
-          "description": "Logging level for the database service. Defaults to log_level.",
+          "description": "The log level for the database.\n\nDefaults to log_level.",
           "enum": [
             "DEBUG",
             "INFO",
@@ -704,10 +1001,15 @@
             "CRITICAL"
           ],
           "title": "Database Service",
-          "type": "string"
+          "type": "string",
+          "ui": {
+            "at_default": "Same as log level",
+            "group": "Logs",
+            "label": "Database log level"
+          }
         },
         "bus_service": {
-          "description": "Logging level for the event bus service. Defaults to log_level.",
+          "description": "The log level for event delivery.\n\nDefaults to log_level.",
           "enum": [
             "DEBUG",
             "INFO",
@@ -716,10 +1018,15 @@
             "CRITICAL"
           ],
           "title": "Bus Service",
-          "type": "string"
+          "type": "string",
+          "ui": {
+            "at_default": "Same as log level",
+            "group": "Logs",
+            "label": "Event bus log level"
+          }
         },
         "scheduler_service": {
-          "description": "Logging level for the scheduler service. Defaults to log_level.",
+          "description": "The log level for the scheduler.\n\nDefaults to log_level.",
           "enum": [
             "DEBUG",
             "INFO",
@@ -728,10 +1035,15 @@
             "CRITICAL"
           ],
           "title": "Scheduler Service",
-          "type": "string"
+          "type": "string",
+          "ui": {
+            "at_default": "Same as log level",
+            "group": "Logs",
+            "label": "Scheduler log level"
+          }
         },
         "app_handler": {
-          "description": "Logging level for the app handler service. Defaults to log_level.",
+          "description": "The log level for app loading and the integration.\n\nDefaults to log_level.",
           "enum": [
             "DEBUG",
             "INFO",
@@ -740,10 +1052,15 @@
             "CRITICAL"
           ],
           "title": "App Handler",
-          "type": "string"
+          "type": "string",
+          "ui": {
+            "at_default": "Same as log level",
+            "group": "Logs",
+            "label": "App loading log level"
+          }
         },
         "web_api": {
-          "description": "Logging level for the web API service. Defaults to log_level.",
+          "description": "The log level for the web UI and API.\n\nDefaults to log_level.",
           "enum": [
             "DEBUG",
             "INFO",
@@ -752,10 +1069,15 @@
             "CRITICAL"
           ],
           "title": "Web Api",
-          "type": "string"
+          "type": "string",
+          "ui": {
+            "at_default": "Same as log level",
+            "group": "Logs",
+            "label": "Web API log level"
+          }
         },
         "websocket": {
-          "description": "Logging level for the WebSocket service. Defaults to log_level.",
+          "description": "The log level for the Home Assistant connection.\n\nDefaults to log_level.",
           "enum": [
             "DEBUG",
             "INFO",
@@ -764,10 +1086,15 @@
             "CRITICAL"
           ],
           "title": "Websocket",
-          "type": "string"
+          "type": "string",
+          "ui": {
+            "at_default": "Same as log level",
+            "group": "Logs",
+            "label": "Home Assistant connection log level"
+          }
         },
         "file_watcher": {
-          "description": "Logging level for the file watcher service. Defaults to log_level.",
+          "description": "The log level for file watching.\n\nDefaults to log_level.",
           "enum": [
             "DEBUG",
             "INFO",
@@ -776,10 +1103,15 @@
             "CRITICAL"
           ],
           "title": "File Watcher",
-          "type": "string"
+          "type": "string",
+          "ui": {
+            "at_default": "Same as log level",
+            "group": "Logs",
+            "label": "File watching log level"
+          }
         },
         "task_bucket": {
-          "description": "Logging level for task buckets. Defaults to log_level.",
+          "description": "The log level for background tasks.\n\nDefaults to log_level.",
           "enum": [
             "DEBUG",
             "INFO",
@@ -788,10 +1120,15 @@
             "CRITICAL"
           ],
           "title": "Task Bucket",
-          "type": "string"
+          "type": "string",
+          "ui": {
+            "at_default": "Same as log level",
+            "group": "Logs",
+            "label": "Background task log level"
+          }
         },
         "command_executor": {
-          "description": "Logging level for the command executor service. Defaults to log_level.",
+          "description": "The log level for running and recording handlers and jobs.\n\nDefaults to log_level.",
           "enum": [
             "DEBUG",
             "INFO",
@@ -800,10 +1137,15 @@
             "CRITICAL"
           ],
           "title": "Command Executor",
-          "type": "string"
+          "type": "string",
+          "ui": {
+            "at_default": "Same as log level",
+            "group": "Logs",
+            "label": "Run recording log level"
+          }
         },
         "apps": {
-          "description": "Default logging level for apps, can be overridden in app initialization. Defaults to log_level.",
+          "description": "The log level for apps that don't set their own.\n\nDefaults to log_level.",
           "enum": [
             "DEBUG",
             "INFO",
@@ -812,10 +1154,15 @@
             "CRITICAL"
           ],
           "title": "Apps",
-          "type": "string"
+          "type": "string",
+          "ui": {
+            "at_default": "Same as log level",
+            "group": "Logs",
+            "label": "App log level"
+          }
         },
         "state_proxy": {
-          "description": "Logging level for the state proxy resource. Defaults to log_level.",
+          "description": "The log level for the cache of entity states.\n\nDefaults to log_level.",
           "enum": [
             "DEBUG",
             "INFO",
@@ -824,10 +1171,15 @@
             "CRITICAL"
           ],
           "title": "State Proxy",
-          "type": "string"
+          "type": "string",
+          "ui": {
+            "at_default": "Same as log level",
+            "group": "Logs",
+            "label": "State cache log level"
+          }
         },
         "api": {
-          "description": "Logging level for the API resource (REST/WebSocket client). Defaults to log_level.",
+          "description": "The log level for requests to Home Assistant.\n\nDefaults to log_level.",
           "enum": [
             "DEBUG",
             "INFO",
@@ -836,29 +1188,47 @@
             "CRITICAL"
           ],
           "title": "Api",
-          "type": "string"
+          "type": "string",
+          "ui": {
+            "at_default": "Same as log level",
+            "group": "Logs",
+            "label": "Home Assistant requests log level"
+          }
         },
         "extra_loggers": {
-          "description": "Additional logger names (outside the ``hassette.`` tree) to attach to Hassette's own\nlogging pipeline \u2014 same handlers, formatter, and level as the ``hassette`` logger. Use this\nto opt an app author's own package logger (e.g. ``logging.getLogger(\"my_app.notify\")``) into\nstructured console output, WebSocket log capture, and DB persistence, without renaming it\ninto the ``hassette.`` namespace.\n\nEach named logger is reset the same way the ``hassette`` logger is: existing handlers and\nfilters on it are cleared before Hassette's own handler is attached. If you configure a\nthird-party logger that already has its own handler (e.g. a library-installed\n``FileHandler``), that handler is removed.\n\nAn empty or whitespace-only name is rejected \u2014 ``logging.getLogger(\"\")`` returns the root\nlogger, not a no-op, and (e.g. from a stray comma in a TOML array) would silently reroute\nthe root logger through Hassette's pipeline, double-logging every propagating logger in the\nprocess. ``\"root\"`` is rejected for the identical reason \u2014 ``logging.getLogger(\"root\")`` is\nstdlib's special case for that same root logger object, not a distinctly-named one.\n``\"hassette\"`` and ``\"py.warnings\"`` are also rejected: both are already managed outright by\nHassette's own logging setup, and reconfiguring them here would silently override wiring the\nframework depends on (see ``reject_reserved_logger_name`` below).",
+          "description": "Other Python loggers whose messages Hassette logs as its own.\n\nUse this to opt an app author's own package logger (e.g. ``logging.getLogger(\"my_app.notify\")``) into\nstructured console output, WebSocket log capture, and DB persistence, without renaming it\ninto the ``hassette.`` namespace.\n\nEach named logger is reset the same way the ``hassette`` logger is: existing handlers and\nfilters on it are cleared before Hassette's own handler is attached. If you configure a\nthird-party logger that already has its own handler (e.g. a library-installed\n``FileHandler``), that handler is removed.\n\nAn empty or whitespace-only name is rejected \u2014 ``logging.getLogger(\"\")`` returns the root\nlogger, not a no-op, and (e.g. from a stray comma in a TOML array) would silently reroute\nthe root logger through Hassette's pipeline, double-logging every propagating logger in the\nprocess. ``\"root\"`` is rejected for the identical reason \u2014 ``logging.getLogger(\"root\")`` is\nstdlib's special case for that same root logger object, not a distinctly-named one.\n``\"hassette\"`` and ``\"py.warnings\"`` are also rejected: both are already managed outright by\nHassette's own logging setup, and reconfiguring them here would silently override wiring the\nframework depends on (see ``reject_reserved_logger_name`` below).",
           "items": {
             "minLength": 1,
             "pattern": ".*\\S.*",
             "type": "string"
           },
           "title": "Extra Loggers",
-          "type": "array"
+          "type": "array",
+          "ui": {
+            "group": "Logs",
+            "label": "Extra loggers",
+            "unset": "None"
+          }
         },
         "all_hass_events": {
           "default": false,
-          "description": "Whether to include all Home Assistant events in bus debug logging. Should be used sparingly.",
+          "description": "Whether debug logs include every event Home Assistant sends.\n\nShould be used sparingly.",
           "title": "All Hass Events",
-          "type": "boolean"
+          "type": "boolean",
+          "ui": {
+            "group": "Logs",
+            "label": "Log every Home Assistant event"
+          }
         },
         "all_hassette_events": {
           "default": false,
-          "description": "Whether to include all Hassette events in bus debug logging, including topics apps publish with\n``Bus.emit``. Should be used sparingly.",
+          "description": "Whether debug logs include every event from Hassette and your apps.\n\nShould be used sparingly.",
           "title": "All Hassette Events",
-          "type": "boolean"
+          "type": "boolean",
+          "ui": {
+            "group": "Logs",
+            "label": "Log every Hassette event"
+          }
         }
       },
       "title": "LoggingConfig",
@@ -869,10 +1239,15 @@
       "properties": {
         "behind_schedule_threshold_seconds": {
           "default": 5.0,
-          "description": "Threshold in seconds before a 'behind schedule' warning is logged for a job.",
+          "description": "How late a job can start before Hassette logs that it's behind schedule.",
           "exclusiveMinimum": 0,
           "title": "Behind Schedule Threshold Seconds",
-          "type": "number"
+          "type": "number",
+          "ui": {
+            "group": "Scheduler",
+            "label": "Late job warning after",
+            "unit": "seconds"
+          }
         },
         "job_timeout_seconds": {
           "anyOf": [
@@ -884,8 +1259,14 @@
             }
           ],
           "default": 600.0,
-          "description": "Default timeout in seconds for scheduled job execution. ``None`` disables the default timeout.\nIndividual jobs can override via ``timeout=`` or ``timeout_disabled=True``.",
-          "title": "Job Timeout Seconds"
+          "description": "How long a job can run before it's cancelled, unless it sets its own limit.\n\n``None`` disables the default timeout. Individual jobs can override via ``timeout=`` or\n``timeout_disabled=True``.",
+          "title": "Job Timeout Seconds",
+          "ui": {
+            "group": "Scheduler",
+            "label": "Job time limit",
+            "unit": "seconds",
+            "unset": "No limit"
+          }
         }
       },
       "title": "SchedulerConfig",
@@ -896,64 +1277,81 @@
       "properties": {
         "run": {
           "default": true,
-          "description": "Whether to run the web API service (includes healthcheck and UI backend).",
+          "description": "Whether Hassette serves its web API, which the health check and web UI need.",
           "title": "Run",
-          "type": "boolean"
+          "type": "boolean",
+          "ui": {
+            "group": "Web UI and API",
+            "label": "Run the web server"
+          }
         },
         "run_ui": {
           "default": true,
-          "description": "Whether to serve the web UI dashboard. Only used when run is True.",
+          "description": "Whether the web server also serves the web UI.\n\nOnly used when run is True.",
           "title": "Run Ui",
           "type": "boolean",
           "ui": {
-            "label": "Run UI"
+            "group": "Web UI and API",
+            "label": "Serve the web UI"
           }
         },
         "ui_hot_reload": {
           "default": false,
-          "description": "Watch web UI static files and templates for changes and push live reloads to the browser.",
+          "description": "Whether open pages reload when the web UI's files change, for people working on Hassette itself.",
           "title": "Ui Hot Reload",
           "type": "boolean",
           "ui": {
-            "label": "UI Hot Reload"
+            "group": "Web UI and API",
+            "label": "Reload the UI when its files change"
           }
         },
         "host": {
           "default": "0.0.0.0",
-          "description": "Host to bind the web API server to.",
+          "description": "The network address the web server listens on.",
           "title": "Host",
-          "type": "string"
+          "type": "string",
+          "ui": {
+            "group": "Web UI and API",
+            "label": "Listen address"
+          }
         },
         "port": {
           "default": 8126,
-          "description": "Port to run the web API server on.",
+          "description": "The port the web server listens on.",
           "maximum": 65535,
           "minimum": 1,
           "title": "Port",
-          "type": "integer"
+          "type": "integer",
+          "ui": {
+            "group": "Web UI and API",
+            "label": "Port"
+          }
         },
         "cors_origins": {
           "default": [
             "http://localhost:3000",
             "http://localhost:5173"
           ],
-          "description": "Allowed CORS origins for the web API, typically the UI dev server.",
+          "description": "Web addresses, other than the web UI's own, whose pages can call the API from a browser.\n\nTypically the UI dev server.",
           "items": {
             "type": "string"
           },
           "title": "Cors Origins",
           "type": "array",
           "ui": {
-            "label": "CORS Origins"
+            "group": "Web UI and API",
+            "label": "Other sites allowed to call the API",
+            "unset": "None"
           }
         },
         "auth_enabled": {
           "default": true,
-          "description": "Whether the web API requires a credential before serving any ``/api/*`` route.\n\nA valid ``Authorization: Bearer <token>`` header, a valid session cookie, or a request whose\npeer matches ``trusted_proxies`` all satisfy this check. ``GET /api/health/live``,\n``GET /api/health/ready``, and ``POST /api/auth/session`` are always reachable regardless of\nthis setting. Defaults to ``True`` so a fresh install is protected with zero configuration.\n\nDisabling this requires ``host`` to be a loopback address \u2014 Hassette refuses to start with\n``auth_enabled=False`` on a non-loopback ``host``, since that combination would serve an\nunauthenticated API to any network peer that can reach the port.",
+          "description": "Whether the web API needs a token or a signed-in browser.\n\nA valid ``Authorization: Bearer <token>`` header, a valid session cookie, or a request whose\npeer matches ``trusted_proxies`` all satisfy this check. ``GET /api/health/live``,\n``GET /api/health/ready``, and ``POST /api/auth/session`` are always reachable regardless of\nthis setting. Defaults to ``True`` so a fresh install is protected with zero configuration.\n\nDisabling this requires ``host`` to be a loopback address \u2014 Hassette refuses to start with\n``auth_enabled=False`` on a non-loopback ``host``, since that combination would serve an\nunauthenticated API to any network peer that can reach the port.",
           "title": "Auth Enabled",
           "type": "boolean",
           "ui": {
-            "label": "Auth Enabled"
+            "group": "Web UI and API",
+            "label": "Require sign-in"
           }
         },
         "auth_token": {
@@ -968,10 +1366,12 @@
             }
           ],
           "default": null,
-          "description": "Bearer token / session-cookie credential for the web API.\n\nStored as a :class:`~pydantic.SecretStr` so the value is masked in logs, string\nrepresentations, and the ``GET /api/config`` response. Unwrap with\n``auth_token.get_secret_value()`` only at the point of use (comparing the ``Authorization``\nheader, minting a session cookie).\n\nWhen ``None`` at startup, ``WebApiService`` resolves one in this order: an existing token file\nat ``token_file``, or a freshly generated ``secrets.token_urlsafe(32)`` value written there.\nThis field carries either an explicit operator-configured value or the value resolved during\nstartup \u2014 it is not itself responsible for token generation.",
+          "description": "The token that signs a browser or a script in.\n\nStored as a :class:`~pydantic.SecretStr` so the value is masked in logs, string\nrepresentations, and the ``GET /api/config`` response. Unwrap with\n``auth_token.get_secret_value()`` only at the point of use (comparing the ``Authorization``\nheader, minting a session cookie).\n\nWhen ``None`` at startup, ``WebApiService`` resolves one in this order: an existing token file\nat ``token_file``, or a freshly generated ``secrets.token_urlsafe(32)`` value written there.\nThis field carries either an explicit operator-configured value or the value resolved during\nstartup \u2014 it is not itself responsible for token generation.",
           "title": "Auth Token",
           "ui": {
-            "label": "Auth Token"
+            "group": "Web UI and API",
+            "label": "Web sign-in token",
+            "unset": "Not set"
           }
         },
         "token_file": {
@@ -985,57 +1385,70 @@
             }
           ],
           "default": null,
-          "description": "Where the server reads and persists its own generated token: absolute, or relative to the\nconfig file that sets it. Defaults to ``<data_dir>/.web_api_token``.\n\nIgnored when ``auth_token`` is configured, which wins over the file; Hassette logs a warning\nwhen both are set. Not to be confused with ``cli.token_file``, the credential the CLI *sends*\nto a target.",
+          "description": "The file where Hassette keeps the token it makes when you don't set one.\n\nAbsolute, or relative to the config file that sets it.\nDefaults to ``<data_dir>/.web_api_token``.\n\nIgnored when ``auth_token`` is configured, which wins over the file; Hassette logs a warning\nwhen both are set. Not to be confused with ``cli.token_file``, the credential the CLI *sends*\nto a target.",
           "title": "Token File",
           "ui": {
-            "label": "Token File"
+            "group": "Web UI and API",
+            "label": "Web sign-in token file",
+            "unset": "In the data folder"
           }
         },
         "trusted_proxies": {
           "default": [],
-          "description": "Peer addresses that need no credential of their own.\n\nEach entry is an IP, CIDR, or hostname compared against the raw ASGI ``scope[\"client\"]`` peer\naddress \u2014 never ``X-Forwarded-For`` or any other client-suppliable header. Intended for a\nforward-auth gateway sitting in front of Hassette (a Home Assistant add-on's ingress, or a\nself-managed reverse proxy with its own login) so that gateway's own authentication can stand\nin for Hassette's. Hostname entries are resolved via DNS at startup and re-resolved\nperiodically. A hostname that doesn't resolve yet (a Compose sibling that hasn't started)\ndoesn't block startup: it trusts no peer until a later refresh resolves it. A malformed entry\nor one matching the entire address space (``0.0.0.0/0``, ``::/0``) fails startup. Entry parsing\nand matching are implemented separately from this field declaration.\n\nA matching peer skips the bearer-token/session-cookie check only for requests that send no\n``Authorization`` header. A request carrying that header is validated against ``auth_token``\nregardless of its peer, and a wrong or malformed header is rejected rather than falling back to\nthis list \u2014 so one host can serve gateway-authenticated browsers and token-authenticated API\nclients at the same time.",
+          "description": "Addresses that can open the web UI without a token, such as a proxy with its own sign-in.\n\nEach entry is an IP, CIDR, or hostname compared against the raw ASGI ``scope[\"client\"]`` peer\naddress \u2014 never ``X-Forwarded-For`` or any other client-suppliable header. Intended for a\nforward-auth gateway sitting in front of Hassette (a Home Assistant add-on's ingress, or a\nself-managed reverse proxy with its own login) so that gateway's own authentication can stand\nin for Hassette's. Hostname entries are resolved via DNS at startup and re-resolved\nperiodically. A hostname that doesn't resolve yet (a Compose sibling that hasn't started)\ndoesn't block startup: it trusts no peer until a later refresh resolves it. A malformed entry\nor one matching the entire address space (``0.0.0.0/0``, ``::/0``) fails startup. Entry parsing\nand matching are implemented separately from this field declaration.\n\nA matching peer skips the bearer-token/session-cookie check only for requests that send no\n``Authorization`` header. A request carrying that header is validated against ``auth_token``\nregardless of its peer, and a wrong or malformed header is rejected rather than falling back to\nthis list \u2014 so one host can serve gateway-authenticated browsers and token-authenticated API\nclients at the same time.",
           "items": {
             "type": "string"
           },
           "title": "Trusted Proxies",
           "type": "array",
           "ui": {
-            "label": "Trusted Proxies"
+            "group": "Web UI and API",
+            "label": "Addresses that skip sign-in",
+            "unset": "None"
           }
         },
         "session_ttl": {
           "default": 3600,
-          "description": "Maximum lifetime, in seconds, of a single session cookie *value* \u2014 not of a working session.\n\nA cookie whose remaining lifetime has fallen below half of this TTL is replaced with a\nfreshly minted cookie on the next request it authenticates (sliding renewal), so an actively\nused dashboard is never interrupted mid-session. This is the only revocation lever in the\ndesign: a leaked cookie stops working within ``session_ttl`` seconds of the moment it was\nminted, without requiring the operator to rotate ``auth_token`` (which would invalidate every\nsession and script at once).",
+          "description": "How long one sign-in cookie lasts, renewed while you keep using the web UI.\n\nA cookie whose remaining lifetime has fallen below half of this TTL is replaced with a freshly minted cookie\non the next request it authenticates (sliding renewal), so an actively used dashboard is never interrupted\nmid-session. This is the only revocation lever in the design: a leaked cookie stops working within\n``session_ttl`` seconds of the moment it was minted, without requiring the operator to rotate ``auth_token``\n(which would invalidate every session and script at once).",
           "exclusiveMinimum": 0,
           "title": "Session Ttl",
           "type": "integer",
           "ui": {
-            "label": "Session TTL (seconds)"
+            "group": "Web UI and API",
+            "label": "Sign-in length",
+            "unit": "seconds"
           }
         }
       },
       "title": "WebApiConfig",
-      "type": "object",
-      "ui": {
-        "group_label": "Web API"
-      }
+      "type": "object"
     },
     "WebSocketConfig": {
       "description": "WebSocket connection and timeout settings.\n\nReconnect pacing is fixed, not configurable: see ``hassette.core.websocket.reconnect``. The\nauthentication, response, total and cleanup timeouts are module constants in\n``hassette.core.websocket.service`` and ``hassette.core.websocket.io``.",
       "properties": {
         "connection_timeout_seconds": {
           "default": 5,
-          "description": "Length of time to wait for WebSocket connection to complete. Passed to aiohttp.",
+          "description": "How long Hassette waits for the connection to Home Assistant to open.",
           "exclusiveMinimum": 0,
           "title": "Connection Timeout Seconds",
-          "type": "integer"
+          "type": "integer",
+          "ui": {
+            "group": "Home Assistant",
+            "label": "Connection time limit",
+            "unit": "seconds"
+          }
         },
         "heartbeat_interval_seconds": {
           "default": 30,
-          "description": "Interval to send ping messages to keep the WebSocket connection alive. Passed to aiohttp.",
+          "description": "How often Hassette pings Home Assistant to keep the connection open.",
           "exclusiveMinimum": 0,
           "title": "Heartbeat Interval Seconds",
-          "type": "integer"
+          "type": "integer",
+          "ui": {
+            "group": "Home Assistant",
+            "label": "Connection check interval",
+            "unit": "seconds"
+          }
         }
       },
       "title": "WebSocketConfig",

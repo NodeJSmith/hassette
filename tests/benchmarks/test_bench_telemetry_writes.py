@@ -18,7 +18,7 @@ from pathlib import Path
 import pytest
 from pytest_benchmark.fixture import BenchmarkFixture
 
-from hassette.config.models import DatabaseConfig
+from hassette.config.database_models import DatabaseConfig
 from hassette.core import execution_pipeline
 from hassette.core.command_executor import CommandExecutor
 from hassette.core.database.service import DatabaseService

@@ -28,4 +28,12 @@ export interface UiHints {
   group_label?: string;
   order?: number;
   widget?: string;
+  /** The part of Hassette a setting belongs to (`HASSETTE_PARTS`). */
+  group?: string;
+  /** What follows a number: "seconds", "days", "MB" or "ms". */
+  unit?: string;
+  /** Stands for an empty value. */
+  unset?: string;
+  /** Replaces the value while nobody has changed it. */
+  at_default?: string;
 }

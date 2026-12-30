@@ -4,15 +4,72 @@ Note: the OpenAPI freshness check does not cover ``ui`` annotation content (it r
 ``dict[str, Any]`` field), so this test is the sole guard against ``ui``-shape drift.
 """
 
+import re
+from collections import Counter
+from collections.abc import Iterator
+from pathlib import Path
 from typing import Any
 
 from pydantic import BaseModel, Field
 
 from hassette.config.config import HassetteConfig
-from hassette.web.config_view import build_config_view
+from hassette.config.setting_ui import SettingGroup
+from hassette.web.config_view import MASK_SENTINEL, build_config_view
 
-_ALLOWED_UI_KEYS = {"label", "group_label", "order", "widget", "tier"}
+_ALLOWED_UI_KEYS = {"label", "group_label", "order", "widget", "tier", "group", "unit", "unset", "at_default"}
 _ALLOWED_TIER_VALUES = {"common", "advanced"}
+_HASSETTE_PARTS_TS = Path(__file__).parents[3] / "frontend" / "src" / "utils" / "hassette-parts.ts"
+_LONGEST_SUMMARY = 120
+
+
+def _settings(props: dict[str, Any], prefix: str = "") -> Iterator[tuple[str, dict[str, Any]]]:
+    """Every setting in a served config schema, by dotted name."""
+    for name, node in props.items():
+        if "properties" in node:
+            yield from _settings(node["properties"], f"{prefix}{name}.")
+        else:
+            yield f"{prefix}{name}", node
+
+
+def _served_settings() -> dict[str, dict[str, Any]]:
+    schema = build_config_view(HassetteConfig.model_json_schema(), {})["config_schema"]
+    return dict(_settings(schema["properties"]))
+
+
+class TestEverySettingIsPresented:
+    """What the Config page needs from each setting, checked so a new one can't arrive without it."""
+
+    def test_every_setting_has_a_group_and_a_name(self) -> None:
+        groups = {group.value for group in SettingGroup}
+        missing = [
+            key
+            for key, node in _served_settings().items()
+            if node.get("ui", {}).get("group") not in groups or not node.get("ui", {}).get("label")
+        ]
+        assert not missing, f"add json_schema_extra=setting_ui(group, label) to: {missing}"
+
+    def test_no_two_settings_share_a_name(self) -> None:
+        """The Overrides list shows names without their groups."""
+        labels = [node["ui"]["label"] for node in _served_settings().values()]
+        assert [label for label, count in Counter(labels).items() if count > 1] == []
+
+    def test_every_description_opens_with_one_short_sentence(self) -> None:
+        """The first paragraph of the docstring is what the Config page shows."""
+        wrong = {}
+        for key, node in _served_settings().items():
+            summary = " ".join(node.get("description", "").split("\n\n")[0].split())
+            sentences = re.split(r"(?<=\.)\s+(?=[A-Z])", summary)
+            if not summary.endswith(".") or len(sentences) != 1 or len(summary) > _LONGEST_SUMMARY:
+                wrong[key] = summary
+        assert not wrong
+
+    def test_the_web_ui_knows_a_masked_secret(self) -> None:
+        model = (_HASSETTE_PARTS_TS.parents[1] / "pages" / "config-model.ts").read_text()
+        assert f'"{MASK_SENTINEL}"' in model
+
+    def test_the_web_ui_lists_every_group(self) -> None:
+        listed = _HASSETTE_PARTS_TS.read_text()
+        assert [group.value for group in SettingGroup if f'"{group.value}"' not in listed] == []
 
 
 class _AnnotatedModel(BaseModel):
@@ -57,15 +114,6 @@ class TestUiRoundTrip:
         result = build_config_view(schema, {"port": 8126})
         ui = result["config_schema"]["properties"]["port"].get("ui")
         assert ui == {"label": "Web API Port"}, f"Expected ui block intact after deref, got: {ui!r}"
-
-    def test_hassette_web_api_group_label(self) -> None:
-        """HassetteConfig.web_api carries ui.group_label='Web API' in the served schema."""
-        schema = HassetteConfig.model_json_schema()
-        result = build_config_view(schema, {})
-        web_api_node = result["config_schema"]["properties"].get("web_api", {})
-        ui = web_api_node.get("ui")
-        assert ui is not None, "web_api field must have a ui block"
-        assert ui.get("group_label") == "Web API", f"Expected group_label='Web API', got: {ui.get('group_label')!r}"
 
 
 class TestUiShapeConstraints:

@@ -14,7 +14,8 @@ from pydantic import BaseModel
 
 from hassette.cli.client import HassetteCLIClient, app_route_path
 from hassette.config.config import HassetteConfig
-from hassette.config.models import DEFAULT_WEB_API_PORT, WebApiConfig
+from hassette.config.models import DEFAULT_WEB_API_PORT
+from hassette.config.web_models import WebApiConfig
 from tests.support.web_manifest_helpers import make_app_list_response, make_app_summary
 from tests.unit.cli.conftest import APPS_ENDPOINT, REMOTE_SERVER_URL, capture_stderr, make_cli_config
 

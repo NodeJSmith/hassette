@@ -37,7 +37,10 @@ export type AppHealthData = components["schemas"]["AppHealth"];
 export type ActionResponse = components["schemas"]["ActionResponse"];
 export type ReloadResponse = components["schemas"]["ReloadResponse"];
 export type JobTriggerResponse = components["schemas"]["JobTriggerResponse"];
-export type SystemConfig = Omit<components["schemas"]["ConfigSchemaResponse"], "config_schema" | "config_values"> & {
+// The server sends every field, including the ones the wire model gives a default.
+export type SystemConfig = Required<
+  Omit<components["schemas"]["ConfigSchemaResponse"], "config_schema" | "config_values">
+> & {
   config_schema: SchemaNode;
   config_values: ConfigRecord;
 };

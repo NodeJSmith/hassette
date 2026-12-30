@@ -10,7 +10,8 @@ from unittest.mock import AsyncMock
 from hassette import Hassette
 from hassette import context as hassette_context
 from hassette.config import HassetteConfig
-from hassette.config.models import AppsConfig, WebApiConfig
+from hassette.config.models import AppsConfig
+from hassette.config.web_models import WebApiConfig
 from hassette.testing import wait_for
 from tests.support.helpers import cleanup_hassette_streams
 

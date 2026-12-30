@@ -1,142 +1,60 @@
 /**
- * Config-page test fixtures: a minimal `HassetteConfig` schema, default values,
- * and the `createSystemConfig` factory built from them.
+ * Config-page test fixtures: a small `HassetteConfig` schema and the `createSystemConfig` factory.
  */
 
 import type { components } from "../api/generated-types";
 
 type ConfigSchemaResponse = components["schemas"]["ConfigSchemaResponse"];
 
-/**
- * Minimal schema used in tests — mirrors the shape produced by the backend's
- * build_config_view for a small HassetteConfig subset.  Only the fields that
- * individual tests assert on need to appear here.
- */
-const MINIMAL_CONFIG_SCHEMA = {
+const setting = (group: string, label: string, extra: Record<string, unknown> = {}) => ({
+  ui: { group, label, ...(extra.ui as Record<string, unknown> | undefined) },
+  description: extra.description ?? `${label} of Hassette.`,
+});
+
+/** A small `HassetteConfig` schema, shaped as `build_config_view` serves it: one setting of each kind. */
+const CONFIG_SCHEMA = {
   type: "object",
-  title: "HassetteConfig",
   properties: {
-    dev_mode: { type: "boolean", title: "Dev Mode" },
-    base_url: { type: "string", title: "Base Url", ui: { label: "Base URL" } },
-    asyncio_debug_mode: { type: "boolean", title: "Asyncio Debug Mode" },
-    allow_reload_in_prod: { type: "boolean", title: "Allow Reload In Prod" },
-    data_dir: { type: "string", title: "Data Dir", format: "path" },
-    config_dir: { type: "string", title: "Config Dir", format: "path" },
-    token: {
-      anyOf: [{ type: "string", writeOnly: true, format: "password" }, { type: "null" }],
-      title: "Token",
-    },
-    web_api: {
+    base_url: setting("Home Assistant", "Address", { description: "Where Hassette finds Home Assistant." }),
+    token: setting("Home Assistant", "Access token", { ui: { unset: "Not set" } }),
+    database: {
       type: "object",
-      title: "Web Api",
-      ui: { group_label: "Web API" },
-      properties: {
-        run: { type: "boolean", title: "Run" },
-        run_ui: { type: "boolean", title: "Run Ui", ui: { label: "Run UI" } },
-        ui_hot_reload: { type: "boolean", title: "Ui Hot Reload", ui: { label: "UI Hot Reload" } },
-        host: { type: "string", title: "Host" },
-        port: { type: "integer", title: "Port" },
-        cors_origins: {
-          type: "array",
-          title: "Cors Origins",
-          ui: { label: "CORS Origins" },
-          items: { type: "string" },
-        },
-      },
+      properties: { retention_days: setting("History", "Keep history for", { ui: { unit: "days" } }) },
     },
-    logging: {
-      type: "object",
-      title: "Logging",
-      properties: {
-        log_level: { type: "string", title: "Log Level" },
-        web_api: { type: "string", title: "Web Api" },
-      },
-    },
-    lifecycle: {
-      type: "object",
-      title: "Lifecycle",
-      properties: {
-        startup_timeout_seconds: { type: "integer", title: "Startup Timeout Seconds" },
-        app_startup_timeout_seconds: { type: "integer", title: "App Startup Timeout Seconds" },
-        shutdown_timeout_seconds: { type: "number", title: "Shutdown Timeout Seconds" },
-      },
-    },
-    apps: {
-      type: "object",
-      title: "Apps",
-      properties: {
-        warn_unconfigured: { type: "boolean", title: "Warn Unconfigured" },
-        directory: { type: "string", title: "Directory", format: "path" },
-      },
-    },
-    scheduler: {
-      type: "object",
-      title: "Scheduler",
-      properties: {
-        behind_schedule_threshold_seconds: { type: "number", title: "Behind Schedule Threshold Seconds" },
-        job_timeout_seconds: { type: "number", title: "Job Timeout Seconds" },
-      },
-    },
-    file_watcher: {
-      type: "object",
-      title: "File Watcher",
-      properties: {
-        watch_files: { type: "boolean", title: "Watch Files" },
-      },
-    },
+    web_api: { type: "object", properties: { port: setting("Web UI and API", "Port") } },
   },
 };
 
-/** Default config values to use in test fixtures. */
-const DEFAULT_CONFIG_VALUES: Record<string, unknown> = {
-  dev_mode: false,
-  base_url: "",
-  asyncio_debug_mode: false,
-  allow_reload_in_prod: false,
-  data_dir: "/config/data",
-  config_dir: "/config",
+const DEFAULTS = {
+  base_url: "http://127.0.0.1:8123",
   token: null,
-  web_api: {
-    run: true,
-    run_ui: true,
-    ui_hot_reload: false,
-    host: "localhost",
-    port: 8126,
-    cors_origins: [],
-  },
-  logging: {
-    log_level: "INFO",
-    web_api: "INFO",
-  },
-  lifecycle: {
-    startup_timeout_seconds: 30,
-    app_startup_timeout_seconds: 20,
-    shutdown_timeout_seconds: 10,
-  },
-  apps: {
-    warn_unconfigured: true,
-    directory: "/config/apps",
-  },
-  scheduler: {
-    behind_schedule_threshold_seconds: 5,
-    job_timeout_seconds: 600,
-  },
-  file_watcher: {
-    watch_files: true,
-  },
+  database: { retention_days: 30 },
+  web_api: { port: 8126 },
 };
 
-/**
- * Build a ConfigSchemaResponse test fixture.
- *
- * Pass value-level overrides as a partial Record to merge into config_values.
- * Pass schemaOverrides to replace the entire config_schema.
- */
-export function createSystemConfig(
-  valueOverrides: Record<string, unknown> = {},
-  schemaOverrides?: Record<string, unknown>,
-): ConfigSchemaResponse {
-  const config_values = { ...DEFAULT_CONFIG_VALUES, ...valueOverrides };
-  const config_schema = schemaOverrides ?? MINIMAL_CONFIG_SCHEMA;
-  return { config_schema, config_values } satisfies ConfigSchemaResponse;
+type Overrides = Omit<Partial<ConfigSchemaResponse>, "config_values"> & {
+  /** Values by dotted name, replacing the defaults. */
+  config_values?: Record<string, unknown>;
+};
+
+/** Build a `ConfigSchemaResponse`: every setting at its default unless overridden. */
+export function createSystemConfig({ config_values = {}, ...overrides }: Overrides = {}): ConfigSchemaResponse {
+  const values = structuredClone(DEFAULTS) as Record<string, unknown>;
+  for (const [key, value] of Object.entries(config_values)) {
+    const path = key.split(".");
+    const leaf = path.pop() ?? key;
+    const holder = path.reduce((from, name) => from[name] as Record<string, unknown>, values);
+    holder[leaf] = value;
+  }
+  return {
+    config_schema: CONFIG_SCHEMA,
+    config_values: values,
+    config_defaults: DEFAULTS,
+    config_sources: {},
+    pending_restart: [],
+    reload_error: null,
+    last_read_at: 1_800_000_000,
+    unread_files: [],
+    ...overrides,
+  } satisfies ConfigSchemaResponse;
 }

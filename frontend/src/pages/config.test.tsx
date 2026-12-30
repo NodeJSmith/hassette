@@ -1,3 +1,4 @@
+import { fireEvent, within } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
 import { describe, expect, it, vi } from "vitest";
 
@@ -10,12 +11,123 @@ vi.mock("../components/shared/spinner", () => ({
   Spinner: () => <div data-testid="spinner" />,
 }));
 
-describe("ConfigPage", () => {
-  it("renders 'config' heading", async () => {
-    const { findByRole } = renderWithAppState(<ConfigPage />);
-    expect(await findByRole("heading", { name: /config/i })).toBeDefined();
+type ConfigOverrides = Parameters<typeof createSystemConfig>[0];
+
+async function renderConfig(overrides: ConfigOverrides = {}) {
+  server.use(http.get("/api/config", () => HttpResponse.json(createSystemConfig(overrides))));
+  const view = renderWithAppState(<ConfigPage />);
+  await view.findByTestId("headline");
+  return view;
+}
+
+const headline = (view: { getByTestId: (id: string) => HTMLElement }) => view.getByTestId("headline");
+
+const FILE_SOURCE = { kind: "config_file" as const, name: "/config/hassette.toml" };
+
+describe("ConfigPage headline", () => {
+  it("says the latest settings are in use and how many are overridden", async () => {
+    const view = await renderConfig({ config_sources: { base_url: FILE_SOURCE } });
+    expect(headline(view).dataset.tone).toBe("good");
+    expect(headline(view).textContent).toContain("Hassette is using your latest settings.");
+    expect(headline(view).textContent).toContain("1 of its 4 settings are overridden.");
   });
 
+  it("reports a rejected edit ahead of anything else, with the file and the mistake", async () => {
+    const view = await renderConfig({
+      reload_error: {
+        message: "web_api.port: not a number",
+        rejected_at: 1_800_000_000,
+        file: "/config/hassette.toml",
+        file_saved_at: 1_800_000_000,
+      },
+      unread_files: [{ file: "/config/hassette.toml", saved_at: 1_800_000_000 }],
+    });
+    expect(headline(view).dataset.tone).toBe("bad");
+    expect(headline(view).textContent).toContain("Your last edit isn't being used.");
+    expect(headline(view).textContent).toContain("hassette.toml has a mistake");
+    expect(view.getByTestId("config-mistake").textContent).toContain("web_api.port: not a number");
+  });
+
+  it("reports an edit Hassette hasn't read, with a way to Apps", async () => {
+    const view = await renderConfig({
+      unread_files: [
+        { file: "/config/hassette.toml", saved_at: 1_800_000_000 },
+        { file: "/config/.env", saved_at: null },
+      ],
+    });
+    expect(headline(view).dataset.tone).toBe("warn");
+    expect(headline(view).textContent).toContain("You saved hassette.toml and 1 other file");
+    expect(within(headline(view)).getByRole("link", { name: "Go to Apps" })).toBeDefined();
+  });
+
+  it("reports a change that needs a restart, and shows the new value under the old", async () => {
+    const view = await renderConfig({
+      pending_restart: [
+        {
+          key: "web_api.port",
+          old_value: 8126,
+          new_value: 9000,
+          secret: false,
+          changed_at: 1_800_000_000,
+          source: FILE_SOURCE,
+        },
+      ],
+    });
+    expect(headline(view).textContent).toContain("1 change needs a restart.");
+    expect(headline(view).textContent).toContain("You changed Port");
+    const row = view.getByTestId("setting-web_api.port");
+    expect(row.textContent).toContain("8126");
+    expect(row.textContent).toContain("9000 after a restart");
+  });
+});
+
+describe("ConfigPage lists", () => {
+  it("lists overrides open, with the default under the value and a secret hidden", async () => {
+    const view = await renderConfig({
+      config_values: { "database.retention_days": 14, token: "••••••••" },
+      config_sources: {
+        "database.retention_days": FILE_SOURCE,
+        token: { kind: "env_file" as const, name: "/config/.env" },
+      },
+    });
+    const overrides = within(view.getByTestId("config-overrides"));
+    expect(overrides.getByTestId("setting-database.retention_days").textContent).toContain("14 daysDefault: 30 days");
+    expect(overrides.getByTestId("setting-token").textContent).toContain("Set, hidden");
+  });
+
+  it("opens a setting to its description, official name and where it was set", async () => {
+    const view = await renderConfig({ config_sources: { base_url: FILE_SOURCE } });
+    const row = view.getByTestId("setting-base_url");
+    fireEvent.click(within(row).getByRole("button"));
+    expect(row.textContent).toContain("Where Hassette finds Home Assistant.");
+    expect(row.textContent).toContain("base_url, set in /config/hassette.toml");
+  });
+
+  it("keeps the defaults in closed groups that open in place", async () => {
+    const view = await renderConfig();
+    const group = view.getByTestId("config-group-History");
+    expect(group.textContent).toContain("1 setting");
+    expect(view.queryByTestId("setting-database.retention_days")).toBeNull();
+    fireEvent.click(within(group).getByRole("button"));
+    expect(view.getByTestId("setting-database.retention_days").textContent).toContain("30 days");
+  });
+
+  it("searches every setting and shows the official name when only it matched", async () => {
+    const view = await renderConfig({ config_sources: { base_url: FILE_SOURCE } });
+    fireEvent.input(view.getByTestId("config-search"), { target: { value: "retention_days" } });
+    expect(view.queryByTestId("config-overrides")).toBeNull();
+    expect(view.getByTestId("setting-database.retention_days").textContent).toContain("database.retention_days");
+    fireEvent.input(view.getByTestId("config-search"), { target: { value: "zzz" } });
+    expect(view.getByTestId("nothing-matches").textContent).toContain("No setting matches “zzz”.");
+  });
+
+  it("says when nothing is overridden", async () => {
+    const view = await renderConfig();
+    expect(view.getByTestId("config-overrides").textContent).toContain("Nothing is overridden");
+  });
+});
+
+describe("ConfigPage loading and errors", () => {
   it("shows loading state while fetching", () => {
     server.use(http.get("/api/config", () => new Promise(() => {})));
     const { container } = renderWithAppState(<ConfigPage />);
@@ -27,115 +139,5 @@ describe("ConfigPage", () => {
     const { findByRole } = renderWithAppState(<ConfigPage />);
     const alert = await findByRole("alert");
     expect(alert.textContent).toBeTruthy();
-  });
-
-  it("renders the schema-driven view after loading", async () => {
-    const { findByTestId } = renderWithAppState(<ConfigPage />);
-    expect(await findByTestId("config-schema-view")).toBeDefined();
-  });
-
-  it("renders a 'general' section for flat top-level fields", async () => {
-    const { findByTestId } = renderWithAppState(<ConfigPage />);
-    expect(await findByTestId("config-section-general")).toBeDefined();
-  });
-
-  it("renders the web_api group using its ui.group_label", async () => {
-    const { findByTestId } = renderWithAppState(<ConfigPage />);
-    expect(await findByTestId("config-section-web-api")).toBeDefined();
-  });
-
-  it("renders all expected group sections", async () => {
-    const { findByTestId } = renderWithAppState(<ConfigPage />);
-    await findByTestId("config-schema-view");
-    for (const section of ["general", "web-api", "logging", "lifecycle", "apps", "scheduler", "file-watcher"]) {
-      expect(await findByTestId(`config-section-${section}`)).toBeDefined();
-    }
-  });
-
-  it("applies ui.label override — 'Base URL' instead of 'Base Url'", async () => {
-    const { findByText } = renderWithAppState(<ConfigPage />);
-    expect(await findByText("Base URL")).toBeDefined();
-  });
-
-  it("applies ui.group_label override — section heading reads 'Web API' not 'Web Api'", async () => {
-    const { findByRole } = renderWithAppState(<ConfigPage />);
-    // The web_api group heading should use ui.group_label "Web API" (not humanized "Web Api").
-    // Use heading role to disambiguate from field labels that also read "Web API" (logging.web_api).
-    expect(await findByRole("heading", { name: "Web API" })).toBeDefined();
-  });
-
-  it("shows humanized label for un-annotated field — 'Dev Mode'", async () => {
-    const { findByText } = renderWithAppState(<ConfigPage />);
-    expect(await findByText("Dev Mode")).toBeDefined();
-  });
-
-  it("renders a boolean value as a true/false badge", async () => {
-    server.use(http.get("/api/config", () => HttpResponse.json(createSystemConfig({ dev_mode: true }))));
-    const { findByTestId } = renderWithAppState(<ConfigPage />);
-    const cell = await findByTestId("config-value-dev_mode");
-    expect(cell.textContent).toContain("true");
-  });
-
-  it("renders a path value as code-styled text", async () => {
-    server.use(http.get("/api/config", () => HttpResponse.json(createSystemConfig({ data_dir: "/my/data" }))));
-    const { findByText } = renderWithAppState(<ConfigPage />);
-    expect(await findByText("/my/data")).toBeDefined();
-  });
-
-  it("renders a nested group field value", async () => {
-    server.use(
-      http.get("/api/config", () =>
-        HttpResponse.json(
-          createSystemConfig({
-            web_api: {
-              run: true,
-              run_ui: true,
-              ui_hot_reload: false,
-              host: "0.0.0.0",
-              port: 9000,
-              cors_origins: [],
-            },
-          }),
-        ),
-      ),
-    );
-    const { findByTestId } = renderWithAppState(<ConfigPage />);
-    const portCell = await findByTestId("config-value-port");
-    expect(portCell.textContent).toContain("9000");
-  });
-
-  it("masks a secret field — shows mask sentinel, not plaintext", async () => {
-    server.use(http.get("/api/config", () => HttpResponse.json(createSystemConfig({ token: "••••••••" }))));
-    const { findByTestId } = renderWithAppState(<ConfigPage />);
-    const cell = await findByTestId("config-value-token");
-    // Shows the mask placeholder, not a real token value.
-    expect(cell.textContent).toContain("••••••••");
-    // Plaintext should not appear.
-    expect(cell.textContent).not.toContain("realtoken");
-  });
-
-  it("shows 'not set' for an unset secret field", async () => {
-    server.use(http.get("/api/config", () => HttpResponse.json(createSystemConfig({ token: null }))));
-    const { findByTestId } = renderWithAppState(<ConfigPage />);
-    const cell = await findByTestId("config-value-token");
-    expect(cell.textContent).toContain("not set");
-  });
-
-  it("renders directory field under the apps group", async () => {
-    server.use(
-      http.get("/api/config", () =>
-        HttpResponse.json(createSystemConfig({ apps: { warn_unconfigured: true, directory: "/my/apps" } })),
-      ),
-    );
-    const { findByTestId } = renderWithAppState(<ConfigPage />);
-    const dirCell = await findByTestId("config-value-directory");
-    expect(dirCell.textContent).toContain("/my/apps");
-  });
-
-  it("renders startup_timeout_seconds under lifecycle group", async () => {
-    const { findByTestId } = renderWithAppState(<ConfigPage />);
-    await findByTestId("config-section-lifecycle");
-    const cell = await findByTestId("config-value-startup_timeout_seconds");
-    expect(cell.textContent).toContain("30");
   });
 });
