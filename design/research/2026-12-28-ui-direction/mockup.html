@@ -79,7 +79,7 @@ legend { font-size: 14px; padding: 0 0 4px; }
 .bar { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 36px; min-height: 58px; border-bottom: 1px solid var(--line-page); max-width: 1140px; }
 .bar .back { color: var(--accent); }
 .range { display: flex; margin-inline-start: auto; background: var(--panel); border: 1px solid var(--edge); border-radius: 9px; padding: 3px; font-size: 14px; box-shadow: var(--raise-small); }
-.range span { padding: 5px 12px; border-radius: 6px; color: var(--ink-dim); white-space: nowrap; }
+.range :is(span, button) { padding: 5px 12px; border-radius: 6px; color: var(--ink-dim); white-space: nowrap; }
 .range .on { color: var(--accent); background: var(--accent-bg); font-weight: 600; }
 
 /* Page */
@@ -241,7 +241,15 @@ button.part:hover { background: var(--hover); }
 .within { padding: 0 8px 14px 32px; font-size: 15px; }
 .within pre { margin: 4px 0 10px; padding: 12px 14px; background: var(--page); border-radius: 8px; font: 13px/1.55 "Geist Mono", ui-monospace, monospace; overflow-x: auto; }
 .within .plain { padding: 0; }
-.froze { margin: 10px 0 4px; }
+.froze { margin: 10px 0 0; }
+.count > span .dim { display: block; font-size: 15px; }
+.light.idle { background: var(--idle-dot); }
+.within h4 { margin: 12px 0 2px; }
+.tally { list-style: none; margin: 0; padding: 0; max-width: 560px; }
+.tally li { display: flex; justify-content: space-between; gap: 16px; padding: 2px 0; }
+.tally .plain { margin-inline-end: 0; min-height: 0; }
+.tally li > span:first-child { display: flex; flex-wrap: wrap; gap: 0 14px; }
+.within > p + .logged { margin-top: 8px; }
 .within .who { display: none; }
 .within .line { grid-template-columns: 112px 10px minmax(0, 1fr); padding-inline: 0; }
 .within .time { text-align: start; }
@@ -271,7 +279,7 @@ button.part:hover { background: var(--hover); }
   .more { min-height: 44px; }
   .jobs button, .options button { min-height: 44px; }
   .bar { padding: 8px 14px; }
-  .range span { padding-inline: 9px; }
+  .range :is(span, button) { padding-inline: 9px; }
   .jobs { padding-inline-start: 60px; }
   .rules { padding-inline-start: 14px; }
   .rule { grid-template-columns: minmax(0, 1fr); gap: 8px; }
@@ -291,6 +299,7 @@ button.part:hover { background: var(--hover); }
   .headline .plain, .unlisted .plain { min-height: 44px; }
   .within .line { grid-template-columns: 0 auto minmax(0, 1fr); }
   .within .about { padding-inline-start: 8px; }
+  .tally .plain { min-height: 44px; }
   .counted { padding-inline-start: 42px; }
 }
 @media (max-width: 600px) { .stage { padding-inline: 0; } }
@@ -412,7 +421,7 @@ const DAYS = { "12-29": "Today", "12-28": "Yesterday" };
 const OUTCOME = { success: "Accepted", pending: "Waiting", rejected: "Refused", connection_lost: "No answer, connection lost", unresolved: "No answer", not_sent: "Never sent" };
 // Hassette's own parts: name, what it does, the services in it.
 const PARTS = [
-  ["Home Assistant", "Connected since 15:22. Following 212 entities.", ["WebsocketService", "ApiResource", "StateProxy", "StateManager", "Api"]],
+  ["Home Assistant", "Connected since 15:22.", ["WebsocketService", "ApiResource", "StateProxy", "StateManager", "Api"]],
   ["Events and handlers", "Passes events to the handlers that match, and runs them.", ["EventStreamService", "BusService", "Bus", "CommandExecutor", "SyncExecutorService"]],
   ["Scheduler", "Starts jobs when they're due.", ["SchedulerService", "Scheduler"]],
   ["App loading", "Starts apps, and reloads them when a file changes.", ["AppHandler", "AppBootstrapCoordinator", "FileWatcherService"]],
@@ -422,26 +431,60 @@ const PARTS = [
   ["Web UI and API", "Serves this site and the command line.", ["WebApiService", "RuntimeQueryService", "WebUiWatcherService"]],
 ];
 // What happened to Hassette itself: when, part, level, text, what it meant, technical detail.
-const RECONNECTED = ["12-29 15:22:02", "Home Assistant", "w", "Lost the connection for 6 seconds", "Handlers didn't see anything that changed in Home Assistant during those 6 seconds.", "WebsocketClosedError: close code 1006"];
-const RESTARTED = ["12-29 03:12:40", "Hassette", "i", "Restarted, and was down for 48 seconds", "Handlers and jobs didn't run during those 48 seconds. It was stopped normally.", ""];
-const FREEZES = [
-  ["12-29 14:41:18", "Hassette", "i", "Froze for 0.5 seconds", "Events and jobs had to wait until this code finished, then ran as normal. Solar totals was running then, but wasn't the cause.", "json/decoder.py:361 in raw_decode\naiohttp/client_reqrep.py:758 in json"],
-  ["12-29 09:20:03", "Hassette", "i", "Froze for 0.2 seconds", "Events and jobs had to wait until this code finished, then ran as normal. No app was running then.", "sqlite3/dbapi2.py:88 in execute"],
-  ["12-28 20:15:40", "Hassette", "i", "Froze for 0.1 seconds", "Events and jobs had to wait until this code finished, then ran as normal. No app was running then.", "gc collection"],
+const HAPPENED = [
+  ["12-29 15:22:02", "Home Assistant", "w", "Lost the connection for 6 seconds", "Handlers didn't see anything that changed in Home Assistant during those 6 seconds.", "WebsocketClosedError: close code 1006"],
+  ["12-29 03:12:40", "Hassette", "i", "Restarted, and was down for 48 seconds", "Handlers and jobs didn't run during those 48 seconds. It was stopped normally.", ""],
+  ["12-27 11:20:09", "Home Assistant", "w", "Lost the connection for 40 seconds", "Handlers didn't see anything that changed in Home Assistant during those 40 seconds.", "WebsocketClosedError: close code 1006"],
+  ["12-26 21:02:10", "Hassette", "i", "Restarted, and was down for 31 seconds", "Handlers and jobs didn't run during those 31 seconds. It was stopped normally.", ""],
 ];
+const WAITED = "Events and jobs had to wait until this code finished, then ran as normal.";
+const FREEZES = [
+  ["12-29 14:41:18", "Hassette", "i", "Froze for 0.5 seconds", `${WAITED} Solar totals was running then, but wasn't the cause.`, "json/decoder.py:361 in raw_decode\naiohttp/client_reqrep.py:758 in json"],
+  ["12-29 09:20:03", "Hassette", "i", "Froze for 0.2 seconds", `${WAITED} No app was running then.`, "sqlite3/dbapi2.py:88 in execute"],
+  ["12-28 20:15:40", "Hassette", "i", "Froze for 0.1 seconds", `${WAITED} No app was running then.`, "gc collection"],
+  ["12-26 07:44:12", "Hassette", "i", "Froze for 0.4 seconds", `${WAITED} No app was running then.`, "json/decoder.py:361 in raw_decode"],
+  ["12-25 18:03:55", "Hassette", "i", "Froze for 0.2 seconds", `${WAITED} No app was running then.`, "gc collection"],
+];
+// The time ranges: when each starts, and how a sentence says it.
+const RANGES = {
+  restart: ["Since restart", "12-29 03:12:40", "since the restart at 03:12"],
+  hour: ["1h", "12-29 15:16:00", "in the last hour"],
+  day: ["24h", "12-28 16:16:00", "in the last 24 hours"],
+  week: ["7d", "12-22 16:16:00", "in the last 7 days"],
+};
+// Every counter, under the part it belongs to. Counters that lose the same thing for different reasons share a row.
+// kind: lost, failed, or skipped (on purpose, so it never counts as a problem).
+const COUNTERS = [
+  { part: "Home Assistant", id: "tracking", name: "Calls whose answer wasn't recorded", kind: "lost", means: "The call was sent, but Hassette stopped waiting to record what Home Assistant said.", reasons: ["Too many calls were waiting for an answer"] },
+  { part: "Events and handlers", id: "freezes", name: "Freezes", kind: "skipped", means: "One slow piece of code held up everything else for a moment." },
+  { part: "Events and handlers", id: "errors", name: "Error handlers that failed", kind: "failed", means: "An app's own error handler raised an error or ran out of time.", reasons: ["The error handler raised an error or timed out"] },
+  { part: "History", id: "runs", name: "Runs not saved", kind: "lost", means: "These runs still happened, but Apps and App Detail don't show them.",
+    reasons: ["Too many records were waiting to be saved", "Saving kept failing", "Hassette was stopping", "The database rejected the record", "Hassette hadn't finished starting", "Saving stopped with an error", "The handler or job was never recorded"] },
+  { part: "History", id: "calls", name: "Calls to Home Assistant not saved", kind: "lost", means: "These calls were still sent, but the run doesn't list them.", reasons: ["The record was dropped before it was saved"] },
+  { part: "History", id: "changes", name: "Restarts and status changes not saved", kind: "lost", means: "What happened may be missing a restart or a lost connection.", reasons: ["The record was dropped before it was saved"] },
+  { part: "History", id: "misses", name: "Events that didn't pass a filter, not saved", kind: "lost", means: "Activity may be missing a “did not pass filter” row.", reasons: ["Saving failed"] },
+  { part: "History", id: "unsavedfreezes", name: "Freezes not saved", kind: "lost", means: "The number of freezes above may be too low.", reasons: ["Too many records were waiting to be saved"] },
+  { part: "History", id: "own", name: "Hassette's own runs, left out on purpose", kind: "skipped", means: "Hassette's own routine work runs all day, so it isn't saved. Failures are.", reasons: ["Routine, and it succeeded"], totals: { restart: 684, hour: 52, day: 1284, week: 8940 } },
+  { part: "Logs", id: "lines", name: "Log lines not saved", kind: "lost", means: "Logs doesn't show these lines.", reasons: ["Too many lines were waiting in memory", "Too many records were waiting to be saved"] },
+  { part: "Web UI and API", id: "browsers", name: "Browsers disconnected for falling behind", kind: "skipped", means: "The page reconnects by itself and loads what it missed.", reasons: ["The browser was too slow to keep up"] },
+];
+// What was counted, by state of Hassette: counter, reason, count, first and last time. The backend would store one of these for each 5 minutes with any.
+const COUNTED = {
+  gaps: [["runs", 0, 12, "12-29 14:40:07", "12-29 14:44:31"], ["lines", 1, 31, "12-29 14:40:09", "12-29 14:44:52"], ["lines", 1, 9, "12-29 14:45:03", "12-29 14:45:40"]],
+};
 // Each state of Hassette: the headline and its detail and tint, the part with the problem as [name, level, status, text, error, service], and what else happened.
 const HEALTH = {
-  ok: { title: "Hassette is working normally.", detail: "It lost Home Assistant once in the last 24 hours, for 6 seconds, and restarted once.", events: [] },
+  ok: { title: "Hassette is working normally.", events: [] },
   lost: { title: "Can't reach Home Assistant.", detail: "The connection dropped at 16:13. Until it's back, handlers don't see changes and calls to Home Assistant fail. Scheduled jobs still run.", tint: "bad",
     part: ["Home Assistant", "bad", "Not connected", "Disconnected since 16:13, last tried at 16:15. Device states are from 16:13.", "ClientConnectorError: Cannot connect to host homeassistant.local:8123 (Connection refused)", "WebsocketService"],
     events: [["12-29 16:13:20", "Home Assistant", "e", "Lost the connection, and it isn't back yet", "Handlers haven't seen anything that changed in Home Assistant since then.", "ClientConnectorError: Cannot connect to host homeassistant.local:8123 (Connection refused)"]] },
   failed: { title: "App loading isn't fully working.", detail: "Hassette stopped watching for file changes at 13:05, so editing an app won't reload it. Everything else is working.", tint: "bad",
     part: ["App loading", "bad", "Failed", "Apps are running, but won't reload when a file changes. Restarting Hassette starts it again.", "OSError: [Errno 28] inotify watch limit reached", "FileWatcherService"],
     events: [["12-29 13:05:11", "App loading", "e", "Stopped watching for file changes", "Editing an app won't reload it until Hassette restarts.", "OSError: [Errno 28] inotify watch limit reached"]] },
-  gaps: { title: "Some history is missing.", detail: "12 runs and 40 log lines from 14:40 to 14:44 weren't saved. Those runs still happened. Saving works again now.", tint: "warn",
-    part: ["History", "warn", "12 runs not saved", "Saving again since 14:44.", "The queue of records waiting to be saved was full.", ""],
-    also: ["Logs", "warn", "40 lines not saved", "Saving again since 14:44.", "The queue of records waiting to be saved was full.", ""],
-    events: [["12-29 14:40:07", "History", "w", "Didn't save 12 runs and 40 log lines, until 14:44", "Those runs still happened, but Apps, App Detail and Logs don't show them.", "The queue of records waiting to be saved was full."]] },
+  gaps: { title: "Some history is missing.", detail: "12 runs and 40 log lines from 14:40 to 14:45 weren't saved. Those runs still happened. Saving works again now.", tint: "warn",
+    part: ["History", "warn", "12 runs not saved", "Too many records were waiting to be saved. Saving again since 14:45.", "", ""],
+    also: ["Logs", "warn", "40 lines not saved", "Too many records were waiting to be saved. Saving again since 14:45.", "", ""],
+    events: [["12-29 14:40:07", "History", "w", "Didn't save 12 runs and 40 log lines, until 14:45", "Those runs still happened, but Apps, App Detail and Logs don't show them.", ""]] },
 };
 const CONTROLS = {
   page: ["Page", { apps: "Apps", detail: "App Detail", logs: "Logs", diagnostics: "Diagnostics" }],
@@ -461,7 +504,7 @@ const SHAPES = {
 };
 SHAPES.bad = SHAPES.warn;
 
-const state = { health: "ok", part: null, happened: null, freezes: false, view: "action", order: "newest", page: "apps", tab: "activity", situation: "0", sort: "newest", look: "light", width: "desktop", handler: null, open: null, search: "", only: [], find: "", allCalls: false, menu: null, expanded: [], app: null, level: [], line: null, moment: null, later: 0, earlier: 0, caughtUp: false };
+const state = { health: "ok", part: null, happened: null, range: "day", diagTab: "overview", counter: null, view: "action", order: "newest", page: "apps", tab: "activity", situation: "0", sort: "newest", look: "light", width: "desktop", handler: null, open: null, search: "", only: [], find: "", allCalls: false, menu: null, expanded: [], app: null, level: [], line: null, moment: null, later: 0, earlier: 0, caughtUp: false };
 const UNFILTERED = { handler: null, only: [], find: "", app: null, level: [], line: null };
 const AT_LATEST = { moment: null, later: 0, earlier: 0 };
 const $ = (selector) => document.querySelector(selector);
@@ -877,49 +920,83 @@ function logsPage() {
 }
 
 function partRow([name, does, services]) {
-  const health = HEALTH[state.health];
+  const health = healthNow();
   const [, level, status, text, error, service] = [health.part, health.also].find((problem) => problem?.[0] === name) ?? [];
   // A part with a problem starts open. Picking another one, or closing it, wins after that.
   const open = state.part === null ? health.part?.[0] === name : state.part === name;
   const list = services.map((each) => `<li><i class="light ${each === service ? level : ""}"></i><code>${each}</code></li>`).join("");
   return `<div class="piece"><button class="part" data-part="${name}" aria-expanded="${open}"><i class="light ${level ?? ""}"></i><span><b>${name}</b><span class="dim">${text ?? does}</span></span><span class="status ${level ?? "good"}">${status ?? "Working"}</span></button>
-    ${open ? `<div class="within">${error ? `<pre>${esc(error)}</pre>` : ""}<ul class="services">${list}</ul>${name === "Events and handlers" ? freezeList() : ""}</div>` : ""}</div>`;
+    ${open ? `<div class="within">${error ? `<pre>${esc(error)}</pre>` : ""}<ul class="services">${list}</ul>${COUNTERS.some((counter) => counter.part === name) ? `<p class="froze"><button class="plain" data-counters="${name}">See its counters</button></p>` : ""}</div>` : ""}</div>`;
 }
 
-/** Short freezes rarely matter, so they're only here, under the part that had to wait. */
-function freezeList() {
-  const link = `<button class="plain" data-freezes aria-expanded="${state.freezes}">${state.freezes ? "Hide them" : "Show them"}</button>`;
-  return `<p class="froze">Froze ${FREEZES.length} times in the last 24 hours, for half a second at most. ${link}</p>${state.freezes ? FREEZES.map(happenedRow).join("") : ""}`;
+const inRange = (at) => at >= RANGES[state.range][1];
+// Missing history is in the past, so a range that starts after it doesn't report it.
+const healthNow = () => (state.health === "gaps" && !HEALTH.gaps.events.some(([at]) => inRange(at)) ? HEALTH.ok : HEALTH[state.health]);
+const dayOf = (at) => DAYS[at.slice(0, 5)] ?? `Dec ${at.slice(3, 5)}`;
+
+/** "Lost Home Assistant twice and restarted once", for the time range. */
+function calmDetail() {
+  const times = (n) => (n === 1 ? "once" : n === 2 ? "twice" : `${n} times`);
+  const count = (part) => HAPPENED.filter(([at, name]) => name === part && inRange(at) && (part !== "Hassette" || state.range !== "restart")).length;
+  const [lost, restarts] = [count("Home Assistant"), count("Hassette")];
+  const said = [lost && `lost Home Assistant ${times(lost)}`, restarts && `restarted ${times(restarts)}`].filter(Boolean).join(" and ");
+  const range = RANGES[state.range][2];
+  return said ? `It ${said} ${range}.` : `It hasn't restarted or lost Home Assistant ${range}.`;
+}
+
+/** One row of Details: what was counted, how many, and when. It opens to the reasons and times. */
+function counterRow({ id, name, kind, means, reasons, totals }) {
+  const freezes = id === "freezes" ? FREEZES.filter(([at]) => inRange(at)) : null;
+  const slices = (COUNTED[state.health] ?? []).filter(([counter, , , , last]) => counter === id && inRange(last));
+  const total = freezes ? freezes.length : totals?.[state.range] ?? slices.reduce((sum, [, , n]) => sum + n, 0);
+  const level = total && kind !== "skipped" ? "warn" : "idle";
+  const open = state.counter === id;
+  const when = freezes?.length ? `Longest ${Math.max(...freezes.map(([, , , text]) => Number(text.match(/[\d.]+/)[0])))} seconds, last at ${freezes[0][0].slice(6, 11)}${freezes[0][0].startsWith(TODAY) ? "" : `, ${dayOf(freezes[0][0])}`}` : slices.length ? `${dayOf(slices[0][3])}, ${slices[0][3].slice(6, 11)} to ${slices.at(-1)[4].slice(6, 11)}` : "";
+  const why = reasons?.length > 1 || total ? (reasons ?? []).map((reason, index) => {
+    const n = totals ? total : slices.filter(([, at]) => at === index).reduce((sum, [, , count]) => sum + count, 0);
+    return `<li class="${n ? "" : "dim"}"><span>${reason}</span><span class="n">${n.toLocaleString("en-US")}</span></li>`;
+  }).join("") : "";
+  const times = slices.map(([, , n, first, last]) => `<li><span>${dayOf(first)}, ${first.slice(6)} to ${last.slice(6)} <button class="plain" data-since="${first}">Logs around this time</button></span><span class="n">${n}</span></li>`).join("");
+  return `<div class="piece"><button class="part count" data-counter="${id}" aria-expanded="${open}"><i class="light ${level}"></i><span>${name}${when ? `<span class="dim">${when}</span>` : ""}</span><span class="n ${level === "warn" ? "warn" : total ? "" : "dim"}">${total.toLocaleString("en-US")}</span></button>
+    ${open ? `<div class="within"><p>${means}</p>${why ? `<h4>Reasons</h4><ul class="tally">${why}</ul>` : ""}${times ? `<h4>When</h4><ul class="tally">${times}</ul>` : ""}${freezes?.map(happenedRow).join("") ?? ""}</div>` : ""}</div>`;
+}
+
+function countersTab() {
+  const parts = PARTS.map(([name]) => [name, COUNTERS.filter((counter) => counter.part === name)]);
+  const without = parts.filter(([, own]) => !own.length).map(([name]) => name);
+  return `<p class="unlisted" style="margin-top:18px">What Hassette counted about itself ${RANGES[state.range][2]}. Amber means something was lost or failed.</p>
+    ${parts.filter(([, own]) => own.length).map(([name, own]) => `<h3 id="counters-${name.replaceAll(" ", "-")}">${name}</h3><div class="panel">${own.map(counterRow).join("")}</div>`).join("")}
+    <p class="unlisted" style="margin-top:18px">${without.slice(0, -1).join(", ")} and ${without.at(-1)} have no counters.</p>`;
 }
 
 function happenedRow([at, part, level, text, meaning, detail]) {
   const open = state.happened === at;
   const about = !open ? "" : `<div class="about"><p>${esc(meaning)}</p>${detail ? `<pre class="wrap">${esc(detail)}</pre>` : ""}<p><button class="plain" data-since="${at}">Logs around this time</button></p></div>`;
-  return `<div class="logged lv-${level}"><button class="line" data-happened="${at}" aria-expanded="${open}"><span class="time">${level === "i" && !at.startsWith(TODAY) ? '<span class="day">Yesterday</span> ' : ""}${at.slice(6)}</span><span class="mark"></span><span class="who">${part}</span><span class="said">${esc(text)}</span></button>${about}</div>`;
+  return `<div class="logged lv-${level}"><button class="line" data-happened="${at}" aria-expanded="${open}"><span class="time">${state.diagTab === "details" && !at.startsWith(TODAY) ? `<span class="day">${dayOf(at)}</span> ` : ""}${at.slice(6)}</span><span class="mark"></span><span class="who">${part}</span><span class="said">${esc(text)}</span></button>${about}</div>`;
 }
 
 function diagnosticsPage() {
-  const { title, detail, tint, events } = HEALTH[state.health];
+  const { title, detail, tint, events, part, also } = healthNow();
   // Like Apps: what needs a look comes first, then the rest.
-  const broken = PARTS.filter(([name]) => [HEALTH[state.health].part, HEALTH[state.health].also].some((problem) => problem?.[0] === name));
-  const listed = [...events, RECONNECTED, RESTARTED].sort((a, b) => b[0].localeCompare(a[0]));
-  const days = [["Today", true], ["Yesterday", false]].map(([day, today]) => {
-    const rows = listed.filter(([at]) => at.startsWith(TODAY) === today);
-    return rows.length ? `<h3>${day}</h3><div class="panel">${rows.map(happenedRow).join("")}</div>` : "";
-  });
-  return `<div class="top"><div class="name">Diagnostics</div><div class="dim small">Hassette 0.60.0, running since 03:12</div></div>
-    ${headline(title, detail, tint ?? "good")}
+  const broken = PARTS.filter(([name]) => [part, also].some((problem) => problem?.[0] === name));
+  const listed = [...events, ...HAPPENED].filter(([at]) => inRange(at)).sort((a, b) => b[0].localeCompare(a[0]));
+  const days = [...new Set(listed.map(([at]) => dayOf(at)))].map((day) => `<h3>${day}</h3><div class="panel">${listed.filter(([at]) => dayOf(at) === day).map(happenedRow).join("")}</div>`);
+  const overview = () => `${headline(title, detail ?? calmDetail(), tint ?? "good")}
     ${broken.length ? `<div class="panel">${broken.map(partRow).join("")}</div>` : ""}
-    <div class="section"><h2>What happened</h2></div>${days.join("")}
+    <div class="section"><h2>What happened</h2></div>${days.join("") || '<div class="panel"><p class="counted" style="padding-inline-start:8px">No restarts or lost connections in this time range.</p></div>'}
     <div class="section"><h2>${broken.length ? "Everything else" : "Parts of Hassette"}</h2></div>
-    <div class="panel">${PARTS.filter((part) => !broken.includes(part)).map(partRow).join("")}</div>`;
+    <div class="panel">${PARTS.filter((each) => !broken.includes(each)).map(partRow).join("")}</div>`;
+  const tab = (value, text) => `<button data-set="diagTab" data-value="${value}" class="${state.diagTab === value ? "on" : ""}">${text}</button>`;
+  return `<div class="top"><div class="name">Diagnostics</div><div class="dim small">Hassette 0.60.0, running since 03:12</div></div>
+    <div class="tabs">${tab("overview", "Overview")}${tab("details", "Details")}</div>
+    ${state.diagTab === "details" ? countersTab() : overview()}`;
 }
 
 function draw() {
   document.documentElement.dataset.look = state.look;
   $("#frame").className = state.width === "phone" ? "phone" : "";
   $("#frame").innerHTML = show(`<div class="shell"><div class="sidebar"><b>Hassette</b><span class="${["apps", "detail"].includes(state.page) ? "on" : ""}">Apps</span><span class="${state.page === "logs" ? "on" : ""}">Logs</span><span>Config</span><span class="${state.page === "diagnostics" ? "on" : ""}">Diagnostics</span><span class="connected ${state.health === "lost" ? "bad" : ""}"><i class="live"></i>${state.health === "lost" ? "No Home Assistant" : "Connected"}</span></div>
-    <div><div class="bar">${state.page === "detail" ? '<button class="back" data-set="page" data-value="apps">‹ Apps</button>' : ""}${state.moment?.from ? '<button class="back" data-set="page" data-value="diagnostics">‹ Diagnostics</button>' : ""}${state.moment?.back ? `<button class="back" data-app="${esc(state.moment.run)}">‹ ${esc(state.moment.app)}</button>` : ""}<div class="range"><span>Since restart</span><span>1h</span><span class="${state.moment ? "" : "on"}">24h</span><span>7d</span></div></div>
+    <div><div class="bar">${state.page === "detail" ? '<button class="back" data-set="page" data-value="apps">‹ Apps</button>' : ""}${state.moment?.from ? '<button class="back" data-set="page" data-value="diagnostics">‹ Diagnostics</button>' : ""}${state.moment?.back ? `<button class="back" data-app="${esc(state.moment.run)}">‹ ${esc(state.moment.app)}</button>` : ""}<div class="range">${state.page === "diagnostics" ? Object.entries(RANGES).map(([value, [text]]) => `<button data-set="range" data-value="${value}" class="${state.range === value ? "on" : ""}">${text}</button>`).join("") : `<span>Since restart</span><span>1h</span><span class="${state.moment ? "" : "on"}">24h</span><span>7d</span>`}</div></div>
     <div class="page">${{ apps: appsPage, detail: detailPage, logs: logsPage, diagnostics: diagnosticsPage }[state.page]()}</div></div></div>`);
   document.querySelectorAll(".controls button").forEach((button) => button.setAttribute("aria-pressed", state[button.dataset.set] === button.dataset.value));
 }
@@ -933,12 +1010,12 @@ document.addEventListener("click", (event) => {
   const wasOpen = state.menu;
   if (!event.target.closest(".options")) state.menu = null;
   if (!button) return wasOpen ? draw() : undefined;
-  const { set, value, handler, run, menu: name, pick, calls, picture, app, more, choice: key, moment, around, line, only, latest, fresh, wider, part, happened, freezes, since } = button.dataset;
+  const { set, value, handler, run, menu: name, pick, calls, picture, app, more, choice: key, moment, around, line, only, latest, fresh, wider, part, happened, counter, counters, since } = button.dataset;
   if (picture !== undefined) return;
   let again;
   if (set) {
     state[set] = value;
-    if (set === "health") Object.assign(state, { part: null, happened: null });
+    if (set === "health") Object.assign(state, { part: null, happened: null, counter: null });
     if (set === "situation" || set === "page") Object.assign(state, UNFILTERED, AT_LATEST, { open: null, expanded: [], tab: "activity" });
     if (set === "tab") Object.assign(state, UNFILTERED);
   } else if (moment) {
@@ -951,9 +1028,14 @@ document.addEventListener("click", (event) => {
   } else if (happened) {
     state.happened = state.happened === happened ? null : happened;
     again = `[data-happened="${happened}"]`;
-  } else if (freezes !== undefined) {
-    state.freezes = !state.freezes;
-    again = "[data-freezes]";
+  } else if (counter) {
+    state.counter = state.counter === counter ? null : counter;
+    again = `[data-counter="${counter}"]`;
+  } else if (counters) {
+    Object.assign(state, { diagTab: "details", counter: null });
+    draw();
+    document.getElementById(`counters-${counters.replaceAll(" ", "-")}`).scrollIntoView({ block: "center" });
+    return;
   } else if (since) {
     Object.assign(state, UNFILTERED, AT_LATEST, { page: "logs", sort: "newest", moment: { app: null, h: "", at: since, run: since.slice(6), from: true } });
     window.scrollTo(0, 0);
