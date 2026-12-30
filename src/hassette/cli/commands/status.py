@@ -63,7 +63,10 @@ def print_reload_error(error: ConfigReloadError) -> None:
     ]
     if error.file is not None:
         saved = error.file_saved_at
-        lines.append(f"  File: {error.file}" + (f" (saved {cli_formatters.fmt_relative_time(saved)})" if saved else ""))
+        lines.append(
+            f"  File: {error.file}"
+            + (f" (saved {cli_formatters.fmt_relative_time(saved)})" if saved is not None else "")
+        )
     cli_output.stdout_console.print(Text("\n".join(lines), style="red"))
 
 

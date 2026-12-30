@@ -165,7 +165,7 @@ When one of those other settings changed on disk, Hassette logs a WARNING naming
 
 ### When a Reload Is Rejected {#rejected-reload}
 
-A reload that finds the config invalid, such as a TOML syntax error, an unknown key or a bad value, changes nothing: Hassette keeps running the config it had. That matters beyond the log line, because the next restart would fail on the same mistake.
+A TOML syntax error, unknown key or bad value rejects the reload. Hassette keeps running the config it had. The next restart would fail on the same mistake.
 
 Until a later reload succeeds, the rejection shows in:
 
@@ -173,7 +173,7 @@ Until a later reload succeeds, the rejection shows in:
 - a banner in the web UI
 - `config_reload_error` on `GET /api/health`, and `reload_error` on `GET /api/config`
 
-Each gives the problem, when the reload was rejected, and the file most likely at fault with when it was saved. The message never repeats a secret, though it can quote another rejected value, such as an unknown time zone.
+Each gives the problem and when the reload was rejected. It names the file most likely at fault, with its save time. The message never repeats a secret. It can quote other rejected values, such as an unknown time zone.
 
 ### State Proxy Polling
 

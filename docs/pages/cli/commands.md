@@ -50,7 +50,7 @@ Under systemd, `RestartPreventExitStatus=78` keeps a config error from restart-l
 
 Reports system health: connection state, uptime, app instance count, entity count, and version. The instance count covers every tracked instance (starting, running, or failed), so stopped and disabled apps, which have no instance, are left out. [`hassette app`](#hassette-app) lists every configured app.
 
-While the last config reload is [rejected](../core-concepts/configuration/index.md#rejected-reload), a line below the panel says what's wrong and in which file. With `--json`, it's the `config_reload_error` object.
+A [rejected config reload](../core-concepts/configuration/index.md#rejected-reload) adds lines below the panel. They say what's wrong and in which file. With `--json`, read the `config_reload_error` object.
 
 ```console
 $ hassette status
