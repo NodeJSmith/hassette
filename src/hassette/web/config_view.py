@@ -30,7 +30,7 @@ Note: the OpenAPI freshness check does not cover ``ui`` annotation content (it r
 
 import re
 from collections.abc import Callable, Iterator, Mapping, MutableMapping, MutableSequence, MutableSet, Sequence, Set
-from dataclasses import is_dataclass
+from dataclasses import InitVar, is_dataclass
 from inspect import get_annotations
 from logging import getLogger
 from types import NoneType, UnionType
@@ -424,6 +424,9 @@ def _classes_in(annotation: Any, seen: set[int] | None = None) -> Iterator[type]
     if origin is Literal:
         return
     seen = set() if seen is None else seen
+    if isinstance(annotation, InitVar):
+        yield from _classes_in(annotation.type, seen)
+        return
     if origin is Annotated:
         yield from _classes_in(get_args(annotation)[0], seen)
         return
@@ -482,7 +485,9 @@ def _declared_fields(cls: type) -> list[tuple[list[str], Any]]:
     except Exception:
         LOGGER.warning("Can't read the annotations of %s; masking it", cls, exc_info=True)
         return [([], _UNINSPECTABLE)]
-    return [([name], annotation) for name, annotation in hints.items()]
+    # `class Login(Pair[SecretStr])`: the fields it inherits still name the type variable
+    filled = [arg for base in getattr(cls, "__orig_bases__", ()) for arg in get_args(base)]
+    return [*(([name], annotation) for name, annotation in hints.items()), *(([], arg) for arg in filled)]
 
 
 def _reachable_fields(annotation: Any) -> Iterator[tuple[list[str], bool]]:

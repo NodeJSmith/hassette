@@ -324,6 +324,20 @@ class Defaulted(BaseModel, Generic[DefaultedT]):
     value: DefaultedT
 
 
+@dataclasses.dataclass
+class SetupOnly:
+    token: dataclasses.InitVar[SecretStr]
+
+
+@dataclasses.dataclass
+class Holding[T]:
+    held: T
+
+
+class FilledDataclass(Holding[SecretStr]):
+    pass
+
+
 class Cat(BaseModel):
     kind: Literal["cat"]
     pw: SecretStr
@@ -351,6 +365,8 @@ class Dog(BaseModel):
         (tuple[str, SecretStr], ["a", "b", PLAINTEXT]),
         (list[Holder], [{"PASSWORD": PLAINTEXT}]),
         (dict[str, Holder] | None, {"a": {"Password": PLAINTEXT}}),
+        (SetupOnly, {"token": PLAINTEXT}),
+        (FilledDataclass, {"held": PLAINTEXT}),
     ],
 )
 def test_secret_reached_through_any_type_is_masked(annotation: Any, value: Any) -> None:
