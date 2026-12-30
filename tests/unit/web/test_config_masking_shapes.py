@@ -33,6 +33,13 @@ from hassette.web.config_view import MASK_SENTINEL, mask_setting_values
 PLAINTEXT = "plain-text-value"
 
 
+def assert_hidden_by_type(config_cls: type[AppConfig], values: dict[str, Any]) -> None:
+    """Assert ``PLAINTEXT`` is hidden, and not by the fallback that masks every value when masking by type fails."""
+    masked = mask_setting_values(config_cls, {**values, "undeclared_host": "nas"})
+    assert PLAINTEXT not in json.dumps(masked)
+    assert masked["undeclared_host"] == "nas"
+
+
 class Aliased(BaseModel):
     token: SecretStr = Field(validation_alias=AliasChoices("api_key", "token_x"))
 
@@ -172,6 +179,7 @@ class ShapesConfig(AppConfig):
         {"anything": {"token": PLAINTEXT}},
         {"encoded": json.dumps({"api_key": PLAINTEXT})},
         {"encoded_secret": json.dumps(PLAINTEXT)},
+        {"encoded": {"tokn": PLAINTEXT}},  # hidden only because everything under a Json marker is
         {"either_dict": {"token_x": PLAINTEXT}},
         {"either_any": {"token_x": PLAINTEXT}},
         {"either_login": {"password": PLAINTEXT}},
@@ -185,7 +193,7 @@ class ShapesConfig(AppConfig):
     ],
 )
 def test_secret_in_unnamed_shape_is_masked(values: dict[str, Any]) -> None:
-    assert PLAINTEXT not in json.dumps(mask_setting_values(ShapesConfig, values))
+    assert_hidden_by_type(ShapesConfig, values)
 
 
 def test_alias_path_entry_is_masked() -> None:
@@ -387,6 +395,11 @@ class Dog(BaseModel):
     [
         (AliasKeyed, {"password": PLAINTEXT}),
         (JsonKeyed, {"blob": json.dumps({"password": PLAINTEXT})}),
+        # a misspelled key: hidden only because everything under a Json marker is
+        (Json[Holder], {"passwrd": PLAINTEXT}),
+        (Annotated[Holder, Json], {"passwrd": PLAINTEXT}),
+        (Json[Holder] | None, {"passwrd": PLAINTEXT}),
+        (list[Json[Holder]], [{"passwrd": PLAINTEXT}]),
         (RootDict, {"a": PLAINTEXT}),
         (RootList | list[int], [PLAINTEXT]),
         (RootScalar | int, PLAINTEXT),
@@ -412,7 +425,7 @@ def test_secret_reached_through_any_type_is_masked(annotation: Any, value: Any) 
     class Config(AppConfig):
         f: annotation
 
-    assert PLAINTEXT not in json.dumps(mask_setting_values(Config, {"f": value}))
+    assert_hidden_by_type(Config, {"f": value})
 
 
 def test_plain_models_in_containers_are_opened() -> None:
@@ -461,7 +474,7 @@ def test_deeply_nested_recursive_union_is_masked_quickly() -> None:
     class Config(AppConfig):
         root: Left | None = None
 
-    assert PLAINTEXT not in json.dumps(mask_setting_values(Config, {"root": value}))
+    assert_hidden_by_type(Config, {"root": value})
 
 
 type Recursive = dict[str, Recursive] | str
