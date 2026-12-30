@@ -42,8 +42,8 @@ class Intent(StrEnum):
 class IntentRecord:
     """A start, reload or stop made by hand, on a whole app or on one instance.
 
-    Kept until the next hand action on the same target, a change to the app's ``enabled`` setting, or the target
-    leaving the config. In memory only, so a Hassette restart clears it.
+    Kept until the next hand action on the same target (a reload never replaces a stop), a change to the app's
+    ``enabled`` setting, or the target leaving the config. In memory only, so a Hassette restart clears it.
     """
 
     intent: Intent
@@ -54,7 +54,7 @@ class IntentRecord:
 
 
 class HandIntents:
-    """The starts and stops made by hand, per app and per instance. An instance's record wins over its app's."""
+    """The starts, reloads and stops made by hand, per app and instance. An instance's record wins over its app's."""
 
     def __init__(self) -> None:
         self._records: dict[str, dict[str | None, IntentRecord]] = defaultdict(dict)
@@ -66,6 +66,20 @@ class HandIntents:
             self._records[app_key] = {None: record}
         else:
             self._records[app_key][instance_name] = record
+
+    def record_reload(self, app_key: str, instance_name: str | None, record: IntentRecord) -> None:
+        """Store what a reload asks: run whatever it covers that wasn't stopped by hand. Only a start lifts a stop.
+
+        With no hand stop on the app, this is ``record``. Otherwise the stops stay as they are, the whole app's
+        included, and each instance not stopped gets a record of its own.
+        """
+        records = self._records.get(app_key, {})
+        if all(existing.intent is not Intent.STOPPED for existing in records.values()):
+            self.record(app_key, instance_name, record)
+            return
+        for name in record.inputs if instance_name is None else [instance_name]:
+            if self.get(app_key, name) is not Intent.STOPPED:
+                records[name] = record
 
     def get(self, app_key: str, instance_name: str) -> Intent | None:
         """What the user last asked of this instance by hand: its own record, else its app's, else ``None``."""

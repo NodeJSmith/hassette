@@ -9,11 +9,13 @@ from hassette_wire import ActionResponse, AppAction, AppInstance, InstanceOutcom
 
 from hassette.cli.client import ACTION_TIMEOUT_HINT
 from hassette.cli.commands.app import (
+    action_message,
     cmd_app_reload,
     cmd_app_start,
     cmd_app_stop,
 )
 from hassette.cli.context import CLIContext
+from hassette.core.app_lifecycle.common import LEFT_STOPPED_REASON
 from tests.support.web_manifest_helpers import make_app_list_response, make_app_summary
 from tests.unit.cli.conftest import (
     APPS_ENDPOINT,
@@ -279,6 +281,7 @@ class TestCmdAppStart:
                 "result": "succeeded",
                 "needs_restart": False,
                 "reason": "already running",
+                "left_stopped": False,
             }
         ]
 
@@ -393,6 +396,30 @@ class TestCmdAppStop:
         code, stderr = runner.usage_error(client, cmd_app_stop, "my_app", instance="nope", yes=True)
         assert code == 1
         assert "Instance not found" in stderr
+
+
+def _reloaded(name: str, reason: str | None = None) -> InstanceOutcome:
+    return InstanceOutcome(instance_name=name, result="succeeded", needs_restart=False, reason=reason)
+
+
+def _left_stopped(name: str) -> InstanceOutcome:
+    return InstanceOutcome(instance_name=name, result="succeeded", reason=LEFT_STOPPED_REASON, left_stopped=True)
+
+
+class TestReloadLeftStoppedMessage:
+    def test_says_left_stopped_when_nothing_was_started(self) -> None:
+        outcomes = [_left_stopped("a"), _left_stopped("b")]
+
+        assert (
+            action_message("reload", "my_app", None, outcomes) == f"App 'my_app' left stopped ({LEFT_STOPPED_REASON})"
+        )
+
+    def test_names_the_stopped_instance_when_others_reloaded(self) -> None:
+        outcomes = [_left_stopped("a"), _reloaded("b")]
+
+        message = action_message("reload", "my_app", None, outcomes)
+
+        assert message == f"App 'my_app' reloaded; a left stopped ({LEFT_STOPPED_REASON})"
 
 
 class TestCmdAppReload:

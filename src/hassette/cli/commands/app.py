@@ -2,7 +2,7 @@
 
 import sys
 from collections import Counter
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from typing import Any, Literal
 
 from hassette_wire import (
@@ -15,6 +15,7 @@ from hassette_wire import (
     AppSummary,
     DebugCaptureRequest,
     DebugCaptureResponse,
+    InstanceOutcome,
     ReloadResponse,
 )
 
@@ -203,12 +204,22 @@ def confirmation_prompt(action: AppAction, key: str, instance: str | None) -> st
     return f"{action.capitalize()} app {key!r}?"
 
 
-def action_message(action: AppAction, key: str, instance: str | None) -> str:
-    """Return the success message for a completed ``action``, naming the instance when one was targeted."""
-    verb = ACTION_PAST_TENSE[action]
-    if instance is not None:
-        return f"Instance {instance!r} of {key!r} {verb}"
-    return f"App {key!r} {verb}"
+def action_message(action: AppAction, key: str, instance: str | None, outcomes: Sequence[InstanceOutcome] = ()) -> str:
+    """Return the success message for a completed ``action``, naming the instance when one was targeted.
+
+    Instances a reload left stopped are named when others reloaded. Any notes from ``outcomes`` follow in parentheses.
+    """
+    subject = f"Instance {instance!r} of {key!r}" if instance is not None else f"App {key!r}"
+    left = [outcome.instance_name for outcome in outcomes if outcome.left_stopped]
+    if not left:
+        message = f"{subject} {ACTION_PAST_TENSE[action]}"
+    elif len(left) == len(outcomes):
+        message = f"{subject} left stopped"
+    else:
+        message = f"{subject} {ACTION_PAST_TENSE[action]}; {', '.join(left)} left stopped"
+    if reasons := list(dict.fromkeys(outcome.reason for outcome in outcomes if outcome.reason)):
+        message = f"{message} ({'; '.join(reasons)})"
+    return message
 
 
 def confirm_or_exit(client: HassetteCLIClient, action: AppAction, question: str, ctx: CLIContext) -> None:
@@ -239,9 +250,7 @@ def run_app_action(key: str, action: AppAction, instance: str | None, yes: bool,
     result = client.post_with_instance_routing(key, action, instance)
     warn_on_instance_mismatch(key, instance, result.instance_name)
 
-    message = action_message(action, key, instance)
-    if reasons := list(dict.fromkeys(outcome.reason for outcome in result.outcomes if outcome.reason)):
-        message = f"{message} ({'; '.join(reasons)})"
+    message = action_message(action, key, instance, result.outcomes)
     detail = {
         "app_key": result.app_key,
         "action": result.action,
@@ -296,7 +305,8 @@ def cmd_app_reload(
 ) -> None:
     """Reload an app or app instance (POST /api/apps/{key}/reload), or several apps (POST /api/apps/reload).
 
-    Naming an app restarts it on the code already loaded. ``--changed`` loads edited code and config from disk, and
+    Naming an app restarts it on the code already loaded. No reload starts an app or instance that was stopped on
+    purpose; ``start`` does. ``--changed`` loads edited code and config from disk, and
     restarts only the apps an edit affects, without asking first. ``--all`` reads the config and all app code again,
     then restarts every running or failed app. Both exit 1 when an app they acted on failed, or was refused because it
     needs a hassette restart. ``--changed`` leaves an app that had already failed alone, unless an edit

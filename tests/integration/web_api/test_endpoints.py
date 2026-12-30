@@ -295,6 +295,7 @@ class TestAppEndpoints:
                 "result": "succeeded",
                 "needs_restart": False,
                 "reason": "already running",
+                "left_stopped": False,
             }
         ]
 

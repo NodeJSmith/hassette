@@ -42,6 +42,19 @@ const FAILURE_TOAST_MS = 15_000;
 /** Notes on an instance the action had nothing to do to. */
 const NOTHING_TO_DO = /^already /;
 
+type Outcome = ActionResponse["outcomes"][number];
+
+/** The instances the action changed: not already where it would put them, nor left stopped by a reload. */
+function actedOn(outcomes: readonly Outcome[]): Outcome[] {
+  return outcomes.filter((entry) => !entry.left_stopped && !NOTHING_TO_DO.test(entry.reason ?? ""));
+}
+
+/** "kitchen left stopped" for the instances a reload didn't start, else nothing. */
+function leftStoppedLine(outcomes: readonly Outcome[]): string[] {
+  const left = outcomes.filter((entry) => entry.left_stopped).map((entry) => entry.instance_name);
+  return left.length > 0 ? [`${nameList(left)} left stopped`] : [];
+}
+
 function capitalized(text: string): string {
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
@@ -53,13 +66,14 @@ function reportPartialFailure(appKey: string, name: ActionName, error: ApiError)
   const failed = outcomes.filter((entry) => entry.result !== "succeeded");
   // A removed or blocked app's refusal also lists what it stopped on the way, all succeeded: its message says why.
   if (outcomes.length < 2 || failed.length === 0) return false;
-  const done = outcomes.filter((entry) => entry.result === "succeeded" && !NOTHING_TO_DO.test(entry.reason ?? ""));
+  const done = actedOn(outcomes).filter((entry) => entry.result === "succeeded");
   const lines = failed.map((entry) => {
     const reason = entry.reason ?? (entry.result === "refused" ? "needs a Hassette restart" : "failed");
     const restart = entry.result === "failed" && entry.needs_restart ? "; it needs a Hassette restart" : "";
     return `${entry.instance_name}: ${reason}${restart}`;
   });
   if (done.length > 0) lines.push(`${capitalized(outcome)}: ${nameList(done.map((entry) => entry.instance_name))}.`);
+  lines.push(...leftStoppedLine(outcomes).map((line) => `${line}.`));
   toast.error(`Failed to ${verb} ${failed.length} of ${outcomes.length} instances of '${appKey}'`, {
     description: lines.join("\n"),
     classNames: { description: "whitespace-pre-line" },
@@ -95,19 +109,23 @@ async function performAction(appKey: string, name: ActionName, instance?: string
     }
     throw err;
   }
-  const done = response.outcomes.filter((entry) => !NOTHING_TO_DO.test(entry.reason ?? ""));
+  const done = actedOn(response.outcomes);
+  const several = response.outcomes.length > 1;
   let subject = instance ? `Instance '${instance}' of '${appKey}'` : `App '${appKey}'`;
-  if (!instance && response.outcomes.length > 1 && done.length > 0) {
+  if (!instance && several && done.length > 0) {
     subject = `${nameList(done.map((entry) => entry.instance_name))} of '${appKey}'`;
   }
-  // A success can carry a note, such as newer code on disk that this action didn't load.
-  const notes = [
-    ...new Set((response.outcomes.length > 1 ? done : response.outcomes).flatMap((o) => (o.reason ? [o.reason] : []))),
-  ];
+  const nothingStarted = done.length === 0 && response.outcomes.some((entry) => entry.left_stopped);
+  // A success can carry a note, such as newer code on disk that this action didn't load. With several instances,
+  // the ones left stopped are named instead of repeating their reason.
+  const reasons = (several ? done : response.outcomes).flatMap((o) => (o.reason ? [o.reason] : []));
+  const notes = [...new Set([...(several ? leftStoppedLine(response.outcomes) : []), ...reasons])];
+  const show = nothingStarted ? toast.info : toast.success;
+  const title = `${subject} ${nothingStarted ? "left stopped" : outcome}`;
   if (notes.length > 0) {
-    toast.success(`${subject} ${outcome}`, { description: notes.join("; ") });
+    show(title, { description: notes.join("; ") });
   } else {
-    toast.success(`${subject} ${outcome}`);
+    show(title);
   }
 }
 

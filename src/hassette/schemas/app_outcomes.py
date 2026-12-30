@@ -38,6 +38,8 @@ class InstanceOutcome:
     reason: str | None = None
     """The failure or refusal, or a note on a success that wasn't plain (``already running``, a reload's
     failed stop)."""
+    left_stopped: bool = False
+    """Whether a reload left the instance stopped because it was stopped on purpose. ``result`` is ``SUCCEEDED``."""
 
     @property
     def is_newly_flagged(self) -> bool:

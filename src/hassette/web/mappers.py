@@ -116,6 +116,7 @@ def instance_outcome_from(outcome: CoreInstanceOutcome) -> InstanceOutcome:
         result=outcome.result.value,
         needs_restart=outcome.needs_restart,
         reason=outcome.reason,
+        left_stopped=outcome.left_stopped,
     )
 
 

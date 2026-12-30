@@ -23,8 +23,20 @@ const DOOR: AppResult = {
   action: "reload",
   result: "failed",
   outcomes: [
-    { instance_name: "front", result: "failed", needs_restart: false, reason: "no module named notify" },
-    { instance_name: "back", result: "failed", needs_restart: false, reason: "no module named notify" },
+    {
+      instance_name: "front",
+      result: "failed",
+      needs_restart: false,
+      reason: "no module named notify",
+      left_stopped: false,
+    },
+    {
+      instance_name: "back",
+      result: "failed",
+      needs_restart: false,
+      reason: "no module named notify",
+      left_stopped: false,
+    },
   ],
 };
 const OLD: AppResult = { app_key: "old", action: "stop", result: "succeeded", outcomes: [] };
