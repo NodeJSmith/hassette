@@ -180,22 +180,22 @@
       "title": "AppsChangedWsMessage",
       "type": "object"
     },
-    "ConfigChangedData": {
+    "ConfigReadData": {
       "description": "Payload for a config re-read, sent whether it was applied or rejected.\n\nCarries no fields: it is a signal to refetch what is shown about the config, including\n``SystemStatusResponse.config_reload_error``.",
       "properties": {},
-      "title": "ConfigChangedData",
+      "title": "ConfigReadData",
       "type": "object"
     },
-    "ConfigChangedWsMessage": {
-      "description": "Envelope for ``ConfigChangedData``.",
+    "ConfigReadWsMessage": {
+      "description": "Envelope for ``ConfigReadData``.",
       "properties": {
         "type": {
-          "const": "config_changed",
+          "const": "config_read",
           "title": "Type",
           "type": "string"
         },
         "data": {
-          "$ref": "#/$defs/ConfigChangedData"
+          "$ref": "#/$defs/ConfigReadData"
         },
         "timestamp": {
           "title": "Timestamp",
@@ -207,7 +207,7 @@
         "data",
         "timestamp"
       ],
-      "title": "ConfigChangedWsMessage",
+      "title": "ConfigReadWsMessage",
       "type": "object"
     },
     "ConnectedData": {
@@ -813,7 +813,7 @@
     "mapping": {
       "app_status_changed": "#/$defs/AppStatusChangedWsMessage",
       "apps_changed": "#/$defs/AppsChangedWsMessage",
-      "config_changed": "#/$defs/ConfigChangedWsMessage",
+      "config_read": "#/$defs/ConfigReadWsMessage",
       "connected": "#/$defs/ConnectedWsMessage",
       "connectivity": "#/$defs/ConnectivityWsMessage",
       "entity_state_changed": "#/$defs/EntityStateChangedWsMessage",
@@ -849,7 +849,7 @@
       "$ref": "#/$defs/EntityStateChangedWsMessage"
     },
     {
-      "$ref": "#/$defs/ConfigChangedWsMessage"
+      "$ref": "#/$defs/ConfigReadWsMessage"
     }
   ]
 }

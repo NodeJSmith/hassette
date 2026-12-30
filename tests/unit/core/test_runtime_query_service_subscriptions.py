@@ -57,7 +57,7 @@ class TestSubscriptionWiring:
         ("topic", "listener", "message_type"),
         [
             (Topic.HASSETTE_EVENT_APP_LOAD_COMPLETED, "on_apps_changed", "apps_changed"),
-            (Topic.HASSETTE_EVENT_CONFIG_READ, "on_config_read", "config_changed"),
+            (Topic.HASSETTE_EVENT_CONFIG_READ, "on_config_read", "config_read"),
         ],
     )
     async def test_on_initialize_wires_refetch_signals_to_broadcast(

@@ -286,8 +286,7 @@ class HassetteConfig(ExcludeExtrasMixin, BaseSettings):
     @property
     def toml_files(self) -> set[Path]:
         """Return the existing TOML files that are loaded, including ``*.local.toml`` overlays."""
-        base_files = list(self._locations.toml_files)
-        return filter_paths_to_unique_existing([*base_files, *local_overlay_paths(base_files)])
+        return filter_paths_to_unique_existing(toml_paths(self._locations))
 
     def get_watchable_files(self) -> set[Path]:
         """Return a set of files to watch for changes."""
@@ -450,6 +449,7 @@ class HassetteConfig(ExcludeExtrasMixin, BaseSettings):
             check_explicit_locations(locations)
         build = ConfigBuild(environ, locations)
         # before reading, so a save that lands during the read counts as unread
+        read_at = Instant.now()
         file_times = read_file_times(config_file_paths(locations))
         try:
             with open_build(build):
@@ -483,7 +483,7 @@ class HassetteConfig(ExcludeExtrasMixin, BaseSettings):
         layers = (*build.layers, *build.secret_layers, *toml_layers(type(self), build.toml_tables))
         env_names = {name: str_aliases(info) for name, info in type(self).model_fields.items() if str_aliases(info)}
         provenance = Provenance(layers, environ, env_names, self._load_inputs.cli_flags)
-        self._state = ConfigState.from_load(dict(setting_items(self)), provenance, file_times)
+        self._state = ConfigState.from_load(dict(setting_items(self)), provenance, file_times, read_at=read_at)
 
     def reload(self) -> None:
         """Re-read every source and adopt the app-facing settings, only if the whole config is valid.
@@ -500,7 +500,6 @@ class HassetteConfig(ExcludeExtrasMixin, BaseSettings):
             ConfigError: The configuration on disk is invalid; the running config is unchanged.
         """
         inputs = self._load_inputs
-        started = Instant.now()
         try:
             candidate = type(self)(
                 environ=inputs.environ,
@@ -520,7 +519,9 @@ class HassetteConfig(ExcludeExtrasMixin, BaseSettings):
         for name in RELOADABLE_SETTINGS:
             object.__setattr__(self, name, getattr(candidate, name))
         loaded = candidate.state
-        self._state.accept(dict(setting_items(candidate)), loaded.boot_provenance, loaded.file_times, read_at=started)
+        self._state.accept(
+            dict(setting_items(candidate)), loaded.boot_provenance, loaded.file_times, read_at=loaded.loaded_at
+        )
 
     def model_post_init(self, *args: Any) -> None:
         """Set default values for any unset fields after initialization."""
@@ -601,8 +602,13 @@ def record_init_layer(
 
 def config_file_paths(locations: ConfigLocations) -> list[Path]:
     """Every file a load reads if it exists: the TOML files, their local overlays and the ``.env`` files."""
+    return [*toml_paths(locations), *locations.env_files]
+
+
+def toml_paths(locations: ConfigLocations) -> list[Path]:
+    """The TOML files a load reads if they exist: the base files, then their local overlays."""
     toml_files = list(locations.toml_files)
-    return [*toml_files, *local_overlay_paths(toml_files), *locations.env_files]
+    return [*toml_files, *local_overlay_paths(toml_files)]
 
 
 def toml_layers(settings_cls: type[BaseSettings], tables: list[TomlTable]) -> list[SettingLayer]:

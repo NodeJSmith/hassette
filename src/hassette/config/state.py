@@ -60,7 +60,7 @@ class RejectedLoad:
     """A reload that found the config invalid, so nothing changed."""
 
     message: str
-    """What is wrong, without any copy of the rejected value: it can be a secret."""
+    """What is wrong. Never repeats a secret; another rejected value, such as a time zone, can be quoted."""
     rejected_at: Instant
     file: Path | None
     """The file the mistake is most likely in: the one the error names, else the last one saved since the config was
@@ -88,10 +88,10 @@ class ConfigState:
 
     @classmethod
     def from_load(
-        cls, values: Mapping[str, Any], provenance: Provenance, file_times: Mapping[Path, float]
+        cls, values: Mapping[str, Any], provenance: Provenance, file_times: Mapping[Path, float], *, read_at: Instant
     ) -> "ConfigState":
-        """The state of a config that was just built."""
-        return cls(values, provenance, provenance, Instant.now(), file_times)
+        """The state of a config that was just built, having started reading at ``read_at``."""
+        return cls(values, provenance, provenance, read_at, file_times)
 
     def source_of(self, key: str) -> SettingSource:
         """Where the running value of the setting ``key`` came from."""
@@ -113,14 +113,15 @@ class ConfigState:
 
     def reject(self, exc: Exception, files: Iterable[Path]) -> None:
         """Record a reload that failed with ``exc`` after looking at ``files``."""
-        changed = self.changed_files(files)
+        message = describe_rejection(exc)
         path = exc.path if isinstance(exc, ConfigError) else None
+        if path is None and self.rejected is not None and self.rejected.message == message:
+            path = self.rejected.file  # the same mistake still stands, whatever was saved since
         if path is None:
-            saved = {path: at for path, at in changed.items() if at is not None}
-            path = max(saved, key=saved.__getitem__, default=None) or next(iter(changed), None)
+            path = latest_saved(self.changed_files(files))
         saved_at_time = read_file_times([path]).get(path) if path is not None else None
         self.rejected = RejectedLoad(
-            message=describe_rejection(exc),
+            message=message,
             rejected_at=Instant.now(),
             file=path,
             file_saved_at=Instant.from_timestamp(saved_at_time) if saved_at_time is not None else None,
@@ -159,12 +160,22 @@ class ConfigState:
             )
 
 
+def latest_saved(changed: Mapping[Path, Instant | None]) -> Path | None:
+    """The file of ``changed`` saved last; a deleted one only when nothing was saved."""
+    saved = {path: at for path, at in changed.items() if at is not None}
+    if saved:
+        return max(saved, key=saved.__getitem__)
+    return next(iter(changed), None)
+
+
 def read_file_times(files: Iterable[Path]) -> dict[Path, float]:
     """The modification time of each of ``files`` that exists."""
     times: dict[Path, float] = {}
     for path in files:
         try:
             times[path] = path.stat().st_mtime
+        except FileNotFoundError:
+            continue  # most candidates, such as local overlays, usually don't exist
         except OSError:
             LOGGER.debug("Can't stat %s", path, exc_info=True)
     return times

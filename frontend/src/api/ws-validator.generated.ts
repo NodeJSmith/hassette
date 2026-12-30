@@ -91,22 +91,22 @@ const schema11 = {
       title: "AppsChangedWsMessage",
       type: "object",
     },
-    ConfigChangedData: {
+    ConfigReadData: {
       description:
         "Payload for a config re-read, sent whether it was applied or rejected.\n\nCarries no fields: it is a signal to refetch what is shown about the config, including\n``SystemStatusResponse.config_reload_error``.",
       properties: {},
-      title: "ConfigChangedData",
+      title: "ConfigReadData",
       type: "object",
     },
-    ConfigChangedWsMessage: {
-      description: "Envelope for ``ConfigChangedData``.",
+    ConfigReadWsMessage: {
+      description: "Envelope for ``ConfigReadData``.",
       properties: {
-        type: { const: "config_changed", title: "Type", type: "string" },
-        data: { $ref: "#/$defs/ConfigChangedData" },
+        type: { const: "config_read", title: "Type", type: "string" },
+        data: { $ref: "#/$defs/ConfigReadData" },
         timestamp: { title: "Timestamp", type: "number" },
       },
       required: ["type", "data", "timestamp"],
-      title: "ConfigChangedWsMessage",
+      title: "ConfigReadWsMessage",
       type: "object",
     },
     ConnectedData: {
@@ -415,7 +415,7 @@ const schema11 = {
     { $ref: "#/$defs/ExecutionCompletedWsMessage" },
     { $ref: "#/$defs/AppsChangedWsMessage" },
     { $ref: "#/$defs/EntityStateChangedWsMessage" },
-    { $ref: "#/$defs/ConfigChangedWsMessage" },
+    { $ref: "#/$defs/ConfigReadWsMessage" },
   ],
 };
 const schema36 = {
@@ -4330,21 +4330,21 @@ function validate23(data, { instancePath = "", parentData, parentDataProperty, r
   return errors === 0;
 }
 const schema34 = {
-  description: "Envelope for ``ConfigChangedData``.",
+  description: "Envelope for ``ConfigReadData``.",
   properties: {
-    type: { const: "config_changed", title: "Type", type: "string" },
-    data: { $ref: "#/$defs/ConfigChangedData" },
+    type: { const: "config_read", title: "Type", type: "string" },
+    data: { $ref: "#/$defs/ConfigReadData" },
     timestamp: { title: "Timestamp", type: "number" },
   },
   required: ["type", "data", "timestamp"],
-  title: "ConfigChangedWsMessage",
+  title: "ConfigReadWsMessage",
   type: "object",
 };
 const schema35 = {
   description:
     "Payload for a config re-read, sent whether it was applied or rejected.\n\nCarries no fields: it is a signal to refetch what is shown about the config, including\n``SystemStatusResponse.config_reload_error``.",
   properties: {},
-  title: "ConfigChangedData",
+  title: "ConfigReadData",
   type: "object",
 };
 function validate26(data, { instancePath = "", parentData, parentDataProperty, rootData = data } = {}) {
@@ -4384,13 +4384,13 @@ function validate26(data, { instancePath = "", parentData, parentDataProperty, r
             ];
             return false;
           }
-          if ("config_changed" !== data0) {
+          if ("config_read" !== data0) {
             validate26.errors = [
               {
                 instancePath: instancePath + "/type",
                 schemaPath: "#/properties/type/const",
                 keyword: "const",
-                params: { allowedValue: "config_changed" },
+                params: { allowedValue: "config_read" },
                 message: "must be equal to constant",
               },
             ];
@@ -4410,7 +4410,7 @@ function validate26(data, { instancePath = "", parentData, parentDataProperty, r
                 validate26.errors = [
                   {
                     instancePath: instancePath + "/data",
-                    schemaPath: "#/$defs/ConfigChangedData/type",
+                    schemaPath: "#/$defs/ConfigReadData/type",
                     keyword: "type",
                     params: { type: "object" },
                     message: "must be object",
@@ -4582,7 +4582,7 @@ function validate10(data, { instancePath = "", parentData, parentDataProperty, r
             vErrors = vErrors === null ? validate23.errors : vErrors.concat(validate23.errors);
             errors = vErrors.length;
           }
-        } else if (tag0 === "config_changed") {
+        } else if (tag0 === "config_read") {
           if (!validate26(data, { instancePath, parentData, parentDataProperty, rootData })) {
             vErrors = vErrors === null ? validate26.errors : vErrors.concat(validate26.errors);
             errors = vErrors.length;

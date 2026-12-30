@@ -12,7 +12,7 @@ export type WsServerMessage =
   | ExecutionCompletedWsMessage
   | AppsChangedWsMessage
   | EntityStateChangedWsMessage
-  | ConfigChangedWsMessage;
+  | ConfigReadWsMessage;
 /**
  * Enumeration for resource status.
  */
@@ -319,11 +319,11 @@ export interface DeclaredEntity {
   available?: boolean;
 }
 /**
- * Envelope for ``ConfigChangedData``.
+ * Envelope for ``ConfigReadData``.
  */
-export interface ConfigChangedWsMessage {
-  type: "config_changed";
-  data: ConfigChangedData;
+export interface ConfigReadWsMessage {
+  type: "config_read";
+  data: ConfigReadData;
   timestamp: number;
 }
 /**
@@ -332,7 +332,7 @@ export interface ConfigChangedWsMessage {
  * Carries no fields: it is a signal to refetch what is shown about the config, including
  * ``SystemStatusResponse.config_reload_error``.
  */
-export interface ConfigChangedData {
+export interface ConfigReadData {
   [k: string]: never;
 }
 

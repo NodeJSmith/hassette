@@ -288,11 +288,11 @@ class AppChangeReconcilerMixin:
             self.hassette.config.reload()
         except Exception as exc:  # an invalid config on disk (ConfigError) needs no traceback; a bug does
             problem = describe_rejection(exc)
-            await self._announce_config_change()
+            await self._announce_config_read()
             self.logger.error("Config reload rejected: %s", problem, exc_info=not isinstance(exc, ConfigError))
             raise ReloadConfigInvalidError(problem) from exc
 
-        await self._announce_config_change()
+        await self._announce_config_read()
         APP_CODE.add_roots(self.hassette.config)
         self.set_apps_configs(self.hassette.config.apps.manifests)
         # Restores the --app filter before the persist await, so status reads never see it cleared.
@@ -303,7 +303,7 @@ class AppChangeReconcilerMixin:
             differs=before != registry.manifests, departed=frozenset((eligible - eligible_apps(registry)) | removed)
         )
 
-    async def _announce_config_change(self) -> None:
+    async def _announce_config_read(self) -> None:
         """Say that the config was read again, so a dashboard refetches what it shows about it."""
         await self.hassette.send_event(HassetteSimpleEvent.from_topic(topic=Topic.HASSETTE_EVENT_CONFIG_READ))
 

@@ -88,8 +88,9 @@ export function ConfigRejectedBanner() {
 
   return (
     <AlertShell tone="danger" className="mx-8 mb-2 text-sm" role="alert" data-testid="config-rejected-banner">
-      <strong>Your last config edit isn&rsquo;t being used.</strong> Hassette kept the settings it had before, and a
-      restart would fail until the mistake is fixed.
+      <strong>Your last config edit isn&rsquo;t being used.</strong> Hassette rejected it{" "}
+      {formatRelativeTime(error.rejected_at)} and kept the settings it had before. A restart could fail until this is
+      fixed.
       <p className="mt-1 break-words">{error.message}</p>
       {error.file && (
         <p className="mt-1 break-all text-muted-foreground">

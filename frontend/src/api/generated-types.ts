@@ -1876,7 +1876,7 @@ export interface components {
         ConfigReloadError: {
             /**
              * Message
-             * @description What is wrong. Never repeats a rejected value.
+             * @description What is wrong. A secret is never repeated; another rejected value, such as a time zone, can be quoted.
              */
             message: string;
             /**
@@ -1886,8 +1886,8 @@ export interface components {
             rejected_at: number;
             /**
              * File
-             * @description The path of the file the mistake is in: the one the error names, else the last one saved since Hassette read
-             *     its config. ``None`` when no file changed.
+             * @description The path of the file the mistake is most likely in: the one the error names, else the last one saved since
+             *     Hassette read its config. ``None`` when no file changed.
              */
             file?: string | null;
             /**

@@ -53,7 +53,7 @@ class AppsChangedData(BaseModel):
     """
 
 
-class ConfigChangedData(BaseModel):
+class ConfigReadData(BaseModel):
     """Payload for a config re-read, sent whether it was applied or rejected.
 
     Carries no fields: it is a signal to refetch what is shown about the config, including
@@ -132,11 +132,11 @@ class ConnectivityWsMessage(BaseModel):
     timestamp: float
 
 
-class ConfigChangedWsMessage(BaseModel):
-    """Envelope for ``ConfigChangedData``."""
+class ConfigReadWsMessage(BaseModel):
+    """Envelope for ``ConfigReadData``."""
 
-    type: Literal["config_changed"]
-    data: ConfigChangedData
+    type: Literal["config_read"]
+    data: ConfigReadData
     timestamp: float
 
 
@@ -222,6 +222,6 @@ WsServerMessage = Annotated[
     | ExecutionCompletedWsMessage
     | AppsChangedWsMessage
     | EntityStateChangedWsMessage
-    | ConfigChangedWsMessage,
+    | ConfigReadWsMessage,
     Field(discriminator="type"),
 ]

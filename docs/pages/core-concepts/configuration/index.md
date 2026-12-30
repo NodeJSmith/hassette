@@ -173,7 +173,7 @@ Until a later reload succeeds, the rejection shows in:
 - a banner in the web UI
 - `config_reload_error` on `GET /api/health`, and `reload_error` on `GET /api/config`
 
-Each gives the problem, when the reload was rejected, and the file to fix with when it was saved. The message never repeats the rejected value.
+Each gives the problem, when the reload was rejected, and the file most likely at fault with when it was saved. The message never repeats a secret, though it can quote another rejected value, such as an unknown time zone.
 
 ### State Proxy Polling
 

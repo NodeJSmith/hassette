@@ -12,7 +12,7 @@ from hassette_wire import (
     AppStatus,
     AppStatusChangedData,
     BootIssue,
-    ConfigChangedData,
+    ConfigReadData,
     ConnectivityData,
     EntityStateChangedData,
     ExecutionCompletedData,
@@ -63,7 +63,7 @@ WS_EVENT_ENTITY_STATE_CHANGED: Final = "entity_state_changed"
 WS_EVENT_APP_STATUS_CHANGED: Final = "app_status_changed"
 WS_EVENT_SERVICE_STATUS: Final = "service_status"
 WS_EVENT_APPS_CHANGED: Final = "apps_changed"
-WS_EVENT_CONFIG_CHANGED: Final = "config_changed"
+WS_EVENT_CONFIG_READ: Final = "config_read"
 WS_EVENT_EXECUTION_COMPLETED: Final = "execution_completed"
 
 SERVICE_ROLE_PATH = "payload.data.role"
@@ -268,7 +268,7 @@ class RuntimeQueryService(Resource):
 
     async def on_config_read(self) -> None:
         """Broadcast a refetch signal after the config was read again."""
-        self.build_and_broadcast(WS_EVENT_CONFIG_CHANGED, ConfigChangedData())
+        self.build_and_broadcast(WS_EVENT_CONFIG_READ, ConfigReadData())
 
     async def on_ws_connected(self) -> None:
         """Broadcast a ``connectivity`` message reporting the Home Assistant connection as up."""

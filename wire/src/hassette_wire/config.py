@@ -42,12 +42,12 @@ class ConfigReloadError(BaseModel):
     model_config = ConfigDict(use_attribute_docstrings=True)
 
     message: str
-    """What is wrong. Never repeats a rejected value."""
+    """What is wrong. A secret is never repeated; another rejected value, such as a time zone, can be quoted."""
     rejected_at: float
     """When the reload was rejected, in epoch seconds."""
     file: str | None = None
-    """The path of the file the mistake is in: the one the error names, else the last one saved since Hassette read
-    its config. ``None`` when no file changed."""
+    """The path of the file the mistake is most likely in: the one the error names, else the last one saved since
+    Hassette read its config. ``None`` when no file changed."""
     file_saved_at: float | None = None
     """When ``file`` was saved, in epoch seconds."""
 
