@@ -8,6 +8,7 @@ export function NotFoundPage() {
   return (
     <div
       className="flex flex-1 flex-col gap-8 p-[var(--spacing-18)] text-center max-mobile:p-3 max-small-mobile:p-2"
+      data-look="new"
       data-testid="not-found-page"
     >
       <h1>Page not found</h1>
