@@ -37,6 +37,9 @@ class AppConfig(BaseSettings):
         env_ignore_empty=True,
         use_attribute_docstrings=True,
         env_file=INHERIT_HASSETTE_ENV_FILES,
+        # A validation error's text is logged and served as the app's error message, and the rejected
+        # input can be a secret written under the wrong key.
+        hide_input_in_errors=True,
     )
 
     @classmethod

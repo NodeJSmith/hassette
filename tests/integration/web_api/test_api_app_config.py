@@ -12,6 +12,7 @@ from httpx2 import AsyncClient, Response
 from pydantic import BaseModel, SecretStr
 from whenever import Instant
 
+from hassette.config import HassetteConfig
 from hassette.config.state import PendingRestart, RejectedLoad
 from hassette.web.config_view import MASK_SENTINEL
 from tests.integration.conftest import make_manifest_mock
@@ -137,7 +138,7 @@ class TestAppConfigEndpoint:
 
     async def test_disabled_app_secrets_masked_without_schema(self, client, mock_hassette) -> None:
         """A disabled app has no running instance and no loaded class, so no schema is
-        available — every string value is masked as a safe floor so a secret never leaks.
+        available, every value is masked as a safe floor so a secret never leaks.
         """
         # app_cls=None: no live instance for a disabled app — the path the old code left unmasked.
         response = await get_app_config(
@@ -150,11 +151,11 @@ class TestAppConfigEndpoint:
 
         data = response.json()
         assert data["enabled"] is False
-        # The plaintext secret never reaches the wire — string values are masked.
+        # The plaintext secret never reaches the wire.
         assert "hunter2" not in response.text
         assert data["app_config"]["password"] == MASK_SENTINEL
-        # Non-string values (which can never be a secret) stay visible.
-        assert data["app_config"]["retries"] == 3
+        # A number can be a secret too (a PIN), so it is masked like a string.
+        assert data["app_config"]["retries"] == MASK_SENTINEL
         assert data["config_schema"] is None
         # Secrets stay masked in the TOML output too.
         assert "hunter2" not in data["config_toml"]
@@ -190,8 +191,9 @@ class TestAppConfigEndpoint:
         )
 
         cfg = config_toml_section(response)
-        assert cfg["host"] == "localhost"
-        assert cfg["port"] == 8080
+        # Undeclared keys are masked; only the None one is left out.
+        assert cfg["host"] == MASK_SENTINEL
+        assert cfg["port"] == MASK_SENTINEL
         assert "token" not in cfg
 
     async def test_none_values_in_lists_omitted_from_toml(self, client, mock_hassette) -> None:
@@ -204,8 +206,8 @@ class TestAppConfigEndpoint:
         )
 
         cfg = config_toml_section(response)
-        assert cfg["tags"] == ["a", "b"]
-        assert cfg["nested"] == [{"x": 1}]
+        assert cfg["tags"] == [MASK_SENTINEL, MASK_SENTINEL]
+        assert cfg["nested"] == [{"x": MASK_SENTINEL}]
 
     async def test_autostart_returned(self, client, mock_hassette) -> None:
         """Response includes autostart from the manifest."""
@@ -246,6 +248,7 @@ class UnmaskedKeyConfig(BaseModel):
 class MaskedKeyConfig(BaseModel):
     """Stub app config: api_key is SecretStr — schema marks it writeOnly/password."""
 
+    instance_name: str = ""
     api_key: SecretStr
 
 
@@ -498,7 +501,7 @@ class TestGlobalConfigManifestMasking:
         assert manifests["my_app"]["app_config"]["api_key"] == "my-real-value"
 
     async def test_safe_floor_when_no_schema(self, client, mock_hassette) -> None:
-        """When no app class is available, every string value is masked as a safe floor."""
+        """When no app class is available, every value is masked as a safe floor."""
         mock_hassette.config.apps.manifests = {}
         response = await get_global_config(
             client,
@@ -508,7 +511,7 @@ class TestGlobalConfigManifestMasking:
 
         app_config = response.json()["config_values"]["apps"]["manifests"]["disabled_app"]["app_config"]
         assert app_config["password"] == MASK_SENTINEL
-        assert app_config["retries"] == 3
+        assert app_config["retries"] == MASK_SENTINEL
 
     async def test_plaintext_never_appears_in_response_body(self, client, mock_hassette) -> None:
         """Plaintext of a SecretStr field must not appear anywhere in the response body."""
@@ -601,3 +604,23 @@ async def test_an_app_that_is_not_running_lists_only_what_its_entry_sets(client,
     assert instance["instance_name"] == "porch"
     assert instance["complete"] is False
     assert set(instance["values"]) == set(instance["sources"]) == {"instance_name", "delay"}
+
+
+async def test_global_config_omits_app_tables_as_written(client, mock_hassette, tmp_path: Path) -> None:
+    """``apps.apps`` holds each app's config exactly as written, so it never leaves the process."""
+    toml = tmp_path / "hassette.toml"
+    toml.write_text("""
+[hassette.web_api]
+auth_enabled = false
+[hassette.apps.demo]
+filename = "demo.py"
+class_name = "Demo"
+config = { TOKEN = "as-written-value" }
+""")
+    mock_hassette.config = HassetteConfig(config_file=toml, env_file=[])
+
+    response = await client.get("/api/config")
+
+    assert response.status_code == 200, response.text
+    assert "apps" not in response.json()["config_values"]["apps"]
+    assert "as-written-value" not in response.text

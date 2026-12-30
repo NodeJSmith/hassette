@@ -585,15 +585,15 @@ def _set_debug_capture(
 async def get_app_config(app_key: str, hassette: HassetteDep) -> AppConfigResponse:
     """Return the app configuration with schema-driven masking for the given app key.
 
-    Secret fields are masked by type: any field declared ``SecretStr`` is replaced
-    by a masked placeholder; plain ``str`` fields are never masked by name.
+    A value is shown only when the config class declares its key with a type that can't hold
+    a secret; ``SecretStr``, ``Secret[...]``, undeclared keys and unrecognized types are
+    replaced by a masked placeholder. Plain ``str`` fields are never masked by name.
     The ``config_schema`` is fully inlined (no ``$ref`` nodes remain).
 
-    Masking needs the app's config schema. It comes from the running instance when the
+    Masking needs the app's config class. It comes from the running instance when the
     app is active, otherwise from the app class if it has already been loaded. When no
-    schema can be obtained (a disabled app whose class was never loaded, or a class whose
-    schema generation fails), every string value is masked as a safe floor so no secret
-    leaks — the masked path is the only path.
+    class can be had (a disabled app whose class was never loaded) or its schema
+    generation fails, every value is masked as a safe floor.
     """
     manifest = _require_manifest(app_key, hassette)
 

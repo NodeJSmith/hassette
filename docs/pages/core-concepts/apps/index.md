@@ -61,7 +61,11 @@ The app's key from `hassette.toml` is not an `AppConfig` field. Hassette exposes
 
 ### Secret Fields
 
-A field declared [`SecretStr`][pydantic.SecretStr] is masked wherever Hassette surfaces the config — the dashboard Config tab shows a masked placeholder, never the value. Masking follows the type, not the name: a `str` named `api_key` renders in full, while a `SecretStr` named anything renders masked.
+A field declared [`SecretStr`][pydantic.SecretStr] (or `SecretBytes`, or `Secret[...]`) is masked wherever Hassette surfaces the config — the dashboard Config tab shows a masked placeholder, never the value. Masking follows the type, not the name: a `str` named `api_key` renders in full, while a `SecretStr` named anything renders masked.
+
+Hassette only shows a value it can tell is not a secret. A config key your `AppConfig` doesn't declare (a typo, the wrong case, an extra setting) is masked. So is a field typed `Any` or with a custom class, because it could hold anything. To see a value, declare the field with a plain type: a scalar, an enum, or a list, dict or `BaseModel` of them.
+
+The rejected input is also left out of a config validation error, in the log and in the app's error message.
 
 ```python
 --8<-- "pages/core-concepts/apps/snippets/app_config_secret.py"
