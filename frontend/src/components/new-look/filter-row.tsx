@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 
 /** The row of dropdowns above a list, with a `SearchBox` at its far end. On a phone the search takes its own line. */
 export function FilterRow({ children }: { children: ReactNode }) {
-  return <div className="mb-3 flex flex-wrap items-center gap-2.5">{children}</div>;
+  return <div className="mb-3 flex flex-wrap items-center gap-2.5 max-mobile:gap-x-1.5">{children}</div>;
 }
 
 interface SearchBoxProps {
