@@ -206,7 +206,18 @@ def test_predicate_summarize_golden_service_data_where_callable_condition() -> N
 
 def test_predicate_summarize_golden_service_data_where_multi_key() -> None:
     pred = ServiceDataWhere(spec={"entity_id": "light.kitchen", "brightness": 255, "transition": 2})
-    assert pred.summarize() == "entity_id = light.kitchen, brightness = 255, transition = 2"
+    assert pred.summarize() == "(entity_id = light.kitchen and brightness = 255 and transition = 2)"
+    assert summarize_top_level(pred) == "entity_id = light.kitchen and brightness = 255 and transition = 2"
+
+
+def test_predicate_summarize_negated_multi_key_service_data_where() -> None:
+    pred = ~ServiceDataWhere({"entity_id": "light.a", "brightness": 200})
+    assert pred.summarize() == "not (entity_id = light.a and brightness = 200)"
+
+
+def test_predicate_summarize_multi_key_service_data_where_inside_any_of() -> None:
+    pred = ServiceDataWhere({"entity_id": "light.a", "brightness": 200}) | DomainMatches("light")
+    assert pred.summarize() == "((entity_id = light.a and brightness = 200) or domain light)"
 
 
 def test_predicate_summarize_golden_service_data_where_with_condition_object() -> None:
