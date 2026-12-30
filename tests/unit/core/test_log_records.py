@@ -21,7 +21,7 @@ from hassette.exceptions import ConfigError
 from hassette.testing.config import LATEST_MIGRATION_VERSION
 from hassette.utils.aiosqlite_utils import connect_daemon
 from tests.support.factories import make_query_service
-from tests.support.log_factories import make_log_record_dict
+from tests.support.log_factories import make_log_record_entry
 from tests.support.sql import count_rows
 
 from .conftest import TELEMETRY_TEST_DDL as DDL
@@ -100,6 +100,7 @@ class TestMigration001LogRecords:
             "level",
             "logger_name",
             "func_name",
+            "file_name",
             "lineno",
             "message",
             "exc_info",
@@ -170,7 +171,7 @@ class TestRestartPersistence:
         run_migrations_to_head(db_path)
 
         records = [
-            make_log_record_dict(
+            make_log_record_entry(
                 seq=i,
                 timestamp=time.time(),
                 logger_name="hassette.test",
@@ -179,7 +180,7 @@ class TestRestartPersistence:
                 message=f"persist_{i}",
                 app_key="test_app",
                 execution_id="exec-restart-test",
-            )
+            ).to_dict()
             for i in range(5)
         ]
 
@@ -203,7 +204,7 @@ class TestRestartPersistence:
 
 def _make_rollback_test_record(now: float) -> dict:
     """Single log-record dict shared by the executemany-failure rollback tests below."""
-    return make_log_record_dict(
+    return make_log_record_entry(
         seq=1,
         timestamp=now,
         logger_name="my.logger",
@@ -213,7 +214,7 @@ def _make_rollback_test_record(now: float) -> dict:
         app_key="my_app",
         instance_name="my_app_0",
         execution_id="exec-001",
-    )
+    ).to_dict()
 
 
 class TestInsertLogRecords:
@@ -221,7 +222,7 @@ class TestInsertLogRecords:
         """insert_log_records() inserts records that are queryable."""
         now = time.time()
         records = [
-            make_log_record_dict(
+            make_log_record_entry(
                 seq=1,
                 timestamp=now,
                 logger_name="my.logger",
@@ -231,8 +232,8 @@ class TestInsertLogRecords:
                 app_key="my_app",
                 instance_name="my_app_0",
                 execution_id="exec-001",
-            ),
-            make_log_record_dict(
+            ).to_dict(),
+            make_log_record_entry(
                 seq=2,
                 timestamp=now + 0.001,
                 level="WARNING",
@@ -243,7 +244,7 @@ class TestInsertLogRecords:
                 app_key="my_app",
                 instance_name="my_app_0",
                 execution_id="exec-001",
-            ),
+            ).to_dict(),
         ]
         await db_service.insert_log_records(records)
 
@@ -260,7 +261,7 @@ class TestInsertLogRecords:
         now = time.time()
         exc_text = "Traceback: something went wrong"
         records = [
-            make_log_record_dict(
+            make_log_record_entry(
                 seq=5,
                 timestamp=now,
                 level="ERROR",
@@ -272,7 +273,7 @@ class TestInsertLogRecords:
                 app_key="test_app",
                 instance_name="test_app_0",
                 execution_id="exec-xyz",
-            )
+            ).to_dict()
         ]
         await db_service.insert_log_records(records)
 
@@ -297,14 +298,14 @@ class TestInsertLogRecords:
         """Framework records with no app_key (None) are inserted correctly."""
         now = time.time()
         records = [
-            make_log_record_dict(
+            make_log_record_entry(
                 timestamp=now,
                 logger_name="hassette.core",
                 func_name="startup",
                 lineno=5,
                 message="framework log",
                 author="framework",
-            )
+            ).to_dict()
         ]
         await db_service.insert_log_records(records)
 
@@ -361,7 +362,7 @@ async def seed_log_records(db_service: DatabaseService) -> None:
     """Insert a set of log records for filter tests."""
     now = time.time()
     records = [
-        make_log_record_dict(
+        make_log_record_entry(
             seq=1,
             timestamp=now - 100,
             level="DEBUG",
@@ -372,8 +373,8 @@ async def seed_log_records(db_service: DatabaseService) -> None:
             app_key="app_a",
             instance_name="app_a_0",
             execution_id="exec-1",
-        ),
-        make_log_record_dict(
+        ).to_dict(),
+        make_log_record_entry(
             seq=2,
             timestamp=now - 50,
             logger_name="a",
@@ -383,8 +384,8 @@ async def seed_log_records(db_service: DatabaseService) -> None:
             app_key="app_a",
             instance_name="app_a_0",
             execution_id="exec-1",
-        ),
-        make_log_record_dict(
+        ).to_dict(),
+        make_log_record_entry(
             seq=3,
             timestamp=now - 25,
             level="ERROR",
@@ -395,8 +396,8 @@ async def seed_log_records(db_service: DatabaseService) -> None:
             app_key="app_b",
             instance_name="app_b_0",
             execution_id="exec-2",
-        ),
-        make_log_record_dict(
+        ).to_dict(),
+        make_log_record_entry(
             seq=4,
             timestamp=now - 10,
             level="WARNING",
@@ -405,7 +406,7 @@ async def seed_log_records(db_service: DatabaseService) -> None:
             lineno=4,
             message="framework warn",
             author="framework",
-        ),
+        ).to_dict(),
     ]
     await db_service.insert_log_records(records)
 
@@ -426,7 +427,7 @@ class TestGetLogRecords:
         now = time.time()
 
         def log(seq: int, timestamp: float, message: str) -> dict[str, object]:
-            return make_log_record_dict(
+            return make_log_record_entry(
                 seq=seq,
                 timestamp=timestamp,
                 func_name="f",
@@ -435,7 +436,7 @@ class TestGetLogRecords:
                 app_key="app_a",
                 instance_name="app_a_0",
                 execution_id="exec-1",
-            )
+            ).to_dict()
 
         records = [
             log(1, now - 10, "oldest"),
@@ -506,7 +507,7 @@ class TestGetLogRecordsByExecution:
     async def seed_for_execution(self, db_service: DatabaseService) -> None:
         now = time.time()
         records = [
-            make_log_record_dict(
+            make_log_record_entry(
                 seq=i,
                 timestamp=now + i * 0.001,
                 logger_name="x",
@@ -516,12 +517,12 @@ class TestGetLogRecordsByExecution:
                 app_key="app_x",
                 instance_name="x_0",
                 execution_id="exec-exec",
-            )
+            ).to_dict()
             for i in range(1, 6)  # 5 records
         ]
         # Also add a record for a different execution
         records.append(
-            make_log_record_dict(
+            make_log_record_entry(
                 seq=99,
                 timestamp=now + 10,
                 level="ERROR",
@@ -532,7 +533,7 @@ class TestGetLogRecordsByExecution:
                 app_key="app_y",
                 instance_name="y_0",
                 execution_id="exec-other",
-            )
+            ).to_dict()
         )
         await db_service.insert_log_records(records)
 
@@ -587,13 +588,15 @@ class TestGetLogRecordsByExecution:
 
     async def seed_mixed_authors(self, db_service: DatabaseService) -> None:
         records = [
-            make_log_record_dict(seq=1, level="DEBUG", execution_id="exec-mixed", author="app", message="app debug"),
-            make_log_record_dict(
+            make_log_record_entry(
+                seq=1, level="DEBUG", execution_id="exec-mixed", author="app", message="app debug"
+            ).to_dict(),
+            make_log_record_entry(
                 seq=2, level="INFO", execution_id="exec-mixed", author="framework", message="framework info"
-            ),
-            make_log_record_dict(
+            ).to_dict(),
+            make_log_record_entry(
                 seq=3, level="ERROR", execution_id="exec-mixed", author="framework", message="framework error"
-            ),
+            ).to_dict(),
         ]
         await db_service.insert_log_records(records)
 

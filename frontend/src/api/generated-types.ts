@@ -3329,6 +3329,12 @@ export interface components {
             logger_name: string;
             /** Func Name */
             func_name?: string | null;
+            /**
+             * File Name
+             * @description The name of the source file the line was logged from, without its directory. ``None`` for a record stored
+             *     before file names were saved.
+             */
+            file_name?: string | null;
             /** Lineno */
             lineno?: number | null;
             /** Message */
@@ -3349,6 +3355,10 @@ export interface components {
             listener_id?: number | null;
             /** Job Id */
             job_id?: number | null;
+            /**
+             * @description The handler or job that was running, including one removed since. ``None`` outside a run, and while the
+             *     run's record isn't written yet.
+             */
             handler?: components["schemas"]["HandlerRef"] | null;
         };
         /**
@@ -5375,7 +5385,7 @@ export interface operations {
                 level?: string[] | null;
                 /** @description Only records written while a handler or job with one of these handler_method values ran. */
                 handler?: string[] | null;
-                /** @description Only records whose message, traceback, function, logger, app key or running handler or job contains this text, ignoring the case of ASCII letters. */
+                /** @description Only records whose message, traceback, function, logger, file name, app key or running handler or job contains this text, ignoring the case of ASCII letters. */
                 search?: string | null;
                 /** @description Filter log lines by who wrote them. Omit for the default view: app-authored lines plus framework lines at WARNING and above. 'all' returns every line; 'app' or 'framework' returns only that author's lines. */
                 author?: ("app" | "framework" | "all") | null;
@@ -5425,7 +5435,7 @@ export interface operations {
                 app_key?: string | null;
                 /** @description App instance name. Omit for every instance of the app. */
                 instance_name?: string | null;
-                /** @description Only records whose message, traceback, function, logger, app key or running handler or job contains this text, ignoring the case of ASCII letters. */
+                /** @description Only records whose message, traceback, function, logger, file name, app key or running handler or job contains this text, ignoring the case of ASCII letters. */
                 search?: string | null;
                 /** @description Only records stored after this id. */
                 after_id?: number | null;

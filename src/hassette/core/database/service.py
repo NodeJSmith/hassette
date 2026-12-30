@@ -56,6 +56,7 @@ LOG_RECORD_COLUMNS = (
     "level",
     "logger_name",
     "func_name",
+    "file_name",
     "lineno",
     "message",
     "exc_info",

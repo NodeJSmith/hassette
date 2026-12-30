@@ -223,6 +223,7 @@ def make_log_entry(
     level: str = "INFO",
     logger_name: str = "hassette.app.test_app",
     func_name: str | None = "on_state_change",
+    file_name: str | None = None,
     lineno: int | None = 42,
     message: str = "Handler invoked",
     exc_info: str | None = None,
@@ -239,6 +240,7 @@ def make_log_entry(
         level=level,  # pyright: ignore[reportArgumentType]
         logger_name=logger_name,
         func_name=func_name,
+        file_name=file_name,
         lineno=lineno,
         message=message,
         exc_info=exc_info,

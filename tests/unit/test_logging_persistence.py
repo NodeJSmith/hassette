@@ -6,18 +6,32 @@ test_logging_capture_handler.py (LogCaptureHandler, queue handler pipeline).
 """
 
 import asyncio
+import inspect
 import logging
 import queue
 import time
 from collections.abc import Callable, Coroutine, Generator
 from contextlib import contextmanager
+from io import StringIO
+from logging.handlers import BufferingHandler
+from pathlib import Path
 from typing import Any
 from unittest.mock import MagicMock, patch
 
 import pytest
+import structlog
 
 from hassette.exceptions import WriteQueueUnavailableError
-from hassette.logging_ import DEQUEUE_TIMEOUT_SECONDS, HassetteQueueListener, LogPersistenceHandler
+from hassette.logging_ import (
+    DEQUEUE_TIMEOUT_SECONDS,
+    PY_WARNINGS_LOGGER_NAME,
+    HassetteQueueListener,
+    LogPersistenceHandler,
+)
+from hassette.logging_setup import (
+    _showwarning,  # pyright: ignore[reportPrivateUsage]
+    enable_basic_logging,
+)
 from hassette.pipeline_counters import PipelineCounter, PipelineCounters
 from tests.support.log_factories import make_log_record
 
@@ -170,6 +184,59 @@ class TestLogPersistenceHandlerBatching:
 
             handle_error.assert_called_once_with(unstamped)
             assert [row["message"] for row in handler._batch] == ["stamped"]
+
+
+class TestRecordCallSite:
+    """``record_to_dict`` stores the file name and line of the code that logged, never a directory."""
+
+    def test_stores_the_file_name_without_its_directory(self) -> None:
+        record = make_log_record(pathname="/home/someone/apps/stair_lights.py", lineno=44)
+
+        with _persistence_handler() as (handler, _loop):
+            row = handler.record_to_dict(record)
+
+        assert (row["file_name"], row["lineno"]) == ("stair_lights.py", 44)
+
+    @pytest.mark.parametrize("log_name", ["stdlib", "structlog"])
+    def test_names_the_callers_file_and_line(self, log_name: str) -> None:
+        name = f"hassette.test_call_site.{log_name}"
+        enable_basic_logging("INFO", stream=StringIO())
+        # structlog's logger goes first: only a stdlib logger it creates knows to skip structlog's own frames.
+        structlog_logger = structlog.stdlib.get_logger(name).bind() if log_name == "structlog" else None
+        stdlib_logger = logging.getLogger(name)
+        stdlib_logger.setLevel(logging.INFO)
+        collected = BufferingHandler(capacity=10)
+        stdlib_logger.addHandler(collected)
+        logger = structlog_logger or stdlib_logger
+        try:
+            line = inspect.currentframe().f_lineno + 1  # pyright: ignore[reportOptionalMemberAccess]
+            logger.info("here")
+        finally:
+            stdlib_logger.removeHandler(collected)
+        [record] = collected.buffer
+        record.author = "app"  # pyright: ignore[reportAttributeAccessIssue]
+
+        with _persistence_handler() as (handler, _loop):
+            row = handler.record_to_dict(record)
+
+        assert (row["file_name"], row["lineno"]) == (Path(__file__).name, line)
+
+    def test_captured_warning_names_where_it_was_raised(self) -> None:
+        """The record is created inside Hassette's warning hook, which is not the line to report."""
+        warnings_logger = logging.getLogger(PY_WARNINGS_LOGGER_NAME)
+        collected = BufferingHandler(capacity=10)
+        warnings_logger.addHandler(collected)
+        try:
+            _showwarning(UserWarning("careful"), UserWarning, "/home/someone/apps/stair_lights.py", 44)
+        finally:
+            warnings_logger.removeHandler(collected)
+        [record] = collected.buffer
+        record.author = "app"  # pyright: ignore[reportAttributeAccessIssue]
+
+        with _persistence_handler() as (handler, _loop):
+            row = handler.record_to_dict(record)
+
+        assert (row["file_name"], row["lineno"], row["func_name"]) == ("stair_lights.py", 44, "")
 
 
 class TestRecordLevelNormalization:

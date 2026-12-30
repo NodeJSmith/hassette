@@ -15,12 +15,17 @@ class LogEntry(BaseModel):
     Hassette's, including its lines about an app.
     """
 
+    model_config = ConfigDict(use_attribute_docstrings=True)
+
     id: int
     seq: int
     timestamp: float
     level: LogLevel
     logger_name: str
     func_name: str | None = None
+    file_name: str | None = None
+    """The name of the source file the line was logged from, without its directory. ``None`` for a record stored
+    before file names were saved."""
     lineno: int | None = None
     message: str
     exc_info: str | None = None

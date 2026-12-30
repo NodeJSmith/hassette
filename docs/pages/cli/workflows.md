@@ -100,7 +100,7 @@ hassette listener 42 --since 1h --json | jq -r '.[] | select(.status != "success
 hassette execution a1b2c3d4-e5f6-7890-abcd-ef1234567890
 ```
 
-The summary at the top shows what triggered the run: the entity and the change (`off → on`) that fired the handler, which tells a wildcard or multi-entity listener's runs apart. Below it are the log entries from that invocation: your app's lines plus framework warnings and errors. Pass `--author all` to see every line. The `Function` and `Line` columns tell you exactly where in your code each message came from.
+The summary at the top shows what triggered the run: the entity and the change (`off → on`) that fired the handler, which tells a wildcard or multi-entity listener's runs apart. Below it are the log entries from that invocation: your app's lines plus framework warnings and errors. Pass `--author all` to see every line. The `Function` and `Location` columns tell you exactly where in your code each message came from.
 
 ## Why Didn't My Listener Run?
 

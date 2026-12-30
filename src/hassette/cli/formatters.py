@@ -138,6 +138,13 @@ def fmt_log_author(value: Any) -> str:
     return "framework" if value == "framework" else ""
 
 
+def fmt_log_location(entry: LogEntry) -> str:
+    """Where the entry was logged, as ``file.py:44``, or whichever of the two it has."""
+    if entry.lineno is None:
+        return entry.file_name or EMPTY_VALUE
+    return f"{entry.file_name}:{entry.lineno}" if entry.file_name else str(entry.lineno)
+
+
 def fmt_log_message(entry: LogEntry) -> str:
     """The entry's message, with its exception's ``Type: message`` line (``ValueError: kaboom``) beneath it.
 

@@ -309,6 +309,7 @@ export function createLogEntry(overrides: Partial<LogEntry> = {}): LogEntry {
     level: "INFO",
     logger_name: "hassette.test",
     func_name: "test_func",
+    file_name: "test_app.py",
     lineno: 1,
     message: "test log message",
     exc_info: null,

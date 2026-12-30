@@ -8,6 +8,7 @@ import logging
 import sys
 from collections.abc import Callable, Mapping
 from datetime import datetime
+from pathlib import PurePath
 from typing import Any
 
 import structlog.dev
@@ -28,9 +29,10 @@ _RECORD_FIELDS = (
     "job_id",
 )
 
-# Record attributes _showwarning sets on captured warnings for LogIdentityFilter to read.
+# Record attributes _showwarning sets on captured warnings: where the warning came from.
 WARNING_CATEGORY_ATTR = "warning_category"
 WARNING_FILENAME_ATTR = "warning_filename"
+WARNING_LINENO_ATTR = "warning_lineno"
 # Record attribute CorrelationFilter stamps for the log_records table's ordering.
 SEQ_ATTR = "seq"
 # Record attributes that are not caller-supplied ``extra=`` fields: the stdlib's own (including the ``message``
@@ -46,6 +48,7 @@ _NON_EXTRA_RECORD_ATTRS = frozenset(
         *_RECORD_FIELDS,
         WARNING_CATEGORY_ATTR,
         WARNING_FILENAME_ATTR,
+        WARNING_LINENO_ATTR,
         SEQ_ATTR,
     }
 )
@@ -264,6 +267,22 @@ def persisted_level(record: logging.LogRecord) -> LogLevel:
         if record.levelno >= floor:
             return name
     return "DEBUG"
+
+
+def persisted_call_site(record: logging.LogRecord) -> dict[str, Any]:
+    """The ``func_name``, ``file_name`` and ``lineno`` ``log_records`` stores for a record.
+
+    A captured warning's record is created inside Hassette's ``_showwarning``, so it takes the warning's own
+    file and line, and no function. ``file_name`` never includes a directory.
+    """
+    warning_filename = getattr(record, WARNING_FILENAME_ATTR, None)
+    if warning_filename is not None:
+        return {
+            "func_name": "",
+            "file_name": PurePath(warning_filename).name,
+            "lineno": getattr(record, WARNING_LINENO_ATTR),
+        }
+    return {"func_name": record.funcName or "", "file_name": record.filename, "lineno": record.lineno}
 
 
 def persisted_message(record: logging.LogRecord) -> str:

@@ -204,6 +204,7 @@ def make_log_record_row(seq: int, timestamp: float, message: str, *, level: str 
         "level": level,
         "logger_name": "x",
         "func_name": "f",
+        "file_name": "a.py",
         "lineno": seq,
         "message": message,
         "exc_info": None,

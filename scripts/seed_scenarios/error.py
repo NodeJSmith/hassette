@@ -126,6 +126,8 @@ def scenario_error(ctx: SeedContext) -> None:
             level="CRITICAL",
             logger_name=f"hassette.apps.{app_key}",
             message=f"{class_name} session crashed",
+            file_name=f"{app_key}.py",
+            lineno=87,
             app_key=app_key,
             instance_name=make_instance_name(class_name, 0),
             author="app",

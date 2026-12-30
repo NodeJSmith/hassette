@@ -27,17 +27,19 @@ async def insert_line(
     author: LogAuthor = "app",
     execution_id: str | None = None,
     exc_info: str | None = None,
+    file_name: str | None = None,
     seq: int | None = None,
 ) -> None:
     await db_svc.db.execute(
         """INSERT INTO log_records
-               (seq, timestamp, level, logger_name, func_name, lineno, message,
+               (seq, timestamp, level, logger_name, func_name, file_name, lineno, message,
                 exc_info, app_key, instance_name, execution_id, author)
-           VALUES (?, ?, ?, 'hassette.test', 'write_line', 1, ?, ?, ?, 'instance_0', ?, ?)""",
+           VALUES (?, ?, ?, 'hassette.test', 'write_line', ?, 1, ?, ?, ?, 'instance_0', ?, ?)""",
         (
             next(SEQ_COUNTER) if seq is None else seq,
             ts,
             level,
+            file_name,
             message,
             exc_info,
             app_key,
@@ -186,6 +188,7 @@ async def test_filters_by_handler_method(db: DbFixture, query_service: Telemetry
         ("dim_the_hall", ["from a run"]),
         ("100%", ["battery at 100%"]),
         ("a_b", ["a_b"]),
+        ("stair_lights.py", ["from a file"]),
     ],
 )
 async def test_search_covers_message_traceback_and_handler_literally(
@@ -200,6 +203,7 @@ async def test_search_covers_message_traceback_and_handler_literally(
     await insert_line(db_svc, "battery at 1000")
     await insert_line(db_svc, "a_b")
     await insert_line(db_svc, "aXb")
+    await insert_line(db_svc, "from a file", file_name="stair_lights.py")
 
     assert await read_all_pages(query_service, search=search) == expected
 

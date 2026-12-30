@@ -60,8 +60,8 @@ LogSearchQuery = Annotated[
     str | None,
     Query(
         max_length=500,
-        description="Only records whose message, traceback, function, logger, app key or running handler or job "
-        "contains this text, ignoring the case of ASCII letters.",
+        description="Only records whose message, traceback, function, logger, file name, app key or running handler "
+        "or job contains this text, ignoring the case of ASCII letters.",
     ),
 ]
 LimitQuery = Annotated[int, Query(ge=1, le=MAX_QUERY_LIMIT)]
