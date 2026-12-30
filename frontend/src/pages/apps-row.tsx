@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 
 import { Row } from "@/components/new-look/row";
-import { Called, Flag, HandlerName, refusalReason, RunText } from "@/components/new-look/run-text";
+import { Called, Flag, HandlerName, refusalReason, RunText, unnamedCaller } from "@/components/new-look/run-text";
 import { TriggerIcon } from "@/components/new-look/trigger-icon";
 import { clockTime, dayAndTime, dayName } from "@/utils/day-time";
 import { pluralize } from "@/utils/format";
@@ -66,11 +66,7 @@ function problemLine(detail: ProblemDetail, name: EntityName): ReactNode {
     case "refused":
       return (
         <>
-          {detail.handler ? (
-            <HandlerName method={detail.handler.handler_method} />
-          ) : (
-            "A call outside any handler or job"
-          )}{" "}
+          {detail.handler ? <HandlerName method={detail.handler.handler_method} /> : unnamedCaller(detail.call)}{" "}
           <Called calls={[detail.call]} name={name} />. {sentenceEnd(refusalReason(detail.call))}
         </>
       );

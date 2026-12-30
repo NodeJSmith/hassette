@@ -5,7 +5,7 @@ import { type DeviceCall, type DeviceCalls, getDeviceCalls } from "@/api/endpoin
 import { DayHeading } from "@/components/new-look/new-look-page";
 import { Panel } from "@/components/new-look/panel";
 import { Row } from "@/components/new-look/row";
-import { Called, Flag, HandlerName, SentenceText } from "@/components/new-look/run-text";
+import { Called, Flag, HandlerName, SentenceText, unnamedCaller } from "@/components/new-look/run-text";
 import { TriggerIcon } from "@/components/new-look/trigger-icon";
 import { useQueryInvalidator } from "@/hooks/use-query-invalidator";
 import { useScopedQuery } from "@/hooks/use-scoped-query";
@@ -19,6 +19,13 @@ import { type EntityName, isRefused, startIcon, triggerSentence } from "@/utils/
 export const CALLS_SHOWN = 5;
 /** The most the server returns in one request. */
 const CALLS_LIMIT = 500;
+
+/** What flags a call that wasn't accepted, when Home Assistant didn't refuse it outright. */
+const REFUSED_FLAGS: Partial<Record<DeviceCall["call"]["outcome"], string>> = {
+  not_sent: "Never sent",
+  connection_lost: "No answer",
+  unresolved: "No answer",
+};
 
 /** The time the listed calls cover, as it reads in their heading. */
 const RANGE_HEADING: Record<TimePreset, string> = {
@@ -45,17 +52,28 @@ function heading({ devices }: DeviceCalls, search: string, range: string): strin
   return `Calls to ${what}, ${range}`;
 }
 
+/** The call with the devices the search matched first, since a row names only the first two. */
+function matchedFirst(call: DeviceCall["call"], devices: DeviceCalls["devices"]): DeviceCall["call"] {
+  const matched = new Set(devices.map((device) => `${device.kind}_id:${device.id}`));
+  const isMatched = (key: string, id: string) => matched.has(`${key}:${id}`);
+  const keys = Object.entries(call.target ?? {}).map(
+    ([key, ids]) => [key, [...ids].sort((a, b) => Number(isMatched(key, b)) - Number(isMatched(key, a)))] as const,
+  );
+  keys.sort(([a, aIds], [b, bIds]) => Number(isMatched(b, bIds[0])) - Number(isMatched(a, aIds[0])));
+  return { ...call, target: Object.fromEntries(keys) };
+}
+
 function CallRow({
   entry,
   appName,
-  severalDevices,
+  devices,
   name,
   nowMs,
 }: {
   entry: DeviceCall;
   appName: string;
-  /** Whether the heading leaves open which device, so each row has to say. */
-  severalDevices: boolean;
+  /** The devices the search matched. With several, the heading leaves open which, so each row has to say. */
+  devices: DeviceCalls["devices"];
   name: EntityName;
   nowMs: number;
 }) {
@@ -67,7 +85,7 @@ function CallRow({
     trigger_detail: entry.trigger_detail,
   };
   // "Set the state of" and "deleted" need their object even when the heading has already named it.
-  const namesDevice = severalDevices || call.kind !== "call_service";
+  const namesDevice = devices.length > 1 || call.kind !== "call_service";
   const refused = isRefused(call);
   let icon = run ? startIcon(run) : "none";
   if (refused) icon = "warn";
@@ -86,13 +104,13 @@ function CallRow({
       title={appName}
       status={
         <>
-          {refused && <Flag tone="warn">Refused</Flag>}
+          {refused && <Flag tone="warn">{REFUSED_FLAGS[call.outcome] ?? "Refused"}</Flag>}
           <span>{dayAndTime(call.sent_ts, nowMs)}</span>
         </>
       }
     >
-      {handler ? <HandlerName method={handler.handler_method} /> : "A call outside any handler or job"}{" "}
-      <Called calls={[namesDevice ? call : { ...call, target: null }]} name={name} />.{" "}
+      {handler ? <HandlerName method={handler.handler_method} /> : unnamedCaller(call)}{" "}
+      <Called calls={[namesDevice ? matchedFirst(call, devices) : { ...call, target: null }]} name={name} />.{" "}
       {run && (
         <>
           <SentenceText sentence={triggerSentence(run, name)} />.
@@ -142,7 +160,7 @@ export function DeviceCallList({ search, appNames, name, nowMs, refresh }: Devic
             key={entry.call.write_id}
             entry={entry}
             appName={appNames.get(entry.call.app_key) ?? entry.call.app_key}
-            severalDevices={found.devices.length > 1}
+            devices={found.devices}
             name={name}
             nowMs={nowMs}
           />

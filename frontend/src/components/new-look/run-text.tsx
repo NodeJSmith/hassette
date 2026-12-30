@@ -92,3 +92,9 @@ export function refusalReason({ outcome, error_message: message }: ApiWrite): st
   if (outcome === "not_sent") return "Never sent";
   return message ?? "Home Assistant refused it";
 }
+
+/** Who made a call that no handler or job is recorded for. A call with a run id has a run: it's still going, its
+ *  record was lost, or it's another app's. */
+export function unnamedCaller({ execution_id: executionId }: ApiWrite): string {
+  return executionId === null ? "A call outside any handler or job" : "A run with no record here";
+}
