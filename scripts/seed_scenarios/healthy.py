@@ -13,7 +13,16 @@ from seed_scenarios.base import (
     seed_simple_app,
     ts,
 )
-from seed_scenarios.lifecycle_events import app_lifecycle_steps, connection_lifecycle_steps, seed_session_lifecycle
+from seed_scenarios.lifecycle_events import (
+    app_lifecycle_steps,
+    connection_lifecycle_steps,
+    seed_session_lifecycle,
+    service_failure_steps,
+)
+
+RESTARTED_RUN_SECONDS = 1800.0
+"""How long the run that ends in a restart lasted."""
+RESTART_DOWN_SECONDS = 48.0
 
 
 def scenario_healthy(ctx: SeedContext) -> None:
@@ -106,3 +115,26 @@ def scenario_healthy(ctx: SeedContext) -> None:
         source_tier="framework",
         stall_duration_ms=120.0,
     )
+    seed_restart(ctx, started=len(apps) * APP_TIME_SPACING_SECONDS)
+
+
+def seed_restart(ctx: SeedContext, *, started: float) -> None:
+    """A run that lost Home Assistant, had a service fail and stopped cleanly, then the run that followed it.
+
+    Gives the timeline and the diagnostics history a restart, a lost connection and a service failure.
+    """
+    stopped = started + RESTARTED_RUN_SECONDS
+    session_id = ctx.add_session(
+        started_at=ts(started), last_heartbeat_at=ts(stopped), stopped_at=ts(stopped), status="success"
+    )
+    seed_session_lifecycle(
+        ctx,
+        session_id=session_id,
+        steps=[
+            *connection_lifecycle_steps(started, ha_restart_offset=600.0),
+            *service_failure_steps(service="FileWatcherService", at_offset=started + 900.0, down_seconds=45.0),
+        ],
+    )
+    restarted = stopped + RESTART_DOWN_SECONDS
+    session_id = ctx.add_session(started_at=ts(restarted), last_heartbeat_at=ts(restarted))
+    seed_session_lifecycle(ctx, session_id=session_id, steps=connection_lifecycle_steps(restarted))
