@@ -43,19 +43,13 @@ def called_targets_query(since_sql: str) -> str:
     """
 
 
-def target_call_count_query(since_sql: str) -> str:
-    """How many calls named any of ``:targets``."""
-    # Grouping on +write_rowid makes SQLite use its sorter, several times faster than COUNT(DISTINCT write_rowid)
-    # when many targets match.
-    return f"""
-        SELECT COUNT(*) FROM (
-            SELECT 1 FROM api_write_targets WHERE {_TARGETS_IN} {since_sql} GROUP BY +write_rowid
-        )
-    """
-
-
 def target_calls_query(since_sql: str) -> str:
-    """The newest ``:limit`` calls that named any of ``:targets``."""
+    """The newest ``:limit`` calls that named any of ``:targets``, each row carrying how many did as ``total``.
+
+    One statement, so ``total`` and the rows come from the same snapshot while calls are being written.
+    """
+    # total groups on +write_rowid, which makes SQLite use its sorter: several times faster than
+    # COUNT(DISTINCT write_rowid) when many targets match.
     return f"""
         WITH matched AS (
             SELECT DISTINCT sent_ts, write_rowid
@@ -64,7 +58,12 @@ def target_calls_query(since_sql: str) -> str:
             ORDER BY sent_ts DESC, write_rowid DESC
             LIMIT :limit
         )
-        SELECT {API_WRITE_COLUMNS}
+        SELECT {API_WRITE_COLUMNS},
+               (
+                   SELECT COUNT(*) FROM (
+                       SELECT 1 FROM api_write_targets WHERE {_TARGETS_IN} {since_sql} GROUP BY +write_rowid
+                   )
+               ) AS total
         FROM api_writes
         WHERE id IN (SELECT write_rowid FROM matched)
         ORDER BY sent_ts DESC, id DESC
@@ -98,19 +97,15 @@ class CallQueriesMixin:
         Args:
             targets: ``(kind, id)`` pairs, as ``get_called_targets`` reports them.
             since: Only calls sent at or after this Unix epoch time; ``None`` for all kept history.
-            limit: The most calls to return.
+            limit: The most calls to return; at least 1.
         """
         if not targets:
             return [], 0
         since_sql, since_params = since_clause(since, "sent_ts")
-        params: dict[str, Any] = {"targets": json.dumps(targets), **since_params}
-
-        async with self.execute(target_call_count_query(since_sql), params) as cursor:
-            count_row = await cursor.fetchone()
-        total = count_row[0] if count_row is not None else 0
-
-        query = target_calls_query(since_sql)
-        rows = await fetch_all_as_dicts(self.execute(query, {**params, "limit": limit}))
+        params: dict[str, Any] = {"targets": json.dumps(targets), "limit": limit, **since_params}
+        rows = await fetch_all_as_dicts(self.execute(target_calls_query(since_sql), params))
+        # No rows means no match: with a limit of at least 1, any match returns a row.
+        total = rows[0]["total"] if rows else 0
         runs = await self.fetch_calling_runs([row["execution_id"] for row in rows if row["execution_id"] is not None])
         return [device_call_from_row(row, runs) for row in rows], total
 
