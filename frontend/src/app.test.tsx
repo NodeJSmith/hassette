@@ -367,6 +367,21 @@ describe("App — Jump to", () => {
     await vi.waitFor(() => expect(document.activeElement).toBe(button));
   });
 
+  it("finds apps that share a display name by that name, listed by their keys", async () => {
+    const user = userEvent.setup();
+    seedManifests([
+      createAppSummary({ app_key: "upstairs", display_name: "Lighting" }),
+      createAppSummary({ app_key: "downstairs", display_name: "Lighting" }),
+    ]);
+    render(<App />);
+
+    await pressShortcut(user);
+    await user.type(await screen.findByTestId("jump-input"), "lighting");
+
+    expect((await screen.findByTestId("jump-result-app-upstairs")).textContent).toBe("upstairs");
+    expect(screen.getByTestId("jump-result-app-downstairs").textContent).toBe("downstairs");
+  });
+
   it("says so when nothing matches", async () => {
     const user = userEvent.setup();
     render(<App />);

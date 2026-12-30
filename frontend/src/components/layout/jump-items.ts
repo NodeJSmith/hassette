@@ -54,7 +54,8 @@ function appItems({ manifests, appStatuses, navigate }: JumpSources, matches: (t
   const items: JumpItem[] = [];
   for (const m of [...manifests].sort((a, b) => a.app_key.localeCompare(b.app_key))) {
     const label = names.get(m.app_key) ?? m.app_key;
-    if (matches(`${label} ${m.app_key}`)) {
+    // The label is the key when two apps share a display name, which still has to find them.
+    if (matches(`${label} ${m.app_key} ${m.display_name}`)) {
       items.push({
         id: `app-${m.app_key}`,
         label,
