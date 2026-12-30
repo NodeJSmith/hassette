@@ -113,6 +113,19 @@ describe("LogsPage", () => {
     );
   });
 
+  it("shows an opened line's call stack apart from its message", async () => {
+    serveLogs([{ ...errorLine, exc_info: null, stack: "Loop thread stack: boom" }]);
+    renderPage();
+
+    const row = await screen.findByRole("button", { expanded: false, name: /stair_lamp/ });
+    expect(row.textContent).not.toContain("Loop thread stack");
+    await userEvent.click(row);
+
+    expect(screen.getByTestId("log-line-detail").querySelector("pre")?.textContent).toContain(
+      "Loop thread stack: boom",
+    );
+  });
+
   it("lists the lines a filter in the address asks for", async () => {
     mockSearch = "level=error,warning&sort=oldest";
     serveLogs([errorLine]);

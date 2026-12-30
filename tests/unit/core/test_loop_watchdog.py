@@ -506,6 +506,29 @@ def app_frame(lineno: int, function: str = "on_motion") -> StackFrame:
     return StackFrame(filename=__file__, lineno=lineno, function=function, module=__name__)
 
 
+def test_stall_warning_and_debug_line_carry_the_stack_apart(caplog: pytest.LogCaptureFixture) -> None:
+    """The stack is the warning's ``stack`` and the DEBUG record's ``stack_info``, never part of the headline."""
+    watchdog = make_key_watchdog()
+    marker = make_attributed_marker()
+    frames = (app_frame(10),)
+
+    with caplog.at_level(logging.DEBUG, logger=loop_watchdog_module.__name__):
+        watchdog._emit_stall(marker, 0.5, frames, "attributed")
+    with pytest.warns(HassetteBlockingIOWarning) as record:
+        watchdog._emit_stall(marker, 0.5, frames, "attributed")
+
+    [debug] = [r for r in caplog.records if "Event loop stalled" in r.getMessage()]
+    warning = record[0].message
+    assert isinstance(warning, HassetteBlockingIOWarning)
+    assert "\n" not in warning.summary
+    assert "\n" not in debug.getMessage()
+    assert warning.stack is not None
+    assert warning.stack.startswith("Loop thread stack (non-framework frames):\n  File ")
+    assert debug.stack_info == warning.stack
+    assert str(warning) == f"{warning.summary}\n{warning.stack}"
+    assert debug.funcName == "_emit"
+
+
 def test_first_seen_stall_logs_debug_and_repeat_warns(caplog: pytest.LogCaptureFixture) -> None:
     """The first stall for a key is persisted and logged at DEBUG with no warning; a repeat warns."""
     on_stall = MagicMock()

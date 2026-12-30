@@ -258,6 +258,26 @@ def resolve_exc_info(
     return out
 
 
+def log_with_stack(
+    logger: logging.Logger,
+    level: int,
+    msg: str,
+    *args: object,
+    stack: str | None,
+    extra: Mapping[str, object] | None = None,
+) -> None:
+    """Log through a stdlib logger with a stack captured elsewhere as the record's ``stack_info``.
+
+    The logging methods only take ``stack_info=True``, which captures the calling thread's stack now. The record
+    names the caller of this function, as if it had logged directly.
+    """
+    if not logger.isEnabledFor(level):
+        return
+    file_name, lineno, func_name, _ = logger.findCaller(stacklevel=2)
+    record = logger.makeRecord(logger.name, level, file_name, lineno, msg, args, None, func_name, extra, stack)
+    logger.handle(record)
+
+
 def persisted_level(record: logging.LogRecord) -> LogLevel:
     """Return the highest standard level at or below the record's number, or DEBUG if it is below DEBUG.
 
@@ -286,18 +306,26 @@ def persisted_call_site(record: logging.LogRecord) -> dict[str, Any]:
 
 
 def persisted_message(record: logging.LogRecord) -> str:
-    """The message ``log_records`` stores for a record: its message with its stack appended.
+    """The message ``log_records`` stores for a record, without its stack or traceback.
 
-    The table has no stack column. A structlog-native record's message is its event dict's ``event``
-    and its stack is ``stack``, where ``StackInfoRenderer`` put it. A stdlib record's stack is
-    ``stack_info``.
+    A structlog-native record's message is its event dict's ``event``.
     """
     event_dict = structlog_event_dict(record)
     if event_dict is not None:
-        message, stack = str(event_dict.get("event", "")), event_dict.get("stack")
-    else:
-        message, stack = record.getMessage(), record.stack_info
-    return f"{message}\n{stack}" if stack else message
+        return str(event_dict.get("event", ""))
+    return record.getMessage()
+
+
+def persisted_stack(record: logging.LogRecord) -> str | None:
+    """The call stack ``log_records`` stores for a record, or ``None`` when it has none.
+
+    A structlog-native record's stack is its event dict's ``stack``, where ``StackInfoRenderer`` put it; a
+    caller's own ``stack=`` field lands there too and can be any type, so it is stored as text. A stdlib
+    record's stack is ``stack_info``.
+    """
+    event_dict = structlog_event_dict(record)
+    stack = event_dict.get("stack") if event_dict is not None else record.stack_info
+    return str(stack) if stack else None
 
 
 def persisted_exc_text(record: logging.LogRecord) -> str | None:

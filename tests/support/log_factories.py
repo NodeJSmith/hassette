@@ -11,7 +11,7 @@ from hassette.logging_ import (
     LogIdentityFilter,
     _extract_correlation_attrs,  # pyright: ignore[reportPrivateUsage]
 )
-from hassette.logging_processors import persisted_call_site, persisted_exc_text, persisted_message
+from hassette.logging_processors import persisted_call_site, persisted_exc_text, persisted_message, persisted_stack
 
 
 @dataclass
@@ -28,6 +28,7 @@ class LogRecordEntry:
     message: str
     author: LogAuthor
     exc_info: str | None = None
+    stack: str | None = None
     app_key: str | None = None
     execution_id: str | None = None
     instance_name: str | None = None
@@ -48,6 +49,7 @@ def make_log_record_entry(
     lineno: int = 1,
     message: str = "msg",
     exc_info: str | None = None,
+    stack: str | None = None,
     app_key: str | None = None,
     author: LogAuthor = "app",
     execution_id: str | None = None,
@@ -56,7 +58,7 @@ def make_log_record_entry(
     """Build a `LogRecordEntry`, defaulting every required field to a neutral placeholder.
 
     `LogRecordEntry` has eight required constructor fields, most of which are irrelevant to any
-    given assertion, plus five optional fields (`exc_info`, plus four correlation fields).
+    given assertion, plus six optional fields (`exc_info`, `stack`, plus four correlation fields).
     Every field is an explicit keyword so callers spell out only what they assert on and
     pyright still checks the rest.
     """
@@ -70,6 +72,7 @@ def make_log_record_entry(
         lineno=lineno,
         message=message,
         exc_info=exc_info,
+        stack=stack,
         app_key=app_key,
         author=author,
         execution_id=execution_id,
@@ -117,6 +120,7 @@ def build_log_entry(record: logging.LogRecord) -> LogRecordEntry:
         **persisted_call_site(record),
         message=persisted_message(record),
         exc_info=persisted_exc_text(record),
+        stack=persisted_stack(record),
         **attrs,
     )
 

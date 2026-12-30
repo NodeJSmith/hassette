@@ -27,14 +27,15 @@ async def insert_line(
     author: LogAuthor = "app",
     execution_id: str | None = None,
     exc_info: str | None = None,
+    stack: str | None = None,
     file_name: str | None = None,
     seq: int | None = None,
 ) -> None:
     await db_svc.db.execute(
         """INSERT INTO log_records
                (seq, timestamp, level, logger_name, func_name, file_name, lineno, message,
-                exc_info, app_key, instance_name, execution_id, author)
-           VALUES (?, ?, ?, 'hassette.test', 'write_line', ?, 1, ?, ?, ?, 'instance_0', ?, ?)""",
+                exc_info, stack, app_key, instance_name, execution_id, author)
+           VALUES (?, ?, ?, 'hassette.test', 'write_line', ?, 1, ?, ?, ?, ?, 'instance_0', ?, ?)""",
         (
             next(SEQ_COUNTER) if seq is None else seq,
             ts,
@@ -42,6 +43,7 @@ async def insert_line(
             file_name,
             message,
             exc_info,
+            stack,
             app_key,
             execution_id,
             author,
@@ -189,9 +191,10 @@ async def test_filters_by_handler_method(db: DbFixture, query_service: Telemetry
         ("100%", ["battery at 100%"]),
         ("a_b", ["a_b"]),
         ("stair_lights.py", ["from a file"]),
+        ("in on_door", ["stalled"]),
     ],
 )
-async def test_search_covers_message_traceback_and_handler_literally(
+async def test_search_covers_message_stack_traceback_and_handler_literally(
     db: DbFixture, query_service: TelemetryQueryService, search: str, expected: list[str]
 ) -> None:
     db_svc, _ = db
@@ -204,6 +207,7 @@ async def test_search_covers_message_traceback_and_handler_literally(
     await insert_line(db_svc, "a_b")
     await insert_line(db_svc, "aXb")
     await insert_line(db_svc, "from a file", file_name="stair_lights.py")
+    await insert_line(db_svc, "stalled", stack='  File "apps/door.py", line 3, in on_door')
 
     assert await read_all_pages(query_service, search=search) == expected
 

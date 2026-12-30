@@ -104,6 +104,7 @@ class TestMigration001LogRecords:
             "lineno",
             "message",
             "exc_info",
+            "stack",
             "app_key",
             "instance_name",
             "execution_id",

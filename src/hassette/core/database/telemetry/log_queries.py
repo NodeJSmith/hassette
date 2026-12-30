@@ -155,12 +155,13 @@ def decode_log_cursor(cursor: str, sort: QueryLogSort) -> tuple[int, list[Any]]:
 def log_search_clause(search: str) -> tuple[str, dict[str, str]]:
     """The ``WHERE`` term for a text search, ignoring the case of ASCII letters, over a line and what wrote it.
 
-    Covers the message, the traceback, the writing function, logger and file, the app key, and the handler or job
-    that was running. Needs ``LOG_HANDLER_JOINS``.
+    Covers the message, the call stack, the traceback, the writing function, logger and file, the app key, and the
+    handler or job that was running. Needs ``LOG_HANDLER_JOINS``.
     """
     escaped = search.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
     columns = (
         "lr.message",
+        "lr.stack",
         "lr.exc_info",
         "lr.func_name",
         "lr.logger_name",

@@ -30,6 +30,7 @@ CREATE TABLE log_records (
     lineno          INTEGER,
     message         TEXT NOT NULL,
     exc_info        TEXT,
+    stack           TEXT,
     app_key         TEXT,
     instance_name   TEXT,
     execution_id    TEXT,

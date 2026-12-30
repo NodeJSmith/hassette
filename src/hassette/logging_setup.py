@@ -19,6 +19,7 @@ import structlog.stdlib
 from hassette_wire import LogLevel
 
 from hassette.const import HASSETTE_LOGGER_NAME
+from hassette.exceptions import HassetteBlockingIOWarning
 from hassette.logging_ import PY_WARNINGS_LOGGER_NAME, LogFormat, LogIdentityFilter
 from hassette.logging_processors import (
     WARNING_CATEGORY_ATTR,
@@ -28,6 +29,7 @@ from hassette.logging_processors import (
     console_identity,
     console_renderer,
     extract_record_fields,
+    log_with_stack,
     record_timestamper,
     resolve_exc_info,
     stack_info_to_stack,
@@ -151,16 +153,26 @@ def _showwarning(
     Mirrors stdlib ``logging._showwarning`` (installed by ``logging.captureWarnings``), adding the
     category, source file and line to the record so ``LogIdentityFilter`` can tell Hassette's warnings
     from the app's and the stored line points at the warning's origin.
+
+    A ``HassetteBlockingIOWarning`` is logged as one line, with its stack in the record's ``stack_info``. Its
+    file and line are Hassette's own ``warnings.warn`` call, so they stay out of the message, as does that
+    call's source line.
     """
     original = logging._warnings_showwarning  # pyright: ignore[reportAttributeAccessIssue]
     if file is not None:
         if original is not None:
             original(message, category, filename, lineno, file, line)
         return
-    text = warnings.formatwarning(message, category, filename, lineno, line)
-    logging.getLogger(PY_WARNINGS_LOGGER_NAME).warning(
+    if isinstance(message, HassetteBlockingIOWarning):
+        text, stack = f"{category.__name__}: {message.summary}", message.stack
+    else:
+        text, stack = warnings.formatwarning(message, category, filename, lineno, line), None
+    log_with_stack(
+        logging.getLogger(PY_WARNINGS_LOGGER_NAME),
+        logging.WARNING,
         "%s",
         text,
+        stack=stack,
         extra={WARNING_CATEGORY_ATTR: category, WARNING_FILENAME_ATTR: filename, WARNING_LINENO_ATTR: lineno},
     )
 

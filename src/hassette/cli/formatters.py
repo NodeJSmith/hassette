@@ -146,8 +146,9 @@ def fmt_log_location(entry: LogEntry) -> str:
 
 
 def fmt_log_message(entry: LogEntry) -> str:
-    """The entry's message, with its exception's ``Type: message`` line (``ValueError: kaboom``) beneath it.
+    """The entry's message, then its call stack and its exception's ``Type: message`` line, on their own lines.
 
+    The exception line reads like ``ValueError: kaboom``.
     A chained traceback lists earlier exceptions first, so only the last section is read. In it, everything
     describing the stack (frames, source and caret lines, repeated-frame markers) is indented, so the exception's
     line is the first unindented line after the ``Traceback`` header; a multi-line message continues below it.
@@ -156,17 +157,18 @@ def fmt_log_message(entry: LogEntry) -> str:
 
     This parses rendered text; capturing the summary when the exception is logged would replace it (#749).
     """
+    message = f"{entry.message}\n{entry.stack.rstrip()}" if entry.stack else entry.message
     lines = (entry.exc_info or "").strip().splitlines()
     start = next((i + 1 for i in range(len(lines) - 1, -1, -1) if lines[i] in CHAINED_EXCEPTION_SEPARATORS), 0)
     section = [line for line in lines[start:] if line.strip()]
     if not section:
-        return entry.message
+        return message
     if section[0].lstrip().startswith(EXCEPTION_GROUP_TRACEBACK_HEADER):
         header = next((m.group(1) for line in section if (m := EXCEPTION_GROUP_LINE_RE.match(line))), None)
         if header is not None:
-            return f"{entry.message}\n{header}"
+            return f"{message}\n{header}"
     summary = next((line for line in section if line != TRACEBACK_HEADER and not line[0].isspace()), section[-1])
-    return f"{entry.message}\n{summary.strip()}"
+    return f"{message}\n{summary.strip()}"
 
 
 def fmt_handler_short(value: Any) -> str:
