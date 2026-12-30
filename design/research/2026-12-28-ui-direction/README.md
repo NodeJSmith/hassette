@@ -64,7 +64,7 @@ People open the UI for one of two reasons: something happened that shouldn't hav
 | Listing the services | Eight parts, named for what they do | All 23 by code name, which didn't say what stopped working |
 | Where the parts go | After Activity | Before it, where eight rows of "Working" pushed the history down the page |
 | Apps that failed to start | Only on Apps | Here as well, as today |
-| Freezes | In Details, with long ones also in Activity | In Activity, or counted above it: on a live install they rarely had any effect |
+| Freezes | In Details, with long ones also in Activity | All of them in Activity, or counted above it: on a live install they rarely had any effect |
 | The word for them | "Froze" | "Stalled", which needed explaining |
 | Showing every counter | A Details tab | Only the ones above zero; a separate page; a side pane |
 | What Details leaves out | Work skipped on purpose, and browsers that reconnected | Every counter in the code |

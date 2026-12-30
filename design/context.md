@@ -56,16 +56,16 @@ People come here because something happened that shouldn't have, or something di
 
 - The page opens with a short headline that answers "what's wrong here?", and one smaller line of detail. Failures come before refused calls. With neither, it says nothing failed in the time range.
 - Failed and timed-out runs are failures. A call that got no answer or was never sent counts with refused calls. Cancelled and skipped runs, and calls still waiting, are neutral.
-- One time range covers the whole page, headline included, except on Apps: there it covers the headline and the apps that need a look, while each app's run shows whatever the range, with its date. The control sits in a bar above every page, in the same place, and no page adds its own. Config and an app's Config and Code tabs leave it out, since nothing on them depends on it.
+- One time range covers the whole page, headline included, except on Apps: there it covers the headline and the apps that need a look, while each app's run shows whatever the range, with its date. The calls a search lists follow the range too, and their heading says which it is. The control sits in a bar above every page, in the same place, and no page adds its own. Config and an app's Config and Code tabs leave it out, since nothing on them depends on it.
 - Say a run "called" something or "made no calls", never that it "did nothing": it may have done something Hassette doesn't record, such as its own web request.
 - Times are 12-hour everywhere, including inside a schedule's text. Letting someone choose is #5255.
 - A list is filtered with a row of dropdowns and a search beside them, not a row of buttons. A dropdown names what it filters and what's picked, and each option shows its count, routine runs included. An option that would show nothing is disabled and clearly fainter than the rest. The search box just says "Search" unless it covers more than the list under it.
 - Anything cut short ("Show 2 more") opens in place. Don't write "and 2 more" with no way to see them.
-- A dropdown's label says what it filters. Logs uses "Level", because "Show" hid what it was for.
+- A dropdown's label says what it filters. Logs uses "Level", because "Show" hid what it was for there. Activity's "Show" picks what happened.
 - A dropdown that sorts, or picks what each row shows, sits in the same row and always has one option picked. It turns blue when that isn't the default. On a phone the search goes on its own line under the dropdowns.
-- A list sorted by time splits under day headings.
+- A list sorted by time splits under day headings. The calls an Apps search lists don't: each row carries its day.
 - What a list leaves out is counted in a "Not listed" line above it, and each count is a link that lists them.
-- A row's problem comes before its time: "1 call refused", then "Ran today at 10:05 AM".
+- A row's problem comes before its time: "1 call refused", then "Ran today 10:05 AM".
 - A search or filter that finds nothing says so in one panel where the list would be.
 - Labels are plain nouns: Activity, Trigger, Filter, Logs. An event that a filter stopped "did not pass filter", and the reason reads "`is_dark` was False".
 - The headline never claims more than Hassette recorded. A finished run and an accepted call don't prove the device moved.
@@ -78,7 +78,7 @@ People come here because something happened that shouldn't have, or something di
 - Opening an app from its row lands on App Detail with that same run already open. Activity lists that run even when it would normally leave it out: a routine interval run, or one from before the time range.
 - A "Run" dropdown picks which run. Rows are newest first by that run, split by day. "Last action", the default, is the app's latest run that made a call or failed. "Most recent" is its latest run of any kind. Nothing about a run's trigger or timing hides it.
 - In the last-action view, apps that acted come first, then apps that ran but made no calls, each group newest first. In both views, apps with no runs recorded come after those, and stopped and disabled apps come last; the headline doesn't count them as running.
-- A "Sort" dropdown picks the order: newest first, the default, or A to Z. A to Z is one list with no groups, and holds every app, stopped ones and the ones that need a look included, so an app is always in the same place. An app that needs a look says what went wrong there too, whichever run is picked.
+- A "Sort" dropdown picks the order: newest first, the default, or A to Z. A to Z is one list with no groups, under the panel of apps that need a look. It holds every app, stopped ones and the ones that need a look included, so an app is always in the same place. An app that needs a look says what went wrong there too, whichever run is picked.
 - A row whose run failed shows it in red, even when the failure is outside the time range and the headline doesn't count it.
 - Search matches app names and what the app did, and covers every app, including the ones listed as problems. It also lists recorded calls to any device whose name matches, for someone who knows what changed but not which app did it. Those rows take the icon of what triggered the run, or the warning icon if the call was refused.
 
@@ -95,7 +95,7 @@ People come here because something happened that shouldn't have, or something di
 - With no run chosen on the way in, the newest failed or refused run starts open. With neither, none does.
 - Opening a row shows its trigger, what it logged, and its calls to Home Assistant with each answer. A call leads with the action, then "on" and its devices one per line, or "No device". Refused calls come first. A near miss opens to its trigger and the filter that stopped it.
 - The Code tab shows the app's file with line numbers, its name and a "Copy path" button. A "Go to a handler" dropdown lists the app's handlers and jobs with their lines, and picking one scrolls to where it's registered and marks that line. "View code" in an opened handler goes to the same place.
-- The Activity tab replaces the Overview and Handlers tabs. Logs, Code and Config stay, and Logs is the Logs page's list with the app already picked. The site-wide Handlers page goes too, since App Detail lists every handler and job.
+- The Activity tab replaces the Overview and Handlers tabs. Logs, Code and Config stay, and Logs is the Logs page for that app: its headline, which counts only this app and names the handler the latest line came from, then the list with no App dropdown. The site-wide Handlers page goes too, since App Detail lists every handler and job.
 
 **Logs**
 
@@ -138,9 +138,9 @@ This page is about Hassette itself: is it working, and was it working when somet
 
 **Jump to**
 
-- "Jump to" sits at the end of the top bar on every page and opens with Ctrl+K or Cmd+K. On a phone it's a search icon in the header, next to the menu button.
+- "Jump to" sits at the end of the top bar on every page and opens with Ctrl+K or Cmd+K. On a phone it's a search icon at the far end of the header, after the connection status, with the menu button at the other end.
 - It finds apps, handlers, scheduled jobs, the devices apps called, pages, and actions such as "Reload changed apps". Before anything is typed, it lists the pages and actions. Enter picks the first match and Esc closes it.
-- A device gets one line however many calls it had, with the count: "Stair ceiling, 7 calls in the last 24 hours". Picking it opens Apps with that device in the search, which lists the calls. The calls themselves aren't listed in Jump to.
+- A device gets one line however many calls it had, with the count: "Stair ceiling, 7 calls in the last 24 hours". The count follows the selected time range, or on Config the one last selected. Picking it opens Apps with that device in the search, which lists the calls. The calls themselves aren't listed in Jump to.
 - A handler or job opens App Detail with that handler picked.
 
 **Shared pieces**
