@@ -459,7 +459,7 @@
           "apps"
         ],
         "summary": "Reload App",
-        "description": "Restart the app's instances on the code already loaded, and report the result for each.",
+        "description": "Restart the app's instances on the code already loaded, and report the result for each.\n\nAn instance stopped by hand is left stopped, and its outcome's reason says so.",
         "operationId": "reload_app_api_apps__app_key__reload_post",
         "parameters": [
           {
@@ -768,7 +768,7 @@
           "apps"
         ],
         "summary": "Reload Instance",
-        "description": "Restart one instance on the code already loaded, and report what the reload did to it.",
+        "description": "Restart one instance on the code already loaded, and report what the reload did to it.\n\nOne stopped by hand is left stopped, and its outcome's reason says so.",
         "operationId": "reload_instance_api_apps__app_key__instances__instance_name__reload_post",
         "parameters": [
           {
@@ -7551,7 +7551,7 @@
               }
             ],
             "title": "Reason",
-            "description": "The failure message or refusal, or a note on a success that wasn't plain (``already running``,\n``already stopped``, or the failed stop a reload recovered from); ``None`` for a plain success."
+            "description": "The failure message or refusal, or a note on a success that wasn't plain (``already running``,\n``already stopped``, ``left stopped`` by a reload, or the failed stop a reload recovered from); ``None`` for\na plain success."
           }
         },
         "type": "object",

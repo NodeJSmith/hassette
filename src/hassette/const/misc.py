@@ -16,6 +16,10 @@ SECONDS_PER_MINUTE = 60
 SECONDS_PER_WEEK = 7 * SECONDS_PER_DAY
 """Number of seconds in a week."""
 
+LEFT_STOPPED_REASON = "left stopped: it was stopped on purpose, so start it to run it again"
+"""A reload's success reason for an instance stopped by hand. A reason that begins with it means the reload started
+nothing there: the CLI and ``action_detail`` match the whole text, the web UI (``action-buttons.tsx``) its start."""
+
 
 class FalseySentinel(enum.Enum):
     """Sentinel values that are falsey in boolean contexts.

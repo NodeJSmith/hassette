@@ -82,13 +82,16 @@ class AppStartStopMixin:
         return await self._request(Action.START, app_key, instance_name)
 
     async def reload_app(self, app_key: str) -> "tuple[InstanceOutcome, ...]":
-        """Stop an app's instances and start every configured one, on the code already loaded.
+        """Stop an app's instances and start them again, on the code already loaded.
+
+        An instance stopped by hand is left stopped (``succeeded``, saying so); only a start brings it back.
+        Every other configured instance starts, a failed or never-started one included.
 
         Only an import that failed is read from disk again. When a loaded file that the app uses has changed on disk
         since, each outcome that isn't refused says so in its ``reason``.
 
         Args:
-            app_key: The app to reload. One that was stopped by hand starts.
+            app_key: The app to reload.
 
         Returns:
             One outcome per targeted instance, in display order: every configured name, plus any tracked
@@ -118,9 +121,9 @@ class AppStartStopMixin:
         return await self._request(Action.RELOAD, app_key, instance_name)
 
     async def stop_app(self, app_key: str) -> "tuple[InstanceOutcome, ...]":
-        """Stop an app, and keep it stopped until it is started or reloaded by name or its ``enabled`` setting changes.
+        """Stop an app, and keep it stopped until it is started or its ``enabled`` setting changes.
 
-        ``reload_all`` and ``reload_changed`` leave it stopped. Works before bootstrap release too, when it keeps the
+        Every kind of reload leaves it stopped. Works before bootstrap release too, when it keeps the
         app from starting.
 
         Args:

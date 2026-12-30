@@ -105,6 +105,10 @@ This applies when upgrading from 0.72 or earlier. An edited file is now loaded a
 
 [Manage Apps](../web-ui/manage-apps.md#when-code-edits-take-effect) describes the new behavior in full.
 
+## Reload Leaves Stopped Apps Stopped
+
+This applies when upgrading from 0.72 or earlier. **Reload**, `hassette app reload <key>`, the web API's reload endpoints and `app_handler.reload_app()` used to start an app or instance you had stopped. They now leave it stopped and say so. A script that stops an app and reloads it to bring it back needs `hassette app start`, `POST /api/apps/{key}/start` or `start_app()` instead. See [How Long a Stop Lasts](../web-ui/manage-apps.md#how-long-a-stop-lasts).
+
 ## Service Call Listeners Match Lists of Entities
 
 This applies when upgrading from 0.72 or earlier, to listeners on service calls. A call can name its entities as a string, a list or a comma-separated string, and an ID passed in `target` always arrives as a list. Entity filters compared the whole value, so they missed lists.

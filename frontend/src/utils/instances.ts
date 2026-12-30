@@ -134,10 +134,6 @@ function allInstanceActions({ appKey, instances, status, blocked }: ActionPlanIn
   const whole = `all ${total} instances of ${appKey}`;
   const running = instances.filter((instance) => instance.status === "running").map((instance) => instance.name);
   const startable = configured.filter((i) => !blocked && !i.needsRestart && CAN_START[i.status]).map((i) => i.name);
-  // A reload starts every configured instance, ones stopped by hand included.
-  const stopped = configured
-    .filter((i) => !i.needsRestart && (i.status === "stopped" || i.status === "not_started"))
-    .map((i) => i.name);
   const actions: PlannedAction[] = [];
 
   if (startable.length > 0) {
@@ -157,16 +153,7 @@ function allInstanceActions({ appKey, instances, status, blocked }: ActionPlanIn
   // One still starting is live too: a degraded app with no instance running yet can still be stopped or reloaded.
   const live = instances.filter((i) => i.status === "running" || i.status === "starting").map((i) => i.name);
   if (running.length > 0 || status === "degraded") {
-    if (!blocked) {
-      const confirm =
-        stopped.length > 0
-          ? {
-              title: `Reload ${whole}?`,
-              body: `Reloads ${nameList(configured.filter((i) => !i.needsRestart).map((i) => i.name))}. ${nameList(stopped)} ${stopped.length === 1 ? "is" : "are"} stopped and will start.`,
-            }
-          : undefined;
-      actions.push({ action: "reload", label: `Reload all ${total}`, ariaLabel: `Reload ${whole}`, confirm });
-    }
+    if (!blocked) actions.push({ action: "reload", label: `Reload all ${total}`, ariaLabel: `Reload ${whole}` });
     const idle = configured.filter((i) => !live.includes(i.name)).map((i) => i.name);
     const already = idle.length > 0 ? ` ${nameList(idle)} ${idle.length === 1 ? "isn't" : "aren't"} running.` : "";
     actions.push({

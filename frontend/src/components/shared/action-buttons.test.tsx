@@ -19,7 +19,7 @@ vi.mock("../../api/endpoints", () => ({
 }));
 
 vi.mock("sonner", () => ({
-  toast: { success: vi.fn(), error: vi.fn() },
+  toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() },
 }));
 
 const endpoints = await import("../../api/endpoints");
@@ -196,6 +196,25 @@ describe("ActionButtons", () => {
         description: "newer code on disk",
       });
     });
+  });
+
+  it("says a reload left the app stopped, rather than reloaded", async () => {
+    const user = userEvent.setup();
+    const reason = "left stopped: it was stopped on purpose";
+    reloadApp.mockResolvedValue({
+      app_key: "my_app",
+      action: "reload",
+      instance_name: null,
+      outcomes: [{ instance_name: "MyApp.0", result: "succeeded", needs_restart: false, reason }],
+    });
+
+    const { getByTestId } = render(<Buttons status="running" />);
+    await user.click(getByTestId("btn-reload-my_app"));
+
+    await waitFor(() => {
+      expect(toast.info).toHaveBeenCalledWith("App 'my_app' left stopped", { description: reason });
+    });
+    expect(toast.success).not.toHaveBeenCalled();
   });
 
   // -- Error handling --

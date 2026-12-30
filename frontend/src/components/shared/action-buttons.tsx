@@ -39,8 +39,10 @@ const ACTIONS = {
 
 /** A failure's toast stays long enough to read a line per instance. */
 const FAILURE_TOAST_MS = 15_000;
-/** Notes on an instance the action had nothing to do to. */
-const NOTHING_TO_DO = /^already /;
+/** Notes on an instance the action had nothing to do to, `LEFT_STOPPED` ones included. */
+const NOTHING_TO_DO = /^(already|left stopped)\b/;
+/** A reload's note on an instance stopped on purpose (`LEFT_STOPPED_REASON` on the server). */
+const LEFT_STOPPED = /^left stopped\b/;
 
 function capitalized(text: string): string {
   return text.charAt(0).toUpperCase() + text.slice(1);
@@ -104,7 +106,9 @@ async function performAction(appKey: string, name: ActionName, instance?: string
   const notes = [
     ...new Set((response.outcomes.length > 1 ? done : response.outcomes).flatMap((o) => (o.reason ? [o.reason] : []))),
   ];
-  if (notes.length > 0) {
+  if (done.length === 0 && response.outcomes.some((o) => LEFT_STOPPED.test(o.reason ?? ""))) {
+    toast.info(`${subject} left stopped`, { description: notes.join("; ") });
+  } else if (notes.length > 0) {
     toast.success(`${subject} ${outcome}`, { description: notes.join("; ") });
   } else {
     toast.success(`${subject} ${outcome}`);

@@ -54,12 +54,10 @@ describe("planActions with every instance shown", () => {
     expect(labels({ instances: MIXED, blocked: true })).toEqual(["Stop all 3"]);
   });
 
-  it("warns that a reload starts an instance that was stopped", () => {
+  it("reloads without asking when an instance is stopped, since a reload leaves it that way", () => {
     const reload = planActions({ ...APP, status: "degraded", instances: MIXED }).find((a) => a.action === "reload");
-    expect(reload?.confirm).toEqual({
-      title: "Reload all 3 instances of lights?",
-      body: "Reloads kitchen, hall and porch. kitchen is stopped and will start.",
-    });
+    expect(reload).toBeDefined();
+    expect(reload?.confirm).toBeUndefined();
   });
 
   it("names what a stop will stop", () => {

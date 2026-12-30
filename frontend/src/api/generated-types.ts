@@ -191,6 +191,8 @@ export interface paths {
         /**
          * Reload App
          * @description Restart the app's instances on the code already loaded, and report the result for each.
+         *
+         *     An instance stopped by hand is left stopped, and its outcome's reason says so.
          */
         post: operations["reload_app_api_apps__app_key__reload_post"];
         delete?: never;
@@ -251,6 +253,8 @@ export interface paths {
         /**
          * Reload Instance
          * @description Restart one instance on the code already loaded, and report what the reload did to it.
+         *
+         *     One stopped by hand is left stopped, and its outcome's reason says so.
          */
         post: operations["reload_instance_api_apps__app_key__instances__instance_name__reload_post"];
         delete?: never;
@@ -2771,7 +2775,8 @@ export interface components {
             /**
              * Reason
              * @description The failure message or refusal, or a note on a success that wasn't plain (``already running``,
-             *     ``already stopped``, or the failed stop a reload recovered from); ``None`` for a plain success.
+             *     ``already stopped``, ``left stopped`` by a reload, or the failed stop a reload recovered from); ``None`` for
+             *     a plain success.
              */
             reason?: string | null;
         };

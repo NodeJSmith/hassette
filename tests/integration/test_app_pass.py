@@ -13,6 +13,7 @@ from hassette_wire import ResourceStatus
 from hassette.app import loader, module_setup
 from hassette.app.loader import APP_CODE
 from hassette.config.classes import AppManifest
+from hassette.const.misc import LEFT_STOPPED_REASON
 from hassette.core.app_lifecycle.common import ALREADY_RUNNING_REASON, NEWER_CODE_NOTE
 from hassette.events import AnyEvent
 from hassette.exceptions import AppBlockedError, AppRemovedError
@@ -567,6 +568,66 @@ class TestIntent(AppPassTestBase):
         await self.refresh()
 
         assert self.handler.registry.tracked_names(manifest.app_key) == set()
+
+    async def test_reloading_an_app_restarts_its_running_instances_and_leaves_a_stopped_one(self) -> None:
+        self.write_helper("VALUE = 1\n")
+        (manifest,) = await self.deploy("pmixed", app_config=[{"x": 1}, {"x": 2}])
+        first, second = (f"{manifest.app_key}_{index}" for index in (0, 1))
+        await self.handler.stop_instance(manifest.app_key, first)
+        before = self.running(manifest, second)
+
+        outcomes = await self.handler.reload_app(manifest.app_key)
+
+        assert [(item.instance_name, item.reason) for item in outcomes] == [
+            (first, LEFT_STOPPED_REASON),
+            (second, None),
+        ]
+        assert self.status(manifest, first) is None
+        assert self.running(manifest, second) is not before
+
+    @pytest.mark.parametrize("per_instance", [False, True], ids=["stop_app", "stop_every_instance"])
+    async def test_reloading_an_app_stopped_entirely_starts_nothing(self, per_instance: bool) -> None:
+        self.write_helper("VALUE = 1\n")
+        (manifest,) = await self.deploy("pallstop", app_config=[{"x": 1}, {"x": 2}])
+        names = [f"{manifest.app_key}_{index}" for index in (0, 1)]
+        if per_instance:
+            for name in names:
+                await self.handler.stop_instance(manifest.app_key, name)
+        else:
+            await self.handler.stop_app(manifest.app_key)
+
+        outcomes = await self.handler.reload_app(manifest.app_key)
+        await self.refresh()
+
+        assert [item.reason for item in outcomes] == [LEFT_STOPPED_REASON] * 2
+        assert self.handler.registry.tracked_names(manifest.app_key) == set()
+
+    async def test_reloading_a_stopped_instance_by_name_leaves_it_stopped_until_started(self) -> None:
+        self.write_helper("VALUE = 1\n")
+        (manifest,) = await self.deploy("pnamed", app_config=[{"x": 1}, {"x": 2}])
+        first = f"{manifest.app_key}_0"
+        await self.handler.stop_instance(manifest.app_key, first)
+
+        (outcome,) = await self.handler.reload_instance(manifest.app_key, first)
+        assert outcome.reason == LEFT_STOPPED_REASON
+        assert self.status(manifest, first) is None
+
+        await self.handler.start_instance(manifest.app_key, first)
+        assert self.status(manifest, first) is ResourceStatus.RUNNING
+
+    async def test_a_reload_keeps_a_hand_stopped_app_off_for_an_instance_added_later(self) -> None:
+        self.write_helper("VALUE = 1\n")
+        (manifest,) = await self.deploy("pregrow", app_config=[{"x": 1}, {"x": 2}])
+        first, second = (f"{manifest.app_key}_{index}" for index in (0, 1))
+        await self.handler.stop_app(manifest.app_key)
+        await self.handler.start_instance(manifest.app_key, second)
+
+        await self.handler.reload_app(manifest.app_key)
+        self.write_toml(create_app_manifest("pregrow", self.app_dir, app_config=[{"x": 1}, {"x": 2}, {"x": 3}]))
+        await self.refresh()
+
+        assert self.handler.registry.tracked_names(manifest.app_key) == {second}
+        assert self.status(manifest, first) is None
 
     async def test_a_disabled_app_started_by_hand_survives_a_refresh(self) -> None:
         self.write_helper("VALUE = 1\n")

@@ -10,6 +10,7 @@ from pathlib import Path
 import hassette.event_handling.accessors as A
 from hassette.app.loader import APP_CODE, CodeChange, forget_failed_import
 from hassette.config.state import describe_rejection
+from hassette.const.misc import LEFT_STOPPED_REASON
 from hassette.core.app_lifecycle.common import (
     ALREADY_RUNNING_REASON,
     ALREADY_STOPPED_REASON,
@@ -346,7 +347,10 @@ class AppChangeReconcilerMixin:
         if request.instance_name is not None and request.instance_name not in inputs:
             return
         intent = Intent.STOPPED if request.action is Action.STOP else Intent.RUN
-        self.registry.intents.record(app_key, request.instance_name, IntentRecord(intent, manifest.enabled, inputs))
+        record = (
+            self.registry.intents.record_reload if request.action is Action.RELOAD else self.registry.intents.record
+        )
+        record(app_key, request.instance_name, IntentRecord(intent, manifest.enabled, inputs))
 
     def should_run(self, app_key: str, instance_name: str) -> bool:
         """Whether an instance should be running: the ``--app`` filter decides first, then the user, then config.
@@ -411,9 +415,12 @@ class AppChangeReconcilerMixin:
             return
 
         if not wanted:
+            left_stopped = action is Action.RELOAD and self._stopped_by_hand(plan.app_key, name)
             if entry is None:
                 if action is Action.STOP:
                     plan.outcomes.succeeded(name, ALREADY_STOPPED_REASON)
+                elif left_stopped:
+                    plan.outcomes.succeeded(name, LEFT_STOPPED_REASON)
             else:
                 # A failure left behind by a hand stop stays visible until someone acts on it.
                 keep_failure = (
@@ -421,6 +428,8 @@ class AppChangeReconcilerMixin:
                 )
                 if not keep_failure:
                     plan.stop.append(name)
+                elif left_stopped:
+                    plan.outcomes.succeeded(name, LEFT_STOPPED_REASON)
             return
 
         if not may_start:
