@@ -58,8 +58,8 @@ from hassette.core.database.telemetry.helpers import (
     fetch_all_as_dicts,
 )
 from hassette.core.database.telemetry.registration_queries import LISTENER_MISS_SELECT_COLUMNS, listener_miss_from_row
-from hassette.core.pipeline_counters import CounterKind, PipelineCounter
 from hassette.exceptions import InvalidTimelineCursorError
+from hassette.pipeline_counters import CounterKind, PipelineCounter
 from hassette.schemas.timeline_filters import SOURCE_RANKS, TimelineFilters
 
 if TYPE_CHECKING:
