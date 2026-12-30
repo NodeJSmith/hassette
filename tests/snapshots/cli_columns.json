@@ -747,5 +747,37 @@
         "overflow": "ellipsis"
       }
     ]
+  },
+  "timeline": {
+    "TIMELINE_COLUMNS": [
+      {
+        "field": "ts",
+        "formatter": null,
+        "header": "When",
+        "max_width": null,
+        "overflow": "ellipsis"
+      },
+      {
+        "field": "type",
+        "formatter": null,
+        "header": "Type",
+        "max_width": null,
+        "overflow": "ellipsis"
+      },
+      {
+        "field": "app_key",
+        "formatter": null,
+        "header": "App",
+        "max_width": null,
+        "overflow": "ellipsis"
+      },
+      {
+        "field": "what",
+        "formatter": null,
+        "header": "What",
+        "max_width": null,
+        "overflow": "fold"
+      }
+    ]
   }
 }

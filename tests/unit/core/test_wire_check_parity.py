@@ -18,6 +18,7 @@ from hassette_wire import (
     ScheduleStatus,
     ScheduleStatusReason,
     SourceTier,
+    TimelineConnectionState,
 )
 from hassette_wire.literals import (
     ApiWriteKind,
@@ -27,6 +28,7 @@ from hassette_wire.literals import (
 )
 
 from hassette.core.database.migration_runner import run_migrations
+from hassette.types.enums import ConnectionState
 from tests.support.sql import sqlite_conn
 
 # Matches every ``<column> IN ('a', 'b')`` in a table's SQL, wherever it sits inside its CHECK clause.
@@ -53,10 +55,10 @@ WIRE_VOCABULARY_COLUMNS: dict[tuple[str, str], Any] = {
 
 # Constrained columns with no wire vocabulary of the same values, and why.
 SERVER_ONLY_COLUMNS: dict[tuple[str, str], str] = {
-    ("sessions", "status"): "session status is not served over the wire",
+    ("sessions", "status"): "served as how a session ended (SessionEndKind), not as the stored status",
     ("scheduled_jobs", "trigger_type"): "trigger type is not served as a vocabulary",
     ("blocking_events", "reason"): "also holds 'attributed'; UnattributedReason covers only unattributed stalls",
-    ("lifecycle_events", "kind"): "lifecycle rows are not served over the wire yet (#4084 adds the read path)",
+    ("lifecycle_events", "kind"): "each kind is its own timeline entry type, not a vocabulary field",
 }
 
 
@@ -109,3 +111,8 @@ def test_check_values_equal_wire_vocabulary(
     check_constraints: dict[tuple[str, str], set[str]], table: str, column: str
 ) -> None:
     assert check_constraints[(table, column)] == vocabulary_values(WIRE_VOCABULARY_COLUMNS[(table, column)])
+
+
+def test_timeline_serves_every_connection_state() -> None:
+    """A connection row holds a ``ConnectionState``, which the timeline parses strictly as this Literal."""
+    assert set(get_args(TimelineConnectionState)) == {state.value for state in ConnectionState}

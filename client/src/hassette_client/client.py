@@ -1,7 +1,7 @@
 """The typed async client for hassette's HTTP API."""
 
 import math
-from collections.abc import Awaitable, Callable, Collection
+from collections.abc import Awaitable, Callable, Collection, Sequence
 from typing import NoReturn
 
 import aiohttp
@@ -28,6 +28,7 @@ from hassette_wire import (
     JobSummary,
     JobTriggerResponse,
     ListenerMiss,
+    ListenerMissReason,
     ListenerSummary,
     LivenessResponse,
     LogEntry,
@@ -41,6 +42,9 @@ from hassette_wire import (
     ReloadResponse,
     SystemStatusResponse,
     TelemetryStatusResponse,
+    TimelineEntryType,
+    TimelineResponse,
+    TimelineShow,
     UnattributedBlockingResponse,
 )
 
@@ -457,6 +461,62 @@ class HassetteClient:
         """
         params = {"search": search, "since": since}
         return await self._transport.request("GET", "/api/calls/devices", list[CalledDevice], params=params)
+
+    # house-lint: ignore-next[HSL104] - a public method spells out its filters for callers and their editors
+    async def get_timeline(
+        self,
+        *,
+        since: float | None = None,
+        until: float | None = None,
+        app_key: str | None = None,
+        instance_name: str | None = None,
+        include: Sequence[TimelineEntryType] | None = None,
+        handler: Sequence[str] | None = None,
+        show: Sequence[TimelineShow] | None = None,
+        search: str | None = None,
+        routine: bool | None = None,
+        miss_reason: Sequence[ListenerMissReason] | None = None,
+        limit: int | None = None,
+        cursor: str | None = None,
+    ) -> TimelineResponse:
+        """Get the framework timeline: what Hassette recorded happening, newest first.
+
+        It reports recorded rows and draws no conclusions. Near misses are stored about 30 seconds after the drop.
+
+        Args:
+            since: Only rows at or after this Unix timestamp.
+            until: Only rows at or before this Unix timestamp, except a near-miss hour that began before it.
+            app_key: Only this app's rows, plus connection changes and restarts. Adds its near misses and writes,
+                which are otherwise left out, except that ``include``, ``handler``, ``miss_reason`` or
+                ``show="filtered"`` can ask for near misses.
+            instance_name: Only this instance of the app.
+            include: The entry types to list.
+            handler: Only these handler or job methods' runs and near misses.
+            show: Only rows matching one of these.
+            search: Only runs, near misses and writes containing this, ignoring case.
+            routine: ``False`` leaves out an interval job's successful runs with no refused call.
+            miss_reason: Only near misses dropped for one of these reasons.
+            limit: The most entries to return.
+            cursor: The previous page's ``next_cursor``; send the same filters with it.
+
+        Raises:
+            TelemetryUnavailableError: The telemetry store couldn't be read.
+        """
+        params = {
+            "since": since,
+            "until": until,
+            "app_key": app_key,
+            "instance_name": instance_name,
+            "include": include,
+            "handler": handler,
+            "show": show,
+            "search": search,
+            "routine": None if routine is None else str(routine).lower(),
+            "miss_reason": miss_reason,
+            "limit": limit,
+            "cursor": cursor,
+        }
+        return await self._transport.request("GET", "/api/timeline", TimelineResponse, params=params)
 
     async def get_listeners(
         self,

@@ -75,6 +75,7 @@ Each API route has one method. Each returns a `hassette-wire` model, or a list o
 | `get_app_activity(app_key)` | `GET /api/telemetry/app/{app_key}/activity` |
 | `get_app_jobs(app_key)` | `GET /api/telemetry/app/{app_key}/jobs` |
 | `get_app_blocking_findings(app_key)` | `GET /api/telemetry/app/{app_key}/blocking` |
+| `get_timeline()` | `GET /api/timeline` |
 | `get_blocking_findings()` | `GET /api/telemetry/blocking/findings` |
 | `get_unattributed_blocking()` | `GET /api/telemetry/blocking/unattributed` |
 | `get_executions()` | `GET /api/telemetry/executions` |

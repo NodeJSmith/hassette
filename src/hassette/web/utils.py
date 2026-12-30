@@ -13,9 +13,12 @@ from starlette.requests import HTTPConnection
 from hassette.web.mappers import listener_summary_from
 
 if TYPE_CHECKING:
+    from collections.abc import Mapping
+
     from hassette import Hassette
     from hassette.core.database.telemetry.query_service import TelemetryQueryService
     from hassette.core.scheduler_service import SchedulerService
+    from hassette.events import HassStateDict
     from hassette.scheduler.classes import Job
     from hassette.web.dependencies import TelemetryFilters
 
@@ -107,3 +110,12 @@ async def listener_summaries(
     rows = await telemetry.get_listener_summary(app_key=app_key, **filters.query_kwargs())
     live_counts = hassette.bus_service.live_execution_counts()
     return [listener_summary_from(row, live_counts) for row in rows]
+
+
+def friendly_name(states: "Mapping[str, HassStateDict]", entity_id: str) -> str | None:
+    """The entity's ``friendly_name``, or None when it has none or isn't in ``states``."""
+    state = states.get(entity_id)
+    if state is None:
+        return None
+    name = state["attributes"].get("friendly_name")
+    return None if name is None else str(name)

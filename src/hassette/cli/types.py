@@ -48,6 +48,17 @@ _INVALID_FORMATS_HINT = (
 )
 
 
+def convert_duration(value: str) -> int:
+    """Convert a duration such as ``15m`` to seconds.
+
+    Raises ValueError with a descriptive message on invalid input.
+    """
+    match = _RELATIVE_PATTERN.match(value)
+    if match is None:
+        raise ValueError(f"Invalid duration: {value!r}. Accepted forms: {_RELATIVE_EXAMPLES}.")
+    return int(match.group(1)) * _RELATIVE_MULTIPLIERS[match.group(2)]
+
+
 def convert_since(value: str) -> float:
     """Convert a --since value to a Unix epoch float.
 
@@ -56,11 +67,8 @@ def convert_since(value: str) -> float:
     if not value:
         raise ValueError(f"Empty --since value. {_INVALID_FORMATS_HINT}")
 
-    match = _RELATIVE_PATTERN.match(value)
-    if match:
-        n = int(match.group(1))
-        unit = match.group(2)
-        return now_epoch() - n * _RELATIVE_MULTIPLIERS[unit]
+    if _RELATIVE_PATTERN.match(value):
+        return now_epoch() - convert_duration(value)
 
     for pattern, parse in _ABSOLUTE_PARSERS:
         if not pattern.match(value):
@@ -147,3 +155,23 @@ AllAppsArg = Annotated[
 ]
 
 YesArg = Annotated[bool, Parameter(name=["--yes"], help="Skip the confirmation prompt.", negative=[])]
+
+AroundArg = Annotated[
+    float | None,
+    Parameter(
+        name=["--around"],
+        converter=lambda _, tokens: convert_since(tokens[0].value),
+        help="The moment to look around: a timestamp (2026-05-22T14:00:00, local time) or how long ago (2h). "
+        "Omit to look back from now.",
+    ),
+]
+
+WindowArg = Annotated[
+    int | None,
+    Parameter(
+        name=["--window"],
+        converter=lambda _, tokens: convert_duration(tokens[0].value),
+        help="How far either side of --around to look, or how far back from now without it, such as 30s, "
+        "15m (the default) or 2h.",
+    ),
+]

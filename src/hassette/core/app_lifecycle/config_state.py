@@ -8,10 +8,12 @@ from logging import Logger
 import anyio
 
 from hassette.core.app_lifecycle.common import MANIFEST_UPSERT_TIMEOUT_SECONDS
-from hassette.core.database.telemetry.lifecycle_rows import BlockStatus, record_block_change
+from hassette.core.database.telemetry.lifecycle_rows import record_block_change
 from hassette.types.enums import BlockReason
 
 if typing.TYPE_CHECKING:
+    from hassette_wire import TimelineBlockStatus
+
     from hassette import Hassette
     from hassette.config.classes import AppManifest
     from hassette.core.app_lifecycle.registry import AppRegistry
@@ -135,5 +137,5 @@ class AppConfigStateMixin:
         for app_key in sorted(currently_blocked - previously_blocked):
             record_block_change(self.hassette, app_key, "blocked", BlockReason.ONLY_APP)
         for app_key in sorted(no_longer_blocked):
-            status: BlockStatus = "unblocked" if app_key in enabled_manifests else "removed"
+            status: TimelineBlockStatus = "unblocked" if app_key in enabled_manifests else "removed"
             record_block_change(self.hassette, app_key, status, BlockReason.ONLY_APP)

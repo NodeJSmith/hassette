@@ -64,6 +64,7 @@ BROWSER_ONLY_OPERATIONS: dict[tuple[str, str], str] = {
     ("GET", "/api/entities/{entity_id}/history"): (
         "relays Home Assistant's history for one entity to the web UI; a program asks Home Assistant for it"
     ),
+    ("GET", "/api/timeline/counts"): "the totals behind the web UI's timeline filter menus",
 }
 """Routes with no client method on purpose, each with the reason."""
 
@@ -114,6 +115,22 @@ CALLS: dict[str, list[Callable[[HassetteClient], Awaitable[Any]]]] = {
         lambda c: c.get_device_calls(search="kitchen", entity_id="light.kitchen", since=1.0, limit=1),
     ],
     "get_called_devices": [lambda c: c.get_called_devices(search="kitchen", since=1.0)],
+    "get_timeline": [
+        lambda c: c.get_timeline(
+            since=1.0,
+            until=2.0,
+            app_key="my_app",
+            instance_name="instance_0",
+            include=["run", "app"],
+            handler=["MyApp.on_event"],
+            show=["failed"],
+            search="kitchen",
+            routine=False,
+            miss_reason=["filter"],
+            limit=1,
+            cursor="abc",
+        )
+    ],
     "get_listeners": [
         lambda c: c.get_listeners(app_key="my_app", instance_name="instance_0", since=1.0, source_tier="all"),
     ],

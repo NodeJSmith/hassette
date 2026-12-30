@@ -124,6 +124,22 @@ Each row counts the events one reason dropped in one hour, with the last such ev
 
 No drops are stored for this listener in that window. [Database & Telemetry](../core-concepts/database-telemetry.md#what-is-collected) lists everything an empty result can mean. The usual cause is the subscription itself: only events for the listener's own entity count, and `on_state_change` drops an attribute-only update without recording it (pass `changed=True` to count those). Check the entity ID and topic in step 1, then check that Home Assistant is sending the event at all, for example in its Developer Tools event listener. A drop from the last 30 seconds may not be written yet, so run the command again if the event just happened.
 
+## What Happened Around a Time?
+
+When something did or didn't happen at a known time, start with everything recorded around it:
+
+```bash
+hassette timeline --around 2026-05-22T05:00:00
+```
+
+The rows run oldest first: runs, restarts, app status changes and Home Assistant connection changes within 15 minutes either side. Narrow to one app to add its writes and the events its listeners dropped:
+
+```bash
+hassette timeline --around 2026-05-22T05:00:00 --window 5m --app porch
+```
+
+A `Home Assistant connection` row or a `Hassette started` row explains a gap for every app. For one run's logs and calls, take its execution ID from the `--json` output and pass it to `hassette execution <id>`.
+
 ## Monitoring a Specific App
 
 Scope a command to one app with `--app` (`listener`, `job`, `log`, `blocking`) or with the app key argument (`app health`, `app activity`):

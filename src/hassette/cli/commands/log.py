@@ -138,9 +138,8 @@ def execution_summary(execution: Execution) -> dict[str, Any]:
     }
     if execution.trigger_mode is not None:
         summary["trigger_mode"] = execution.trigger_mode
-    if execution.error_type is not None:
-        message = execution.error_message
-        summary["error"] = f"{execution.error_type}: {message}" if message else execution.error_type
+    if (error := fmt_error(execution)) is not None:
+        summary["error"] = error
     trigger = execution.trigger
     if trigger is not None:
         summary["trigger"] = {
@@ -153,6 +152,14 @@ def execution_summary(execution: Execution) -> dict[str, Any]:
             "caused_by": fmt_caused_by(trigger.caused_by) if trigger.caused_by is not None else None,
         }
     return summary
+
+
+def fmt_error(execution: Execution) -> str | None:
+    """``Type: message``, or the type alone when there is no message; ``None`` for a run with no error."""
+    if execution.error_type is None:
+        return None
+    message = execution.error_message
+    return f"{execution.error_type}: {message}" if message else execution.error_type
 
 
 def fmt_caused_by(caused_by: CausingWrite) -> str:

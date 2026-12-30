@@ -63,6 +63,10 @@ class InvalidLogCursorError(HassetteError):
     """A log page cursor that this server didn't issue for the requested sort."""
 
 
+class InvalidTimelineCursorError(HassetteError):
+    """A timeline cursor this server didn't issue."""
+
+
 class WriteQueueUnavailableError(HassetteError):
     """Raised by ``DatabaseService.submit()``/``enqueue()`` when the write queue is gone.
 

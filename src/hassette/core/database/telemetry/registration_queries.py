@@ -35,7 +35,7 @@ if TYPE_CHECKING:
 
     import aiosqlite
 
-_LISTENER_MISS_SELECT_COLUMNS = (
+LISTENER_MISS_SELECT_COLUMNS = (
     "m.hour_ts, m.reason, m.filter, m.count, m.first_ts, m.last_ts, "
     + ", ".join(f"m.{column}" for column in TRIGGER_COLUMNS)
     + ", "
@@ -191,7 +191,7 @@ class RegistrationQueriesMixin:
         """
         since_sql, since_params = since_clause(since, "m.last_ts")
         query = f"""
-            SELECT {_LISTENER_MISS_SELECT_COLUMNS}
+            SELECT {LISTENER_MISS_SELECT_COLUMNS}
             FROM listener_misses m
             WHERE m.listener_id = :listener_id {since_sql}
             ORDER BY m.last_ts DESC

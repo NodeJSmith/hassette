@@ -2395,6 +2395,449 @@
         }
       }
     },
+    "/api/timeline": {
+      "get": {
+        "tags": [
+          "timeline"
+        ],
+        "summary": "Get Timeline",
+        "description": "Return recorded runs, near misses, writes, app, connection and block changes and restarts, newest first.\n\nIt reports what was recorded and draws no conclusions. Near misses are stored about 30 seconds after the drop.",
+        "operationId": "get_timeline_api_timeline_get",
+        "parameters": [
+          {
+            "name": "since",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Since"
+            }
+          },
+          {
+            "name": "until",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Upper time bound (epoch seconds). A near-miss hour that began before it is listed even when its last drop, the row's ts, came after.",
+              "title": "Until"
+            },
+            "description": "Upper time bound (epoch seconds). A near-miss hour that began before it is listed even when its last drop, the row's ts, came after."
+          },
+          {
+            "name": "app_key",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only this app. Connection changes and restarts are still listed, since they affect every app.",
+              "title": "App Key"
+            },
+            "description": "Only this app. Connection changes and restarts are still listed, since they affect every app."
+          },
+          {
+            "name": "instance_name",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "App instance name. Omit for every instance of the app.",
+              "title": "Instance Name"
+            },
+            "description": "App instance name. Omit for every instance of the app."
+          },
+          {
+            "name": "include",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "enum": [
+                      "run",
+                      "near_miss",
+                      "write",
+                      "app",
+                      "connection",
+                      "block",
+                      "session_start",
+                      "session_end"
+                    ],
+                    "type": "string"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Entry types to list. Omit for runs and framework rows, plus near misses and writes when app_key is given. handler, miss_reason and show=filtered also list near misses.",
+              "title": "Include"
+            },
+            "description": "Entry types to list. Omit for runs and framework rows, plus near misses and writes when app_key is given. handler, miss_reason and show=filtered also list near misses."
+          },
+          {
+            "name": "handler",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only these handler or job methods' runs and near misses, and no writes. Framework rows are still listed.",
+              "title": "Handler"
+            },
+            "description": "Only these handler or job methods' runs and near misses, and no writes. Framework rows are still listed."
+          },
+          {
+            "name": "show",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "enum": [
+                      "failed",
+                      "timed_out",
+                      "refused",
+                      "called",
+                      "no_calls",
+                      "filtered",
+                      "cancelled",
+                      "restart"
+                    ],
+                    "type": "string"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only rows matching one of these; see TimelineShow.",
+              "title": "Show"
+            },
+            "description": "Only rows matching one of these; see TimelineShow."
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only runs, near misses and writes whose handler, error, trigger, calls or log lines contain this, ignoring case.",
+              "title": "Search"
+            },
+            "description": "Only runs, near misses and writes whose handler, error, trigger, calls or log lines contain this, ignoring case."
+          },
+          {
+            "name": "routine",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "description": "false leaves out an interval job's successful runs with no refused call. Ignored with show or search.",
+              "default": true,
+              "title": "Routine"
+            },
+            "description": "false leaves out an interval job's successful runs with no refused call. Ignored with show or search."
+          },
+          {
+            "name": "miss_reason",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "enum": [
+                      "filter",
+                      "throttled",
+                      "debounce_superseded",
+                      "once_spent",
+                      "busy",
+                      "queue_full",
+                      "backpressure",
+                      "hold_cancelled",
+                      "hold_recheck_failed",
+                      "hold_entity_missing"
+                    ],
+                    "type": "string"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only near misses dropped for one of these reasons.",
+              "title": "Miss Reason"
+            },
+            "description": "Only near misses dropped for one of these reasons."
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 500,
+              "minimum": 1,
+              "default": 100,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The previous page's next_cursor.",
+              "title": "Cursor"
+            },
+            "description": "The previous page's next_cursor."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TimelineResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "`telemetry_unavailable`: the telemetry store could not be read",
+            "x-problem-codes": [
+              "telemetry_unavailable"
+            ],
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/timeline/counts": {
+      "get": {
+        "tags": [
+          "timeline"
+        ],
+        "summary": "Get Timeline Counts",
+        "description": "Return each handler's and job's totals by result, and the restarts, for the timeline's filter menus.",
+        "operationId": "get_timeline_counts_api_timeline_counts_get",
+        "parameters": [
+          {
+            "name": "since",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Since"
+            }
+          },
+          {
+            "name": "until",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Upper time bound (epoch seconds). A near-miss hour that began before it is listed even when its last drop, the row's ts, came after.",
+              "title": "Until"
+            },
+            "description": "Upper time bound (epoch seconds). A near-miss hour that began before it is listed even when its last drop, the row's ts, came after."
+          },
+          {
+            "name": "app_key",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only this app. Connection changes and restarts are still listed, since they affect every app.",
+              "title": "App Key"
+            },
+            "description": "Only this app. Connection changes and restarts are still listed, since they affect every app."
+          },
+          {
+            "name": "instance_name",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "App instance name. Omit for every instance of the app.",
+              "title": "Instance Name"
+            },
+            "description": "App instance name. Omit for every instance of the app."
+          },
+          {
+            "name": "miss_reason",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "enum": [
+                      "filter",
+                      "throttled",
+                      "debounce_superseded",
+                      "once_spent",
+                      "busy",
+                      "queue_full",
+                      "backpressure",
+                      "hold_cancelled",
+                      "hold_recheck_failed",
+                      "hold_entity_missing"
+                    ],
+                    "type": "string"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only near misses dropped for one of these reasons.",
+              "title": "Miss Reason"
+            },
+            "description": "Only near misses dropped for one of these reasons."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TimelineCountsResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "`telemetry_unavailable`: the telemetry store could not be read",
+            "x-problem-codes": [
+              "telemetry_unavailable"
+            ],
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/executions/{execution_id}": {
       "get": {
         "tags": [
@@ -8366,6 +8809,629 @@
         ],
         "title": "TelemetryStatusResponse",
         "description": "Health check response for the telemetry database."
+      },
+      "TimelineAppStatus": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "app",
+            "title": "Type",
+            "default": "app"
+          },
+          "ts": {
+            "type": "number",
+            "title": "Ts"
+          },
+          "app_key": {
+            "type": "string",
+            "title": "App Key"
+          },
+          "instance_name": {
+            "type": "string",
+            "title": "Instance Name"
+          },
+          "from_status": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ResourceStatus"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "to_status": {
+            "$ref": "#/components/schemas/ResourceStatus"
+          },
+          "exception_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Exception Type",
+            "description": "The failure's exception class name, on a failed instance."
+          },
+          "needs_restart_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Needs Restart Reason",
+            "description": "Why the instance needs a Hassette restart, when the change says it does."
+          },
+          "pending_tasks": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pending Tasks",
+            "description": "Tasks still pending when the flagged teardown ended."
+          }
+        },
+        "type": "object",
+        "required": [
+          "ts",
+          "app_key",
+          "instance_name",
+          "to_status"
+        ],
+        "title": "TimelineAppStatus",
+        "description": "An app instance changed status."
+      },
+      "TimelineBlock": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "block",
+            "title": "Type",
+            "default": "block"
+          },
+          "ts": {
+            "type": "number",
+            "title": "Ts"
+          },
+          "app_key": {
+            "type": "string",
+            "title": "App Key"
+          },
+          "to_status": {
+            "type": "string",
+            "enum": [
+              "blocked",
+              "unblocked",
+              "removed"
+            ],
+            "title": "To Status",
+            "description": "``removed`` closes a block whose app left the enabled config."
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          }
+        },
+        "type": "object",
+        "required": [
+          "ts",
+          "app_key",
+          "to_status"
+        ],
+        "title": "TimelineBlock",
+        "description": "An app was blocked from starting, or unblocked."
+      },
+      "TimelineConnection": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "connection",
+            "title": "Type",
+            "default": "connection"
+          },
+          "ts": {
+            "type": "number",
+            "title": "Ts"
+          },
+          "from_status": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "disconnected",
+                  "connecting",
+                  "waiting_for_core",
+                  "connected",
+                  "auth_failed"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "From Status"
+          },
+          "to_status": {
+            "type": "string",
+            "enum": [
+              "disconnected",
+              "connecting",
+              "waiting_for_core",
+              "connected",
+              "auth_failed"
+            ],
+            "title": "To Status"
+          },
+          "cause": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cause",
+            "description": "Why the connection failed, in words. For display, not parsing."
+          },
+          "core_state": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Core State",
+            "description": "Home Assistant's core state, while waiting for it."
+          },
+          "close_code": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Close Code",
+            "description": "The socket's close code, when the connection dropped."
+          }
+        },
+        "type": "object",
+        "required": [
+          "ts",
+          "to_status"
+        ],
+        "title": "TimelineConnection",
+        "description": "The Home Assistant WebSocket connection changed state."
+      },
+      "TimelineCountsResponse": {
+        "properties": {
+          "handlers": {
+            "items": {
+              "$ref": "#/components/schemas/TimelineHandlerCounts"
+            },
+            "type": "array",
+            "title": "Handlers"
+          },
+          "restarts": {
+            "type": "integer",
+            "title": "Restarts",
+            "description": "``session_start`` rows with an earlier process on record."
+          }
+        },
+        "type": "object",
+        "required": [
+          "handlers",
+          "restarts"
+        ],
+        "title": "TimelineCountsResponse",
+        "description": "Per-handler totals for the timeline's filters."
+      },
+      "TimelineHandlerCounts": {
+        "properties": {
+          "app_key": {
+            "type": "string",
+            "title": "App Key"
+          },
+          "handler_method": {
+            "type": "string",
+            "title": "Handler Method"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "handler",
+              "job"
+            ],
+            "title": "Kind"
+          },
+          "runs": {
+            "type": "integer",
+            "title": "Runs",
+            "description": "Every run, routine ones included."
+          },
+          "routine": {
+            "type": "integer",
+            "title": "Routine",
+            "description": "Runs of an interval job that succeeded with no call refused."
+          },
+          "failed": {
+            "type": "integer",
+            "title": "Failed"
+          },
+          "timed_out": {
+            "type": "integer",
+            "title": "Timed Out"
+          },
+          "refused": {
+            "type": "integer",
+            "title": "Refused"
+          },
+          "called": {
+            "type": "integer",
+            "title": "Called"
+          },
+          "no_calls": {
+            "type": "integer",
+            "title": "No Calls",
+            "description": "Successful runs that made no call."
+          },
+          "cancelled": {
+            "type": "integer",
+            "title": "Cancelled",
+            "description": "Cancelled and skipped runs."
+          },
+          "filtered": {
+            "type": "integer",
+            "title": "Filtered",
+            "description": "Events dropped as near misses (the sum of their rows' ``count``)."
+          }
+        },
+        "type": "object",
+        "required": [
+          "app_key",
+          "handler_method",
+          "kind",
+          "runs",
+          "routine",
+          "failed",
+          "timed_out",
+          "refused",
+          "called",
+          "no_calls",
+          "cancelled",
+          "filtered"
+        ],
+        "title": "TimelineHandlerCounts",
+        "description": "What one handler or job method has on the timeline in the requested range, by result."
+      },
+      "TimelineNearMiss": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "near_miss",
+            "title": "Type",
+            "default": "near_miss"
+          },
+          "ts": {
+            "type": "number",
+            "title": "Ts",
+            "description": "``miss.last_ts``, the last drop. The row is listed when its drops overlap the requested range, so this can\nbe past ``until``, and ``miss.count`` covers drops outside the range too."
+          },
+          "app_key": {
+            "type": "string",
+            "title": "App Key"
+          },
+          "instance_name": {
+            "type": "string",
+            "title": "Instance Name"
+          },
+          "handler": {
+            "$ref": "#/components/schemas/HandlerRef"
+          },
+          "miss": {
+            "$ref": "#/components/schemas/ListenerMiss"
+          }
+        },
+        "type": "object",
+        "required": [
+          "ts",
+          "app_key",
+          "instance_name",
+          "handler",
+          "miss"
+        ],
+        "title": "TimelineNearMiss",
+        "description": "One hour of one reason a listener dropped events (see ``ListenerMiss``)."
+      },
+      "TimelineResponse": {
+        "properties": {
+          "entries": {
+            "items": {
+              "oneOf": [
+                {
+                  "$ref": "#/components/schemas/TimelineRun"
+                },
+                {
+                  "$ref": "#/components/schemas/TimelineNearMiss"
+                },
+                {
+                  "$ref": "#/components/schemas/TimelineWrite"
+                },
+                {
+                  "$ref": "#/components/schemas/TimelineAppStatus"
+                },
+                {
+                  "$ref": "#/components/schemas/TimelineConnection"
+                },
+                {
+                  "$ref": "#/components/schemas/TimelineBlock"
+                },
+                {
+                  "$ref": "#/components/schemas/TimelineSessionStart"
+                },
+                {
+                  "$ref": "#/components/schemas/TimelineSessionEnd"
+                }
+              ],
+              "discriminator": {
+                "propertyName": "type",
+                "mapping": {
+                  "app": "#/components/schemas/TimelineAppStatus",
+                  "block": "#/components/schemas/TimelineBlock",
+                  "connection": "#/components/schemas/TimelineConnection",
+                  "near_miss": "#/components/schemas/TimelineNearMiss",
+                  "run": "#/components/schemas/TimelineRun",
+                  "session_end": "#/components/schemas/TimelineSessionEnd",
+                  "session_start": "#/components/schemas/TimelineSessionStart",
+                  "write": "#/components/schemas/TimelineWrite"
+                }
+              }
+            },
+            "type": "array",
+            "title": "Entries",
+            "description": "Newest first. A lenient parse leaves out rows of a ``type`` this version doesn't know."
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Cursor",
+            "description": "Pass as ``cursor``, with the same filters, for the next older page. ``None`` on the last page."
+          },
+          "live_losses": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Live Losses",
+            "description": "Records the running process dropped since it started, by ``stage.reason``, nonzero ones only. Any of them\nmay be a row the timeline is missing."
+          },
+          "heartbeat_interval_seconds": {
+            "type": "number",
+            "title": "Heartbeat Interval Seconds",
+            "description": "The configured ``database.heartbeat_interval_seconds``. An earlier process may have run with another."
+          }
+        },
+        "type": "object",
+        "required": [
+          "entries",
+          "live_losses",
+          "heartbeat_interval_seconds"
+        ],
+        "title": "TimelineResponse",
+        "description": "One page of the framework timeline."
+      },
+      "TimelineRun": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "run",
+            "title": "Type",
+            "default": "run"
+          },
+          "ts": {
+            "type": "number",
+            "title": "Ts",
+            "description": "When the run started."
+          },
+          "app_key": {
+            "type": "string",
+            "title": "App Key"
+          },
+          "instance_name": {
+            "type": "string",
+            "title": "Instance Name"
+          },
+          "run": {
+            "$ref": "#/components/schemas/AppRun"
+          }
+        },
+        "type": "object",
+        "required": [
+          "ts",
+          "app_key",
+          "instance_name",
+          "run"
+        ],
+        "title": "TimelineRun",
+        "description": "One run of a handler or job."
+      },
+      "TimelineSessionEnd": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "session_end",
+            "title": "Type",
+            "default": "session_end"
+          },
+          "ts": {
+            "type": "number",
+            "title": "Ts",
+            "description": "When the process stopped. For an ``unclean`` end it is the last heartbeat: the crash itself came up to one\nheartbeat interval later (``TimelineResponse.heartbeat_interval_seconds``)."
+          },
+          "session_id": {
+            "type": "integer",
+            "title": "Session Id"
+          },
+          "end": {
+            "type": "string",
+            "enum": [
+              "clean",
+              "fatal",
+              "unclean"
+            ],
+            "title": "End"
+          },
+          "error_message": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error Message",
+            "description": "The fatal error, for a ``fatal`` end."
+          }
+        },
+        "type": "object",
+        "required": [
+          "ts",
+          "session_id",
+          "end"
+        ],
+        "title": "TimelineSessionEnd",
+        "description": "A Hassette process ended."
+      },
+      "TimelineSessionStart": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "session_start",
+            "title": "Type",
+            "default": "session_start"
+          },
+          "ts": {
+            "type": "number",
+            "title": "Ts"
+          },
+          "session_id": {
+            "type": "integer",
+            "title": "Session Id"
+          },
+          "previous_stopped_at": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Previous Stopped At",
+            "description": "When the previous process stopped; for an unclean end, its last heartbeat. ``None`` when no previous\nprocess is on record."
+          },
+          "previous_end": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "clean",
+                  "fatal",
+                  "unclean"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Previous End",
+            "description": "How the previous process ended."
+          },
+          "down_seconds": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Down Seconds",
+            "description": "From ``previous_stopped_at`` to this start. After an unclean end it overstates the gap by up to one\nheartbeat interval."
+          }
+        },
+        "type": "object",
+        "required": [
+          "ts",
+          "session_id"
+        ],
+        "title": "TimelineSessionStart",
+        "description": "A Hassette process started, which is a restart when an earlier one is on record."
+      },
+      "TimelineWrite": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "write",
+            "title": "Type",
+            "default": "write"
+          },
+          "ts": {
+            "type": "number",
+            "title": "Ts",
+            "description": "When the write was sent."
+          },
+          "app_key": {
+            "type": "string",
+            "title": "App Key"
+          },
+          "instance_name": {
+            "type": "string",
+            "title": "Instance Name"
+          },
+          "write": {
+            "$ref": "#/components/schemas/ApiWrite"
+          }
+        },
+        "type": "object",
+        "required": [
+          "ts",
+          "app_key",
+          "instance_name",
+          "write"
+        ],
+        "title": "TimelineWrite",
+        "description": "One write an app made to Home Assistant.\n\nA write made by a listed run is also among that run's calls, though ``AppRun.calls`` is capped."
       },
       "UnattributedBlockingResponse": {
         "properties": {

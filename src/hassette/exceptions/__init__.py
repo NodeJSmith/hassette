@@ -73,6 +73,7 @@ from hassette.exceptions.state import (
 )
 from hassette.exceptions.storage import (
     InvalidLogCursorError,
+    InvalidTimelineCursorError,
     SchemaVersionError,
     StoreRefusedError,
     TelemetryUnavailableError,
@@ -113,6 +114,7 @@ __all__ = [
     "InvalidEntityIdError",
     "InvalidInheritanceError",
     "InvalidLogCursorError",
+    "InvalidTimelineCursorError",
     "JobRemovedError",
     "LifecycleReentryError",
     "ListenerNameRequiredError",

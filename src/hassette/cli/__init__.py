@@ -24,6 +24,7 @@ from hassette.cli.commands.log import cmd_execution, cmd_log
 from hassette.cli.commands.misc import cmd_config
 from hassette.cli.commands.run import cmd_run
 from hassette.cli.commands.status import cmd_dashboard, cmd_status, cmd_telemetry
+from hassette.cli.commands.timeline import cmd_timeline
 from hassette.cli.context import CLIContext
 from hassette.utils import get_version
 
@@ -91,6 +92,11 @@ app.command(execution_app)
 blocking_app = App(name="blocking", help="Show blocking findings: calls that stalled the event loop.")
 app.command(blocking_app)
 
+timeline_app = App(
+    name="timeline", help="Show what Hassette recorded around a moment. --app adds its near misses and writes."
+)
+app.command(timeline_app)
+
 config_app = App(name="config", help="Show current configuration.")
 app.command(config_app)
 
@@ -125,6 +131,7 @@ job_app.command(cmd_job_trigger, name="trigger")
 log_app.default(cmd_log)
 execution_app.default(cmd_execution)
 blocking_app.default(cmd_blocking)
+timeline_app.default(cmd_timeline)
 
 # Meta app — global options that apply to all commands
 
