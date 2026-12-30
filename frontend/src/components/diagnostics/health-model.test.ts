@@ -143,26 +143,26 @@ describe("calm detail", () => {
 
   it("counts lost connections and restarts in the range", () => {
     expect(calmDetail(history, "in the last 24 hours", false)).toBe(
-      "It lost Home Assistant once and restarted once in the last 24 hours.",
+      "Lost Home Assistant once and restarted once in the last 24 hours.",
     );
   });
 
   it("doesn't count the restart that began the current run since the last restart", () => {
     expect(calmDetail(history, "since the last restart", true)).toBe(
-      "It lost Home Assistant once since the last restart.",
+      "Lost Home Assistant once since the last restart.",
     );
   });
 
   it("says at least how many restarts there were when the list is full", () => {
     const restarts = Array.from({ length: 500 }, (_, i) => ({ type: "session_start" as const, ts: i, session_id: i }));
     expect(calmDetail(createDiagnosticsHistory({ restarts }), "in the last 7 days", false)).toBe(
-      "It restarted at least 500 times in the last 7 days.",
+      "Restarted at least 500 times in the last 7 days.",
     );
   });
 
   it("says when neither happened", () => {
     expect(calmDetail(createDiagnosticsHistory(), "in the last hour", false)).toBe(
-      "It hasn’t restarted or lost Home Assistant in the last hour.",
+      "No restarts or lost connections in the last hour.",
     );
   });
 });

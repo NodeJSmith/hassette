@@ -97,7 +97,7 @@ describe("logHeadline", () => {
       tone: "bad",
       title: "3 errors in the last hour.",
       latest: { lead: "The latest was", from: "stair_lights", when: "today at 3:59 PM" },
-      also: "There was also 1 warning.",
+      also: "Also 1 warning.",
       show: "error",
     });
   });
@@ -107,7 +107,7 @@ describe("logHeadline", () => {
     expect(headline).toMatchObject({
       tone: "warn",
       title: "2 warnings in the last hour.",
-      also: "There were no errors.",
+      also: "No errors.",
       show: "warning",
     });
     expect(headline.latest?.from).toBe("on_motion");

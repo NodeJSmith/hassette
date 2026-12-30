@@ -149,7 +149,7 @@ describe("LogsPage", () => {
     renderPage();
 
     const headline = await screen.findByTestId("headline");
-    expect(headline.textContent).toContain("Handler light_the_stairs ran in stair_lights. Its line is marked");
+    expect(headline.textContent).toContain("Handler light_the_stairs ran in stair_lights. The run's line is marked");
     expect(within(headline).getByText("Back to the run").getAttribute("href")).toBe("/apps/stair_lights");
     await waitFor(() => expect(screen.getAllByTestId("log-line")).toHaveLength(2));
     expect(screen.getAllByTestId("log-line").map((line) => line.dataset.marked)).toEqual(["true", undefined]);

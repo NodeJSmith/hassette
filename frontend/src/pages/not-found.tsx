@@ -12,7 +12,7 @@ export function NotFoundPage() {
       data-testid="not-found-page"
     >
       <h1>Page not found</h1>
-      <p className="text-[var(--look-ink-detail)]">There is nothing at this address.</p>
+      <p className="text-[var(--look-ink-detail)]">No page at this address</p>
       <Link href={HOME_PATH} className="text-[var(--look-accent)] hover:underline">
         Back to apps
       </Link>

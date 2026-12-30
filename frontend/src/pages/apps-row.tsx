@@ -48,9 +48,9 @@ function problemLine(detail: ProblemDetail, name: EntityName): ReactNode {
     case "needs_restart":
       return <>Restart Hassette to recover it. {detail.reason && sentenceEnd(detail.reason)}</>;
     case "blocked":
-      return detail.reason ? (BLOCK_REASONS[detail.reason] ?? sentenceEnd(detail.reason)) : "It was blocked.";
+      return detail.reason ? (BLOCK_REASONS[detail.reason] ?? sentenceEnd(detail.reason)) : "Blocked.";
     case "not_started":
-      if (!detail.errorType && !detail.message) return "It failed to start.";
+      if (!detail.errorType && !detail.message) return "Failed to start.";
       return (
         <>
           Failed to start: {detail.errorType && <code>{detail.errorType}</code>}
@@ -192,7 +192,7 @@ export function AppRow({ item, view, name, nowMs, grouped }: AppRowProps) {
           </>
         }
       >
-        {runUnknown(item, view) ? "Its runs couldn't be read." : "Waiting for a trigger."}
+        {runUnknown(item, view) ? "Couldn't read the runs." : "Waiting for a trigger."}
       </Row>
     );
   }

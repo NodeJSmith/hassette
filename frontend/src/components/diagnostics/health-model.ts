@@ -135,7 +135,7 @@ export interface DiagnosticsHeadline {
   detail: string;
 }
 
-/** "It lost Home Assistant twice and restarted once in the last 24 hours." */
+/** "Lost Home Assistant twice and restarted once in the last 24 hours." */
 export function calmDetail(history: DiagnosticsHistory, range: string, sinceRestart: boolean): string {
   const lost = history.outages.length;
   // The restart that began this run of Hassette isn't something that happened since it.
@@ -144,10 +144,8 @@ export function calmDetail(history: DiagnosticsHistory, range: string, sinceRest
   const said = nameList(
     [lost ? `lost Home Assistant ${timesText(lost)}` : "", restarts ? restarted : ""].filter(Boolean),
   );
-  if (said) return `It ${said} ${range}.`;
-  return sinceRestart
-    ? `It hasn’t lost Home Assistant ${range}.`
-    : `It hasn’t restarted or lost Home Assistant ${range}.`;
+  if (said) return `${said[0].toUpperCase()}${said.slice(1)} ${range}.`;
+  return `No ${sinceRestart ? "" : "restarts or "}lost connections ${range}.`;
 }
 
 interface HeadlineInput extends HealthInput {

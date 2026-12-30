@@ -41,7 +41,7 @@ describe("activityRows", () => {
   it("says how long Hassette was down and that it crashed", () => {
     const [row] = activityRows([restart], name);
 
-    expect(row).toMatchObject({ text: "Hassette restarted", detail: "Down for 48 seconds. It didn't stop normally" });
+    expect(row).toMatchObject({ text: "Hassette restarted", detail: "Down for 48 seconds. Didn't shut down cleanly" });
   });
 
   it("leaves the first start on record out, which was no restart", () => {

@@ -38,21 +38,21 @@ export type AppState = ReturnType<typeof appState>;
 export function notWorkingOf(manifest: AppManifest, state: AppState, live: LiveAppStatus): NotWorking | null {
   const { row, instances, down } = state;
   const restart = appNeedsRestart(live, { ...row, instances });
-  if (restart.count > 0) return { title: "It needs a Hassette restart.", message: restart.flag?.reason ?? null };
-  if (state.status === "blocked") return { title: "It's blocked.", message: manifest.block_reason ?? null };
+  if (restart.count > 0) return { title: "Needs a Hassette restart.", message: restart.flag?.reason ?? null };
+  if (state.status === "blocked") return { title: "Blocked.", message: manifest.block_reason ?? null };
   if (down.length === 0 && !DOWN_STATUSES.has(state.status)) return null;
   const title =
     down.length === 0 || down.length === instances.length
-      ? "It didn't start."
+      ? "Didn't start."
       : `${nameList(down.map((instance) => instance.instance_name))} didn't start.`;
   return { title, ...startFailure(live, manifest, down[0]) };
 }
 
 /** Why an app that isn't broken isn't running. */
 export function stoppedReason(manifest: AppManifest, state: AppState): string | null {
-  if (!manifest.enabled) return "It's turned off in the config.";
+  if (!manifest.enabled) return "Turned off in the config.";
   if (state.status !== "stopped" && state.status !== "not_started") return null;
-  return manifest.autostart === false ? "It isn't running: autostart is off." : "It's stopped.";
+  return manifest.autostart === false ? "Not running: autostart is off." : "Stopped.";
 }
 
 /** "Running since today at 3:12 AM", from the latest start on record among the instances shown. */

@@ -26,7 +26,7 @@ export function LatestHeadline({ headline, onShow }: LatestHeadlineProps) {
         <>
           {latest && (
             <>
-              {latest.lead ? `${latest.lead}${latest.from ? " from " : " "}` : latest.from ? "From " : "It was "}
+              {latest.lead ? `${latest.lead}${latest.from ? " from " : " "}` : latest.from ? "From " : "Logged "}
               {latest.from && (latest.fromIsCode ? <code>{latest.from}</code> : latest.from)} {latest.when}.{" "}
             </>
           )}
@@ -64,8 +64,8 @@ interface MomentHeadlineProps {
 }
 
 function ownLines(count: number): string {
-  if (count === 0) return "It logged nothing.";
-  return count === 1 ? "Its line is marked in blue." : `Its ${count} lines are marked in blue.`;
+  if (count === 0) return "The run logged nothing.";
+  return count === 1 ? "The run's line is marked in blue." : `The run's ${count} lines are marked in blue.`;
 }
 
 export function MomentHeadline({ at, subject, from, nowMs }: MomentHeadlineProps) {
@@ -82,7 +82,7 @@ export function MomentHeadline({ at, subject, from, nowMs }: MomentHeadlineProps
       </>
     );
   } else if (runLineCount !== undefined) {
-    detail = <>{runLineCount ? ownLines(runLineCount) : "The run logged nothing."}</>;
+    detail = <>{ownLines(runLineCount)}</>;
   } else if (line) {
     detail = <>{line.appName ? `A line from ${line.appName}` : "One line"} is marked in blue.</>;
   }

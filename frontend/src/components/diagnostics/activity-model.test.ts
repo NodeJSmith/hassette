@@ -40,7 +40,7 @@ describe("diagnostics activity", () => {
       ["Hassette", "info", "Restarted, and was down for 48 seconds"],
     ]);
     expect(listed[1].detail).toBe("OSError: watch limit reached");
-    expect(listed[3].meaning).toBe("Handlers and jobs didn’t run during that time. It was stopped normally.");
+    expect(listed[3].meaning).toBe("Handlers and jobs didn’t run during that time. Stopped normally.");
   });
 
   it("lists a freeze only when it lasted a second or longer", () => {

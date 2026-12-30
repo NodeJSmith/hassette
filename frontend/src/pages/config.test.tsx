@@ -98,7 +98,7 @@ describe("ConfigPage lists", () => {
 
   it("lists a setting set to its default with the defaults, and says it's also set", async () => {
     const view = await renderConfig({ config_sources: { "database.retention_days": FILE_SOURCE } });
-    expect(view.getByTestId("config-overrides").textContent).toContain("Nothing is overridden");
+    expect(view.getByTestId("config-overrides").textContent).toContain("No overrides");
     fireEvent.click(within(view.getByTestId("config-group-History")).getByRole("button"));
     const row = view.getByTestId("setting-database.retention_days");
     expect(row.textContent).toContain("30 daysAlso set in /config/hassette.toml");
@@ -170,7 +170,7 @@ describe("ConfigPage lists", () => {
 
   it("says when nothing is overridden", async () => {
     const view = await renderConfig();
-    expect(view.getByTestId("config-overrides").textContent).toContain("Nothing is overridden");
+    expect(view.getByTestId("config-overrides").textContent).toContain("No overrides");
   });
 });
 

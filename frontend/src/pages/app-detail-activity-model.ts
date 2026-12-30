@@ -60,7 +60,7 @@ function noteFor(entry: FrameworkEntry, restarts: readonly number[]): Omit<Note,
       const crashed = entry.previous_end === "unclean" || entry.previous_end === "fatal";
       const parts = [
         down === null || down === undefined ? null : `Down for ${downFor(down)}`,
-        crashed ? "It didn't stop normally" : null,
+        crashed ? "Didn't shut down cleanly" : null,
       ].filter((part) => part !== null);
       return { text: "Hassette restarted", detail: parts.join(". ") || undefined };
     }

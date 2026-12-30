@@ -50,14 +50,14 @@ const rejected = createApiWrite({
 
 describe("headlineFor", () => {
   it("names the type of the error that stopped it from starting", () => {
-    const text = headline({ notWorking: { title: "It didn't start.", message: "boom", errorType: "ValueError" } });
+    const text = headline({ notWorking: { title: "Didn't start.", message: "boom", errorType: "ValueError" } });
     expect(text.detail).toEqual([{ code: "ValueError" }, ": boom."]);
   });
 
   it("puts an app that isn't working before anything it ran", () => {
-    const text = headline({ notWorking: { title: "It didn't start.", message: "boom" } });
+    const text = headline({ notWorking: { title: "Didn't start.", message: "boom" } });
 
-    expect(text).toMatchObject({ tone: "bad", title: "It didn't start." });
+    expect(text).toMatchObject({ tone: "bad", title: "Didn't start." });
     expect(sentenceText(text.detail)).toBe("boom.");
   });
 

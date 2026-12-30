@@ -203,7 +203,7 @@ export function OpenedRun({ runs, name, from }: OpenedRunProps) {
           Logs of the newest {logged.length} of {runs.length} runs.
         </Nothing>
       )}
-      {truncated && <Nothing>There are more lines than are shown here.</Nothing>}
+      {truncated && <Nothing>Some lines aren&rsquo;t shown.</Nothing>}
       {!loading && failed && lines.length > 0 && <Nothing>Some logs couldn't be read.</Nothing>}
       {showTraceback && <Traceback text={traceback} />}
       {message && <Line>{message}</Line>}

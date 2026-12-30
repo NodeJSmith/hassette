@@ -233,7 +233,7 @@ function Verdict({
         {lost ? `Something was lost or failed ${since}.` : `Nothing was lost or failed ${since}.`}
       </p>
       <p className={cn(NOTE_CLASS, "mt-0.5")}>
-        {lost && "It’s in amber below. "}
+        {lost && "Shown in amber below. "}
         Only that time is counted here. To look further back, pick a longer time range at the top.
       </p>
     </div>

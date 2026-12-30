@@ -235,9 +235,9 @@ export function toAppItem(entry: AppGridEntry, live: LiveAppStatus): AppItem {
   });
   let stopped: AppItem["stopped"] = null;
   if (isNotRunning(status)) {
-    let line = "Stopped.";
-    if (!app.enabled) line = "Turned off in the config.";
-    else if (app.autostart === false) line = "Autostart is off.";
+    let line = "Stopped";
+    if (!app.enabled) line = "Turned off in the config";
+    else if (app.autostart === false) line = "Autostart off";
     stopped = { label: STATUS_WORDS[status], line };
   }
   const row = { app_key: app.app_key, status_revision: app.status_revision, instances: app.instances ?? [] };

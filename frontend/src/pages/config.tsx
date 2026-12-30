@@ -79,7 +79,7 @@ function ConfigContent({ config }: { config: SystemConfig }) {
       {!find && (
         <div data-testid="config-overrides">
           {overrides.length === 0 ? (
-            <NothingMatches>Nothing is overridden: every setting is at its default.</NothingMatches>
+            <NothingMatches>No overrides</NothingMatches>
           ) : (
             <Panel>
               <SettingList settings={overrides} {...rows} />

@@ -30,9 +30,9 @@ export const LONG_FREEZE_SECONDS = 1;
 const MIN_SPAN_SHOWING_END_SECONDS = 60;
 
 const PREVIOUS_END: Record<string, string> = {
-  clean: "It was stopped normally.",
-  fatal: "It stopped because of a fatal error.",
-  unclean: "It didn’t shut down cleanly.",
+  clean: "Stopped normally.",
+  fatal: "Stopped because of a fatal error.",
+  unclean: "Didn’t shut down cleanly.",
 };
 
 function restartEntries(restarts: DiagnosticsHistory["restarts"]): ActivityEntry[] {
@@ -41,7 +41,7 @@ function restartEntries(restarts: DiagnosticsHistory["restarts"]): ActivityEntry
     const length = down === null || down === undefined ? null : lengthText(down);
     const missed = length
       ? "Handlers and jobs didn’t run during that time."
-      : "Handlers and jobs didn’t run while it was down.";
+      : "Handlers and jobs didn’t run while Hassette was down.";
     return {
       key: `restart-${restart.session_id}`,
       ts: restart.ts,
@@ -60,7 +60,7 @@ function outageEntries(outages: DiagnosticsHistory["outages"]): ActivityEntry[] 
     let text = length ? `Lost the connection for ${length}` : "Lost the connection";
     let meaning = length
       ? "Handlers didn’t see anything that changed in Home Assistant during that time."
-      : "Handlers didn’t see what changed in Home Assistant while it was down. How long that was wasn’t recorded.";
+      : "Handlers didn’t see what changed in Home Assistant during that time. How long that was wasn’t recorded.";
     if (outage.ending === "still_down") {
       text = "Lost the connection, and it isn’t back yet";
       meaning = "Handlers haven’t seen anything that changed in Home Assistant since then.";

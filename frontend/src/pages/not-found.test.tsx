@@ -12,9 +12,9 @@ describe("NotFoundPage", () => {
     expect(getByRole("heading", { name: "Page not found" })).toBeDefined();
   });
 
-  it("renders 'There is nothing at this address.' message", () => {
+  it("renders 'No page at this address' message", () => {
     const { getByText } = render(<NotFoundPage />);
-    expect(getByText("There is nothing at this address.")).toBeDefined();
+    expect(getByText("No page at this address")).toBeDefined();
   });
 
   it("renders a link back to apps", () => {

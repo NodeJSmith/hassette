@@ -115,11 +115,7 @@ export function ConfigTab({ appKey, instanceName }: Props) {
         </p>
       )}
       <SectionHeading>Overrides</SectionHeading>
-      {overrides.length === 0 ? (
-        <NothingMatches>Nothing is overridden: every setting is at its default.</NothingMatches>
-      ) : (
-        <SettingsPanel settings={overrides} />
-      )}
+      {overrides.length === 0 ? <NothingMatches>No overrides</NothingMatches> : <SettingsPanel settings={overrides} />}
       {rest.length > 0 && (
         <>
           <SectionHeading>Defaults</SectionHeading>
