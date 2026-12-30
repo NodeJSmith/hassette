@@ -25,7 +25,8 @@ function duration(seconds: number): string {
 /** A value the way a person would say it. */
 export function valueText(value: unknown, ui: UiHints = {}): string {
   if (value === null || value === undefined || value === "") return ui.unset ?? NOT_SET_TEXT;
-  if (Array.isArray(value)) {
+  // A list of lists is written as JSON below, since joining it would hide where each one ends.
+  if (Array.isArray(value) && !value.some(Array.isArray)) {
     return value.length === 0 ? (ui.unset ?? "None") : value.map((item) => valueText(item)).join(", ");
   }
   if (value === MASKED_SECRET) return SECRET_TEXT;
@@ -36,7 +37,7 @@ export function valueText(value: unknown, ui: UiHints = {}): string {
     return ui.unit ? `${value} ${ui.unit}` : String(value);
   }
   if (typeof value !== "object") return String(value);
-  // A table with a secret in it says so the way a secret on its own does.
+  // A value with a secret in it says so the way a secret on its own does.
   return JSON.stringify(value).split(MASKED_SECRET).join(SECRET_TEXT);
 }
 
