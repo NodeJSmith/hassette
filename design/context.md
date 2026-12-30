@@ -22,14 +22,14 @@ The interface is an operational and diagnostic tool. It should make a quick heal
 
 ## Target Direction
 
-This is the approved direction for the redesign, starting with the Apps, App Detail, Logs and Diagnostics pages. **It isn't built yet.** Structure and look are both approved, in light and dark. The sections after this one describe the UI as it ships today.
+This is the approved direction for the redesign, covering the Apps, App Detail, Logs, Diagnostics and Config pages. **It isn't built yet.** Structure and look are both approved, in light and dark. The sections after this one describe the UI as it ships today.
 
 - **Redesigning a page:** follow this section. Where it conflicts with a later section, this one wins.
 - **Fixing or extending a page that hasn't been redesigned:** follow the later sections. Don't mix the two looks on one page.
 - **When a redesigned page ships:** move what it settled into the later sections. Keep an old rule until no page uses it.
 - **The shared shell** (sidebar, status bar, global tokens) hasn't been redesigned. Scope the new styles and tokens to the redesigned page, and leave the shell alone until it gets its own change. The mock-up's sidebar shows the colors it will take then.
 
-`design/research/2026-12-28-ui-direction/mockup.html` is the reference for those pages. Its two token blocks hold the approved light and dark colors, and its CSS holds sizes and spacing. The README beside it records what was rejected and why, the open questions, and the data the backend doesn't serve yet. No other page has an approved mock-up, so get one approved before building it.
+`design/research/2026-12-28-ui-direction/mockup.html` is the reference for those pages. Its two token blocks hold the approved light and dark colors, and its CSS holds sizes and spacing. The README beside it records what was rejected and why, the open questions, and the data the backend doesn't serve yet. Every page has an approved mock-up, apart from App Detail's Code tab. Get one approved before building that tab or a new page.
 
 **The look**
 
@@ -56,7 +56,7 @@ People come here because something happened that shouldn't have, or something di
 
 - The page opens with a short headline that answers "what's wrong here?", and one smaller line of detail. Failures come before refused calls. With neither, it says nothing failed in the time range.
 - Failed and timed-out runs are failures. A call that got no answer or was never sent counts with refused calls. Cancelled and skipped runs, and calls still waiting, are neutral.
-- One time range covers the whole page, headline included, except on Apps: there it covers the headline and the apps that need a look, while each app's run shows whatever the range, with its date. The control sits in a bar above every page, in the same place, and no page adds its own.
+- One time range covers the whole page, headline included, except on Apps: there it covers the headline and the apps that need a look, while each app's run shows whatever the range, with its date. The control sits in a bar above every page, in the same place, and no page adds its own. Config and an app's Config tab leave it out, since settings don't depend on it.
 - Say a run "called" something or "made no calls", never that it "did nothing": it may have done something Hassette doesn't record, such as its own web request.
 - Times are 12-hour everywhere, including inside a schedule's text. Letting someone choose is #5255.
 - A list is filtered with a row of dropdowns and a search beside them, not a row of buttons. A dropdown names what it filters and what's picked, and each option shows its count, routine runs included. An option that would show nothing is disabled and clearly fainter than the rest. The search box just says "Search" unless it covers more than the list under it.
@@ -102,6 +102,19 @@ People come here because something happened that shouldn't have, or something di
 - Opening a line shows its traceback, the function that wrote it, the file and line, and links to its run and to the logs around that time. The function's name comes with what it is: Handler, Scheduled job or Startup hook.
 - While a line is open, new lines wait behind a "Show 2 new lines" link, so the list doesn't move under the reader.
 - "Logs around this time", from a run or a line, opens Logs at that moment: every app's lines for five minutes either side, quiet ones included, with that run's own lines marked in blue. A link at each end adds five more minutes. No time range is selected then, one link goes to the latest logs, and another goes back to the run when that's where the reader came from. It always opens newest first with no filters.
+
+**Config**
+
+People come here to check what Hassette is running with, usually after changing something. The page is read-only.
+
+- The headline says whether Hassette is using the latest edit. Red is for an edit it rejected: it names the file and the mistake, says Hassette kept the older settings, and says what won't work until it's fixed. Amber is for an edit Hassette hasn't read, since it doesn't watch the file by default in production, and for a change that needs a restart. Otherwise it's green, and says when the settings were last read and how many are overridden.
+- Two lists follow, "Overrides" and "Defaults". Overrides comes first and is always open, because few settings are ever changed. Each row shows the value, with the default under it. A change that needs a restart shows the value in use, with the new one under it in amber.
+- Defaults are in closed groups that share the names of Diagnostics' parts where they cover the same thing. Each group says what it holds and how many settings.
+- A setting goes by a plain name. Opening it shows what it does, its name in the file and, for an override, where it was set. A default doesn't say that it's a default, since the list already does.
+- One search covers every setting by plain name, official name, description and value, and opens each group with a match. While searching, one "All settings" list replaces the other two. When only the official name matches, the row shows it.
+- A value reads the way a person would say it: "12 hours", "On", "Same as log level". A secret says "Set, hidden".
+- An app's Config tab uses the same two lists, without groups or a headline. Its settings go by their names in code, since the app's author chose those, with the author's description under each. A setting the app requires has no default, and goes in Overrides. An override says where it was set only when that isn't the config file.
+- When an app's instances have different values for a setting, its row lists each instance with its own. Otherwise the value appears once.
 
 **Diagnostics**
 

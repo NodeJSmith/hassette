@@ -1,9 +1,9 @@
-# UI direction: Apps, App Detail, Logs and Diagnostics
+# UI direction: Apps, App Detail, Logs, Diagnostics and Config
 
 **Date:** 2026-12-28
-**Status:** Structure and look approved for Apps and App Detail, in light and dark. The Apps page's two switches and groups, and App Detail's filters, trigger lines and call lists, were added and approved on 2026-12-29, and so were the Logs and Diagnostics pages. Not built. Other pages haven't been designed in this look yet.
+**Status:** Structure and look approved for Apps and App Detail, in light and dark. The Apps page's two switches and groups, and App Detail's filters, trigger lines and call lists, were added and approved on 2026-12-29, and so were the Logs, Diagnostics and Config pages and App Detail's Config tab. Not built. App Detail's Code tab hasn't been designed in this look yet.
 
-`mockup.html` shows the pages with made-up data. Adding `#detail`, `#logs` or `#diagnostics` to its address opens that page first. Open it in a browser. The rules it settled are in `design/context.md`, Target Direction. This file records what was tried and why, so a later session doesn't reopen it.
+`mockup.html` shows the pages with made-up data. Adding `#detail`, `#logs`, `#diagnostics` or `#config` to its address opens that page first. Open it in a browser. The rules it settled are in `design/context.md`, Target Direction. This file records what was tried and why, so a later session doesn't reopen it.
 
 ## What the pages are for
 
@@ -59,6 +59,18 @@ People open the UI for one of two reasons: something happened that shouldn't hav
 | What Details leaves out | Work skipped on purpose, and browsers that reconnected | Every counter in the code |
 | Counts over time | Stored per 5 minutes, so they follow the time range | Totals since the last restart, which couldn't say when |
 
+### Config
+
+| Question | Chosen | Rejected |
+|---|---|---|
+| What the page opens with | Whether the latest edit is in use | Nothing, as today, where a rejected edit shows only in the log |
+| Order | Overrides, then the defaults | Every setting in its group with the overrides marked, which spread a handful of settings over nine groups |
+| Names of the lists | "Overrides" and "Defaults" | "What you've set" and "On their defaults", which weren't familiar words |
+| A setting's name | The plain name, with the official one when opened | Both on every row, which was more to read than it was worth |
+| A default's details | What it does and its official name | A line saying it isn't set anywhere, which repeated the list's heading |
+| Groups | By what they're for, matching Diagnostics | The sections of `hassette.toml`, some named after internals |
+| An app with several instances | One list, with each instance's value where they differ | A separate list per instance, which repeats most settings |
+
 ## Look: what was chosen, and over what
 
 | Question | Chosen | Rejected |
@@ -88,6 +100,7 @@ The pages were tested against a running instance with about 70 app instances.
 - The busiest five minutes had 64 lines, so five minutes either side stays readable.
 - The longest message was 347 characters, and 37 passed 120. None had a line break. Wrapping them in full costs little.
 - In a week, that instance restarted 27 times and froze 92 times, for 0.7 seconds at most. No service failure is recorded, because Hassette doesn't store them.
+- That instance's `hassette.toml` sets four of Hassette's 100 settings. Most of its 55 apps set one or two of their own, and one sets 15.
 
 ## Still open
 
@@ -97,6 +110,7 @@ The pages were tested against a running instance with about 70 app instances.
 - **Jump to (Ctrl+K)** should find jobs. Whether it also finds calls to a device, like the Apps search, is undecided.
 - **What isn't real in the mock-up's Logs:** Copy, the time ranges, and "Open this run" for any app but the one the Situation switch picks.
 - **What isn't shown in the mock-up's Diagnostics:** a freeze of a second or longer, and Hassette still starting up.
+- **What isn't final in the mock-up's Config:** most plain names and descriptions, which still come from the code. An app's settings while it isn't running aren't shown, and neither is an app's rejected setting.
 - **Headline wording** for each situation (never ran, stopped, cut off from Home Assistant) is settled in spirit, not word for word.
 - **Button icons are inferred** from the entity's domain (`event`, `button`, `input_button`). Home Assistant also uses `event` for things like doorbells, so those get the button icon too.
 - **What the backend doesn't serve yet:**
@@ -104,4 +118,5 @@ The pages were tested against a running instance with about 70 app instances.
   - for both: a schedule's time as a time. The server writes it into the trigger text in 24-hour form
   - for Logs: every line in the time range, a start and end around a moment, filter counts, handler names, and Hassette's own warnings by default (#5264)
   - for Diagnostics: counters by time range (#5267); service failures, restarts and freezes (#5268)
+  - for Config: where each setting was set, an app's defaults, and an edit Hassette hasn't read (#5271); a rejected edit (#2638); which changes need a restart (#4524)
   - for Apps: searching recorded calls by device. Each app's runs and refused calls are served already (`design/specs/192-last-useful-run/design.md`)

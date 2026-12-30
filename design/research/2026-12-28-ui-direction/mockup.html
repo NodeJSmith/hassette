@@ -231,7 +231,7 @@ button.line:hover { background: var(--hover); }
 
 /* Diagnostics. A dot says how each part is doing, since these rows aren't started by anything. */
 .part { width: 100%; display: grid; grid-template-columns: 10px minmax(0, 1fr) auto; gap: 0 14px; padding: 9px 8px; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
-.piece:first-child .part { border-top: 0; }
+.piece:first-child > .part { border-top: 0; }
 button.part:hover { background: var(--hover); }
 .part b { display: block; font-size: 17px; font-weight: 600; }
 .part .status { font-size: 15px; }
@@ -258,6 +258,24 @@ button.part:hover { background: var(--hover); }
 .services code { font-size: .88em; line-height: 26px; }
 .connected.bad .live { background: var(--bad-dot); box-shadow: none; }
 
+/* Config. Values someone set are in full ink; defaults are quieter. */
+.part.setting { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+.part.group { grid-template-columns: minmax(0, 1fr) auto; }
+.part.group:disabled { cursor: default; background: none; }
+.setting .value { text-align: end; color: var(--ink-dim); }
+.setting .value.own { color: var(--ink); font-weight: 600; }
+.setting .value > span { font-weight: 400; font-size: 15px; }
+.setting .value > .under, .setting .each { display: block; }
+.setting .value > .warn { font-weight: 600; }
+:is(.setting, .setting + .within) :is(.dim, b, p) code { background: none; padding: 0; }
+.setting .each .dim { font-weight: 400; margin-inline-end: 6px; }
+.setting + .within { padding-inline-start: 8px; max-width: 76ch; }
+.settings { margin: 0 0 10px 20px; border-inline-start: 2px solid var(--line); padding-inline-start: 10px; }
+.settings .part b { font-size: 16px; }
+.mistake { padding: 14px 20px; }
+.mistake pre { margin: 4px 0 0; font: 15px/1.55 "Geist Mono", ui-monospace, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+.section input { margin-inline-start: auto; }
+
 @container (max-width: 760px) {
   .shell { display: block; }
   .sidebar { flex-direction: row; align-items: center; border: 0; border-bottom: 1px solid var(--line-page); padding: 10px 16px; }
@@ -279,6 +297,7 @@ button.part:hover { background: var(--hover); }
   .more { min-height: 44px; }
   .jobs button, .options button { min-height: 44px; }
   .bar { padding: 8px 14px; }
+  .bar.empty { display: none; }
   .range :is(span, button) { padding-inline: 9px; }
   .jobs { padding-inline-start: 60px; }
   .rules { padding-inline-start: 14px; }
@@ -301,13 +320,17 @@ button.part:hover { background: var(--hover); }
   .within .about { padding-inline-start: 8px; }
   .tally .plain { min-height: 44px; }
   .counted { padding-inline-start: 42px; }
+  .part.setting { grid-template-columns: minmax(0, 1fr); gap: 2px; }
+  .setting .value { text-align: start; }
+  .settings { margin-inline-start: 6px; }
+  .section input { width: 100%; }
 }
 @media (max-width: 600px) { .stage { padding-inline: 0; } }
 </style>
 </head>
 <body>
 <div class="controls">
-  <p>Apps and App Detail are approved. <b>Logs is a proposal.</b> All data is made up. On Logs, the dropdowns and search work, and a line opens when picked. To arrive at a moment, go to App Detail and pick “Logs around this time” in an open run. On Apps, the two switches and the search work. Searching also lists calls to a matching device: try “stair” or “valve”. On App Detail, pick a handler, or use the dropdowns above Activity, to filter it, and pick a run to open it. One app on Apps opens its App Detail page, and the situation picks which: Plant watering, Stair lights, Nightly backup or House monitor. On App Detail, the Activity and Logs tabs work. Other app rows, tabs, time ranges and the reload and stop buttons are only pictures.</p>
+  <p>Every page here is approved. All data is made up. On Config, a setting or a group opens when picked, and the search covers every setting. On Logs, the dropdowns and search work, and a line opens when picked. To arrive at a moment, go to App Detail and pick “Logs around this time” in an open run. On Apps, the two switches and the search work. Searching also lists calls to a matching device: try “stair” or “valve”. On App Detail, pick a handler, or use the dropdowns above Activity, to filter it, and pick a run to open it. One app on Apps opens its App Detail page, and the situation picks which: Plant watering, Stair lights, Nightly backup or House monitor. On App Detail, the Activity, Logs and Config tabs work. Other app rows, tabs, time ranges and the reload and stop buttons are only pictures.</p>
 </div>
 <div class="stage"><div id="frame"></div></div>
 <script>
@@ -484,10 +507,156 @@ const HEALTH = {
     also: ["Logs", "warn", "40 lines not saved", "Too many records were waiting to be saved. Saving again since 14:45.", "", ""],
     events: [["12-29 14:40:07", "History", "w", "Didn't save 12 runs and 40 log lines, until 14:45", "Those runs still happened, but Apps, App Detail and Logs don't show them.", ""]] },
 };
+// Settings have no time range, so neither Config page shows one.
+const timeless = () => state.page === "config" || (state.page === "detail" && state.tab === "config");
+// Every setting Hassette has: part, name in the file, label, default, what it does. Labels are drafts; the names and defaults are real.
+const SETTINGS = [
+  ["Home Assistant", "base_url", "Address", "http://127.0.0.1:8123", "Where Hassette finds Home Assistant."],
+  ["Home Assistant", "token", "Access token", "Not set", "What Hassette signs in to Home Assistant with."],
+  ["Home Assistant", "websocket.connection_timeout_seconds", "Connection timeout", "5 seconds", "Length of time to wait for WebSocket connection to complete."],
+  ["Home Assistant", "websocket.heartbeat_interval_seconds", "Heartbeat interval", "30 seconds", "Interval to send ping messages to keep the WebSocket connection alive."],
+  ["Home Assistant", "verify_ssl", "Verify SSL", "On", "Whether to verify SSL certificates when connecting to Home Assistant."],
+  ["Home Assistant", "rest_request_timeout_seconds", "Rest request timeout", "30 seconds", "Default total timeout in seconds for outbound REST requests to Home Assistant, applied per retry attempt."],
+  ["Home Assistant", "state_proxy_poll_interval_seconds", "State proxy poll interval", "30 seconds", "Interval in seconds to poll the state proxy for updates."],
+  ["Events and handlers", "lifecycle.sync_executor_max_workers", "Sync executor max workers", "Depends on the computer", "Maximum threads in the dedicated pool that runs sync handlers."],
+  ["Events and handlers", "lifecycle.sync_executor_saturation_warn_threshold", "Sync executor saturation warn threshold", "0.75", "Fraction of the sync-handler thread pool that must be occupied before Hassette logs a pool-saturation WARNING."],
+  ["Events and handlers", "lifecycle.sync_executor_saturation_warn_rate_limit_seconds", "Sync executor saturation warn rate limit", "30 seconds", "Minimum seconds between repeated pool-saturation WARNINGs."],
+  ["Events and handlers", "lifecycle.event_handler_timeout_seconds", "Event handler timeout", "10 minutes", "Default timeout in seconds for event handler execution."],
+  ["Events and handlers", "lifecycle.max_concurrent_dispatches", "Max concurrent dispatches", "50", "Ceiling on concurrent event-handler invocations dispatched by the bus."],
+  ["Events and handlers", "lifecycle.error_handler_timeout_seconds", "Error handler timeout", "5 seconds", "Default timeout in seconds for error handler execution."],
+  ["Events and handlers", "lifecycle.run_sync_timeout_seconds", "Run sync timeout", "6 seconds", "Default timeout for synchronous function calls."],
+  ["Events and handlers", "blocking_io.behavior", "Behavior", "Not set", "Global default behavior for blocking-call detection."],
+  ["Events and handlers", "blocking_io.watchdog_enabled", "Watchdog enabled", "On", "Whether to run the Tier 1 loop-responsiveness watchdog."],
+  ["Events and handlers", "blocking_io.lag_threshold_seconds", "Lag threshold", "0.1 seconds", "Tier 1: minimum loop lag in seconds before a blocking-detected event is emitted."],
+  ["Events and handlers", "blocking_io.min_events", "Min events", "2", "Tier 1: minimum number of lag events at one call site before it is reported as a finding."],
+  ["Events and handlers", "blocking_io.capture_stack_on_block", "Capture stack on block", "On", "Whether to capture a stack snapshot of the loop thread when a severe stall is detected."],
+  ["Events and handlers", "blocking_io.deep_detection_enabled", "Deep detection enabled", "Not set", "Whether to enable Tier 2 call-site interception (monkeypatching of blocking primitives)."],
+  ["Events and handlers", "blocking_io.allow_deep_detection_in_prod", "Allow deep detection in prod", "Off", "Whether to enable Tier 2 deep detection in production mode."],
+  ["Events and handlers", "hassette_event_buffer_size", "Hassette event buffer size", "1000", "Buffer capacity of the internal anyio memory channel used to route events to the bus."],
+  ["Events and handlers", "bus_excluded_domains", "Bus excluded domains", "None", "Domains whose events should be skipped by the bus; supports glob patterns (e.g. 'sensor', 'media_*')."],
+  ["Events and handlers", "bus_excluded_entities", "Bus excluded entities", "None", "Entity IDs whose events should be skipped by the bus; supports glob patterns."],
+  ["Scheduler", "scheduler.behind_schedule_threshold_seconds", "Behind schedule threshold", "5 seconds", "Threshold in seconds before a 'behind schedule' warning is logged for a job."],
+  ["Scheduler", "scheduler.job_timeout_seconds", "Job timeout", "10 minutes", "Default timeout in seconds for scheduled job execution."],
+  ["App loading", "lifecycle.app_startup_timeout_seconds", "App startup timeout", "20 seconds", "Length of time to wait for an app to start before giving up."],
+  ["App loading", "apps.warn_unconfigured", "Warn unconfigured", "On", "Whether startup warns about each `App`/`AppSync` subclass in the app directory that no app entry configures."],
+  ["App loading", "apps.directory", "Apps folder", "In the config folder", "Directory to load user apps from: absolute, or relative to the config file that sets it."],
+  ["App loading", "file_watcher.watch_files", "Watch files", "On", "Whether to watch files for changes and reload apps automatically."],
+  ["App loading", "allow_reload_in_prod", "Allow reload in prod", "Off", "Whether to enable the file watcher for automatic app reloads in production mode."],
+  ["App loading", "only_apps", "Only run these apps", "All apps", "App keys to run exclusively — every other configured app is excluded."],
+  ["History", "database.path", "Database file", "In the data folder", "Path to the SQLite database file: absolute, or relative to the config file that sets it."],
+  ["History", "database.retention_days", "Keep history for", "30 days", "How long the runs and calls of your apps are kept."],
+  ["History", "database.framework_retention_days", "Framework retention", "30 days", "Number of days to retain framework-tier execution records."],
+  ["History", "database.max_size_mb", "Max size", "500 MB", "Maximum live data in MB."],
+  ["History", "database.migration_timeout_seconds", "Migration timeout", "2 minutes", "Maximum seconds to wait for SQL schema migrations to complete at startup."],
+  ["History", "database.write_queue_max", "Write queue max", "2000", "Capacity of each SQLite file's write queue, in pending writes."],
+  ["History", "database.telemetry_write_queue_max", "Telemetry write queue max", "1000", "Maximum pending records in the CommandExecutor write queue before records are dropped."],
+  ["History", "database.heartbeat_interval_seconds", "Heartbeat interval", "30 seconds", "Interval in seconds between database heartbeat checks."],
+  ["History", "database.retention_interval_seconds", "Retention interval", "1 hour", "Interval in seconds between retention enforcement runs."],
+  ["History", "database.size_failsafe_interval_seconds", "Size failsafe interval", "1 hour", "Interval in seconds between size failsafe enforcement runs."],
+  ["History", "database.size_failsafe_max_iterations", "Size failsafe max iterations", "10", "Maximum number of delete-batch iterations per size failsafe run."],
+  ["History", "database.size_failsafe_delete_batch", "Size failsafe delete batch", "1000", "Number of rows deleted per batch during size failsafe enforcement."],
+  ["History", "database.retention_delete_batch", "Retention delete batch", "1000", "Number of rows deleted per batch during age-based retention cleanup."],
+  ["History", "database.retention_max_batches_per_target", "Retention max batches per target", "100", "Maximum batches per retention target per cleanup invocation."],
+  ["History", "database.write_submit_timeout_seconds", "Write submit timeout", "1 minute", "Maximum seconds an awaited database write may wait in the write queue before it starts executing."],
+  ["History", "database.max_consecutive_heartbeat_failures", "Max consecutive heartbeat failures", "3", "Maximum consecutive heartbeat failures before the database service is considered unhealthy."],
+  ["History", "database.read_timeout_seconds", "Read timeout", "10 seconds", "Maximum seconds to wait for a telemetry read query before raising TimeoutError."],
+  ["History", "database.max_flush_interval_seconds", "Max flush interval", "5 seconds", "Maximum seconds a record may sit in the CommandExecutor write queue before a time-based flush is forced, even if the batch size threshold has not been reached."],
+  ["History", "database.framework_record_errors", "Framework record errors", "On", "Always persist framework-tier executions with any non-success status."],
+  ["History", "database.framework_record_slow_ms", "Framework record slow", "100 ms", "Persist framework-tier executions whose duration exceeds this threshold (ms), regardless of status."],
+  ["History", "database.framework_record_sample_rate", "Framework record sample rate", "0", "Fraction of routine (successful, fast) framework-tier executions to persist. 0.0 drops all routine framework executions; 1.0 persists all (no filtering)."],
+  ["History", "lifecycle.command_executor_capacity_warn_threshold", "Command executor capacity warn threshold", "0.75", "Fraction of the telemetry write-queue capacity that must be filled before Hassette logs a queue-capacity WARNING."],
+  ["History", "lifecycle.command_executor_capacity_warn_rate_limit_seconds", "Command executor capacity warn rate limit", "30 seconds", "Minimum seconds between repeated queue-capacity WARNINGs."],
+  ["Logs", "logging.log_level", "Log level", "INFO", "How much Hassette logs."],
+  ["Logs", "logging.log_format", "Log format", "auto", "Console output format."],
+  ["Logs", "logging.log_queue_max", "Log queue max", "2000", "Maximum size of the inter-thread log queue."],
+  ["Logs", "logging.log_retention_days", "Log retention", "30 days", "Number of days to retain persisted log records."],
+  ["Logs", "logging.database_service", "Database service log level", "Same as log level", "Logging level for the database service."],
+  ["Logs", "logging.bus_service", "Bus service log level", "Same as log level", "Logging level for the event bus service."],
+  ["Logs", "logging.scheduler_service", "Scheduler service log level", "Same as log level", "Logging level for the scheduler service."],
+  ["Logs", "logging.app_handler", "App handler log level", "Same as log level", "Logging level for the app handler service."],
+  ["Logs", "logging.web_api", "Web API log level", "Same as log level", "Logging level for the web API service."],
+  ["Logs", "logging.websocket", "Websocket log level", "Same as log level", "Logging level for the WebSocket service."],
+  ["Logs", "logging.file_watcher", "File watcher log level", "Same as log level", "Logging level for the file watcher service."],
+  ["Logs", "logging.task_bucket", "Task bucket log level", "Same as log level", "Logging level for task buckets."],
+  ["Logs", "logging.command_executor", "Command executor log level", "Same as log level", "Logging level for the command executor service."],
+  ["Logs", "logging.apps", "Apps log level", "Same as log level", "Default logging level for apps, can be overridden in app initialization."],
+  ["Logs", "logging.state_proxy", "State proxy log level", "Same as log level", "Logging level for the state proxy resource."],
+  ["Logs", "logging.api", "API log level", "Same as log level", "Logging level for the API resource (REST/WebSocket client)."],
+  ["Logs", "logging.extra_loggers", "Extra loggers", "None", "Additional logger names (outside the `hassette.` tree) to attach to Hassette's own logging pipeline — same handlers, formatter, and level as the `hassette` logger."],
+  ["Logs", "logging.all_hass_events", "All hass events", "Off", "Whether to include all Home Assistant events in bus debug logging."],
+  ["Logs", "logging.all_hassette_events", "All hassette events", "Off", "Whether to include all Hassette events in bus debug logging, including topics apps publish with `Bus.emit`."],
+  ["Web UI and API", "web_api.trusted_proxies", "Trusted proxies", "None", "Addresses that can open this site without a token."],
+  ["Web UI and API", "web_api.session_ttl", "Session length", "1 hour", "How long one sign-in cookie lasts before it's renewed."],
+  ["Web UI and API", "web_api.run", "Run", "On", "Whether to run the web API service (includes healthcheck and UI backend)."],
+  ["Web UI and API", "web_api.run_ui", "Run UI", "On", "Whether to serve the web UI dashboard."],
+  ["Web UI and API", "web_api.ui_hot_reload", "UI hot reload", "Off", "Watch web UI static files and templates for changes and push live reloads to the browser."],
+  ["Web UI and API", "web_api.host", "Host", "0.0.0.0", "Host to bind the web API server to."],
+  ["Web UI and API", "web_api.port", "Port", "8126", "Port to run the web API server on."],
+  ["Web UI and API", "web_api.cors_origins", "CORS origins", "http://localhost:3000, http://localhost:5173", "Allowed CORS origins for the web API, typically the UI dev server."],
+  ["Web UI and API", "web_api.auth_enabled", "Auth enabled", "On", "Whether the web API requires a credential before serving any `/api/*` route."],
+  ["Web UI and API", "web_api.auth_token", "Auth token", "Not set", "Bearer token / session-cookie credential for the web API."],
+  ["Web UI and API", "web_api.token_file", "Token file", "Not set", "Where the server reads and persists its own generated token: absolute, or relative to the config file that sets it."],
+  ["Command line", "cli.server_url", "Server URL", "Not set", "Full base URL (scheme, host, port, and optional path prefix) of the Hassette instance the CLI connects to."],
+  ["Command line", "cli.verify_ssl", "Verify SSL", "On", "Whether to verify TLS certificates when connecting to a `https://` server_url."],
+  ["Command line", "cli.token_file", "Token file", "Not set", "Path to a file containing the bearer credential for the target Hassette instance (absolute, or relative to the config file that sets it)."],
+  ["Command line", "cli.auth_token", "Auth token", "Not set", "Bearer credential for the target Hassette instance."],
+  ["Hassette itself", "lifecycle.startup_timeout_seconds", "Startup timeout", "30 seconds", "Length of time each wave of Hassette resources may take to initialize and become ready before startup fails."],
+  ["Hassette itself", "lifecycle.shutdown_timeout_seconds", "Shutdown timeout", "10 seconds", "Length of time each shutdown hook (an app's or a framework resource's `on_shutdown` and the hooks around it) may run before it is cancelled."],
+  ["Hassette itself", "lifecycle.total_shutdown_timeout_seconds", "Total shutdown timeout", "45 seconds", "Maximum wall-clock seconds for the whole Hassette shutdown."],
+  ["Hassette itself", "lifecycle.task_cancellation_timeout_seconds", "Task cancellation timeout", "5 seconds", "Length of time to wait for tasks to cancel before forcing."],
+  ["Hassette itself", "timezone", "Timezone", "The computer's own", "Used for schedules and for the times Hassette shows."],
+  ["Hassette itself", "dev_mode", "Dev mode", "Worked out at startup", "Enable developer mode, which may include additional logging and features."],
+  ["Hassette itself", "config_dir", "Config folder", "Chosen by Hassette", "Directory `hassette.toml` and `.env` are read from, and the default home of `apps.directory`."],
+  ["Hassette itself", "data_dir", "Data folder", "Chosen by Hassette", "Directory to store Hassette data: absolute, or relative to the config file that sets it."],
+  ["Hassette itself", "import_dot_env_files", "Import dot env files", "On", "Whether to import .env files specified in env_files."],
+  ["Hassette itself", "default_store_ttl", "Default store TTL", "Never expires", "Default TTL for app store entries in seconds."],
+  ["Hassette itself", "asyncio_debug_mode", "Asyncio debug mode", "Off", "Whether to enable asyncio debug mode."],
+];
+const SETTING_PARTS = {
+  "Home Assistant": "How Hassette connects to Home Assistant.",
+  "Events and handlers": "How handlers run, and which events are ignored.",
+  "Scheduler": "How long a job can run, and when it counts as late.",
+  "App loading": "Where apps are, and when they reload.",
+  "History": "How long runs and calls are kept.",
+  "Logs": "How much is logged, and for how long it's kept.",
+  "Web UI and API": "How this site is served, and who can open it.",
+  "Command line": "How the hassette command reaches Hassette.",
+  "Hassette itself": "Its folders, timezone, and how it starts and stops.",
+};
+// The settings this made-up install changed: value, and where it was set.
+const CHANGED = {
+  "base_url": ["http://homeassistant.local:8123", "hassette.toml"],
+  "token": ["Set, hidden", ".env"],
+  "database.retention_days": ["14 days", "hassette.toml"],
+  "web_api.trusted_proxies": ["192.168.1.20", "hassette.toml"],
+  "web_api.session_ttl": ["12 hours", "hassette.toml"],
+  "timezone": ["America/Denver", "Environment variable"],
+};
+// Each state of the settings file. waiting is a setting whose new value needs a restart.
+const SAVED = {
+  ok: { title: "Hassette is using your latest settings.", detail: "It last read them today at 03:12." },
+  rejected: { title: "Your last edit isn't being used.", tint: "bad",
+    detail: "hassette.toml has a mistake, so Hassette kept the settings it read at 03:12. Until you fix it, app changes won't load and a restart would fail.",
+    error: ["hassette.toml, saved today at 14:14", "web_api.port: “81a26” isn't a whole number"] },
+  unread: { title: "Your last edit hasn't been read.", tint: "warn", detail: "You saved hassette.toml today at 14:14, and Hassette last read it at 03:12. To use it, pick Reload changed on Apps." },
+  waiting: { title: "1 change needs a restart.", tint: "warn", detail: "You changed Log level today at 14:14. Hassette keeps using the old value until it restarts.",
+    waiting: ["logging.log_level", "DEBUG", "INFO"] },
+};
+// An app's settings: name, value, default (null when the app requires it), what the app's author wrote about it, where it was set.
+// A value that differs between instances is a list of [instance, value].
+const APP_SETTINGS = {
+  "Plant watering": [["dry_below", "18", "25", "Water when soil moisture is under this percentage.", "hassette.toml"], ["valves", "Greenhouse valve, Patio valve", null, "", "hassette.toml"], ["water_for_minutes", "10", "10", "How long each valve stays open.", ""], ["skip_if_raining", "On", "On", "", ""]],
+  "Stair lights": [["lamp", "light.stair_lamp", null, "The light to turn on with motion.", "hassette.toml"], ["off_after_minutes", "4", "10", "Minutes without motion before the light goes off.", "hassette.toml"], ["dark_below_lux", "30", "30", "", ""]],
+  "Nightly backup": [["offsite_key", "Set, hidden", null, "Key for the offsite storage.", ".env"], ["keep_copies", "14", "7", "How many nightly copies to keep.", "hassette.toml"], ["offsite_folder", "house-backups", "backups", "", "hassette.toml"]],
+  "House monitor": [["rooms", [["upstairs", "Bedrooms"], ["downstairs", "Kitchen, Hall"]], null, "Which rooms this instance watches.", "hassette.toml"], ["quiet_after", [["upstairs", "21:00"], ["downstairs", "23:00"]], "22:00", "No announcements after this time.", "hassette.toml"], ["speaker", "media_player.hall_speaker", null, "", "hassette.toml"], ["max_lights", "6", "6", "", ""]],
+};
+// The ones every app has, whatever its author added.
+const EVERY_APP = [["log_level", "Same as Hassette's", "How much this app logs."], ["framework_log_level", "Same as Hassette's", "How much Hassette logs about this app."], ["blocking_io_behavior", "Same as Hassette's", "What happens when this app's code holds everything else up."], ["autostart", "On", "Whether it starts when Hassette does."]];
 const CONTROLS = {
-  page: ["Page", { apps: "Apps", detail: "App Detail", logs: "Logs", diagnostics: "Diagnostics" }],
+  page: ["Page", { apps: "Apps", detail: "App Detail", logs: "Logs", diagnostics: "Diagnostics", config: "Config" }],
   situation: ["Situation", { 0: "Refused call", 1: "Failure", 2: "All fine", 3: "Complex triggers" }],
   health: ["Hassette itself (Diagnostics)", { ok: "Working", lost: "No Home Assistant", failed: "A part failed", gaps: "History missing" }],
+  saved: ["Settings file (Config)", { ok: "In use", rejected: "Has a mistake", unread: "Not read yet", waiting: "Needs a restart" }],
   look: ["Theme", { light: "Light", dark: "Dark" }],
   width: ["Width", { desktop: "Desktop", phone: "Phone" }],
 };
@@ -502,7 +671,7 @@ const SHAPES = {
 };
 SHAPES.bad = SHAPES.warn;
 
-const state = { health: "ok", part: null, happened: null, range: "day", diagTab: "overview", counter: null, view: "action", order: "newest", page: "apps", tab: "activity", situation: "0", sort: "newest", look: "light", width: "desktop", handler: null, open: null, search: "", only: [], find: "", allCalls: false, menu: null, expanded: [], app: null, level: [], line: null, moment: null, later: 0, earlier: 0, caughtUp: false };
+const state = { health: "ok", saved: "ok", setting: null, groups: [], part: null, happened: null, range: "day", diagTab: "overview", counter: null, view: "action", order: "newest", page: "apps", tab: "activity", situation: "0", sort: "newest", look: "light", width: "desktop", handler: null, open: null, search: "", only: [], find: "", allCalls: false, menu: null, expanded: [], app: null, level: [], line: null, moment: null, later: 0, earlier: 0, caughtUp: false };
 const UNFILTERED = { handler: null, only: [], find: "", app: null, level: [], line: null };
 const AT_LATEST = { moment: null, later: 0, earlier: 0 };
 const $ = (selector) => document.querySelector(selector);
@@ -679,8 +848,8 @@ function detailPage() {
     : missing.map((run) => `The other ${run.stands - 1} runs of <code>${run.h}</code> would be here too. The mock-up only has a few.`).join(" ");
   return `<div class="top"><div><div class="name">${esc(app.name)}</div><div class="dim small"><i class="live"></i>Running since ${esc(app.up)}</div></div>
       <div class="pills"><span class="main">Reload</span><span>Stop</span><span>Capture debug logs</span></div></div>
-    <div class="tabs">${Object.entries({ activity: "Activity", logs: "Logs" }).map(([tab, text]) => `<button data-set="tab" data-value="${tab}" class="${state.tab === tab ? "on" : ""}">${text}</button>`).join("")}<span>Code</span><span>Config</span></div>
-    ${state.tab === "logs" ? logView(app.name) : `${headline(...app.head, worst)}
+    <div class="tabs">${Object.entries({ activity: "Activity", logs: "Logs", code: "Code", config: "Config" }).map(([tab, text]) => `<button ${tab === "code" ? "data-picture" : `data-set="tab" data-value="${tab}"`} class="${state.tab === tab ? "on" : ""}">${text}</button>`).join("")}</div>
+    ${state.tab === "config" ? appConfig(app.name) : state.tab === "logs" ? logView(app.name) : `${headline(...app.head, worst)}
     <div class="panel">${things.join("")}</div>
     <div class="section"><h2>Activity</h2></div>
     ${filterBar(app, byHandler)}
@@ -990,12 +1159,77 @@ function diagnosticsPage() {
     ${state.diagTab === "details" ? countersTab() : overview()}`;
 }
 
+const hiddenValue = (value) => (value === "Set, hidden" ? '<span class="dim">Set, hidden</span>' : esc(value));
+const waitingFor = (key) => SAVED[state.saved].waiting?.[0] === key && SAVED[state.saved].waiting;
+const breakable = (name) => esc(name).replace(/[._]/g, "$&<wbr>");
+const isChanged = ([, key]) => key in CHANGED || Boolean(waitingFor(key));
+
+/** One setting and its value. It opens to what it does, its name in the file, and where an override was set. A search that matches the name shows it. */
+function settingRow(setting, find) {
+  const [, key, label, standard, about] = setting;
+  const waiting = waitingFor(key);
+  const [value, from] = waiting ? [waiting[2], "hassette.toml"] : CHANGED[key] ?? [standard, ""];
+  const open = state.setting === key;
+  const under = waiting ? `<span class="under warn">${esc(waiting[1])} after a restart</span>` : from && standard !== "Not set" ? `<span class="under dim">Default: ${esc(standard)}</span>` : "";
+  const source = from === "Environment variable" ? `the environment variable <code>HASSETTE__${key.toUpperCase().replace(".", "__")}</code>` : `<code>${from}</code>`;
+  const more = !open ? "" : `<div class="within"><p>${esc(about).replace(/`(.+?)`/g, "<code>$1</code>")}</p>
+    <p class="dim"><code>${breakable(key)}</code>${from ? `, set in ${source}` : ""}</p></div>`;
+  return `<div class="piece"><button class="part setting" data-setting="${key}" aria-expanded="${open}"><span><b>${esc(label)}</b>${!open && find && key.includes(find) && !label.toLowerCase().includes(find) ? `<span class="dim"><code>${breakable(key)}</code></span>` : ""}</span><span class="value ${from ? "own" : ""}">${hiddenValue(value)}${under}</span></button>${more}</div>`;
+}
+
+/** The groups of settings. Closed, a group says how many it has; searching opens every group with a match. */
+function settingGroups(find) {
+  const matches = ([, key, label, standard, about]) => `${key} ${label} ${about} ${CHANGED[key]?.[0] ?? standard}`.toLowerCase().includes(find);
+  const groups = Object.entries(SETTING_PARTS).map(([name, does]) => {
+    const all = SETTINGS.filter(([part]) => part === name);
+    const own = all.filter((setting) => (find ? matches(setting) : !isChanged(setting)));
+    if (!own.length) return "";
+    const open = find || state.groups.includes(name);
+    const count = find ? `${own.length} ${own.length === 1 ? "match" : "matches"}` : plural(own.length, "setting");
+    return `<div class="piece"><button class="part group" ${find ? "disabled" : `data-group="${name}"`} aria-expanded="${Boolean(open)}"><span><b>${name}</b><span class="dim">${does}</span></span><span class="status dim">${count}</span></button>
+      ${open ? `<div class="settings">${own.map((setting) => settingRow(setting, find)).join("")}</div>` : ""}</div>`;
+  }).join("");
+  return groups ? `<div class="panel">${groups}</div>` : `<p class="dim">No setting matches “${esc(state.find)}”.</p>`;
+}
+
+function configPage() {
+  const { title, detail, tint, error } = SAVED[state.saved];
+  const changed = SETTINGS.filter(isChanged);
+  const find = state.find.trim().toLowerCase();
+  const search = `<input id="find" type="search" aria-label="Search settings" placeholder="Search" value="${esc(state.find)}">`;
+  const counted = `${changed.length} of its ${SETTINGS.length} settings are overridden.`;
+  // Searching covers every setting, so the changed ones are found in their groups.
+  const first = find ? "" : `<div class="section"><h2>Overrides</h2>${search}</div><div class="panel">${changed.map((setting) => settingRow(setting)).join("")}</div>`;
+  return `<div class="top"><div class="name">Config</div></div>
+    <div class="headline is-${tint ?? "good"}"><h1>${title}</h1><p>${esc(detail)}${tint === "bad" ? "" : ` ${counted}`}</p></div>
+    ${error ? `<div class="panel mistake"><p class="dim">${esc(error[0])}</p><pre>${esc(error[1])}</pre></div>` : ""}
+    ${first}
+    <div class="section"><h2>${first ? "Defaults" : "All settings"}</h2>${first ? "" : search}</div>
+    ${settingGroups(find)}
+    <p class="unlisted" style="margin-top:18px">To change a setting, edit <code>hassette.toml</code>. An app's own settings are on its page, under Config.</p>`;
+}
+
+/** An app's settings: the ones someone set, then the rest. */
+function appConfig(name) {
+  const own = APP_SETTINGS[name];
+  const row = ([key, value, standard, about, from]) => {
+    const shown = Array.isArray(value) ? value.map(([instance, each]) => `<span class="each"><span class="dim">${instance}</span> ${esc(each)}</span>`).join("") : hiddenValue(value);
+    const under = !from ? "" : standard ? `<span class="under dim">Default: ${esc(standard)}</span>` : "";
+    return `<div class="part setting"><span><b><code>${breakable(key)}</code></b><span class="dim">${esc(about)}</span></span><span class="value ${from ? "own" : ""}">${shown}${under}${from === ".env" ? '<span class="under dim">From .env</span>' : ""}</span></div>`;
+  };
+  const rows = (list) => `<div class="panel">${list.map((each) => `<div class="piece">${row(each)}</div>`).join("")}</div>`;
+  const rest = own.filter(([, , , , from]) => !from);
+  return `<div class="section"><h2>Overrides</h2></div>${rows(own.filter(([, , , , from]) => from))}
+    <div class="section"><h2>Defaults</h2></div>${rows([...rest, ...EVERY_APP.map(([key, value, about]) => [key, value, value, about, ""])])}
+    <p class="unlisted" style="margin-top:18px">To change a setting, edit this app in <code>hassette.toml</code>.</p>`;
+}
+
 function draw() {
   document.documentElement.dataset.look = state.look;
   $("#frame").className = state.width === "phone" ? "phone" : "";
-  $("#frame").innerHTML = show(`<div class="shell"><div class="sidebar"><b>Hassette</b><span class="${["apps", "detail"].includes(state.page) ? "on" : ""}">Apps</span><span class="${state.page === "logs" ? "on" : ""}">Logs</span><span>Config</span><span class="${state.page === "diagnostics" ? "on" : ""}">Diagnostics</span><span class="connected ${state.health === "lost" ? "bad" : ""}"><i class="live"></i>${state.health === "lost" ? "No Home Assistant" : "Connected"}</span></div>
-    <div><div class="bar">${state.page === "detail" ? '<button class="back" data-set="page" data-value="apps">‹ Apps</button>' : ""}${state.moment?.from ? '<button class="back" data-set="page" data-value="diagnostics">‹ Diagnostics</button>' : ""}${state.moment?.back ? `<button class="back" data-app="${esc(state.moment.run)}">‹ ${esc(state.moment.app)}</button>` : ""}<div class="range">${state.page === "diagnostics" ? Object.entries(RANGES).map(([value, [text]]) => `<button data-set="range" data-value="${value}" class="${state.range === value ? "on" : ""}">${text}</button>`).join("") : `<span>Since restart</span><span>1h</span><span class="${state.moment ? "" : "on"}">24h</span><span>7d</span>`}</div></div>
-    <div class="page">${{ apps: appsPage, detail: detailPage, logs: logsPage, diagnostics: diagnosticsPage }[state.page]()}</div></div></div>`);
+  $("#frame").innerHTML = show(`<div class="shell"><div class="sidebar"><b>Hassette</b><span class="${["apps", "detail"].includes(state.page) ? "on" : ""}">Apps</span><span class="${state.page === "logs" ? "on" : ""}">Logs</span><span class="${state.page === "config" ? "on" : ""}">Config</span><span class="${state.page === "diagnostics" ? "on" : ""}">Diagnostics</span><span class="connected ${state.health === "lost" ? "bad" : ""}"><i class="live"></i>${state.health === "lost" ? "No Home Assistant" : "Connected"}</span></div>
+    <div><div class="bar ${state.page === "config" ? "empty" : ""}">${state.page === "detail" ? '<button class="back" data-set="page" data-value="apps">‹ Apps</button>' : ""}${state.moment?.from ? '<button class="back" data-set="page" data-value="diagnostics">‹ Diagnostics</button>' : ""}${state.moment?.back ? `<button class="back" data-app="${esc(state.moment.run)}">‹ ${esc(state.moment.app)}</button>` : ""}${timeless() ? "" : `<div class="range">${state.page === "diagnostics" ? Object.entries(RANGES).map(([value, [text]]) => `<button data-set="range" data-value="${value}" class="${state.range === value ? "on" : ""}">${text}</button>`).join("") : `<span>Since restart</span><span>1h</span><span class="${state.moment ? "" : "on"}">24h</span><span>7d</span>`}</div>`}</div>
+    <div class="page">${{ apps: appsPage, detail: detailPage, logs: logsPage, diagnostics: diagnosticsPage, config: configPage }[state.page]()}</div></div></div>`);
   document.querySelectorAll(".controls button").forEach((button) => button.setAttribute("aria-pressed", state[button.dataset.set] === button.dataset.value));
 }
 
@@ -1008,7 +1242,7 @@ document.addEventListener("click", (event) => {
   const wasOpen = state.menu;
   if (!event.target.closest(".options")) state.menu = null;
   if (!button) return wasOpen ? draw() : undefined;
-  const { set, value, handler, run, menu: name, pick, calls, picture, app, more, choice: key, moment, around, line, only, latest, fresh, wider, part, happened, counter, counters, since } = button.dataset;
+  const { set, value, handler, run, menu: name, pick, calls, picture, app, more, choice: key, moment, around, line, only, latest, fresh, wider, part, happened, counter, counters, since, setting, group } = button.dataset;
   if (picture !== undefined) return;
   let again;
   if (set) {
@@ -1023,6 +1257,12 @@ document.addEventListener("click", (event) => {
     const open = button.getAttribute("aria-expanded") === "true";
     state.part = open ? "" : part;
     again = `[data-part="${part}"]`;
+  } else if (setting) {
+    state.setting = state.setting === setting ? null : setting;
+    again = `[data-setting="${setting}"]`;
+  } else if (group) {
+    state.groups = state.groups.includes(group) ? state.groups.filter((name) => name !== group) : [...state.groups, group];
+    again = `[data-group="${group}"]`;
   } else if (happened) {
     state.happened = state.happened === happened ? null : happened;
     again = `[data-happened="${happened}"]`;
@@ -1113,7 +1353,7 @@ document.addEventListener("input", (event) => {
   Object.assign(state, { search: value, allCalls: false });
   $("#list").innerHTML = show(appList());
 });
-// A link can open one page: #logs, #detail or #apps.
+// A link can open one page, such as #logs.
 if (location.hash.slice(1) in CONTROLS.page[1]) state.page = location.hash.slice(1);
 draw();
 </script>
