@@ -67,7 +67,7 @@ interface MultiDropdownProps<V extends string> {
   values: readonly V[];
   onChange: (values: V[]) => void;
   /** What the button counts when too many are picked to name, as in "3 levels". */
-  noun?: string;
+  noun: string;
   testId?: string;
 }
 
@@ -77,7 +77,7 @@ export function MultiDropdown<V extends string>({
   options,
   values,
   onChange,
-  noun = "kinds",
+  noun,
   testId,
 }: MultiDropdownProps<V>) {
   const texts = options.filter((option) => values.includes(option.value)).map((option) => option.text);

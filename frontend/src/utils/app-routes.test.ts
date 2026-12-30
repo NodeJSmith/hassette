@@ -139,7 +139,7 @@ describe("logsAroundPath", () => {
   it("names the moment alone, or with the run and the way back", () => {
     expect(logsAroundPath({ at: 100.5 })).toBe("/logs?at=100.5");
     expect(logsAroundPath({ at: 100, executionId: "abc", lineId: 7, from: "/apps/a/handlers" })).toBe(
-      "/logs?at=100&execution_id=abc&line=7&from=%2Fapps%2Fa%2Fhandlers",
+      "/logs?at=100&execution_id=abc&line_id=7&from=%2Fapps%2Fa%2Fhandlers",
     );
   });
 });

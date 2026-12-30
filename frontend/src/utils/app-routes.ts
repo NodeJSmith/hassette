@@ -87,7 +87,7 @@ export function executionPath(
 export interface LogsAround {
   /** Epoch seconds. */
   at: number;
-  /** A run whose own lines are marked. Without `at`, the page takes the time from the run. */
+  /** A run whose own lines are marked. */
   executionId?: string | null;
   /** One line to mark, for a line written outside a run (`LogEntry.id`). */
   lineId?: number | null;
@@ -97,7 +97,7 @@ export interface LogsAround {
 
 /** The "Logs around this time" link. */
 export function logsAroundPath({ at, executionId, lineId, from }: LogsAround): string {
-  return "/logs" + buildQuery({ at, execution_id: executionId, line: lineId, from });
+  return "/logs" + buildQuery({ at, execution_id: executionId, line_id: lineId, from });
 }
 
 export function logEntryExecutionHref(entry: {

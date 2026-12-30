@@ -11,9 +11,9 @@ describe("NotListed", () => {
     render(
       <NotListed
         items={[
-          { text: "57 lines from Hassette itself", onSelect: first },
-          { text: "3 routine runs", onSelect: vi.fn() },
-          { text: "12 debug lines", onSelect: last },
+          { key: "own", text: "57 lines from Hassette itself", onSelect: first },
+          { key: "routine", text: "3 routine runs", onSelect: vi.fn() },
+          { key: "debug", text: "12 debug lines", onSelect: last },
         ]}
       />,
     );
