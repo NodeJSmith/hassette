@@ -1,5 +1,5 @@
 import { QueryClientProvider } from "@tanstack/react-query";
-import { useEffect, useMemo, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import { Toaster } from "sonner";
 import { Redirect, Route, Router, Switch, useLocation } from "wouter";
 
@@ -10,6 +10,7 @@ import { FailedAppsAlert } from "./components/layout/failed-apps-alert";
 import { JumpTo } from "./components/layout/jump-to";
 import { Sidebar } from "./components/layout/sidebar";
 import { TopBar } from "./components/layout/top-bar";
+import { Spinner } from "./components/shared/spinner";
 import { useServerUpdatePrompt } from "./hooks/use-server-update-prompt";
 import { useTelemetryHealth } from "./hooks/use-telemetry-health";
 import { useWebSocket } from "./hooks/use-websocket";
@@ -18,7 +19,6 @@ import { focusInPageTarget } from "./lib/in-page-anchor";
 import { createQueryClient } from "./lib/query-client";
 import { AppDetailPage } from "./pages/app-detail";
 import { AppsPage } from "./pages/apps";
-import { ConfigPage } from "./pages/config";
 import { DesignPage } from "./pages/design";
 import { DiagnosticsPage } from "./pages/diagnostics";
 import { HandlersPage } from "./pages/handlers";
@@ -28,6 +28,9 @@ import { NotFoundPage } from "./pages/not-found";
 import { SessionExpiredPage } from "./pages/session-expired";
 import { ELAPSED_TIME_TICK_MS, useAppStore } from "./state/store";
 import { CONFIG_PATH, HOME_PATH, LOGIN_PATH } from "./utils/app-routes";
+
+// Loaded on first visit: nothing else needs the page, and the entry chunk has a size budget (.size-limit.json).
+const ConfigPage = lazy(() => import("./pages/config").then((module) => ({ default: module.ConfigPage })));
 
 export const MAIN_CONTENT_ID = "main-content";
 /** The skip link's click handler (a handler, built once): see `lib/in-page-anchor.ts`. */
@@ -166,7 +169,11 @@ function AppShell() {
                   <Route path="/handlers" component={HandlersPage} />
                   <Route path="/diagnostics" component={DiagnosticsPage} />
                   <Route path="/logs" component={LogsPage} />
-                  <Route path={CONFIG_PATH} component={ConfigPage} />
+                  <Route path={CONFIG_PATH}>
+                    <Suspense fallback={<Spinner />}>
+                      <ConfigPage />
+                    </Suspense>
+                  </Route>
                   <Route path="/design" component={DesignPage} />
                   <Route component={NotFoundPage} />
                 </Switch>
