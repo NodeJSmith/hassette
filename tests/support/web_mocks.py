@@ -12,7 +12,14 @@ from types import MappingProxyType
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock
 
-from hassette_wire import AppStatus, BlockingFindingsResponse, ResourceStatus, UnattributedBlockingResponse
+from hassette_wire import (
+    AppStatus,
+    BlockingFindingsResponse,
+    ResourceStatus,
+    SettingSource,
+    UnattributedBlockingResponse,
+)
+from whenever import Instant
 
 from hassette.config.models import DEFAULT_WEB_API_PORT
 from hassette.core.runtime_query_service import RuntimeQueryService
@@ -123,6 +130,10 @@ def wire_config(
     config = hassette.config
     config.state.pending = {}
     config.state.rejected = None
+    config.state.setting_sources.return_value = {}
+    config.state.unread_files.return_value = {}
+    config.state.loaded_at = Instant.now()
+    config.state.source_of.return_value = SettingSource(kind="default")
     # Root-level fields
     config.dev_mode = dev_mode
     config.base_url = STUB_BASE_URL

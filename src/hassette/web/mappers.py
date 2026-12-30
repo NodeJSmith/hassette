@@ -37,6 +37,7 @@ from hassette_wire import (
     ReloadCounts,
     ReloadResponse,
     SystemStatusResponse,
+    UnreadFile,
 )
 from pydantic_core import to_jsonable_python
 from whenever import Date, Instant
@@ -298,3 +299,11 @@ def config_reload_error_from(rejected: RejectedLoad | None) -> ConfigReloadError
         file=str(rejected.file) if rejected.file is not None else None,
         file_saved_at=rejected.file_saved_at.timestamp() if rejected.file_saved_at is not None else None,
     )
+
+
+def unread_files_from(state: ConfigState) -> list[UnreadFile]:
+    """The config files that changed since the config was last read."""
+    return [
+        UnreadFile(file=str(path), saved_at=saved.timestamp() if saved is not None else None)
+        for path, saved in state.unread_files().items()
+    ]

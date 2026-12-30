@@ -5,7 +5,7 @@ from collections.abc import Awaitable, Callable, Iterator, Sequence
 from contextlib import contextmanager
 from http import HTTPStatus
 from logging import getLogger
-from typing import Any, assert_never
+from typing import TYPE_CHECKING, Any, assert_never
 
 import tomli_w
 from fastapi import APIRouter, Depends, Request
@@ -14,6 +14,7 @@ from hassette_wire import (
     ActionResponse,
     AppAction,
     AppConfigResponse,
+    AppInstanceSettings,
     AppListResponse,
     AppSource,
     AppSummary,
@@ -37,11 +38,18 @@ from hassette.exceptions import (
     ReloadConfigInvalidError,
 )
 from hassette.integration.declarations import CommandDispatchResult, IntegrationPlatform
-from hassette.schemas.app_config_shape import configured_instance_names
+from hassette.schemas.app_config_shape import INSTANCE_NAME_KEY, configured_instance_names, normalize_app_config
 from hassette.schemas.app_outcomes import InstanceOutcome as CoreInstanceOutcome
 from hassette.schemas.app_outcomes import OutcomeResult
 from hassette.schemas.app_snapshots import AppFullSnapshot
-from hassette.web.config_view import deref_schema, mask_app_config, mask_values, resolve_app_config_cls
+from hassette.web.config_view import (
+    app_instance_settings,
+    by_field_name,
+    deref_schema,
+    mask_app_config,
+    mask_setting_values,
+    resolve_app_config_cls,
+)
 from hassette.web.dependencies import HassetteDep, RuntimeDep, TelemetryDep, require_valid_app_key
 from hassette.web.errors import (
     WebApiError,
@@ -58,19 +66,22 @@ from hassette.web.mappers import (
 )
 from hassette.web.utils import peer_address_or_unknown
 
+if TYPE_CHECKING:
+    from hassette import Hassette
+
 LOGGER = getLogger(__name__)
 
 #: Past-tense verb for each action's success log line.
 ACTION_PAST_TENSE: dict[AppAction, str] = {"start": "Started", "stop": "Stopped", "reload": "Reloaded"}
 
-#: ``AppManifest`` fields injected into the config view's schema (see ``_build_app_config_view``).
+#: ``AppManifest`` fields injected into the config view's schema (see ``_build_app_config_schema``).
 MANIFEST_FIELDS = ("enabled", "autostart")
 MANIFEST_FIELD_SCHEMAS: dict[str, dict[str, Any]] = {
     name: schema for name, schema in AppManifest.model_json_schema()["properties"].items() if name in MANIFEST_FIELDS
 }
 
 # Base AppConfig fields are already in the schema via class inheritance; manifest fields
-# are injected by _build_app_config_view. Both groups land in the frontend's "Hassette Settings" section.
+# are injected by _build_app_config_schema. Both groups land in the frontend's "Hassette Settings" section.
 FRAMEWORK_FIELDS: list[str] = sorted(set(AppConfig.model_fields.keys()) | set(MANIFEST_FIELDS))
 
 
@@ -327,6 +338,7 @@ def _build_config_response(
     manifest: AppManifest,
     app_config: dict[str, Any] | list[dict[str, Any]],
     config_schema: dict[str, Any] | None,
+    instances: list[AppInstanceSettings],
 ) -> AppConfigResponse:
     toml_wrapper: dict[str, Any] = {"hassette": {"apps": {app_key: {"config": _strip_none(app_config)}}}}
     try:
@@ -344,24 +356,43 @@ def _build_config_response(
         app_config=app_config,
         config_toml=config_toml,
         config_schema=config_schema,
+        instances=instances,
     )
 
 
-def _build_app_config_view(
-    schema: dict[str, Any], app_config: dict[str, Any] | list[dict[str, Any]]
-) -> tuple[dict[str, Any], dict[str, Any] | list[dict[str, Any]]]:
-    """Build the deref'd schema and masked values for a single- or multi-instance app config.
+def _instance_settings(
+    hassette: "Hassette", app_key: str, manifest: AppManifest, app_config_cls: type[AppConfig] | None
+) -> list[AppInstanceSettings]:
+    """Each configured instance's settings: all of them for a running one, else what its config entry sets."""
+    settings: list[AppInstanceSettings] = []
+    for entry in normalize_app_config(manifest.app_config):
+        name = str(entry.get(INSTANCE_NAME_KEY, ""))
+        app = hassette.app_handler.registry.get(app_key, name)
+        config = getattr(app, "app_config", None)  # None for an instance that has no live app
+        if app is not None and isinstance(config, AppConfig) and config._setting_sources:
+            settings.append(app_instance_settings(app_config_cls, app))
+            continue
+        sources = {key: hassette.config.state.source_of(f"apps.{app_key}.config.{key}") for key in entry}
+        settings.append(
+            AppInstanceSettings(
+                instance_name=name,
+                complete=False,
+                values=by_field_name(app_config_cls, mask_setting_values(app_config_cls, entry)),
+                sources=by_field_name(app_config_cls, sources),
+            )
+        )
+    return settings
 
-    The schema is dereferenced once and reused across every instance; only the per-instance
-    masking differs. Manifest-level fields (enabled, autostart) are injected into the schema
-    so the frontend can render them alongside config fields in the framework section.
+
+def _build_app_config_schema(schema: dict[str, Any]) -> dict[str, Any]:
+    """Build the deref'd schema of an app config.
+
+    Manifest-level fields (enabled, autostart) are injected into the schema so the frontend can render them
+    alongside config fields in the framework section.
     """
     plain_schema = deref_schema(schema)
     config_props = plain_schema.get("properties", {})
-    enriched_schema = {**plain_schema, "properties": {**MANIFEST_FIELD_SCHEMAS, **config_props}}
-    if isinstance(app_config, list):
-        return enriched_schema, [mask_values(config_props, inst) for inst in app_config]
-    return enriched_schema, mask_values(config_props, app_config)
+    return {**plain_schema, "properties": {**MANIFEST_FIELD_SCHEMAS, **config_props}}
 
 
 @router.get(
@@ -567,15 +598,17 @@ async def get_app_config(app_key: str, hassette: HassetteDep) -> AppConfigRespon
     manifest = _require_manifest(app_key, hassette)
 
     app_config_cls = resolve_app_config_cls(hassette, app_key, manifest)
+    instances = _instance_settings(hassette, app_key, manifest, app_config_cls)
     if app_config_cls is not None:
         try:
             raw_schema = app_config_cls.model_json_schema()
-            config_schema, masked_config = _build_app_config_view(raw_schema, manifest.app_config)
-            return _build_config_response(app_key, manifest, masked_config, config_schema)
+            config_schema = _build_app_config_schema(raw_schema)
+            masked_config = mask_app_config(app_config_cls, manifest.app_config)
+            return _build_config_response(app_key, manifest, masked_config, config_schema, instances)
         except Exception:
             LOGGER.warning("Failed to generate config schema for %s", app_key, exc_info=True)
 
-    return _build_config_response(app_key, manifest, mask_app_config(None, manifest.app_config), None)
+    return _build_config_response(app_key, manifest, mask_app_config(None, manifest.app_config), None, instances)
 
 
 @router.get(

@@ -10,6 +10,7 @@ from pydantic import AliasChoices, AliasPath
 from pydantic.fields import FieldInfo
 
 from hassette.app.app_config import AppConfig
+from hassette.app.config_sources import app_setting_sources
 from hassette.app.loader import cached_load_error, load_app_class_from_manifest
 from hassette.core.app_lifecycle.common import CLASS_LOAD_FAILED_PREFIX, failure_reason
 from hassette.schemas.app_config_shape import INSTANCE_NAME_KEY, configs_by_name
@@ -110,6 +111,7 @@ class AppFactory:
                 config_dict=config_dict,
                 validated=validated,
             )
+            self.record_setting_sources(app_key, config_dict, validated)
             return app_class(
                 hassette=self.hassette,
                 app_config=validated,
@@ -126,6 +128,22 @@ class AppFactory:
             )
             outcomes.failed(instance_name, failure_reason(exc))
             return exc
+
+    def record_setting_sources(self, app_key: str, config_dict: dict, validated: AppConfig) -> None:
+        """Note on ``validated`` where each of its settings came from, for the web API.
+
+        A failure is logged and leaves the sources empty: it must not stop the app from starting.
+        """
+        config = self.hassette.config
+        try:
+            validated._setting_sources = app_setting_sources(
+                validated,
+                config_dict,
+                lambda key: config.state.source_of(f"apps.{app_key}.config.{key}"),
+                config.boot_environ,
+            )
+        except Exception:
+            self.logger.warning("Can't work out where the settings of '%s' came from", app_key, exc_info=True)
 
     def load_class(self, app_key: str, manifest: "AppManifest") -> "type[App[AppConfig]] | None":
         """Return the app's class from the code currently loaded, or None if it can't be loaded."""

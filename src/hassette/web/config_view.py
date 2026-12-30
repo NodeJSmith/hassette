@@ -27,17 +27,20 @@ Note: the OpenAPI freshness check does not cover ``ui`` annotation content (it r
 """
 
 import re
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping
 from logging import getLogger
 from typing import TYPE_CHECKING, Any
 
 import jsonref
+from hassette_wire import AppInstanceSettings
 
 from hassette.app.app_config import AppConfig
 from hassette.app.loader import cached_class
+from hassette.utils.alias_utils import canonicalize_aliases, str_aliases
 
 if TYPE_CHECKING:
     from hassette import Hassette
+    from hassette.app import App
     from hassette.config.classes import AppManifest
 
 LOGGER = getLogger(__name__)
@@ -343,6 +346,71 @@ def resolve_app_config_cls(
     return None
 
 
+def app_instance_settings(app_config_cls: type[AppConfig] | None, app: "App[AppConfig]") -> AppInstanceSettings:
+    """A running instance's settings: its declared fields and config entry keys, each with its source.
+
+    Only those names are listed. pydantic-settings also keeps unrelated ``.env`` entries on the config, and those
+    can be Hassette's own secrets.
+    """
+    config = app.app_config
+    sources = config._setting_sources
+    values: dict[str, Any] = {}
+    for name in sources:
+        try:
+            dumped = config.model_dump(mode="json", include={name}, by_alias=False)
+        except Exception:
+            LOGGER.warning("Can't serialize setting %s of %s", name, config.instance_name, exc_info=True)
+            continue
+        if name in dumped:  # a field declared exclude=True is left out
+            values[name] = dumped[name]
+    return AppInstanceSettings(
+        instance_name=config.instance_name,
+        complete=True,
+        values=mask_setting_values(app_config_cls, values),
+        sources={name: sources[name] for name in values},
+    )
+
+
+def mask_setting_values(app_config_cls: type[AppConfig] | None, values: dict[str, Any]) -> dict[str, Any]:
+    """Mask one instance's values, whether they are keyed by field name or as a config entry wrote them.
+
+    Without a schema to tell a secret from a plain value, every string is masked.
+    """
+    if app_config_cls is None:
+        return mask_all_values(values)
+    try:
+        for props in spelled_field_schemas(app_config_cls):
+            values = mask_values(props, values)
+    except Exception:
+        LOGGER.warning("Schema-driven masking failed for %s; masking every string", app_config_cls, exc_info=True)
+        return mask_all_values(values)
+    return values
+
+
+def spelled_field_schemas(app_config_cls: type[AppConfig]) -> Iterator[dict[str, Any]]:
+    """Each field's schema under its name and every alias, once with nested fields named by alias and once by name.
+
+    A secret is only masked when the schema and the value use the same key. A config entry may write any spelling,
+    and a dumped config writes field names, so both are covered.
+    """
+    for by_alias in (True, False):
+        props = deref_schema(app_config_cls.model_json_schema(by_alias=by_alias)).get("properties", {})
+        spelled: dict[str, Any] = {}
+        for name, field in app_config_cls.model_fields.items():
+            spellings = (name, *str_aliases(field))
+            if (key := next((k for k in spellings if k in props), None)) is not None:
+                spelled.update(dict.fromkeys(spellings, props[key]))
+        yield {**props, **spelled}
+
+
+def by_field_name(app_config_cls: type[AppConfig] | None, keyed: Mapping[str, Any]) -> dict[str, Any]:
+    """Rename the keys of ``keyed`` that are a field's alias to the field's name."""
+    if app_config_cls is None:
+        return dict(keyed)
+    groups = [(name, *str_aliases(field)) for name, field in app_config_cls.model_fields.items()]
+    return canonicalize_aliases(dict(keyed), groups)
+
+
 def mask_app_config(
     app_config_cls: type[AppConfig] | None,
     app_config: dict[str, Any] | list[dict[str, Any]],
@@ -353,16 +421,6 @@ def mask_app_config(
     ``writeOnly``/``format: password``, i.e. ``SecretStr``-typed, are masked). When
     ``None`` or schema generation fails, every string value is masked as a safe floor.
     """
-    if app_config_cls is not None:
-        try:
-            schema_props = deref_schema(app_config_cls.model_json_schema()).get("properties", {})
-            if isinstance(app_config, list):
-                return [mask_values(schema_props, inst) for inst in app_config]
-            return mask_values(schema_props, app_config)
-        except Exception:
-            LOGGER.warning(
-                "Schema-driven masking failed for %s; falling back to safe-floor masking", app_config_cls, exc_info=True
-            )
     if isinstance(app_config, list):
-        return [mask_all_values(inst) for inst in app_config]
-    return mask_all_values(app_config)
+        return [mask_setting_values(app_config_cls, inst) for inst in app_config]
+    return mask_setting_values(app_config_cls, app_config)

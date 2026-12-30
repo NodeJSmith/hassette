@@ -39,6 +39,7 @@ from hassette_wire.apps import (
     ActionResponse,
     AppConfigResponse,
     AppInstance,
+    AppInstanceSettings,
     AppListResponse,
     AppReloadResult,
     AppSource,
@@ -69,7 +70,13 @@ from hassette_wire.blocking import (
     UnattributedStall,
 )
 from hassette_wire.cli_format import CliFormat, CliFormatStyle
-from hassette_wire.config import ConfigReloadError, ConfigSchemaResponse, PendingRestartSetting, SettingSource
+from hassette_wire.config import (
+    ConfigReloadError,
+    ConfigSchemaResponse,
+    PendingRestartSetting,
+    SettingSource,
+    UnreadFile,
+)
 from hassette_wire.entities import EntityHistoryResponse, EntityHistoryState
 from hassette_wire.enums import (
     AppStatus,
@@ -208,6 +215,7 @@ __all__ = [
     "AppGridResponse",
     "AppHealth",
     "AppInstance",
+    "AppInstanceSettings",
     "AppListResponse",
     "AppReloadResult",
     "AppRun",
@@ -332,6 +340,7 @@ __all__ = [
     "UnattributedReason",
     "UnattributedStall",
     "UnknownValue",
+    "UnreadFile",
     "WsServerMessage",
     "requested_activity_parts",
 ]

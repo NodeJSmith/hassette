@@ -32,7 +32,9 @@ async def get_app_config(
     mock_hassette._app_handler.registry.get_manifest.return_value = make_manifest_mock(
         app_key=app_key, **manifest_kwargs
     )
-    mock_hassette._app_handler.registry.get.return_value = app_cls() if app_cls is not None else None
+    # an app is found by key alone, for its config class; looked up by instance name, none is running
+    live = app_cls() if app_cls is not None else None
+    mock_hassette._app_handler.registry.get.side_effect = lambda _key, name=None: live if name is None else None
 
     response = await client.get(f"/api/apps/{app_key}/config")
 
@@ -55,7 +57,9 @@ async def get_global_config(
 ) -> Response:
     """Seed `apps.manifests` in the dumped config values, then GET the global config endpoint."""
     mock_hassette.config.model_dump.return_value["apps"]["manifests"] = manifests
-    mock_hassette._app_handler.registry.get.return_value = app_cls() if app_cls is not None else None
+    # an app is found by key alone, for its config class; looked up by instance name, none is running
+    live = app_cls() if app_cls is not None else None
+    mock_hassette._app_handler.registry.get.side_effect = lambda _key, name=None: live if name is None else None
 
     response = await client.get(GLOBAL_CONFIG_PATH)
 
@@ -587,3 +591,13 @@ async def test_a_rejected_reload_is_reported(client, mock_hassette, path: str) -
         "file": "/config/hassette.toml",
         "file_saved_at": 1_800_000_000,
     }
+
+
+async def test_an_app_that_is_not_running_lists_only_what_its_entry_sets(client, mock_hassette) -> None:
+    """Without a running instance, defaults and environment variables are unknown, and the response says so."""
+    response = await get_app_config(client, mock_hassette, app_config={"instance_name": "porch", "delay": 5})
+
+    (instance,) = response.json()["instances"]
+    assert instance["instance_name"] == "porch"
+    assert instance["complete"] is False
+    assert set(instance["values"]) == set(instance["sources"]) == {"instance_name", "delay"}
