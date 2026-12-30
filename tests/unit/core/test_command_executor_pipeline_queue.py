@@ -547,7 +547,7 @@ async def test_handle_fk_violation_queue_timeout_retries_instead_of_dropping():
 
 
 @pytest.mark.parametrize("error", [sqlite3.DataError("bad"), ValueError("bad")], ids=["data-error", "unknown-error"])
-async def test_persist_batch_counts_non_retryable_drops(error: Exception):
+async def test_persist_batch_counts_non_retryable_drops(error: Exception) -> None:
     executor = init_executor()
     wire_raising_persist(executor, error)
 
@@ -556,7 +556,7 @@ async def test_persist_batch_counts_non_retryable_drops(error: Exception):
     assert executor.hassette.pipeline_counters.get(PipelineCounter.EXECUTION_WRITE_NON_RETRYABLE_ERROR) == 2
 
 
-async def test_drain_and_persist_counts_what_a_raise_loses(monkeypatch: pytest.MonkeyPatch):
+async def test_drain_and_persist_counts_what_a_raise_loses(monkeypatch: pytest.MonkeyPatch) -> None:
     """A persist_batch() that raises loses its own records and every retry batch drained with it."""
     executor = init_executor()
     executor._write_queue.put_nowait(RetryableBatch(records=[make_invocation(), make_invocation()], retry_count=1))
