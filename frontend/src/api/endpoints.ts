@@ -164,7 +164,7 @@ interface LogFilterParams {
   limit?: number;
   since?: number | null;
   executionId?: string | null;
-  /** Omit for the server's default view (app lines plus framework lines at ERROR and above). */
+  /** Omit for the server's default view (app lines plus framework lines at WARNING and above). */
   author?: LogAuthorQuery;
 }
 

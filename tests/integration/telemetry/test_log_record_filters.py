@@ -1,4 +1,4 @@
-"""Integration tests for get_log_records filter clauses (summary_queries.py).
+"""Integration tests for get_log_records filter clauses (log_queries.py).
 
 Covers the execution_id, author, level, since, app_key, and instance_name filter branches
 that are uncovered by the web API mock layer.
@@ -86,10 +86,10 @@ class TestGetLogRecordsFilters:
 
         assert [(r["message"], r["author"]) for r in results] == [(author, author)]
 
-    async def test_default_keeps_app_lines_and_framework_errors(
+    async def test_default_keeps_app_lines_and_framework_warnings(
         self, db: DbFixture, query_service: TelemetryQueryService
     ) -> None:
-        """No author: every app line, plus framework lines at ERROR and above."""
+        """No author: every app line, plus framework lines at WARNING and above."""
         db_svc, _ = db
         for level in ("DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"):
             await insert_log_record(db_svc, author="app", level=level, message=f"app {level}")
@@ -103,6 +103,7 @@ class TestGetLogRecordsFilters:
             "app WARNING",
             "app ERROR",
             "app CRITICAL",
+            "framework WARNING",
             "framework ERROR",
             "framework CRITICAL",
         }

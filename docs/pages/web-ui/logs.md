@@ -20,9 +20,9 @@ Hassette stores a custom level as the nearest standard level below it, or as DEB
 
 ## Hassette's Own Lines
 
-By default, every log view shows app-authored lines plus Hassette's own lines at ERROR and above. Hassette's lines carry a **Framework** badge at the start of the message. That includes lines it writes about an app, such as listener and API activity.
+By default, every log view shows app-authored lines plus Hassette's own lines at WARNING and above. Hassette's lines carry a **Framework** badge at the start of the message. That includes lines it writes about an app, such as listener and API activity.
 
-The **all framework lines** checkbox in the table footer adds the rest of Hassette's lines: its DEBUG, INFO and WARNING output. The checkbox is one setting shared by every log view: the Logs page, an app's logs, and an execution's logs. The browser remembers it.
+The **all framework lines** checkbox in the table footer adds the rest of Hassette's lines: its DEBUG and INFO output. The checkbox is one setting shared by every log view: the Logs page, an app's logs, and an execution's logs. The browser remembers it.
 
 ## Entry Count
 

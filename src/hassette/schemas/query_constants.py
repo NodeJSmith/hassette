@@ -16,6 +16,9 @@ DEFAULT_SPARKLINE_BUCKETS = 12
 RECENT_LOGS_DEFAULT_LIMIT = 100
 """Default number of log records `/logs/recent` returns when the client omits `limit`."""
 
+LOG_PAGE_DEFAULT_LIMIT = 200
+"""Default number of log records one page of `/logs` holds."""
+
 EXECUTION_DETAIL_DEFAULT_LIMIT = 500
 """Default number of log records, and separately of API writes, `/executions/{execution_id}` returns without `limit`."""
 
@@ -27,6 +30,7 @@ __all__ = [
     "DEFAULT_QUERY_LIMIT",
     "DEFAULT_SPARKLINE_BUCKETS",
     "EXECUTION_DETAIL_DEFAULT_LIMIT",
+    "LOG_PAGE_DEFAULT_LIMIT",
     "MAX_QUERY_LIMIT",
     "RECENT_LOGS_DEFAULT_LIMIT",
 ]

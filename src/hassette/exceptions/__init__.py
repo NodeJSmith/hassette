@@ -72,6 +72,7 @@ from hassette.exceptions.state import (
     UnableToConvertStateError,
 )
 from hassette.exceptions.storage import (
+    InvalidLogCursorError,
     SchemaVersionError,
     StoreRefusedError,
     TelemetryUnavailableError,
@@ -111,6 +112,7 @@ __all__ = [
     "InvalidDataForStateConversionError",
     "InvalidEntityIdError",
     "InvalidInheritanceError",
+    "InvalidLogCursorError",
     "JobRemovedError",
     "LifecycleReentryError",
     "ListenerNameRequiredError",

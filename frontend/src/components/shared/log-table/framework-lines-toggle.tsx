@@ -3,7 +3,7 @@ import { useAppStore } from "@/state/store";
 const TOGGLE_LABEL_CLASS = "flex cursor-pointer items-center gap-1.5 text-xs whitespace-nowrap select-none";
 
 /**
- * The log views' one opt-in: framework lines at ERROR and above always show, and this adds the
+ * The log views' one opt-in: framework lines at WARNING and above always show, and this adds the
  * rest of Hassette's lines. One persisted preference, so every log view shows the same thing.
  */
 export function FrameworkLinesToggle() {

@@ -47,7 +47,7 @@ AuthorQuery = Annotated[
     QueryAuthor | None,
     Query(
         description="Filter log lines by who wrote them. Omit for the default view: app-authored lines plus "
-        "framework lines at ERROR and above. 'all' returns every line; 'app' or 'framework' returns only "
+        "framework lines at WARNING and above. 'all' returns every line; 'app' or 'framework' returns only "
         "that author's lines."
     ),
 ]

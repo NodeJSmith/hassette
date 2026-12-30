@@ -95,7 +95,7 @@ AuthorArg = Annotated[
     Parameter(
         name=["--author"],
         help="Filter log lines by who wrote them: 'app', 'framework', or 'all'. "
-        "Omit for app lines plus framework lines at ERROR and above.",
+        "Omit for app lines plus framework lines at WARNING and above.",
     ),
 ]
 
@@ -104,7 +104,7 @@ LevelArg = Annotated[
     Parameter(
         name=["--level"],
         help="Show only log lines at this level (DEBUG, INFO, WARNING, ERROR, CRITICAL; case-insensitive). "
-        "Exact match, not a minimum. Hassette's own lines below ERROR stay hidden unless --author is 'all'.",
+        "Exact match, not a minimum. Hassette's own lines below WARNING stay hidden unless --author is 'all'.",
     ),
 ]
 

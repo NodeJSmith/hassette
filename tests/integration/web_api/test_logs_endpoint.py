@@ -10,7 +10,8 @@ import pytest
 import uuid_utils
 
 from hassette.core.database.migration_runner import run_migrations
-from hassette.core.database.telemetry.summary_queries import LOG_RECORD_SELECT
+from hassette.core.database.telemetry.log_queries import LOG_RECORD_SELECT
+from hassette.exceptions import InvalidLogCursorError
 from hassette.logging_ import LogPersistenceHandler
 from tests.support.log_factories import make_log_record as make_stdlib_log_record
 from tests.support.sql import sqlite_conn
@@ -203,3 +204,68 @@ async def get_recent_logs_forwarded_kwargs(
     assert response.status_code == 200
     assert get_log_records.await_args is not None
     return dict(get_log_records.await_args.kwargs)
+
+
+class TestLogPageAndCounts:
+    async def test_page_forwards_filters_and_returns_the_envelope(
+        self, client: "AsyncClient", mock_hassette: MagicMock
+    ) -> None:
+        row = make_log_record(1, "ERROR", "Service call failed", app_key="my_app")
+        get_log_page = AsyncMock(return_value=([row], "next", 7))
+        mock_hassette.telemetry_query_service.get_log_page = get_log_page
+
+        body = await get_json(
+            client,
+            "/api/logs?level=error&level=WARNING&handler=App.a&handler=App.b&search=call&sort=level"
+            "&since=1&until=2&app_key=my_app&author=all&limit=5",
+        )
+
+        assert [entry["message"] for entry in body["entries"]] == ["Service call failed"]
+        assert (body["next_cursor"], body["last_id"]) == ("next", 7)
+        assert get_log_page.await_args is not None
+        assert get_log_page.await_args.kwargs == {
+            "sort": "level",
+            "cursor": None,
+            "limit": 5,
+            "since": 1.0,
+            "until": 2.0,
+            "app_key": "my_app",
+            "instance_name": None,
+            "levels": ["ERROR", "WARNING"],
+            "handlers": ["App.a", "App.b"],
+            "search": "call",
+            "author": "all",
+        }
+
+    async def test_counts_returns_groups(self, client: "AsyncClient", mock_hassette: MagicMock) -> None:
+        group = {
+            "app_key": None,
+            "handler_method": None,
+            "handler_kind": None,
+            "level": "INFO",
+            "author": "framework",
+            "count": 3,
+            "latest_timestamp": 4.0,
+        }
+        mock_hassette.telemetry_query_service.get_log_counts = AsyncMock(return_value=([group], 9))
+
+        body = await get_json(client, "/api/logs/counts?after_id=6")
+
+        assert body == {"groups": [group], "last_id": 9}
+
+    @pytest.mark.parametrize(
+        "path",
+        [
+            "/api/logs?level=LOUD",
+            "/api/logs?sort=sideways",
+            "/api/logs?cursor=nonsense",
+            "/api/logs?instance_name=instance_0",
+            "/api/logs/counts?instance_name=instance_0",
+        ],
+    )
+    async def test_rejects_bad_parameters(self, client: "AsyncClient", mock_hassette: MagicMock, path: str) -> None:
+        mock_hassette.telemetry_query_service.get_log_page = AsyncMock(side_effect=InvalidLogCursorError("bad"))
+
+        response = await client.get(path)
+
+        assert response.status_code == 422

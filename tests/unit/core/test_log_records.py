@@ -15,8 +15,8 @@ from hassette.config.models import LoggingConfig
 from hassette.core.database.migration_runner import run_migrations
 from hassette.core.database.service import DatabaseService
 from hassette.core.database.telemetry.helpers import log_record_filter_clauses
+from hassette.core.database.telemetry.log_queries import LOG_RECORD_SELECT
 from hassette.core.database.telemetry.query_service import TelemetryQueryService
-from hassette.core.database.telemetry.summary_queries import LOG_RECORD_SELECT
 from hassette.exceptions import ConfigError
 from hassette.testing.config import LATEST_MIGRATION_VERSION
 from hassette.utils.aiosqlite_utils import connect_daemon
@@ -132,10 +132,10 @@ class TestMigration001LogRecords:
         """The default log query (no author) reads idx_lr_default_view instead of filtering idx_lr_time.
 
         SQLite only picks a partial index whose WHERE the query's WHERE matches, so this fails if
-        SQL_DEFAULT_LOG_VIEW and migration 016's index predicate drift apart.
+        SQL_DEFAULT_LOG_VIEW and migration 033's index predicate drift apart.
         """
         clauses, params = log_record_filter_clauses(
-            since=None, app_key=None, level=None, execution_id=None, author=None, instance_name=None
+            since=None, app_key=None, levels=None, execution_id=None, author=None, instance_name=None
         )
         query = f"""
             EXPLAIN QUERY PLAN {LOG_RECORD_SELECT}
@@ -597,10 +597,10 @@ class TestGetLogRecordsByExecution:
         ]
         await db_service.insert_log_records(records)
 
-    async def test_default_hides_framework_lines_below_error(
+    async def test_default_hides_framework_lines_below_warning(
         self, db_service: DatabaseService, service: TelemetryQueryService
     ) -> None:
-        """No author: the execution's app lines plus its framework lines at ERROR and above."""
+        """No author: the execution's app lines plus its framework lines at WARNING and above."""
         await self.seed_mixed_authors(db_service)
         records, _ = await service.get_log_records_by_execution("exec-mixed", limit=100)
         assert [r["message"] for r in records] == ["app debug", "framework error"]

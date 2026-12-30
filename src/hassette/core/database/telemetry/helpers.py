@@ -3,14 +3,14 @@
 import asyncio
 import contextlib
 import sqlite3
-from collections.abc import Coroutine, Mapping
+from collections.abc import Coroutine, Mapping, Sequence
 from contextlib import AbstractAsyncContextManager
 from typing import Any, assert_never
 
 import aiosqlite
 from hassette_wire import HandlerRef, QueryAuthor, QuerySourceTier
 
-from hassette.types.types import APP_SOURCE_TIER, ERROR_AND_ABOVE_LEVEL_NAMES
+from hassette.types.types import APP_SOURCE_TIER, WARNING_AND_ABOVE_LEVEL_NAMES
 
 # Storage-layer exceptions translated to TelemetryUnavailableError at the read boundary.
 # Named once here so both the execute() chokepoint and the get_all_app_summaries bypass
@@ -52,18 +52,21 @@ SQL_HANDLER_REF_COLUMNS = (
 SQL_NO_FILTER = "1=1"
 """Always-true ``WHERE`` body used when a query has no optional filter clauses."""
 
+SQL_UNATTRIBUTED_APP = "(lr.app_key IS NULL OR lr.app_key = '__hassette__' OR lr.app_key GLOB '__hassette__.*')"
+"""``log_records`` rows no app owns: what ``app_key=__hassette__`` selects in a log query."""
+
 LISTENER_MISS_NO_FILTER = ""
 """The stored ``listener_misses.filter`` of a row whose reason isn't ``filter``. Not NULL, because the upsert's
 unique key includes the column and SQLite treats NULLs as distinct there; reads map it back to None."""
 
 SQL_DEFAULT_LOG_VIEW = (
-    "(lr.author = 'app' OR lr.level IN (" + ", ".join(f"'{name}'" for name in ERROR_AND_ABOVE_LEVEL_NAMES) + "))"
+    "(lr.author = 'app' OR lr.level IN (" + ", ".join(f"'{name}'" for name in WARNING_AND_ABOVE_LEVEL_NAMES) + "))"
 )
-"""``log_records`` filter for the default log view: app lines plus framework lines at ERROR and above.
+"""``log_records`` filter for the default log view: app lines plus framework lines at WARNING and above.
 
 The levels are inlined as literals, not bound, because SQLite only uses a partial index when the
 query's ``WHERE`` provably implies the index's, and a bound parameter never does. The partial index
-``idx_lr_default_view`` (migration 016) repeats this predicate, so the two must change together;
+``idx_lr_default_view`` (migration 033) repeats this predicate, so the two must change together;
 ``test_default_log_view_uses_partial_index`` fails if they drift.
 """
 
@@ -123,40 +126,51 @@ async def fetch_all_as_dicts(execute_cm: AbstractAsyncContextManager[aiosqlite.C
 
 def log_record_filter_clauses(
     *,
-    since: float | None,
-    app_key: str | None,
-    level: str | None,
-    execution_id: str | None,
-    author: QueryAuthor | None,
-    instance_name: str | None,
+    since: float | None = None,
+    until: float | None = None,
+    app_key: str | None = None,
+    levels: Sequence[str] | None = None,
+    execution_id: str | None = None,
+    author: QueryAuthor | None = None,
+    instance_name: str | None = None,
+    after_id: int | None = None,
+    up_to_id: int | None = None,
 ) -> tuple[list[str], dict[str, Any]]:
     """Return a (clauses, params) tuple for the log_records filter set.
 
-    Used by ``get_log_records`` (the recency-first ``/logs/recent`` fetch) and
-    ``get_log_records_by_execution`` to build the ``WHERE`` clause and bind params for the shared
-    ``log_records`` filter columns.
+    Used by every log query to build the ``WHERE`` clause and bind params for the shared ``log_records``
+    filter columns.
 
     Args:
         since: When provided, adds ``lr.timestamp >= :since``.
-        app_key: When provided, adds ``lr.app_key = :app_key``.
-        level: When provided, adds ``lr.level = :level``.
+        until: When provided, adds ``lr.timestamp <= :until``.
+        app_key: When provided, keeps that app's lines. ``'__hassette__'`` keeps the lines no app owns.
+        levels: When non-empty, keeps only lines at one of these levels.
         execution_id: When provided, adds ``lr.execution_id = :execution_id``.
         author: The author filter; see ``log_author_clause``. ``None`` is the default view, not "no filter":
             only ``'all'`` returns every line.
         instance_name: When provided, adds ``lr.instance_name = :instance_name``. ``None`` matches
             every instance.
+        after_id: When provided, keeps only records stored after this id.
+        up_to_id: When provided, keeps only records stored up to and including this id.
     """
     clauses: list[str] = []
     params: dict[str, Any] = {}
     if since is not None:
         clauses.append("lr.timestamp >= :since")
         params["since"] = since
-    if app_key is not None:
+    if until is not None:
+        clauses.append("lr.timestamp <= :until")
+        params["until"] = until
+    if app_key == "__hassette__":
+        clauses.append(SQL_UNATTRIBUTED_APP)
+    elif app_key is not None:
         clauses.append("lr.app_key = :app_key")
         params["app_key"] = app_key
-    if level is not None:
-        clauses.append("lr.level = :level")
-        params["level"] = level
+    if levels:
+        level_params = {f"level_{i}": level for i, level in enumerate(levels)}
+        clauses.append(f"lr.level IN ({', '.join(f':{key}' for key in level_params)})")
+        params.update(level_params)
     if execution_id is not None:
         clauses.append("lr.execution_id = :execution_id")
         params["execution_id"] = execution_id
@@ -167,6 +181,14 @@ def log_record_filter_clauses(
     if instance_name is not None:
         clauses.append("lr.instance_name = :instance_name")
         params["instance_name"] = instance_name
+    if after_id is not None:
+        clauses.append("lr.id > :after_id")
+        params["after_id"] = after_id
+    if up_to_id is not None:
+        # The unary + keeps SQLite from driving the query off this bound. Nearly every row passes it, and walking
+        # ids instead of a timestamp index means sorting the whole range to fill one page.
+        clauses.append("+lr.id <= :up_to_id")
+        params["up_to_id"] = up_to_id
     return clauses, params
 
 
@@ -177,7 +199,7 @@ def log_author_clause(author: QueryAuthor | None) -> tuple[str | None, dict[str,
     log view shows unless the caller opts in to more.
 
     Args:
-        author: ``None`` keeps app-authored lines plus framework lines at ERROR and above (the default
+        author: ``None`` keeps app-authored lines plus framework lines at WARNING and above (the default
             view). ``'app'`` or ``'framework'`` keeps only that author's lines. ``'all'`` applies no
             filter, and the clause is ``None``.
     """

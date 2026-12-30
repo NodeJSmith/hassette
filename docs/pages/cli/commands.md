@@ -449,7 +449,7 @@ A summary block comes first: kind, status, when it started, and how long it ran.
 
 Next comes a table of the [API writes](../core-concepts/database-telemetry.md#what-is-collected) the run sent: when each was sent, its kind, operation (such as `light.turn_on`), target, outcome, and error code. A `pending` outcome means Home Assistant hasn't answered yet. When the run made more writes than `--limit`, a notice on stderr says how many are shown. The table is left out when the run made no writes.
 
-The last table shows timestamp, level, author, function name, line number, and message for each log entry captured during that execution. Like `hassette log`, it leaves out Hassette's own lines below ERROR unless `--author all` is passed.
+The last table shows timestamp, level, author, function name, line number, and message for each log entry captured during that execution. Like `hassette log`, it leaves out Hassette's own lines below WARNING unless `--author all` is passed.
 
 Execution records are written in batches, so a run from the last few seconds may not have one yet, and retention eventually removes old ones. When there's no record, the command still shows the writes and logs and prints "Execution record not found" on stderr. Retry in a few seconds if the run just happened.
 
@@ -570,7 +570,7 @@ These flags appear across multiple commands.
 | `--since <duration>`   | relative or absolute         | `listener`, `job`, `log`, `blocking`, `app health`, `app activity` | Time window for filtering. See [`--since` format](#--since-format).                                                                         |
 | `--limit <n>`          | integer                      | `log`, `execution`, `app activity`, per-ID commands          | Maximum number of records to return.                                                                                                        |
 | `--source-tier <tier>` | `app`, `framework`, or `all` | `listener`, `job`, `app health`                              | Filters by source tier. `app` returns user automation records. `framework` returns internal Hassette component records. `all` returns both. |
-| `--author <author>`    | `app`, `framework`, or `all` | `log`, `execution`                                           | Filters log lines by who wrote them. `app` returns lines from app code. `framework` returns lines Hassette wrote. `all` returns both. Omitted, it returns app lines plus framework lines at ERROR and above. |
+| `--author <author>`    | `app`, `framework`, or `all` | `log`, `execution`                                           | Filters log lines by who wrote them. `app` returns lines from app code. `framework` returns lines Hassette wrote. `all` returns both. Omitted, it returns app lines plus framework lines at WARNING and above. |
 | `--json`               | n/a                          | all commands                                                 | Outputs as JSON. See [Output Modes](configuration.md#output-modes).                                                                         |
 
 ### Global flags

@@ -13,6 +13,7 @@ from hassette.core.database.telemetry.blocking_queries import BlockingQueriesMix
 from hassette.core.database.telemetry.call_queries import CallQueriesMixin
 from hassette.core.database.telemetry.execution_queries import ExecutionQueriesMixin
 from hassette.core.database.telemetry.helpers import STORAGE_ERRORS, fetch_all_as_dicts, row_to_dict, run_read_cleanup
+from hassette.core.database.telemetry.log_queries import LogQueriesMixin
 from hassette.core.database.telemetry.registration_queries import RegistrationQueriesMixin
 from hassette.core.database.telemetry.summary_queries import SummaryQueriesMixin
 from hassette.exceptions import TelemetryUnavailableError
@@ -27,6 +28,7 @@ class TelemetryQueryService(
     BlockingQueriesMixin,
     CallQueriesMixin,
     ExecutionQueriesMixin,
+    LogQueriesMixin,
     RegistrationQueriesMixin,
     SummaryQueriesMixin,
     Resource,

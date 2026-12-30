@@ -55,6 +55,8 @@ BROWSER_ONLY_OPERATIONS: dict[tuple[str, str], str] = {
         "exchanges a token for a session cookie; a bearer-token client doesn't need it, and aiohttp's default "
         "cookie jar drops the cookie from an IP-address host, so the call would succeed and store nothing"
     ),
+    ("GET", "/api/logs"): "the web UI's paged log view; get_recent_logs is how code reads the log",
+    ("GET", "/api/logs/counts"): "the filter counts of the web UI's Logs page",
 }
 """Routes with no client method on purpose, each with the reason."""
 

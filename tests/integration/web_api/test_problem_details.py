@@ -116,6 +116,8 @@ TELEMETRY_DATA_ROUTES = {
     "manifests": TelemetryRoute("get_all_app_manifests", APPS_PATH, APPS_PATH),
     "bus-listeners": TelemetryRoute("get_listener_summary", "/api/bus/listeners", "/api/bus/listeners"),
     "logs-recent": TelemetryRoute("get_log_records", "/api/logs/recent", "/api/logs/recent"),
+    "logs-page": TelemetryRoute("get_log_page", "/api/logs", "/api/logs"),
+    "logs-counts": TelemetryRoute("get_log_counts", "/api/logs/counts", "/api/logs/counts"),
     "scheduler-jobs": TelemetryRoute("get_job_summary", "/api/scheduler/jobs", "/api/scheduler/jobs"),
     "execution-detail": TelemetryRoute(
         "get_log_records_by_execution",

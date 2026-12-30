@@ -16,7 +16,7 @@ from playwright.sync_api import Locator, Page, ViewportSize, expect
 from spa_build import FRONTEND_DIR, SPA_INDEX, build_spa_if_stale, spa_build_steps
 
 from hassette.schemas.query_constants import RECENT_LOGS_DEFAULT_LIMIT
-from hassette.types.types import ERROR_AND_ABOVE_LEVEL_NAMES
+from hassette.types.types import WARNING_AND_ABOVE_LEVEL_NAMES
 from hassette.web.app import create_fastapi_app
 from tests.e2e.mock_fixtures import (
     MANUAL_JOB_ID,
@@ -265,7 +265,7 @@ def make_log_records_from_buffer(handler: RecordingLogCaptureHandler):
         if execution_id is not None:
             result = [r for r in result if r.get("execution_id") == execution_id]
         if author is None:  # the default view, as log_author_clause builds it in SQL
-            result = [r for r in result if r["author"] == "app" or r["level"] in ERROR_AND_ABOVE_LEVEL_NAMES]
+            result = [r for r in result if r["author"] == "app" or r["level"] in WARNING_AND_ABOVE_LEVEL_NAMES]
         elif author != "all":
             result = [r for r in result if r["author"] == author]
         if instance_name is not None:
