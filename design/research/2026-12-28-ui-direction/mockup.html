@@ -241,7 +241,6 @@ button.part:hover { background: var(--hover); }
 .within pre { margin: 4px 0 10px; padding: 12px 14px; background: var(--page); border-radius: 8px; font: 13px/1.55 "Geist Mono", ui-monospace, monospace; overflow-x: auto; }
 .services { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 2px 18px; margin: 0; padding: 0; list-style: none; }
 .services li { display: flex; gap: 10px; }
-.services.all { padding: 10px 8px; }
 .services code { font-size: .88em; line-height: 26px; }
 .connected.bad .live { background: var(--bad-dot); box-shadow: none; }
 
@@ -411,16 +410,16 @@ const PARTS = [
   ["App loading", "Starts apps, and reloads them when a file changes.", ["AppHandler", "AppBootstrapCoordinator", "FileWatcherService"]],
   ["History", "Saves runs, calls and restarts.", ["DatabaseService", "SessionManager", "TelemetryQueryService"]],
   ["Logs", "Saves log lines.", ["LoggingService"]],
-  ["App entities", "Sends the entities your apps create to Home Assistant.", ["IntegrationService"]],
+  ["Integration", "Shows the entities your apps create in Home Assistant.", ["IntegrationService"]],
   ["Web UI and API", "Serves this site and the command line.", ["WebApiService", "RuntimeQueryService", "WebUiWatcherService"]],
 ];
 // What happened to Hassette itself: when, part, level, text, what it meant, technical detail.
 const RECONNECTED = ["12-29 15:22:02", "Home Assistant", "w", "Lost the connection for 6 seconds", "Handlers didn't see anything that changed in Home Assistant during those 6 seconds.", "WebsocketClosedError: close code 1006"];
 const RESTARTED = ["12-29 03:12:40", "Hassette", "i", "Restarted, and was down for 48 seconds", "Handlers and jobs didn't run during those 48 seconds. It was stopped normally.", ""];
-const STALLS = [
-  ["12-29 14:41:18", "Hassette", "i", "Stalled for 0.5 seconds", "Everything waited while this code ran. Solar totals was running then, but wasn't the cause.", "json/decoder.py:361 in raw_decode\naiohttp/client_reqrep.py:758 in json"],
-  ["12-29 09:20:03", "Hassette", "i", "Stalled for 0.2 seconds", "Everything waited while this code ran. No app was running then.", "sqlite3/dbapi2.py:88 in execute"],
-  ["12-28 20:15:40", "Hassette", "i", "Stalled for 0.1 seconds", "Everything waited while this code ran. No app was running then.", "gc collection"],
+const FREEZES = [
+  ["12-29 14:41:18", "Hassette", "i", "Froze for 0.5 seconds", "Events and jobs had to wait until this code finished, then ran as normal. Solar totals was running then, but wasn't the cause.", "json/decoder.py:361 in raw_decode\naiohttp/client_reqrep.py:758 in json"],
+  ["12-29 09:20:03", "Hassette", "i", "Froze for 0.2 seconds", "Events and jobs had to wait until this code finished, then ran as normal. No app was running then.", "sqlite3/dbapi2.py:88 in execute"],
+  ["12-28 20:15:40", "Hassette", "i", "Froze for 0.1 seconds", "Events and jobs had to wait until this code finished, then ran as normal. No app was running then.", "gc collection"],
 ];
 // Each state of Hassette: the headline and its detail and tint, the part with the problem as [name, level, status, text, error, service], and what else happened.
 const HEALTH = {
@@ -440,7 +439,6 @@ const CONTROLS = {
   page: ["Page", { apps: "Apps", detail: "App Detail", logs: "Logs", diagnostics: "Diagnostics" }],
   situation: ["Situation", { 0: "Refused call", 1: "Failure", 2: "All fine", 3: "Complex triggers" }],
   health: ["Hassette itself (Diagnostics)", { ok: "Working", lost: "No Home Assistant", failed: "A part failed", gaps: "History missing" }],
-  parts: ["Parts of Hassette (Diagnostics)", { grouped: "Grouped by what they do", services: "Every service by name" }],
   look: ["Theme", { light: "Light", dark: "Dark" }],
   width: ["Width", { desktop: "Desktop", phone: "Phone" }],
 };
@@ -455,7 +453,7 @@ const SHAPES = {
 };
 SHAPES.bad = SHAPES.warn;
 
-const state = { health: "ok", parts: "grouped", part: null, happened: null, stalls: false, view: "action", order: "newest", page: "apps", tab: "activity", situation: "0", sort: "newest", look: "light", width: "desktop", handler: null, open: null, search: "", only: [], find: "", allCalls: false, menu: null, expanded: [], app: null, level: [], line: null, moment: null, later: 0, earlier: 0, caughtUp: false };
+const state = { health: "ok", part: null, happened: null, freezes: false, view: "action", order: "newest", page: "apps", tab: "activity", situation: "0", sort: "newest", look: "light", width: "desktop", handler: null, open: null, search: "", only: [], find: "", allCalls: false, menu: null, expanded: [], app: null, level: [], line: null, moment: null, later: 0, earlier: 0, caughtUp: false };
 const UNFILTERED = { handler: null, only: [], find: "", app: null, level: [], line: null };
 const AT_LATEST = { moment: null, later: 0, earlier: 0 };
 const $ = (selector) => document.querySelector(selector);
@@ -880,12 +878,6 @@ function partRow([name, does, services]) {
     ${open ? `<div class="within">${error ? `<pre>${esc(error)}</pre>` : ""}<ul class="services">${list}</ul></div>` : ""}</div>`;
 }
 
-function serviceList() {
-  const failed = HEALTH[state.health].part?.[5];
-  const names = PARTS.flatMap(([, , services]) => services).sort();
-  return `<ul class="services all">${names.map((name) => `<li><i class="light ${name === failed ? "bad" : ""}"></i><code>${name}</code></li>`).join("")}</ul>`;
-}
-
 function happenedRow([at, part, level, text, meaning, detail]) {
   const open = state.happened === at;
   const about = !open ? "" : `<div class="about"><p>${esc(meaning)}</p>${detail ? `<pre class="wrap">${esc(detail)}</pre>` : ""}<p><button class="plain" data-since="${at}">Logs around this time</button></p></div>`;
@@ -896,18 +888,18 @@ function diagnosticsPage() {
   const { title, detail, tint, events } = HEALTH[state.health];
   // Like Apps: what needs a look comes first, then the rest.
   const broken = PARTS.filter(([name]) => [HEALTH[state.health].part, HEALTH[state.health].also].some((problem) => problem?.[0] === name));
-  const listed = [...events, RECONNECTED, RESTARTED, ...(state.stalls ? STALLS : [])].sort((a, b) => b[0].localeCompare(a[0]));
+  const listed = [...events, RECONNECTED, RESTARTED, ...(state.freezes ? FREEZES : [])].sort((a, b) => b[0].localeCompare(a[0]));
   const days = [["Today", true], ["Yesterday", false]].map(([day, today]) => {
     const rows = listed.filter(([at]) => at.startsWith(TODAY) === today);
     return rows.length ? `<h3>${day}</h3><div class="panel">${rows.map(happenedRow).join("")}</div>` : "";
   });
-  const stalls = `<p class="unlisted">${state.stalls ? `${STALLS.length} short stalls are listed.` : "Not listed:"} <button class="plain" data-stalls>${state.stalls ? "Hide them" : `${STALLS.length} short stalls, the longest 0.5 seconds`}</button>${state.stalls ? "" : "."}</p>`;
+  const freezes = `<p class="unlisted">${state.freezes ? `${FREEZES.length} short freezes are listed.` : "Not listed:"} <button class="plain" data-freezes>${state.freezes ? "Hide them" : `Hassette froze ${FREEZES.length} times, for half a second at most`}</button>${state.freezes ? "" : "."}</p>`;
   return `<div class="top"><div class="name">Diagnostics</div><div class="dim small">Hassette 0.60.0, running since 03:12</div></div>
     ${headline(title, detail, tint ?? "good")}
     ${broken.length ? `<div class="panel">${broken.map(partRow).join("")}</div>` : ""}
-    <div class="section"><h2>What happened</h2></div>${stalls}${days.join("")}
-    <div class="section"><h2>${broken.length && state.parts === "grouped" ? "Everything else" : "Parts of Hassette"}</h2></div>
-    <div class="panel">${state.parts === "grouped" ? PARTS.filter((part) => !broken.includes(part)).map(partRow).join("") : serviceList()}</div>`;
+    <div class="section"><h2>What happened</h2></div>${freezes}${days.join("")}
+    <div class="section"><h2>${broken.length ? "Everything else" : "Parts of Hassette"}</h2></div>
+    <div class="panel">${PARTS.filter((part) => !broken.includes(part)).map(partRow).join("")}</div>`;
 }
 
 function draw() {
@@ -928,7 +920,7 @@ document.addEventListener("click", (event) => {
   const wasOpen = state.menu;
   if (!event.target.closest(".options")) state.menu = null;
   if (!button) return wasOpen ? draw() : undefined;
-  const { set, value, handler, run, menu: name, pick, calls, picture, app, more, choice: key, moment, around, line, only, latest, fresh, wider, part, happened, stalls, since } = button.dataset;
+  const { set, value, handler, run, menu: name, pick, calls, picture, app, more, choice: key, moment, around, line, only, latest, fresh, wider, part, happened, freezes, since } = button.dataset;
   if (picture !== undefined) return;
   let again;
   if (set) {
@@ -946,9 +938,9 @@ document.addEventListener("click", (event) => {
   } else if (happened) {
     state.happened = state.happened === happened ? null : happened;
     again = `[data-happened="${happened}"]`;
-  } else if (stalls !== undefined) {
-    state.stalls = !state.stalls;
-    again = "[data-stalls]";
+  } else if (freezes !== undefined) {
+    state.freezes = !state.freezes;
+    again = "[data-freezes]";
   } else if (since) {
     Object.assign(state, UNFILTERED, AT_LATEST, { page: "logs", sort: "newest", moment: { app: null, h: "", at: since, run: since.slice(6), from: true } });
     window.scrollTo(0, 0);
