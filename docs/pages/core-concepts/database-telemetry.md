@@ -40,7 +40,7 @@ A value wrapped in `SecretStr` is stored as `**********`, anywhere in a write's 
 !!! warning "Unwrapped credentials are stored in plain text"
     Alarm and lock `code` values, password-mode helper values and tokens passed as plain strings land in the database unmasked. `hassette execution --json` prints them. Wrap them in `SecretStr` before the call.
 
-A typical write row takes about 460 bytes. An app making 1,000 writes a day keeps about 30,000 rows under the default 30-day `retention_days`, roughly 14 MB. Long `data` adds up to about 2 KB a row.
+A typical write row takes about 500 bytes, counting the `api_write_targets` row that indexes each id it targets. An app making 1,000 writes a day keeps about 30,000 rows under the default 30-day `retention_days`, roughly 15 MB. Long `data` adds up to about 2 KB a row.
 
 **Listener near-misses.** When an event reaches an app listener and the handler doesn't run, Hassette counts it in the `listener_misses` table. Each row covers one listener, one hour, one reason and, for `filter`, the filter that said no. It holds the count, the first and last time, and the last such event's entity, old and new value, context and origin, stored the same way as a handler row's trigger. `hassette listener <id> --misses` lists them, newest first.
 

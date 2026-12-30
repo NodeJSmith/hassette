@@ -1712,13 +1712,16 @@ export interface components {
         };
         /**
          * CalledDevice
-         * @description Something apps' service calls named as their target, and how many calls named it.
+         * @description Something apps' writes named as their target, and how many named it.
+         *
+         *     "Device" here and in ``DeviceCall`` means any such target: an entity, an area, a floor, a label or a Home
+         *     Assistant device. A call is any recorded write that has one: a service call, ``set_state`` or ``delete_entity``.
          */
         CalledDevice: {
             /**
              * Kind
              * @description What ``id`` identifies. A call that targets an area, device, floor or label is listed under that id, not under
-             *     the entities it reached, which aren't recorded.
+             *     the entities it reached, which aren't recorded. Likewise a call to ``"all"`` is listed as an entity ``"all"``.
              * @enum {string}
              */
             kind: "entity" | "device" | "area" | "floor" | "label";
@@ -1726,8 +1729,8 @@ export interface components {
             id: string;
             /**
              * Name
-             * @description The entity's friendly name in Home Assistant's current states. None when it has none, the entity is gone, or
-             *     ``kind`` isn't ``"entity"``.
+             * @description The entity's friendly name in Home Assistant's current states. None when it has none, the entity is gone,
+             *     ``kind`` isn't ``"entity"``, or Hassette hasn't read Home Assistant's states yet.
              */
             name?: string | null;
             /**
@@ -1924,9 +1927,11 @@ export interface components {
         DeviceCall: {
             call: components["schemas"]["ApiWrite"];
             /**
-             * @description The run that made the call; its ``trigger`` and ``trigger_mode`` say what started it. None for a call made
-             *     outside any run, when the run's record isn't saved yet or was lost, and when the run is another app's, calling
-             *     through this app's ``Api``.
+             * @description The run that made the call. What started it: ``trigger`` for a handler, ``trigger_label`` below for a job,
+             *     and ``trigger_mode`` when someone started it by hand.
+             *
+             *     None for a call made outside any run, when the run's record isn't saved yet or was lost, and when the run is
+             *     another app's, calling through this app's ``Api``.
              */
             execution: components["schemas"]["Execution"] | null;
             /**
@@ -4322,7 +4327,7 @@ export interface operations {
     get_device_calls_api_calls_get: {
         parameters: {
             query?: {
-                /** @description Only devices whose friendly name or id contains this, ignoring case. An underscore in an id also matches a space. */
+                /** @description Only devices whose friendly name or id contains this, ignoring case. An underscore in an id also matches a space. Friendly names aren't searched until Home Assistant's states have been read. */
                 search?: string | null;
                 /** @description Only this entity. */
                 entity_id?: string | null;
@@ -4367,7 +4372,7 @@ export interface operations {
     get_called_devices_api_calls_devices_get: {
         parameters: {
             query?: {
-                /** @description Only devices whose friendly name or id contains this, ignoring case. An underscore in an id also matches a space. */
+                /** @description Only devices whose friendly name or id contains this, ignoring case. An underscore in an id also matches a space. Friendly names aren't searched until Home Assistant's states have been read. */
                 search?: string | null;
                 since?: number | null;
             };

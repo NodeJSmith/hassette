@@ -92,6 +92,18 @@ API_WRITE_COLUMNS = (
     "error_code, error_message, context_id, sent_ts, resolved_ts"
 )
 
+RUN_REGISTRATION_COLUMNS = f"""
+    {EXECUTION_SELECT_COLUMNS},
+    COALESCE(l.instance_name, sj.instance_name) AS instance_name,
+    {SQL_HANDLER_REF_COLUMNS},
+    sj.trigger_type AS job_trigger_type, sj.trigger_label AS job_trigger_label"""
+"""A run with the handler or job registration it came from; select it over ``RUN_REGISTRATION_JOINS``."""
+
+RUN_REGISTRATION_JOINS = """
+    LEFT JOIN listeners l ON l.id = e.listener_id
+    LEFT JOIN scheduled_jobs sj ON sj.id = e.job_id"""
+"""The joins ``RUN_REGISTRATION_COLUMNS`` reads, against ``executions e``."""
+
 _FAILED_EXECUTIONS_FROM = f"""
     FROM executions e INDEXED BY idx_exec_status_time
     LEFT JOIN listeners l ON l.id = e.listener_id
@@ -451,15 +463,10 @@ class ExecutionQueriesMixin:
             WITH picked AS (
                 SELECT app_key, run_id, MAX(start_ts) FROM ({candidates}) GROUP BY app_key
             )
-            SELECT {EXECUTION_SELECT_COLUMNS},
-                   p.app_key,
-                   COALESCE(l.instance_name, sj.instance_name) AS instance_name,
-                   {SQL_HANDLER_REF_COLUMNS},
-                   sj.trigger_type AS job_trigger_type, sj.trigger_label AS job_trigger_label
+            SELECT {RUN_REGISTRATION_COLUMNS}, p.app_key
             FROM picked p
             JOIN executions e ON e.id = p.run_id
-            LEFT JOIN listeners l ON l.id = e.listener_id
-            LEFT JOIN scheduled_jobs sj ON sj.id = e.job_id
+            {RUN_REGISTRATION_JOINS}
         """
         rows = await fetch_all_as_dicts(self.execute(query))
         calls = await self.fetch_run_calls([row["execution_id"] for row in rows if row["execution_id"] is not None])

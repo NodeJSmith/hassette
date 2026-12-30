@@ -1797,10 +1797,10 @@
                   "type": "null"
                 }
               ],
-              "description": "Only devices whose friendly name or id contains this, ignoring case. An underscore in an id also matches a space.",
+              "description": "Only devices whose friendly name or id contains this, ignoring case. An underscore in an id also matches a space. Friendly names aren't searched until Home Assistant's states have been read.",
               "title": "Search"
             },
-            "description": "Only devices whose friendly name or id contains this, ignoring case. An underscore in an id also matches a space."
+            "description": "Only devices whose friendly name or id contains this, ignoring case. An underscore in an id also matches a space. Friendly names aren't searched until Home Assistant's states have been read."
           },
           {
             "name": "entity_id",
@@ -1908,10 +1908,10 @@
                   "type": "null"
                 }
               ],
-              "description": "Only devices whose friendly name or id contains this, ignoring case. An underscore in an id also matches a space.",
+              "description": "Only devices whose friendly name or id contains this, ignoring case. An underscore in an id also matches a space. Friendly names aren't searched until Home Assistant's states have been read.",
               "title": "Search"
             },
-            "description": "Only devices whose friendly name or id contains this, ignoring case. An underscore in an id also matches a space."
+            "description": "Only devices whose friendly name or id contains this, ignoring case. An underscore in an id also matches a space. Friendly names aren't searched until Home Assistant's states have been read."
           },
           {
             "name": "since",
@@ -4915,7 +4915,7 @@
               "label"
             ],
             "title": "Kind",
-            "description": "What ``id`` identifies. A call that targets an area, device, floor or label is listed under that id, not under\nthe entities it reached, which aren't recorded."
+            "description": "What ``id`` identifies. A call that targets an area, device, floor or label is listed under that id, not under\nthe entities it reached, which aren't recorded. Likewise a call to ``\"all\"`` is listed as an entity ``\"all\"``."
           },
           "id": {
             "type": "string",
@@ -4931,7 +4931,7 @@
               }
             ],
             "title": "Name",
-            "description": "The entity's friendly name in Home Assistant's current states. None when it has none, the entity is gone, or\n``kind`` isn't ``\"entity\"``."
+            "description": "The entity's friendly name in Home Assistant's current states. None when it has none, the entity is gone,\n``kind`` isn't ``\"entity\"``, or Hassette hasn't read Home Assistant's states yet."
           },
           "call_count": {
             "type": "integer",
@@ -4952,7 +4952,7 @@
           "last_called_ts"
         ],
         "title": "CalledDevice",
-        "description": "Something apps' service calls named as their target, and how many calls named it."
+        "description": "Something apps' writes named as their target, and how many named it.\n\n\"Device\" here and in ``DeviceCall`` means any such target: an entity, an area, a floor, a label or a Home\nAssistant device. A call is any recorded write that has one: a service call, ``set_state`` or ``delete_entity``."
       },
       "CausingWrite": {
         "properties": {
@@ -5257,7 +5257,7 @@
                 "type": "null"
               }
             ],
-            "description": "The run that made the call; its ``trigger`` and ``trigger_mode`` say what started it. None for a call made\noutside any run, when the run's record isn't saved yet or was lost, and when the run is another app's, calling\nthrough this app's ``Api``."
+            "description": "The run that made the call. What started it: ``trigger`` for a handler, ``trigger_label`` below for a job,\nand ``trigger_mode`` when someone started it by hand.\n\nNone for a call made outside any run, when the run's record isn't saved yet or was lost, and when the run is\nanother app's, calling through this app's ``Api``."
           },
           "handler": {
             "anyOf": [

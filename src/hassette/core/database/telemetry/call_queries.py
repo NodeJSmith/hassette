@@ -8,12 +8,12 @@ from hassette_wire import DeviceCall
 
 from hassette.core.database.telemetry.execution_queries import (
     API_WRITE_COLUMNS,
-    EXECUTION_SELECT_COLUMNS,
+    RUN_REGISTRATION_COLUMNS,
+    RUN_REGISTRATION_JOINS,
     api_write_from_row,
     execution_from_row,
 )
 from hassette.core.database.telemetry.helpers import (
-    SQL_HANDLER_REF_COLUMNS,
     SQL_NO_FILTER,
     fetch_all_as_dicts,
     handler_ref,
@@ -45,8 +45,8 @@ def called_targets_query(since_sql: str) -> str:
 
 def target_call_count_query(since_sql: str) -> str:
     """How many calls named any of ``:targets``."""
-    # Not COUNT(DISTINCT write_rowid): the unary + makes SQLite group with its sorter, several times faster when
-    # many targets match.
+    # Grouping on +write_rowid makes SQLite use its sorter, several times faster than COUNT(DISTINCT write_rowid)
+    # when many targets match.
     return f"""
         SELECT COUNT(*) FROM (
             SELECT 1 FROM api_write_targets WHERE {_TARGETS_IN} {since_sql} GROUP BY +write_rowid
@@ -117,14 +117,9 @@ class CallQueriesMixin:
     async def fetch_calling_runs(self, execution_ids: list[str]) -> dict[str, dict[str, Any]]:
         """Return each run's row with its app, handler or job, keyed by execution id. Unrecorded runs are absent."""
         query = f"""
-            SELECT {EXECUTION_SELECT_COLUMNS},
-                   COALESCE(l.app_key, sj.app_key) AS app_key,
-                   COALESCE(l.instance_name, sj.instance_name) AS instance_name,
-                   {SQL_HANDLER_REF_COLUMNS},
-                   sj.trigger_type AS job_trigger_type, sj.trigger_label AS job_trigger_label
+            SELECT {RUN_REGISTRATION_COLUMNS}, COALESCE(l.app_key, sj.app_key) AS app_key
             FROM executions e
-            LEFT JOIN listeners l ON l.id = e.listener_id
-            LEFT JOIN scheduled_jobs sj ON sj.id = e.job_id
+            {RUN_REGISTRATION_JOINS}
             WHERE e.execution_id IN (SELECT value FROM json_each(:execution_ids))
         """
         params = {"execution_ids": json.dumps(execution_ids)}
@@ -136,7 +131,7 @@ def device_call_from_row(row: dict[str, Any], runs: dict[str, dict[str, Any]]) -
     """Pair an ``api_writes`` row with its run from ``fetch_calling_runs``.
 
     A run that called through another app's ``Api`` is left off: the call is stored under that other app, whose
-    handler it isn't.
+    handler it isn't. So is a run with no listener or job row, whose ``app_key`` reads NULL.
     """
     call = api_write_from_row(row)
     run = runs.get(call.execution_id) if call.execution_id is not None else None

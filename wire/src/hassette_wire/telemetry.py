@@ -621,17 +621,21 @@ class JobTriggerResponse(BaseModel):
 
 
 class CalledDevice(BaseModel):
-    """Something apps' service calls named as their target, and how many calls named it."""
+    """Something apps' writes named as their target, and how many named it.
+
+    "Device" here and in ``DeviceCall`` means any such target: an entity, an area, a floor, a label or a Home
+    Assistant device. A call is any recorded write that has one: a service call, ``set_state`` or ``delete_entity``.
+    """
 
     model_config = ConfigDict(use_attribute_docstrings=True)
 
     kind: OpenCallTargetKind
     """What ``id`` identifies. A call that targets an area, device, floor or label is listed under that id, not under
-    the entities it reached, which aren't recorded."""
+    the entities it reached, which aren't recorded. Likewise a call to ``"all"`` is listed as an entity ``"all"``."""
     id: str
     name: str | None = None
-    """The entity's friendly name in Home Assistant's current states. None when it has none, the entity is gone, or
-    ``kind`` isn't ``"entity"``."""
+    """The entity's friendly name in Home Assistant's current states. None when it has none, the entity is gone,
+    ``kind`` isn't ``"entity"``, or Hassette hasn't read Home Assistant's states yet."""
     call_count: int
     """How many calls in the time range named it."""
     last_called_ts: float
@@ -645,9 +649,11 @@ class DeviceCall(BaseModel):
 
     call: ApiWrite
     execution: Execution | None
-    """The run that made the call; its ``trigger`` and ``trigger_mode`` say what started it. None for a call made
-    outside any run, when the run's record isn't saved yet or was lost, and when the run is another app's, calling
-    through this app's ``Api``."""
+    """The run that made the call. What started it: ``trigger`` for a handler, ``trigger_label`` below for a job,
+    and ``trigger_mode`` when someone started it by hand.
+
+    None for a call made outside any run, when the run's record isn't saved yet or was lost, and when the run is
+    another app's, calling through this app's ``Api``."""
     handler: HandlerRef | None
     """The handler or job that ran, as recorded with the run: it may since have been removed or renamed. None exactly
     when ``execution`` is."""

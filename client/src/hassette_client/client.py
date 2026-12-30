@@ -429,7 +429,7 @@ class HassetteClient:
         since: float | None = None,
         limit: int | None = None,
     ) -> DeviceCallsResponse:
-        """Get the newest recorded service calls to matching devices: which app called them, and what triggered it.
+        """Get the newest recorded writes to matching devices: which app made each, and what triggered it.
 
         Args:
             search: Only devices whose friendly name or id contains this, ignoring case. An underscore in an id
@@ -445,7 +445,7 @@ class HassetteClient:
         return await self._transport.request("GET", "/api/calls", DeviceCallsResponse, params=params)
 
     async def get_called_devices(self, *, search: str | None = None, since: float | None = None) -> list[CalledDevice]:
-        """Get each device that recorded service calls named, with its call count, most recently called first.
+        """Get each device that recorded writes named, with its count, most recently called first.
 
         Args:
             search: Only devices whose friendly name or id contains this, ignoring case. An underscore in an id

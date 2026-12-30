@@ -1,10 +1,13 @@
--- Migration 033: api_write_targets — one row per id an api_writes row's service target names, so recorded calls
+-- Migration 033: api_write_targets — one row per id an api_writes row's target names, so recorded calls
 -- can be read by device. Reading them out of api_writes.target instead means parsing the JSON of every row in
 -- the time range, which takes seconds on a large database.
 --
 -- Kept in step by triggers, so every insert into and delete from api_writes (recorder, retention, size failsafe)
 -- is covered without code of its own. api_writes.target and sent_ts never change after the insert. helper_id is
 -- left out: it names a helper's definition, not a device.
+--
+-- target_kind is the target key without its "_id" (substr below). The keys are api/writes.py's
+-- SERVICE_TARGET_KEYS; a new one needs a migration that recreates these triggers.
 CREATE TABLE api_write_targets (
     target_kind TEXT NOT NULL,
     target_id   TEXT NOT NULL,

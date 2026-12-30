@@ -2,10 +2,12 @@
 
 import json
 import time
-from typing import Any
+from typing import Any, get_args
 
 import pytest
+from hassette_wire import CallTargetKind
 
+from hassette.api.writes import SERVICE_TARGET_KEYS
 from hassette.core.database.service import DatabaseService
 from hassette.core.database.telemetry.query_service import TelemetryQueryService
 
@@ -50,6 +52,15 @@ async def target_rows(db_svc: DatabaseService) -> list[tuple[str, str]]:
 
 
 class TestTargetRows:
+    async def test_every_service_target_key_is_indexed(self, db: DbFixture) -> None:
+        """The migration spells the keys out in SQL, so a key added to the recorder needs a new migration."""
+        db_svc, _ = db
+        kinds = {key.removesuffix("_id") for key in SERVICE_TARGET_KEYS}
+        await insert_write(db_svc, "w1", {key: ["x"] for key in SERVICE_TARGET_KEYS}, sent_ts=1.0)
+
+        assert kinds == set(get_args(CallTargetKind))
+        assert {kind for kind, _ in await target_rows(db_svc)} == kinds
+
     async def test_one_row_per_named_id(self, db: DbFixture) -> None:
         db_svc, _ = db
         await insert_write(
