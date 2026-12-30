@@ -1,8 +1,8 @@
-"""Secrets written in shapes an app's schema doesn't name must not be served."""
+"""Secrets written in shapes an app's schema doesn't name must not be served; other undeclared keys are shown."""
 
 import dataclasses
 import json
-from typing import Annotated, Any
+from typing import Annotated, Any, NamedTuple, NewType, TypedDict
 
 import pytest
 from pydantic import (
@@ -11,10 +11,12 @@ from pydantic import (
     BaseModel,
     ConfigDict,
     Field,
+    GetCoreSchemaHandler,
     Json,
     PlainSerializer,
     Secret,
     SecretStr,
+    SkipValidation,
     ValidationError,
     WithJsonSchema,
 )
@@ -44,6 +46,16 @@ class Extras(BaseModel):
     label: str = ""
 
 
+class Custom:
+    @classmethod
+    def __get_pydantic_core_schema__(cls, source: Any, handler: GetCoreSchemaHandler) -> Any:
+        return handler(Any)
+
+
+class Box[T](Custom):
+    """A custom generic class, which only its type argument shows to hold a secret."""
+
+
 @dataclasses.dataclass
 class Login:
     password: Secret[str]
@@ -54,7 +66,43 @@ class Share(BaseModel):
     token: SecretStr
 
 
+type AliasedSecret = SecretStr
+NewSecret = NewType("NewSecret", SecretStr)
+
+
+class Keyed(TypedDict):
+    blob: SecretStr
+
+
+class Pair(NamedTuple):
+    name: str
+    blob: SecretStr
+
+
+@dataclasses.dataclass
+class Unreadable:
+    blob: str
+
+
+Unreadable.__annotations__["blob"] = "DoesNotExist"
+
+
+class Plain(BaseModel):
+    token: str = ""
+
+
+@dataclasses.dataclass
+class Point:
+    x: int
+
+
 class ShapesConfig(AppConfig):
+    wrapped: Box[Aliased] | None = None
+    aliased: AliasedSecret | None = None
+    newtype: NewSecret | None = None
+    typed_dict: Keyed | None = None
+    named: Pair | None = None
+    unreadable: SkipValidation[Unreadable] | None = None
     token: SecretStr | None = None
     group: Aliased | None = None
     tree: Tree | None = None
@@ -78,6 +126,7 @@ class ShapesConfig(AppConfig):
     owners: dict[SecretStr, str] = Field(default_factory=dict)
     api: SecretStr | None = None
     other: str = Field("", validation_alias=AliasChoices("other", "api"))
+    either_str: str | SecretStr = ""
     disguised: Annotated[SecretStr, WithJsonSchema({"type": "string"})] | None = None
     reserialized: Annotated[Secret[str], PlainSerializer(str)] | None = None
     creds: dict[str, str] = Field(default_factory=dict)
@@ -95,9 +144,25 @@ class ShapesConfig(AppConfig):
         {"login": {"password": PLAINTEXT}},
         {"login": {"PASSWORD": PLAINTEXT}},
         {"extras": {"token": PLAINTEXT}},
-        {"undeclared": {"nested": [PLAINTEXT]}},
+        {"undeclared": {"token": PLAINTEXT}},
+        {"undeclared": [{"deeper": {"TOKEN": PLAINTEXT}}]},
+        {"undeclared": {"password": PLAINTEXT}},
+        {"undeclared": {"token_x": PLAINTEXT}},
+        {"undeclared": {"creds": {"token": PLAINTEXT}}},
+        {"extras": {"label": "hall", "api_key": PLAINTEXT}},
+        {"GROUP": {"Api_Key": PLAINTEXT}},
+        {"CREDS": {"token": PLAINTEXT}},
         {"group": json.dumps({"api_key": PLAINTEXT})},
         {"name": {"token": PLAINTEXT}},
+        {"labels": {"Token": PLAINTEXT}},
+        {"login": PLAINTEXT},
+        {"wrapped": {"token": PLAINTEXT}},
+        {"wrapped": PLAINTEXT},
+        {"aliased": PLAINTEXT},
+        {"newtype": PLAINTEXT},
+        {"typed_dict": {"blob": PLAINTEXT}},
+        {"named": ["a", PLAINTEXT]},
+        {"unreadable": {"blob": PLAINTEXT}},
         {"anything": {"token": PLAINTEXT}},
         {"encoded": json.dumps({"api_key": PLAINTEXT})},
         {"encoded_secret": json.dumps(PLAINTEXT)},
@@ -107,10 +172,10 @@ class ShapesConfig(AppConfig):
         {"owners": {PLAINTEXT: "alice"}},
         {"generic": [PLAINTEXT]},
         {"api": PLAINTEXT},
+        {"either_str": PLAINTEXT},
         {"disguised": PLAINTEXT},
         {"reserialized": PLAINTEXT},
         {"creds": {"token": PLAINTEXT}},
-        {"pair": ["a", 1, PLAINTEXT]},
     ],
 )
 def test_secret_in_unnamed_shape_is_masked(values: dict[str, Any]) -> None:
@@ -140,9 +205,61 @@ def test_declared_values_stay_readable() -> None:
     assert mask_setting_values(ShapesConfig, values) == values
 
 
-def test_undeclared_flags_and_empties_stay_readable() -> None:
-    values = {"flag": True, "nothing": None, "blank": ""}
+@pytest.mark.parametrize(
+    "values",
+    [
+        {"tokn": PLAINTEXT, "retries": 3},
+        {"undeclared": {"nested": [PLAINTEXT, 7]}},
+        {"extras": {"label": "hall", "caption": "porch"}},
+        {"tree": {"tokn": PLAINTEXT}},
+        {"NAME": "porch"},
+    ],
+)
+def test_undeclared_values_stay_readable(values: dict[str, Any]) -> None:
     assert mask_setting_values(ShapesConfig, values) == values
+
+
+def test_only_the_secret_named_key_is_masked_under_an_undeclared_key() -> None:
+    entry = {"old_group": {"token": PLAINTEXT, "host": "nas"}}
+    assert mask_setting_values(ShapesConfig, entry) == {"old_group": {"token": MASK_SENTINEL, "host": "nas"}}
+
+
+class OpenConfig(AppConfig):
+    token: SecretStr | None = None
+    anything: Any = None
+    custom: Custom | None = None
+    point: Point | None = None
+    plain: Plain | None = None
+    plains: list[Plain] = Field(default_factory=list)
+    either: Plain | dict[str, str] | None = None
+    count: int = 0
+    encoded: Json[Plain] | None = None
+    host: str = Field("", validation_alias=AliasPath("server", "host"))
+
+
+@pytest.mark.parametrize(
+    "values",
+    [
+        {"anything": {"host": "nas", "ports": [1, 2]}},
+        {"custom": {"host": "nas"}},
+        {"point": {"x": 1}},
+        {"point": "nas"},
+        {"plain": {"token": "shown"}},
+        {"plains": [{"token": "shown"}]},
+        {"count": {"a": "b"}},
+        {"count": "many"},
+        {"encoded": '{"token": "shown"}'},
+        {"server": {"host": "nas"}},
+    ],
+)
+def test_declared_field_that_reaches_no_secret_is_shown(values: dict[str, Any]) -> None:
+    assert mask_setting_values(OpenConfig, values) == values
+
+
+@pytest.mark.parametrize("key", ["anything", "custom", "either", "server"])
+def test_secret_named_key_under_a_shown_value_is_masked(key: str) -> None:
+    entry = {key: {"token": PLAINTEXT, "other": "nas"}}
+    assert mask_setting_values(OpenConfig, entry) == {key: {"token": MASK_SENTINEL, "other": "nas"}}
 
 
 def test_rejected_input_is_left_out_of_the_validation_error() -> None:

@@ -16,8 +16,8 @@ value that was never overridden compare equal.
 
 Masking is type-driven, never name-driven. Hassette's own config is a dump of a validated model, so
 ``mask_values`` only has to hide what the schema marks secret. An app's config entry is raw input, so
-``mask_setting_values`` works the other way around: it reads the class's annotations and shows only what it can
-tell is not a secret.
+``mask_setting_values`` reads the class's annotations instead: a value is hidden only where its field's type can reach
+a secret type. Everything else is shown, except what sits under a key spelled like a declared secret.
 
 Note: ``jsonref`` can mangle discriminator ``mapping`` refs under discriminated unions.
 This is not an issue for the current plain nested-model config groups, but re-check if
@@ -30,19 +30,30 @@ Note: the OpenAPI freshness check does not cover ``ui`` annotation content (it r
 
 import re
 from collections.abc import Iterator, Mapping, Sequence, Set
+from dataclasses import is_dataclass
 from datetime import date, time, timedelta
 from decimal import Decimal
 from enum import Enum
 from logging import getLogger
 from pathlib import PurePath
 from types import NoneType, UnionType
-from typing import TYPE_CHECKING, Annotated, Any, Literal, Union, get_args, get_origin
+from typing import (
+    TYPE_CHECKING,
+    Annotated,
+    Any,
+    ForwardRef,
+    Literal,
+    Union,
+    get_args,
+    get_origin,
+    get_type_hints,
+    is_typeddict,
+)
 from uuid import UUID
 
 import jsonref
 from hassette_wire import AppInstanceSettings
-from pydantic import AliasChoices, AliasPath, BaseModel, Json
-from pydantic.fields import FieldInfo
+from pydantic import AliasChoices, AliasPath, BaseModel, Secret, SecretBytes, SecretStr
 
 from hassette.app.app_config import AppConfig
 from hassette.app.loader import cached_class
@@ -58,8 +69,10 @@ LOGGER = getLogger(__name__)
 MASK_SENTINEL = "••••••••"
 """Placeholder shown in the UI when a secret field is set but not revealed."""
 
-_READABLE_SCALARS = (str, int, float, bytes, Decimal, Enum, PurePath, UUID, date, time, timedelta)
-"""Types whose values an app's config entry can show. ``SecretStr`` and ``Secret`` subclass none of them."""
+_SECRET_TYPES = (Secret, SecretStr, SecretBytes)
+
+_SCALARS = (str, int, float, bytes, Decimal, Enum, PurePath, UUID, date, time, timedelta)
+"""Types a table or list can't be, so a union member of one has no say in masking such a value."""
 
 
 def is_secret_leaf(node: dict[str, Any]) -> bool:
@@ -387,104 +400,191 @@ def app_instance_settings(app_config_cls: type[AppConfig] | None, app: "App[AppC
 def mask_setting_values(app_config_cls: type[AppConfig] | None, values: dict[str, Any]) -> dict[str, Any]:
     """Mask one instance's values, whether they are keyed by field name or as a config entry wrote them.
 
-    A value stays readable only when the class declares its key with a type that can't hold a secret (see
-    ``_mask_as``). Everything else is masked: ``SecretStr`` and ``Secret[...]``, a key that matches no field (a
-    misspelling, the wrong case, an extra setting), ``Any``, and any type this doesn't know. Without a class,
-    everything is masked.
+    A value is hidden only where its field's type can reach ``SecretStr``, ``SecretBytes`` or ``Secret[...]``, or
+    can't be inspected. A key that matches no field is shown, so a misspelled secret key is too. A field's key in
+    the wrong case counts as that field, and at any depth a key spelled like a secret field anywhere in the class
+    is hidden. Without a class, everything is masked.
     """
     if app_config_cls is None:
         return mask_all_values(values)
     try:
-        return _mask_model(app_config_cls, values)
+        return _mask_model(app_config_cls, values, _secret_spellings(app_config_cls))
     except Exception:
         LOGGER.warning("Type-driven masking failed for %s; masking every value", app_config_cls, exc_info=True)
         return mask_all_values(values)
 
 
-def _mask_model(model: type[BaseModel], values: dict[str, Any]) -> dict[str, Any]:
+def _classes_in(annotation: Any) -> Iterator[type]:
+    """Yield every class ``annotation`` names, without looking at their fields."""
+    if isinstance(annotation, str | ForwardRef):
+        yield SecretStr  # an unresolved reference can't be inspected, so it counts as a secret
+        return
+    origin = get_origin(annotation)
+    if origin is Literal:
+        return
+    if origin is Annotated:
+        yield from _classes_in(get_args(annotation)[0])
+        return
+    named = origin or annotation
+    if isinstance(named, type):
+        yield named
+    # a `type X = ...` alias, a NewType, or a TypeVar's bound and constraints
+    wrapped = [getattr(named, attr, None) for attr in ("__value__", "__supertype__", "__bound__")]
+    for inner in (*get_args(annotation), *wrapped, *getattr(named, "__constraints__", ())):
+        if inner is not None:
+            yield from _classes_in(inner)
+
+
+def _declared_fields(cls: type) -> list[tuple[list[str], Any]]:
+    """Return each field of a model, dataclass, ``TypedDict`` or named tuple: the keys that name it, and its type.
+
+    Any other class has none. One whose annotations can't be read is reported as holding a secret.
+    """
+    if issubclass(cls, BaseModel):
+        declared: list[tuple[list[str], Any]] = []
+        for name, field in cls.model_fields.items():
+            alias = field.validation_alias
+            choices = alias.choices if isinstance(alias, AliasChoices) else [alias]
+            steps = [step for path in choices if isinstance(path, AliasPath) for step in path.path]
+            keys = [name, *str_aliases(field), *(step for step in steps if isinstance(step, str))]
+            declared.append((keys, field.annotation))
+        return declared
+    if not (is_dataclass(cls) or is_typeddict(cls) or (issubclass(cls, tuple) and hasattr(cls, "_fields"))):
+        return []
+    try:
+        hints = get_type_hints(cls, include_extras=True)
+    except Exception:
+        LOGGER.warning("Can't read the annotations of %s; masking it", cls, exc_info=True)
+        return [([], SecretStr)]
+    return [([name], annotation) for name, annotation in hints.items()]
+
+
+def _reachable_fields(annotation: Any) -> Iterator[tuple[list[str], bool]]:
+    """Yield ``annotation`` and every field reachable from it: the keys that name it, and whether it is secret.
+
+    A field is secret when its own type names a secret type. A secret inside a nested model is that model's field.
+    """
+    pending: list[tuple[list[str], Any]] = [([], annotation)]
+    seen: set[type] = set()
+    while pending:
+        keys, current = pending.pop()
+        classes = list(_classes_in(current))
+        yield keys, any(issubclass(cls, _SECRET_TYPES) for cls in classes)
+        for cls in classes:
+            if cls not in seen:
+                seen.add(cls)
+                pending.extend(_declared_fields(cls))
+
+
+def _reaches_secret(annotation: Any) -> bool:
+    """Return True when a secret type is named by ``annotation`` or by a field of anything it names."""
+    return any(secret for _, secret in _reachable_fields(annotation))
+
+
+def _secret_spellings(model: type[BaseModel]) -> frozenset[str]:
+    """Return every key, casefolded, that names a secret field in ``model`` or in anything nested in it."""
+    return frozenset(key.casefold() for keys, secret in _reachable_fields(model) if secret for key in keys)
+
+
+def _mask_secret_keys(value: Any, secrets: frozenset[str]) -> Any:
+    """Return a value no type says is secret, hiding only what sits under a key spelled like a declared secret."""
+    if isinstance(value, dict):
+        return {
+            key: _mask_leaf(item) if str(key).casefold() in secrets else _mask_secret_keys(item, secrets)
+            for key, item in value.items()
+        }
+    if isinstance(value, list | tuple):
+        items = [_mask_secret_keys(item, secrets) for item in value]
+        return tuple(items) if isinstance(value, tuple) else items
+    return value
+
+
+def _mask_model(model: type[BaseModel], values: dict[str, Any], secrets: frozenset[str]) -> dict[str, Any]:
     """Mask a mapping written for ``model``, key by key.
 
-    A key may be a field's name or any of its string aliases. When several fields answer to one key, all of them
-    must find the value harmless. The first step of an ``AliasPath`` is always masked: the table it names can
-    feed a secret field, whatever else declares that key.
+    A key may be a field's name or any of its string aliases, in any case. The first step of an ``AliasPath`` to a
+    secret is masked whole, whatever else declares that key. ``secrets`` is ``_secret_spellings`` of the class
+    being masked.
     """
-    fields: dict[str, list[FieldInfo]] = {}
+    fields: dict[str, list[Any]] = {}
     path_heads: set[str] = set()
     for name, field in model.model_fields.items():
         for spelling in dict.fromkeys((name, *str_aliases(field))):  # an alias may repeat the name
-            fields.setdefault(spelling, []).append(field)
+            fields.setdefault(spelling, []).append(field.annotation)
         alias = field.validation_alias
         choices = alias.choices if isinstance(alias, AliasChoices) else [alias]
-        path_heads.update(str(choice.path[0]) for choice in choices if isinstance(choice, AliasPath))
+        if _reaches_secret(field.annotation):
+            path_heads.update(str(choice.path[0]).casefold() for choice in choices if isinstance(choice, AliasPath))
+
+    folded: dict[str, list[Any]] = {}
+    for spelling, annotations in fields.items():
+        folded.setdefault(spelling.casefold(), []).extend(annotations)
 
     masked: dict[str, Any] = {}
     for key, value in values.items():
-        declared = [] if key in path_heads else fields.get(key, [])
-        results = [_mask_field(field, value) for field in declared]
-        if len(results) == 1:
-            masked[key] = results[0]
-        elif results and all(result == value for result in results):
-            masked[key] = value
-        else:
+        if key.casefold() in path_heads:
             masked[key] = _mask_leaf(value)
+        elif declared := fields.get(key) or folded.get(key.casefold()):
+            masked[key] = _mask_as_each(declared, value, secrets)
+        else:
+            masked.update(_mask_secret_keys({key: value}, secrets))
     return masked
 
 
-def _mask_field(field: FieldInfo, value: Any) -> Any:
-    """Return ``value`` masked for ``field``: its annotation, plus the ``Json`` marker pydantic files apart."""
-    return _mask_leaf(value) if Json in field.metadata else _mask_as(field.annotation, value)
+def _mask_as_each(annotations: Sequence[Any], value: Any, secrets: frozenset[str]) -> Any:
+    """Mask ``value`` for several types that could take it.
+
+    When they disagree, all of it is hidden if any of them can reach a secret.
+    """
+    results = [_mask_as(annotation, value, secrets) for annotation in annotations]
+    if all(result == results[0] for result in results):
+        return results[0]
+    if any(_reaches_secret(annotation) for annotation in annotations):
+        return _mask_leaf(value)
+    return _mask_secret_keys(value, secrets)
 
 
-def _mask_as(annotation: Any, value: Any) -> Any:
-    """Return ``value`` with everything hidden that ``annotation`` doesn't show to be harmless.
+def _mask_as(annotation: Any, value: Any, secrets: frozenset[str]) -> Any:
+    """Return ``value`` with everything hidden that could belong to a secret ``annotation`` reaches.
 
-    This is an allowlist. Readable: the plain scalar types, enums and literals, and lists, dicts and nested
-    models made of them. A union is readable only when every member that could take the value agrees. A type
-    not listed here (secrets, ``Any``, ``Json``, dataclasses, custom classes) masks the whole value.
+    Models, mappings and sequences are descended, so their other values stay readable. A value none of those
+    describes is hidden whole when the annotation can reach a secret: a secret itself, a dataclass holding one, or
+    e.g. a table written as a JSON string.
     """
     if value is None or value == "" or isinstance(value, bool):
         return value
     origin, args = get_origin(annotation), get_args(annotation)
 
     if origin is Annotated:
-        return _mask_leaf(value) if Json in annotation.__metadata__ else _mask_as(args[0], value)
+        return _mask_as(args[0], value, secrets)
     if origin in (Union, UnionType):
         members = [member for member in args if member is not NoneType]
-        if len(members) == 1:
-            return _mask_as(members[0], value)
-        fitting = [member for member in members if _fits(member, value)]
-        if len(fitting) == 1:
-            return _mask_as(fitting[0], value)
-        agreed = fitting and all(_mask_as(member, value) == value for member in fitting)
-        return value if agreed else _mask_leaf(value)
-    if not _fits(annotation, value):
-        # e.g. a table written as a JSON string, which may spell out secrets
-        return _mask_leaf(value)
-
-    if origin is Literal:
-        return value
+        return _mask_as_each([m for m in members if _fits(m, value)] or members, value, secrets)
     cls = origin or annotation
-    if not isinstance(cls, type):
-        return _mask_leaf(value)
-    if isinstance(value, dict):
-        if issubclass(cls, BaseModel):
-            return _mask_model(cls, value)
-        if issubclass(cls, Mapping):
-            key_type, value_type = args if len(args) == 2 else (str, Any)
-            if any(_mask_as(key_type, key) != key for key in value):  # secrets used as keys
-                return MASK_SENTINEL
-            return {key: _mask_as(value_type, item) for key, item in value.items()}
-    elif isinstance(value, list | tuple):
-        if issubclass(cls, Sequence | Set):
+    if isinstance(cls, type):
+        if isinstance(value, dict):
+            if issubclass(cls, BaseModel):
+                return _mask_model(cls, value, secrets)
+            if issubclass(cls, Mapping):
+                key_type, value_type = args if len(args) == 2 else (str, Any)
+                if any(_mask_as(key_type, key, secrets) != key for key in value):  # secrets used as keys
+                    return MASK_SENTINEL
+                return {
+                    key: _mask_leaf(item) if str(key).casefold() in secrets else _mask_as(value_type, item, secrets)
+                    for key, item in value.items()
+                }
+        elif (
+            isinstance(value, list | tuple)
+            and issubclass(cls, Sequence | Set)
+            and not (issubclass(cls, str | bytes) or hasattr(cls, "_fields"))  # a named tuple's items each differ
+        ):
             if cls is tuple and args[-1:] != (Ellipsis,):  # fixed length: each position has its own type
                 item_types = [*args, *[Any] * (len(value) - len(args))]
             else:
                 item_types = [args[0] if args else Any] * len(value)
-            items = [_mask_as(item_type, item) for item_type, item in zip(item_types, value, strict=False)]
+            items = [_mask_as(item_type, item, secrets) for item_type, item in zip(item_types, value, strict=False)]
             return tuple(items) if isinstance(value, tuple) else items
-    elif issubclass(cls, _READABLE_SCALARS):
-        return value
-    return _mask_leaf(value)
+    return _mask_leaf(value) if _reaches_secret(annotation) else _mask_secret_keys(value, secrets)
 
 
 def _fits(annotation: Any, value: Any) -> bool:
@@ -502,7 +602,7 @@ def _fits(annotation: Any, value: Any) -> bool:
         return isinstance(value, dict)
     if issubclass(cls, Sequence | Set) and not issubclass(cls, str | bytes):
         return isinstance(value, list | tuple)
-    if issubclass(cls, _READABLE_SCALARS):
+    if issubclass(cls, _SCALARS):
         return not isinstance(value, dict | list | tuple)
     return True
 

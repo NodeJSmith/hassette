@@ -37,7 +37,7 @@ The **Config** tab on an app's page is read-only. It lists the app's settings by
 
 A running instance shows every declared field with the value it is using, including values read from environment variables through `env_prefix`. An instance that isn't running shows what its config entry sets, with the rest at their defaults, and the tab says so.
 
-A secret reads `Set, hidden`. So does any value Hassette [can't tell is not a secret](../core-concepts/apps/index.md#secret-fields). The plaintext never reaches the browser. If Hassette hasn't loaded the app's code, it can't tell at all, so it hides everything but on/off and empty values.
+A secret reads `Set, hidden`. Only [secret types](../core-concepts/apps/index.md#secret-fields) are hidden: a key the app's `AppConfig` doesn't declare shows its value, a misspelled secret key included. The plaintext never reaches the browser. If Hassette hasn't loaded the app's code, it can't tell at all, so it hides everything but on/off and empty values.
 
 If a `HASSETTE__APPS__<APP_KEY>__CONFIG__<FIELD>` override doesn't take effect, check its name. A wrong field name appears as a row of its own under **Overrides**, and a wrong app key doesn't appear on this app's tab (see [App Configuration](../core-concepts/apps/configuration.md)). Hassette validates an app's config each time the app starts or reloads. A missing required field or a wrong type makes that instance fail, with the reason in the log and the app's error message.
 
