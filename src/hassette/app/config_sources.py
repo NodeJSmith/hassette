@@ -94,20 +94,30 @@ def name_source(
     variable = find_variable(os.environ, names, delimiter)
     # Hassette copies .env files into os.environ at startup, so a variable it didn't start with may have come from one
     if variable is not None and find_variable(environ, [variable]) is None:
-        if (in_file := env_file_holding(env_files, [variable], delimiter)) is not None:
+        if (in_file := env_file_holding(env_files, [variable], delimiter, value=os.environ[variable])) is not None:
             return in_file
     return SettingSource(kind="env_var", name=variable)
 
 
-def env_file_holding(env_files: Sequence[Path], names: Sequence[str], delimiter: str | None) -> SettingSource | None:
-    """The source naming the ``.env`` file that sets one of ``names``; a later file wins."""
+def env_file_holding(
+    env_files: Sequence[Path], names: Sequence[str], delimiter: str | None, *, value: str | None = None
+) -> SettingSource | None:
+    """The source naming the ``.env`` file that sets one of ``names``.
+
+    A later file wins. With ``value``, a file holding that value beats one holding another: the files copied into
+    the environment at startup don't follow that order, so the value is what tells which one supplied it.
+    """
+    holders: list[tuple[Path, str]] = []
     for path in reversed(env_files):
         if not path.is_file():
             continue
-        values = {name: value or "" for name, value in dotenv_values(path).items()}
-        if find_variable(values, names, delimiter) is not None:
-            return SettingSource(kind="env_file", name=str(path.resolve()))
-    return None
+        values = {name: text or "" for name, text in dotenv_values(path).items()}
+        if (name := find_variable(values, names, delimiter)) is not None:
+            holders.append((path, values[name]))
+    if not holders:
+        return None
+    path = next((path for path, text in holders if text == value), holders[0][0])
+    return SettingSource(kind="env_file", name=str(path.resolve()))
 
 
 def dotenv_paths(layers: Sequence[tuple[EnvSettingsSource, Mapping[str, object]]]) -> list[Path]:

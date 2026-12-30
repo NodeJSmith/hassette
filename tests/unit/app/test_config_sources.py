@@ -101,3 +101,20 @@ def test_the_variable_named_is_the_one_read(monkeypatch: pytest.MonkeyPatch) -> 
 
     assert (config.user, sources["user"].name) == ("bob", "LIGHT_USER")
     assert (config.room, sources["room"].name) == ("porch", "ROOM_B")
+
+
+def test_a_copied_value_is_named_by_the_file_that_holds_it(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Startup copies ``.env`` files into the environment in no set order, so the value says which one won."""
+    first, second = tmp_path / "first.env", tmp_path / "second.env"
+    first.write_text("LIGHT_ROOM=porch\n", encoding="utf-8")
+    second.write_text("LIGHT_ROOM=attic\n", encoding="utf-8")
+    monkeypatch.setenv("LIGHT_ROOM", "porch")
+
+    class TwoFileConfig(AppConfig):
+        model_config = SettingsConfigDict(env_prefix="light_", env_file=(str(first), str(second)))
+
+        room: str = "hall"
+
+    config = TwoFileConfig.model_validate({})
+
+    assert app_setting_sources(config, {}, lambda _: ENTRY_SOURCE, {})["room"].name == str(first)

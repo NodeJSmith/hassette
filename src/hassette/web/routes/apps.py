@@ -368,7 +368,7 @@ def _instance_settings(
     for entry in normalize_app_config(manifest.app_config):
         name = str(entry.get(INSTANCE_NAME_KEY, ""))
         app = hassette.app_handler.registry.get(app_key, name)
-        config = app.app_config if app is not None else None
+        config = getattr(app, "app_config", None)  # None for an instance that has no live app
         if app is not None and isinstance(config, AppConfig) and config._setting_sources:
             settings.append(app_instance_settings(app_config_cls, app))
             continue
