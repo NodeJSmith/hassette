@@ -2,6 +2,7 @@ import { keepPreviousData } from "@tanstack/react-query";
 
 import { ApiError } from "@/api/client";
 import { getAppGrid } from "@/api/endpoints";
+import { FailedAppsAlert } from "@/components/layout/failed-apps-alert";
 import { Dropdown, type DropdownOption } from "@/components/new-look/dropdown";
 import { FilterRow, SearchBox } from "@/components/new-look/filter-row";
 import { Headline } from "@/components/new-look/headline";
@@ -119,9 +120,13 @@ export function AppsPage() {
   if (gridError) {
     const isUnavailable = gridError instanceof ApiError && gridError.status === 503;
     return (
-      <ErrorAlert data-testid="apps-load-error">
-        {isUnavailable ? "Telemetry unavailable — the database is unreachable." : gridError.message}
-      </ErrorAlert>
+      <>
+        {/* Which apps failed to start doesn't come from telemetry, so it can still be said. */}
+        <FailedAppsAlert />
+        <ErrorAlert data-testid="apps-load-error">
+          {isUnavailable ? "Telemetry unavailable — the database is unreachable." : gridError.message}
+        </ErrorAlert>
+      </>
     );
   }
 
@@ -133,9 +138,11 @@ export function AppsPage() {
   const problems = items.filter((item) => item.problem).sort(compareProblems);
 
   const query = search.trim().toLowerCase();
+  // Whether the list below leaves out the apps already shown above it.
+  const restOnly = order === "newest" && !query && problems.length > 0 && problems.length < items.length;
   const matches = (item: AppItem) => !query || searchText(item, view, name).includes(query);
-  const row = (item: AppItem, underDay: boolean) => (
-    <AppRow key={item.appKey} item={item} view={view} name={name} nowMs={nowMs} underDay={underDay} />
+  const row = (item: AppItem, grouped: boolean) => (
+    <AppRow key={item.appKey} item={item} view={view} name={name} nowMs={nowMs} grouped={grouped} />
   );
 
   function appList() {
@@ -149,12 +156,9 @@ export function AppsPage() {
     const listed = items.filter((item) => (query || !item.problem) && matches(item));
     if (listed.length === 0) return query ? nothing : null;
     return GROUP_ORDER.map((group) => {
-      const inGroup =
-        group === "Needs a look"
-          ? listed.filter((item) => item.problem).sort(compareProblems)
-          : listed
-              .filter((item) => !item.problem && groupOf(item, view, nowMs) === group)
-              .sort((a, b) => compareNewest(a, b, view));
+      const inGroup = listed
+        .filter((item) => groupOf(item, view, nowMs) === group)
+        .sort(group === "Needs a look" ? compareProblems : (a, b) => compareNewest(a, b, view));
       if (inGroup.length === 0) return null;
       return (
         <section key={group}>
@@ -175,7 +179,7 @@ export function AppsPage() {
       {problems.length > 0 && <Panel testId="apps-problems">{problems.map((item) => row(item, true))}</Panel>}
       {items.length > 0 && (
         <>
-          <SectionHeading>{problems.length > 0 && order === "newest" ? "Everything else" : "All apps"}</SectionHeading>
+          <SectionHeading>{restOnly ? "Everything else" : "All apps"}</SectionHeading>
           <FilterRow>
             <Dropdown
               label="Run"

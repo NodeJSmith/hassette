@@ -10,6 +10,7 @@ import { type DayName, dayName } from "@/utils/day-time";
 import { pluralize } from "@/utils/format";
 
 type HandlerRef = components["schemas"]["HandlerRef"];
+type StatusRow = Parameters<typeof appNeedsRestart>[1];
 
 export type AppsView = "action" | "recent";
 export type AppsGroup = "Needs a look" | DayName | "Ran, but made no calls" | "No runs recorded" | "Not running";
@@ -64,8 +65,9 @@ export interface AppItem {
   unchecked: boolean;
   newest: AppRun | null;
   action: AppRun | null;
-  /** The runs couldn't be read, which isn't the same as there being none. */
-  runsUnknown: boolean;
+  /** A run lookup failed, which isn't the same as the app having no such run. */
+  newestUnknown: boolean;
+  actionUnknown: boolean;
   instanceCount: number;
 }
 
@@ -80,12 +82,12 @@ function isNotRunning(status: string): status is keyof typeof NOT_RUNNING {
 }
 
 function failureCount(activity: AppGridEntry["activity"]): number {
-  const { stats, last_error: lastError } = activity;
+  const { stats, last_error: lookup } = activity;
   const counted = stats
     ? stats.total_errors + stats.total_timed_out + stats.total_job_errors + stats.total_job_timed_out
     : 0;
   // The parts are read separately, so the last error can show a failure the counts don't.
-  return counted === 0 && lastError?.error ? 1 : counted;
+  return counted === 0 && lookup?.error ? 1 : counted;
 }
 
 /** The one instance to name, when the app has several and only one of them has the problem. */
@@ -93,81 +95,117 @@ function soleInstance(instanceCount: number, affected: ReadonlySet<string>): str
   return instanceCount > 1 && affected.size === 1 ? [...affected][0] : null;
 }
 
-function problemOf({ app, activity }: AppGridEntry, live: LiveAppStatus, status: string): Problem | null {
-  const row = {
-    app_key: app.app_key,
-    status_revision: app.status_revision,
-    instances: app.instances ?? [],
+/** One thing wrong with an app: how it's flagged, what to say about it, and where to read more. */
+interface Cause {
+  flag: ProblemFlag;
+  detail: ProblemDetail;
+  at: number | null;
+  href: string;
+}
+
+interface CauseContext {
+  app: AppGridEntry["app"];
+  /** The one instance to name, if there is one. */
+  instance: string | null;
+  /** The `?instance=` for a link: only an app with several instances needs it. */
+  instanceQuery: (name: string | null | undefined) => string | null | undefined;
+}
+
+/** Why the app isn't up: it needs a restart, it's blocked, or it failed to start. */
+function startCause(
+  { app, instance }: CauseContext,
+  live: LiveAppStatus,
+  row: StatusRow,
+  status: string,
+  failedInstances: StatusRow["instances"],
+): Cause | null {
+  const cause = (text: string, detail: ProblemDetail): Cause => ({
+    flag: { tone: "bad", text },
+    detail,
+    at: null,
+    href: appDetailPath(app.app_key),
+  });
+  const restart = appNeedsRestart(live, row);
+  if (restart.count > 0) {
+    return cause("Needs restart", { kind: "needs_restart", instance, reason: restart.flag?.reason ?? "" });
+  }
+  if (status === "blocked") return cause("Blocked", { kind: "blocked", reason: app.block_reason ?? null });
+  if (status !== "failed" && status !== "crashed" && failedInstances.length === 0) return null;
+  const failed = failedInstances[0];
+  const message = (failed && instanceLiveError(live, row, failed)) ?? app.error_message ?? null;
+  return cause("Didn't start", { kind: "not_started", instance, message });
+}
+
+function failureCause(
+  { app, instance, instanceQuery }: CauseContext,
+  activity: AppGridEntry["activity"],
+): Cause | null {
+  const failures = failureCount(activity);
+  if (failures === 0) return null;
+  const error = activity.last_error?.error ?? null;
+  const handler = error?.handler ?? null;
+  return {
+    flag: { tone: "bad", text: `${pluralize(failures, "run")} failed` },
+    detail: {
+      kind: "failed_run",
+      instance,
+      handler,
+      errorType: error?.error_type ?? null,
+      message: error?.error_message ?? "",
+    },
+    at: error?.ts ?? null,
+    href: handler
+      ? handlerPath(app.app_key, urlKindFor(handler.kind), handler.id, {
+          instance: instanceQuery(handler.instance_name),
+        })
+      : appDetailPath(app.app_key),
   };
+}
+
+function refusedCause(
+  { app, instance, instanceQuery }: CauseContext,
+  activity: AppGridEntry["activity"],
+): Cause | null {
+  const refused = activity.refused_calls;
+  if (!refused?.latest) return null;
+  const { call, handler } = refused.latest;
+  return {
+    flag: { tone: "warn", text: `${pluralize(refused.count, "call")} refused` },
+    detail: { kind: "refused", instance, handler, call },
+    at: call.sent_ts,
+    href:
+      handler && call.execution_id
+        ? executionPath(app.app_key, urlKindFor(handler.kind), handler.id, call.execution_id, {
+            instance: instanceQuery(handler.instance_name),
+          })
+        : appDetailPath(app.app_key),
+  };
+}
+
+function problemOf({ app, activity }: AppGridEntry, live: LiveAppStatus, status: string): Problem | null {
+  const row = { app_key: app.app_key, status_revision: app.status_revision, instances: app.instances ?? [] };
   const failedInstances = row.instances.filter((inst) =>
     ["failed", "crashed"].includes(instanceLiveStatus(live, row, inst)),
   );
-  const restart = appNeedsRestart(live, row);
-  const failures = failureCount(activity);
-  const refused = activity.refused_calls;
-  const lastError = activity.last_error?.error ?? null;
   const affected = new Set([
     ...failedInstances.map((inst) => inst.instance_name),
     ...(activity.last_error?.failed_instances ?? []),
-    ...(refused?.instances ?? []),
+    ...(activity.refused_calls?.instances ?? []),
   ]);
-  const instance = soleInstance(row.instances.length, affected);
-
-  const flags: ProblemFlag[] = [];
-  let detail: ProblemDetail | null = null;
-  let at: number | null = null;
-  let href = appDetailPath(app.app_key);
-  const instanceQuery = (name: string | null | undefined) => (row.instances.length > 1 ? name : null);
-
-  const failedToStart = status === "failed" || status === "crashed" || failedInstances.length > 0;
-  if (restart.count > 0) {
-    flags.push({ tone: "bad", text: "Needs restart" });
-    detail = { kind: "needs_restart", instance, reason: restart.flag?.reason ?? "" };
-  } else if (status === "blocked") {
-    flags.push({ tone: "bad", text: "Blocked" });
-    detail = { kind: "blocked", reason: app.block_reason ?? null };
-  } else if (failedToStart) {
-    flags.push({ tone: "bad", text: "Didn't start" });
-    const failed = failedInstances[0];
-    const message = (failed && instanceLiveError(live, row, failed)) ?? app.error_message ?? null;
-    detail = { kind: "not_started", instance, message };
-  }
-
-  if (failures > 0) {
-    flags.push({ tone: "bad", text: `${pluralize(failures, "run")} failed` });
-    if (!detail) {
-      const handler = lastError?.handler ?? null;
-      detail = {
-        kind: "failed_run",
-        instance,
-        handler,
-        errorType: lastError?.error_type ?? null,
-        message: lastError?.error_message ?? "",
-      };
-      at = lastError?.ts ?? null;
-      if (handler) {
-        href = handlerPath(app.app_key, urlKindFor(handler.kind), handler.id, {
-          instance: instanceQuery(handler.instance_name),
-        });
-      }
-    }
-  }
-
-  if (refused && refused.count > 0 && refused.latest) {
-    flags.push({ tone: "warn", text: `${pluralize(refused.count, "call")} refused` });
-    if (!detail) {
-      const { call, handler } = refused.latest;
-      detail = { kind: "refused", instance, handler, call };
-      at = call.sent_ts;
-      if (handler && call.execution_id) {
-        href = executionPath(app.app_key, urlKindFor(handler.kind), handler.id, call.execution_id, {
-          instance: instanceQuery(handler.instance_name),
-        });
-      }
-    }
-  }
-
-  if (!detail) return null;
+  const context: CauseContext = {
+    app,
+    instance: soleInstance(row.instances.length, affected),
+    instanceQuery: (name) => (row.instances.length > 1 ? name : null),
+  };
+  // Worst first: the row describes the first of these and flags them all.
+  const causes = [
+    startCause(context, live, row, status, failedInstances),
+    failureCause(context, activity),
+    refusedCause(context, activity),
+  ].filter((cause) => cause !== null);
+  if (causes.length === 0) return null;
+  const [{ detail, at, href }] = causes;
+  const flags = causes.map((cause) => cause.flag);
   return { tone: flags.some((flag) => flag.tone === "bad") ? "bad" : "warn", flags, detail, at, href };
 }
 
@@ -195,7 +233,8 @@ export function toAppItem(entry: AppGridEntry, live: LiveAppStatus): AppItem {
     unchecked: activity.stats === null || activity.refused_calls === null,
     newest: activity.newest_run?.run ?? null,
     action: activity.last_action?.run ?? null,
-    runsUnknown: !activity.newest_run && !activity.last_action,
+    newestUnknown: !activity.newest_run,
+    actionUnknown: !activity.last_action,
     instanceCount: app.instances?.length ?? 0,
   };
 }
@@ -205,11 +244,18 @@ export function shownRun(item: AppItem, view: AppsView): AppRun | null {
   return view === "action" ? (item.action ?? item.newest) : item.newest;
 }
 
+/** Whether the run the view would describe couldn't be read, so its absence says nothing. */
+export function runUnknown(item: AppItem, view: AppsView): boolean {
+  return item.newestUnknown || (view === "action" && item.actionUnknown);
+}
+
 export function groupOf(item: AppItem, view: AppsView, nowMs: number): AppsGroup {
+  if (item.problem) return "Needs a look";
   if (item.stopped) return "Not running";
   const run = shownRun(item, view);
   if (!run) return "No runs recorded";
-  if (view === "action" && !item.action) return "Ran, but made no calls";
+  // With the last action unread, the app can't be said to have made no calls.
+  if (view === "action" && !item.action && !item.actionUnknown) return "Ran, but made no calls";
   return dayName(run.execution.execution_start_ts, nowMs);
 }
 
@@ -257,9 +303,9 @@ export function headlineFor(items: readonly AppItem[], range: string): HeadlineT
   const runningText = `${running} ${running === 1 ? "is" : "are"} running`;
 
   if (problems.length > 0) {
-    const others = unchecked
-      ? `Another ${runningText}.`
-      : `Another ${runningText}, with no failures or refused calls ${range}.`;
+    let others = `Another ${runningText}, with no failures or refused calls ${range}.`;
+    if (running === 0) others = "No other app is running.";
+    else if (unchecked) others = `Another ${runningText}.`;
     return {
       tone: problems.some((item) => item.problem?.tone === "bad") ? "bad" : "warn",
       title: `${pluralize(problems.length, "app")} ${problems.length === 1 ? "needs" : "need"} a look.`,

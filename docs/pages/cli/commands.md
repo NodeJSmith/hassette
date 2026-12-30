@@ -101,7 +101,7 @@ $ hassette app
 `--json` prints one object per app with two keys: `app` (the app's identity, status and instances) and `activity` (what it did). `activity` has these parts, all covering the last hour except the two runs:
 
 - `stats`: run and error counts, plus the health rating.
-- `activity_buckets`: run and error counts per time slice, as drawn in the web UI's sparkline.
+- `activity_buckets`: run and error counts per time slice.
 - `last_error`: the most recent error, if any, with the handler or job it came from and the names of the instances that failed.
 - `blocking_event_count`: how many times the app's code [blocked the event loop](#hassette-blocking), counting only what `hassette blocking` reports.
 - `newest_run`: the most recent run of any of the app's handlers or jobs, with its calls to Home Assistant, whether or not they succeeded (the first 100 in `calls`, the total in `call_count`). Runs a job's predicate skipped don't count. A `self.bus.wait_for` call adds no run of its own either, unless its `where=` filter raised an error.
@@ -508,7 +508,7 @@ The Stall column shows how long the loop was held. A [Tier 2](../core-concepts/b
 
 ## `hassette dashboard`
 
-Per-app health status, invocation counts, error counts, average handler and job duration, and last activity, across all of an app's instances. Mirrors the app grid on the web UI's Apps page, with counts over all retained history. Use it for the long view; `hassette app` covers the last hour, and `hassette app health` breaks down one app. An average is blank when nothing of that kind ran.
+Per-app health status, invocation counts, error counts, average handler and job duration, and last activity, across all of an app's instances. Reads the same data as the web UI's Apps page, with counts over all retained history. Use it for the long view; `hassette app` covers the last hour, and `hassette app health` breaks down one app. An average is blank when nothing of that kind ran.
 
 ```console
 $ hassette dashboard

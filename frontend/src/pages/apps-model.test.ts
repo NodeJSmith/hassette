@@ -10,7 +10,7 @@ import {
   createExecution,
   createInstance,
 } from "../test/factories";
-import { compareProblems, groupOf, headlineFor, runHref, toAppItem } from "./apps-model";
+import { compareProblems, groupOf, headlineFor, runHref, runUnknown, toAppItem } from "./apps-model";
 
 const NO_LIVE: LiveAppStatus = { instances: {}, apps: {} };
 const RANGE = "in the last 24 hours";
@@ -119,6 +119,12 @@ describe("ordering and groups", () => {
     });
     expect(groupOf(both, "action", NOW_MS)).toBe("Yesterday");
     expect(groupOf(both, "recent", NOW_MS)).toBe("Today");
+  });
+
+  it("doesn't say an app made no calls when its last action couldn't be read", () => {
+    const unread = item({ newest_run: { run: run(HOUR_AGO) }, last_action: null });
+    expect(groupOf(unread, "action", NOW_MS)).toBe("Today");
+    expect(runUnknown(item({ newest_run: null }), "recent")).toBe(true);
   });
 
   it("puts apps with no runs, then stopped apps, in their own groups", () => {

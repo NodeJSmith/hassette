@@ -5,6 +5,8 @@
 
 import type { ApiWrite, AppRun } from "@/api/endpoints";
 
+import { pluralize } from "./format";
+
 /** A piece of a sentence: plain words, a name from code, a device, or the state change that triggered a run. */
 export type SentencePiece = string | { code: string } | { device: string } | { change: string };
 export type Sentence = SentencePiece[];
@@ -105,9 +107,11 @@ export function scheduleSentence(
   }
   if (label === "cron") return cronSentence(detail);
   if (label === "entity_time") {
-    const [entityId, ...rest] = detail.split(" ");
-    const offset = rest.map((part) => /^(-?)(\d+)s$/.exec(part)).find((match) => match !== null);
-    const lead = offset ? `${durationWords(Number(offset[2]))} ${offset[1] ? "before" : "after"}` : "At";
+    // `EntityTime.trigger_detail` (scheduler/triggers.py): "<entity id>[.<attribute>] [<signed offset>s] [daily]".
+    const [source, ...rest] = detail.split(" ");
+    const entityId = source.split(".").slice(0, 2).join(".");
+    const offset = rest.map((part) => /^([+-])(\d+)s$/.exec(part)).find((match) => match !== null);
+    const lead = offset ? `${durationWords(Number(offset[2]))} ${offset[1] === "-" ? "before" : "after"}` : "At";
     return [`${lead} the time in `, { device: name(entityId) }];
   }
   return ["On the schedule ", { code: detail }];
@@ -128,7 +132,7 @@ function wholeUnit(seconds: number): { count: number; unit: string } {
 
 function durationWords(seconds: number): string {
   const { count, unit } = wholeUnit(seconds);
-  return `${count} ${unit}${count === 1 ? "" : "s"}`;
+  return pluralize(count, unit);
 }
 
 function intervalWords(seconds: number): string {
@@ -200,7 +204,8 @@ const VERB_TAKES_DEVICE: ReadonlySet<string> = new Set(["set_state", "delete_ent
 
 /**
  * What calls did, naming up to two devices and counting the rest. Repeats of the same call count once. `total` is
- * how many calls there were, which can exceed the calls listed.
+ * how many calls there were, which can exceed the calls listed; the unlisted ones count as "other calls" one each,
+ * repeats included, since nothing is known about them.
  */
 export function calledParts(calls: readonly ApiWrite[], total: number, name: EntityName): Sentence {
   if (calls.length === 0) return ["made no calls"];
@@ -219,10 +224,10 @@ export function calledParts(calls: readonly ApiWrite[], total: number, name: Ent
       if (index > 0) sentence.push(unnamed > 0 ? ", " : " and ");
       sentence.push({ device });
     });
-    if (unnamed > 0) sentence.push(` and ${unnamed} other device${unnamed === 1 ? "" : "s"}`);
+    if (unnamed > 0) sentence.push(` and ${pluralize(unnamed, "other device")}`);
   }
   const others = distinct.length - same.length + Math.max(0, total - calls.length);
-  if (others > 0) sentence.push(`, plus ${others} other call${others === 1 ? "" : "s"}`);
+  if (others > 0) sentence.push(`, plus ${pluralize(others, "other call")}`);
   return sentence;
 }
 

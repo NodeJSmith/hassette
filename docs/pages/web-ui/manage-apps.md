@@ -29,7 +29,7 @@ Apps with no runs recorded come after the rest, followed by the ones that aren't
 
 ### Drill into an app
 
-Picking a row opens that app's detail view, with the run the row described already open. The detail view shows health indicators, a handler list, recent activity, and error details across five tabs.
+Picking a row that describes a run opens the app's detail view with that run open. A row for a failed run in the list of problems opens the handler or job that failed. The detail view shows health indicators, a handler list, recent activity, and error details across five tabs.
 
 ![App detail overview](../../_static/web_ui_app_detail_overview.png)
 

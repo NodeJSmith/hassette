@@ -64,6 +64,8 @@ describe("scheduleSentence", () => {
     ["cron", "0 0 1 * *", "On the schedule 0 0 1 * *"],
     ["entity_time", "light.porch -1800s daily", "30 minutes before the time in Porch"],
     ["entity_time", "light.porch", "At the time in Porch"],
+    ["entity_time", "light.porch +1800s", "30 minutes after the time in Porch"],
+    ["entity_time", "light.porch.next_dawn daily", "At the time in Porch"],
   ])("puts %s %s into words", (label, detail, expected) => {
     expect(sentenceText(scheduleSentence(label, detail, name))).toBe(expected);
   });

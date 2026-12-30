@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 
 import { Row } from "@/components/new-look/row";
-import { Called, Flag, HandlerName, RunText, SentenceText } from "@/components/new-look/run-text";
+import { Called, Flag, HandlerName, RunText } from "@/components/new-look/run-text";
 import { TriggerIcon } from "@/components/new-look/trigger-icon";
 import { clockTime, dayAndTime, dayName } from "@/utils/day-time";
 import { pluralize } from "@/utils/format";
@@ -15,15 +15,24 @@ import {
   triggerSentence,
 } from "@/utils/run-description";
 
-import { type AppItem, type AppsView, type Problem, type ProblemDetail, runHref, shownRun } from "./apps-model";
+import {
+  type AppItem,
+  type AppsView,
+  type Problem,
+  type ProblemDetail,
+  runHref,
+  runUnknown,
+  shownRun,
+} from "./apps-model";
 
 interface AppRowProps {
   item: AppItem;
   view: AppsView;
   name: EntityName;
   nowMs: number;
-  /** Set when the row's group already names the day, so the time doesn't repeat it. */
-  underDay: boolean;
+  /** Set when the row sits under a heading or in the panel of problems, where a time today needs no "Today". Clear
+   *  in the A to Z list. */
+  grouped: boolean;
 }
 
 const BLOCK_REASONS: Record<string, ReactNode> = {
@@ -87,15 +96,17 @@ function problemSearchText(detail: ProblemDetail, name: EntityName): string {
       return detail.message ?? "";
     case "failed_run":
       return `${detail.handler?.handler_method ?? ""} ${detail.errorType ?? ""} ${detail.message}`;
-    case "refused":
-      return `${detail.handler?.handler_method ?? ""} ${sentenceText(calledParts([detail.call], 1, name))}`;
+    case "refused": {
+      const called = sentenceText(calledParts([detail.call], 1, name));
+      return `${detail.handler?.handler_method ?? ""} ${called} ${refusalReason(detail)}`;
+    }
   }
 }
 
 /** Everything a search matches against: the app's names, what went wrong and what its row says it did. */
 export function searchText(item: AppItem, view: AppsView, name: EntityName): string {
   const run = shownRun(item, view);
-  const parts = [item.name, item.appKey, item.className];
+  const parts = [item.name, item.appKey, item.className, item.stopped?.line ?? ""];
   if (item.problem) {
     parts.push(problemSearchText(item.problem.detail, name), ...item.problem.flags.map((flag) => flag.text));
   }
@@ -115,12 +126,12 @@ function ProblemRow({
   problem,
   name,
   nowMs,
-  underDay,
-}: Pick<AppRowProps, "item" | "name" | "nowMs" | "underDay"> & { problem: Problem }) {
+  grouped,
+}: Pick<AppRowProps, "item" | "name" | "nowMs" | "grouped"> & { problem: Problem }) {
   const { detail, at } = problem;
   const instance = "instance" in detail ? detail.instance : null;
   let time: string | null = null;
-  if (at !== null) time = underDay && dayName(at, nowMs) === "Today" ? clockTime(at) : dayAndTime(at, nowMs);
+  if (at !== null) time = grouped && dayName(at, nowMs) === "Today" ? clockTime(at) : dayAndTime(at, nowMs);
   return (
     <Row
       href={problem.href}
@@ -145,9 +156,9 @@ function ProblemRow({
   );
 }
 
-export function AppRow({ item, view, name, nowMs, underDay }: AppRowProps) {
+export function AppRow({ item, view, name, nowMs, grouped }: AppRowProps) {
   if (item.problem) {
-    return <ProblemRow item={item} problem={item.problem} name={name} nowMs={nowMs} underDay={underDay} />;
+    return <ProblemRow item={item} problem={item.problem} name={name} nowMs={nowMs} grouped={grouped} />;
   }
   const testId = `app-row-${item.appKey}`;
   if (item.stopped) {
@@ -171,17 +182,17 @@ export function AppRow({ item, view, name, nowMs, underDay }: AppRowProps) {
         testId={testId}
         icon={<TriggerIcon kind="none" />}
         title={item.name}
-        status={!underDay && <span>No runs recorded</span>}
+        status={!grouped && <span>No runs recorded</span>}
       >
-        {item.runsUnknown ? "Its runs couldn't be read." : <SentenceText sentence={["Waiting for a trigger."]} />}
+        {runUnknown(item, view) ? "Its runs couldn't be read." : "Waiting for a trigger."}
       </Row>
     );
   }
 
   const started = run.execution.execution_start_ts;
   const day = dayName(started, nowMs);
-  // The group of apps that only ran holds every day, so its rows say which.
-  const namedByGroup = underDay && day !== "Earlier" && !(view === "action" && !item.action);
+  // A day's heading already names it. The group of apps that only ran holds every day, so its rows say which.
+  const namedByGroup = grouped && day !== "Earlier" && !(view === "action" && !item.action);
   const refused = run.calls.filter(isRefused).length;
   return (
     <Row
