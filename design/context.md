@@ -37,7 +37,7 @@ People come here because something happened that shouldn't have, or something di
 
 - The page opens with a short headline that answers "what's wrong here?", and one smaller line of detail. Failures come before refused calls. With neither, it says nothing failed in the time range.
 - Failed and timed-out runs are failures. A call that got no answer or was never sent counts with refused calls. Cancelled and skipped runs, and calls still waiting, are neutral.
-- One time range covers the whole page, headline included, except on Apps: there it covers the headline and the apps that need a look, while each app's run shows whatever the range, with its date. The calls a search lists follow the range too, and their heading says which it is. The control sits in a bar above every page, in the same place, and no page adds its own. Config and an app's Config and Code tabs leave it out, since nothing on them depends on it.
+- One time range covers the whole page, headline included, except on Apps: there it covers the problems, while each app's last action shows whatever the range, with its date. The calls a search lists follow the range too, and their heading says which it is. The control sits in a bar above every page, in the same place, and no page adds its own. Config and an app's Config and Code tabs leave it out, since nothing on them depends on it.
 - Say a run "called" something or "made no calls", never that it "did nothing": it may have done something Hassette doesn't record, such as its own web request.
 - Times are 12-hour everywhere, including inside a schedule's text. Letting someone choose is #5255.
 - A list is filtered with a row of dropdowns and a search beside them, not a row of buttons. A dropdown names what it filters and what's picked, and each option shows its count, routine runs included. An option that would show nothing is disabled and clearly fainter than the rest. The search box just says "Search" unless it covers more than the list under it.
@@ -53,15 +53,14 @@ People come here because something happened that shouldn't have, or something di
 
 ## Apps
 
-- The headline counts the apps that need a look: a failure or refused call in the time range, or an app that failed to start or is blocked. What a stopped app or instance did before it stopped doesn't count. Those apps come next, each with what went wrong in words.
-- An app gets one row, however many instances it has. If only one instance has the problem, the row names it. A row also names any instance stopped while the others run.
-- Every other app follows, so someone can work back from when something happened. Each row describes one run: what triggered it, then on its own line the handler, what it called and the device, as in "`darken_the_stairs` called `light.turn_off` on **Stair ceiling**". It names up to two devices and counts the rest. A run with no calls stays on one line: "Every 2 minutes. `ping_router` made no calls". The time and day are when that run started.
-- Opening an app from its row lands on App Detail with that same run already open. Activity lists that run even when it would normally leave it out: a routine interval run, or one from before the time range.
-- A "Run" dropdown picks which run. Rows are newest first by that run, split by day. "Last action", the default, is the app's latest run that made a call or failed. "Most recent" is its latest run of any kind. Nothing about a run's trigger or timing hides it.
-- In the last-action view, apps that acted come first, then apps that ran but made no calls, each group newest first. In both views, apps with no runs recorded come after those, and stopped and disabled apps come last; the headline doesn't count them as running.
-- A "Sort" dropdown picks the order: newest first, the default, or A to Z. A to Z is one list with no groups, under the panel of apps that need a look. It holds every app, stopped ones and the ones that need a look included, so an app is always in the same place. An app that needs a look says what went wrong there too, whichever run is picked.
-- A row whose run failed shows it in red, even when the failure is outside the time range and the headline doesn't count it.
-- Search matches app names and what the app did, and covers every app, including the ones listed as problems. It also lists recorded calls to any device whose name matches, for someone who knows what changed but not which app did it. Those rows take the icon of what triggered the run, or the warning icon if the call was refused.
+- This is where someone starts when something is wrong, and it's the only list of every app. It does both with one flat table: no groups, no app hidden, and no app listed twice.
+- The headline counts the apps with problems and names each one as a link, with what's wrong: a failure or refused call in the time range, or an app that failed to start, is blocked or needs a restart. What a stopped app or instance did before it stopped doesn't count. Past the first few names it links to the Problems filter. The detail line counts what's running and stopped and says when Hassette last restarted.
+- When Hassette was down for a while in the time range, a strip under the headline says from when to when. No app's row can show that. An ordinary restart doesn't get one.
+- Each row says the app's status, its last action and when that was. The last action is the latest run that made a call or failed, whatever the time range, or "No calls" with the time of the latest run. A problem takes the place of the status and the last action. The full error is on the page the row opens.
+- An app with several instances has its own row, which counts how many are running, and a line under it for each instance with its own status and last action. A problem recorded by an instance that no longer exists goes on the app's row.
+- "Status" filters by Problems, Running or Stopped. An app matches when any of its instances does, and only those instances are listed. "Sort" is by name, the default, or by status: problems, then running, then stopped. An app with several instances sorts by its worst one.
+- A row opens App Detail with the run it describes already open. Activity lists that run even when it would normally leave it out: a routine interval run, or one from before the time range.
+- Search matches app and instance names and what they did. It also lists recorded calls to any device whose name matches, for someone who knows what changed but not which app did it. Those rows take the icon of what triggered the run, or the warning icon if the call was refused.
 
 ## App Detail
 
@@ -109,7 +108,7 @@ People come here to check what Hassette is running with, usually after changing 
 
 ## Diagnostics
 
-This page is about Hassette itself: is it working, and was it working when something went wrong? An app that failed to start belongs to Apps, which leads with it, so it isn't repeated here.
+This page is about Hassette itself: is it working, and was it working when something went wrong? An app that failed to start belongs to Apps, whose headline names it, so it isn't repeated here.
 
 - There are two tabs. Overview says what's wrong and what happened. Details holds the counts behind it.
 - The headline says Hassette is working normally, or names the problem and what it means for apps. Red is for a part that isn't working now, amber for history that was lost. The detail line says how often it lost Home Assistant and restarted in the time range.
@@ -139,7 +138,7 @@ Each of these exists once, in `frontend/src/components/new-look/` unless another
 | Page frame and header buttons | `new-look-page.tsx` | Every page |
 | Headline with its tint and detail line | `headline.tsx` | Apps, App Detail, Logs, Config, Diagnostics |
 | Raised panel, and the "nothing matches" panel | `panel.tsx` | Every page |
-| Row with an icon, two lines of text and a status | `row.tsx` | Apps |
+| Row with an icon, two lines of text and a status | `row.tsx` | Apps (calls to a device) |
 | Icon for what starts something | `trigger-icon.tsx` | Apps, App Detail |
 | Dropdown for filtering, sorting or going to a handler | `dropdown.tsx` | Apps, App Detail, Logs |
 | Search box and filter row | `filter-row.tsx` | Apps, App Detail, Logs, Config |
@@ -191,7 +190,7 @@ This trail should be visible in page structure and links, not only available thr
 
 ### Lead With Health
 
-Connection state and app health should be understandable at a glance. The far end of the top bar keeps the connection status visible: a dot, with words only when something is wrong. Failed apps lead the Apps page. No banner repeats them on other pages.
+Connection state and app health should be understandable at a glance. The far end of the top bar keeps the connection status visible: a dot, with words only when something is wrong. The Apps headline names failed apps. No banner repeats them on other pages.
 
 ### Make Exceptions Louder
 
@@ -255,7 +254,7 @@ Breakpoints are registered in `frontend/src/global.css`'s `@theme inline` block 
 - A page shows `Spinner` until its main query answers. A refetch (a new time range, a filter) keeps what's on screen.
 - A failure shows at the level it affects, as `ErrorAlert` or in the headline, and the rest of the page keeps working.
 - A list with nothing to show says so in `NothingMatches`, in a sentence about what was asked for.
-- Connection state lives in the top bar, or a phone's header (`components/shared/system-health.tsx`), not in per-page errors. Failed apps are status, not loading errors: Apps leads with them. The banners (`components/layout/alert-banner.tsx`) are for a rejected config edit and degraded telemetry.
+- Connection state lives in the top bar, or a phone's header (`components/shared/system-health.tsx`), not in per-page errors. Failed apps are status, not loading errors: the Apps headline names them. The banners (`components/layout/alert-banner.tsx`) are for a rejected config edit and degraded telemetry.
 
 ## Accessibility
 

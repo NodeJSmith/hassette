@@ -1,6 +1,6 @@
 # Manage Apps
 
-The Apps page says which automations need a look and what each one last did.
+The Apps page lists every app, with its status and what it did last.
 
 The apps page is the landing page of the web UI. Navigating to `/` redirects to `/apps`.
 
@@ -8,36 +8,42 @@ The apps page is the landing page of the web UI. Navigating to `/` redirects to 
 
 ![Apps page](../../_static/web_ui_apps.png)
 
-The headline answers the first question: is anything wrong? It counts the apps that need a look, in red when something failed or didn't start, amber when Home Assistant refused a call, and green when there's neither. Failures and refused calls are counted over the time range picked at the top of the screen.
+The headline says how many apps have problems and names each one, with a link to what went wrong. It's red when something failed or didn't start, amber when Home Assistant refused a call, and green when there's neither. Under the names, it counts the apps that are running and stopped, and says when Hassette last restarted.
 
-An app needs a look when, in that range, a run failed or timed out, or a call to Home Assistant was refused, got no answer or was never sent. An app that failed to start, is blocked, or [needs a restart](../operating/index.md#instances-that-need-a-restart) needs one whatever the range. A failure or refused call from an app or instance that has since been stopped doesn't count, so a stopped app is listed at the end with the others that aren't running. Its row still says what went wrong earlier. The apps that need a look come first, each with what went wrong in words. When only one instance of an app has the problem, the row names it. A row also names any instance stopped while the app's others run.
+An app has a problem when, in the time range picked at the top of the screen, a run failed or timed out, or a call to Home Assistant was refused, got no answer or was never sent. An app that failed to start, is blocked, or [needs a restart](../operating/index.md#instances-that-need-a-restart) has one whatever the range. A failure or refused call from an app or instance that has since been stopped doesn't count, but its row still mentions it.
 
-### Find out what happened when
+If Hassette was down for five minutes or more in the time range, a line under the headline says from when to when. Handlers and jobs didn't run during that time.
 
-Every other app follows, newest first and split by day, so you can work back from the time something happened. Each row describes one run: what set it off, then the handler or job, what it called and on which device. The icon says what starts that kind of run: an event, a button press or a start by hand, a clock time or delay, or a repeating interval. A warning icon replaces it when the run failed or a call was refused. Devices show their Home Assistant friendly names.
+### Read the list
 
-A row's time is when its run started, and it shows whatever the time range is.
+The table has one row for every app, stopped ones included:
+
+- **Status** says whether the app is running, or what's wrong with it.
+- **Last action** is the app's latest run that made a call or failed, so a quiet timer doesn't push aside the run that did something. It names the action and the device, using Home Assistant's friendly names. An app whose runs made no calls shows when it last ran.
+- **When** is the time that run started. It shows whatever the time range is.
 
 Two dropdowns change the list:
 
-- **Run** picks which run a row describes. **Last action**, the default, is the app's latest run that made a call or failed, so a quiet timer doesn't push aside the run that did something. Apps that ran but made no calls are listed after the ones that did. **Most recent** is the latest run of any kind.
-- **Sort** orders the list newest first, or **A to Z** as one list of every app.
+- **Status** lists only the apps with problems, the running ones or the stopped ones.
+- **Sort** orders the list by name, or by status with problems first.
 
-Apps with no runs recorded come after the rest, followed by the ones that aren't running. Runs are kept for [30 days](../core-concepts/database-telemetry.md), so an app that last ran before that shows none.
+Runs are kept for [30 days](../core-concepts/database-telemetry.md), so an app that last ran before that shows **No runs**.
 
-The search box matches app names and what their runs did: the handler, the action, the device and the error.
+The search box matches app and instance names, and what their last runs did: the handler, the action, the device and the error.
 
 It also answers "which app did that?" when you know what changed but not which app changed it. Type part of a device's name or entity id, and the calls made to matching devices are listed under the apps, newest first. These follow the time range.
 
 ### Drill into an app
 
-Picking a row that describes a run opens the app's page with that run open. A row for a failed run in the list of problems opens that app with the handler or job picked. [Debug a Failing Handler](debug-handler.md#reading-an-apps-page) covers what the page shows.
+Picking a row opens the app's page with the run it describes open. A row for a failed run opens the app with the handler or job picked. [Debug a Failing Handler](debug-handler.md#reading-an-apps-page) covers what the page shows.
 
 The top of the page names the app and says since when it has been running. The **Logs**, **Code** and **Config** tabs sit beside **Activity**.
 
 ### Multi-instance apps
 
-An app with several instances gets one row on the Apps page and one page. The page covers all instances together: one line per handler, and each run names its instance. When only one instance has a failure or refused call on a line, the line says which.
+On the Apps page, an app with several instances has a row that counts how many are running, and a line under it for each instance. With a status picked, only the instances with that status are listed.
+
+The app has one page, which covers all instances together: one line per handler, and each run names its instance. When only one instance has a failure or refused call on a line, the line says which.
 
 The top of the page says how many instances are running and what each other one is doing. With **All** picked in the **Instance** dropdown, each button says how many instances it covers, and **Start** names the instance it would start, or counts them. **Reload** leaves an instance you stopped [stopped](#how-long-a-stop-lasts), and counts or names only the instances it will reload. When the action fails on some instances, the message lists each one with its reason, then the ones that succeeded.
 
@@ -156,7 +162,7 @@ An app's detail view shows its current lifecycle state. When more than one appli
 
 | State | Meaning |
 |-------|---------|
-| `DISABLED` | The app has `enabled = false` in `hassette.toml`. **Start** runs its instances until you stop them or Hassette restarts. The app's page then shows them running and offers **Stop** and **Reload**, but the Apps page still lists the app under **Not running**. Setting `enabled = true` in config makes the change permanent. |
+| `DISABLED` | The app has `enabled = false` in `hassette.toml`. **Start** runs its instances until you stop them or Hassette restarts. The app then shows as running, and its page offers **Stop** and **Reload**. Setting `enabled = true` in config makes the change permanent. |
 | `BLOCKED` | Hassette is restricted to a different set of apps via [`hassette run --app <key>`](../core-concepts/apps/index.md#restricting-which-apps-run), so this app is excluded. The block lasts for the life of the process. |
 | `DEGRADED` | A multi-instance app has at least one failed instance and at least one that is still running, starting or stopping. The app is partially working — check which instance failed on the [app's page](#multi-instance-apps). |
 | `FAILED` | The app encountered an unhandled error. The headline on the app's page shows the error, with **Show traceback** under it. |
@@ -167,6 +173,6 @@ An app's detail view shows its current lifecycle state. When more than one appli
 
 An instance of a [multi-instance app](#multi-instance-apps) carries its own status.
 
-A `DEGRADED` app needs a look just as a `FAILED` one does, since it's only partly working. Both lead the Apps page.
+A `DEGRADED` app counts as having problems just as a `FAILED` one does, since it's only partly working. The Apps page's headline names both.
 
 For the full lifecycle state machine and transition rules, see [Apps lifecycle](../core-concepts/apps/lifecycle.md).
