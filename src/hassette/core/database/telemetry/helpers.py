@@ -79,7 +79,7 @@ SQL_DEFAULT_LOG_VIEW = (
 
 The levels are inlined as literals, not bound, because SQLite only uses a partial index when the
 query's ``WHERE`` provably implies the index's, and a bound parameter never does. The partial index
-``idx_lr_default_view`` (migration 033) repeats this predicate, so the two must change together;
+``idx_lr_default_view`` (migration 034) repeats this predicate, so the two must change together;
 ``test_default_log_view_uses_partial_index`` fails if they drift.
 """
 

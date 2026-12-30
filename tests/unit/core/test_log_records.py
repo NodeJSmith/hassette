@@ -132,7 +132,7 @@ class TestMigration001LogRecords:
         """The default log query (no author) reads idx_lr_default_view instead of filtering idx_lr_time.
 
         SQLite only picks a partial index whose WHERE the query's WHERE matches, so this fails if
-        SQL_DEFAULT_LOG_VIEW and migration 033's index predicate drift apart.
+        SQL_DEFAULT_LOG_VIEW and migration 034's index predicate drift apart.
         """
         clauses, params = log_record_filter_clauses(
             since=None, app_key=None, levels=None, execution_id=None, author=None, instance_name=None
