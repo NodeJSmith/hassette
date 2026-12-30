@@ -411,7 +411,7 @@ def _mask_model(model: type[BaseModel], values: dict[str, Any]) -> dict[str, Any
     fields: dict[str, list[FieldInfo]] = {}
     path_heads: set[str] = set()
     for name, field in model.model_fields.items():
-        for spelling in (name, *str_aliases(field)):
+        for spelling in dict.fromkeys((name, *str_aliases(field))):  # an alias may repeat the name
             fields.setdefault(spelling, []).append(field)
         alias = field.validation_alias
         choices = alias.choices if isinstance(alias, AliasChoices) else [alias]
@@ -420,18 +420,19 @@ def _mask_model(model: type[BaseModel], values: dict[str, Any]) -> dict[str, Any
     masked: dict[str, Any] = {}
     for key, value in values.items():
         declared = [] if key in path_heads else fields.get(key, [])
-        if declared and all(_is_readable(field, value) for field in declared):
+        results = [_mask_field(field, value) for field in declared]
+        if len(results) == 1:
+            masked[key] = results[0]
+        elif results and all(result == value for result in results):
             masked[key] = value
-        elif len(declared) == 1 and Json not in declared[0].metadata:
-            masked[key] = _mask_as(declared[0].annotation, value)  # part of a table or list may be readable
         else:
             masked[key] = _mask_leaf(value)
     return masked
 
 
-def _is_readable(field: FieldInfo, value: Any) -> bool:
-    """Return True when nothing in ``value`` has to be hidden for ``field``."""
-    return Json not in field.metadata and _mask_as(field.annotation, value) == value
+def _mask_field(field: FieldInfo, value: Any) -> Any:
+    """Return ``value`` masked for ``field``: its annotation, plus the ``Json`` marker pydantic files apart."""
+    return _mask_leaf(value) if Json in field.metadata else _mask_as(field.annotation, value)
 
 
 def _mask_as(annotation: Any, value: Any) -> Any:
@@ -452,6 +453,8 @@ def _mask_as(annotation: Any, value: Any) -> Any:
         if len(members) == 1:
             return _mask_as(members[0], value)
         fitting = [member for member in members if _fits(member, value)]
+        if len(fitting) == 1:
+            return _mask_as(fitting[0], value)
         agreed = fitting and all(_mask_as(member, value) == value for member in fitting)
         return value if agreed else _mask_leaf(value)
     if not _fits(annotation, value):

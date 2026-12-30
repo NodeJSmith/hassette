@@ -147,3 +147,15 @@ def test_rejected_input_is_left_out_of_the_validation_error() -> None:
     with pytest.raises(ValidationError) as caught:
         Strict.model_validate({"TOKEN": PLAINTEXT})
     assert PLAINTEXT not in str(caught.value)
+
+
+def test_alias_that_repeats_the_name_keeps_the_rest_of_the_table_readable() -> None:
+    class Login(BaseModel):
+        host: str = ""
+        token: SecretStr
+
+    class Repeated(AppConfig):
+        login: Login = Field(alias="login")
+
+    entry = {"login": {"host": "nas", "token": PLAINTEXT}}
+    assert mask_setting_values(Repeated, entry) == {"login": {"host": "nas", "token": MASK_SENTINEL}}
