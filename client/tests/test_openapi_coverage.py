@@ -101,6 +101,10 @@ CALLS: dict[str, list[Callable[[HassetteClient], Awaitable[Any]]]] = {
     ],
     "set_log_level": [lambda c: c.set_log_level("hassette", "DEBUG")],
     "get_execution_detail": [lambda c: c.get_execution_detail("exec-1", limit=1, author="all")],
+    "get_device_calls": [
+        lambda c: c.get_device_calls(search="kitchen", entity_id="light.kitchen", since=1.0, limit=1),
+    ],
+    "get_called_devices": [lambda c: c.get_called_devices(search="kitchen", since=1.0)],
     "get_listeners": [
         lambda c: c.get_listeners(app_key="my_app", instance_name="instance_0", since=1.0, source_tier="all"),
     ],

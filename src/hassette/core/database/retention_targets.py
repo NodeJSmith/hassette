@@ -58,6 +58,7 @@ TABLE_CLASSES: dict[str, TableClass] = {
     "log_records": TableClass.TELEMETRY,
     "blocking_events": TableClass.TELEMETRY,
     "api_writes": TableClass.TELEMETRY,
+    "api_write_targets": TableClass.TELEMETRY,
     "listener_misses": TableClass.TELEMETRY,
     "lifecycle_events": TableClass.TELEMETRY,
     "listeners": TableClass.REGISTRATION,

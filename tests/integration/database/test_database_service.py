@@ -28,6 +28,7 @@ async def test_fresh_db_creates_all_tables(initialized_fresh_service: DatabaseSe
         )
         tables = sorted(row[0] for row in cursor.fetchall())
         assert tables == [
+            "api_write_targets",
             "api_writes",
             "app_manifests",
             "blocking_events",

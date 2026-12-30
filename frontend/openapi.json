@@ -1775,6 +1775,202 @@
         }
       }
     },
+    "/api/calls": {
+      "get": {
+        "tags": [
+          "calls"
+        ],
+        "summary": "Get Device Calls",
+        "description": "Return the newest recorded calls to matching devices, how many there are, and the devices.\n\nWith neither ``search`` nor ``entity_id``, every call that targeted something matches.",
+        "operationId": "get_device_calls_api_calls_get",
+        "parameters": [
+          {
+            "name": "search",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only devices whose friendly name or id contains this, ignoring case. An underscore in an id also matches a space. Friendly names aren't searched until Home Assistant's states have been read.",
+              "title": "Search"
+            },
+            "description": "Only devices whose friendly name or id contains this, ignoring case. An underscore in an id also matches a space. Friendly names aren't searched until Home Assistant's states have been read."
+          },
+          {
+            "name": "entity_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only this entity.",
+              "title": "Entity Id"
+            },
+            "description": "Only this entity."
+          },
+          {
+            "name": "since",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Since"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 500,
+              "minimum": 1,
+              "default": 50,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeviceCallsResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "`telemetry_unavailable`: the telemetry store could not be read",
+            "x-problem-codes": [
+              "telemetry_unavailable"
+            ],
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/calls/devices": {
+      "get": {
+        "tags": [
+          "calls"
+        ],
+        "summary": "Get Called Devices",
+        "description": "Return each matching device that had a call, with its call count, most recently called first.",
+        "operationId": "get_called_devices_api_calls_devices_get",
+        "parameters": [
+          {
+            "name": "search",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only devices whose friendly name or id contains this, ignoring case. An underscore in an id also matches a space. Friendly names aren't searched until Home Assistant's states have been read.",
+              "title": "Search"
+            },
+            "description": "Only devices whose friendly name or id contains this, ignoring case. An underscore in an id also matches a space. Friendly names aren't searched until Home Assistant's states have been read."
+          },
+          {
+            "name": "since",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Since"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/CalledDevice"
+                  },
+                  "title": "Response Get Called Devices Api Calls Devices Get"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "`telemetry_unavailable`: the telemetry store could not be read",
+            "x-problem-codes": [
+              "telemetry_unavailable"
+            ],
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/executions/{execution_id}": {
       "get": {
         "tags": [
@@ -4707,6 +4903,57 @@
         "title": "BootIssue",
         "description": "A problem found while the server started, listed in ``SystemStatusResponse.boot_issues``."
       },
+      "CalledDevice": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "entity",
+              "device",
+              "area",
+              "floor",
+              "label"
+            ],
+            "title": "Kind",
+            "description": "What ``id`` identifies. A call that targets an area, device, floor or label is listed under that id, not under\nthe entities it reached, which aren't recorded. Likewise a call to ``\"all\"`` is listed as an entity ``\"all\"``."
+          },
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name",
+            "description": "The entity's friendly name in Home Assistant's current states. None when it has none, the entity is gone,\n``kind`` isn't ``\"entity\"``, or Hassette hasn't read Home Assistant's states yet."
+          },
+          "call_count": {
+            "type": "integer",
+            "title": "Call Count",
+            "description": "How many calls in the time range named it."
+          },
+          "last_called_ts": {
+            "type": "number",
+            "title": "Last Called Ts",
+            "description": "When the latest of those calls was sent."
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind",
+          "id",
+          "call_count",
+          "last_called_ts"
+        ],
+        "title": "CalledDevice",
+        "description": "Something apps' writes named as their target, and how many named it.\n\n\"Device\" here and in ``DeviceCall`` means any such target: an entity, an area, a floor, a label or a Home\nAssistant device. A call is any recorded write that has one: a service call, ``set_state`` or ``delete_entity``."
+      },
       "CausingWrite": {
         "properties": {
           "app_key": {
@@ -4995,6 +5242,100 @@
         ],
         "title": "DeclaredEntity",
         "description": "A Home Assistant button, switch, sensor or binary sensor an app instance declares through ``self.integration``.\n\nNested in ``AppInstance.entities`` on ``GET /api/apps``. Every platform shares one flat shape so a client\nthat meets a platform it doesn't know can skip that entity and keep the rest: ``unit``, ``state_class`` and\n``options`` are set for a sensor only, ``device_class`` for a sensor or binary sensor."
+      },
+      "DeviceCall": {
+        "properties": {
+          "call": {
+            "$ref": "#/components/schemas/ApiWrite"
+          },
+          "execution": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Execution"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The run that made the call. What started it: ``trigger`` for a handler, ``trigger_label`` below for a job,\nand ``trigger_mode`` when someone started it by hand.\n\nNone for a call made outside any run, when the run's record isn't saved yet or was lost, and when the run is\nanother app's, calling through this app's ``Api``."
+          },
+          "handler": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/HandlerRef"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The handler or job that ran, as recorded with the run: it may since have been removed or renamed. None exactly\nwhen ``execution`` is."
+          },
+          "trigger_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Trigger Type",
+            "description": "What kind of schedule started a job (``JobSummary.trigger_type``). None for a handler."
+          },
+          "trigger_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Trigger Label",
+            "description": "The job's schedule in words (``JobSummary.trigger_label``). None for a handler."
+          }
+        },
+        "type": "object",
+        "required": [
+          "call",
+          "execution",
+          "handler"
+        ],
+        "title": "DeviceCall",
+        "description": "One recorded write that named a device, with the run that made it."
+      },
+      "DeviceCallsResponse": {
+        "properties": {
+          "devices": {
+            "items": {
+              "$ref": "#/components/schemas/CalledDevice"
+            },
+            "type": "array",
+            "title": "Devices",
+            "description": "Every matching device with a call in the time range, most recently called first."
+          },
+          "calls": {
+            "items": {
+              "$ref": "#/components/schemas/DeviceCall"
+            },
+            "type": "array",
+            "title": "Calls",
+            "description": "The matching calls, newest first, up to the request's ``limit``."
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total",
+            "description": "How many calls match, counting a call that named several of the devices once."
+          }
+        },
+        "type": "object",
+        "required": [
+          "devices",
+          "calls",
+          "total"
+        ],
+        "title": "DeviceCallsResponse",
+        "description": "Recorded calls to the devices that match a request."
       },
       "EntityCommandResponse": {
         "properties": {

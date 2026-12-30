@@ -10,6 +10,7 @@ from hassette_wire import LogLevel
 
 from hassette.core.database.service import DatabaseService
 from hassette.core.database.telemetry.blocking_queries import BlockingQueriesMixin
+from hassette.core.database.telemetry.call_queries import CallQueriesMixin
 from hassette.core.database.telemetry.execution_queries import ExecutionQueriesMixin
 from hassette.core.database.telemetry.helpers import STORAGE_ERRORS, fetch_all_as_dicts, row_to_dict, run_read_cleanup
 from hassette.core.database.telemetry.registration_queries import RegistrationQueriesMixin
@@ -23,11 +24,16 @@ if TYPE_CHECKING:
 
 
 class TelemetryQueryService(
-    BlockingQueriesMixin, ExecutionQueriesMixin, RegistrationQueriesMixin, SummaryQueriesMixin, Resource
+    BlockingQueriesMixin,
+    CallQueriesMixin,
+    ExecutionQueriesMixin,
+    RegistrationQueriesMixin,
+    SummaryQueriesMixin,
+    Resource,
 ):
     """Serves historical telemetry data from the SQLite database.
 
-    The query methods come from the four query mixins and execute real SQL against
+    The query methods come from the query mixins and execute real SQL against
     the dedicated read connection. All methods are async and must be awaited.
     """
 

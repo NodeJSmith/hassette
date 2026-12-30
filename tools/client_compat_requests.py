@@ -316,6 +316,8 @@ def success_requests(ids: SeedIds) -> list[FixtureRequest]:
         FixtureRequest("logs-recent", "GET", "/api/logs/recent", query=ALL_AUTHORS),
         FixtureRequest("log-level", "PUT", "/api/logs/level", body={"logger": "hassette", "level": "DEBUG"}),
         FixtureRequest("execution-detail", "GET", "/api/executions/{execution_id}", logged_execution, ALL_AUTHORS),
+        FixtureRequest("calls", "GET", "/api/calls"),
+        FixtureRequest("called-devices", "GET", "/api/calls/devices"),
         FixtureRequest("bus-listeners", "GET", "/api/bus/listeners", query=ALL_TIERS),
         FixtureRequest("config", "GET", "/api/config"),
         FixtureRequest("telemetry-status", "GET", "/api/telemetry/status"),

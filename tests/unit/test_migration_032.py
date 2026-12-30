@@ -19,7 +19,7 @@ class TestMigration032:
             """)
             conn.commit()
 
-        run_migrations(db_path)
+        run_migrations(db_path, target=32)
 
         with sqlite_conn(db_path) as conn:
             columns = {row[1] for row in conn.execute("PRAGMA table_info(listeners)")}
