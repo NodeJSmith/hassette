@@ -88,15 +88,15 @@ def name_source(
 ) -> SettingSource:
     """Name the variable or file behind a value ``source`` provided, read from one of the variables ``names``."""
     delimiter = source.env_nested_delimiter
-    in_file = env_file_holding(env_files, names, delimiter)
     if isinstance(source, DotEnvSettingsSource):
-        return in_file or SettingSource(kind="env_file")
-    # Hassette copies .env files into os.environ at startup, so a variable it didn't start with came from one. The
-    # app reads the live environment, which can also hold a variable set since.
-    at_start = find_variable(environ, names, delimiter)
-    if at_start is None and in_file is not None:
-        return in_file
-    return SettingSource(kind="env_var", name=at_start or find_variable(os.environ, names, delimiter))
+        return env_file_holding(env_files, names, delimiter) or SettingSource(kind="env_file")
+    # the app reads the live environment, so that decides which variable won
+    variable = find_variable(os.environ, names, delimiter)
+    # Hassette copies .env files into os.environ at startup, so a variable it didn't start with may have come from one
+    if variable is not None and find_variable(environ, [variable]) is None:
+        if (in_file := env_file_holding(env_files, [variable], delimiter)) is not None:
+            return in_file
+    return SettingSource(kind="env_var", name=variable)
 
 
 def env_file_holding(env_files: Sequence[Path], names: Sequence[str], delimiter: str | None) -> SettingSource | None:
