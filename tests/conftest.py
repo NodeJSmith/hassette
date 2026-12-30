@@ -23,9 +23,9 @@ from hassette.config.models import (
     AppsConfig,
     LifecycleConfig,
     LoggingConfig,
-    WebApiConfig,
     WebSocketConfig,
 )
+from hassette.config.web_models import WebApiConfig
 from hassette.const import HASSETTE_LOGGER_NAME
 from hassette.core.database.migration_runner import run_migrations
 from hassette.models.states.catalog import restore_catalog, snapshot_catalog

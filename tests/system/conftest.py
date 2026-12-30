@@ -27,7 +27,8 @@ from hassette.api import Api
 from hassette.app.discovery import find_unconfigured_app_classes, suggested_app_key
 from hassette.bus import Bus
 from hassette.config.config import HassetteConfig
-from hassette.config.models import AppsConfig, LifecycleConfig, WebApiConfig
+from hassette.config.models import AppsConfig, LifecycleConfig
+from hassette.config.web_models import WebApiConfig
 from hassette.events import Event, RawStateChangeEvent
 from hassette.scheduler import Scheduler
 from hassette.server import create_core

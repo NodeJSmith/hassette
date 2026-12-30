@@ -11,7 +11,7 @@ from unittest.mock import patch
 import pytest
 from hassette_wire import ExecutionStatus
 
-from hassette.config.models import DatabaseConfig
+from hassette.config.database_models import DatabaseConfig
 from hassette.core.execution_pipeline import enqueue_record, should_persist_framework_record
 from hassette.core.execution_record import ExecutionRecord
 from hassette.pipeline_counters import PipelineCounter

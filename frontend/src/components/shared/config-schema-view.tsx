@@ -1,8 +1,7 @@
 /**
  * Shared, read-only config renderer driven by a JSON schema + values pair.
  *
- * Renders both the global Config page (HassetteConfig) and the per-app Config tab
- * through a single component. The schema must be fully deref'd (no $ref) — the
+ * Renders the per-app Config tab. The schema must be fully deref'd (no $ref) — the
  * server resolves all references before sending.
  *
  * Layout: one section card per nested-object field, ordered by ui.order then declaration

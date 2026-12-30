@@ -22,7 +22,7 @@ The interface is an operational and diagnostic tool. It should make a quick heal
 
 ## Target Direction
 
-This is the approved direction for the redesign, covering all five pages: Apps, App Detail, Logs, Config and Diagnostics. **Apps and the shared shell (sidebar, top bar, Jump to) are built**, with the shared pieces in `frontend/src/components/new-look/` and `frontend/src/components/layout/`, and the look's tokens (`--look-*`) in `frontend/src/styles/new-look.css`. Structure and look are approved for every page, in light and dark. The sections after this one describe the pages that haven't been rebuilt.
+This is the approved direction for the redesign, covering all five pages: Apps, App Detail, Logs, Config and Diagnostics. **Apps, the Config page and the shared shell (sidebar, top bar, Jump to) are built** (an app's Config tab isn't yet), with the shared pieces in `frontend/src/components/new-look/` and `frontend/src/components/layout/`, and the look's tokens (`--look-*`) in `frontend/src/styles/new-look.css`. Structure and look are approved for every page, in light and dark. The sections after this one describe the pages that haven't been rebuilt.
 
 - **Redesigning a page:** follow this section. Where it conflicts with a later section, this one wins.
 - **Fixing or extending a page that hasn't been redesigned:** follow the later sections. Don't mix the two looks on one page.
@@ -114,7 +114,7 @@ People come here to check what Hassette is running with, usually after changing 
 
 - The headline says whether Hassette is using the latest edit. Red is for an edit it rejected: it names the file and the mistake, says Hassette kept the older settings, and says what won't work until it's fixed. Amber is for an edit Hassette hasn't read, since it doesn't watch the file by default in production, and for a change that needs a restart. Otherwise it's green, and says when the settings were last read and how many are overridden.
 - Two lists follow, "Overrides" and "Defaults". Overrides comes first and is always open, because few settings are ever changed. Each row shows the value, with the default under it. A change that needs a restart shows the value in use, with the new one under it in amber.
-- Defaults are in closed groups that share the names of Diagnostics' parts where they cover the same thing. Each group says what it holds and how many settings.
+- Defaults are in closed groups that share the names of Diagnostics' parts where they cover the same thing (`frontend/src/utils/hassette-parts.ts`). Each group says what it holds and how many settings. A setting's group, plain name and one-sentence description come from the config schema (`hassette/config/setting_ui.py`).
 - A setting goes by a plain name. Opening it shows what it does, its name in the file and, for an override, where it was set. A default doesn't say that it's a default, since the list already does.
 - One search covers every setting by plain name, official name, description and value, and opens each group with a match. While searching, one "All settings" list replaces the other two. When only the official name matches, the row shows it.
 - A value reads the way a person would say it: "12 hours", "On", "Same as log level". A secret says "Set, hidden".

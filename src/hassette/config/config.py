@@ -39,6 +39,7 @@ from hassette.config.classes import (
     default_store_key,
     unsafe_store_path_reason,
 )
+from hassette.config.database_models import DatabaseConfig
 from hassette.config.defaults import get_defaults_dict
 from hassette.config.helpers import filter_paths_to_unique_existing, get_dev_mode
 from hassette.config.locations import (
@@ -53,16 +54,14 @@ from hassette.config.locations import (
 from hassette.config.models import (
     AppsConfig,
     BlockingIODetectionConfig,
-    CliConfig,
-    DatabaseConfig,
     FileWatcherConfig,
     LifecycleConfig,
     LoggingConfig,
     SchedulerConfig,
-    WebApiConfig,
     WebSocketConfig,
 )
 from hassette.config.provenance import Provenance, SettingLayer
+from hassette.config.setting_ui import SettingGroup, setting_ui
 from hassette.config.sources import (
     FileDotEnvSettingsSource,
     HassetteTomlConfigSettingsSource,
@@ -71,6 +70,7 @@ from hassette.config.sources import (
     canonicalize_table,
 )
 from hassette.config.state import RELOADABLE_SETTINGS, ConfigState, read_file_times, setting_items
+from hassette.config.web_models import CliConfig, WebApiConfig
 from hassette.exceptions import ConfigError, InvalidAppConfigError
 from hassette.schemas.app_config_shape import INSTANCE_NAME_KEY, configured_instance_names, normalize_app_config
 from hassette.types.types import FRAMEWORK_APP_KEY_PREFIX, AppDict, is_framework_key
@@ -183,95 +183,134 @@ class HassetteConfig(ExcludeExtrasMixin, BaseSettings):
     cli: CliConfig = Field(default_factory=CliConfig)
     """CLI client connect target, TLS, and credential settings."""
 
-    timezone: str | None = Field(default=None)
-    """IANA timezone name (e.g. ``"America/Chicago"``) used for all wall-clock
-    operations: scheduler trigger resolution, event timestamp conversion, and
-    state model datetime fields.
+    timezone: str | None = Field(
+        default=None, json_schema_extra=setting_ui(SettingGroup.HASSETTE, "Timezone", unset="The computer's own")
+    )
+    """The timezone for schedules and for the times your apps see.
 
-    When ``None`` (default), the system process timezone is used. Set this when
-    the hassette process runs in a different timezone than Home Assistant (e.g.
-    Docker containers running UTC while HA is configured for a local zone)."""
+    When ``None`` (default), the system process timezone is used. Set this when the hassette process runs in a
+    different timezone than Home Assistant (e.g. a container on UTC while HA uses a local zone).
+    """
 
-    dev_mode: bool = Field(default_factory=get_dev_mode)
-    """Enable developer mode, which may include additional logging and features."""
+    dev_mode: bool = Field(
+        default_factory=get_dev_mode, json_schema_extra=setting_ui(SettingGroup.HASSETTE, "Dev mode")
+    )
+    """Whether Hassette runs with its development helpers, such as reloading apps when files change."""
 
-    # Home Assistant connection — cross-cutting
-    base_url: str = Field(default="http://127.0.0.1:8123", json_schema_extra={"ui": {"label": "Base URL"}})
-    """Base URL of the Home Assistant instance. A path is kept as a prefix: ``http://supervisor/core`` connects to
-    ``http://supervisor/core/api/`` and ``ws://supervisor/core/api/websocket``. A trailing slash is ignored, as are
-    a query string and fragment."""
+    base_url: str = Field(
+        default="http://127.0.0.1:8123", json_schema_extra=setting_ui(SettingGroup.HOME_ASSISTANT, "Address")
+    )
+    """Where Hassette finds Home Assistant.
 
-    verify_ssl: bool = Field(default=True, json_schema_extra={"ui": {"label": "Verify SSL"}})
-    """Whether to verify SSL certificates when connecting to Home Assistant. Useful to disable for self-signed
-    certificates."""
+    A path is kept as a prefix: ``http://supervisor/core`` connects to ``http://supervisor/core/api/`` and
+    ``ws://supervisor/core/api/websocket``. A trailing slash is ignored, as are a query string and fragment.
+    """
 
-    rest_request_timeout_seconds: float = Field(default=30.0, gt=0, allow_inf_nan=False)
-    """Default total timeout in seconds for outbound REST requests to Home Assistant, applied per retry attempt.
+    verify_ssl: bool = Field(
+        default=True, json_schema_extra=setting_ui(SettingGroup.HOME_ASSISTANT, "Check Home Assistant's certificate")
+    )
+    """Whether Hassette checks Home Assistant's SSL certificate, which you turn off for a self-signed one."""
+
+    rest_request_timeout_seconds: float = Field(
+        default=30.0,
+        gt=0,
+        allow_inf_nan=False,
+        json_schema_extra=setting_ui(SettingGroup.HOME_ASSISTANT, "Request time limit", unit="seconds"),
+    )
+    """How long each try of a request to Home Assistant can take.
+
     Passed to aiohttp as a :class:`aiohttp.ClientTimeout`. Override per call by passing a ``timeout=`` kwarg to
     :meth:`~hassette.core.api_resource.ApiResource.rest_request`. A request that runs out of time raises
-    ``ResponseTimeoutError``, including one whose connect, DNS lookup or wait for a pooled connection never
-    finished."""
+    ``ResponseTimeoutError``, including one still waiting to connect or for a pooled connection.
+    """
 
     token: SecretStr | None = Field(
         default=None,
         validation_alias=AliasChoices("token", "hassette__token", "ha_token", "home_assistant_token"),
+        json_schema_extra=setting_ui(SettingGroup.HOME_ASSISTANT, "Home Assistant token", unset="Not set"),
     )
-    """Access token for Home Assistant instance.
+    """What Hassette signs in to Home Assistant with.
 
-    Stored as a :class:`~pydantic.SecretStr` so the value is masked in logs
-    and string representations.  Unwrap with ``token.get_secret_value()`` when
-    the plaintext is required (e.g. HTTP auth headers, WebSocket auth payload).
+    A :class:`~pydantic.SecretStr`, so it is masked in logs and reprs. Unwrap with
+    ``token.get_secret_value()`` when the plaintext is required (e.g. HTTP or WebSocket authentication).
     """
 
     # only used when constructed outside __init__: a build always supplies config_dir as an init source
-    config_dir: Path = Field(default_factory=default_config_dir)
-    """Directory ``hassette.toml`` and ``.env`` are read from, and the default home of ``apps.directory``.
+    config_dir: Path = Field(
+        default_factory=default_config_dir, json_schema_extra=setting_ui(SettingGroup.HASSETTE, "Config folder")
+    )
+    """The first folder searched for hassette.toml and .env, and the only one when you set it.
 
-    Set it with the ``HASSETTE__CONFIG_DIR`` environment variable or ``--config-dir``. It can't be set
-    in ``hassette.toml`` or ``.env``, since those files are found through it, and an explicit one must
-    exist. When unset, Hassette searches ``/config`` (if it exists) or the platform config directory,
-    then the working directory, then ``./config``; an existing ``/config`` is then also the home of
-    ``apps.directory``."""
-
-    # reads the active ConfigBuild's environment (see hassette.config.build); the live env outside one
-    data_dir: Path = Field(default_factory=default_build_data_dir)
-    """Directory to store Hassette data: absolute, or relative to the config file that sets it."""
-
-    import_dot_env_files: bool = Field(default=True)
-    """Whether to import .env files specified in env_files. With this disabled, the .env file provided will only
-    be used for loading settings. With this enabled, the .env files will also be loaded into os.environ."""
-
-    hassette_event_buffer_size: int = Field(default=1000)
-    """Buffer capacity of the internal anyio memory channel used to route events to the bus."""
-
-    default_store_ttl: int | None = Field(default=None)
-    """Default TTL for app store entries in seconds. None means entries persist indefinitely."""
-
-    asyncio_debug_mode: bool = Field(default=False)
-    """Whether to enable asyncio debug mode."""
-
-    state_proxy_poll_interval_seconds: int = Field(default=30)
-    """Interval in seconds to poll the state proxy for updates."""
-
-    bus_excluded_domains: tuple[str, ...] = Field(default_factory=tuple)
-    """Domains whose events should be skipped by the bus; supports glob patterns (e.g. 'sensor', 'media_*')."""
-
-    bus_excluded_entities: tuple[str, ...] = Field(default_factory=tuple)
-    """Entity IDs whose events should be skipped by the bus; supports glob patterns."""
-
-    allow_reload_in_prod: bool = Field(default=False)
-    """Whether to enable the file watcher for automatic app reloads in production mode.
-
-    When True, file changes trigger automatic app reloads (same as dev_mode).
-    Manual app management (start/stop/reload via API) is always available
-    regardless of this setting. Defaults to False.
+    Set it with ``HASSETTE__CONFIG_DIR`` or ``--config-dir``. It can't be set in ``hassette.toml`` or ``.env``,
+    which are found through it, and an explicit one must exist. Unset, Hassette searches ``/config`` (if it exists)
+    or the platform config directory, the working directory, then ``./config``.
     """
 
-    only_apps: tuple[str, ...] = Field(default_factory=tuple)
-    """App keys to run exclusively — every other configured app is excluded.
+    # reads the active ConfigBuild's environment (see hassette.config.build); the live env outside one
+    data_dir: Path = Field(
+        default_factory=default_build_data_dir, json_schema_extra=setting_ui(SettingGroup.HASSETTE, "Data folder")
+    )
+    """The folder Hassette keeps its own data in.
 
-    Set by ``hassette run --app <key>`` (repeat the flag or pass a comma-separated list).
-    Honored in both dev and production mode."""
+    Absolute, or relative to the config file that sets it."""
+
+    import_dot_env_files: bool = Field(
+        default=True, json_schema_extra=setting_ui(SettingGroup.HASSETTE, "Share .env values with apps")
+    )
+    """Whether the values in your .env files are also set as environment variables your apps can read."""
+
+    hassette_event_buffer_size: int = Field(
+        default=1000, json_schema_extra=setting_ui(SettingGroup.EVENTS, "Event queue size")
+    )
+    """How many events can wait to be delivered before whatever sends them has to wait."""
+
+    default_store_ttl: int | None = Field(
+        default=None,
+        json_schema_extra=setting_ui(
+            SettingGroup.HASSETTE, "App data expires after", unit="seconds", unset="Never expires"
+        ),
+    )
+    """How long values in an app's store are kept, unless the app says otherwise."""
+
+    asyncio_debug_mode: bool = Field(
+        default=False, json_schema_extra=setting_ui(SettingGroup.HASSETTE, "Python asyncio debugging")
+    )
+    """Whether Python's extra checks for asyncio code are on."""
+
+    state_proxy_poll_interval_seconds: int = Field(
+        default=30, json_schema_extra=setting_ui(SettingGroup.HOME_ASSISTANT, "State refresh interval", unit="seconds")
+    )
+    """How often Hassette reads every entity's state from Home Assistant again."""
+
+    bus_excluded_domains: tuple[str, ...] = Field(
+        default_factory=tuple, json_schema_extra=setting_ui(SettingGroup.EVENTS, "Ignored domains", unset="None")
+    )
+    """Entity domains whose events no handler receives.
+
+    Supports glob patterns, such as ``sensor`` or ``media_*``."""
+
+    bus_excluded_entities: tuple[str, ...] = Field(
+        default_factory=tuple, json_schema_extra=setting_ui(SettingGroup.EVENTS, "Ignored entities", unset="None")
+    )
+    """Entities whose events no handler receives.
+
+    Takes entity IDs and glob patterns."""
+
+    allow_reload_in_prod: bool = Field(
+        default=False, json_schema_extra=setting_ui(SettingGroup.APPS, "Reload apps in production")
+    )
+    """Whether apps reload when their files change while dev mode is off.
+
+    Starting, stopping and reloading apps through the API works whatever this is set to.
+    """
+
+    only_apps: tuple[str, ...] = Field(
+        default_factory=tuple, json_schema_extra=setting_ui(SettingGroup.APPS, "Only run these apps", unset="All apps")
+    )
+    """The only apps Hassette runs, with every other one left out.
+
+    Set by ``hassette run --app <key>`` (repeatable, or comma-separated). Honored in dev and production.
+    """
 
     @property
     def locations(self) -> ConfigLocations:

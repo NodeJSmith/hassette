@@ -38,6 +38,7 @@ export const NAV_PAGES: readonly NavPage[] = [
 ];
 
 export const HOME_PATH = "/apps";
+export const CONFIG_PATH = "/config";
 export const LOGIN_PATH = "/login";
 
 /** Whether anything on a page depends on the time range: Config and an app's Config and Code tabs don't. */

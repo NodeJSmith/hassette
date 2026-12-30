@@ -1,4 +1,4 @@
-"""E2E tests for the Configuration page (schema-driven renderer)."""
+"""E2E tests for the Config page."""
 
 import pytest
 from playwright.sync_api import Page, expect
@@ -6,85 +6,37 @@ from playwright.sync_api import Page, expect
 pytestmark = pytest.mark.e2e
 
 
-def test_config_page_renders(page: Page, base_url: str) -> None:
-    """Config page loads with the config heading."""
+def open_config(page: Page, base_url: str) -> None:
     page.goto(base_url + "/config")
-    expect(page.locator("body")).to_contain_text("config")
+    expect(page.get_by_test_id("headline")).to_be_visible()
 
 
 def test_config_page_title(page: Page, base_url: str) -> None:
-    """Config page sets the correct document title."""
-    page.goto(base_url + "/config")
+    open_config(page, base_url)
     expect(page).to_have_title("Config - Hassette")
 
 
-def test_config_page_renders_schema_view(page: Page, base_url: str) -> None:
-    """Config page renders the shared schema-driven view."""
-    page.goto(base_url + "/config")
-    page.wait_for_load_state("networkidle")
-    expect(page.locator("[data-testid='config-schema-view']")).to_be_visible()
+def test_headline_and_both_lists(page: Page, base_url: str) -> None:
+    open_config(page, base_url)
+    expect(page.get_by_test_id("headline")).to_contain_text("settings are overridden")
+    expect(page.get_by_test_id("config-overrides")).to_be_visible()
+    expect(page.get_by_test_id("config-groups")).to_contain_text("Web UI and API")
 
 
-def test_config_page_shows_general_section(page: Page, base_url: str) -> None:
-    """Top-level scalar fields collect in the 'general' section.
-
-    The schema-driven renderer groups nested-object fields into named sections
-    and places all flat (scalar) top-level fields under 'general'.
-    HassetteConfig scalars include dev_mode → 'Dev Mode'.
-    """
-    page.goto(base_url + "/config")
-    page.wait_for_load_state("networkidle")
-    expect(page.locator("[data-testid='config-section-general']")).to_be_visible()
-    # dev_mode is a top-level boolean scalar → label "Dev Mode"
-    expect(page.locator("[data-testid='config-section-general']")).to_contain_text("Dev Mode")
+def test_group_opens_to_its_settings_and_a_setting_to_its_description(page: Page, base_url: str) -> None:
+    open_config(page, base_url)
+    group = page.get_by_test_id("config-group-Scheduler")
+    group.get_by_role("button").first.click()
+    setting = group.get_by_test_id("setting-scheduler.behind_schedule_threshold_seconds")
+    expect(setting).to_contain_text("Late job warning after")
+    setting.get_by_role("button").click()
+    expect(setting).to_contain_text("scheduler.behind_schedule_threshold_seconds")
 
 
-def test_config_page_shows_web_api_section(page: Page, base_url: str) -> None:
-    """web_api group renders using its ui.group_label 'Web API'.
-
-    The old hand-written 'connection' and 'buffers' groups are gone — those
-    fields now appear inside the schema-driven 'Web API' section.
-    """
-    page.goto(base_url + "/config")
-    page.wait_for_load_state("networkidle")
-    expect(page.locator("[data-testid='config-section-web-api']")).to_be_visible()
-    # host and port live inside WebApiConfig
-    expect(page.locator("[data-testid='config-section-web-api']")).to_contain_text("Host")
-    expect(page.locator("[data-testid='config-section-web-api']")).to_contain_text("Port")
-
-
-def test_config_page_shows_scheduler_section(page: Page, base_url: str) -> None:
-    """Scheduler group section is present."""
-    page.goto(base_url + "/config")
-    page.wait_for_load_state("networkidle")
-    section = page.locator("[data-testid='config-section-scheduler']")
-    expect(section).to_be_visible()
-    expect(section).to_contain_text("Behind Schedule Threshold Seconds")
-
-
-def test_config_page_shows_lifecycle_section(page: Page, base_url: str) -> None:
-    """Lifecycle group section is present with startup_timeout_seconds.
-
-    Replaces the old hand-written 'timeouts' section.
-    """
-    page.goto(base_url + "/config")
-    page.wait_for_load_state("networkidle")
-    expect(page.locator("[data-testid='config-section-lifecycle']")).to_be_visible()
-    expect(page.locator("[data-testid='config-section-lifecycle']")).to_contain_text("Startup Timeout Seconds")
-
-
-def test_config_page_shows_apps_section(page: Page, base_url: str) -> None:
-    """Apps group section is present with directory field."""
-    page.goto(base_url + "/config")
-    page.wait_for_load_state("networkidle")
-    expect(page.locator("[data-testid='config-section-apps']")).to_be_visible()
-
-
-def test_config_values_are_non_empty(page: Page, base_url: str) -> None:
-    """Schema-view value cells are populated (not blank)."""
-    page.goto(base_url + "/config")
-    page.wait_for_load_state("networkidle")
-    # All value cells now use data-testid="config-value-{key}"
-    value_cells = page.locator("[data-testid^='config-value-']")
-    count = value_cells.count()
-    assert count >= 10, f"Expected at least 10 config value cells, got {count}"
+def test_search_covers_every_setting(page: Page, base_url: str) -> None:
+    open_config(page, base_url)
+    search = page.get_by_test_id("config-search")
+    search.press_sequentially("behind_schedule")
+    expect(search).to_be_focused()
+    expect(page.get_by_test_id("setting-scheduler.behind_schedule_threshold_seconds")).to_be_visible()
+    expect(page.get_by_test_id("config-overrides")).to_have_count(0)

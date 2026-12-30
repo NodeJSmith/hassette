@@ -11,7 +11,7 @@ from unittest.mock import patch
 import pytest
 from pydantic import SecretStr
 
-from hassette.config.models import WebApiConfig
+from hassette.config.web_models import WebApiConfig
 from hassette.exceptions import AuthTokenWriteError
 from hassette.web.auth.tokens import (
     TOKEN_FILENAME,

@@ -14,7 +14,7 @@ from pathlib import Path
 
 from starlette.datastructures import State
 
-from hassette.config.models import WebApiConfig
+from hassette.config.web_models import WebApiConfig
 from hassette.exceptions import AuthTokenWriteError
 from hassette.utils.net_utils import format_host
 

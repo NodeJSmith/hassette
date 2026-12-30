@@ -28,7 +28,8 @@ from pydantic import SecretStr
 
 from hassette.cli.client import HassetteCLIClient
 from hassette.config.config import HassetteConfig
-from hassette.config.models import AppsConfig, CliConfig, LifecycleConfig, WebApiConfig
+from hassette.config.models import AppsConfig, LifecycleConfig
+from hassette.config.web_models import CliConfig, WebApiConfig
 from hassette.web.auth.tokens import TOKEN_FILENAME
 
 from .conftest import (

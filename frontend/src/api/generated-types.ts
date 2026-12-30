@@ -692,7 +692,8 @@ export interface paths {
          *     any ``SecretStr`` field replaced by a masked placeholder — the plaintext
          *     value is never sent over the wire. Every setting and nested group is present;
          *     only ``apps.apps``, the app tables as written, is left out. ``config_defaults``
-         *     mirrors the shape of ``config_values`` and holds each field's schema default, omitting fields that have none.
+         *     mirrors the shape of ``config_values`` and holds each field's default for the
+         *     running mode, omitting fields that have none.
          */
         get: operations["get_config_api_config_get"];
         put?: never;
