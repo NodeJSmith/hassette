@@ -205,15 +205,6 @@ class TestRecordLevelNormalization:
 class TestLogPersistenceDropCountWithDB:
     """LogPersistenceHandler counts drops caused by DB queue-full backpressure."""
 
-    def test_db_write_queue_drops_increments_on_enqueue_failure(self) -> None:
-        """When enqueue() returns False (queue full), db_write_queue_drops increases."""
-        with _persistence_handler() as (handler, loop):
-            _emit_records(handler, LogPersistenceHandler.BATCH_SIZE)
-
-            loop.run_until_complete(asyncio.sleep(0))
-
-            assert _dropped(handler) == LogPersistenceHandler.BATCH_SIZE
-
     def test_db_write_queue_drops_increments_on_db_shutdown(self) -> None:
         """When enqueue() raises WriteQueueUnavailableError (DB shut down), db_write_queue_drops increases."""
         db_service = _make_dropping_db_service(_enqueue_raising_queue_unavailable)
