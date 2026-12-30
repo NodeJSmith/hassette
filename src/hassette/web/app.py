@@ -25,6 +25,7 @@ from hassette.web.routes.auth import router as auth_router
 from hassette.web.routes.bus import router as bus_router
 from hassette.web.routes.calls import router as calls_router
 from hassette.web.routes.config import router as config_router
+from hassette.web.routes.counters import router as counters_router
 from hassette.web.routes.diagnostics import router as diagnostics_router
 from hassette.web.routes.entities import router as entities_router
 from hassette.web.routes.executions import router as executions_router
@@ -147,6 +148,7 @@ def create_fastapi_app(
     app.include_router(executions_router, prefix=API_PREFIX)
     app.include_router(bus_router, prefix=API_PREFIX)
     app.include_router(config_router, prefix=API_PREFIX)
+    app.include_router(counters_router, prefix=API_PREFIX)
     app.include_router(entities_router, prefix=API_PREFIX)
     app.include_router(ws_router, prefix=API_PREFIX)
     app.include_router(telemetry_router, prefix=API_PREFIX)

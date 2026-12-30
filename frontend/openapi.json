@@ -3151,6 +3151,99 @@
         }
       }
     },
+    "/api/diagnostics/counters": {
+      "get": {
+        "tags": [
+          "diagnostics"
+        ],
+        "summary": "Get Counter History",
+        "description": "Return every loss and failure counter with its count and saved time slices for the range.\n\nCounts are saved in the background, so the newest can take half a minute to show.",
+        "operationId": "get_counter_history_api_diagnostics_counters_get",
+        "parameters": [
+          {
+            "name": "since",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Since"
+            }
+          },
+          {
+            "name": "until",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only records at or before this time.",
+              "title": "Until"
+            },
+            "description": "Only records at or before this time."
+          },
+          {
+            "name": "current_session",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "description": "Only what was counted since Hassette last started.",
+              "default": false,
+              "title": "Current Session"
+            },
+            "description": "Only what was counted since Hassette last started."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CounterHistoryResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "`telemetry_unavailable`: the telemetry store could not be read",
+            "x-problem-codes": [
+              "telemetry_unavailable"
+            ],
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/entities/names": {
       "get": {
         "tags": [
@@ -6306,6 +6399,127 @@
         ],
         "title": "ConnectionOutage",
         "description": "One lost Home Assistant connection, from the drop until it came back."
+      },
+      "CounterHistoryResponse": {
+        "properties": {
+          "counters": {
+            "items": {
+              "$ref": "#/components/schemas/CounterTotal"
+            },
+            "type": "array",
+            "title": "Counters",
+            "description": "Every loss and failure counter, those at zero included."
+          },
+          "slices": {
+            "items": {
+              "$ref": "#/components/schemas/CounterSlice"
+            },
+            "type": "array",
+            "title": "Slices",
+            "description": "The saved slices behind the counts, most recent first."
+          }
+        },
+        "type": "object",
+        "required": [
+          "counters",
+          "slices"
+        ],
+        "title": "CounterHistoryResponse",
+        "description": "What Hassette counted about itself, served by ``GET /api/diagnostics/counters``."
+      },
+      "CounterSlice": {
+        "properties": {
+          "counter": {
+            "type": "string",
+            "title": "Counter"
+          },
+          "session_id": {
+            "type": "integer",
+            "title": "Session Id"
+          },
+          "slice_start": {
+            "type": "number",
+            "title": "Slice Start"
+          },
+          "count": {
+            "type": "integer",
+            "title": "Count"
+          },
+          "first_ts": {
+            "type": "number",
+            "title": "First Ts",
+            "description": "When the counter first went up in this slice."
+          },
+          "last_ts": {
+            "type": "number",
+            "title": "Last Ts",
+            "description": "When the counter last went up in this slice."
+          }
+        },
+        "type": "object",
+        "required": [
+          "counter",
+          "session_id",
+          "slice_start",
+          "count",
+          "first_ts",
+          "last_ts"
+        ],
+        "title": "CounterSlice",
+        "description": "What one counter went up by in one 5-minute slice of one session."
+      },
+      "CounterTotal": {
+        "properties": {
+          "counter": {
+            "type": "string",
+            "title": "Counter",
+            "description": "Stable id of the counter, matching ``CounterSlice.counter``."
+          },
+          "part": {
+            "type": "string",
+            "title": "Part",
+            "description": "The part of Hassette it belongs to, as shown to users."
+          },
+          "name": {
+            "type": "string",
+            "title": "Name",
+            "description": "What is lost, as shown to users. Counters that lose the same thing for different reasons share it."
+          },
+          "meaning": {
+            "type": "string",
+            "title": "Meaning",
+            "description": "What the loss means for the reader."
+          },
+          "reason": {
+            "type": "string",
+            "title": "Reason",
+            "description": "Why this counter goes up."
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "loss",
+              "failure"
+            ],
+            "title": "Kind"
+          },
+          "count": {
+            "type": "integer",
+            "title": "Count"
+          }
+        },
+        "type": "object",
+        "required": [
+          "counter",
+          "part",
+          "name",
+          "meaning",
+          "reason",
+          "kind",
+          "count"
+        ],
+        "title": "CounterTotal",
+        "description": "One counter, what it means, and how far it went up in the requested range."
       },
       "DebugCaptureRequest": {
         "properties": {

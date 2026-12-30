@@ -49,6 +49,11 @@ Does NOT include ``"unknown"`` — zero-invocation apps return ``"excellent"``.
 
 OpenHealthStatus = Annotated[HealthStatus | UnknownValue, LenientValue("HealthStatus")]
 
+ShownCounterKind = Literal["loss", "failure"]
+"""The kinds of pipeline counter users are shown: a record that was lost, or code that failed."""
+
+OpenShownCounterKind = Annotated[ShownCounterKind | UnknownValue, LenientValue("ShownCounterKind")]
+
 ListenerKind = Literal["state change", "service call", "event"]
 """Kind of listener event (3 values)."""
 

@@ -51,6 +51,7 @@ _SUMMARY_TABLES = (
     "api_writes",
     "listener_misses",
     "lifecycle_events",
+    "counter_slices",
 )
 
 _DANGLING_EXECUTION_ID_QUERY = """

@@ -1,5 +1,6 @@
 """The ``healthy`` scenario: 5 apps running normally, well above the "good" health threshold."""
 
+from hassette.pipeline_counters import PipelineCounter
 from seed_scenarios.base import (
     APP_TIME_SPACING_SECONDS,
     REASON_FRAMEWORK,
@@ -114,6 +115,16 @@ def scenario_healthy(ctx: SeedContext) -> None:
         detected_ts=ts(60.0),
         source_tier="framework",
         stall_duration_ms=120.0,
+    )
+
+    # One error handler that failed once, so this scenario populates counter_slices and the counters endpoint
+    # without reading as lost history.
+    ctx.add_counter_slice(
+        session_id=session_id,
+        counter=PipelineCounter.ERROR_HANDLER_HANDLER_RAISED,
+        count=1,
+        first_ts=ts(65.0),
+        last_ts=ts(65.0),
     )
     seed_restart(ctx, started=len(apps) * APP_TIME_SPACING_SECONDS)
 

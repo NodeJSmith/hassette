@@ -58,6 +58,7 @@ def test_retention_tables_contains_expected_tables() -> None:
         "api_writes",
         "listener_misses",
         "lifecycle_events",
+        "counter_slices",
     }
 
 
@@ -127,9 +128,9 @@ def test_debug_log_target_ages_out_with_log_records(mock_hassette: MagicMock) ->
 
 
 def test_retention_tables_still_manages_exempt_targets() -> None:
-    """Exemption is failsafe-only — age-based retention still covers log_records and lifecycle_events."""
+    """Exemption is failsafe-only: age-based retention still covers each exempt table."""
     exempt = {t.failsafe_label for t in _RETENTION_TABLES if t.failsafe_exempt}
-    assert exempt == {"log records", "lifecycle events"}
+    assert exempt == {"log records", "lifecycle events", "counter slices"}
 
 
 def test_retention_target_timestamp_columns() -> None:

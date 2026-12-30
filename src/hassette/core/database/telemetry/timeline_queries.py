@@ -60,7 +60,7 @@ from hassette.core.database.telemetry.helpers import (
 )
 from hassette.core.database.telemetry.registration_queries import LISTENER_MISS_SELECT_COLUMNS, listener_miss_from_row
 from hassette.exceptions import InvalidTimelineCursorError
-from hassette.pipeline_counters import CounterKind, PipelineCounter
+from hassette.pipeline_counters import CounterKind
 from hassette.schemas.timeline_filters import SOURCE_RANKS, TimelineFilters
 
 if TYPE_CHECKING:
@@ -209,8 +209,7 @@ class TimelineQueriesMixin:
         return {
             f"{counter.stage}.{counter.reason}": count
             for counter, count in self.hassette.pipeline_counters.snapshot().items()
-            # A browser that fell behind reconnects and refetches, so nothing is missing from the record.
-            if count and counter.kind == CounterKind.LOSS and counter != PipelineCounter.WS_CLIENT_CLOSED_TOO_SLOW
+            if count and counter.kind == CounterKind.LOSS
         }
 
     async def get_timeline(

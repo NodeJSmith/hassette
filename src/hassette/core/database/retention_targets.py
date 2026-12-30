@@ -61,6 +61,7 @@ TABLE_CLASSES: dict[str, TableClass] = {
     "api_write_targets": TableClass.TELEMETRY,
     "listener_misses": TableClass.TELEMETRY,
     "lifecycle_events": TableClass.TELEMETRY,
+    "counter_slices": TableClass.TELEMETRY,
     "listeners": TableClass.REGISTRATION,
     "scheduled_jobs": TableClass.REGISTRATION,
     "app_manifests": TableClass.REGISTRATION,
@@ -91,6 +92,7 @@ TELEMETRY_REFERENCES: tuple[TelemetryReference, ...] = (
     TelemetryReference("blocking_events", references_session=True, app_key_column="app_key"),
     TelemetryReference("api_writes", references_session=True, app_key_column="app_key"),
     TelemetryReference("lifecycle_events", references_session=True, app_key_column="app_key"),
+    TelemetryReference("counter_slices", references_session=True),
 )
 """Every table that references ``sessions.id`` or ``app_manifests.app_key``, registration tables included.
 
@@ -185,6 +187,14 @@ _RETENTION_TABLES: list[RetentionTarget] = [
         priority=7,
         retention_days_getter=lambda cfg: cfg.database.retention_days,
         failsafe_label="lifecycle events",
+        failsafe_exempt=True,
+    ),
+    RetentionTarget(
+        table="counter_slices",
+        timestamp_col="last_ts",
+        priority=8,
+        retention_days_getter=lambda cfg: cfg.database.retention_days,
+        failsafe_label="counter slices",
         failsafe_exempt=True,
     ),
 ]

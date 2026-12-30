@@ -32,6 +32,7 @@ DELETE_SESSIONS_SQL = """
       AND NOT EXISTS (SELECT 1 FROM blocking_events WHERE session_id = sessions.id)
       AND NOT EXISTS (SELECT 1 FROM api_writes WHERE session_id = sessions.id)
       AND NOT EXISTS (SELECT 1 FROM lifecycle_events WHERE session_id = sessions.id)
+      AND NOT EXISTS (SELECT 1 FROM counter_slices WHERE session_id = sessions.id)
 """
 
 PRUNE_MANIFESTS_SQL = """
