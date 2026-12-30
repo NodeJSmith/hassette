@@ -118,5 +118,5 @@ The pages were tested against a running instance with about 70 app instances.
   - for both: a schedule's time as a time. The server writes it into the trigger text in 24-hour form
   - for Logs: every line in the time range, a start and end around a moment, filter counts, handler names, and Hassette's own warnings by default (#5264)
   - for Diagnostics: counters by time range (#5267); service failures, restarts and freezes (#5268)
-  - for Config: where each setting was set, and an app's defaults (#5271); a rejected edit (#2638); which changes need a restart (#4524)
+  - for Config: where each setting was set, an app's defaults, and an edit Hassette hasn't read (#5271); a rejected edit (#2638); which changes need a restart (#4524)
   - for Apps: searching recorded calls by device. Each app's runs and refused calls are served already (`design/specs/192-last-useful-run/design.md`)

@@ -29,7 +29,7 @@ This is the approved direction for the redesign, covering the Apps, App Detail, 
 - **When a redesigned page ships:** move what it settled into the later sections. Keep an old rule until no page uses it.
 - **The shared shell** (sidebar, status bar, global tokens) hasn't been redesigned. Scope the new styles and tokens to the redesigned page, and leave the shell alone until it gets its own change. The mock-up's sidebar shows the colors it will take then.
 
-`design/research/2026-12-28-ui-direction/mockup.html` is the reference for those pages. Its two token blocks hold the approved light and dark colors, and its CSS holds sizes and spacing. The README beside it records what was rejected and why, the open questions, and the data the backend doesn't serve yet. Every page has an approved mock-up. Get one approved before building a new page.
+`design/research/2026-12-28-ui-direction/mockup.html` is the reference for those pages. Its two token blocks hold the approved light and dark colors, and its CSS holds sizes and spacing. The README beside it records what was rejected and why, the open questions, and the data the backend doesn't serve yet. Every page has an approved mock-up, apart from App Detail's Code tab. Get one approved before building that tab or a new page.
 
 **The look**
 
@@ -107,13 +107,13 @@ People come here because something happened that shouldn't have, or something di
 
 People come here to check what Hassette is running with, usually after changing something. The page is read-only.
 
-- The headline says whether Hassette is using the latest edit. Red is for an edit it rejected: it names the file and the mistake, says Hassette kept the older settings, and says what won't work until it's fixed. Amber is for a change that needs a restart. Otherwise it's green, and says when the settings were last read and how many are overridden.
+- The headline says whether Hassette is using the latest edit. Red is for an edit it rejected: it names the file and the mistake, says Hassette kept the older settings, and says what won't work until it's fixed. Amber is for an edit Hassette hasn't read, since it doesn't watch the file by default in production, and for a change that needs a restart. Otherwise it's green, and says when the settings were last read and how many are overridden.
 - Two lists follow, "Overrides" and "Defaults". Overrides comes first and is always open, because few settings are ever changed. Each row shows the value, with the default under it. A change that needs a restart shows the value in use, with the new one under it in amber.
 - Defaults are in closed groups that share the names of Diagnostics' parts where they cover the same thing. Each group says what it holds and how many settings.
 - A setting goes by a plain name. Opening it shows what it does, its name in the file and, for an override, where it was set. A default doesn't say that it's a default, since the list already does.
-- One search covers every setting by plain name, official name, description and value, and opens each group with a match. When only the official name matches, the row shows it.
+- One search covers every setting by plain name, official name, description and value, and opens each group with a match. While searching, one "All settings" list replaces the other two. When only the official name matches, the row shows it.
 - A value reads the way a person would say it: "12 hours", "On", "Same as log level". A secret says "Set, hidden".
-- An app's Config tab uses the same two lists, without groups or a headline. Its settings go by their names in code, since the app's author chose those, with the author's description under each. A setting the app requires has no default, and goes in Overrides.
+- An app's Config tab uses the same two lists, without groups or a headline. Its settings go by their names in code, since the app's author chose those, with the author's description under each. A setting the app requires has no default, and goes in Overrides. An override says where it was set only when that isn't the config file.
 - When an app's instances have different values for a setting, its row lists each instance with its own. Otherwise the value appears once.
 
 **Diagnostics**

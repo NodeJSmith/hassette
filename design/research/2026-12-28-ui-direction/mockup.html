@@ -259,7 +259,7 @@ button.part:hover { background: var(--hover); }
 .connected.bad .live { background: var(--bad-dot); box-shadow: none; }
 
 /* Config. Values someone set are in full ink; defaults are quieter. */
-.part.setting, .part.group { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+.part.setting { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
 .part.group { grid-template-columns: minmax(0, 1fr) auto; }
 .part.group:disabled { cursor: default; background: none; }
 .setting .value { text-align: end; color: var(--ink-dim); }
@@ -638,6 +638,7 @@ const SAVED = {
   rejected: { title: "Your last edit isn't being used.", tint: "bad",
     detail: "hassette.toml has a mistake, so Hassette kept the settings it read at 03:12. Until you fix it, app changes won't load and a restart would fail.",
     error: ["hassette.toml, saved today at 14:14", "web_api.port: “81a26” isn't a whole number"] },
+  unread: { title: "Your last edit hasn't been read.", tint: "warn", detail: "You saved hassette.toml today at 14:14, and Hassette last read it at 03:12. To use it, pick Reload changed on Apps." },
   waiting: { title: "1 change needs a restart.", tint: "warn", detail: "You changed Log level today at 14:14. Hassette keeps using the old value until it restarts.",
     waiting: ["logging.log_level", "DEBUG", "INFO"] },
 };
@@ -655,7 +656,7 @@ const CONTROLS = {
   page: ["Page", { apps: "Apps", detail: "App Detail", logs: "Logs", diagnostics: "Diagnostics", config: "Config" }],
   situation: ["Situation", { 0: "Refused call", 1: "Failure", 2: "All fine", 3: "Complex triggers" }],
   health: ["Hassette itself (Diagnostics)", { ok: "Working", lost: "No Home Assistant", failed: "A part failed", gaps: "History missing" }],
-  saved: ["Settings file (Config)", { ok: "In use", rejected: "Has a mistake", waiting: "Needs a restart" }],
+  saved: ["Settings file (Config)", { ok: "In use", rejected: "Has a mistake", unread: "Not read yet", waiting: "Needs a restart" }],
   look: ["Theme", { light: "Light", dark: "Dark" }],
   width: ["Width", { desktop: "Desktop", phone: "Phone" }],
 };
@@ -1184,7 +1185,7 @@ function settingGroups(find) {
     const own = all.filter((setting) => (find ? matches(setting) : !isChanged(setting)));
     if (!own.length) return "";
     const open = find || state.groups.includes(name);
-    const count = find ? plural(own.length, "match").replace("matchs", "matches") : plural(own.length, "setting");
+    const count = find ? `${own.length} ${own.length === 1 ? "match" : "matches"}` : plural(own.length, "setting");
     return `<div class="piece"><button class="part group" ${find ? "disabled" : `data-group="${name}"`} aria-expanded="${Boolean(open)}"><span><b>${name}</b><span class="dim">${does}</span></span><span class="status dim">${count}</span></button>
       ${open ? `<div class="settings">${own.map((setting) => settingRow(setting, find)).join("")}</div>` : ""}</div>`;
   }).join("");
@@ -1352,7 +1353,7 @@ document.addEventListener("input", (event) => {
   Object.assign(state, { search: value, allCalls: false });
   $("#list").innerHTML = show(appList());
 });
-// A link can open one page: #logs, #detail or #apps.
+// A link can open one page, such as #logs.
 if (location.hash.slice(1) in CONTROLS.page[1]) state.page = location.hash.slice(1);
 draw();
 </script>
