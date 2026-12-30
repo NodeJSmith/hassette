@@ -33,7 +33,7 @@ def test_logs_tab_deep_link(page: Page, base_url: str) -> None:
     page.goto(base_url + "/apps/my_app/logs")
     page.wait_for_load_state("networkidle")
     # Logs tab content should be visible, not the handlers tab
-    logs_section = page.locator("[data-testid='logs-section']")
+    logs_section = page.locator("[data-testid='log-view']")
     expect(logs_section).to_be_visible(timeout=DATA_LOAD_TIMEOUT_MS)
     # The Activity tab's lines aren't on this tab
     handler_list = page.locator("[data-testid='handler-lines']")
@@ -77,42 +77,6 @@ def test_picked_handler_persists_on_refresh(page: Page, base_url: str) -> None:
     expect(page.locator("[data-testid='handler-details']")).to_be_visible(timeout=DATA_LOAD_TIMEOUT_MS)
     page.reload()
     expect(page.locator("[data-testid='handler-details']")).to_be_visible(timeout=DATA_LOAD_TIMEOUT_MS)
-
-
-def test_logs_tab_with_level_filter_deep_link(page: Page, base_url: str) -> None:
-    """Navigating to /logs?level=ERROR shows logs filtered to ERROR."""
-    page.goto(base_url + "/logs?level=ERROR")
-    page.wait_for_load_state("networkidle")
-    page.locator("[data-testid='log-table']").wait_for(timeout=DATA_LOAD_TIMEOUT_MS)
-    # Open the level filter popover, then check filter shows ERROR
-    page.locator("[data-testid='sort-level'] [data-testid='filter-btn']").click()
-    level_filter = page.locator("[data-testid='filter-level']")
-    expect(level_filter).to_be_visible()
-    selected_value = level_filter.evaluate("el => el.value")
-    assert selected_value == "ERROR", f"Expected level filter to be ERROR, got {selected_value}"
-
-
-def test_logs_tab_filter_persists_on_refresh(page: Page, base_url: str) -> None:
-    """Setting log level filter and refreshing restores the filter."""
-    page.goto(base_url + "/logs")
-    page.wait_for_load_state("networkidle")
-    # Open the level filter popover and set to ERROR
-    page.locator("[data-testid='sort-level'] [data-testid='filter-btn']").click()
-    level_filter = page.locator("[data-testid='filter-level']")
-    expect(level_filter).to_be_visible()
-    level_filter.select_option("ERROR")
-    page.wait_for_timeout(ANIMATION_SETTLE_MS)
-    # URL should contain ?level=ERROR
-    expect(page).to_have_url(re.compile(r"level=ERROR"))
-    # Reload the page
-    page.reload()
-    page.wait_for_load_state("networkidle")
-    # Re-open the filter popover and verify ERROR persisted
-    page.locator("[data-testid='sort-level'] [data-testid='filter-btn']").click()
-    level_filter = page.locator("[data-testid='filter-level']")
-    expect(level_filter).to_be_visible()
-    selected_value = level_filter.evaluate("el => el.value")
-    assert selected_value == "ERROR", f"Expected level filter to be ERROR after reload, got {selected_value}"
 
 
 def test_apps_dropdown_and_search_persist_on_refresh(page: Page, base_url: str) -> None:

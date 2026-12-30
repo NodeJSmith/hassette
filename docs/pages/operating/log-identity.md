@@ -30,24 +30,24 @@ An app's log view and `hassette log --app <key>` select lines by subject, whiche
 
 ### Execution
 
-The execution ID marks one run of a handler or job. Every line written during that run carries it, whichever logger wrote it. Console output shows its last eight characters after an `@`. The [Debug Handler](../web-ui/debug-handler.md) page lists every line from one run. [`hassette execution <id>`](../cli/commands.md#hassette-execution) does the same on the command line. It takes the full ID. `hassette listener <id>` and `hassette job <id>` list it in their Execution ID column, but a terminal table shortens it. Add `--json` or pipe the output to get the full ID.
+The execution ID marks one run of a handler or job. Every line written during that run carries it, whichever logger wrote it. Console output shows its last eight characters after an `@`. A run's [execution detail page](../web-ui/execution-detail.md) lists its lines. [`hassette execution <id>`](../cli/commands.md#hassette-execution) does the same on the command line. It takes the full ID. `hassette listener <id>` and `hassette job <id>` list it in their Execution ID column, but a terminal table shortens it. Add `--json` or pipe the output to get the full ID.
 
 ## What Log Views Show by Default
 
-Every log view and `hassette log` apply one default: app-authored lines, plus framework lines at WARNING and above. The Logs page, an app's logs, an execution's logs, `hassette log` and `hassette execution` all show the same set. A Hassette error or warning, such as a lost connection to Home Assistant, never hides behind the default.
+Every log view and `hassette log` apply one default: app-authored lines, plus framework lines at WARNING and above. The Logs page, an app's logs, an execution's logs, `hassette log` and `hassette execution` all apply it. The Logs page and an app's logs tab also leave out app `DEBUG` lines until asked for. A Hassette error or warning, such as a lost connection to Home Assistant, never hides behind the default. The Logs page opened around a run or a line lists every line in that stretch.
 
-Framework lines below WARNING take one opt-in. The **all framework lines** checkbox adds them to every web UI log view, and the browser remembers it. `--author all` does the same for `hassette log` and `hassette execution`. `--author app` and `--author framework` each show one author only, with no WARNING floor.
+Framework lines below WARNING take one opt-in. On the Logs page and an app's logs tab, picking a **Level** or a handler, or searching, lists them. So do the links on the [**Not listed**](../web-ui/logs.md#lines-not-listed) line. An execution's logs have an **all framework lines** checkbox, and the browser remembers it. `--author all` does the same for `hassette log` and `hassette execution`. `--author app` and `--author framework` each show one author only, with no WARNING floor.
 
-The web UI marks framework lines with a **Framework** badge. The CLI's Author column reads `framework`. Console output prefixes the subject with `hassette:`, as in `[hassette:garage_door]`.
+An execution's logs mark framework lines with a **Framework** badge. The CLI's Author column reads `framework`. Console output prefixes the subject with `hassette:`, as in `[hassette:garage_door]`.
 
 ### The Opt-In and `framework_log_level`
 
 The opt-in and an app's `framework_log_level` control different stages. `framework_log_level` sets how much detail Hassette writes about that app. The opt-in sets whether log views show it.
 
-With `framework_log_level = "DEBUG"` and the opt-in off, Hassette writes and stores its debug lines about the app, but log views hide them. Seeing them takes two settings:
+With `framework_log_level = "DEBUG"` and no opt-in, Hassette writes and stores its debug lines about the app, but log views hide them. Seeing them takes two settings:
 
 - `framework_log_level = "DEBUG"` on the app, in `hassette.toml`
-- the opt-in: the **all framework lines** checkbox in the web UI, or `--author all` on the CLI
+- the opt-in: **Level: Debug** on the Logs page, or `--author all` on the CLI
 
 ```toml
 --8<-- "pages/operating/snippets/see_framework_debug_lines.toml"
@@ -60,10 +60,10 @@ With `framework_log_level = "DEBUG"` and the opt-in off, Hassette writes and sto
 The author and subject of an error line point to where the problem lives.
 
 - **An `app` line** comes from the app's own code or a library it attached. The fix belongs in the app.
-- **A `framework` ERROR with an app subject** is Hassette reporting on that app. "Handler error" and "Job error" lines are this kind. The traceback below the message shows where the exception started. A traceback ending in the app's file points at the app. One ending inside `hassette` points at Hassette, or at the app call just above it.
+- **A `framework` ERROR with an app subject** is Hassette reporting on that app. A failed handler or job logs this way, as in `garage_door.Bus failed: ValueError: ...`. The traceback below the message shows where the exception started. A traceback ending in the app's file points at the app. One ending inside `hassette` points at Hassette, or at the app call just above it.
 - **A `framework` ERROR with no subject** concerns Hassette itself, such as the Home Assistant connection or the database.
 
-Framework WARNING lines about an app, such as a handler timeout, stay hidden until the opt-in is on. The app's page records every timeout and error regardless of log settings.
+Framework `WARNING` lines about an app, such as a handler timeout, show by default. The app's page records every timeout and error regardless of log settings.
 
 When the default view shows nothing wrong, the opt-in plus `framework_log_level = "DEBUG"` or `hassette app debug <key> on` (see [The Opt-In and `framework_log_level`](#the-opt-in-and-framework_log_level)) is the next step. Hassette's lifecycle, listener, job and API detail about the app then appears beside the app's own lines.
 

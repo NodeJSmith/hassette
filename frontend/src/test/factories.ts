@@ -44,6 +44,7 @@ type AppHealth = components["schemas"]["AppHealth"];
 type ListenerSummary = components["schemas"]["ListenerSummary"];
 type JobSummary = components["schemas"]["JobSummary"];
 type LogEntry = components["schemas"]["LogEntry"];
+type LogCountGroup = components["schemas"]["LogCountGroup"];
 type TelemetryStatusResponse = components["schemas"]["TelemetryStatusResponse"];
 type AppInstance = components["schemas"]["AppInstance"];
 type Execution = components["schemas"]["Execution"];
@@ -450,4 +451,17 @@ export function createServiceStatusEntry(overrides: Partial<ServiceStatusEntry> 
     ready_phase: null,
     ...overrides,
   } satisfies ServiceStatusEntry;
+}
+
+export function createLogCountGroup(overrides: Partial<LogCountGroup> = {}): LogCountGroup {
+  return {
+    app_key: "stair_lights",
+    handler_method: null,
+    handler_kind: null,
+    level: "INFO",
+    author: "app",
+    count: 1,
+    latest_timestamp: FIXED_TEST_TIMESTAMP,
+    ...overrides,
+  };
 }

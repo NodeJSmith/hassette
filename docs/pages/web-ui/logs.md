@@ -1,87 +1,74 @@
 # Read and Filter Logs
 
-The Logs page streams log entries from every app and framework component in real time. Filter and search controls narrow the view to specific entries.
+The Logs page lists the log lines from every app and from Hassette, newest first. Each line shows its time, its app, and the whole message.
 
 ![Logs page](../../_static/web_ui_logs.png)
 
-## Filtering and Search
+The headline counts the errors in the selected time range, or the warnings when there are no errors. It says where the latest one came from. Its **Show errors** or **Show warnings** link filters the list to them.
 
-The filter controls narrow the table to specific entries.
+## Filter and Sort
 
-**Level** sets the minimum severity shown. It defaults to INFO. Options are: All levels, DEBUG+, INFO+, WARNING+, ERROR+, and CRITICAL only.
+| Control | What it does |
+|---|---|
+| **App** | Lists one app's lines. **Hassette** lists the lines Hassette wrote. |
+| **Handler** | Lists the lines from one handler or scheduled job, by method name. |
+| **Level** | Lists any mix of Error, Warning, Info, and Debug. Error includes `CRITICAL`. |
+| **Sort** | Orders by newest, oldest, level with the worst first, or app. With one app picked, **App** becomes **Handler**. |
+| **Search** | Matches the message, traceback, function, logger name, app key, and handler or job name. |
 
-Hassette stores a custom level as the nearest standard level below it, or as DEBUG if it falls below DEBUG. A `SUCCESS` line at level 25 appears as INFO, and a `TRACE` line at level 5 appears as DEBUG. Custom-level lines stored by an earlier version all appear as INFO, whatever their number.
+Each **App**, **Handler**, and **Level** option shows how many lines it would list. The filters and the sort are kept in the address, so a filtered view can be bookmarked.
 
-**App** narrows the table to one app key.
+Hassette stores a custom level as the nearest standard level below it, or as `DEBUG` if it falls below `DEBUG`. A `SUCCESS` line at level 25 appears as Info, and a `TRACE` line at level 5 appears as Debug. Custom-level lines stored by an earlier version all appear as Info, whatever their number.
 
-**Function** filters the function name column by substring. Any part of a function name matches.
+## Lines Not Listed
 
-**Search** matches against both message content and logger name.
+The default list leaves out every debug line and Hassette's own info lines. Hassette's warnings and errors are listed with everyone else's.
 
-## Hassette's Own Lines
+A **Not listed** line above the list counts what was left out. Each count is a link that lists those lines. Picking the **Info** or **Debug** level, picking a handler or **Hassette**, or searching also lists the ones that match.
 
-By default, every log view shows app-authored lines plus Hassette's own lines at WARNING and above. Hassette's lines carry a **Framework** badge at the start of the message. That includes lines it writes about an app, such as listener and API activity.
+## Open a Line
 
-The **all framework lines** checkbox in the table footer adds the rest of Hassette's lines: its DEBUG and INFO output. The checkbox is one setting shared by every log view: the Logs page, an app's logs, and an execution's logs. The browser remembers it.
+Picking a line opens it in place. An opened line shows:
 
-## Entry Count
+- the traceback, when the line recorded one
+- the handler or scheduled job that was running, or outside a run the function that wrote it
+- the logger name and line number
+- **Open this run**, for a line written by a handler or job
+- **Logs around this time**, unless the line is already marked in that view
+- **Copy**, which copies the line and its traceback
 
-The footer shows how many entries match. When the result exceeds 200, the footer reads "showing 200 of N". Narrowing the filters surfaces specific entries.
-
-## Trace a Single Execution
-
-Appending `?execution_id=<id>` to the URL filters the table to entries from one handler or job execution. The [Debug Handler](debug-handler.md) page links here automatically from execution history. To build the URL by hand, use the full execution ID. The Execution column, console output, and the `hassette listener <id>` and `hassette job <id>` tables all shorten it, and a shortened ID matches nothing. Copy the full ID from the [log detail drawer](#log-detail-drawer), or add `--json` to either command.
-
-When an execution ID filter is active, the other filters use local state. They do not modify the URL, so the execution ID stays intact as the view is refined.
-
-## Log Table Columns
-
-The table is sorted by timestamp descending by default. Sortable columns toggle between descending and ascending on click.
-
-| Column | Sortable | Filterable | Description |
-|---|---|---|---|
-| Level | Yes | Yes (dropdown) | Severity badge: DEBUG, INFO, WARNING, ERROR, CRITICAL |
-| Timestamp | Yes (default desc) | No | Time the entry was recorded |
-| App | Yes | Yes (dropdown) | App key, or blank for Hassette's own lines that aren't about an app |
-| Instance | No | No | Instance name for multi-instance apps |
-| Execution | No | No | Execution ID linking to a handler invocation |
-| Function | Yes | Yes (text input) | Python function that emitted the log |
-| Module | No | No | Python module name |
-| Message | Yes | No | Log message text, with a **Framework** badge on lines Hassette wrote |
-
-## Column Picker
-
-The grid icon in the table footer opens a column picker. Each column has a checkbox to toggle visibility. Level and Message are required and cannot be hidden.
-
-Some columns auto-hide at narrow viewport widths. Those columns appear disabled in the popover with a "Hidden at this screen size" tooltip. They cannot be toggled until the viewport widens. **Reset to defaults** restores the default column set.
+![A log line opened to show its traceback](../../_static/web_ui_detail_log_line.png)
 
 !!! note
-    The column picker does not appear on mobile viewports. The table uses a compact layout there instead.
+    **Copy** needs a secure page. Browsers block the clipboard on plain HTTP from another machine.
 
-## Log Detail Drawer
+## New Lines
 
-Clicking any row opens the detail drawer with the complete entry.
+New lines appear as they are logged. While a line is open, or once a second page is loaded, they wait behind a **Show new lines** link, so the list stays still.
 
-![Log detail drawer](../../_static/web_ui_detail_log_drawer.png)
+A long range loads in pages. **Show more lines** at the end of the list loads the next one.
 
-The drawer opens with a severity badge and full timestamp. Below them, the full message appears in a scrollable block with a copy button. Entries with exception info show a separate code block beneath the message, with its own copy button.
+## Logs Around a Time
 
-A metadata grid follows. It lists app (linked to its detail page), instance, execution ID, function name, module, line number, and logger name. The execution ID has a copy button.
+**Logs around this time** shows every app's lines for five minutes either side of a moment. Debug lines and Hassette's info lines are included. The lines from the run that was followed there are marked in blue.
 
-![Log detail drawer showing an exception traceback](../../_static/web_ui_detail_log_drawer_exception.png)
+A link at each end of the list adds five more minutes. No time range is selected in this view. Picking one returns to the latest logs.
 
-The arrow keys move between entries without closing the drawer. Escape closes it.
+The address names the moment, so it can be shared:
 
-On desktop and tablet the drawer opens as a side panel. On mobile it appears as a bottom sheet.
+| Address | Shows |
+|---|---|
+| `/logs?at=<seconds since 1970>` | the lines around that time |
+| `/logs?execution_id=<id>` | the lines around one handler or job run, with its own lines marked |
 
-## Live Streaming
+The full execution ID is needed. The console output and the `hassette listener <id>` and `hassette job <id>` tables shorten it. Add `--json` to either command for the full value.
 
-New entries appear as they arrive. No refresh needed.
+## One App's Logs
 
-Streaming is active only when the table is sorted by timestamp, the default. Sorting by any other column pauses streaming so incoming entries do not disrupt the sort order. A "paused" button appears in the footer. It resets the sort to timestamp-descending and resumes live updates.
+The **logs** tab on an app's page is the same list for that app, without the **App** dropdown. Its headline counts only that app and names the handler the latest problem came from.
 
 ## Related pages
 
 - [Web UI overview](index.md): layout, navigation, and how to enable the UI
-- [Debug a Failing Handler](debug-handler.md): execution history with links to filtered logs for each run
+- [Debug a Failing Handler](debug-handler.md): execution history with each run's logs
 - [Database and Telemetry](../core-concepts/database-telemetry.md): how log entries are persisted and retained

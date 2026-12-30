@@ -134,11 +134,10 @@ def test_app_detail_logs_tab(page: Page, base_url: str) -> None:
     expect(logs_tab_btn).to_be_visible()
     logs_tab_btn.click()
     page.wait_for_timeout(EXTENDED_SETTLE_MS)
-    logs_section = page.locator("[data-testid='logs-section']")
+    logs_section = page.locator("[data-testid='log-view']")
     expect(logs_section).to_be_visible()
     # App-specific log messages should be present
-    entries_badge = page.locator("text=/\\d+ entries/")
-    expect(entries_badge).to_be_visible(timeout=DATA_LOAD_TIMEOUT_MS)
+    expect(logs_section).to_contain_text("MyApp initialized", timeout=DATA_LOAD_TIMEOUT_MS)
     body = page.locator("body")
     expect(body).to_contain_text("MyApp initialized")
     # Core-only messages should NOT appear (filtered by app_key)

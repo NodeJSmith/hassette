@@ -1,5 +1,3 @@
-import type { LogAuthorQuery } from "@/api/endpoints";
-
 export const queryKeys = {
   config: () => ["config"] as const,
   systemStatus: () => ["system-status"] as const,
@@ -11,8 +9,11 @@ export const queryKeys = {
   },
   /** Every registration ever recorded, unlike `allListeners`, which follows the time range. */
   listenersForJump: () => ["jump-listeners"] as const,
-  recentLogs: (appKey?: string, executionId?: string | null, author?: LogAuthorQuery) =>
-    ["recent-logs", appKey ?? null, executionId ?? null, author ?? null] as const,
+  logs: (query: object) => ["logs", query] as const,
+  logCounts: (query: object) => ["log-counts", query] as const,
+  newLogCounts: Object.assign((query: object) => ["new-log-counts", query] as const, {
+    prefix: ["new-log-counts"] as const,
+  }),
   allListeners: () => ["all-listeners"] as const,
   allJobs: () => ["all-jobs"] as const,
   jobsForJump: () => ["jump-jobs"] as const,
@@ -23,7 +24,7 @@ export const queryKeys = {
     base: (search: string, limit: number) => ["device-calls", search, limit] as const,
     prefix: () => ["device-calls"] as const,
   },
-  executionDetail: (executionId: string) => ["execution-detail", executionId] as const,
+  executionDetail: (executionId: string, author?: "all") => ["execution-detail", executionId, author ?? null] as const,
   timeline: {
     base: (appKey: string, instanceName: string | undefined, filters: readonly unknown[]) =>
       ["timeline", appKey, instanceName ?? null, ...filters] as const,

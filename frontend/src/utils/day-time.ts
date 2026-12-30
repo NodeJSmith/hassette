@@ -23,21 +23,8 @@ export function dayName(ts: number, nowMs: number): DayName {
   return then === yesterday.toDateString() ? "Yesterday" : "Earlier";
 }
 
-/** The time with its day, for a list that isn't split by day: "Today 4:14 PM", "Dec 24 5:10 PM". */
-export function dayAndTime(ts: number, nowMs: number): string {
-  const day = dayName(ts, nowMs);
-  const label = day === "Earlier" ? monthAndDay(ts) : day;
-  return `${label} ${clockTime(ts)}`;
-}
-
-/** The time as it reads inside a sentence: "today at 3:12 AM", "yesterday at 9:00 PM", "on Dec 24 at 5:10 PM". */
-export function momentText(ts: number, nowMs: number): string {
-  const day = dayName(ts, nowMs);
-  return `${day === "Earlier" ? `on ${monthAndDay(ts)}` : day.toLowerCase()} at ${clockTime(ts)}`;
-}
-
-/** "3:22:09 PM", for a list where runs seconds apart matter. */
-export function clockTimeWithSeconds(ts: number): string {
+/** "4:15:09 PM", for lines that can be a second apart. */
+export function clockTimeSeconds(ts: number): string {
   return new Date(ts * MS_PER_SECOND).toLocaleTimeString("en-US", {
     hour: "numeric",
     minute: "2-digit",
@@ -46,10 +33,21 @@ export function clockTimeWithSeconds(ts: number): string {
   });
 }
 
-/** The heading over one day of a list: "Today", "Yesterday", "Dec 24". */
-export function dayHeading(ts: number, nowMs: number): string {
+/** "Today", "Yesterday" or "Dec 24". */
+export function dayLabel(ts: number, nowMs: number): string {
   const day = dayName(ts, nowMs);
   return day === "Earlier" ? monthAndDay(ts) : day;
+}
+
+/** The time with its day, for a list that isn't split by day: "Today 4:14 PM", "Dec 24 5:10 PM". */
+export function dayAndTime(ts: number, nowMs: number): string {
+  return `${dayLabel(ts, nowMs)} ${clockTime(ts)}`;
+}
+
+/** The time as it reads inside a sentence: "today at 3:12 AM", "yesterday at 9:00 PM", "on Dec 24 at 5:10 PM". */
+export function momentText(ts: number, nowMs: number): string {
+  const day = dayName(ts, nowMs);
+  return `${day === "Earlier" ? `on ${monthAndDay(ts)}` : day.toLowerCase()} at ${clockTime(ts)}`;
 }
 
 /** When something happens, inside a sentence: "today 4:14 PM", "tomorrow 2:15 AM", "Dec 24 5:10 PM". */
@@ -67,5 +65,5 @@ export function nextRunAt(ts: number, nowMs: number): string {
 
 /** A day with a time of it: "today at 3:12 AM", "yesterday at 9:00 PM", "Dec 24 at 5:10 PM". */
 export function dayAtTime(ts: number, nowMs: number, time: string): string {
-  return `${dayHeading(ts, nowMs).replace(/^(Today|Yesterday)$/, (day) => day.toLowerCase())} at ${time}`;
+  return `${dayLabel(ts, nowMs).replace(/^(Today|Yesterday)$/, (day) => day.toLowerCase())} at ${time}`;
 }

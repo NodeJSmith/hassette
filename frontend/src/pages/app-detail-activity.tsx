@@ -18,7 +18,7 @@ import { useTimeScope } from "@/hooks/use-time-scope";
 import { queryKeys } from "@/lib/query-keys";
 import { cn } from "@/lib/utils";
 import { executionPath, urlKindFor } from "@/utils/app-routes";
-import { clockTimeWithSeconds } from "@/utils/day-time";
+import { clockTimeSeconds } from "@/utils/day-time";
 import { lastDotSegment, pluralize } from "@/utils/format";
 import type { HandlerLine } from "@/utils/handler-lines";
 import { type EntityName, isFailedRun, triggerSentence } from "@/utils/run-description";
@@ -91,7 +91,7 @@ function RowSummary({
   return (
     <>
       <span className="text-end font-semibold max-mobile:col-start-2 max-mobile:row-start-1 max-mobile:text-start max-mobile:text-[15px]">
-        {clockTimeWithSeconds(ts)}
+        {clockTimeSeconds(ts)}
       </span>
       <span
         className={cn(

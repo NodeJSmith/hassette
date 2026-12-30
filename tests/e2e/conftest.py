@@ -281,10 +281,85 @@ def make_log_records_from_buffer(handler: RecordingLogCaptureHandler):
     return _get_log_records
 
 
+def make_log_page_from_buffer(handler: RecordingLogCaptureHandler):
+    """Return stand-ins for ``get_log_page`` and ``get_log_counts``, which the Logs list reads.
+
+    They cover the filters the e2e tests use: level, app, author and search, in one page.
+    """
+
+    def matching(app_key: str | None, search: str | None) -> list[dict]:
+        # The buffer's records all carry seq 0, so their position stands in for the database id.
+        rows = [{**e.to_dict(), "id": index, "handler": None} for index, e in enumerate(handler.captured, 1)]
+        if app_key is not None:
+            rows = [r for r in rows if r.get("app_key") == app_key]
+        if search:
+            rows = [r for r in rows if search.lower() in r["message"].lower()]
+        return rows
+
+    def newest_id() -> int:
+        return len(handler.captured)
+
+    async def _get_log_page(
+        *,
+        sort: str = "newest",
+        app_key: str | None = None,
+        levels: list[str] | None = None,
+        search: str | None = None,
+        author: QueryAuthor | None = None,
+        **_unused: object,
+    ) -> tuple[list[dict], str | None, int]:
+        rows = matching(app_key, search)
+        if levels:
+            rows = [r for r in rows if r["level"] in levels]
+        if author is None:
+            rows = [r for r in rows if r["author"] == "app" or r["level"] in WARNING_AND_ABOVE_LEVEL_NAMES]
+        elif author != "all":
+            rows = [r for r in rows if r["author"] == author]
+        rows.sort(key=lambda r: r["timestamp"], reverse=sort != "oldest")
+        return rows, None, newest_id()
+
+    async def _get_log_counts(
+        *,
+        app_key: str | None = None,
+        search: str | None = None,
+        after_id: int | None = None,
+        **_unused: object,
+    ) -> tuple[list[dict], int]:
+        groups: dict[tuple, dict] = {}
+        for row in matching(app_key, search):
+            if after_id is not None and row["id"] <= after_id:
+                continue
+            key = (row.get("app_key"), row["level"], row["author"])
+            group = groups.setdefault(
+                key,
+                {
+                    "app_key": key[0],
+                    "handler_method": None,
+                    "handler_kind": None,
+                    "level": key[1],
+                    "author": key[2],
+                    "count": 0,
+                    "latest_timestamp": row["timestamp"],
+                },
+            )
+            group["count"] += 1
+            group["latest_timestamp"] = max(group["latest_timestamp"], row["timestamp"])
+        return list(groups.values()), newest_id()
+
+    return _get_log_page, _get_log_counts
+
+
+def wire_log_queries(hassette, handler: RecordingLogCaptureHandler) -> None:
+    """Serve every log endpoint from the seeded capture buffer."""
+    telemetry = hassette.telemetry_query_service
+    telemetry.get_log_records = make_log_records_from_buffer(handler)
+    telemetry.get_log_page, telemetry.get_log_counts = make_log_page_from_buffer(handler)
+
+
 @pytest.fixture(scope="session")
 def fastapi_app(mock_hassette, runtime_query_service, log_handler, ensure_spa_built):  # noqa: ARG001
     """Create the FastAPI app instance."""
-    mock_hassette.telemetry_query_service.get_log_records = make_log_records_from_buffer(log_handler)
+    wire_log_queries(mock_hassette, log_handler)
 
     # Wire log_handler as the capture_handler on the mock logging_service so
     # RuntimeQueryService.on_initialize() can reach it via hassette.logging_service.capture_handler.
@@ -296,7 +371,7 @@ def fastapi_app(mock_hassette, runtime_query_service, log_handler, ensure_spa_bu
 @pytest.fixture(scope="session")
 def fastapi_app_starting(mock_hassette_starting, runtime_query_service_starting, log_handler, ensure_spa_built):  # noqa: ARG001
     """Create the FastAPI app instance backed by the 'starting'-status mock Hassette."""
-    mock_hassette_starting.telemetry_query_service.get_log_records = make_log_records_from_buffer(log_handler)
+    wire_log_queries(mock_hassette_starting, log_handler)
     mock_hassette_starting.logging_service.capture_handler = log_handler
 
     return create_fastapi_app(mock_hassette_starting)

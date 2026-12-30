@@ -10,7 +10,7 @@ import { TEXT_LINK_CLASS } from "@/components/new-look/text-link";
 import { Traceback } from "@/components/new-look/traceback";
 import { queryKeys } from "@/lib/query-keys";
 import { cn } from "@/lib/utils";
-import { clockTimeWithSeconds } from "@/utils/day-time";
+import { clockTimeSeconds } from "@/utils/day-time";
 import { MS_PER_SECOND, pluralize } from "@/utils/format";
 import { callDevices, type EntityName, isRefused, type RunCause, triggerSentence } from "@/utils/run-description";
 
@@ -140,7 +140,7 @@ function LoggedLine({ entry }: { entry: LogEntry }) {
   const level = LEVEL_WORDS[entry.level];
   return (
     <div className="py-0.5">
-      <span className="text-[var(--look-ink-dim)]">{clockTimeWithSeconds(entry.timestamp)}</span>{" "}
+      <span className="text-[var(--look-ink-dim)]">{clockTimeSeconds(entry.timestamp)}</span>{" "}
       {level && <span className={level.className}>{level.text} </span>}
       {entry.message}
       {entry.exc_info && <Traceback text={entry.exc_info} />}
@@ -207,7 +207,7 @@ export function OpenedRun({ runs, name, from }: OpenedRunProps) {
               {runs.length > 1 && (
                 <span className="text-[var(--look-ink-dim)]">
                   {" "}
-                  at {clockTimeWithSeconds(entry.run.execution.execution_start_ts)}
+                  at {clockTimeSeconds(entry.run.execution.execution_start_ts)}
                 </span>
               )}
             </Line>
@@ -268,8 +268,8 @@ export function OpenedMiss({ entry, name }: { entry: MissEntry; name: EntityName
           </Line>
           {miss.count > 1 && (
             <Nothing>
-              {miss.count} times between {clockTimeWithSeconds(miss.first_ts)} and {clockTimeWithSeconds(miss.last_ts)}.
-              This is the last one.
+              {miss.count} times between {clockTimeSeconds(miss.first_ts)} and {clockTimeSeconds(miss.last_ts)}. This is
+              the last one.
             </Nothing>
           )}
         </Section>
