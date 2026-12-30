@@ -1,16 +1,17 @@
 import { useState } from "react";
 
+import { Dot, type DotTone } from "@/components/new-look/dot";
 import { LogsAroundLink } from "@/components/new-look/logs-around-link";
 import { DayHeading } from "@/components/new-look/new-look-page";
 import { OpenRow } from "@/components/new-look/open-row";
 import { Panel } from "@/components/new-look/panel";
 import { TEXT_LINK_CLASS } from "@/components/new-look/text-link";
+import { CODE_BLOCK_CLASS } from "@/components/new-look/traceback";
 import { cn } from "@/lib/utils";
 import { clockTimeSeconds, dayLabel } from "@/utils/day-time";
 
 import type { ActivityEntry } from "./activity-model";
 import { CodeText } from "./code-text";
-import { Dot, type DotTone } from "./dot";
 
 /** How many activity entries show before "Show more". */
 const PAGE_SIZE = 40;
@@ -60,11 +61,7 @@ function EventRow({ entry, open, onToggle, day, unnamed = false }: EventRowProps
         <p className="m-0">
           <CodeText text={entry.meaning} />
         </p>
-        {entry.detail && (
-          <pre className="mt-1.5 mb-2.5 overflow-x-auto rounded-lg bg-[var(--look-page)] px-3.5 py-3 font-[family-name:var(--font-mono)] text-[13px] leading-[1.55] whitespace-pre-wrap">
-            {entry.detail}
-          </pre>
-        )}
+        {entry.detail && <pre className={cn(CODE_BLOCK_CLASS, "mt-1.5 mb-2.5")}>{entry.detail}</pre>}
         <p className="mt-1.5 mb-0">
           <LogsAroundLink at={entry.ts} />
         </p>

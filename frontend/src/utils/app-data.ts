@@ -79,6 +79,16 @@ export function instanceLiveError(
   return entry ? entry.exception : inst.error_message;
 }
 
+/** The type name of the exception behind `instanceLiveError`, read from the same source. */
+export function instanceLiveErrorType(
+  live: LiveAppStatus,
+  row: StatusRow,
+  inst: { instance_name: string; error_type?: string | null },
+): string | null | undefined {
+  const entry = liveInstanceEntry(live, row, inst.instance_name);
+  return entry ? entry.exception_type : inst.error_type;
+}
+
 /** One instance's needs-restart flag: an applying delta's, else the snapshot instance's. A newer delta with no flag
  *  does clear a cached one: revisions order the two, so the delta is the later write. */
 export function instanceLiveNeedsRestart(

@@ -1,12 +1,14 @@
 import { toast } from "sonner";
 
 import { type AppManifest, setDebugCapture } from "@/api/endpoints";
+import { Dot } from "@/components/new-look/dot";
 import { Dropdown } from "@/components/new-look/dropdown";
 import { PILL_CLASS } from "@/components/new-look/new-look-page";
 import { ActionButtons } from "@/components/shared/action-buttons";
 import { useAsyncAction } from "@/hooks/use-async-action";
 import { cn } from "@/lib/utils";
-import { nameList, planActions, shortState } from "@/utils/instances";
+import { nameList } from "@/utils/format";
+import { planActions, shortState } from "@/utils/instances";
 
 import type { AppState } from "./app-detail-status";
 
@@ -98,12 +100,7 @@ export function AppDetailHeader(props: HeaderProps) {
           {manifest.display_name}
         </h1>
         <p className="m-0 flex items-center gap-2 text-sm text-[var(--look-ink-dim)]" data-testid="app-status">
-          {allRunning && (
-            <span
-              className="inline-block size-2.5 shrink-0 rounded-full bg-[var(--look-good-dot)]"
-              aria-hidden="true"
-            />
-          )}
+          {allRunning && <Dot tone="good" />}
           <span>{statusText}</span>
         </p>
         {manifest.description && (

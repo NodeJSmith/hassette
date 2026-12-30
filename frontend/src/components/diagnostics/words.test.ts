@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 
-import { countedText, joined, lengthText, timesText } from "./words";
+import { nameList } from "@/utils/format";
+
+import { countedText, lengthText, timesText } from "./words";
 
 describe("diagnostics words", () => {
   it("says a length of time in the two largest units", () => {
@@ -20,6 +22,6 @@ describe("diagnostics words", () => {
     expect([1, 2, 3].map(timesText)).toEqual(["once", "twice", "3 times"]);
     expect(countedText("Runs not saved", 12)).toBe("12 runs not saved");
     expect(countedText("Restarts and status changes not saved", 1)).toBe("Restarts and status changes not saved: 1");
-    expect(joined(["a", "b", "c"])).toBe("a, b and c");
+    expect(nameList(["a", "b", "c"])).toBe("a, b and c");
   });
 });

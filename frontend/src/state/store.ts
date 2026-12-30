@@ -42,6 +42,7 @@ export interface AppStatusEntry {
   previous_status?: ResourceStatus | null;
   class_name?: string | null;
   exception?: string | null;
+  exception_type?: string | null;
   /** Set when the instance needs a hassette restart; the first flag stands until restart. */
   needs_restart?: NeedsRestart | null;
 }

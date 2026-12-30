@@ -475,6 +475,22 @@ describe("App — FailedAppsAlert", () => {
     expect(banner.textContent).toContain("degraded_app");
   });
 
+  it.each([
+    ["/apps/failed_app", false],
+    ["/apps/failed_app/logs", false],
+    ["/apps/other_app", true],
+  ])("says a failed app once: on %s the banner shows is %s", async (path, shown) => {
+    // A second failed app, so the banner is there to wait for on every page.
+    seedManifests([
+      createAppSummary({ app_key: "failed_app", display_name: "Failed App", status: "failed" }),
+      createAppSummary({ app_key: "broken_app", display_name: "Broken App", status: "failed" }),
+    ]);
+    mockUseLocation.mockReturnValue([path, vi.fn()]);
+    render(<App />);
+    const banner = await screen.findByTestId(ALERT_BANNER_TESTID);
+    expect(banner.textContent?.includes("failed_app")).toBe(shown);
+  });
+
   it("includes a failed app in the failure banner", async () => {
     seedManifests([createAppSummary({ app_key: "failed_app", display_name: "Failed App", status: "failed" })]);
     render(<App />);

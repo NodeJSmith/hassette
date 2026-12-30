@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { formatRelativeTime, pluralize } from "./format";
+import { formatRelativeTime, nameList, pluralize } from "./format";
 
 describe("pluralize", () => {
   it("count=1 uses singular form", () => {
@@ -94,5 +94,11 @@ describe("formatRelativeTime", () => {
 
   it("future timestamp days", () => {
     expect(formatRelativeTime(BASE_TIMESTAMP_SECONDS + 172800)).toBe("in 2d");
+  });
+});
+
+describe("nameList", () => {
+  it("joins names as a sentence would", () => {
+    expect([nameList(["a"]), nameList(["a", "b"]), nameList(["a", "b", "c"])]).toEqual(["a", "a and b", "a, b and c"]);
   });
 });

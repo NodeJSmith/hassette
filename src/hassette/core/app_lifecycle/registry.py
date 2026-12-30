@@ -20,7 +20,7 @@ from hassette.schemas.app_snapshots import (
     is_failed_info,
 )
 from hassette.types.enums import BlockReason
-from hassette.utils.exception_utils import exception_message, get_traceback_string, unwrap_failure
+from hassette.utils.exception_utils import exception_message, failure_type_name, get_traceback_string, unwrap_failure
 
 if TYPE_CHECKING:
     from hassette import AppConfig
@@ -60,6 +60,7 @@ class InstanceEntry:
     status: ResourceStatus
     error: Exception | None = None
     error_message: str | None = None
+    error_type: str | None = None
     error_traceback: str | None = None
     needs_restart: NeedsRestartInfo | None = None
     inputs: InstanceInputs | None = None
@@ -195,6 +196,7 @@ class AppRegistry:
                 status=ResourceStatus.FAILED,
                 error=error,
                 error_message=exception_message(error),
+                error_type=failure_type_name(error),
                 error_traceback=get_traceback_string(root) if root.__traceback__ else None,
                 needs_restart=flag,
                 inputs=inputs,
@@ -521,6 +523,7 @@ class AppRegistry:
             status=ResourceStatus.FAILED,
             error=entry.error,
             error_message=entry.error_message,
+            error_type=entry.error_type,
             error_traceback=entry.error_traceback,
             in_current_config=in_current_config,
             debug_capture=debug_capture,

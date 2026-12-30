@@ -1,13 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import {
-  type ActionPlanInput,
-  type InstanceState,
-  nameList,
-  planActions,
-  shortState,
-  stateSentence,
-} from "./instances";
+import { type ActionPlanInput, type InstanceState, planActions, shortState, stateSentence } from "./instances";
 
 function instance(name: string, status: InstanceState["status"] = "running", more: Partial<InstanceState> = {}) {
   return { name, status, needsRestart: false, inConfig: true, ...more };
@@ -107,9 +100,5 @@ describe("words for an instance", () => {
     expect(shortState(instance("a", "not_started"))).toBe("not started");
     expect(stateSentence(instance("a", "stopped"))).toBe("a is stopped.");
     expect(stateSentence(instance("a", "failed", { needsRestart: true }))).toBe("a needs a Hassette restart.");
-  });
-
-  it("joins names", () => {
-    expect([nameList(["a"]), nameList(["a", "b"]), nameList(["a", "b", "c"])]).toEqual(["a", "a and b", "a, b and c"]);
   });
 });

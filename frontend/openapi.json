@@ -5369,6 +5369,18 @@
             ],
             "title": "Error Message"
           },
+          "error_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error Type",
+            "description": "The type name of the exception that failed the instance, such as ``ValueError``."
+          },
           "error_traceback": {
             "anyOf": [
               {
@@ -5438,7 +5450,7 @@
           "status"
         ],
         "title": "AppInstance",
-        "description": "One configured instance of an app and its lifecycle status.\n\nNested in ``AppSummary.instances``: configured instances in config order, then orphans by name.\n``error_message`` and ``error_traceback`` describe why the instance failed, and are ``None`` unless ``status`` is\n``failed``."
+        "description": "One configured instance of an app and its lifecycle status.\n\nNested in ``AppSummary.instances``: configured instances in config order, then orphans by name.\n``error_message``, ``error_type`` and ``error_traceback`` describe why the instance failed, and are ``None`` unless\n``status`` is ``failed``."
       },
       "AppInstanceSettings": {
         "properties": {

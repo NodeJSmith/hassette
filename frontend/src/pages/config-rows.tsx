@@ -2,9 +2,9 @@
 
 import { OpenRow } from "../components/new-look/open-row";
 import { Panel } from "../components/new-look/panel";
+import { RstText } from "../components/new-look/rst-text";
 import { SettingNote, SettingRow, SettingText } from "../components/new-look/setting-row";
 import { HASSETTE_PARTS, type HassettePart } from "../utils/hassette-parts";
-import { parseRstInline } from "../utils/rst-inline";
 import type { Setting, SettingSource } from "./config-model";
 
 /** What each group holds, said on its closed row. */
@@ -65,9 +65,7 @@ function SettingDetails({ setting }: { setting: Setting }) {
   return (
     <>
       <p>
-        {parseRstInline(setting.about).map((segment, index) =>
-          segment.kind === "code" ? <code key={index}>{segment.text}</code> : segment.text,
-        )}
+        <RstText text={setting.about} />
       </p>
       <p className="text-[var(--look-ink-dim)]">
         <code>{breakable(setting.key)}</code>

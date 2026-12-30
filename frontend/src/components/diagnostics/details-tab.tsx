@@ -1,18 +1,19 @@
 import { useEffect, useRef, useState } from "react";
 
 import type { DiagnosticsHistory } from "@/api/endpoints";
+import { Dot } from "@/components/new-look/dot";
 import { LogsAroundLink } from "@/components/new-look/logs-around-link";
 import { OpenRow } from "@/components/new-look/open-row";
 import { NothingMatches, Panel } from "@/components/new-look/panel";
 import { cn } from "@/lib/utils";
 import { clockTime, dayAndTime, dayLabel } from "@/utils/day-time";
+import { nameList } from "@/utils/format";
 
 import { type ActivityEntry, freezeEntry } from "./activity-model";
 import type { Burst, CounterRow } from "./counters-model";
-import { Dot } from "./dot";
 import { EventRows, ShowMore } from "./event-list";
 import { type Part, PART_NAMES } from "./parts";
-import { freezeText, joined } from "./words";
+import { freezeText } from "./words";
 
 const PAGE_SIZE = 10;
 const FREEZES_PART: Part = "Events and handlers";
@@ -253,7 +254,7 @@ export function DetailsTab(props: DetailsTabProps) {
       ))}
       {rows !== undefined && without.length > 0 && (
         <p className="mt-[18px] mb-0 text-[15px] text-[var(--look-ink-dim)]">
-          {joined(without)} {without.length === 1 ? "has" : "have"} no counters.
+          {nameList(without)} {without.length === 1 ? "has" : "have"} no counters.
         </p>
       )}
     </>

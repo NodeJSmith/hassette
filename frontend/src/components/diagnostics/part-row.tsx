@@ -1,10 +1,11 @@
 import { Link } from "wouter";
 
+import { Dot } from "@/components/new-look/dot";
 import { OpenRow } from "@/components/new-look/open-row";
 import { TEXT_LINK_CLASS } from "@/components/new-look/text-link";
+import { CODE_BLOCK_CLASS } from "@/components/new-look/traceback";
 import { cn } from "@/lib/utils";
 
-import { Dot } from "./dot";
 import type { PartHealth } from "./health-model";
 
 const STATUS_CLASS = {
@@ -41,11 +42,7 @@ export function PartRow({ health, open, onToggle, countersHref }: PartRowProps) 
       }
     >
       <div className="ps-8 pe-2 pb-3.5 text-[15px]">
-        {health.error && (
-          <pre className="mt-1 mb-2.5 overflow-x-auto rounded-lg bg-[var(--look-page)] px-3.5 py-3 font-[family-name:var(--font-mono)] text-[13px] leading-[1.55] whitespace-pre-wrap">
-            {health.error}
-          </pre>
-        )}
+        {health.error && <pre className={cn(CODE_BLOCK_CLASS, "mt-1 mb-2.5")}>{health.error}</pre>}
         <ul className="m-0 grid list-none grid-cols-[repeat(auto-fill,minmax(230px,1fr))] gap-x-4 gap-y-0.5 p-0">
           {health.services.map((service) => (
             <li key={service.name} className="flex min-w-0 items-center gap-2.5">

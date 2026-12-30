@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
 
 import type { TimelineEntry } from "../api/endpoints";
+import { appStatusKey } from "../state/store";
 import { createAppSummary, createInstance } from "../test/factories";
-import { appState, statusText } from "./app-detail-status";
+import { appState, notWorkingOf, statusText } from "./app-detail-status";
 
 const NOW_MS = new Date(2026, 11, 29, 16, 16).getTime();
 const LIVE = { apps: {}, instances: {} };
@@ -31,5 +32,40 @@ describe("statusText", () => {
 
   it("claims no start time when none is on record", () => {
     expect(text([])).toBe("Running");
+  });
+});
+
+describe("notWorkingOf", () => {
+  const failed = createAppSummary({
+    status: "failed",
+    instances: [
+      createInstance({ instance_name: "inst_0", status: "failed", error_message: "boom", error_type: "ValueError" }),
+    ],
+  });
+
+  it("carries the failed instance's error type with its message", () => {
+    expect(notWorkingOf(failed, appState(failed, undefined, LIVE), LIVE)).toMatchObject({
+      message: "boom",
+      errorType: "ValueError",
+    });
+  });
+
+  it("takes both from a newer live change", () => {
+    const live = {
+      apps: {},
+      instances: {
+        [appStatusKey(failed.app_key, "inst_0")]: {
+          instance_name: "inst_0",
+          status: "failed" as const,
+          status_revision: failed.status_revision + 1,
+          exception: "no such entity",
+          exception_type: "KeyError",
+        },
+      },
+    };
+    expect(notWorkingOf(failed, appState(failed, undefined, live), live)).toMatchObject({
+      message: "no such entity",
+      errorType: "KeyError",
+    });
   });
 });

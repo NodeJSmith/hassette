@@ -75,7 +75,7 @@
   --bg-page: var(--look-page);
   --bg-surface: var(--look-panel);
   --bg-sunken: color-mix(in srgb, var(--look-page) 65%, var(--look-panel));
-  --bg-active: oklch(0.92 0.01 var(--accent-hue));
+  --bg-active: var(--look-hover);
   --ink-1: var(--look-ink);
   --ink-2: var(--look-ink-detail);
   --ink-3: var(--look-ink-dim);
@@ -83,31 +83,28 @@
   --line-1: var(--look-line);
   --line-2: var(--look-line);
   --line-strong: var(--look-edge);
-  --accent-hue: 255;
-  --accent-chroma: 0.14;
-  --accent: oklch(0.5 var(--accent-chroma) var(--accent-hue));
-  --accent-hover: oklch(0.42 var(--accent-chroma) var(--accent-hue));
-  --accent-ink: oklch(0.98 0.005 var(--accent-hue));
-  --accent-soft: oklch(0.95 calc(var(--accent-chroma) * 0.25) var(--accent-hue));
-  --accent-border: oklch(0.65 calc(var(--accent-chroma) * 0.6) var(--accent-hue));
-  --accent-bg: oklch(0.97 calc(var(--accent-chroma) * 0.15) var(--accent-hue));
-  --ok: oklch(0.515 0.118 157);
-  --ok-bg: #eaf3ee;
-  --warn: oklch(0.53 0.108 75);
-  --warn-bg: #f5eedd;
-  --err: oklch(0.514 0.19 28);
-  --err-bg: #f5dedc;
-  /* Declared here only. var() resolves lazily against the consuming element, and [data-theme="dark"] sets --err on the same element
-     :root matches, so this already tracks the dark palette — do not duplicate it there. */
-  --err-border: color-mix(in srgb, var(--err) 30%, transparent);
-  --cancel: oklch(0.515 0.108 237);
-  --mute: #9097a0;
-  --mute-bg: #eff0ec;
-  --ok-vivid: oklch(0.72 0.18 150);
-  --warn-vivid: oklch(0.78 0.15 78);
-  --err-vivid: oklch(0.6 0.205 28);
-  --cancel-vivid: oklch(0.66 0.132 237);
-  --listener: oklch(0.5 0.082 200);
+  /* Accent and status colors are the look's own, so the shell, the shared components and the pages share one
+     palette. var() resolves against the consuming element, so these follow the theme without a dark copy. */
+  --accent: var(--look-accent);
+  --accent-hover: color-mix(in srgb, var(--look-accent) 82%, var(--look-ink));
+  --accent-ink: var(--look-button-ink);
+  --accent-soft: var(--look-accent-bg);
+  --accent-border: color-mix(in srgb, var(--look-accent) 55%, transparent);
+  --accent-bg: var(--look-accent-bg);
+  --ok: var(--look-good);
+  --ok-bg: var(--look-head-good);
+  --warn: var(--look-warn);
+  --warn-bg: var(--look-head-warn);
+  --err: var(--look-bad);
+  --err-bg: var(--look-head-bad);
+  --err-border: color-mix(in srgb, var(--look-bad) 30%, transparent);
+  --cancel: var(--look-icon-event);
+  --mute: var(--look-idle-dot);
+  --mute-bg: var(--look-icon-none-bg);
+  --ok-vivid: var(--look-good-dot);
+  --warn-vivid: var(--look-warn-dot);
+  --err-vivid: var(--look-bad-dot);
+  --cancel-vivid: var(--look-accent);
   --input-bg: var(--look-panel);
   --code-bg: var(--bg-sunken);
   --font-body: var(--look-font);
@@ -197,18 +194,7 @@
   --card-foreground: var(--ink-1);
   --popover: var(--bg-surface);
   --popover-foreground: var(--ink-1);
-  /* --primary and everything derived from it below (--ring, --chart-5,
-     --sidebar-primary, --sidebar-ring) must NOT reference `var(--accent)`:
-     `--accent` is never redeclared in this file at all (its shadcn-role
-     counterpart lives under the distinct name `--highlight-bg` instead —
-     see the file-level comment above this ruleset), so reading
-     `var(--accent)` here would just be an indirect way of writing the same
-     formula used for `--accent`, with an extra
-     runtime indirection and no benefit. Reproduce the brand color directly
-     from the underlying primitives (--accent-hue / --accent-chroma), which
-     also keeps this ruleset correct regardless of any future change to
-     `--accent` itself. */
-  --primary: oklch(0.5 var(--accent-chroma) var(--accent-hue));
+  --primary: var(--look-accent);
   --primary-foreground: var(--accent-ink);
   --secondary: var(--bg-sunken);
   --secondary-foreground: var(--ink-1);
@@ -238,8 +224,6 @@
   --foreground-faint: var(--ink-4);
   --border-subtle: var(--line-2);
   --border-strong: var(--line-strong);
-  --primary-hue: var(--accent-hue);
-  --primary-chroma: var(--accent-chroma);
   --primary-hover: var(--accent-hover);
   --primary-soft: var(--accent-soft);
   --primary-border: var(--accent-border);
@@ -256,7 +240,6 @@
   --status-warning-vivid: var(--warn-vivid);
   --destructive-vivid: var(--err-vivid);
   --status-cancel-vivid: var(--cancel-vivid);
-  --handler-listener: var(--listener);
   --code-background: var(--code-bg);
   --font-sans: var(--font-body);
   --font-weight-normal: var(--fw-normal);
@@ -334,41 +317,10 @@
 }
 
 [data-theme="dark"] {
-  --bg-active: var(--look-hover);
-  --accent-hue: 255;
-  --accent-chroma: 0.13;
-  --accent: oklch(0.72 var(--accent-chroma) var(--accent-hue));
-  --accent-hover: oklch(0.8 var(--accent-chroma) var(--accent-hue));
-  --accent-ink: oklch(0.15 0.01 var(--accent-hue));
-  --accent-soft: oklch(0.22 calc(var(--accent-chroma) * 0.4) var(--accent-hue));
-  --accent-border: oklch(0.55 calc(var(--accent-chroma) * 0.6) var(--accent-hue));
-  --accent-bg: oklch(0.18 calc(var(--accent-chroma) * 0.2) var(--accent-hue));
-  --ok: oklch(0.78 0.17 152);
-  --ok-bg: #19241e;
-  --warn: oklch(0.82 0.145 78);
-  --warn-bg: #272219;
-  --err: oklch(0.72 0.16 25);
-  --err-bg: #28191a;
-  --cancel: oklch(0.78 0.12 237);
-  --mute: #6a707a;
-  --mute-bg: #1d1f23;
-  --ok-vivid: oklch(0.76 0.185 150);
-  --warn-vivid: oklch(0.8 0.15 78);
-  --err-vivid: oklch(0.66 0.2 28);
-  --cancel-vivid: oklch(0.74 0.14 237);
-  --listener: oklch(0.78 0.12 200);
   --overlay-bg: rgb(0 0 0 / 0.5);
   --shadow-1: 0 1px 2px rgb(0 0 0 / 0.3);
   --shadow-2: 0 2px 8px rgb(0 0 0 / 0.4), 0 1px 2px rgb(0 0 0 / 0.3);
   --shadow-3: 0 8px 24px rgb(0 0 0 / 0.5), 0 2px 6px rgb(0 0 0 / 0.3);
-  /* See :root above for why --primary/--ring/--chart-5/--sidebar-primary/
-     --sidebar-ring source the brand color from --accent-hue/--accent-chroma
-     directly instead of `var(--accent)`, and why the highlight-background
-     role is exposed as `--highlight-bg` rather than redeclaring `--accent`.
-     Dark theme uses the dark brand formula (lightness 0.72 vs. light's 0.5). */
-  --primary: oklch(0.72 var(--accent-chroma) var(--accent-hue));
-  --sidebar-primary: var(--primary);
-  --sidebar-ring: var(--primary);
 }
 
 @media screen and (max-width: 768px) {

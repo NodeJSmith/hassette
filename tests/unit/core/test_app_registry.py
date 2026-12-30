@@ -360,6 +360,7 @@ class TestAppRegistry:
         assert failed_info.status == ResourceStatus.FAILED
         assert failed_info.error is error
         assert failed_info.error_message == "boom"
+        assert failed_info.error_type == "ValueError"
 
     def test_get_snapshot_with_only_apps(self, registry: AppRegistry) -> None:
         """Test snapshot includes only_apps, sorted for stable output."""
@@ -435,6 +436,7 @@ def test_a_failed_entry_records_a_wrapped_failures_root() -> None:
     entry = registry.get_instances("kitchen")["kitchen"]
 
     assert entry.error_message == "bad config"
+    assert entry.error_type == "ValueError"
     assert entry.error_traceback is not None
     assert "ValueError: bad config" in entry.error_traceback
     assert "ResourceFailedError" not in entry.error_traceback

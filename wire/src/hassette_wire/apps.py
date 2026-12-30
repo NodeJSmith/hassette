@@ -74,8 +74,8 @@ class AppInstance(BaseModel):
     """One configured instance of an app and its lifecycle status.
 
     Nested in ``AppSummary.instances``: configured instances in config order, then orphans by name.
-    ``error_message`` and ``error_traceback`` describe why the instance failed, and are ``None`` unless ``status`` is
-    ``failed``.
+    ``error_message``, ``error_type`` and ``error_traceback`` describe why the instance failed, and are ``None`` unless
+    ``status`` is ``failed``.
     """
 
     model_config = ConfigDict(use_attribute_docstrings=True)
@@ -85,6 +85,8 @@ class AppInstance(BaseModel):
     class_name: str
     status: OpenResourceStatus
     error_message: str | None = None
+    error_type: str | None = None
+    """The type name of the exception that failed the instance, such as ``ValueError``."""
     error_traceback: str | None = None
     owner_id: str | None = None
     in_current_config: bool = True

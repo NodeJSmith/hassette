@@ -145,6 +145,7 @@ export function useWebSocket(): void {
                 previous_status: msg.data.previous_status,
                 class_name: msg.data.class_name,
                 exception: msg.data.exception,
+                exception_type: msg.data.exception_type,
                 needs_restart: msg.data.needs_restart ?? null,
               },
               { app_status: msg.data.app_status, status_revision: msg.data.status_revision },

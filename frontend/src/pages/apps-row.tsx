@@ -4,8 +4,7 @@ import { Row } from "@/components/new-look/row";
 import { Called, Flag, HandlerName, refusalReason, RunText, unnamedCaller } from "@/components/new-look/run-text";
 import { TriggerIcon } from "@/components/new-look/trigger-icon";
 import { clockTime, dayAndTime, dayName } from "@/utils/day-time";
-import { pluralize, sentenceEnd } from "@/utils/format";
-import { nameList } from "@/utils/instances";
+import { nameList, pluralize, sentenceEnd } from "@/utils/format";
 import {
   calledParts,
   type EntityName,

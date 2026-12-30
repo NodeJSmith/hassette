@@ -1,10 +1,12 @@
 import { useMemo } from "react";
+import { useLocation, useSearch } from "wouter";
 
 import type { AppManifest } from "@/api/endpoints";
 import { useManifests } from "@/hooks/use-manifests";
 import { type LiveAppStatus, useAppStore } from "@/state/store";
-import { appLiveStatus } from "@/utils/app-data";
-import { isFailureStatus } from "@/utils/status";
+import { appLiveStatus, instanceLiveStatus } from "@/utils/app-data";
+import { appKeyOfPath, parseInstanceParam } from "@/utils/app-routes";
+import { DOWN_STATUSES, isFailureStatus } from "@/utils/status";
 
 import { AlertBanner } from "./alert-banner";
 
@@ -13,13 +15,29 @@ interface FailedApp {
   error_message: string | null;
 }
 
+/** The App Detail page being read, if any: its app, and the instance picked on it. */
+interface PageSubject {
+  appKey: string | null;
+  instanceName: string | undefined;
+}
+
+/**
+ * Whether the page already says this app failed: it's that app's own page, showing every instance or one that's down.
+ * With a healthy instance picked, the page says nothing about the others, so the banner still has to.
+ */
+function saidByPage(manifest: AppManifest, appStatuses: LiveAppStatus, page: PageSubject): boolean {
+  if (manifest.app_key !== page.appKey) return false;
+  const picked = manifest.instances?.find((instance) => instance.instance_name === page.instanceName);
+  return !picked || DOWN_STATUSES.has(instanceLiveStatus(appStatuses, manifest, picked));
+}
+
 /** Single source of truth for "which manifests are currently failed" — shared by the zustand
  * selector and the `useMemo` below so the two can never drift out of lockstep with each other
  * (a field added to `FailedApp` only has to be added here, not mirrored into a second hand-joined
  * key string). */
-function computeFailedApps(manifests: AppManifest[], appStatuses: LiveAppStatus): FailedApp[] {
+function computeFailedApps(manifests: AppManifest[], appStatuses: LiveAppStatus, page: PageSubject): FailedApp[] {
   return manifests
-    .filter((m) => isFailureStatus(appLiveStatus(appStatuses, m)))
+    .filter((m) => isFailureStatus(appLiveStatus(appStatuses, m)) && !saidByPage(m, appStatuses, page))
     .map((m) => ({
       app_key: m.app_key,
       error_message: m.error_message ?? null,
@@ -30,7 +48,7 @@ function computeFailedApps(manifests: AppManifest[], appStatuses: LiveAppStatus)
  * Renders the alert banner when apps have failed.
  *
  * The shell mounts this above the routed `<Switch>` on every page but Apps, which leads with the
- * same apps and renders this itself only when its list fails to load. `updateAppStatus` in `state/store.ts` spreads the ENTIRE `appStatus` record
+ * same apps and renders this itself only when its list fails to load. An app's own page leaves that app out. `updateAppStatus` in `state/store.ts` spreads the ENTIRE `appStatus` record
  * into a brand-new object on every single `app_status_changed` WS message, for any app/instance —
  * so a naive `useAppStore((s) => s.appStatus)` selector would return a new reference (and force a
  * re-render + full manifest re-scan) on every unrelated status write anywhere in the system.
@@ -52,18 +70,21 @@ function computeFailedApps(manifests: AppManifest[], appStatuses: LiveAppStatus)
  */
 export function FailedAppsAlert() {
   const { data: manifests = [] } = useManifests();
+  const [location] = useLocation();
+  const appKey = appKeyOfPath(location);
+  const instanceName = parseInstanceParam(new URLSearchParams(useSearch()).get("instance"));
 
   const failedAppsKey = useAppStore((s) =>
-    computeFailedApps(manifests, s.appStatus)
+    computeFailedApps(manifests, s.appStatus, { appKey, instanceName })
       .map((f) => `${f.app_key}:${f.error_message ?? ""}`)
       .join("|"),
   );
 
   const failedApps = useMemo(() => {
     const appStatuses = useAppStore.getState().appStatus;
-    return computeFailedApps(manifests, appStatuses);
+    return computeFailedApps(manifests, appStatuses, { appKey, instanceName });
     // eslint-disable-next-line react-hooks/exhaustive-deps -- appStatus is read via getState(), not subscribed; failedAppsKey drives recomputation
-  }, [failedAppsKey, manifests]);
+  }, [failedAppsKey, manifests, appKey, instanceName]);
 
   return <AlertBanner failedApps={failedApps} />;
 }

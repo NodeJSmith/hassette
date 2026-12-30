@@ -45,3 +45,9 @@ export function lastDotSegment(s: string): string {
 export function sentenceEnd(text: string): string {
   return /[.!?…]$/.test(text) ? text : `${text}.`;
 }
+
+/** "a", "a and b", "a, b and c". */
+export function nameList(names: readonly string[]): string {
+  if (names.length < 2) return names.join("");
+  return `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
+}

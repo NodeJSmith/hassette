@@ -16,16 +16,16 @@ function renderLine(line: string, key: number): JSX.Element {
     return (
       <span key={key} className="block">
         {indent}
-        <span className="text-muted-foreground">File </span>
+        <span className="text-[var(--look-ink-dim)]">File </span>
         <span className="text-primary" data-traceback-token="path">
           "{path}"
         </span>
-        <span className="text-muted-foreground">, line </span>
-        <span className="text-[var(--status-warning)]" data-traceback-token="line-number">
+        <span className="text-[var(--look-ink-dim)]">, line </span>
+        <span className="text-[var(--look-warn)]" data-traceback-token="line-number">
           {lineNo}
         </span>
-        <span className="text-muted-foreground">, in </span>
-        <span className="text-[var(--handler-listener)]" data-traceback-token="function">
+        <span className="text-[var(--look-ink-dim)]">, in </span>
+        <span className="text-[var(--look-icon-timer)]" data-traceback-token="function">
           {func}
         </span>
       </span>
@@ -34,7 +34,7 @@ function renderLine(line: string, key: number): JSX.Element {
 
   if (line.startsWith("Traceback")) {
     return (
-      <span key={key} className="block text-muted-foreground">
+      <span key={key} className="block text-[var(--look-ink-dim)]">
         {line}
       </span>
     );
@@ -42,7 +42,7 @@ function renderLine(line: string, key: number): JSX.Element {
 
   // Everything else is the echoed source line under a frame.
   return (
-    <span key={key} className="block text-foreground">
+    <span key={key} className="block text-[var(--look-ink)]">
       {line}
     </span>
   );

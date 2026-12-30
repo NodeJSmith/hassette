@@ -4,6 +4,7 @@ import type { ActionResponse, AppManifest, ResourceStatus } from "@/api/endpoint
 import type { LiveAppStatus } from "@/state/store";
 
 import { appNeedsRestart, instanceLiveStatus } from "./app-data";
+import { nameList } from "./format";
 import { type ActionButtonStatusKey, CAN_START, CAN_STOP, isReloadableStatus } from "./status";
 
 export interface InstanceState {
@@ -30,11 +31,6 @@ export function instanceStates(manifest: AppManifest, live: LiveAppStatus): Inst
 }
 
 /** "a", "a and b", "a, b and c". */
-export function nameList(names: readonly string[]): string {
-  if (names.length < 2) return names.join("");
-  return `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
-}
-
 /** One word or two for an instance that isn't running, for a list of instances. `null` while it's running. */
 export function shortState({ status, needsRestart }: InstanceState): string | null {
   if (needsRestart) return "needs restart";

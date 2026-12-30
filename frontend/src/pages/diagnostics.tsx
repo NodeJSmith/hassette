@@ -2,11 +2,11 @@ import { useState } from "react";
 
 import { activityEntries } from "@/components/diagnostics/activity-model";
 import { DetailsTab } from "@/components/diagnostics/details-tab";
-import { Dot } from "@/components/diagnostics/dot";
 import { EventList } from "@/components/diagnostics/event-list";
 import { calmDetail, headlineFor, type PartHealth, partsHealth } from "@/components/diagnostics/health-model";
 import { PartRow } from "@/components/diagnostics/part-row";
 import { useDiagnosticsData } from "@/components/diagnostics/use-diagnostics-data";
+import { Dot } from "@/components/new-look/dot";
 import { Headline } from "@/components/new-look/headline";
 import { NewLookPage, PageTitle, SectionHeading } from "@/components/new-look/new-look-page";
 import { NothingMatches, Panel } from "@/components/new-look/panel";

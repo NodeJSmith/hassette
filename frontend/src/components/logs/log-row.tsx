@@ -3,6 +3,7 @@ import { Link } from "wouter";
 import type { LogEntry } from "@/api/endpoints";
 import { LogsAroundLink } from "@/components/new-look/logs-around-link";
 import { TEXT_LINK_CLASS } from "@/components/new-look/text-link";
+import { CODE_BLOCK_CLASS } from "@/components/new-look/traceback";
 import { useCopy } from "@/hooks/use-copy";
 import { cn } from "@/lib/utils";
 import { logEntryExecutionHref } from "@/utils/app-routes";
@@ -110,11 +111,7 @@ function LogDetail({ entry, appName, marked }: { entry: LogEntry; appName: strin
 
   return (
     <div className={cn("pe-2 pt-0.5 pb-4 text-[15px]", LINE_INDENT_CLASS)} data-testid="log-line-detail">
-      {entry.exc_info && (
-        <pre className="my-1.5 mb-2.5 overflow-x-auto rounded-lg bg-[var(--look-page)] px-3.5 py-3 font-[family-name:var(--font-mono)] text-[13px] leading-[1.55] whitespace-pre-wrap">
-          {entry.exc_info}
-        </pre>
-      )}
+      {entry.exc_info && <pre className={cn(CODE_BLOCK_CLASS, "my-1.5 mb-2.5")}>{entry.exc_info}</pre>}
       <p className="m-0 flex flex-wrap items-center gap-x-[18px] gap-y-1">
         {fn && (
           <span>
