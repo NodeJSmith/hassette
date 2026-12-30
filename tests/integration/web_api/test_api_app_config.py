@@ -585,8 +585,8 @@ async def test_schema_defaults_are_masked_like_values(client, mock_hassette) -> 
 
     properties = response.json()["config_schema"]["properties"]
     assert properties["token"]["default"] == MASK_SENTINEL
-    assert properties["anything"]["default"] == MASK_SENTINEL
-    assert "default-anything" not in response.text
+    assert properties["anything"]["default"] == "default-anything"
+    assert "default-token" not in response.text
     assert properties["enabled"]["type"] == "boolean", "an app's own field named `enabled` is its own"
     assert properties["speed"]["default"] == "fast"
     assert properties["speed"]["description"] == "How fast."

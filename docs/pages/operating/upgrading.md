@@ -137,7 +137,6 @@ This applies when upgrading from 0.72 or earlier, to code that reads `GET /api/a
 
 - **`app_config` and `config_toml`** are gone. Read `instances`: each has `instance_name`, `values`, `sources` and `complete`. A running instance lists every declared field, and a stopped one only what its config entry sets.
 - **`config_schema`** names each property by its field name, not its alias, and no longer describes `enabled`.
-- **Masked values** now include every key the app's `AppConfig` doesn't declare, and any field typed `Any` or with a custom class.
 - **`ui` hints** on an `AppConfig` field: the Config tab now lists fields by their names in code, so `label`, `group_label` and `widget` have no effect. `order` still works.
 
 ## Environment Overrides on Instance Blocks Stop Startup

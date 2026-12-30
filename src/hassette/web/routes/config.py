@@ -75,8 +75,8 @@ def _mask_manifest_configs(hassette: "Hassette", config_values: dict[str, Any]) 
     ``HassetteConfig`` types ``app_config`` as ``dict[str, Any]``, so the schema-driven
     masking in ``build_config_view`` has no ``writeOnly``/``format: password`` markers to
     act on. This post-processing step resolves each app's real config class via
-    ``resolve_app_config_cls`` and re-masks with the type-accurate schema. When no schema
-    is available, every value is masked as a safe floor.
+    ``resolve_app_config_cls`` and re-masks by the class's annotations. When no class is
+    available, every value is masked as a safe floor.
     """
     manifests = config_values.get("apps", {}).get("manifests")
     if not manifests:

@@ -320,9 +320,10 @@ export interface paths {
          * Get App Config
          * @description Return each configured instance's settings and the app config's schema, secrets masked.
          *
-         *     A value is shown only when the config class declares its key with a type that can't hold
-         *     a secret; ``SecretStr``, ``Secret[...]``, undeclared keys and unrecognized types are
-         *     replaced by a masked placeholder. Plain ``str`` fields are never masked by name.
+         *     A value is replaced by a masked placeholder where the config class's type for it can reach
+         *     ``SecretStr``, ``SecretBytes`` or ``Secret[...]``. Other values are shown, keys the class
+         *     doesn't declare included, except under a key spelled like a declared secret field.
+         *     Plain ``str`` fields are never masked for having a secret-sounding name of their own.
          *     The ``config_schema`` is fully inlined (no ``$ref`` nodes remain) and keyed by field name,
          *     like ``instances[].values``.
          *
