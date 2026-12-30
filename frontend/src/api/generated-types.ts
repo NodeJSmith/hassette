@@ -2802,10 +2802,10 @@ export interface components {
              */
             groups: components["schemas"]["LogCountGroup"][];
             /**
-             * Last Id
+             * Snapshot Id
              * @description The newest record id these counts include: ``up_to_id`` when the request gave one.
              */
-            last_id: number;
+            snapshot_id: number;
         };
         /**
          * LogEntry
@@ -2894,11 +2894,11 @@ export interface components {
              */
             next_cursor: string | null;
             /**
-             * Last Id
+             * Snapshot Id
              * @description The newest record id stored when the first page was read; no page of this listing holds a later one. Send it
              *     to ``GET /api/logs/counts`` as ``after_id`` to count what has been logged since.
              */
-            last_id: number;
+            snapshot_id: number;
         };
         /**
          * NeedsRestart
@@ -4357,6 +4357,7 @@ export interface operations {
         parameters: {
             query?: {
                 limit?: number;
+                /** @description Only this app's records. `__hassette__` selects the records no app owns. */
                 app_key?: string | null;
                 /** @description Only records at this level. Without 'author', framework lines below WARNING stay excluded whatever level this asks for; pass author=all to see them. */
                 level?: string | null;
@@ -4407,7 +4408,7 @@ export interface operations {
             query?: {
                 limit?: number;
                 sort?: "newest" | "oldest" | "level" | "app" | "handler";
-                /** @description The previous page's next_cursor. Send the same filters and sort with it. */
+                /** @description The previous page's next_cursor. Send the same filters and sort with it. A run is recorded when it ends, so with sort=handler, a handler filter or a search on a handler name, paging can miss the lines of a run that ended between two pages. */
                 cursor?: string | null;
                 since?: number | null;
                 /** @description Only records at or before this time. */
@@ -4420,7 +4421,7 @@ export interface operations {
                 level?: string[] | null;
                 /** @description Only records written while a handler or job with one of these handler_method values ran. */
                 handler?: string[] | null;
-                /** @description Only records whose message, traceback, function, logger, app key or running handler or job contains this text, ignoring case. */
+                /** @description Only records whose message, traceback, function, logger, app key or running handler or job contains this text, ignoring the case of ASCII letters. */
                 search?: string | null;
                 /** @description Filter log lines by who wrote them. Omit for the default view: app-authored lines plus framework lines at WARNING and above. 'all' returns every line; 'app' or 'framework' returns only that author's lines. */
                 author?: ("app" | "framework" | "all") | null;
@@ -4470,7 +4471,7 @@ export interface operations {
                 app_key?: string | null;
                 /** @description App instance name. Omit for every instance of the app. */
                 instance_name?: string | null;
-                /** @description Only records whose message, traceback, function, logger, app key or running handler or job contains this text, ignoring case. */
+                /** @description Only records whose message, traceback, function, logger, app key or running handler or job contains this text, ignoring the case of ASCII letters. */
                 search?: string | null;
                 /** @description Only records stored after this id. */
                 after_id?: number | null;

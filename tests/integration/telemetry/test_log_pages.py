@@ -121,7 +121,7 @@ async def test_lines_written_while_paging_stay_off_later_pages(
     db_svc, _ = db
     await insert_mixed_lines(db_svc)
     before = await read_all_pages(query_service, sort=sort, limit=100, author="all")
-    first, cursor, last_id = await query_service.get_log_page(sort=sort, limit=3, author="all")
+    first, cursor, snapshot_id = await query_service.get_log_page(sort=sort, limit=3, author="all")
 
     # One line that would sort ahead of everything, and one behind it.
     await insert_line(db_svc, "late-new", ts=BASE_TS + 100, level="CRITICAL", app_key="aaa")
@@ -129,11 +129,13 @@ async def test_lines_written_while_paging_stay_off_later_pages(
 
     rest: list[str] = []
     while cursor is not None:
-        rows, cursor, later_last_id = await query_service.get_log_page(sort=sort, limit=3, author="all", cursor=cursor)
-        assert later_last_id == last_id
+        rows, cursor, later_snapshot_id = await query_service.get_log_page(
+            sort=sort, limit=3, author="all", cursor=cursor
+        )
+        assert later_snapshot_id == snapshot_id
         rest.extend(row["message"] for row in rows)
     assert [row["message"] for row in first] + rest == before
-    groups, _ = await query_service.get_log_counts(after_id=last_id)
+    groups, _ = await query_service.get_log_counts(after_id=snapshot_id)
     assert sum(group["count"] for group in groups) == 2
 
 
@@ -237,7 +239,7 @@ async def test_counts_group_by_every_filter_dimension(db: DbFixture, query_servi
     await insert_line(db_svc, "framework", ts=BASE_TS + 4, app_key=None, author="framework")
     await insert_line(db_svc, "too old", ts=BASE_TS - 50)
 
-    groups, last_id = await query_service.get_log_counts(since=BASE_TS)
+    groups, snapshot_id = await query_service.get_log_counts(since=BASE_TS)
 
     counts = {
         (g.app_key, g.handler_method, g.handler_kind, g.level, g.author): (g.count, g.latest_timestamp)
@@ -248,7 +250,7 @@ async def test_counts_group_by_every_filter_dimension(db: DbFixture, query_servi
         ("test_app", None, None, "DEBUG", "app"): (1, BASE_TS + 3),
         (None, None, None, "INFO", "framework"): (1, BASE_TS + 4),
     }
-    assert last_id == 5
+    assert snapshot_id == 5
 
 
 async def test_counts_stop_at_up_to_id_and_follow_search(db: DbFixture, query_service: TelemetryQueryService) -> None:
@@ -257,7 +259,7 @@ async def test_counts_stop_at_up_to_id_and_follow_search(db: DbFixture, query_se
     await insert_line(db_svc, "hall")
     await insert_line(db_svc, "kitchen two")
 
-    groups, last_id = await query_service.get_log_counts(search="kitchen", up_to_id=2)
+    groups, snapshot_id = await query_service.get_log_counts(search="kitchen", up_to_id=2)
 
     assert [group["count"] for group in groups] == [1]
-    assert last_id == 2
+    assert snapshot_id == 2

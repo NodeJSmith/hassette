@@ -141,7 +141,7 @@ export interface AppStore extends TelemetryHealth {
   /** Bumped on every `log_hint` WS message — the signal `use-log-data.ts` debounces on to
    * refetch the log view. No log content lives in the store; the WS message carries none. */
   logHintVersion: number;
-  /** Whether log views show every framework line, not just the default view's framework errors.
+  /** Whether log views show every framework line, not just the default view's framework warnings and errors.
    * One per-viewer preference shared by every log view, persisted like the other preferences. */
   showAllFrameworkLogs: boolean;
   sendLogLevel: (level: string) => void;

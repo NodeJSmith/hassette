@@ -13,7 +13,7 @@ export function FrameworkLinesToggle() {
   return (
     <label
       className={TOGGLE_LABEL_CLASS}
-      title="Hassette's own errors always show. Turn this on to also see its debug, info and warning lines."
+      title="Hassette's own warnings and errors always show. Turn this on to also see its debug and info lines."
     >
       <input
         type="checkbox"

@@ -16,7 +16,7 @@ from playwright.sync_api import Locator, Page, ViewportSize, expect
 from spa_build import FRONTEND_DIR, SPA_INDEX, build_spa_if_stale, spa_build_steps
 
 from hassette.schemas.query_constants import RECENT_LOGS_DEFAULT_LIMIT
-from hassette.types.types import WARNING_AND_ABOVE_LEVEL_NAMES
+from hassette.types.types import FRAMEWORK_APP_KEY, WARNING_AND_ABOVE_LEVEL_NAMES, is_framework_key
 from hassette.web.app import create_fastapi_app
 from tests.e2e.mock_fixtures import (
     MANUAL_JOB_ID,
@@ -258,7 +258,9 @@ def make_log_records_from_buffer(handler: RecordingLogCaptureHandler):
         result = [{**e.to_dict(), "id": e.seq} for e in entries]
         if since is not None:
             result = [r for r in result if r["timestamp"] >= since]
-        if app_key is not None:
+        if app_key == FRAMEWORK_APP_KEY:
+            result = [r for r in result if r.get("app_key") is None or is_framework_key(r["app_key"])]
+        elif app_key is not None:
             result = [r for r in result if r.get("app_key") == app_key]
         if level is not None:
             result = [r for r in result if r.get("level") == level]

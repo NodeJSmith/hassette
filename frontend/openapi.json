@@ -1597,8 +1597,10 @@
                   "type": "null"
                 }
               ],
+              "description": "Only this app's records. `__hassette__` selects the records no app owns.",
               "title": "App Key"
-            }
+            },
+            "description": "Only this app's records. `__hassette__` selects the records no app owns."
           },
           {
             "name": "level",
@@ -1784,10 +1786,10 @@
                   "type": "null"
                 }
               ],
-              "description": "The previous page's next_cursor. Send the same filters and sort with it.",
+              "description": "The previous page's next_cursor. Send the same filters and sort with it. A run is recorded when it ends, so with sort=handler, a handler filter or a search on a handler name, paging can miss the lines of a run that ended between two pages.",
               "title": "Cursor"
             },
-            "description": "The previous page's next_cursor. Send the same filters and sort with it."
+            "description": "The previous page's next_cursor. Send the same filters and sort with it. A run is recorded when it ends, so with sort=handler, a handler filter or a search on a handler name, paging can miss the lines of a run that ended between two pages."
           },
           {
             "name": "since",
@@ -1915,10 +1917,10 @@
                   "type": "null"
                 }
               ],
-              "description": "Only records whose message, traceback, function, logger, app key or running handler or job contains this text, ignoring case.",
+              "description": "Only records whose message, traceback, function, logger, app key or running handler or job contains this text, ignoring the case of ASCII letters.",
               "title": "Search"
             },
-            "description": "Only records whose message, traceback, function, logger, app key or running handler or job contains this text, ignoring case."
+            "description": "Only records whose message, traceback, function, logger, app key or running handler or job contains this text, ignoring the case of ASCII letters."
           },
           {
             "name": "author",
@@ -2074,10 +2076,10 @@
                   "type": "null"
                 }
               ],
-              "description": "Only records whose message, traceback, function, logger, app key or running handler or job contains this text, ignoring case.",
+              "description": "Only records whose message, traceback, function, logger, app key or running handler or job contains this text, ignoring the case of ASCII letters.",
               "title": "Search"
             },
-            "description": "Only records whose message, traceback, function, logger, app key or running handler or job contains this text, ignoring case."
+            "description": "Only records whose message, traceback, function, logger, app key or running handler or job contains this text, ignoring the case of ASCII letters."
           },
           {
             "name": "after_id",
@@ -7193,16 +7195,16 @@
             "title": "Groups",
             "description": "Sum the groups that match a filter to get its count."
           },
-          "last_id": {
+          "snapshot_id": {
             "type": "integer",
-            "title": "Last Id",
+            "title": "Snapshot Id",
             "description": "The newest record id these counts include: ``up_to_id`` when the request gave one."
           }
         },
         "type": "object",
         "required": [
           "groups",
-          "last_id"
+          "snapshot_id"
         ],
         "title": "LogCounts",
         "description": "Log record counts by every dimension a log view filters on, served by ``GET /api/logs/counts``."
@@ -7448,9 +7450,9 @@
             "title": "Next Cursor",
             "description": "Send as ``cursor``, with the same filters and sort, for the next page. ``None`` on the last page."
           },
-          "last_id": {
+          "snapshot_id": {
             "type": "integer",
-            "title": "Last Id",
+            "title": "Snapshot Id",
             "description": "The newest record id stored when the first page was read; no page of this listing holds a later one. Send it\nto ``GET /api/logs/counts`` as ``after_id`` to count what has been logged since."
           }
         },
@@ -7458,7 +7460,7 @@
         "required": [
           "entries",
           "next_cursor",
-          "last_id"
+          "snapshot_id"
         ],
         "title": "LogPage",
         "description": "One page of log records, served by ``GET /api/logs``."

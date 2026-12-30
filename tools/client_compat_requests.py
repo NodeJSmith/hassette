@@ -50,7 +50,7 @@ ALL_TIERS = {"source_tier": "all"}
 """Routes that filter by source tier default to ``app``; ``all`` puts framework rows in the fixtures too."""
 
 ALL_AUTHORS = {"author": "all"}
-"""Log routes hide framework lines below ERROR by default; ``all`` puts every seeded log row in the fixtures."""
+"""Log routes hide framework lines below WARNING by default; ``all`` puts every seeded log row in the fixtures."""
 
 SINCE_EPOCH = {"since": "0"}
 """Makes app-grid compute its windowed parts: it fills ``activity_buckets`` and ``last_error`` only when given

@@ -371,7 +371,7 @@ class HassetteClient:
 
         Args:
             limit: The most records to return.
-            app_key: Only records emitted by this app.
+            app_key: Only records emitted by this app. ``"__hassette__"`` selects the records no app owns.
             instance_name: Only records emitted by this app instance; requires ``app_key``. ``None`` covers every
                 instance.
             level: Only records at this level. Without ``author``, framework lines below WARNING stay excluded

@@ -59,7 +59,7 @@ def wait_for_log_entries(page: Page) -> None:
 def test_log_entries_render_from_seed_data(page: Page, base_url: str) -> None:
     """Seeded log entries appear in the table body.
 
-    By default the logs page hides framework-authored lines below ERROR.
+    By default the logs page hides framework-authored lines below WARNING.
     Turn on the framework-lines toggle to verify both app and framework
     entries are present.
     """

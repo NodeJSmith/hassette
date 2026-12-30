@@ -44,7 +44,7 @@ class LogPage(BaseModel):
     entries: list[LogEntry]
     next_cursor: str | None
     """Send as ``cursor``, with the same filters and sort, for the next page. ``None`` on the last page."""
-    last_id: int
+    snapshot_id: int
     """The newest record id stored when the first page was read; no page of this listing holds a later one. Send it
     to ``GET /api/logs/counts`` as ``after_id`` to count what has been logged since."""
 
@@ -73,7 +73,7 @@ class LogCounts(BaseModel):
 
     groups: list[LogCountGroup]
     """Sum the groups that match a filter to get its count."""
-    last_id: int
+    snapshot_id: int
     """The newest record id these counts include: ``up_to_id`` when the request gave one."""
 
 

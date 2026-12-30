@@ -14,6 +14,7 @@ from hassette.core.database.telemetry.blocking_findings import (
 )
 from hassette.core.database.telemetry.helpers import (
     SQL_HANDLER_REF_COLUMNS,
+    SQL_REGISTRATION_JOINS,
     SQL_SOURCE_TIER_APP,
     SQL_SOURCE_TIER_FRAMEWORK,
     fetch_all_as_dicts,
@@ -51,8 +52,7 @@ _FINDING_GROUPS_QUERY = f"""
            MAX(be.id) AS latest_event_id
     FROM blocking_events be
     LEFT JOIN executions e ON e.execution_id = be.execution_id
-    LEFT JOIN listeners l ON l.id = e.listener_id
-    LEFT JOIN scheduled_jobs sj ON sj.id = e.job_id
+    {SQL_REGISTRATION_JOINS}
     WHERE be.source_tier = {SQL_SOURCE_TIER_APP}
     {{filters}}
     GROUP BY be.app_key, be.instance_name, be.tier, be.primitive, be.frames,

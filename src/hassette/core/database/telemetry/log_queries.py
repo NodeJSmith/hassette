@@ -12,6 +12,7 @@ from hassette.core.database.telemetry.helpers import (
     SQL_HANDLER_REF_COLUMNS,
     SQL_KIND_HANDLER,
     SQL_KIND_JOB,
+    SQL_REGISTRATION_JOINS,
     SQL_UNATTRIBUTED_APP,
     fetch_all_as_dicts,
     handler_ref,
@@ -34,10 +35,9 @@ if TYPE_CHECKING:
 
 # The joins that lead from a log line to the listener or job whose execution wrote it. Retired registrations
 # keep their row, so a line from a handler removed since still resolves.
-LOG_HANDLER_JOINS = """
+LOG_HANDLER_JOINS = f"""
     LEFT JOIN executions e ON lr.execution_id = e.execution_id
-    LEFT JOIN listeners l ON l.id = e.listener_id
-    LEFT JOIN scheduled_jobs sj ON sj.id = e.job_id
+    {SQL_REGISTRATION_JOINS}
 """
 
 # Every log row, its owning execution's kind, and the columns handler_ref reads (all NULL when the line was
@@ -120,18 +120,18 @@ def after_cursor_clause(keys: "Sequence[SortKey]", values: "Sequence[Any]") -> t
         ties = [f"{earlier.sql} = :cursor_{j}" for j, earlier in enumerate(keys[:i])]
         compare = "<" if key.descending else ">"
         branches.append(" AND ".join([*ties, f"{key.sql} {compare} :cursor_{i}"]))
-    # The leading bound is implied by the branches. SQLite can't turn an OR into an index range, but it can this.
+    # The leading bound is implied by the branches. SQLite can't use an OR as an index range, but it can use this.
     bound = f"{keys[0].sql} {'<=' if keys[0].descending else '>='} :cursor_0"
     return f"{bound} AND ({' OR '.join(f'({branch})' for branch in branches)})", params
 
 
-def encode_log_cursor(sort: QueryLogSort, last_id: int, values: "Sequence[Any]") -> str:
+def encode_log_cursor(sort: QueryLogSort, snapshot_id: int, values: "Sequence[Any]") -> str:
     """Pack where a page ended into the opaque string a client sends back for the next one."""
-    return base64.urlsafe_b64encode(json.dumps([sort, last_id, *values]).encode()).decode()
+    return base64.urlsafe_b64encode(json.dumps([sort, snapshot_id, *values]).encode()).decode()
 
 
 def decode_log_cursor(cursor: str, sort: QueryLogSort) -> tuple[int, list[Any]]:
-    """Return ``(last_id, key values)`` from a cursor.
+    """Return ``(snapshot_id, key values)`` from a cursor.
 
     Raises:
         InvalidLogCursorError: The string isn't a cursor, or it came from a page in another sort order.
@@ -141,17 +141,19 @@ def decode_log_cursor(cursor: str, sort: QueryLogSort) -> tuple[int, list[Any]]:
     except (binascii.Error, ValueError) as exc:
         raise InvalidLogCursorError("cursor is not one this server issued") from exc
     match payload:
-        case [str(cursor_sort), int(last_id), *values] if all(isinstance(v, int | float | str) for v in values):
+        case [str(cursor_sort), int(snapshot_id), *values] if all(isinstance(v, int | float | str) for v in values):
             pass
         case _:
             raise InvalidLogCursorError("cursor is not one this server issued")
-    if cursor_sort != sort or len(values) != len(log_sort_keys(sort)):
+    if cursor_sort != sort:
         raise InvalidLogCursorError(f"cursor belongs to a page sorted by {cursor_sort!r}, not {sort!r}")
-    return last_id, values
+    if len(values) != len(log_sort_keys(sort)):
+        raise InvalidLogCursorError("cursor is not one this server issued")
+    return snapshot_id, values
 
 
 def log_search_clause(search: str) -> tuple[str, dict[str, str]]:
-    """The ``WHERE`` term for a case-insensitive text search over a line and what wrote it.
+    """The ``WHERE`` term for a text search, ignoring the case of ASCII letters, over a line and what wrote it.
 
     Covers the message, the traceback, the writing function and logger, the app key, and the handler or job
     that was running. Needs ``LOG_HANDLER_JOINS``.
@@ -173,7 +175,8 @@ def log_search_clause(search: str) -> tuple[str, dict[str, str]]:
 
 
 def with_handler_ref(row: dict[str, Any]) -> dict[str, Any]:
-    """Add the ``handler`` entry a log row's wire model reads."""
+    """Add the ``handler`` entry a log row's wire model reads to ``row``, and return it."""
+    # The row's own instance_name is the line's; the handler's ref carries its registration's.
     row["handler"] = handler_ref({**row, "instance_name": row["handler_instance_name"]})
     return row
 
@@ -219,7 +222,7 @@ class LogQueriesMixin:
         query = f"""
             {LOG_RECORD_SELECT}
             {where}
-            ORDER BY lr.timestamp DESC, lr.seq DESC
+            ORDER BY lr.timestamp DESC, lr.seq DESC, lr.id DESC
             LIMIT :limit
         """
         return [with_handler_ref(row) for row in await fetch_all_as_dicts(self.execute(query, params))]
@@ -269,20 +272,24 @@ class LogQueriesMixin:
         search: str | None = None,
         author: QueryAuthor | None = None,
     ) -> tuple[list[dict[str, Any]], str | None, int]:
-        """Fetch one page of log records, as ``(rows, next_cursor, last_id)``.
+        """Fetch one page of log records, as ``(rows, next_cursor, snapshot_id)``.
 
-        The first page fixes ``last_id``, the newest record stored at that moment, and the cursor carries it, so
-        later pages hold nothing written since: they neither repeat a line nor skip one, whatever the sort. The
-        filters aren't in the cursor, so a caller sends the same ones with every page.
+        The first page fixes ``snapshot_id``, the newest record stored at that moment, and the cursor carries it, so
+        later pages hold nothing written since. The filters aren't in the cursor, so a caller sends the same ones
+        with every page.
+
+        One gap: a run's record is written after the run ends, so its lines gain their handler then. Under the
+        handler sort, a handler filter or a search on a handler name, lines of a run that ends between two pages
+        can be missed until the listing is read again.
 
         Raises:
             InvalidLogCursorError: ``cursor`` isn't one issued for this ``sort``.
         """
         after: list[Any] | None = None
         if cursor is None:
-            last_id = await self.get_newest_log_id()
+            snapshot_id = await self.get_newest_log_id()
         else:
-            last_id, after = decode_log_cursor(cursor, sort)
+            snapshot_id, after = decode_log_cursor(cursor, sort)
 
         clauses, params = log_record_filter_clauses(
             since=time_floor(since),
@@ -291,7 +298,7 @@ class LogQueriesMixin:
             instance_name=instance_name,
             levels=levels,
             author=author,
-            up_to_id=last_id,
+            up_to_id=snapshot_id,
         )
         if handlers:
             names = {f"handler_{i}": name for i, name in enumerate(handlers)}
@@ -323,8 +330,8 @@ class LogQueriesMixin:
         next_cursor = None
         if len(rows) > limit:
             rows = rows[:limit]
-            next_cursor = encode_log_cursor(sort, last_id, [rows[-1][f"sort_key_{i}"] for i in range(len(keys))])
-        return [with_handler_ref(row) for row in rows], next_cursor, last_id
+            next_cursor = encode_log_cursor(sort, snapshot_id, [rows[-1][f"sort_key_{i}"] for i in range(len(keys))])
+        return [with_handler_ref(row) for row in rows], next_cursor, snapshot_id
 
     async def get_log_counts(
         self,
@@ -337,13 +344,13 @@ class LogQueriesMixin:
         after_id: int | None = None,
         up_to_id: int | None = None,
     ) -> tuple[list[dict[str, Any]], int]:
-        """Count log records by every dimension a log view filters on, as ``(groups, last_id)``.
+        """Count log records by every dimension a log view filters on, as ``(groups, snapshot_id)``.
 
         One group per app, handler method, level and author, so a caller can total any combination itself and
-        apply its own rules for what a filter option covers. ``last_id`` is ``up_to_id``, or the newest record
+        apply its own rules for what a filter option covers. ``snapshot_id`` is ``up_to_id``, or the newest record
         stored now.
         """
-        last_id = up_to_id if up_to_id is not None else await self.get_newest_log_id()
+        snapshot_id = up_to_id if up_to_id is not None else await self.get_newest_log_id()
         clauses, params = log_record_filter_clauses(
             since=since,
             until=until,
@@ -351,13 +358,15 @@ class LogQueriesMixin:
             instance_name=instance_name,
             author="all",
             after_id=after_id,
-            up_to_id=last_id,
+            up_to_id=snapshot_id,
         )
         if search:
             clause, search_params = log_search_clause(search)
             clauses.append(clause)
             params.update(search_params)
 
+        # The group_ aliases keep GROUP BY off the raw columns of the same name, which would split the
+        # lines no app owns back out by their stored app_key.
         query = f"""
             SELECT
                 CASE WHEN {SQL_UNATTRIBUTED_APP} THEN NULL ELSE lr.app_key END AS group_app_key,
@@ -375,4 +384,4 @@ class LogQueriesMixin:
         for row in rows:
             row["app_key"] = row.pop("group_app_key")
             row["handler_method"] = row.pop("group_handler_method")
-        return rows, last_id
+        return rows, snapshot_id

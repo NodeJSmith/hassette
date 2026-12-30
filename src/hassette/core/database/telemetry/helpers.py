@@ -10,7 +10,12 @@ from typing import Any, assert_never
 import aiosqlite
 from hassette_wire import HandlerRef, QueryAuthor, QuerySourceTier
 
-from hassette.types.types import APP_SOURCE_TIER, WARNING_AND_ABOVE_LEVEL_NAMES
+from hassette.types.types import (
+    APP_SOURCE_TIER,
+    FRAMEWORK_APP_KEY,
+    FRAMEWORK_APP_KEY_PREFIX,
+    WARNING_AND_ABOVE_LEVEL_NAMES,
+)
 
 # Storage-layer exceptions translated to TelemetryUnavailableError at the read boundary.
 # Named once here so both the execute() chokepoint and the get_all_app_summaries bypass
@@ -49,10 +54,18 @@ SQL_HANDLER_REF_COLUMNS = (
 )
 """The columns ``handler_ref`` reads, from ``executions e`` left-joined to ``listeners l`` and ``scheduled_jobs sj``."""
 
+SQL_REGISTRATION_JOINS = """
+    LEFT JOIN listeners l ON l.id = e.listener_id
+    LEFT JOIN scheduled_jobs sj ON sj.id = e.job_id
+"""
+"""Joins ``executions e`` to the listener or job it ran, as ``l`` and ``sj``."""
+
 SQL_NO_FILTER = "1=1"
 """Always-true ``WHERE`` body used when a query has no optional filter clauses."""
 
-SQL_UNATTRIBUTED_APP = "(lr.app_key IS NULL OR lr.app_key = '__hassette__' OR lr.app_key GLOB '__hassette__.*')"
+SQL_UNATTRIBUTED_APP = (
+    f"(lr.app_key IS NULL OR lr.app_key = '{FRAMEWORK_APP_KEY}' OR lr.app_key GLOB '{FRAMEWORK_APP_KEY_PREFIX}*')"
+)
 """``log_records`` rows no app owns: what ``app_key=__hassette__`` selects in a log query."""
 
 LISTENER_MISS_NO_FILTER = ""
@@ -162,7 +175,7 @@ def log_record_filter_clauses(
     if until is not None:
         clauses.append("lr.timestamp <= :until")
         params["until"] = until
-    if app_key == "__hassette__":
+    if app_key == FRAMEWORK_APP_KEY:
         clauses.append(SQL_UNATTRIBUTED_APP)
     elif app_key is not None:
         clauses.append("lr.app_key = :app_key")

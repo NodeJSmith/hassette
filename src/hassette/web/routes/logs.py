@@ -22,8 +22,11 @@ from hassette.web.dependencies import (
     VALID_LOG_LEVEL_NAMES,
     AuthorQuery,
     InstanceNameQuery,
+    LogAppKeyQuery,
+    LogSearchQuery,
     SinceQuery,
     TelemetryDep,
+    UntilQuery,
     is_log_level,
 )
 from hassette.web.errors import WebApiError, problem_responses
@@ -31,21 +34,8 @@ from hassette.web.utils import peer_address_or_unknown
 
 LOGGER = logging.getLogger(__name__)
 
-RECENT_LOGS_LIMIT_CAP = 2000
+LOGS_LIMIT_CAP = 2000
 """Upper bound a client may request via the `limit` query parameter of `/logs/recent` and `/logs`."""
-
-UntilQuery = Annotated[float | None, Query(allow_inf_nan=False, description="Only records at or before this time.")]
-LogAppKeyQuery = Annotated[
-    str | None, Query(description="Only this app's records. `__hassette__` selects the records no app owns.")
-]
-LogSearchQuery = Annotated[
-    str | None,
-    Query(
-        max_length=500,
-        description="Only records whose message, traceback, function, logger, app key or running handler or job "
-        "contains this text, ignoring case.",
-    ),
-]
 
 router = APIRouter(tags=["logs"])
 
@@ -77,8 +67,8 @@ def validate_log_level(level: str | None) -> str | None:
 )
 async def get_logs(
     telemetry: TelemetryDep,
-    limit: Annotated[int, Query(ge=1, le=RECENT_LOGS_LIMIT_CAP)] = RECENT_LOGS_DEFAULT_LIMIT,
-    app_key: str | None = None,
+    limit: Annotated[int, Query(ge=1, le=LOGS_LIMIT_CAP)] = RECENT_LOGS_DEFAULT_LIMIT,
+    app_key: LogAppKeyQuery = None,
     level: Annotated[
         str | None,
         Query(
@@ -119,10 +109,15 @@ def require_app_key_for_instance(app_key: str | None, instance_name: str | None)
 )
 async def get_log_page(
     telemetry: TelemetryDep,
-    limit: Annotated[int, Query(ge=1, le=RECENT_LOGS_LIMIT_CAP)] = LOG_PAGE_DEFAULT_LIMIT,
+    limit: Annotated[int, Query(ge=1, le=LOGS_LIMIT_CAP)] = LOG_PAGE_DEFAULT_LIMIT,
     sort: QueryLogSort = "newest",
     cursor: Annotated[
-        str | None, Query(description="The previous page's next_cursor. Send the same filters and sort with it.")
+        str | None,
+        Query(
+            description="The previous page's next_cursor. Send the same filters and sort with it. A run is recorded "
+            "when it ends, so with sort=handler, a handler filter or a search on a handler name, paging can miss "
+            "the lines of a run that ended between two pages."
+        ),
     ] = None,
     since: SinceQuery = None,
     until: UntilQuery = None,
@@ -138,9 +133,11 @@ async def get_log_page(
 ) -> LogPage:
     """Return one page of the log records that match the filters, however many match in all."""
     require_app_key_for_instance(app_key, instance_name)
-    levels = [name for name in (validate_log_level(item) for item in level or []) if name is not None]
+    levels = [item.upper() for item in level or []]
+    for name in levels:
+        validate_log_level(name)
     try:
-        rows, next_cursor, last_id = await telemetry.get_log_page(
+        rows, next_cursor, snapshot_id = await telemetry.get_log_page(
             sort=sort,
             cursor=cursor,
             limit=limit,
@@ -155,7 +152,9 @@ async def get_log_page(
         )
     except InvalidLogCursorError as exc:
         raise WebApiError(ProblemCode.VALIDATION_FAILED, str(exc)) from exc
-    return LogPage(entries=[LogEntry.model_validate(row) for row in rows], next_cursor=next_cursor, last_id=last_id)
+    return LogPage(
+        entries=[LogEntry.model_validate(row) for row in rows], next_cursor=next_cursor, snapshot_id=snapshot_id
+    )
 
 
 @router.get(
@@ -175,7 +174,7 @@ async def get_log_counts(
 ) -> LogCounts:
     """Count every matching log record by app, handler, level and author."""
     require_app_key_for_instance(app_key, instance_name)
-    groups, last_id = await telemetry.get_log_counts(
+    groups, snapshot_id = await telemetry.get_log_counts(
         since=since,
         until=until,
         app_key=app_key,
@@ -184,7 +183,7 @@ async def get_log_counts(
         after_id=after_id,
         up_to_id=up_to_id,
     )
-    return LogCounts(groups=[LogCountGroup.model_validate(group) for group in groups], last_id=last_id)
+    return LogCounts(groups=[LogCountGroup.model_validate(group) for group in groups], snapshot_id=snapshot_id)
 
 
 @router.put("/logs/level", response_model=LogLevelResponse)

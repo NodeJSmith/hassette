@@ -221,7 +221,7 @@ class TestLogPageAndCounts:
         )
 
         assert [entry["message"] for entry in body["entries"]] == ["Service call failed"]
-        assert (body["next_cursor"], body["last_id"]) == ("next", 7)
+        assert (body["next_cursor"], body["snapshot_id"]) == ("next", 7)
         assert get_log_page.await_args is not None
         assert get_log_page.await_args.kwargs == {
             "sort": "level",
@@ -251,7 +251,7 @@ class TestLogPageAndCounts:
 
         body = await get_json(client, "/api/logs/counts?after_id=6")
 
-        assert body == {"groups": [group], "last_id": 9}
+        assert body == {"groups": [group], "snapshot_id": 9}
 
     @pytest.mark.parametrize(
         "path",
