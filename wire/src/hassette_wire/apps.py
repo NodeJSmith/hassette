@@ -151,6 +151,16 @@ class AppSummary(BaseModel):
     """Number of ``instances`` flagged ``needs_restart``. Nonzero means hassette must restart to recover them."""
 
 
+class EntityNamesResponse(BaseModel):
+    """Response for ``GET /api/entities/names``: what Home Assistant calls each entity."""
+
+    model_config = ConfigDict(use_attribute_docstrings=True)
+
+    names: dict[str, str]
+    """Friendly name by entity id, from the states Hassette holds. An entity with no friendly name is left out, so a
+    client shows its id. Empty until Hassette has read the states from Home Assistant."""
+
+
 class AppListResponse(BaseModel):
     """Response for ``GET /api/apps``: every app with status counts.
 

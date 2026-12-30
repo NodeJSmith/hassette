@@ -180,7 +180,7 @@ export function Sidebar({ onOpenPalette, mobileDrawer = false }: SidebarProps = 
   const chromeLivesInStatusBar = useSidebarHidden();
   const { data: manifestsData = [], isPending: manifestsLoading } = useManifests();
   // The app list carries a removed app (in_current_config: false) only while one of its
-  // instances is flagged needs-restart. The apps page badges it; primary navigation is for
+  // instances is flagged needs-restart. The apps page lists it as needing a look; primary navigation is for
   // live apps.
   const liveManifests = manifestsData.filter((m) => m.in_current_config);
   // Computed once against the full list, not the search-filtered subset — see #1452.

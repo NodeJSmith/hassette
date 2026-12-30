@@ -264,10 +264,10 @@ def test_stopped_app_status_survives_back_navigation(page: Page, live_server_ws_
 
     my_app_row = page.locator("[data-testid='app-row-my_app']")
     expect(my_app_row).to_be_visible(timeout=10000)
-    expect(my_app_row.locator("[data-testid='status-pill']")).to_have_text("running")
+    expect(my_app_row).not_to_contain_text("Stopped")
 
-    my_app_row.get_by_role("link").click()
-    expect(page).to_have_url(base + "/apps/my_app")
+    my_app_row.click()
+    expect(page).to_have_url(re.compile(re.escape(base) + "/apps/my_app"))
 
     page.get_by_label("Stop app").click()
     page.get_by_test_id("confirm-btn-danger").click()
@@ -292,7 +292,7 @@ def test_stopped_app_status_survives_back_navigation(page: Page, live_server_ws_
 
     page.go_back()
     expect(page).to_have_url(base + "/apps")
-    expect(my_app_row.locator("[data-testid='status-pill']")).to_have_text("stopped", timeout=5000)
+    expect(my_app_row).to_contain_text("Stopped", timeout=5000)
 
 
 def test_multi_instance_overview_shows_live_instance_status_after_stop(page: Page, live_server_ws_inject) -> None:

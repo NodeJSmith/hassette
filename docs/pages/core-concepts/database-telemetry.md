@@ -1,6 +1,6 @@
 # Database & Telemetry
 
-Hassette stores operational telemetry in a local SQLite database: every [bus](bus/index.md) handler invocation, every [scheduled job](scheduler/index.md) execution, and app health metrics. The [web UI](../web-ui/index.md) reads this data for its panels — the stats strip on the Apps page, the Error Spotlight, and the handler health grid all draw from it.
+Hassette stores operational telemetry in a local SQLite database: every [bus](bus/index.md) handler invocation, every [scheduled job](scheduler/index.md) execution, and app health metrics. The [web UI](../web-ui/index.md) reads this data for its panels — the Apps page, the Error Spotlight, and the handler health grid all draw from it.
 
 ## What Is Collected
 
@@ -82,13 +82,13 @@ Recording is best-effort. A row the write queue can't take is dropped, counted, 
 
 Rows are small, about 150 bytes. An app crash-looping once a minute adds about 25 MB over 30 days. A connection that drops right after every reconnect, at the 5-second backoff cap, writes three or four rows about every 10 seconds (four when each reconnect waits on Home Assistant's core), up to about 175 MB over 30 days, all of it evidence of that outage.
 
-**Listener registrations.** Every registered bus listener is stored by name and topic in the `listeners` table. Counts appear in the Apps page stats strip.
+**Listener registrations.** Every registered bus listener is stored by name and topic in the `listeners` table.
 
-**Job registrations.** Every scheduled job is stored in the `scheduled_jobs` table. Counts appear alongside listener counts in the stats strip.
+**Job registrations.** Every scheduled job is stored in the `scheduled_jobs` table.
 
 ### Source Tier
 
-Framework-internal handlers (telemetry workers, WebSocket service, scheduler services) are stored in the same tables as app handlers, marked as framework-tier. The Apps page stats strip, the Error Spotlight, and the Handler health grid exclude them. `hassette listener --source-tier framework` and `hassette job --source-tier framework` list them.
+Framework-internal handlers (telemetry workers, WebSocket service, scheduler services) are stored in the same tables as app handlers, marked as framework-tier. The Apps page, the Error Spotlight, and the Handler health grid exclude them. `hassette listener --source-tier framework` and `hassette job --source-tier framework` list them.
 
 ??? note "Internal detail"
     Framework handlers are stored with `source_tier='framework'` and an `app_key` of the form `__hassette__.<ClassName>`, built from the component's Python class name, for example `__hassette__.BusService` or `__hassette__.Hassette`.
@@ -152,7 +152,7 @@ Both routines are non-blocking and do not interrupt automations or telemetry col
 
 Listener and job registrations survive restarts. On startup, Hassette matches existing registrations against the database by natural key. A listener's natural key combines the app key, instance name, `name=` value, and topic. A job's natural key combines the app key, instance name, and `name=` value, since jobs have no topic. Predicate configuration is stored as display metadata and does not affect matching. Matched registrations are updated in place via upsert semantics. Listeners absent from the new session receive a `retired_at` timestamp rather than being deleted, whether or not they ever ran. Retention deletes a retired listener once its executions and near-misses are older than `database.retention_days`. Absent jobs with execution history are retired the same way; absent jobs with no execution history are deleted outright. A `once=True` listener that ran in an earlier session is deleted at the next start.
 
-The Apps page stats strip shows accurate counts even after a restart because of this persistence. Retired registrations stay in the database until they age out (default 30 days), but the handler list and counts leave them out. Their past executions still count in an app's activity totals until those records age out. During development, changing a listener's `name=` or topic retires the old registration. Renaming a job that never ran is the exception: its old registration is deleted at the next start.
+Activity counts stay accurate after a restart because of this persistence. Retired registrations stay in the database until they age out (default 30 days), but the handler list and counts leave them out. Their past executions still count in an app's activity totals until those records age out. During development, changing a listener's `name=` or topic retires the old registration. Renaming a job that never ran is the exception: its old registration is deleted at the next start.
 
 ## Checking Telemetry Health
 
@@ -193,7 +193,7 @@ Disk exhaustion, a permissions error, or corruption can make the database unavai
 
 Failed reads change the web UI until the database recovers:
 
-- On the Apps page, handler and job counts show a placeholder (`—`), or the page fails to load. [Registration data](#registration-persistence) lives in the same SQLite file.
+- The Apps page says it couldn't check every app, or fails to load. [Registration data](#registration-persistence) lives in the same SQLite file.
 - The app detail and Handlers pages show an error message.
 - When the status endpoint reports `degraded`, an indicator appears in the sidebar footer, or in the status bar when the sidebar is hidden. A "Telemetry is degraded" banner appears with it.
 

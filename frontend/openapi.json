@@ -2626,6 +2626,28 @@
         }
       }
     },
+    "/api/entities/names": {
+      "get": {
+        "tags": [
+          "entities"
+        ],
+        "summary": "Entity Names",
+        "description": "Return the friendly name of every entity that has one, from the states Hassette holds.",
+        "operationId": "entity_names_api_entities_names_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EntityNamesResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/telemetry/status": {
       "get": {
         "tags": [
@@ -4861,6 +4883,18 @@
             "title": "Trigger Label",
             "description": "The job's schedule in words (``JobSummary.trigger_label``). ``None`` for a handler."
           },
+          "trigger_detail": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Trigger Detail",
+            "description": "What the job's schedule was set to (``JobSummary.trigger_detail``), such as ``\"300s\"`` or ``\"07:00\"``.\n``None`` for a handler, and when an older server didn't send it."
+          },
           "calls": {
             "items": {
               "$ref": "#/components/schemas/ApiWrite"
@@ -5725,6 +5759,18 @@
             ],
             "title": "Trigger Label",
             "description": "The job's schedule in words (``JobSummary.trigger_label``). None for a handler."
+          },
+          "trigger_detail": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Trigger Detail",
+            "description": "What the job's schedule was set to (``JobSummary.trigger_detail``). None for a handler."
           }
         },
         "type": "object",
@@ -5809,6 +5855,24 @@
         ],
         "title": "EntityCommandResponse",
         "description": "Response (202) for a button press or switch turn-on/off sent to an app instance's declared entity.\n\n``status`` is ``\"accepted\"`` once the command event was published to the instance's handler. That is not\nproof the handler ran: its execution mode may drop the command, which shows only in the handler's telemetry."
+      },
+      "EntityNamesResponse": {
+        "properties": {
+          "names": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "Names",
+            "description": "Friendly name by entity id, from the states Hassette holds. An entity with no friendly name is left out, so a\nclient shows its id. Empty until Hassette has read the states from Home Assistant."
+          }
+        },
+        "type": "object",
+        "required": [
+          "names"
+        ],
+        "title": "EntityNamesResponse",
+        "description": "Response for ``GET /api/entities/names``: what Home Assistant calls each entity."
       },
       "Execution": {
         "properties": {

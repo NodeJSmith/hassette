@@ -17,7 +17,7 @@ import { reloadAllWithToast } from "@/utils/reload";
 import { IconRefresh } from "./icons";
 
 /** Loads edited code and config and restarts every app, after a confirmation. */
-export function ReloadAllButton() {
+export function ReloadAllButton({ className }: { className?: string }) {
   const { loading, run } = useAsyncAction();
   const [confirming, setConfirming] = useState(false);
 
@@ -26,6 +26,7 @@ export function ReloadAllButton() {
       <Button
         variant="outline"
         size="sm"
+        className={className}
         disabled={loading}
         onClick={() => setConfirming(true)}
         data-testid="btn-reload-all"

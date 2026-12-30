@@ -6,6 +6,7 @@
 @import "tw-animate-css";
 
 @import "./styles/fonts.css";
+@import "./styles/new-look.css";
 
 @custom-variant dark (&:is([data-theme="dark"] *));
 

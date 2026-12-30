@@ -9,7 +9,7 @@ Design direction and implementation-level visual rules both live in `design/cont
 
 ## CSS Architecture
 
-The frontend uses Tailwind CSS v4 via `@tailwindcss/vite`. Tailwind Preflight is enabled through `@import "tailwindcss"` in `src/global.css`, which is the single CSS entry point for theme registration, token definitions, base element styles, and any rare shared component-layer rules. The only other CSS file is `src/styles/fonts.css`, imported by `global.css` for self-hosted `@font-face` declarations. There are no CSS Modules, no `ht-*` global utility classes, and no separate `tokens.css` file.
+The frontend uses Tailwind CSS v4 via `@tailwindcss/vite`. Tailwind Preflight is enabled through `@import "tailwindcss"` in `src/global.css`, which is the single CSS entry point for theme registration, token definitions, base element styles, and any rare shared component-layer rules. The other CSS files are both imported by `global.css`: `src/styles/fonts.css` for self-hosted `@font-face` declarations, and `src/styles/new-look.css` for the redesigned pages' `--look-*` tokens and the `[data-look="new"]` styles (`design/context.md`, Target Direction). There are no CSS Modules, no `ht-*` global utility classes, and no separate `tokens.css` file.
 
 Besides the custom screens (below) and the radius scale, `@theme inline` registers only shadcn's fixed color vocabulary plus the `foreground-secondary`/`foreground-faint` text colors. Other project tokens (`--border-subtle`, `--text-body`, `--font-heading`, etc.) are deliberately not registered: they are consumed only as arbitrary values (`border-[var(--border-subtle)]`, `text-[length:var(--text-body)]`). A bare `text-body` at a call site is a bug at the call site, not a reason to register the token.
 

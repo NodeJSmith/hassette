@@ -138,4 +138,5 @@ def device_call_from_row(row: dict[str, Any], runs: dict[str, dict[str, Any]]) -
         handler=handler_ref(run),
         trigger_type=run["job_trigger_type"],
         trigger_label=run["job_trigger_label"],
+        trigger_detail=run["job_trigger_detail"],
     )

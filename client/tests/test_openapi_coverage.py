@@ -57,6 +57,10 @@ BROWSER_ONLY_OPERATIONS: dict[tuple[str, str], str] = {
     ),
     ("GET", "/api/logs"): "the web UI's paged log view; get_recent_logs is how code reads the log",
     ("GET", "/api/logs/counts"): "the filter counts of the web UI's Logs page",
+    ("GET", "/api/entities/names"): (
+        "names entities the way Home Assistant's UI does, for the web UI's rows; a program reads friendly_name from "
+        "Home Assistant's states"
+    ),
 }
 """Routes with no client method on purpose, each with the reason."""
 

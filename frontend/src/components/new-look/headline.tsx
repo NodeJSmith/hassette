@@ -1,0 +1,41 @@
+import type { ReactNode } from "react";
+
+import { cn } from "@/lib/utils";
+
+export type HeadlineTone = "good" | "warn" | "bad";
+
+const TONE_CLASS: Record<HeadlineTone, string> = {
+  good: "bg-[var(--look-head-good)] shadow-[inset_0_0_0_1px_var(--look-head-good-edge)]",
+  warn: "bg-[var(--look-head-warn)] shadow-[inset_0_0_0_1px_var(--look-head-warn-edge)]",
+  bad: "bg-[var(--look-head-bad)] shadow-[inset_0_0_0_1px_var(--look-head-bad-edge)]",
+};
+
+interface HeadlineProps {
+  /** The worst thing the headline reports: `bad` for a failure, `warn` for a refused call, `good` for neither. */
+  tone: HeadlineTone;
+  title: ReactNode;
+  /** The smaller line under it. */
+  detail?: ReactNode;
+}
+
+export function Headline({ tone, title, detail }: HeadlineProps) {
+  return (
+    <div
+      className={cn(
+        "mt-[18px] mb-[22px] rounded-2xl px-[26px] py-5 max-mobile:px-[18px] max-mobile:py-4",
+        TONE_CLASS[tone],
+      )}
+      data-testid="headline"
+      data-tone={tone}
+    >
+      <h1 className="m-0 max-w-[24ch] font-[family-name:var(--look-font)] text-[length:clamp(25px,3.3cqw,34px)] leading-[1.12] font-semibold tracking-[-0.022em] text-balance text-[var(--look-head-ink)]">
+        {title}
+      </h1>
+      {detail && (
+        <p className="mt-2 mb-0 max-w-[62ch] text-[17px] leading-[1.45] text-pretty text-[var(--look-ink-detail)]">
+          {detail}
+        </p>
+      )}
+    </div>
+  );
+}

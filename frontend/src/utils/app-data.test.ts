@@ -1,26 +1,29 @@
 import { describe, expect, it } from "vitest";
 
-import type { AppActivity, AppStatus, ResourceStatus } from "../api/endpoints";
+import type { AppActivity, AppGridEntry, AppStatus, ResourceStatus } from "../api/endpoints";
 import type { AppStatusEntry, LiveAppStatus } from "../state/store";
-import { createAppActivityStats, createAppGridEntry, createAppHealth, createInstance } from "../test/factories";
+import { createAppGridEntry, createInstance } from "../test/factories";
 import {
   appLiveStatus,
   appNeedsRestart,
-  compareAppRows,
   hasFailedActivityPart,
   instanceLiveError,
   instanceLiveNeedsRestart,
   instanceLiveStatus,
-  toAppRow,
 } from "./app-data";
 
 const NO_LIVE_STATUSES: LiveAppStatus = { instances: {}, apps: {} };
 /** The `status_revision` every test row is read at. */
 const ROW_REVISION = 100;
 
+/** The app side of a grid entry, with `instances` always present. */
+function rowOf({ app }: AppGridEntry) {
+  return { ...app, instances: app.instances ?? [] };
+}
+
 /** A grid row for `appKey` whose cached instances have the given statuses, named `inst_<position>`. */
 function instanceRow(appKey: string, status: AppStatus, instanceStatuses: ResourceStatus[]) {
-  return toAppRow(
+  return rowOf(
     createAppGridEntry({
       app: {
         app_key: appKey,
@@ -126,55 +129,6 @@ describe("instance live helpers", () => {
   });
 });
 
-describe("compareAppRows status sort", () => {
-  it("sorts a degraded app ahead of a running app (warn-tier, not last)", () => {
-    const degraded = instanceRow("degraded_app", "degraded", ["running", "failed"]);
-    const running = toAppRow(createAppGridEntry({ app: { app_key: "running_app", status: "running" } }));
-
-    const ascending = compareAppRows(degraded, running, { key: "status", dir: "asc" }, NO_LIVE_STATUSES);
-    expect(ascending).toBeLessThan(0);
-  });
-});
-
-describe("compareAppRows activity sorts", () => {
-  const row = (app_key: string, activity: Partial<AppActivity>) =>
-    toAppRow(createAppGridEntry({ app: { app_key }, activity }));
-  const busy = row("busy", { stats: createAppActivityStats({ total_invocations: 90, total_executions: 10 }) });
-  const quiet = row("quiet", {
-    stats: createAppActivityStats({ total_invocations: 1, total_executions: 0, health: createAppHealth() }),
-  });
-  const unknown = row("unknown", { stats: null });
-
-  function sorted(key: "runs" | "last", dir: "asc" | "desc"): string[] {
-    return [unknown, busy, quiet]
-      .sort((a, b) => compareAppRows(a, b, { key, dir }, NO_LIVE_STATUSES))
-      .map((r) => r.app_key);
-  }
-
-  it.each(["asc", "desc"] as const)("sorts a row with uncomputed stats last by runs (%s)", (dir) => {
-    expect(sorted("runs", dir)[2]).toBe("unknown");
-  });
-
-  it.each(["asc", "desc"] as const)("sorts a row with uncomputed stats last by last activity (%s)", (dir) => {
-    expect(sorted("last", dir)[2]).toBe("unknown");
-  });
-
-  it("orders computed rows by total runs", () => {
-    expect(sorted("runs", "asc")).toEqual(["quiet", "busy", "unknown"]);
-    expect(sorted("runs", "desc")).toEqual(["busy", "quiet", "unknown"]);
-  });
-
-  it("sorts a never-run app (computed stats, no activity) as zero, not as uncomputed", () => {
-    const neverRan = row("never_ran", {
-      stats: createAppActivityStats({ health: createAppHealth({ last_activity_ts: null }) }),
-    });
-    const order = [unknown, neverRan, busy]
-      .sort((a, b) => compareAppRows(a, b, { key: "last", dir: "asc" }, NO_LIVE_STATUSES))
-      .map((r) => r.app_key);
-    expect(order).toEqual(["never_ran", "busy", "unknown"]);
-  });
-});
-
 describe("hasFailedActivityPart", () => {
   const grid = (since: number | null, activity: Partial<AppActivity>) => ({
     apps: [createAppGridEntry({ activity })],
@@ -217,7 +171,7 @@ describe("appNeedsRestart", () => {
 
   it("counts flags that come from the cached row and a newer delta on different instances", () => {
     const liveFlag = { reason: "task poll still pending", pending_tasks: ["poll"], flagged_at: 2 };
-    const row = toAppRow(
+    const row = rowOf(
       createAppGridEntry({
         app: {
           app_key: "multi_app",

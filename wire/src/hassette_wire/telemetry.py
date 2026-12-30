@@ -478,6 +478,9 @@ class AppRun(BaseModel):
     ``execution.trigger``."""
     trigger_label: str | None = None
     """The job's schedule in words (``JobSummary.trigger_label``). ``None`` for a handler."""
+    trigger_detail: str | None = None
+    """What the job's schedule was set to (``JobSummary.trigger_detail``), such as ``"300s"`` or ``"07:00"``.
+    ``None`` for a handler, and when an older server didn't send it."""
     calls: list[ApiWrite]
     """The calls the run made, oldest first. The server caps the list, so compare its length with ``call_count``.
     Empty when the run made none, and when their records were deleted or never stored. Includes calls made through
@@ -661,6 +664,8 @@ class DeviceCall(BaseModel):
     """What kind of schedule started a job (``JobSummary.trigger_type``). None for a handler."""
     trigger_label: str | None = None
     """The job's schedule in words (``JobSummary.trigger_label``). None for a handler."""
+    trigger_detail: str | None = None
+    """What the job's schedule was set to (``JobSummary.trigger_detail``). None for a handler."""
 
 
 class DeviceCallsResponse(BaseModel):

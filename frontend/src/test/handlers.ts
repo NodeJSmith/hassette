@@ -175,6 +175,16 @@ export const handlers = [
     return HttpResponse.json<AppGridResponse>({ apps: [] });
   }),
 
+  // GET /api/entities/names
+  http.get("/api/entities/names", () => {
+    return HttpResponse.json({ names: {} });
+  }),
+
+  // GET /api/calls
+  http.get("/api/calls", () => {
+    return HttpResponse.json({ devices: [], calls: [], total: 0 });
+  }),
+
   // GET /api/telemetry/status
   http.get("/api/telemetry/status", () => {
     return HttpResponse.json<TelemetryStatusResponse>(createTelemetryStatus());

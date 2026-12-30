@@ -8,7 +8,6 @@ from playwright.sync_api import Page, ViewportSize, expect
 from tests.e2e.conftest import (
     DATA_LOAD_TIMEOUT_MS,
     DESKTOP_VIEWPORT,
-    MOBILE_BOUNDARY_VIEWPORT,
     MOBILE_VIEWPORT,
     NARROW_DESKTOP_VIEWPORT,
     SMALL_MOBILE_VIEWPORT,
@@ -108,44 +107,6 @@ def test_hamburger_hidden_at_desktop(page: Page, base_url: str) -> None:
     expect(hamburger).not_to_be_visible()
 
 
-@pytest.mark.parametrize(
-    ("viewport", "third_column_visible"),
-    [
-        (MOBILE_VIEWPORT, False),
-        (DESKTOP_VIEWPORT, True),
-        (MOBILE_BOUNDARY_VIEWPORT, False),
-    ],
-    ids=["mobile-375", "desktop-1024", "mobile-boundary-768"],
-)
-def test_apps_table_third_column_visibility(
-    page: Page, base_url: str, viewport: ViewportSize, third_column_visible: bool
-) -> None:
-    """Apps table columns 3+ (last error, runs, last fired) are hidden on mobile, visible on desktop.
-
-    768px is the boundary case: the mobile CSS's `max-width: 768px` rule still applies at
-    exactly 768px, so columns 3+ stay hidden there too.
-    """
-    page.set_viewport_size(viewport)
-    page.goto(base_url + "/apps")
-    table = page.locator("[data-testid='apps-table']")
-    expect(table).to_be_visible()
-    third_header = table.locator("th:nth-child(3)")
-    if third_column_visible:
-        expect(third_header).to_be_visible()
-    else:
-        expect(third_header).not_to_be_visible()
-
-
-def test_kpi_error_rate_first_at_375px(page: Page, base_url: str) -> None:
-    """Stats strip first cell shows 'total' on the apps page at mobile width."""
-    page.set_viewport_size(MOBILE_VIEWPORT)
-    page.goto(base_url + "/apps")
-    stats_strip = page.locator("[data-testid='apps-stats-strip']")
-    expect(stats_strip).to_be_visible()
-    first_label = stats_strip.locator("[data-testid='stats-strip-label']").first
-    expect(first_label).to_have_text("total")
-
-
 def test_touch_targets_44px(page: Page, base_url: str) -> None:
     """Interactive elements meet the 44px minimum touch target on mobile."""
     page.set_viewport_size(MOBILE_VIEWPORT)
@@ -208,24 +169,17 @@ def test_log_table_no_horizontal_scroll(page: Page, base_url: str, viewport: Vie
     assert not page_scrollable, "Page is horizontally scrollable — table content is breaking out of viewport"
 
 
-def test_apps_table_columns_fill_width_at_mobile(page: Page, base_url: str) -> None:
-    """Visible apps table columns should fill the full table width on mobile.
-
-    The table keeps table-layout: fixed on mobile (auto layout lets long mono
-    names push the table past the viewport); the colgroup reallocates all
-    width to the two visible columns.
-    """
-    page.set_viewport_size(MOBILE_VIEWPORT)
+@pytest.mark.parametrize("viewport", [SMALL_MOBILE_VIEWPORT, MOBILE_VIEWPORT], ids=["small-mobile-320", "mobile-375"])
+def test_apps_page_no_horizontal_scroll(page: Page, base_url: str, viewport: ViewportSize) -> None:
+    """The Apps page's rows wrap rather than pushing the page past a phone's width."""
+    page.set_viewport_size(viewport)
     page.goto(base_url + "/apps")
+    expect(page.locator("[data-testid='apps-list']")).to_be_visible()
 
-    table = page.locator("[data-testid='apps-table']")
-    expect(table).to_be_visible()
-
-    table_layout = table.evaluate("el => getComputedStyle(el).tableLayout")
-    assert table_layout == "fixed", f"Apps table should use table-layout: fixed on mobile, got: {table_layout}"
-
-    page_scrollable = page.evaluate("document.documentElement.scrollWidth > document.documentElement.clientWidth")
-    assert not page_scrollable, "Page is horizontally scrollable — apps table is breaking out of viewport"
+    overflow = page.evaluate(
+        "(() => { const m = document.querySelector('main'); return m.scrollWidth - m.clientWidth })()"
+    )
+    assert overflow <= 0, f"Apps page is {overflow}px wider than the viewport"
 
 
 def test_handler_detail_accessible_on_narrow_viewport(page: Page, base_url: str) -> None:

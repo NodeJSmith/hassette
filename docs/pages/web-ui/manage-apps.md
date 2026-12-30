@@ -1,41 +1,37 @@
 # Manage Apps
 
-The apps dashboard shows every registered automation at a glance: health status, recent errors, and lifecycle controls, all without leaving the browser.
+The Apps page says which automations need a look and what each one last did.
 
 The apps page is the landing page of the web UI. Navigating to `/` redirects to `/apps`.
 
 ## Check App Health
 
-![Apps page table](../../_static/web_ui_apps.png)
+![Apps page](../../_static/web_ui_apps.png)
 
-The stats strip at the top shows aggregate counts: **TOTAL**, **RUNNING**, **FAILED**, **DEGRADED**, **STOPPED**, **DISABLED**, **HANDLERS**, and **RUNS/HR**. A non-zero **FAILED** or **DEGRADED** count turns that cell red or amber. Zero in both means all automations are fully healthy.
+The headline answers the first question: is anything wrong? It counts the apps that need a look, in red when something failed or didn't start, amber when Home Assistant refused a call, and green when there's neither. Failures and refused calls are counted over the time range picked at the top of the screen.
 
-Below the strip, the app table shows one row per app with the following columns:
+An app needs a look when, in that range, a run failed or timed out, or a call to Home Assistant was refused, got no answer or was never sent. An app that failed to start, is blocked, or [needs a restart](../operating/index.md#instances-that-need-a-restart) needs one whatever the range. Those apps come first, each with what went wrong in words. When only one instance of an app has the problem, the row names it.
 
-| Column | What it shows |
-|--------|--------------|
-| **APP** | Status dot, display name (the app key unless `display_name` is set), and class name. Apps with `autostart = false` also show a **no autostart** chip. |
-| **STATUS** | Lifecycle state badge: `RUNNING`, `STOPPED`, `FAILED`, `DEGRADED`, `DISABLED`, or `BLOCKED`. An amber **N blocking** badge follows it when the app [blocked the event loop](../core-concepts/blocking-io-detection.md#finding-blocking-calls) in the selected time window. Click it to see the call sites on the app's overview. The badge is unrelated to the `BLOCKED` status, which comes from `hassette run --app`. A red **needs restart** badge marks an instance whose teardown may have left work running; hover it for the reason. Only restarting Hassette clears it (see [Instances that need a restart](../operating/index.md#instances-that-need-a-restart)). On a multi-instance app the parent row reads **N need restart** when several instances are flagged, or **needs restart** for one, and each flagged instance row carries its own badge. |
-| **LAST ERROR** | Most recent error message, truncated. Click to expand the full message. Shows `—` when the app is healthy. |
-| **RUNS** | An activity sparkline showing invocation frequency over the selected time window, plus the total run count. |
-| **LAST FIRED** | Relative timestamp of the most recent handler or job execution, for example "3 min ago". Shows `—` if the app has never fired. |
-| **ACTIONS** | Context-sensitive buttons based on current status. See [Start, Stop, and Reload](#start-stop-and-reload) below. |
+### Find out what happened when
 
-Clicking a **LAST ERROR** cell expands the full error message inline:
+Every other app follows, newest first and split by day, so you can work back from the time something happened. Each row describes one run: what set it off, then the handler or job, what it called and on which device. The icon says what starts that kind of run: an event, a button press or a start by hand, a clock time or delay, or a repeating interval. A warning icon replaces it when the run failed or a call was refused. Devices show their Home Assistant friendly names.
 
-![Error spotlight](../../_static/web_ui_detail_error_spotlight.png)
+A row's time is when its run started, and it shows whatever the time range is.
 
-An instance flagged as needing a restart shows the **needs restart** badge under its status:
+Two dropdowns change the list:
 
-![An app row with the needs restart badge](../../_static/web_ui_needs_restart_badge.png)
+- **Run** picks which run a row describes. **Last action**, the default, is the app's latest run that made a call or failed, so a quiet timer doesn't push aside the run that did something. Apps that ran but made no calls are listed after the ones that did. **Most recent** is the latest run of any kind.
+- **Sort** orders the list newest first, or **A to Z** as one list of every app.
 
-### Find a specific app
+Apps with no runs recorded come after the rest, followed by the ones that aren't running. Runs are kept for [30 days](../core-concepts/database-telemetry.md), so an app that last ran before that shows none.
 
-The search box above the table filters rows by app key and class name as you type. The status filter popover on the **STATUS** column header narrows the table to one lifecycle state. Per-status counts appear in the popover. Searching and status filtering work together.
+The search box matches app names and what their runs did: the handler, the action, the device and the error.
+
+It also answers "which app did that?" when you know what changed but not which app changed it. Type part of a device's name or entity id, and the calls made to matching devices are listed under the apps, newest first. These follow the time range.
 
 ### Drill into an app
 
-Click an app's name to open the App Detail view. The detail view shows health indicators, a handler list, recent activity, and error details across five tabs.
+Picking a row that describes a run opens the app's detail view with that run open. A row for a failed run in the list of problems opens the handler or job that failed. The detail view shows health indicators, a handler list, recent activity, and error details across five tabs.
 
 ![App detail overview](../../_static/web_ui_app_detail_overview.png)
 
@@ -46,21 +42,17 @@ When no instance is selected in the URL (`?instance=`), the health numbers cover
 Health counts every run in the window, including runs of handlers that no longer exist, so an error can show in the error rate without a matching failing row in the handler list.
 
 ??? note "Which runs count toward health"
-    Health includes runs of handlers and jobs removed since they ran: a `once=True` listener after it fires, a finished `wait_for`, a cancelled subscription, or a removed job. The handler list shows only current registrations, so an error from one of these appears in the health numbers and the Apps table's last error, but not as a failing row. The strip matches the Apps table when only that one instance ran in the window.
+    Health includes runs of handlers and jobs removed since they ran: a `once=True` listener after it fires, a finished `wait_for`, a cancelled subscription, or a removed job. The handler list shows only current registrations, so an error from one of these appears in the health numbers and on the Apps page, but not as a failing row.
 
 ### Multi-instance apps
 
-Apps with multiple instances show a parent row with a chevron and an instance count badge (e.g., "2 instances"). Click the chevron to expand into individual instance rows. Each instance row shows its own status dot, badge, last error, and action buttons — Start, Stop, and Reload here target just that instance, not the whole app. Click an instance name to open that instance's detail view, where the header's action buttons target the same single instance.
+An app with several instances gets one row on the Apps page. Its detail view opens on an app-wide overview: a card per instance with its status, plus anything that spans instances, such as [blocking calls](../core-concepts/blocking-io-detection.md#finding-blocking-calls) from every instance. Click a card to open that instance's detail view, where the header's action buttons target that instance alone.
 
-Clicking the app's own name opens its app-wide overview instead: a card per instance with its status, plus anything that spans instances, such as [blocking calls](../core-concepts/blocking-io-detection.md#finding-blocking-calls) from every instance. Click a card to open that instance's detail view.
-
-![An expanded instance row with its own action buttons](../../_static/web_ui_instance_action_buttons.png)
-
-The REST API exposes the per-instance start, stop, and reload endpoints backing these buttons (see [Start, Stop, and Reload](#start-stop-and-reload) below) — a sibling instance keeps running untouched when one instance restarts. With automatic reloads on (set [`dev_mode`](../core-concepts/configuration/index.md#development-and-debugging) or [`allow_reload_in_prod`](../core-concepts/configuration/index.md#development-and-debugging) in `hassette.toml`), a config change to just one instance in `hassette.toml` triggers a selective reload: Hassette restarts only the instance whose config changed, not the whole app. Adding or removing an instance works the same way: Hassette creates the new instance or stops the removed one, and the other instances keep running. See [Passing Configuration](../core-concepts/apps/configuration.md#multiple-instances) for the config side of this behavior.
+The REST API exposes per-instance start, stop, and reload endpoints (see [Start, Stop, and Reload](#start-stop-and-reload) below) — a sibling instance keeps running untouched when one instance restarts. With automatic reloads on (set [`dev_mode`](../core-concepts/configuration/index.md#development-and-debugging) or [`allow_reload_in_prod`](../core-concepts/configuration/index.md#development-and-debugging) in `hassette.toml`), a config change to just one instance in `hassette.toml` triggers a selective reload: Hassette restarts only the instance whose config changed, not the whole app. Adding or removing an instance works the same way: Hassette creates the new instance or stops the removed one, and the other instances keep running. See [Passing Configuration](../core-concepts/apps/configuration.md#multiple-instances) for the config side of this behavior.
 
 ## Start, Stop, and Reload
 
-Action buttons appear in the **ACTIONS** column and in the App Detail header. Which buttons appear depends on the app's current status:
+Action buttons appear in the App Detail header. Which buttons appear depends on the app's current status:
 
 | Button | Available when | What it does |
 |--------|---------------|-------------|
@@ -159,26 +151,22 @@ Saving `hassette.toml` restarts only the instances whose settings changed, on th
 
 ## Understand App States
 
-The **STATUS** badge on each row reflects the app's current lifecycle state. When more than one applies, the first in this table wins.
+An app's detail view shows its current lifecycle state. When more than one applies, the first in this table wins.
 
 | State | Meaning |
 |-------|---------|
-| `DISABLED` | The app has `enabled = false` in `hassette.toml`. **Start** runs its instances until you stop them or Hassette restarts, but the app's badge still reads `DISABLED` and its row keeps showing **Start**. `hassette app instances <key>` shows whether it is running, and `hassette app stop <key>` stops it. Setting `enabled = true` in config makes the change permanent. |
+| `DISABLED` | The app has `enabled = false` in `hassette.toml`. **Start** runs its instances until you stop them or Hassette restarts, but the app's badge still reads `DISABLED` and keeps offering **Start**. `hassette app instances <key>` shows whether it is running, and `hassette app stop <key>` stops it. Setting `enabled = true` in config makes the change permanent. |
 | `BLOCKED` | Hassette is restricted to a different set of apps via [`hassette run --app <key>`](../core-concepts/apps/index.md#restricting-which-apps-run), so this app is excluded. The block lasts for the life of the process. |
-| `DEGRADED` | A multi-instance app has at least one failed instance and at least one that is still running, starting or stopping. The app is partially working — check which instance failed in the [Multi-instance apps](#multi-instance-apps) view above. |
-| `FAILED` | The app encountered an unhandled error. Check the **LAST ERROR** column or the App Detail error banner for the traceback. |
+| `DEGRADED` | A multi-instance app has at least one failed instance and at least one that is still running, starting or stopping. The app is partially working — check which instance failed in its [app-wide overview](#multi-instance-apps). |
+| `FAILED` | The app encountered an unhandled error. Check the App Detail error banner for the traceback. |
 | `STARTING` | An instance is starting up (running its `on_initialize`). A multi-instance app shows this while any one instance restarts. |
 | `STOPPING` | An instance is shutting down. A multi-instance app shows this while any one instance stops. |
 | `RUNNING` | The app is processing events normally. |
-| `STOPPED` | The app was stopped from the UI, the CLI, the REST API or Home Assistant, or it has `autostart = false` and has not been started yet. It will not process events until started. Apps with `autostart = false` show a **no autostart** chip in the APP column. |
+| `STOPPED` | The app was stopped from the UI, the CLI, the REST API or Home Assistant, or it has `autostart = false` and has not been started yet. It will not process events until started. |
 
-An individual *instance* row (inside a [multi-instance app](#multi-instance-apps)) carries its own status. `STARTING` and `STOPPING` apps aren't counted in the stats strip above the table, and no filter chip selects them, so they show only under **all**.
+An instance of a [multi-instance app](#multi-instance-apps) carries its own status.
 
-![A STOPPED app row with the "no autostart" chip](../../_static/web_ui_no_autostart_chip.png)
-
-A row for an app with `autostart = false`. The app stays `STOPPED` until started on demand, and the **no autostart** chip in the APP column marks why.
-
-A `DEGRADED` app also appears in the [failed apps alert banner](index.md#layout) alongside apps that are fully `FAILED` — a partially working app still needs attention.
+A `DEGRADED` app needs a look just as a `FAILED` one does, since it's only partly working. On pages other than Apps, both appear in the [failed apps alert banner](index.md#layout).
 
 ![The failed apps alert banner listing a degraded app](../../_static/web_ui_degraded_banner.png)
 

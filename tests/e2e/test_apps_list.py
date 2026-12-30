@@ -5,89 +5,47 @@ import re
 import pytest
 from playwright.sync_api import Page, expect
 
-from tests.e2e.conftest import ANIMATION_SETTLE_MS
-
 pytestmark = pytest.mark.e2e
-
-
-def open_status_filter(page: Page) -> None:
-    """Open the status column filter popover (no-op if already open)."""
-    if page.locator("[data-testid='filter-all']").is_visible():
-        return
-    page.locator("[data-testid='filter-btn']").click()
-    page.locator("[data-testid='filter-all']").wait_for(state="visible")
 
 
 def test_apps_list_renders_all_apps(page: Page, base_url: str) -> None:
     """All configured apps should be visible on the apps list page."""
     page.goto(base_url + "/apps")
-    body = page.locator("body")
+    body = page.locator("[data-testid='apps-page']")
     expect(body).to_contain_text("My App")
     expect(body).to_contain_text("Other App")
     expect(body).to_contain_text("Broken App")
     expect(body).to_contain_text("Disabled App")
 
 
-def test_apps_list_status_filter_pills(page: Page, base_url: str) -> None:
-    """Clicking the running filter should filter to only running apps."""
+def test_headline_leads_with_apps_that_need_a_look(page: Page, base_url: str) -> None:
+    """The failed app is listed under the headline, ahead of the rest."""
     page.goto(base_url + "/apps")
-    open_status_filter(page)
-    page.locator("[data-testid='filter-running']").click()
-    page.wait_for_timeout(ANIMATION_SETTLE_MS)
-    expect(page.locator("[data-testid='app-row-my_app']")).to_be_visible()
-    expect(page.locator("[data-testid='app-row-disabled_app']")).to_have_count(0)
-
-
-def test_tab_filter_is_client_side(page: Page, base_url: str) -> None:
-    """Status filter works client-side (no full page reload)."""
-    page.goto(base_url + "/apps")
-    open_status_filter(page)
-    page.locator("[data-testid='filter-running']").click()
-    page.wait_for_timeout(ANIMATION_SETTLE_MS)
-    expect(page.locator("[data-testid='app-row-my_app']")).to_be_visible()
-    expect(page.locator("[data-testid='app-row-disabled_app']")).to_have_count(0)
-    # Re-open popover to select "all"
-    open_status_filter(page)
-    page.locator("[data-testid='filter-all']").click()
-    page.wait_for_timeout(ANIMATION_SETTLE_MS)
-    expect(page.locator("[data-testid='app-row-my_app']")).to_be_visible()
+    expect(page.get_by_role("heading", level=1)).to_contain_text("a look")
+    expect(page.locator("[data-testid='apps-problems']")).to_contain_text("Broken App")
 
 
 def test_app_row_links_to_detail(page: Page, base_url: str) -> None:
-    """Clicking an app row link should navigate to the App Detail page."""
+    """Clicking an app row should navigate to the App Detail page."""
     page.goto(base_url + "/apps")
-    page.locator("a[href='/apps/my_app']").first.click()
+    page.locator("[data-testid='app-row-my_app']").click()
     expect(page).to_have_url(re.compile(r"/apps/my_app"))
     expect(page.locator("[data-testid='app-title']")).to_contain_text("my_app")
 
 
-def test_multi_instance_expand_persists_across_navigation(page: Page, base_url: str) -> None:
-    """Expanding a multi-instance app row shows child instances."""
+def test_sort_dropdown_lists_every_app_a_to_z(page: Page, base_url: str) -> None:
+    """Picking "A to Z" writes it to the URL and drops the day groups."""
     page.goto(base_url + "/apps")
-
-    expand_btn = page.locator("[data-testid='app-row-multi_app'] [data-testid='app-row-expand']")
-    expect(expand_btn).to_be_visible()
-
-    expand_btn.click()
-    page.wait_for_timeout(ANIMATION_SETTLE_MS)
-
-    for name in ("multiapp_0", "multiapp_1", "multiapp_2"):
-        expect(page.locator(f"text={name}")).to_be_visible()
+    page.locator("[data-testid='apps-sort']").click()
+    page.get_by_role("menuitemradio", name="A to Z").click()
+    expect(page).to_have_url(re.compile(r"sort=name"))
+    expect(page.locator("[data-testid='apps-list'] h3")).to_have_count(0)
+    expect(page.locator("[data-testid='apps-list'] [data-testid='app-row-broken_app']")).to_be_visible()
 
 
-def test_status_filter_uses_aria_pressed(page: Page, base_url: str) -> None:
-    """Status filter buttons use aria-pressed for accessibility."""
+def test_search_narrows_the_list(page: Page, base_url: str) -> None:
+    """Typing in the search box hides the apps that don't match."""
     page.goto(base_url + "/apps")
-    open_status_filter(page)
-    all_pill = page.locator("[data-testid='filter-all']")
-    expect(all_pill).to_have_attribute("aria-pressed", "true")
-    running_pill = page.locator("[data-testid='filter-running']")
-    expect(running_pill).to_have_attribute("aria-pressed", "false")
-    running_pill.click()
-    page.wait_for_timeout(ANIMATION_SETTLE_MS)
-    # Re-open popover to check updated state
-    open_status_filter(page)
-    running_pill = page.locator("[data-testid='filter-running']")
-    expect(running_pill).to_have_attribute("aria-pressed", "true")
-    all_pill = page.locator("[data-testid='filter-all']")
-    expect(all_pill).to_have_attribute("aria-pressed", "false")
+    page.locator("[data-testid='apps-search']").fill("Other App")
+    expect(page.locator("[data-testid='apps-list'] [data-testid='app-row-other_app']")).to_be_visible()
+    expect(page.locator("[data-testid='apps-list'] [data-testid='app-row-my_app']")).to_have_count(0)

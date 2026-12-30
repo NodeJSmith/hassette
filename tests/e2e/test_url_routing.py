@@ -128,23 +128,14 @@ def test_logs_tab_filter_persists_on_refresh(page: Page, base_url: str) -> None:
     assert selected_value == "ERROR", f"Expected level filter to be ERROR after reload, got {selected_value}"
 
 
-def test_apps_filter_persists_on_refresh(page: Page, base_url: str) -> None:
-    """Setting status filter on /apps and refreshing restores the filter."""
-    page.goto(base_url + "/apps")
+def test_apps_dropdown_and_search_persist_on_refresh(page: Page, base_url: str) -> None:
+    """The picked run, order and search on /apps are restored from the URL."""
+    page.goto(base_url + "/apps?run=recent&search=Other")
     page.wait_for_load_state("networkidle")
-    # Open status filter popover, then click "Running"
-    page.locator("[data-testid='filter-btn']").click()
-    page.locator("[data-testid='filter-running']").wait_for(state="visible")
-    page.locator("[data-testid='filter-running']").click()
-    page.wait_for_timeout(ANIMATION_SETTLE_MS)
-    # URL should contain filter=running
-    expect(page).to_have_url(re.compile(r"filter=running"))
-    # Reload the page
     page.reload()
-    page.wait_for_load_state("networkidle")
-    # Filter should still be running — only running app visible
-    expect(page.locator("[data-testid='app-row-my_app']")).to_be_visible()
-    expect(page.locator("[data-testid='app-row-other_app']")).to_have_count(0)
+    expect(page.locator("[data-testid='apps-run']")).to_contain_text("Most recent")
+    expect(page.locator("[data-testid='apps-search']")).to_have_value("Other")
+    expect(page.locator("[data-testid='apps-list'] [data-testid='app-row-my_app']")).to_have_count(0)
 
 
 def test_handlers_page_sort_persists_on_refresh(page: Page, base_url: str) -> None:
@@ -245,20 +236,12 @@ def test_apps_page_default_state_has_no_query_params(page: Page, base_url: str) 
     assert "?" not in current_url, f"Expected no query params on default /apps page, but URL is: {current_url}"
 
 
-def test_apps_page_reset_to_all_removes_filter_param(page: Page, base_url: str) -> None:
-    """Resetting filter to 'all' removes the filter query param."""
-    page.goto(base_url + "/apps?filter=running")
-    page.wait_for_load_state("networkidle")
-    # Open status filter popover, then click "All" to reset
-    page.locator("[data-testid='filter-btn']").click()
-    page.locator("[data-testid='filter-all']").wait_for(state="visible")
-    page.locator("[data-testid='filter-all']").click()
-    page.wait_for_timeout(ANIMATION_SETTLE_MS)
-    # URL should not contain filter= anymore
-    current_url = page.url
-    assert "filter=" not in current_url, (
-        f"Expected filter param to be removed when reset to default, but URL is: {current_url}"
-    )
+def test_apps_page_default_choice_leaves_no_query_param(page: Page, base_url: str) -> None:
+    """Picking a dropdown's default removes its query param."""
+    page.goto(base_url + "/apps?sort=name")
+    page.locator("[data-testid='apps-sort']").click()
+    page.get_by_role("menuitemradio", name="Newest first").click()
+    expect(page).not_to_have_url(re.compile(r"sort="))
 
 
 def test_window_param_applied_to_handlers_page(page: Page, base_url: str) -> None:

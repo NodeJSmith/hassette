@@ -7,7 +7,7 @@ updated_at: 2026-12-29
 
 This document defines the durable visual and interaction direction for Hassette's web UI, and the concrete rules that apply that direction to specific UI patterns (typography, spacing, tables, color, motion, and so on). It is the single design reference for the frontend — there is no separate implementation-rules file. It is not a pixel specification or an exhaustive catalog of every CSS value; where a rule cites a token or class, that's because the token is the stable thing to reference, not because every value is pinned here. The generated screenshots and the running frontend show the current baseline; this document explains what should remain recognizable as the interface improves, and gives concrete rules so agents don't have to invent conventions ad hoc.
 
-Every rule below uses specific tokens, components, or values found in `frontend/src/global.css` and `frontend/src/components/` — check those files, not this document, when a rule and the running code disagree. Target Direction is the exception: it isn't built yet, so it disagrees with the code on purpose.
+Every rule below uses specific tokens, components, or values found in `frontend/src/global.css` and `frontend/src/components/` — check those files, not this document, when a rule and the running code disagree. Target Direction is the exception: most of it isn't built yet, so it disagrees with the code on purpose.
 
 ## Users & Purpose
 
@@ -22,7 +22,7 @@ The interface is an operational and diagnostic tool. It should make a quick heal
 
 ## Target Direction
 
-This is the approved direction for the redesign, covering all five pages: Apps, App Detail, Logs, Config and Diagnostics. **It isn't built yet.** Structure and look are both approved, in light and dark. The sections after this one describe the UI as it ships today.
+This is the approved direction for the redesign, covering all five pages: Apps, App Detail, Logs, Config and Diagnostics. **Only Apps is built so far**, with the shared pieces it uses in `frontend/src/components/new-look/` and the look's tokens (`--look-*`) in `frontend/src/styles/new-look.css`. Structure and look are approved for every page, in light and dark. The sections after this one describe the pages that haven't been rebuilt.
 
 - **Redesigning a page:** follow this section. Where it conflicts with a later section, this one wins.
 - **Fixing or extending a page that hasn't been redesigned:** follow the later sections. Don't mix the two looks on one page.
@@ -263,7 +263,7 @@ Prefer small, reviewable improvements to the established screens. Reuse existing
 
 Hassette is a monitoring dashboard checked occasionally, not a trading terminal watched all day. Generous spacing is correct — it reduces cognitive load for infrequent use. But spacing should serve grouping, not fill the page.
 
-**The test:** can you see the most important information on each page without scrolling? On the apps page: the stats strip plus at least the first 5-6 app rows. On the app-detail overview: handler health plus recent activity. If you have to scroll past whitespace to reach content, the spacing is wasteful.
+**The test:** can you see the most important information on each page without scrolling? On the apps page: the headline plus the apps that need a look. On the app-detail overview: handler health plus recent activity. If you have to scroll past whitespace to reach content, the spacing is wasteful.
 
 - Page padding: `--sp-7` on desktop. Don't reduce it.
 - Section gaps: `--sp-7` between semantic groups on a page — see Spacing under Spacing, Shape & Depth below.
@@ -298,7 +298,7 @@ Registered once in `frontend/src/global.css`'s `@theme inline` block and mirrore
 
 Two independent mechanisms handle tables at narrow widths — don't conflate them:
 
-1. **React-level column hiding.** A page tracks compactness via a media-query hook and conditionally hides the lower-priority `<th>`/`<td>` elements below the `sidebar` breakpoint. Reference implementation: `apps.tsx`.
+1. **React-level column hiding.** A page tracks compactness via a media-query hook and conditionally hides the lower-priority `<th>`/`<td>` elements below the `sidebar` breakpoint. Reference implementation: `handlers.tsx`.
 2. **CSS-level `table-fixed`/`table-auto` swap.** A table stays `table-fixed` with percentage-width columns (so text doesn't crop mid-word) and only switches to `table-auto` at the mobile breakpoint when every column still visible at that width is inherently bounded — short values, or values that wrap via `word-break`. Reference implementation: `execution-table.tsx`.
 
 **Rule:** a column that's still visible at a breakpoint must either be a bounded/short value, wrap safely, or be handled by mechanism 1 (hidden outright). Never let `table-auto` apply to a table where an unbounded mono column (entity IDs, app keys, log messages) is still visible — it will push the table past the viewport and crop content mid-word.

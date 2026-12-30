@@ -1,0 +1,119 @@
+/* The redesigned pages' look (design/context.md, Target Direction). The values come from the approved mock-up,
+   design/research/2026-12-28-ui-direction/mockup.html. They're all `--look-*`, so declaring them on the root changes
+   nothing until a page reads them; a page opts in by rendering <NewLookPage> (components/new-look). */
+:root {
+  --look-page: #edf1f7;
+  --look-panel: #fff;
+  --look-ink: #3e424c;
+  --look-ink-detail: #4d525d;
+  --look-ink-dim: #646975;
+  --look-ink-off: #9a9fab;
+  --look-line: #e8ebf0;
+  --look-edge: #d4d7df;
+  --look-hover: #f6f6f7;
+  --look-accent: #2f62c4;
+  --look-accent-bg: #edf3fd;
+  --look-button: #2f62c4;
+  --look-button-hover: #2857ae;
+  --look-button-ink: #fff;
+  --look-warn: #8a5700;
+  --look-bad: #b8372d;
+  --look-head-ink: #3e424c;
+  --look-head-good: #e2f4ea;
+  --look-head-warn: #fff0d2;
+  --look-head-bad: #fde4e1;
+  --look-head-good-edge: transparent;
+  --look-head-warn-edge: transparent;
+  --look-head-bad-edge: transparent;
+  --look-icon-event: #2456b8;
+  --look-icon-event-bg: #e3ecfd;
+  --look-icon-clock: #6a3fc0;
+  --look-icon-clock-bg: #ede6fc;
+  --look-icon-timer: #0f6b6b;
+  --look-icon-timer-bg: #d9f2f1;
+  --look-icon-press: #a34a10;
+  --look-icon-press-bg: #fde8d7;
+  --look-icon-none: #626875;
+  --look-icon-none-bg: #eceef2;
+  --look-icon-warn: #7d4e00;
+  --look-icon-warn-bg: #fbe3b0;
+  --look-icon-bad: #a32a20;
+  --look-icon-bad-bg: #f9cfca;
+  --look-raise: 0 1px 2px rgb(38 56 96 / 0.1), 0 8px 24px rgb(38 56 96 / 0.09);
+  --look-raise-small: 0 1px 2px rgb(38 56 96 / 0.12);
+  --look-font: "Schibsted Grotesk", system-ui, sans-serif;
+}
+
+[data-theme="dark"] {
+  --look-page: #111a2e;
+  --look-panel: #1b2743;
+  --look-ink: #e6eaf2;
+  --look-ink-detail: #e3e6ec;
+  --look-ink-dim: #a9b3c5;
+  --look-ink-off: #66728a;
+  --look-line: #2a3858;
+  --look-edge: #3d4e75;
+  --look-hover: #22304f;
+  --look-accent: #a5c4ff;
+  --look-accent-bg: #2a4070;
+  --look-button: #3a6fd8;
+  --look-button-hover: #3265cb;
+  --look-warn: #f5c56b;
+  --look-bad: #ff9d93;
+  --look-head-ink: #fff;
+  --look-head-good: #17402f;
+  --look-head-warn: #4a3711;
+  --look-head-bad: #54211f;
+  --look-head-good-edge: #28694c;
+  --look-head-warn-edge: #7b5d20;
+  --look-head-bad-edge: #8c3a35;
+  --look-icon-event: #bcd3ff;
+  --look-icon-event-bg: #26437f;
+  --look-icon-clock: #d9c8ff;
+  --look-icon-clock-bg: #44317a;
+  --look-icon-timer: #9fe5e0;
+  --look-icon-timer-bg: #14504f;
+  --look-icon-press: #ffcfa8;
+  --look-icon-press-bg: #643515;
+  --look-icon-none: #cbd2df;
+  --look-icon-none-bg: #3a4254;
+  --look-icon-warn: #ffdc94;
+  --look-icon-warn-bg: #6b4d10;
+  --look-icon-bad: #ffc6c0;
+  --look-icon-bad-bg: #7a2c27;
+  --look-raise: 0 0 0 1px #2a3858, 0 8px 24px rgb(0 0 0 / 0.28);
+  --look-raise-small: none;
+}
+
+/* Tints the whole content area behind a redesigned page, past the page's own width. Unlayered so it beats the
+   shell's background utility. */
+main:has([data-look="new"]) {
+  background: var(--look-page);
+}
+
+/* An attribute, not a class, so the unknown-class lint has nothing to check. */
+@layer components {
+  [data-look="new"] {
+    font-family: var(--look-font);
+    font-size: 16px;
+    line-height: 1.5;
+    color: var(--look-ink);
+    overflow-wrap: anywhere;
+  }
+
+  [data-look="new"] :focus-visible {
+    outline: 2px solid var(--look-accent);
+    outline-offset: 2px;
+  }
+
+  /* A name from code, inside a sentence. */
+  [data-look="new"] code {
+    font-family: var(--font-mono);
+    font-size: 0.92em;
+    letter-spacing: -0.02em;
+    color: var(--look-ink);
+    background: color-mix(in srgb, var(--look-accent) 11%, transparent);
+    border-radius: 5px;
+    padding: 1px 5px;
+  }
+}

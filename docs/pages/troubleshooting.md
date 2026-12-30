@@ -155,7 +155,7 @@ See also: [Job Management](core-concepts/scheduler/management.md#handle-errors).
 
 ## Database Degraded / Telemetry Missing
 
-**Stats show a placeholder (`—`), or the Apps page fails to load.** The telemetry database is unavailable. Check disk space and file permissions. When writes keep failing, or the database can't be opened at startup, Hassette exits instead.
+**Stats show a placeholder (`—`), the Apps page says it couldn't check every app, or it fails to load.** The telemetry database is unavailable. Check disk space and file permissions. When writes keep failing, or the database can't be opened at startup, Hassette exits instead.
 
 In Docker, check the data volume:
 
