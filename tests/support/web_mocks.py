@@ -154,7 +154,7 @@ def wire_config(
     config.web_api.cors_origins = cors_origins
     config.web_api.auth_enabled = auth_enabled
     # logging group
-    config.logging = LoggingConfig(log_level=log_level)
+    config.logging = LoggingConfig.model_validate({"log_level": log_level})
     config.blocking_io = BlockingIODetectionConfig()
     # lifecycle group
     config.lifecycle.startup_timeout_seconds = STUB_STARTUP_TIMEOUT
