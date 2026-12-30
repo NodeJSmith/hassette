@@ -114,7 +114,7 @@ function PhoneHeader({ onOpenJump, mainContentId }: SidebarProps) {
         <PopoverContent
           align="start"
           sideOffset={5}
-          className="z-[var(--z-dialog-layer)] flex w-screen flex-col gap-2 rounded-none border-x-0 bg-[var(--look-sidebar)] p-2"
+          className="z-[var(--z-dialog-layer)] flex max-h-(--radix-popover-content-available-height) w-screen flex-col gap-2 overflow-y-auto rounded-none border-x-0 bg-[var(--look-sidebar)] p-2"
           data-testid="mobile-menu"
           onCloseAutoFocus={(event) => {
             if (!navigated.current) return;

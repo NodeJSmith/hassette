@@ -105,7 +105,7 @@ export function TelemetryIndicators() {
   const showDegraded = telemetryDegraded && connection === "connected";
 
   return (
-    <div className="flex flex-col gap-1.5 empty:hidden">
+    <div className="flex flex-col gap-1.5" aria-live="polite">
       {showDegraded && <Indicator label="database degraded" testId="degraded-indicator" />}
       {droppedTotal > 0 && (
         <Indicator

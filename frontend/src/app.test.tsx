@@ -223,9 +223,14 @@ describe("App — visibilitychange tick recovery", () => {
   });
 });
 
-/** Lets the requests a mounted shell starts resolve. */
-async function waitForRequests() {
-  await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+/**
+ * Seeds `manifests` beside an app that's already failed. Its line in the banner shows the manifests have arrived, which
+ * nothing else does while the other apps are healthy.
+ */
+async function seedBesideFailedApp(manifests: AppManifest[]) {
+  seedManifests([...manifests, createAppSummary({ app_key: "already_failed", status: "failed" })]);
+  render(<App />);
+  return screen.findByTestId(ALERT_BANNER_TESTID);
 }
 
 function seedManifests(manifests: AppManifest[]) {
@@ -486,7 +491,7 @@ describe("App — FailedAppsAlert", () => {
   it("includes a multi-instance app whose newer live rollup is degraded", async () => {
     // The cached manifest can read "running" while an instance has since failed, until the grid
     // is refetched; the server's rollup on the newer delta carries the degraded status.
-    seedManifests([
+    await seedBesideFailedApp([
       createAppSummary({
         app_key: "multi_instance_app",
         display_name: "Multi Instance App",
@@ -498,8 +503,6 @@ describe("App — FailedAppsAlert", () => {
         ],
       }),
     ]);
-    render(<App />);
-    await waitForRequests();
 
     act(() => {
       useAppStore
@@ -511,8 +514,7 @@ describe("App — FailedAppsAlert", () => {
         );
     });
 
-    const banner = await screen.findByTestId(ALERT_BANNER_TESTID);
-    expect(banner.textContent).toContain("multi_instance_app");
+    await vi.waitFor(() => expect(screen.getByTestId(ALERT_BANNER_TESTID).textContent).toContain("multi_instance_app"));
   });
 });
 
@@ -548,7 +550,7 @@ describe("App — FailedAppsAlert re-render scoping", () => {
   });
 
   it("re-renders when an app enters the failed set", async () => {
-    seedManifests([
+    const seeded = await seedBesideFailedApp([
       createAppSummary({
         app_key: "flaky_app",
         display_name: "Flaky App",
@@ -557,11 +559,7 @@ describe("App — FailedAppsAlert re-render scoping", () => {
         instances: [createInstance({ app_key: "flaky_app", instance_name: "inst_0", status: "running" })],
       }),
     ]);
-    render(<App />);
-    // Wait for manifests to load before triggering the status change — the banner itself isn't
-    // present yet since nothing is failing.
-    await waitForRequests();
-    expect(screen.queryByTestId(ALERT_BANNER_TESTID)).toBeNull();
+    expect(seeded.textContent).not.toContain("flaky_app");
     const before = alertBannerRenderCount.renders;
 
     act(() => {
@@ -574,8 +572,7 @@ describe("App — FailedAppsAlert re-render scoping", () => {
         );
     });
 
-    const banner = await screen.findByTestId(ALERT_BANNER_TESTID);
-    expect(banner.textContent).toContain("flaky_app");
+    await vi.waitFor(() => expect(screen.getByTestId(ALERT_BANNER_TESTID).textContent).toContain("flaky_app"));
     expect(alertBannerRenderCount.renders).toBeGreaterThan(before);
   });
 });

@@ -18,7 +18,7 @@ pytestmark = pytest.mark.e2e
 
 # Any of the indicator's not-connected labels. Which one shows depends on how many attempts have
 # failed by the time the assertion runs, so the tests accept all of them.
-NOT_CONNECTED_LABEL = re.compile(r"Connecting|Not connected to Hassette|Can't reach Hassette")
+NOT_CONNECTED_LABEL = re.compile(r"Not connected to Hassette|Can't reach Hassette")
 
 
 def test_ws_connection_indicator_renders(page: Page, base_url: str) -> None:

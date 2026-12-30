@@ -46,8 +46,8 @@ describe("Sidebar", () => {
   it("shows the version and the theme switch", () => {
     useAppStore.setState({ systemVersion: "1.2.3" });
     renderSidebar();
-    expect(screen.getByTestId("server-version").textContent).toContain("Version 1.2.3");
-    expect(screen.getByTestId("theme-toggle")).toBeDefined();
+    expect(screen.getByText("Version 1.2.3")).toBeDefined();
+    expect(screen.getByRole("button", { name: /switch to/i })).toBeDefined();
   });
 
   it("has one connection status", () => {
@@ -63,12 +63,12 @@ describe("Sidebar on a phone", () => {
     const user = userEvent.setup();
     renderSidebar();
     expect(screen.queryByRole("navigation", { name: "Main navigation" })).toBeNull();
-    expect(screen.getByTestId("ws-indicator")).toBeDefined();
+    expect(screen.getByRole("status")).toBeDefined();
 
     await user.click(screen.getByRole("button", { name: "Menu" }));
 
     expect(screen.getByRole("navigation", { name: "Main navigation" })).toBeDefined();
-    expect(screen.getByTestId("theme-toggle")).toBeDefined();
+    expect(screen.getByRole("button", { name: /switch to/i })).toBeDefined();
   });
 
   it("closes the menu on Escape and returns focus to the button", async () => {
