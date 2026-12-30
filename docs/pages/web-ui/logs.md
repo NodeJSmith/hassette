@@ -46,7 +46,11 @@ A line stored by an earlier version has no file name, so it shows the logger nam
 
 ## New Lines
 
-New lines appear as they are logged. While a line is open, or once a second page is loaded, they wait behind a **Show new lines** link, so the list stays still.
+New lines appear as they are logged. They wait behind a **Show new lines** link when:
+
+- a line is open
+- a second page is loaded
+- the list is longer than one page and isn't sorted by newest; the link then switches the sort back to newest
 
 A long range loads in pages. Scrolling near the end of the list loads the next one.
 

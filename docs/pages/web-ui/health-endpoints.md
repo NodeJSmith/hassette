@@ -38,6 +38,8 @@ Container healthchecks and autoheal tools belong at this endpoint. An HA outage 
 
 Docker restarts Hassette only when the process crashes (non-zero exit). HA outages do not trigger a restart.
 
+A failing healthcheck marks the container unhealthy, and `restart: unless-stopped` doesn't act on that. A Hassette that hangs without exiting stays down until something restarts it. Restart it by hand, or run an autoheal tool such as `willfarrell/autoheal`, which restarts unhealthy containers.
+
 ## Readiness: `/api/health/ready`
 
 The readiness endpoint returns HTTP 200 when the WebSocket connection is active *and* app bootstrap has released (`ok`). It returns HTTP 503 when the status is `degraded` or `starting` — including the case where the WebSocket is connected but Hassette is still waiting on the initial Home Assistant state snapshot to complete.
@@ -56,7 +58,7 @@ This endpoint serves load-balancer traffic routing, holding traffic until the We
 
 Unlike `/api/health/live` and `/api/health/ready`, `/api/health` requires the same bearer token, cookie, or trusted-proxy match as any other `/api/*` route — it is not one of the unauthenticated exemptions, so a monitoring script hitting this endpoint needs a credential the same way `hassette status` does. See [Web UI](index.md) for how the credential works.
 
-The full status endpoint returns HTTP 200 in all states while the process can serve. The response body is the complete `SystemStatusResponse`: uptime, entity count, app count, running services, version, API schema (`api_schema_version`, see [Call the API from Python](python-client.md#an-older-server)), and boot issues. Per-service detail is in the `services` field of the response: each service's status, when it last changed (`changed_at`), and for a failed or crashed one the error behind it (`error`, `error_type`).
+The full status endpoint returns HTTP 200 in all states while the process can serve. The response body is the complete `SystemStatusResponse`: uptime, entity count, app count, running services, version, API schema (`api_schema_version`, see [Call the API from Python](python-client.md#an-older-server)), and boot issues. Per-service detail is in the `services` field of the response: each service's status, when it last changed (`changed_at`), and for a failed or crashed one the error behind it (`error`, `exception_type`).
 
 | `status` body field | HTTP | Meaning |
 |---|---|---|

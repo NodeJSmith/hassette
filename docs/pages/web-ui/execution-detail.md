@@ -6,9 +6,9 @@ A run of a handler or scheduled job opens in place, in the **Activity** list on 
 
 ## Open a Run
 
-Click a row in Activity. Click it again to close it. When a handler or job failed, or Home Assistant refused one of its calls, in the selected time range, the latest such run is already open. A failure comes first.
+Click a row in Activity. Click it again to close it. When a handler or job failed, or Home Assistant refused one of its calls, in the selected time range, the latest such run is already open. A failure comes first. A refused call made outside any run, such as in `on_initialize`, has no run to open.
 
-Runs of the same handler for the same reason, seconds apart, share one row marked with a count, such as **×2**. Opening it lists each trigger, and the calls of all of them, with the logs of the newest ten.
+Runs of the same handler for the same reason and with the same result, seconds apart, share one row marked with a count, such as **×2**. Opening it lists each trigger, and the calls of all of them, with the logs of the newest ten.
 
 ## What an Opened Run Shows
 
@@ -27,6 +27,8 @@ Hassette stores these about 30 seconds after they happen.
 ## Link to a Run
 
 The URL `/apps/{appKey}/handlers/{kind}/{id}/exec/{executionId}`, where `kind` is `listener` or `job`, opens the app's page with that run open. The run is listed even when it's older than the time range, or is a routine run that Activity would otherwise only count.
+
+To get a run's link, open the run from the Apps page, or with **Open this run** on one of its [log lines](logs.md#open-a-line), and copy the browser's address. Opening a row in Activity doesn't change the address.
 
 Runs are kept for [30 days](../core-concepts/database-telemetry.md) by default. After that, the page says the run is no longer recorded.
 

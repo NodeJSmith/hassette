@@ -8,7 +8,7 @@ Under the page's name is the Hassette version and when this run started. Two tab
 
 ## Overview
 
-The headline says that Hassette is working normally, or names the problem and what it means for your apps. Red is for a part that isn't working now, such as a lost Home Assistant connection, a failed service, or a database that can't be read. Amber is for a part that isn't ready yet, such as while Hassette is starting, for history that can't be loaded, and for history that was lost, such as runs that weren't saved in the selected time range.
+The headline says that Hassette is working normally, or names the problem and what it means for your apps. Red is for a part that isn't working now, such as a missing Home Assistant connection, a failed service, or a database that can't be read. Amber is for a part that isn't ready yet (apps waiting while Hassette reads Home Assistant's states, for example), for history that can't be loaded, and for history that was lost, such as runs that weren't saved in the selected time range.
 
 Parts with a problem come right under the headline, broken ones first, and the first is already open. An open part shows any error and the services in it.
 
@@ -23,7 +23,7 @@ Parts with a problem come right under the headline, broken ones first, and the f
 | Integration | Shows the entities your apps create in Home Assistant |
 | Web UI and API | Serves this site and the command line |
 
-**Activity** lists restarts, lost Home Assistant connections, services that failed, records that weren't saved, and freezes of a second or longer, newest first. Restarts, lost connections, service failures and freezes say how long they lasted, when that's known. Open one to see what your apps missed. Its **Logs around this time** link opens the [Logs page](logs.md), which shows the latest lines, so look for the entry's time there.
+**Activity** lists restarts, lost Home Assistant connections, services that failed, records that weren't saved, and freezes of a second or longer, newest first. Restarts, lost connections, service failures and freezes say how long they lasted, when that's known. Open one to see what your apps missed. Its **Logs around this time** link opens the [Logs page](logs.md#logs-around-a-time) at that moment.
 
 The page reads each part's status from the running process, so it still loads when the database is what failed. Activity and the counts come from the database, and say so when they can't be read.
 

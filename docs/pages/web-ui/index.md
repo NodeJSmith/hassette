@@ -23,11 +23,13 @@ The default bind address is `0.0.0.0:8126`. The `host` and `port` fields under `
     `Authorization` header. On first start with no token configured, Hassette
     generates one, writes it to `web_api.token_file` (default
     `<data_dir>/.web_api_token`, mode `0600`), and logs the file's location
-    once; the token itself is never logged. Open the dashboard and paste
-    that token into the login screen, or send it as
-    `Authorization: Bearer <token>` from a script — see
-    [CLI Configuration](../cli/configuration.md) for how the `hassette` CLI
-    picks up the same token automatically.
+    once; the token itself is never logged.
+    [`data_dir`](../core-concepts/configuration/index.md#data-directory-and-upgrades)
+    is `/data` in Docker and depends on the platform elsewhere. Open the dashboard and paste
+    the generated token into the login screen, or send it as
+    `Authorization: Bearer <token>` from a script. The `hassette` CLI doesn't
+    find this token by itself: set `cli.token_file` to the same file once, as
+    [CLI Configuration](../cli/configuration.md#web-api-token) describes.
 
     Setting `host = "127.0.0.1"` under `[hassette.web_api]` adds an extra layer
     for local-only access, but it isn't what stops an unauthenticated peer from
@@ -37,7 +39,7 @@ The default bind address is `0.0.0.0:8126`. The `host` and `port` fields under `
     receive HTTP `413` (code `body_too_large`, see
     [API Error Responses](api-errors.md)) before route handling, while health checks and the
     WebSocket connection are unaffected. The cap matters most on
-    `POST /api/auth/session`, the one route reachable with no credential:
+    `POST /api/auth/session`, the one route that takes a request body with no credential:
     without it, an unauthenticated peer could make Hassette buffer an
     arbitrarily large body before the token is ever compared. No endpoint
     accepts a payload near that size, so the cap is not configurable.
@@ -210,7 +212,7 @@ On a phone, the sidebar becomes a header. The light and dark switch and the conn
 **Alert banners** appear below the top bar when something needs attention:
 
 - A red banner says when Hassette rejected the last config edit. The Config page says so in its headline instead.
-- An amber banner says when telemetry is degraded: Hassette's health check against the telemetry database failed, so the file is unreachable, locked, or unresponsive and some execution history may be missing. It also reports any writes dropped to queue overflow or failed writes. The database service logs carry the cause. Diagnostics says so in its headline instead.
+- An amber banner says when telemetry is degraded: Hassette's health check against the telemetry database failed, so the file is unreachable, locked, or unresponsive and some execution history may be missing. It also reports any writes dropped to queue overflow or failed writes. The cause is in Hassette's log, in a `Telemetry health check failed` warning. Diagnostics says so in its headline instead.
 
 Apps that failed are on the [Apps page](manage-apps.md), which leads with them.
 

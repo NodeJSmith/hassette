@@ -14,7 +14,7 @@ Three things go wrong with handlers: they don't fire, they fire but error, or th
 
 **Missing `name=` on subscription.** `Bus` registration raises `TypeError` if `name=` is omitted, or [`ListenerNameRequiredError`][hassette.exceptions.ListenerNameRequiredError] if it is empty. The app's page has no line for the handler. Add `name="descriptive_name"` to the `bus.on_state_change()` call. See [handler registration](../core-concepts/bus/handlers.md) for the full signature.
 
-**Wrong entity pattern.** The handler is registered for `"light.kitchen"` but the entity is `"light.kitchen_ceiling"`. The handler's line says **No runs**. Read the trigger under its name, or [pick the line](#reading-an-apps-page) for the full entity ids, then correct the pattern in the source.
+**Wrong entity pattern.** The handler is registered for `"light.kitchen"` but the entity is `"light.kitchen_ceiling"`. The handler's line says **No runs**. The trigger under its name shows devices by their Home Assistant names, or by entity id when Hassette has no name for them. A bare id can therefore mean the entity doesn't exist. [Pick the line](#reading-an-apps-page) to see every device, use **View code** to check the id in the registration, then correct it in the source.
 
 **`changed_to` literal doesn't fit the state.** Home Assistant state values are strings. Bool and number literals are coerced first, so `changed_to=True` matches `"on"`, but only boolean-like strings (`on/off`, `true/false`, `yes/no`, `1/0`) coerce. On an entity reporting `"open"` or `"home"`, `changed_to=True` never matches. Use the exact state string. See [literal coercion](../core-concepts/bus/predicate-reference.md#literal-coercion).
 

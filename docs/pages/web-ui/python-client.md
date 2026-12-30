@@ -52,7 +52,7 @@ The client's HTTP requests never follow redirects. Hassette's API doesn't redire
 
 ## Methods
 
-Each API route has one method. Each returns a `hassette-wire` model, or a list of them.
+Each API route a program needs has one method; the ones left out are listed below the table. Each method returns a `hassette-wire` model, or a list of them. `get_execution()` returns `None` when no execution has that ID.
 
 | Method | Route |
 |---|---|
@@ -108,7 +108,7 @@ Each instance's declared entities, with their current state, are in `get_apps()`
 
 An entity's `available` is `False` only while its app has [marked it unavailable](../core-concepts/apps/integration-entities.md#unavailable-entities); its `value` is then `None` and its `attributes` empty. `True` doesn't mean the entity is usable: a stopped instance's entities keep the mark they last had, so check the instance's `status` too.
 
-`POST /api/auth/session` has no method. It trades a token for a browser session cookie, which a client sending its token on every request doesn't need. `GET /api/logs` and `GET /api/logs/counts` have none either: they page and count the log for the web UI, and `get_recent_logs()` is how code reads it.
+`POST /api/auth/session` has no method. It trades a token for a browser session cookie, which a client sending its token on every request doesn't need. `GET /api/logs` and `GET /api/logs/counts` have none either: they page and count the log for the web UI, and `get_recent_logs()` is how code reads it. `GET /api/timeline/counts`, `GET /api/diagnostics/history`, `GET /api/entities/names` and `GET /api/entities/{entity_id}/history` serve only the web UI.
 
 Filters such as `since`, `limit`, `instance_name` and `source_tier` are keyword-only and use the server's own parameter names. `since` is a Unix timestamp in seconds. A filter you leave as `None` isn't sent, so the server applies its own default. For `instance_name` that means every instance of the app, and a name no row carries answers empty rather than an error. For `get_recent_logs()` and `get_execution_detail()`, an unsent `author` leaves out Hassette's own lines below WARNING. On `get_recent_logs()` that holds even when `level` asks for `INFO` or `DEBUG`. Pass `author="all"` to include them.
 
@@ -135,7 +135,7 @@ This table lists every failure. The last two rows are bugs in the calling code r
 | `ResponseValidationError` | A response that doesn't match its model: a renamed or removed field | Yes |
 | `UnexpectedResponseError` | A success response that isn't JSON, such as a proxy's login page or the web UI's HTML. A subclass of `ResponseValidationError` | Yes |
 | `UnsupportedServerVersionError` | A server older than this client supports. Only `check_server_version()` raises it | Yes |
-| `ValueError` | A `request_timeout` that isn't a positive, finite number, raised by the constructor. A path argument that is empty, `.` or `..`, or contains `/`, raised before any request. Also a token containing a control character such as a newline, or a token combined with `user:password@` in `base_url` or a session created with `auth=`, raised by `aiohttp` on the first request | No |
+| `ValueError` | A `request_timeout` that isn't a positive, finite number, raised by the constructor. A path argument that is empty, `.` or `..`, or contains `/`, raised before any request. Also a token containing a control character such as a newline, or a token combined with `user:password@` in `base_url` or a session created with `auth=`, raised by `aiohttp` on the first request. A class in `listen()`'s `types` that isn't a stream message, or is `ConnectedWsMessage`, raised before connecting | No |
 | `RuntimeError` | A session that's already closed, raised by `aiohttp` itself. The client never closes the session you pass in | No |
 
 A malformed `base_url` raises `HassetteConnectionError` rather than `ValueError`, so a Home Assistant config flow can show the same "cannot connect" error for a bad URL as for an unreachable one.
@@ -219,18 +219,18 @@ Each `EntityStateChangedWsMessage` carries one entity's full state, in the same 
 
 - **Same boot, newer revision.** Apply a pushed entity only when its `boot_id` equals the `boot_id` of the listing last applied and its `entity_revision` is newer than the last one applied. Ignore a message from any other boot rather than treating it as a restart. If Hassette restarts while a listing fetch is in flight, the old socket can still deliver deltas from the old boot after the new boot's listing is applied, and the reconnect brings that listing anyway. Messages reach each client in revision order, but a fetched listing can already include a change whose message is still on its way.
 - **Revisions skip.** `entity_revision` counts every change across all of Hassette's instances, and adding or removing entities when an instance starts moves it too. A gap between two messages doesn't mean one was missed.
-- **Only a listing repairs a lost message.** Hassette drops messages for a client that falls too far behind, and nothing in the stream signals it. Keep fetching `get_apps()` on a timer, and refetch it in `on_connected()` on every connect, including the first: changes made before the stream opened appear only in that listing.
-- **Entities appear and disappear through the listing.** The stream reports new state only for entities that already exist. A new or removed entity shows up in the next `get_apps()`.
+- **A client that falls too far behind is disconnected.** Hassette closes its stream instead of skipping messages, so `listen()` raises `HassetteConnectionError`. Refetch `get_apps()` in `on_connected()` on every connect, including the first: changes made while the stream was closed appear only in that listing.
+- **Entities appear and disappear through the listing.** The stream reports new state only for entities that already exist. A new or removed entity shows up in the next `get_apps()`, so keep fetching it on a timer too.
 
 ### App status
 
 Each `AppStatusChangedWsMessage` reports one instance's new `status`, plus `app_status`, the app's overall status after the change, and the `status_revision` it was written at. Every `AppSummary` that `get_apps()`, `get_app()` and the app grid return carries the `status_revision` it was read at. The two numbers come from one counter, so a message and a snapshot compare directly:
 
 - **Strictly newer wins.** Apply a message to an app only when its `status_revision` is greater than the `status_revision` of the `AppSummary` you last applied for that app. On a tie, keep the summary. Write `>`, not `>=`.
-- **Refetch on `AppsChangedWsMessage`.** Disabling or blocking an app, a config change, and registering an instance change status without sending `AppStatusChangedWsMessage`. They send `AppsChangedWsMessage` once the load pass ends, so listen for it and refetch.
+- **Refetch on `AppsChangedWsMessage`.** Disabling or blocking an app, and other config changes, can change status without sending `AppStatusChangedWsMessage`. They send `AppsChangedWsMessage` once the load pass ends, so listen for it and refetch.
 - **Refetch health on `ConfigReadWsMessage`.** Hassette sends it after reading its config again, whether it applied the config or rejected it. `get_health().config_reload_error` says which.
 - **No boot check needed.** `status_revision` is seeded from the server's clock, so it keeps increasing across restarts and a summary from before a restart doesn't outrank a message from after it. `boot_id` still tells you a restart happened, if you keep other state per server process.
-- **Revisions skip.** Writes that send no message move `status_revision` too, so a gap doesn't mean a message was lost. As with entity messages, a dropped message is repaired only by the next fetch.
+- **Revisions skip.** Writes that send no message move `status_revision` too, so a gap doesn't mean a message was lost. As with entity messages, a client that falls too far behind is disconnected, and the fetch after reconnecting catches it up.
 
 !!! warning "A clock that steps backwards hides status messages"
     If the server's clock steps backwards across a restart (a device with no battery-backed clock, before it syncs time), the summaries you kept from before the restart outrank every new `AppStatusChangedWsMessage`, and those messages are ignored. The next `get_apps()` replaces the kept summaries and fixes it, which is one more reason to keep fetching on a timer.
@@ -293,7 +293,7 @@ Nothing calls `check_server_version()` automatically, so `get_health()` and the 
 | New value in an open field | Parsed as `UnknownValue` | Doesn't arise: the client knows every value the server sends |
 | New value in a closed field | `ResponseValidationError`; upgrade the client. Hassette releases this as a breaking change | Doesn't arise |
 | New problem code | Raises the exception for its HTTP status; `exc.problem.code` is an `UnknownValue` | Doesn't arise |
-| New method or action | No method for it | Doesn't arise: the check guarantees the server has it |
+| New route or action | No method for a new route. A new action works through `action()`, which sends any name | Doesn't arise: the check guarantees the server has it |
 | New query parameter | Not sent; the server uses its default | Doesn't arise: the check guarantees the server has it |
 | New request body field | Not sent; the server uses its default | Not checked: the server may ignore it or answer 422 |
 | Renamed, removed or retyped field | `ResponseValidationError`. Hassette releases this as a breaking change | `ResponseValidationError` |
