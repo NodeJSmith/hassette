@@ -157,6 +157,12 @@ A running handler holds its slot until it returns or reaches `lifecycle.event_ha
 
 The file watcher reloads apps when their source files or `hassette.toml` change (in `dev_mode`, or with `allow_reload_in_prod`). A change to app code restarts the apps whose file changed or that import a changed file. A config change restarts only the instances it affects ([When Code Edits Take Effect](../../web-ui/manage-apps.md#when-code-edits-take-effect)). The watcher groups a burst of changes into one reload. It checks for changes every 500ms and reloads when a check finds no newly changed files, or about 3 seconds into a burst that keeps touching new files. `watch_files = false` in `[hassette.file_watcher]` disables watching entirely.
 
+### What a Reload Applies
+
+A reload, whether the file watcher or [Reload changed](../../web-ui/manage-apps.md#reload-changed) triggers it, applies two settings: `apps` (each app's entry and config, `apps.directory`, and `apps.warn_unconfigured`) and `only_apps`. Every other setting keeps the value Hassette started with until Hassette restarts, so the config always describes the running process.
+
+When one of those other settings changed on disk, Hassette logs a WARNING naming it. `GET /api/config` lists each one under `pending_restart`, with the running value, the new value, and when the change was saved. A secret, such as `token`, is listed without its values.
+
 ### State Proxy Polling
 
 The [`StateManager`](../states/index.md) — the local entity-state cache apps access via `self.states` — keeps a copy of all entity states. `state_proxy_poll_interval_seconds` in `[hassette]` controls how often that cache refreshes via a full API pull, supplementing the WebSocket event stream. The poll always runs, because it recovers state changes the event stream missed.

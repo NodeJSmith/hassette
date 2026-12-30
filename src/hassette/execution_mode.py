@@ -86,7 +86,7 @@ def resolve_effective_timeout(
 
     ``timeout_disabled`` wins, then the per-registration ``timeout``, then the global default.
     ``default_resolver`` is only called when the default applies, and callers invoke this at fire
-    time so a hot-reloaded config takes effect.
+    time, so it reads the config as it is then.
     """
     if timeout_disabled:
         return None
@@ -333,9 +333,8 @@ async def run_with_stall_watch(
 ) -> None:
     """Run one invocation; call ``warn(threshold, effective_timeout)`` if it holds past its stall threshold.
 
-    The timeout is resolved here, when the invocation starts, rather than when it was triggered: a
-    ``queued`` invocation can wait through a config reload. ``invoke`` resolves the timeout it enforces
-    before its first suspension, so both read the same config.
+    The timeout is resolved here, when the invocation starts, rather than when it was triggered, and
+    ``invoke`` resolves the timeout it enforces before its first suspension, so both read the same config.
 
     ``warn`` receives the values the watchdog armed with, so a logged stall message can never disagree
     with when the watchdog fired.

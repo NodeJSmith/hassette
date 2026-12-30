@@ -282,7 +282,7 @@ class DatabaseService(DatabaseRetentionMixin, DatabaseSizeFailsafeMixin, Service
         mark_ready(self, reason="Database service started")
 
         # Each task remembers its last attempt, and every pass derives the deadlines from it and the current
-        # config. Every wake goes back to the top, so a config reload in either direction and a shutdown
+        # config. Every wake goes back to the top, so a changed interval in either direction and a shutdown
         # request are all handled by that one derivation. Sleeping until the earliest deadline lets a
         # maintenance interval shorter than the heartbeat interval run on its own cadence.
         start = time.monotonic()

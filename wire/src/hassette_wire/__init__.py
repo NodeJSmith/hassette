@@ -68,7 +68,7 @@ from hassette_wire.blocking import (
     UnattributedStall,
 )
 from hassette_wire.cli_format import CliFormat, CliFormatStyle
-from hassette_wire.config import ConfigSchemaResponse
+from hassette_wire.config import ConfigSchemaResponse, PendingRestartSetting, SettingSource
 from hassette_wire.enums import (
     AppStatus,
     BackpressurePolicy,
@@ -103,6 +103,7 @@ from hassette_wire.literals import (
     LogLevel,
     QueryAuthor,
     QuerySourceTier,
+    SettingSourceKind,
     SourceTier,
     SystemHealthStatus,
 )
@@ -242,6 +243,7 @@ __all__ = [
     "LogLevelRequest",
     "LogLevelResponse",
     "NeedsRestart",
+    "PendingRestartSetting",
     "ProblemCode",
     "ProblemDetail",
     "QueryAuthor",
@@ -260,6 +262,8 @@ __all__ = [
     "ServiceStatusWsMessage",
     "SessionRequest",
     "SessionResponse",
+    "SettingSource",
+    "SettingSourceKind",
     "SourceTier",
     "StackFrame",
     "SystemHealthStatus",

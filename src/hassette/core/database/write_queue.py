@@ -112,7 +112,7 @@ class WriteQueue:
     """Serializes one SQLite file's writes through one FIFO and a single worker task.
 
     The queue's settings come from ``DatabaseConfig``: ``write_submit_timeout_seconds`` bounds ``submit()``'s
-    wait to start, read on each call so a config reload applies, and ``start()`` takes the capacity that bounds
+    wait to start, read on each call, and ``start()`` takes the capacity that bounds
     fire-and-forget ``enqueue()``.
     """
 

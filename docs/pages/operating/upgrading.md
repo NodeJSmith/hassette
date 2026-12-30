@@ -18,7 +18,7 @@ In Docker, run `docker compose exec hassette hassette --version`. In the Home As
 
 ## Upgrade
 
-Before you upgrade, read the sections below for the versions you're crossing. They start at [Reloads Load Helper Edits and Restart Every App That Uses Them](#reloads-load-helper-edits-and-restart-every-app-that-uses-them), and most open with the versions they apply to. Read every section that covers your current version. Some changes stop Hassette at startup until you edit `hassette.toml`. [Reading the Changelog](#reading-the-changelog) covers the release notes.
+Before you upgrade, read the sections below for the versions you're crossing. They start at [A Reload Applies Only App Settings](#a-reload-applies-only-app-settings), and most open with the versions they apply to. Read every section that covers your current version. Some changes stop Hassette at startup until you edit `hassette.toml`. [Reading the Changelog](#reading-the-changelog) covers the release notes.
 
 Then follow the steps for how you installed Hassette.
 
@@ -76,6 +76,12 @@ Each release's notes are curated by hand and grouped by topic, so they don't sho
 - **For App Authors: You Can Now Delete** lists workarounds the release makes unnecessary. Nothing breaks if you keep them; removing them is optional cleanup.
 
 A release with no Breaking Changes section needs no changes to your app code.
+
+## A Reload Applies Only App Settings
+
+A config reload used to swap in every setting, although most services had already read theirs at startup. It now applies only `apps` and `only_apps` ([What a Reload Applies](../core-concepts/configuration/index.md#what-a-reload-applies)).
+
+The few settings that did take effect on a reload, such as `scheduler.job_timeout_seconds` and `database.write_submit_timeout_seconds`, now need a Hassette restart. Hassette logs a WARNING naming each change that's waiting for one.
 
 ## Reloads Load Helper Edits and Restart Every App That Uses Them
 

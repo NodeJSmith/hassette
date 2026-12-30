@@ -19,6 +19,7 @@ from pathlib import Path
 from typing import Any
 
 from hassette.config.locations import ConfigLocations, default_data_dir
+from hassette.config.provenance import SettingLayer
 
 ENVIRONMENT_SOURCE = "environment"
 """Source label for keys read from the process environment."""
@@ -42,6 +43,9 @@ class TomlTable:
 
     path: Path
     data: dict[str, Any]
+    overlay: bool = False
+    """Whether the file is a ``*.local.toml`` overlay, which merges into the tables before it instead of
+    replacing their whole top-level keys."""
 
 
 @dataclass
@@ -52,6 +56,10 @@ class ConfigBuild:
     """Process environment snapshot that every build of this config reads (kept out of repr: it holds secrets)."""
 
     locations: ConfigLocations
+    layers: list[SettingLayer] = field(default_factory=list)
+    """What each source provided, highest priority first. The TOML files are in `toml_tables`."""
+    secret_layers: list[SettingLayer] = field(default_factory=list)
+    """What the file-secrets source provided, which ranks between the ``.env`` files and TOML."""
     env_keys: list[EnvKey] = field(default_factory=list)
     toml_tables: list[TomlTable] = field(default_factory=list)
     toml_data: Mapping[str, Any] = field(default_factory=dict)

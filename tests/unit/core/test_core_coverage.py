@@ -57,8 +57,7 @@ async def built_hassette(test_config: HassetteConfig) -> AsyncIterator[Hassette]
     Building allocates no streams; a test that opens them leaves them to be closed explicitly
     below. See pytestmark for the ResourceWarning scoping.
     """
-    test_config.reload()
-    with context.use_hassette(lambda: Hassette(test_config)) as instance:
+    with preserve_config(test_config), context.use_hassette(lambda: Hassette(test_config)) as instance:
         stream_service = instance.event_stream_service
         try:
             yield instance

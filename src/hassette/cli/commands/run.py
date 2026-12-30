@@ -67,23 +67,23 @@ def cmd_run(
 ) -> None:
     """Start the Hassette framework server."""
     init_kwargs: dict[str, Any] = ctx.config_location_kwargs()
-    init_kwargs.update(
-        {
-            k: v
-            for k, v in {
-                "token": token,
-                "base_url": base_url,
-                "verify_ssl": verify_ssl,
-                "dev_mode": dev_mode,
-            }.items()
-            if v is not None
-        }
-    )
+    cli_flags: dict[str, str] = {"config_dir": "--config-dir"} if "config_dir" in init_kwargs else {}
+    for name, flag, value in (
+        ("token", "--token", token),
+        ("base_url", "--ha-url", base_url),
+        ("verify_ssl", "--ha-verify-ssl", verify_ssl),
+        ("dev_mode", "--dev-mode", dev_mode),
+    ):
+        if value is not None:
+            init_kwargs[name] = value
+            cli_flags[name] = flag
     if app:
         only = split_app_keys(app)
         if not only:
             emit_usage_error("--app requires at least one non-empty app key")
         init_kwargs["only_apps"] = only
+        cli_flags["only_apps"] = "--app"
+    init_kwargs["cli_flags"] = cli_flags
 
     if check:
         check_config(init_kwargs)

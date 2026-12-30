@@ -61,6 +61,7 @@ from client_compat_live_state import (  # noqa: E402
     read_seed_ids,
     seed_live_state,
     wire_app_outcomes,
+    wire_config_state,
 )
 from client_compat_release import PYPI_CLIENT_URL, choose_release, published_client_versions  # noqa: E402
 from client_compat_requests import (  # noqa: E402
@@ -264,6 +265,7 @@ def build_app(read_db: aiosqlite.Connection, tweak: StubTweak | None = None) -> 
     wire_app_outcomes(hassette, manifests)
     # Replaces the stub's whole config, so auth is switched on here rather than on the stub.
     wire_config(hassette, auth_enabled=True)
+    wire_config_state(hassette)
     wire_scheduler_trigger(hassette, {MANUAL_JOB_ID: "send_notification"})
     hassette.database_service.read_db = read_db
     hassette.config.database.read_timeout_seconds = READ_TIMEOUT_SECONDS

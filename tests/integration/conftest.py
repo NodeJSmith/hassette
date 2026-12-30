@@ -31,7 +31,7 @@ from tests.integration.app_factory_lifecycle_helpers import (
     running_multi_instance,
 )
 from tests.integration.state_proxy_helpers import build_state_proxy
-from tests.support.harness import send_and_wait
+from tests.support.harness import preserve_config, send_and_wait
 from tests.support.helpers import (
     DB_HASSETTE_DATABASE_MAX_SIZE_MB,
     DB_HASSETTE_SHUTDOWN_TIMEOUT_SECONDS,
@@ -73,8 +73,7 @@ async def hassette_instance(test_config: HassetteConfig) -> AsyncIterator[Hasset
     A test that drives ``run_forever()`` opens the streams; the loop hooks it installs name no root, so nothing
     else needs restoring.
     """
-    test_config.reload()
-    with hassette_context.use_hassette(lambda: Hassette(test_config)) as instance:
+    with preserve_config(test_config), hassette_context.use_hassette(lambda: Hassette(test_config)) as instance:
         try:
             yield instance
         finally:

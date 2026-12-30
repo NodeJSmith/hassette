@@ -18,10 +18,11 @@ from types import SimpleNamespace
 from typing import Any, NamedTuple
 from unittest.mock import AsyncMock, MagicMock
 
-from hassette_wire import AppStatus, ExecutionStatus, ResourceStatus, StackFrame
+from hassette_wire import AppStatus, ExecutionStatus, ResourceStatus, SettingSource, StackFrame
 from seed_scenarios.base import MONKEYPATCH_TIER, REASON_ATTRIBUTED, WATCHDOG_TIER, SeedContext, make_instance_name
 from whenever import Instant, ZonedDateTime
 
+from hassette.config.state import PendingRestart
 from hassette.exceptions import (
     AppBlockedError,
     AppBootstrapNotReleasedError,
@@ -327,6 +328,15 @@ def wire_app_outcomes(hassette: MagicMock, manifests: Iterable[AppManifestInfo])
     wire_framework_services(hassette)
     wire_app_filter(hassette, by_key)
     wire_declared_entities(hassette, by_key)
+
+
+def wire_config_state(hassette: MagicMock) -> None:
+    """A setting changed on disk and waits for a restart, so ``GET /api/config`` lists one."""
+    changed_at = Instant.from_utc(2026, 1, 1, 12)
+    source = SettingSource(kind="config_file", name="/config/hassette.toml")
+    hassette.config.state.pending = {
+        "logging.log_level": PendingRestart("logging.log_level", "INFO", "DEBUG", changed_at, source)
+    }
 
 
 def wire_declared_entities(hassette: MagicMock, by_key: Mapping[str, AppManifestInfo]) -> None:

@@ -2,16 +2,13 @@ import json
 import os
 import sys
 from collections.abc import Iterable
-from contextlib import suppress
 from logging import getLogger
 from pathlib import Path
 from typing import cast, get_args
 
 from hassette_wire import LogLevel
 
-from hassette import context
 from hassette.config.locations import ENV_NESTED_DELIMITER, SETTINGS_ENV_PREFIX, env_lookup
-from hassette.exceptions import HassetteNotInitializedError
 
 LOG_LEVEL_VALUES = get_args(LogLevel)
 DEFAULT_LOG_LEVEL: LogLevel = "INFO"
@@ -25,9 +22,6 @@ def get_dev_mode() -> bool:
     Returns:
         True if developer mode is enabled, False otherwise.
     """
-    with suppress(HassetteNotInitializedError):
-        return context.get_hassette().config.dev_mode
-
     enabled = False
     reason = None
 

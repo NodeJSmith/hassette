@@ -14,18 +14,23 @@ from hassette.testing._harness import HassetteHarness
 if TYPE_CHECKING:
     from collections.abc import AsyncIterator
 
+    from hassette.config.config import HassetteConfig
+
 
 @contextlib.asynccontextmanager
 async def build_harness(harness: HassetteHarness) -> "AsyncIterator[HassetteHarness]":
-    """Start and stop a HassetteHarness, reloading config on exit.
+    """Start and stop a HassetteHarness, restoring its config on exit.
+
+    Settings changed on ``harness.config`` in the block are put back, then the config is reloaded from its sources.
 
     Safe in a test body and in a ``yield``-based fixture: the harness's stop runs from any Task.
     """
+    snapshot = harness.config.model_copy(deep=True)
     try:
         await harness.start()
     except BaseException:
         # A failed start unwound itself, and a rejected one never touched the running root: nothing to stop.
-        harness.config.reload()
+        restore_config(harness.config, snapshot)
         raise
     try:
         yield harness
@@ -33,4 +38,11 @@ async def build_harness(harness: HassetteHarness) -> "AsyncIterator[HassetteHarn
         try:
             await harness.stop()
         finally:
-            harness.config.reload()
+            restore_config(harness.config, snapshot)
+
+
+def restore_config(config: "HassetteConfig", snapshot: "HassetteConfig") -> None:
+    """Put back every setting from ``snapshot``, which a reload alone wouldn't, then reload the app settings."""
+    for name in type(config).model_fields:
+        object.__setattr__(config, name, getattr(snapshot, name))
+    config.reload()

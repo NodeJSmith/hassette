@@ -1,6 +1,39 @@
 from typing import Any
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
+
+from hassette_wire.literals import OpenSettingSourceKind
+
+
+class SettingSource(BaseModel):
+    """Where one setting's value comes from."""
+
+    model_config = ConfigDict(use_attribute_docstrings=True)
+
+    kind: OpenSettingSourceKind
+    name: str | None = None
+    """The file's path (``config_file``, ``env_file``), the variable's name (``env_var``) or the flag (``cli_flag``).
+    ``None`` for the other kinds."""
+
+
+class PendingRestartSetting(BaseModel):
+    """A setting that changed on disk and takes effect only when Hassette restarts."""
+
+    model_config = ConfigDict(use_attribute_docstrings=True)
+
+    key: str
+    """The setting's dotted name, such as ``logging.log_level``."""
+    old_value: Any = None
+    """The value Hassette is running with. ``None`` for a secret."""
+    new_value: Any = None
+    """The value a restart would use. ``None`` for a secret."""
+    secret: bool = False
+    """Whether the setting is a secret, whose values are never served."""
+    changed_at: float
+    """When the change was saved, in epoch seconds. When no saved file carries it, such as a removed override,
+    when Hassette read it."""
+    source: SettingSource
+    """Where the new value comes from; ``default`` when the setting was removed."""
 
 
 class ConfigSchemaResponse(BaseModel):
@@ -14,6 +47,11 @@ class ConfigSchemaResponse(BaseModel):
     default; a field with no schema default (including ``default_factory`` fields) is omitted.
     """
 
+    model_config = ConfigDict(use_attribute_docstrings=True)
+
     config_schema: dict[str, Any]
     config_values: dict[str, Any]
     config_defaults: dict[str, Any] = Field(default_factory=dict)
+    pending_restart: list[PendingRestartSetting] = Field(default_factory=list)
+    """Settings that changed on disk since Hassette started and need a restart. ``config_values`` still holds the
+    running values."""
