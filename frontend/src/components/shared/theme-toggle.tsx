@@ -3,7 +3,7 @@ import { Button } from "@/components/ui/button";
 import { useAppStore } from "../../state/store";
 import { IconMoon, IconSun } from "./icons";
 
-/** Dark/light switch. Lives in the sidebar footer; the icon previews the theme you'd get. */
+/** Dark/light switch. Sits beside the name in the sidebar; the icon previews the theme you'd get. */
 export function ThemeToggle() {
   const theme = useAppStore((s) => s.theme);
   const setTheme = useAppStore((s) => s.setTheme);

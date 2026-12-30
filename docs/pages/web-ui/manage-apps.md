@@ -10,7 +10,7 @@ The apps page is the landing page of the web UI. Navigating to `/` redirects to 
 
 The headline answers the first question: is anything wrong? It counts the apps that need a look, in red when something failed or didn't start, amber when Home Assistant refused a call, and green when there's neither. Failures and refused calls are counted over the time range picked at the top of the screen.
 
-An app needs a look when, in that range, a run failed or timed out, or a call to Home Assistant was refused, got no answer or was never sent. An app that failed to start, is blocked, or [needs a restart](../operating/index.md#instances-that-need-a-restart) needs one whatever the range. Those apps come first, each with what went wrong in words. When only one instance of an app has the problem, the row names it. A row also names any instance stopped while the app's others run.
+An app needs a look when, in that range, a run failed or timed out, or a call to Home Assistant was refused, got no answer or was never sent. An app that failed to start, is blocked, or [needs a restart](../operating/index.md#instances-that-need-a-restart) needs one whatever the range. A failure or refused call from an app or instance that has since been stopped doesn't count, so a stopped app is listed at the end with the others that aren't running. Its row still says what went wrong earlier. The apps that need a look come first, each with what went wrong in words. When only one instance of an app has the problem, the row names it. A row also names any instance stopped while the app's others run.
 
 ### Find out what happened when
 
@@ -165,8 +165,6 @@ An app's detail view shows its current lifecycle state. When more than one appli
 
 An instance of a [multi-instance app](#multi-instance-apps) carries its own status.
 
-A `DEGRADED` app needs a look just as a `FAILED` one does, since it's only partly working. On pages other than Apps, both appear in the [failed apps alert banner](index.md#layout).
-
-![The failed apps alert banner listing a degraded app](../../_static/web_ui_degraded_banner.png)
+A `DEGRADED` app needs a look just as a `FAILED` one does, since it's only partly working. Both lead the Apps page.
 
 For the full lifecycle state machine and transition rules, see [Apps lifecycle](../core-concepts/apps/lifecycle.md).

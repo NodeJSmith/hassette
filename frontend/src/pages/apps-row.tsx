@@ -168,6 +168,7 @@ export function AppRow({ item, view, name, nowMs, grouped }: AppRowProps) {
         status={<span>{item.stopped.label}</span>}
       >
         {item.stopped.line}
+        {item.earlier.length > 0 && ` Earlier, ${nameList(item.earlier)}.`}
       </Row>
     );
   }

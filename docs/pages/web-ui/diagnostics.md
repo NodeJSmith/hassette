@@ -29,7 +29,7 @@ The page reads each part's status from the running process, so it still loads wh
 
 ## Details
 
-Details lists everything Hassette lost or failed to do in the selected time range, under the same parts, including counts at zero. A count above zero is amber. Open a row to see what it means for you, the reasons, and when it happened.
+Details lists everything Hassette lost or failed to do in the selected time range, under the same parts, including counts at zero. A count above zero is amber, and an amber dot on the **Details** tab says there is at least one. Open a row to see what it means for you, the reasons, and when it happened.
 
 ![The Details tab](../../_static/web_ui_diagnostics_details.png)
 

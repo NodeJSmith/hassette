@@ -98,12 +98,6 @@ export function handlersRedirectPath(search: string): string {
   return path + buildQuery({ search: old.get("search"), window: old.get("window") });
 }
 
-/** The app whose App Detail page a path shows, on any of its tabs, or `null` elsewhere. */
-export function appKeyOfPath(pathname: string): string | null {
-  const [root, key] = pathname.split("/").filter(Boolean);
-  return root === "apps" && key !== undefined ? key : null;
-}
-
 /** What Logs shows around a moment: every app's lines a few minutes either side. */
 export interface LogsAround {
   /** Epoch seconds. */

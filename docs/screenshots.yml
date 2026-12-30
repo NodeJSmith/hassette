@@ -315,15 +315,6 @@
 # Runs LAST on purpose: entries share one browser and demo stack, so its "app
 # failed" banner would otherwise show in every full-page shot after it.
 # ===========================================================================
-- url: "http://localhost:{port}/logs"
-  output: docs/_static/web_ui_degraded_banner.png
-  selector: "[data-testid='alert-banner']"
-  width: 1400
-  height: 300
-  wait: 2000
-  wait_for: "document.querySelector('[data-testid=\"alert-banner\"]')?.textContent.includes('degraded_demo')"
-  javascript: "fetch('/api/apps/degraded_demo/start',{method:'POST'})"
-
 # ===========================================================================
 # Session-expired view
 # Shown after a 401 that isn't Hassette's own (Home Assistant ingress session

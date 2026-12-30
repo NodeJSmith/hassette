@@ -41,9 +41,16 @@ export function DiagnosticsPage() {
   const qp = useQueryParams();
   const tab: DiagnosticsTab = qp.get("tab") === "details" ? "details" : "overview";
   const windowParam = qp.get("window");
+  // The same counts Details shows in amber.
+  const lost = data.counters?.some((row) => row.count > 0);
   const tabs = [
     { id: "overview", label: "Overview", href: diagnosticsHref({}, windowParam) },
-    { id: "details", label: "Details", href: diagnosticsHref({ tab: "details" }, windowParam) },
+    {
+      id: "details",
+      label: "Details",
+      href: diagnosticsHref({ tab: "details" }, windowParam),
+      attention: lost ? "something was lost or failed" : null,
+    },
   ] as const;
   const connection = useAppStore((s) => s.connection);
   const restartEpochSeconds = useAppStore((s) => s.restartEpochSeconds);

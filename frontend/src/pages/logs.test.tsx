@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -172,6 +172,48 @@ describe("LogsPage", () => {
     );
     renderPage();
     await waitFor(() => expect(screen.getAllByTestId("log-line")).toHaveLength(2));
+  });
+
+  it("loads the next page when the end of the list comes near, and waits to be asked after a failure", async () => {
+    const watched: (() => void)[] = [];
+    vi.stubGlobal(
+      "IntersectionObserver",
+      class {
+        constructor(private readonly report: (entries: { isIntersecting: boolean }[]) => void) {}
+        observe() {
+          watched.push(() => this.report([{ isIntersecting: true }]));
+        }
+        disconnect() {}
+      },
+    );
+    try {
+      let broken = true;
+      serveLogs([]);
+      server.use(
+        http.get("/api/logs", ({ request }) => {
+          const first = !new URL(request.url).searchParams.has("cursor");
+          if (!first && broken) return HttpResponse.json({ code: "x", detail: "No" }, { status: 400 });
+          return HttpResponse.json({
+            entries: [createLogEntry({ id: first ? 2 : 1, message: first ? "newer" : "older" })],
+            next_cursor: first ? "next" : null,
+            snapshot_id: 100,
+          });
+        }),
+      );
+      renderPage();
+      await waitFor(() => expect(watched.length).toBeGreaterThan(0));
+      expect(screen.getAllByTestId("log-line")).toHaveLength(1);
+
+      act(() => watched[watched.length - 1]());
+      const retry = await screen.findByTestId("logs-more-retry");
+      broken = false;
+      await userEvent.click(retry);
+
+      await waitFor(() => expect(screen.getAllByTestId("log-line")).toHaveLength(2));
+      expect(screen.queryByTestId("logs-more")).toBeNull();
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it("counts an error logged since, even when the filters don't list it", async () => {

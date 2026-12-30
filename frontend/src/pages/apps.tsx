@@ -2,7 +2,6 @@ import { keepPreviousData } from "@tanstack/react-query";
 
 import { ApiError } from "@/api/client";
 import { getAppGrid } from "@/api/endpoints";
-import { FailedAppsAlert } from "@/components/layout/failed-apps-alert";
 import { Dropdown, type DropdownOption } from "@/components/new-look/dropdown";
 import { FilterRow, SearchBox } from "@/components/new-look/filter-row";
 import { Headline } from "@/components/new-look/headline";
@@ -114,13 +113,9 @@ export function AppsPage() {
   if (gridError) {
     const isUnavailable = gridError instanceof ApiError && gridError.status === 503;
     return (
-      <>
-        {/* Which apps failed to start doesn't come from telemetry, so it can still be said. */}
-        <FailedAppsAlert />
-        <ErrorAlert data-testid="apps-load-error">
-          {isUnavailable ? "Telemetry unavailable — the database is unreachable." : gridError.message}
-        </ErrorAlert>
-      </>
+      <ErrorAlert data-testid="apps-load-error">
+        {isUnavailable ? "Telemetry unavailable — the database is unreachable." : gridError.message}
+      </ErrorAlert>
     );
   }
 

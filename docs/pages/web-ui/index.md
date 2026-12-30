@@ -193,7 +193,7 @@ The **sidebar** holds the pages: Apps, Logs, Config, and Diagnostics. Below them
 | Connecting... | The browser is making its first connection to Hassette |
 | Reconnecting to Hassette..., Not connected to Hassette, or Can't reach Hassette | The browser has lost or can't reach Hassette, so the page may be out of date |
 
-Counts of dropped telemetry events and failed error handlers appear under the line when there are any. The theme switch is at the bottom. The Hassette version and when it started are on Diagnostics.
+Counts of dropped telemetry events and failed error handlers appear under the line when there are any. The light and dark switch is beside the Hassette name at the top. The Hassette version and when it started are on Diagnostics.
 
 ![Sidebar](../../_static/web_ui_detail_sidebar.png)
 
@@ -205,9 +205,14 @@ The **top bar** holds the time range (Since restart, 1h, 24h, 7d), which scopes 
 
 ![Jump to](../../_static/web_ui_detail_jump_to.png)
 
-On a phone, the sidebar becomes a header. The connection line stays in the header. The menu button opens the pages and the theme switch, and the search icon opens Jump to.
+On a phone, the sidebar becomes a header. The light and dark switch and the connection line stay in it. The menu button opens the pages, and the search icon opens Jump to.
 
-**Alert banners** appear below the top bar when something needs attention. Diagnostics says the same things in its own headline, so it shows only the config banner. Red banners list apps that are `FAILED` or `DEGRADED` (see [Understand App States](manage-apps.md#understand-app-states)) — a degraded app is only partially working, but it still needs a look. The Apps page leaves out that banner, because it already leads with those apps, and an app's own page leaves that app out of it. A red banner on any page also says when Hassette rejected the last config edit. Amber banners mean telemetry is degraded — Hassette's health check against the telemetry database failed, so the file is unreachable, locked, or unresponsive and some execution history may be missing. The banner also reports any writes dropped separately to queue overflow or failed writes. The database service logs carry the cause.
+**Alert banners** appear below the top bar when something needs attention:
+
+- A red banner says when Hassette rejected the last config edit. The Config page says so in its headline instead.
+- An amber banner says when telemetry is degraded: Hassette's health check against the telemetry database failed, so the file is unreachable, locked, or unresponsive and some execution history may be missing. It also reports any writes dropped to queue overflow or failed writes. The database service logs carry the cause. Diagnostics says so in its headline instead.
+
+Apps that failed are on the [Apps page](manage-apps.md), which leads with them.
 
 ## Pages
 

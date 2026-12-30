@@ -4,7 +4,6 @@ import pytest
 from playwright.sync_api import Page, ViewportSize, expect
 
 from tests.e2e.conftest import (
-    ANIMATION_SETTLE_MS,
     DATA_LOAD_TIMEOUT_MS,
     DESKTOP_VIEWPORT,
     MOBILE_VIEWPORT,
@@ -82,20 +81,12 @@ def test_touch_targets_44px(page: Page, base_url: str) -> None:
 
     hamburger = page.locator("[data-testid='hamburger']")
     search = page.locator("[data-testid='jump-to-icon']")
-    for target in (hamburger, search):
+    theme_toggle = page.locator("[data-testid='theme-toggle']")
+    for target in (hamburger, search, theme_toggle):
         expect(target).to_be_visible()
         box = target.bounding_box()
         assert box is not None
         assert box["height"] >= MIN_TOUCH_TARGET_PX, f"Header button height {box['height']}px"
-
-    hamburger.click()
-    # The menu scales in, which would measure its buttons short.
-    page.wait_for_timeout(ANIMATION_SETTLE_MS)
-    theme_toggle = page.locator('[data-testid="theme-toggle"]')
-    expect(theme_toggle).to_be_visible()
-    box = theme_toggle.bounding_box()
-    assert box is not None
-    assert box["height"] >= MIN_TOUCH_TARGET_PX, f"Theme toggle height {box['height']}px < {MIN_TOUCH_TARGET_PX}px"
 
 
 @pytest.mark.parametrize("viewport", [SMALL_MOBILE_VIEWPORT, MOBILE_VIEWPORT], ids=["small-mobile-320", "mobile-375"])

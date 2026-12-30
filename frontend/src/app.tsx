@@ -6,7 +6,6 @@ import { Redirect, Route, Router, Switch, useLocation, useSearch } from "wouter"
 import { ConfigRejectedBanner, TelemetryDegradedBanner } from "./components/layout/alert-banner";
 import { TopBarSlotContext } from "./components/layout/back-link";
 import { ErrorBoundary } from "./components/layout/error-boundary";
-import { FailedAppsAlert } from "./components/layout/failed-apps-alert";
 import { JumpTo } from "./components/layout/jump-to";
 import { Sidebar } from "./components/layout/sidebar";
 import { TopBar } from "./components/layout/top-bar";
@@ -137,12 +136,10 @@ function AppShell() {
             <TopBar onOpenJump={() => setJumpOpen(true)} slotRef={setTopBarSlot} />
             <TopBarSlotContext.Provider value={topBarSlot}>
               <div className={BANNERS_CLASS}>
-                {/* Diagnostics says it in its own headline, and leaves apps that failed to Apps. */}
+                {/* Diagnostics says it in its own headline. */}
                 {location !== DIAGNOSTICS_PATH && <TelemetryDegradedBanner />}
                 {/* The Config page's headline says the same. */}
                 {location !== CONFIG_PATH && <ConfigRejectedBanner />}
-                {/* The Apps page leads with the apps that failed, so the banner would say it twice. */}
-                {location !== HOME_PATH && location !== DIAGNOSTICS_PATH && <FailedAppsAlert />}
               </div>
               <ErrorBoundary resetKey={location}>
                 <Switch>
