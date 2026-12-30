@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useLocation } from "wouter";
 
 import { getAllJobs, getAllListeners, getCalledDevices } from "@/api/endpoints";
@@ -45,6 +45,7 @@ function JumpSearch({ onClose }: { onClose: () => void }) {
   const [, navigate] = useLocation();
   const [query, setQuery] = useState("");
   const [picked, setPicked] = useState("");
+  const listRef = useRef<HTMLDivElement>(null);
   const search = query.trim();
 
   const { data: manifests = [] } = useManifests();
@@ -77,9 +78,16 @@ function JumpSearch({ onClose }: { onClose: () => void }) {
     navigate,
   });
 
-  // Enter picks the first match, including one that arrives after the typing stopped.
+  // Enter picks the first match, including one that arrives after the typing stopped. The list goes back to the top
+  // with it: cmdk scrolls to what was picked before, which new matches may have pushed far down.
   const first = groups[0]?.items[0]?.id ?? "";
-  useEffect(() => setPicked(first), [first, search]);
+  useEffect(() => {
+    setPicked(first);
+    const frame = requestAnimationFrame(() => {
+      if (listRef.current) listRef.current.scrollTop = 0;
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [first, search]);
 
   const searching = search !== "" && devices.isFetching;
 
@@ -97,8 +105,7 @@ function JumpSearch({ onClose }: { onClose: () => void }) {
         onValueChange={setQuery}
         data-testid="jump-input"
       />
-      {/* No scroll anchoring: matches arrive above what's listed, and the list has to stay at the top. */}
-      <CommandList className="mt-1.5 max-h-[min(480px,70dvh)] [overflow-anchor:none]" data-testid="jump-results">
+      <CommandList ref={listRef} className="mt-1.5 max-h-[min(480px,70dvh)]" data-testid="jump-results">
         {groups.map((group) => (
           <CommandGroup
             key={group.heading}
