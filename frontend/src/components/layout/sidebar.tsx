@@ -16,15 +16,19 @@ interface SidebarProps {
   mainContentId: string;
 }
 
+/** The name, which goes home, and the theme switch beside it. */
 function Brand() {
   return (
-    <Link
-      href={HOME_PATH}
-      className="px-2 text-lg font-bold text-[var(--look-ink)] no-underline hover:text-[var(--look-ink)] hover:no-underline"
-      aria-label="Hassette home"
-    >
-      Hassette
-    </Link>
+    <div className="flex items-center gap-1">
+      <Link
+        href={HOME_PATH}
+        className="px-2 text-lg font-bold text-[var(--look-ink)] no-underline hover:text-[var(--look-ink)] hover:no-underline"
+        aria-label="Hassette home"
+      >
+        Hassette
+      </Link>
+      <ThemeToggle />
+    </div>
   );
 }
 
@@ -56,15 +60,6 @@ function NavLinks({ onPick }: { onPick?: () => void }) {
         })}
       </ul>
     </nav>
-  );
-}
-
-/** The theme switch. The version and uptime are on Diagnostics. */
-function SidebarFooter() {
-  return (
-    <div className="flex justify-end px-2" data-testid="sidebar-footer">
-      <ThemeToggle />
-    </div>
   );
 }
 
@@ -114,11 +109,10 @@ function PhoneHeader({ onOpenJump, mainContentId }: SidebarProps) {
         >
           <NavLinks onPick={closeForNavigation} />
           <TelemetryIndicators />
-          <SidebarFooter />
         </PopoverContent>
       </Popover>
       <Brand />
-      <ConnectionIndicator className="ml-auto" />
+      <ConnectionIndicator className="ml-auto [&_a]:text-xs" />
       <Button variant="ghost" size="icon" touch aria-label="Jump to" data-testid="jump-to-icon" onClick={onOpenJump}>
         <SearchIcon className="size-[22px]" aria-hidden="true" />
       </Button>
@@ -143,9 +137,6 @@ export function Sidebar(props: SidebarProps) {
       <NavLinks />
       <ConnectionIndicator className="mt-7" />
       <TelemetryIndicators />
-      <div className="mt-auto pt-4">
-        <SidebarFooter />
-      </div>
     </aside>
   );
 }

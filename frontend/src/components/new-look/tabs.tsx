@@ -3,10 +3,14 @@ import { Link } from "wouter";
 
 import { cn } from "@/lib/utils";
 
+import { Dot } from "./dot";
+
 export interface TabItem<Id extends string> {
   id: Id;
   label: string;
   href: string;
+  /** Marks the tab with an amber dot. The words say why, to a screen reader and on hover. */
+  attention?: string | null;
 }
 
 interface TabsProps<Id extends string> {
@@ -68,6 +72,12 @@ export function Tabs<Id extends string>({ label, tabs, active }: TabsProps<Id>) 
           )}
         >
           {tab.label}
+          {tab.attention && (
+            <span className="ms-1.5 inline-flex" title={tab.attention}>
+              <Dot tone="warn" />
+              <span className="sr-only">, {tab.attention}</span>
+            </span>
+          )}
         </Link>
       ))}
     </div>

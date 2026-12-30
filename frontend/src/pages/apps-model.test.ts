@@ -72,6 +72,30 @@ describe("toAppItem", () => {
     });
   });
 
+  it.each(["stopped", "disabled"] as const)("has no problem for what a %s app did before", (status) => {
+    const stopped = item({ ...refused, ...failed }, { app: { status } });
+    expect(stopped.problem).toBeNull();
+    expect(stopped.earlier).toEqual(["1 run failed", "2 calls refused"]);
+    expect(groupOf(stopped, "action", NOW_MS)).toBe("Not running");
+    expect(headlineFor([item(), stopped], RANGE)).toEqual({
+      tone: "good",
+      title: "No app needs a look.",
+      detail: "1 app is running. 1 is stopped. 1 had failures or refused calls before being stopped.",
+    });
+  });
+
+  it("drops a problem only when every instance that had it is stopped", () => {
+    const instances = [
+      createInstance({ instance_name: "porch", status: "running" }),
+      createInstance({ instance_name: "back", status: "stopped" }),
+    ];
+    const withFailuresIn = (...failed_instances: string[]) =>
+      item({ ...failed, last_error: { error: null, failed_instances } }, { app: { status: "running", instances } });
+    expect(withFailuresIn("back").problem).toBeNull();
+    expect(withFailuresIn("back").earlier).toEqual(["1 run failed"]);
+    expect(withFailuresIn("back", "porch").problem?.detail.kind).toBe("failed_run");
+  });
+
   it("marks an app unchecked when a part couldn't be read", () => {
     expect(item({ refused_calls: null }).unchecked).toBe(true);
   });

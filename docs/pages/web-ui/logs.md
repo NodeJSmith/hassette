@@ -46,7 +46,7 @@ Picking a line opens it in place. An opened line shows:
 
 New lines appear as they are logged. While a line is open, or once a second page is loaded, they wait behind a **Show new lines** link, so the list stays still.
 
-A long range loads in pages. **Show more lines** at the end of the list loads the next one.
+A long range loads in pages. Scrolling near the end of the list loads the next one.
 
 ## Logs Around a Time
 

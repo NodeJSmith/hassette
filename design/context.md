@@ -53,7 +53,7 @@ People come here because something happened that shouldn't have, or something di
 
 ## Apps
 
-- The headline counts the apps that need a look: a failure or refused call in the time range, or an app that failed to start or is blocked. Those apps come next, each with what went wrong in words.
+- The headline counts the apps that need a look: a failure or refused call in the time range, or an app that failed to start or is blocked. What a stopped app or instance did before it stopped doesn't count. Those apps come next, each with what went wrong in words.
 - An app gets one row, however many instances it has. If only one instance has the problem, the row names it. A row also names any instance stopped while the others run.
 - Every other app follows, so someone can work back from when something happened. Each row describes one run: what triggered it, then on its own line the handler, what it called and the device, as in "`darken_the_stairs` called `light.turn_off` on **Stair ceiling**". It names up to two devices and counts the rest. A run with no calls stays on one line: "Every 2 minutes. `ping_router` made no calls". The time and day are when that run started.
 - Opening an app from its row lands on App Detail with that same run already open. Activity lists that run even when it would normally leave it out: a routine interval run, or one from before the time range.
@@ -191,7 +191,7 @@ This trail should be visible in page structure and links, not only available thr
 
 ### Lead With Health
 
-Connection state and app health should be understandable at a glance. The sidebar keeps the connection status visible. Failed apps lead the Apps page and show in a banner on every other page but Diagnostics, which is about Hassette itself.
+Connection state and app health should be understandable at a glance. The sidebar keeps the connection status visible. Failed apps lead the Apps page. No banner repeats them on other pages.
 
 ### Make Exceptions Louder
 
@@ -255,7 +255,7 @@ Breakpoints are registered in `frontend/src/global.css`'s `@theme inline` block 
 - A page shows `Spinner` until its main query answers. A refetch (a new time range, a filter) keeps what's on screen.
 - A failure shows at the level it affects, as `ErrorAlert` or in the headline, and the rest of the page keeps working.
 - A list with nothing to show says so in `NothingMatches`, in a sentence about what was asked for.
-- Connection state lives in the sidebar (`components/shared/system-health.tsx`), not in per-page errors. Failed apps are status, not loading errors: Apps leads with them, and every other page but Diagnostics lists them in a banner (`components/layout/alert-banner.tsx`), leaving out the app whose own page is open.
+- Connection state lives in the sidebar (`components/shared/system-health.tsx`), not in per-page errors. Failed apps are status, not loading errors: Apps leads with them. The banners (`components/layout/alert-banner.tsx`) are for a rejected config edit and degraded telemetry.
 
 ## Accessibility
 

@@ -111,10 +111,15 @@ export function searchText(item: AppItem, view: AppsView, name: EntityName): str
   return parts.join(" ").toLowerCase();
 }
 
-/** "kitchen stopped", on the row of an app whose other instances run. */
+/** "kitchen stopped", or "kitchen stopped after 3 runs failed", on the row of an app whose other instances run. */
 function IdleInstances({ item }: { item: AppItem }) {
   if (item.idle.length === 0) return null;
-  return <span>{nameList(item.idle)} stopped</span>;
+  const after = item.earlier.length > 0 ? ` after ${nameList(item.earlier)}` : "";
+  return (
+    <span>
+      {nameList(item.idle)} stopped{after}
+    </span>
+  );
 }
 
 function ProblemRow({
@@ -168,6 +173,7 @@ export function AppRow({ item, view, name, nowMs, grouped }: AppRowProps) {
         status={<span>{item.stopped.label}</span>}
       >
         {item.stopped.line}
+        {item.earlier.length > 0 && ` Earlier, ${nameList(item.earlier)}.`}
       </Row>
     );
   }

@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 
 import {
   appDetailPath,
-  appKeyOfPath,
   executionPath,
   handlerPath,
   handlersRedirectPath,
@@ -170,16 +169,5 @@ describe("handlersRedirectPath", () => {
     ["search=motion", "/apps?search=motion"],
   ])("sends /handlers?%s to %s", (query, expected) => {
     expect(handlersRedirectPath(query)).toBe(expected);
-  });
-});
-
-describe("appKeyOfPath", () => {
-  it.each([
-    ["/apps/stair_lights", "stair_lights"],
-    ["/apps/stair_lights/logs", "stair_lights"],
-    ["/apps", null],
-    ["/logs", null],
-  ])("reads %s as %s", (path, expected) => {
-    expect(appKeyOfPath(path)).toBe(expected);
   });
 });

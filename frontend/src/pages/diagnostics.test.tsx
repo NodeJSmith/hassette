@@ -19,7 +19,7 @@ const withStatus = () =>
 const unavailable = () =>
   HttpResponse.json({ code: "telemetry_unavailable", detail: "Telemetry store unavailable" }, { status: 503 });
 
-const withCounts = () =>
+const withCounts = (count = 0) =>
   server.use(
     http.get("/api/diagnostics/counters", () =>
       HttpResponse.json({
@@ -31,7 +31,7 @@ const withCounts = () =>
             meaning: "Logs doesn't show these lines.",
             reason: "Too many lines were waiting in memory",
             kind: "loss",
-            count: 0,
+            count,
           },
         ],
         slices: [],
@@ -65,6 +65,15 @@ describe("DiagnosticsPage", () => {
     expect(await findByText("Lost the connection for 6 seconds")).toBeDefined();
     expect(getByRole("heading", { level: 1 }).textContent).toBe("Hassette is working normally.");
     expect(getByTestId("diag-part-History").textContent).toContain("Working");
+  });
+
+  it.each([
+    [0, "Details"],
+    [3, "Details, something was lost or failed"],
+  ])("marks the Details tab when a count is above zero: %i", async (count, name) => {
+    withCounts(count);
+    const { findByRole } = render();
+    expect(await findByRole("tab", { name })).toBeDefined();
   });
 
   it("still says what's wrong when the database is the part that failed", async () => {

@@ -5,38 +5,7 @@ import { queryKeys } from "../../lib/query-keys";
 import { useAppStore } from "../../state/store";
 import { momentText } from "../../utils/day-time";
 import { AlertShell } from "../shared/alert-shell";
-import { AppLink } from "../shared/app-link";
 import { IconWarning } from "../shared/icons";
-
-interface FailedApp {
-  app_key: string;
-  error_message: string | null;
-}
-
-interface AlertBannerProps {
-  failedApps: FailedApp[];
-}
-
-/** Failed-apps notice. */
-export function AlertBanner({ failedApps }: AlertBannerProps) {
-  if (failedApps.length === 0) return null;
-
-  return (
-    <AlertShell tone="danger" className="mb-2 text-sm" role="alert" data-testid="alert-banner">
-      <strong className="text-[var(--look-bad)]">
-        {failedApps.length} app{failedApps.length > 1 ? "s" : ""} failed
-      </strong>
-      <ul className="m-0 mt-1 flex list-none flex-col gap-1 p-0">
-        {failedApps.map((app) => (
-          <li key={app.app_key} className="break-words">
-            <AppLink appKey={app.app_key} />
-            {app.error_message && <span className="text-[var(--look-ink-detail)]">: {app.error_message}</span>}
-          </li>
-        ))}
-      </ul>
-    </AlertShell>
-  );
-}
 
 /** Warns when telemetry is degraded — queue overflow, backpressure, or an unreachable database. */
 export function TelemetryDegradedBanner() {

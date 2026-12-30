@@ -5,10 +5,9 @@ import type { AppStatus, ResourceStatus } from "../api/endpoints";
 type UnknownStatus = "unknown";
 
 /**
- * True for statuses that represent an app-level failure and should surface in the
- * `FailedAppsAlert` failure banner. Typed as a `Record` over the full
- * `AppStatus | ResourceStatus` union (rather than an ad hoc `===`/`||` chain) so a future
- * status variant that should trigger the alert is a compile-time error if omitted here.
+ * True for statuses that represent an app-level failure, which "Stop all failing apps" acts on.
+ * Typed as a `Record` over the full `AppStatus | ResourceStatus` union (rather than an ad hoc
+ * `===`/`||` chain) so a future failure status is a compile-time error if omitted here.
  */
 export const IS_FAILURE_STATUS = {
   disabled: false,

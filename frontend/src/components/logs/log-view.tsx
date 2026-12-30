@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { ApiError } from "@/api/client";
 import { getExecutionDetail, type LogCountGroup, type LogEntry } from "@/api/endpoints";
@@ -36,6 +36,8 @@ import { useLogData } from "./use-log-data";
 /** How far either side of its moment "Logs around this time" reaches, and how much each widening adds. */
 export const AROUND_SECONDS = 300;
 
+/** How far below the screen the end of the list can be when the next page starts loading. */
+const LOAD_AHEAD = "0px 0px 800px 0px";
 const SORTS: readonly LogSort[] = ["newest", "oldest", "level", "app", "handler"];
 const EDGE_CLASS = cn(
   "block min-h-11 w-full cursor-pointer border-0 bg-transparent py-1.5 pe-2 text-start text-[var(--look-accent)] hover:bg-[var(--look-hover)]",
@@ -265,15 +267,13 @@ function LogList({ scope, moment }: { scope: LogScope; moment: Moment | null }) 
     </button>
   );
   const more = list.hasNextPage && (
-    <button
-      type="button"
-      className={EDGE_CLASS}
-      onClick={() => void list.fetchNextPage()}
-      disabled={list.isFetchingNextPage}
-      data-testid="logs-more"
-    >
-      {list.isFetchingNextPage ? "Loading more lines" : "Show more lines"}
-    </button>
+    <MoreLines
+      // A page that arrives, or another list, starts over.
+      key={JSON.stringify([data.listKey, list.data.pages.length])}
+      failed={list.isFetchNextPageError}
+      busy={isFetching}
+      onLoad={() => void fetchNextPage()}
+    />
   );
   const widen = (side: "earlier" | "later") => (
     <button type="button" className={EDGE_CLASS} onClick={() => setWider((now) => ({ ...now, [side]: now[side] + 1 }))}>
@@ -366,6 +366,52 @@ function LogList({ scope, moment }: { scope: LogScope; moment: Moment | null }) 
           </section>
         ))
       )}
+    </div>
+  );
+}
+
+interface MoreLinesProps {
+  /** The last try failed. The end of the list then offers another. */
+  failed: boolean;
+  /** The list is being read already, for more lines or for new ones. */
+  busy: boolean;
+  onLoad: () => void;
+}
+
+/** The end of a list with more to load. It loads as it comes near the screen. */
+function MoreLines({ failed, busy, onLoad }: MoreLinesProps) {
+  const end = useRef<HTMLDivElement>(null);
+  // Remembered, because reading the list again for new lines clears `failed`, and a failing page would be tried again
+  // each time.
+  const [waiting, setWaiting] = useState(false);
+  if (failed && !waiting) setWaiting(true);
+  const load = useRef(onLoad);
+  useEffect(() => {
+    load.current = onLoad;
+  });
+  // A new observer reports straight away, so making one after each load goes on loading while the end is still near.
+  useEffect(() => {
+    if (busy || waiting || !end.current) return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) load.current();
+      },
+      { rootMargin: LOAD_AHEAD },
+    );
+    observer.observe(end.current);
+    return () => observer.disconnect();
+  }, [busy, waiting]);
+
+  if (waiting) {
+    return (
+      <button type="button" className={EDGE_CLASS} onClick={onLoad} disabled={busy} data-testid="logs-more-retry">
+        Couldn’t load more lines. Try again
+      </button>
+    );
+  }
+  return (
+    <div ref={end} className={cn("py-2.5 text-[var(--look-ink-dim)]", LINE_INDENT_CLASS)} data-testid="logs-more">
+      Loading more lines
     </div>
   );
 }

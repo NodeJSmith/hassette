@@ -61,6 +61,8 @@ export interface AppItem {
   name: string;
   className: string;
   problem: Problem | null;
+  /** "3 runs failed": what went wrong in an app or instance that has since been stopped. */
+  earlier: string[];
   /** Why the app isn't running, when it's stopped, disabled or not started. */
   stopped: { label: string; line: string } | null;
   running: boolean;
@@ -182,29 +184,46 @@ function refusedCause(
   };
 }
 
-function problemOf({ app, activity }: AppGridEntry, live: LiveAppStatus, status: string): Problem | null {
+/** @param idle The instances that aren't running while the app's others are. */
+function problemOf(
+  { app, activity }: AppGridEntry,
+  live: LiveAppStatus,
+  status: string,
+  idle: readonly string[],
+): Pick<AppItem, "problem" | "earlier"> {
   const row = { app_key: app.app_key, status_revision: app.status_revision, instances: app.instances ?? [] };
   const failedInstances = row.instances.filter((inst) => DOWN_STATUSES.has(instanceLiveStatus(live, row, inst)));
+  // What an app or instance did before it was stopped needs nobody's attention now.
+  const isOver = (instances: readonly string[]) =>
+    isNotRunning(status) || (instances.length > 0 && instances.every((name) => idle.includes(name)));
+  const failedIn = activity.last_error?.failed_instances ?? [];
+  const refusedIn = activity.refused_calls?.instances ?? [];
+  const failuresOver = isOver(failedIn);
+  const refusalsOver = isOver(refusedIn);
   const affected = new Set([
     ...failedInstances.map((inst) => inst.instance_name),
-    ...(activity.last_error?.failed_instances ?? []),
-    ...(activity.refused_calls?.instances ?? []),
+    ...(failuresOver ? [] : failedIn),
+    ...(refusalsOver ? [] : refusedIn),
   ]);
   const context: CauseContext = {
     app,
     instance: soleInstance(row.instances.length, affected),
     instanceQuery: (name) => (row.instances.length > 1 ? name : null),
   };
-  // Worst first: the row describes the first of these and flags them all.
+  // Worst first: the row describes the first of the current ones and flags them all.
   const causes = [
-    startCause(context, live, row, status, failedInstances),
-    failureCause(context, activity),
-    refusedCause(context, activity),
-  ].filter((cause) => cause !== null);
-  if (causes.length === 0) return null;
-  const [{ detail, at, href }] = causes;
-  const flags = causes.map((cause) => cause.flag);
-  return { tone: flags.some((flag) => flag.tone === "bad") ? "bad" : "warn", flags, detail, at, href };
+    { cause: startCause(context, live, row, status, failedInstances), over: false },
+    { cause: failureCause(context, activity), over: failuresOver },
+    { cause: refusedCause(context, activity), over: refusalsOver },
+  ].flatMap(({ cause, over }) => (cause ? [{ ...cause, over }] : []));
+  const current = causes.filter((cause) => !cause.over);
+  const earlier = causes.filter((cause) => cause.over).map((cause) => cause.flag.text);
+  if (current.length === 0) return { problem: null, earlier };
+
+  const [{ detail, at, href }] = current;
+  const flags = current.map((cause) => cause.flag);
+  const tone = flags.some((flag) => flag.tone === "bad") ? "bad" : "warn";
+  return { problem: { tone, flags, detail, at, href }, earlier };
 }
 
 export function toAppItem(entry: AppGridEntry, live: LiveAppStatus): AppItem {
@@ -233,7 +252,7 @@ export function toAppItem(entry: AppGridEntry, live: LiveAppStatus): AppItem {
     appKey: app.app_key,
     name: app.display_name,
     className: app.class_name,
-    problem: problemOf(entry, live, status),
+    ...problemOf(entry, live, status, idle),
     stopped,
     running: status === "running",
     unchecked: activity.stats === null || activity.refused_calls === null,
@@ -306,6 +325,8 @@ export function headlineFor(items: readonly AppItem[], range: string): HeadlineT
   const partly = items.filter((item) => !item.problem && item.idle.length > 0).length;
   const partlyNote = partly ? ` ${partly} ${partly === 1 ? "has" : "have"} a stopped instance.` : "";
   const stoppedNote = `${stopped ? ` ${stopped} ${stopped === 1 ? "is" : "are"} stopped.` : ""}${partlyNote}`;
+  const earlier = items.filter((item) => item.earlier.length > 0).length;
+  const earlierNote = earlier ? ` ${earlier} had failures or refused calls before being stopped.` : "";
   const unchecked = items.some((item) => item.unchecked);
   const uncheckedNote = " Some activity couldn't be read, so a failure or refused call may be missing.";
   const runningText = `${running} ${running === 1 ? "is" : "are"} running`;
@@ -313,17 +334,22 @@ export function headlineFor(items: readonly AppItem[], range: string): HeadlineT
   if (problems.length > 0) {
     let others = `Another ${runningText}, with no failures or refused calls ${range}.`;
     if (running === 0) others = "No other app is running.";
-    else if (unchecked) others = `Another ${runningText}.`;
+    else if (unchecked || earlier) others = `Another ${runningText}.`;
     return {
       tone: problems.some((item) => item.problem?.tone === "bad") ? "bad" : "warn",
       title: `${pluralize(problems.length, "app")} ${problems.length === 1 ? "needs" : "need"} a look.`,
-      detail: `${others}${stoppedNote}${unchecked ? uncheckedNote : ""}`,
+      detail: `${others}${stoppedNote}${earlierNote}${unchecked ? uncheckedNote : ""}`,
     };
   }
   const apps = `${pluralize(running, "app")} ${running === 1 ? "is" : "are"} running`;
   if (unchecked) {
-    return { tone: "warn", title: "Couldn't check every app.", detail: `${apps}.${stoppedNote}${uncheckedNote}` };
+    return {
+      tone: "warn",
+      title: "Couldn't check every app.",
+      detail: `${apps}.${stoppedNote}${earlierNote}${uncheckedNote}`,
+    };
   }
+  if (earlier) return { tone: "good", title: "No app needs a look.", detail: `${apps}.${stoppedNote}${earlierNote}` };
   return {
     tone: "good",
     title: `Nothing failed ${range}.`,

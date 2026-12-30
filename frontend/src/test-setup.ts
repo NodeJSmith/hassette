@@ -31,6 +31,20 @@ globalThis.ResizeObserver = class ResizeObserver {
   disconnect() {}
 };
 
+// jsdom has no layout, so nothing ever comes into view. A test that needs it to stubs its own.
+globalThis.IntersectionObserver = class IntersectionObserver {
+  readonly root = null;
+  readonly rootMargin = "";
+  readonly scrollMargin = "";
+  readonly thresholds = [];
+  observe() {}
+  unobserve() {}
+  disconnect() {}
+  takeRecords() {
+    return [];
+  }
+};
+
 // jsdom does not implement scrollIntoView — cmdk (shadcn Command) calls it when the
 // active item changes to keep the selection in view.
 Element.prototype.scrollIntoView = () => {};

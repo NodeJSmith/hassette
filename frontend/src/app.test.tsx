@@ -21,7 +21,6 @@ const SELECTORS = {
   topBar: "[data-testid='top-bar']",
 } as const;
 
-const ALERT_BANNER_TESTID = "alert-banner";
 const JUMP_DIALOG_NAME = "Jump to";
 
 // Mock wouter so we control routing without a real browser history.
@@ -100,19 +99,11 @@ vi.mock("./hooks/use-query-params", () => ({
 
 // TelemetryDegradedBanner is replaced with a spy to confirm app.tsx mounts it; its own signal
 // behaviour is covered in alert-banner.test.tsx.
-// AlertBanner is wrapped rather than replaced so it still renders for real while exposing a render
-// count to the "App — FailedAppsAlert re-render scoping" tests.
-const alertBannerRenderCount = vi.hoisted(() => ({ renders: 0 }));
-
 vi.mock("./components/layout/alert-banner", async (importOriginal) => {
   const actual = await importOriginal<typeof import("./components/layout/alert-banner")>();
   return {
     ...actual,
     TelemetryDegradedBanner: () => <div data-testid="telemetry-degraded-banner-slot" />,
-    AlertBanner: (props: Parameters<typeof actual.AlertBanner>[0]) => {
-      alertBannerRenderCount.renders += 1;
-      return <actual.AlertBanner {...props} />;
-    },
   };
 });
 
@@ -222,16 +213,6 @@ describe("App — visibilitychange tick recovery", () => {
     removeSpy.mockRestore();
   });
 });
-
-/**
- * Seeds `manifests` beside an app that's already failed. Its line in the banner shows the manifests have arrived, which
- * nothing else does while the other apps are healthy.
- */
-async function seedBesideFailedApp(manifests: AppManifest[]) {
-  seedManifests([...manifests, createAppSummary({ app_key: "already_failed", status: "failed" })]);
-  render(<App />);
-  return screen.findByTestId(ALERT_BANNER_TESTID);
-}
 
 function seedManifests(manifests: AppManifest[]) {
   withManifests(manifests, server);
@@ -447,11 +428,13 @@ describe("App — Jump to", () => {
         return HttpResponse.json([]);
       }),
     );
-    seedManifests([createAppSummary({ app_key: "failed_app", display_name: "Failed App", status: "failed" })]);
+    mockUseLocation.mockReturnValue(["/logs", vi.fn()]);
     render(<App />);
-
-    await screen.findByTestId(ALERT_BANNER_TESTID);
+    await screen.findByTestId("logs-page");
     expect(calls).toBe(0);
+
+    await pressShortcut(userEvent.setup());
+    await waitFor(() => expect(calls).toBe(1));
   });
 });
 
@@ -497,128 +480,12 @@ describe("App — /login route", () => {
   });
 });
 
-describe("App — FailedAppsAlert", () => {
-  it("includes a degraded app in the failure banner", async () => {
-    seedManifests([createAppSummary({ app_key: "degraded_app", display_name: "Degraded App", status: "degraded" })]);
-    render(<App />);
-    const banner = await screen.findByTestId(ALERT_BANNER_TESTID);
-    expect(banner.textContent).toContain("degraded_app");
-  });
-
-  it.each([
-    ["/apps/failed_app", false],
-    ["/apps/failed_app/logs", false],
-    ["/apps/other_app", true],
-  ])("says a failed app once: on %s the banner shows is %s", async (path, shown) => {
-    // A second failed app, so the banner is there to wait for on every page.
-    seedManifests([
-      createAppSummary({ app_key: "failed_app", display_name: "Failed App", status: "failed" }),
-      createAppSummary({ app_key: "broken_app", display_name: "Broken App", status: "failed" }),
-    ]);
-    mockUseLocation.mockReturnValue([path, vi.fn()]);
-    render(<App />);
-    const banner = await screen.findByTestId(ALERT_BANNER_TESTID);
-    expect(banner.textContent?.includes("failed_app")).toBe(shown);
-  });
-
-  it("includes a failed app in the failure banner", async () => {
+describe("App — failed apps", () => {
+  it("leaves a failed app to the Apps page", async () => {
     seedManifests([createAppSummary({ app_key: "failed_app", display_name: "Failed App", status: "failed" })]);
+    mockUseLocation.mockReturnValue(["/logs", vi.fn()]);
     render(<App />);
-    const banner = await screen.findByTestId(ALERT_BANNER_TESTID);
-    expect(banner.textContent).toContain("failed_app");
-  });
-
-  it("does not include a running app in the failure banner", () => {
-    seedManifests([createAppSummary({ app_key: "running_app", display_name: "Running App", status: "running" })]);
-    render(<App />);
-    expect(screen.queryByTestId(ALERT_BANNER_TESTID)).toBeNull();
-  });
-
-  it("includes a multi-instance app whose newer live rollup is degraded", async () => {
-    // The cached manifest can read "running" while an instance has since failed, until the grid
-    // is refetched; the server's rollup on the newer delta carries the degraded status.
-    await seedBesideFailedApp([
-      createAppSummary({
-        app_key: "multi_instance_app",
-        display_name: "Multi Instance App",
-        status: "running",
-        instance_count: 2,
-        instances: [
-          createInstance({ app_key: "multi_instance_app", instance_name: "inst_0", status: "running" }),
-          createInstance({ app_key: "multi_instance_app", instance_name: "inst_1", status: "running" }),
-        ],
-      }),
-    ]);
-
-    act(() => {
-      useAppStore
-        .getState()
-        .updateAppStatus(
-          "multi_instance_app",
-          { status: "failed", instance_name: "inst_1", status_revision: 101 },
-          { app_status: "degraded", status_revision: 101 },
-        );
-    });
-
-    await vi.waitFor(() => expect(screen.getByTestId(ALERT_BANNER_TESTID).textContent).toContain("multi_instance_app"));
-  });
-});
-
-describe("App — FailedAppsAlert re-render scoping", () => {
-  beforeEach(() => {
-    alertBannerRenderCount.renders = 0;
-  });
-
-  it("does not re-render when an unrelated status write leaves the failed-app set unchanged", async () => {
-    seedManifests([
-      createAppSummary({ app_key: "failed_app", display_name: "Failed App", status: "failed" }),
-      createAppSummary({ app_key: "healthy_app", display_name: "Healthy App", status: "running" }),
-    ]);
-    render(<App />);
-    // Wait for manifests to load and settle the failure banner before capturing a baseline.
-    await screen.findByTestId(ALERT_BANNER_TESTID);
-    const before = alertBannerRenderCount.renders;
-
-    act(() => {
-      // healthy_app transitions running -> running (e.g. a heartbeat/duration-only WS update).
-      // The overall set of failing apps doesn't change, so the memoized `failedApps` selector
-      // key must not change either.
-      useAppStore
-        .getState()
-        .updateAppStatus(
-          "healthy_app",
-          { status: "running", instance_name: "inst_0", status_revision: 101 },
-          { app_status: "running", status_revision: 101 },
-        );
-    });
-
-    expect(alertBannerRenderCount.renders).toBe(before);
-  });
-
-  it("re-renders when an app enters the failed set", async () => {
-    const seeded = await seedBesideFailedApp([
-      createAppSummary({
-        app_key: "flaky_app",
-        display_name: "Flaky App",
-        status: "running",
-        instance_count: 1,
-        instances: [createInstance({ app_key: "flaky_app", instance_name: "inst_0", status: "running" })],
-      }),
-    ]);
-    expect(seeded.textContent).not.toContain("flaky_app");
-    const before = alertBannerRenderCount.renders;
-
-    act(() => {
-      useAppStore
-        .getState()
-        .updateAppStatus(
-          "flaky_app",
-          { status: "failed", instance_name: "inst_0", status_revision: 101 },
-          { app_status: "failed", status_revision: 101 },
-        );
-    });
-
-    await vi.waitFor(() => expect(screen.getByTestId(ALERT_BANNER_TESTID).textContent).toContain("flaky_app"));
-    expect(alertBannerRenderCount.renders).toBeGreaterThan(before);
+    await screen.findByTestId("logs-page");
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 });
