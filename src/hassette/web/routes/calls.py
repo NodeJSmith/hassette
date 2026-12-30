@@ -8,13 +8,11 @@ from hassette_wire import CalledDevice, DeviceCallsResponse, ProblemCode
 from hassette.schemas.query_constants import DEFAULT_QUERY_LIMIT
 from hassette.web.dependencies import HassetteDep, LimitQuery, SinceQuery, TelemetryDep
 from hassette.web.errors import problem_responses
+from hassette.web.utils import friendly_name
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
-
     from hassette import Hassette
     from hassette.core.database.telemetry.query_service import TelemetryQueryService
-    from hassette.events import HassStateDict
 
 router = APIRouter(prefix="/calls", tags=["calls"])
 
@@ -87,12 +85,3 @@ async def find_called_devices(
             )
         )
     return devices
-
-
-def friendly_name(states: "Mapping[str, HassStateDict]", entity_id: str) -> str | None:
-    """The entity's ``friendly_name``, or None when it has none or isn't in ``states``."""
-    state = states.get(entity_id)
-    if state is None:
-        return None
-    name = state["attributes"].get("friendly_name")
-    return None if name is None else str(name)

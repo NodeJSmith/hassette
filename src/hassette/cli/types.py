@@ -155,3 +155,23 @@ AllAppsArg = Annotated[
 ]
 
 YesArg = Annotated[bool, Parameter(name=["--yes"], help="Skip the confirmation prompt.", negative=[])]
+
+AroundArg = Annotated[
+    float | None,
+    Parameter(
+        name=["--around"],
+        converter=lambda _, tokens: convert_since(tokens[0].value),
+        help="The moment to look around: a timestamp (2026-05-22T14:00:00, local time) or how long ago (2h). "
+        "Omit to look back from now.",
+    ),
+]
+
+WindowArg = Annotated[
+    int | None,
+    Parameter(
+        name=["--window"],
+        converter=lambda _, tokens: convert_duration(tokens[0].value),
+        help="How far either side of --around to look, or how far back from now without it, such as 30s, "
+        "15m (the default) or 2h.",
+    ),
+]

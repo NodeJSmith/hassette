@@ -7,6 +7,7 @@ from unittest.mock import MagicMock
 import pytest
 from hassette_wire import TimelineEntry, TimelineSessionStart
 
+from hassette.bus.bus import WAIT_FOR_HANDLER_METHOD
 from hassette.core.database.service import DatabaseService
 from hassette.core.database.telemetry.query_service import TelemetryQueryService
 from hassette.core.pipeline_counters import PipelineCounter, PipelineCounters
@@ -255,8 +256,8 @@ class TestTimeline:
             (("called",), ["called", "refused-poll"]),
             (("no_calls",), ["by-hand", "routine"]),
             (("filtered",), ["near_miss@106"]),
-            (("restart",), ["session_start@80", "session_start@10"]),
-            (("failed", "restart"), ["failed", "session_start@80", "session_start@10"]),
+            (("restart",), ["session_start@80"]),
+            (("failed", "restart"), ["failed", "session_start@80"]),
         ],
     )
     async def test_show_lists_only_matching_rows(
@@ -308,3 +309,20 @@ class TestTimeline:
         db_hassette.pipeline_counters = counters
 
         assert query_service.live_losses() == {"api_write_record.dropped": 2}
+
+    @pytest.mark.parametrize("filters", [{"show": ("filtered",)}, {"include": ("near_miss",)}])
+    async def test_near_misses_without_an_app(
+        self, query_service: TelemetryQueryService, filters: dict[str, Any]
+    ) -> None:
+        assert await read(query_service, **filters) == ["near_miss@107", "near_miss@106"]
+
+    async def test_wait_for_drops_are_not_near_misses(
+        self, query_service: TelemetryQueryService, db: DbFixture
+    ) -> None:
+        db_svc, _ = db
+        waiter = await insert_listener(db_svc, app_key=APP, handler_method=WAIT_FOR_HANDLER_METHOD)
+        await insert_miss(db_svc, waiter, 60.0, 108.0, "filter")
+
+        assert await read(query_service, app_key=APP, include=("near_miss",)) == ["near_miss@106"]
+        handlers, _ = await query_service.get_timeline_counts(TimelineFilters(app_key=APP))
+        assert WAIT_FOR_HANDLER_METHOD not in [row.handler_method for row in handlers]

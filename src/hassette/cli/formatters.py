@@ -230,6 +230,18 @@ def fmt_hour(hour_ts: float) -> str:
     return f"{local.year:04d}-{local.month:02d}-{local.day:02d} {local.hour:02d}:{local.minute:02d}"
 
 
+def fmt_clock(ts: float) -> str:
+    """A time of day in the terminal's zone, to the second."""
+    local = Instant.from_timestamp(ts).to_tz(SYSTEM_TZ)
+    return f"{local.hour:02d}:{local.minute:02d}:{local.second:02d}"
+
+
+def fmt_date_clock(ts: float) -> str:
+    """A month, day and time of day in the terminal's zone."""
+    local = Instant.from_timestamp(ts).to_tz(SYSTEM_TZ)
+    return f"{local.month:02d}-{local.day:02d} {fmt_clock(ts)}"
+
+
 def display_value(value: str | None) -> str:
     """A trigger value for a change: ``—`` only when there is no value, and ``""`` shown quoted."""
     if value is None:

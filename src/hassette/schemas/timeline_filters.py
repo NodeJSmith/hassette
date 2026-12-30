@@ -49,8 +49,11 @@ class TimelineFilters:
         else:
             wanted = set(get_args(TimelineEntryType))
             if self.app_key is None:
-                # Without an app, near misses and writes across every app drown the framework rows.
-                wanted -= {"near_miss", "write"}
+                # Without an app, near misses and writes across every app drown the framework rows. A filter that
+                # picks near misses out asks for them all the same.
+                wanted.discard("write")
+                if not (self.handlers or self.miss_reasons or "filtered" in self.show):
+                    wanted.discard("near_miss")
         if self.handlers:
             wanted.discard("write")
         if self.needle is not None:

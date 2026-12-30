@@ -23,14 +23,21 @@ from hassette.web.dependencies import (
     TelemetryDep,
 )
 from hassette.web.errors import WebApiError, problem_responses
-from hassette.web.routes.calls import friendly_name
+from hassette.web.utils import friendly_name
 
 if TYPE_CHECKING:
     from hassette import Hassette
 
 router = APIRouter(prefix="/timeline", tags=["timeline"])
 
-UntilQuery = Annotated[float | None, Query(allow_inf_nan=False, description="Upper time bound (epoch seconds).")]
+UntilQuery = Annotated[
+    float | None,
+    Query(
+        allow_inf_nan=False,
+        description="Upper time bound (epoch seconds). A near-miss hour that began before it is listed even when its "
+        "last drop, the row's ts, came after.",
+    ),
+]
 AppKeyQuery = Annotated[
     str | None,
     Query(description="Only this app. Connection changes and restarts are still listed, since they affect every app."),
@@ -52,7 +59,7 @@ async def get_timeline(
         list[TimelineEntryType] | None,
         Query(
             description="Entry types to list. Omit for runs and framework rows, plus near misses and writes when "
-            "app_key is given."
+            "app_key is given. handler, miss_reason and show=filtered also list near misses."
         ),
     ] = None,
     handler: Annotated[

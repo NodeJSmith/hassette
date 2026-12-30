@@ -18,7 +18,6 @@ from hassette_wire import (
     RefusedCalls,
 )
 
-from hassette.bus.bus import WAIT_FOR_HANDLER_METHOD
 from hassette.core.database.telemetry.helpers import (
     SQL_FAILED_STATUSES,
     SQL_HANDLER_REF_COLUMNS,
@@ -32,6 +31,7 @@ from hassette.core.database.telemetry.helpers import (
     SQL_SOURCE_TIER_APP,
     SQL_STATUS_SKIPPED,
     SQL_STATUS_SUCCESS,
+    counts_as_run,
     fetch_all_as_dicts,
     handler_job_union_arms,
     handler_ref,
@@ -122,13 +122,14 @@ _FAILED_EXECUTIONS_FROM = f"""
 """Failed runs with their registrations. Left alone, SQLite picks the source-tier index and reads every run in the
 window; failures are few, so the status index reads almost nothing."""
 
+
 _NEWEST_RUN_CANDIDATES = f"""
     SELECT l.app_key, e.id AS run_id, e.execution_start_ts AS start_ts
     FROM listeners l
     JOIN executions e ON e.id = (
         SELECT x.id FROM executions x
         WHERE x.listener_id = l.id AND x.status != {SQL_STATUS_SKIPPED}
-          AND (l.handler_method != '{WAIT_FOR_HANDLER_METHOD}' OR x.status IN {SQL_FAILED_STATUSES})
+          AND {counts_as_run("x")}
         ORDER BY x.execution_start_ts DESC LIMIT 1
     )
     WHERE l.source_tier = {SQL_SOURCE_TIER_APP}
@@ -144,10 +145,7 @@ _NEWEST_RUN_CANDIDATES = f"""
     )
     WHERE sj.source_tier = {SQL_SOURCE_TIER_APP}
 """
-"""The newest run of each handler and job, removed ones included: one index lookup each.
-
-`bus.wait_for` catches its event with a listener of Hassette's own, stored under the app. Its runs only count when
-they failed, which means the author's ``where=`` raised."""
+"""The newest run of each handler and job, removed ones included: one index lookup each."""
 
 _APP_CALLS_WITH_RUNS = """
     FROM api_writes w

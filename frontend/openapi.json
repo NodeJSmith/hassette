@@ -2433,10 +2433,10 @@
                   "type": "null"
                 }
               ],
-              "description": "Upper time bound (epoch seconds).",
+              "description": "Upper time bound (epoch seconds). A near-miss hour that began before it is listed even when its last drop, the row's ts, came after.",
               "title": "Until"
             },
-            "description": "Upper time bound (epoch seconds)."
+            "description": "Upper time bound (epoch seconds). A near-miss hour that began before it is listed even when its last drop, the row's ts, came after."
           },
           {
             "name": "app_key",
@@ -2500,10 +2500,10 @@
                   "type": "null"
                 }
               ],
-              "description": "Entry types to list. Omit for runs and framework rows, plus near misses and writes when app_key is given.",
+              "description": "Entry types to list. Omit for runs and framework rows, plus near misses and writes when app_key is given. handler, miss_reason and show=filtered also list near misses.",
               "title": "Include"
             },
-            "description": "Entry types to list. Omit for runs and framework rows, plus near misses and writes when app_key is given."
+            "description": "Entry types to list. Omit for runs and framework rows, plus near misses and writes when app_key is given. handler, miss_reason and show=filtered also list near misses."
           },
           {
             "name": "handler",
@@ -2726,10 +2726,10 @@
                   "type": "null"
                 }
               ],
-              "description": "Upper time bound (epoch seconds).",
+              "description": "Upper time bound (epoch seconds). A near-miss hour that began before it is listed even when its last drop, the row's ts, came after.",
               "title": "Until"
             },
-            "description": "Upper time bound (epoch seconds)."
+            "description": "Upper time bound (epoch seconds). A near-miss hour that began before it is listed even when its last drop, the row's ts, came after."
           },
           {
             "name": "app_key",
@@ -9071,7 +9071,7 @@
           "ts": {
             "type": "number",
             "title": "Ts",
-            "description": "``miss.last_ts``, the last drop. ``miss.count`` covers the whole hour, even where ``miss.first_ts`` falls\nbefore the requested range."
+            "description": "``miss.last_ts``, the last drop. The row is listed when its drops overlap the requested range, so this can\nbe past ``until``, and ``miss.count`` covers drops outside the range too."
           },
           "app_key": {
             "type": "string",
@@ -9364,7 +9364,7 @@
           "write"
         ],
         "title": "TimelineWrite",
-        "description": "One write an app made to Home Assistant. A write made by a listed run also appears in that run's ``calls``."
+        "description": "One write an app made to Home Assistant.\n\nA write made by a listed run is also among that run's calls, though ``AppRun.calls`` is capped."
       },
       "UnattributedBlockingResponse": {
         "properties": {

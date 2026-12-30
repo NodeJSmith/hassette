@@ -17,6 +17,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Literal
 
+from hassette_wire import TimelineBlockStatus
 from pydantic import BaseModel, ConfigDict
 
 from hassette.types.enums import BlockReason, ConnectionState
@@ -29,9 +30,6 @@ if typing.TYPE_CHECKING:
 
 LifecycleKind = Literal["app", "connection", "block"]
 """The ``kind`` column, one per row source; ``026.sql`` constrains it to these."""
-
-BlockStatus = Literal["blocked", "unblocked", "removed"]
-"""A block row's ``to_status``. ``removed`` closes a block whose app left the enabled config."""
 
 
 class AppDetails(BaseModel):
@@ -109,7 +107,9 @@ def record_connection_change(
     )
 
 
-def record_block_change(hassette: "Hassette", app_key: str, to_status: BlockStatus, reason: BlockReason) -> None:
+def record_block_change(
+    hassette: "Hassette", app_key: str, to_status: TimelineBlockStatus, reason: BlockReason
+) -> None:
     """Record an app entering or leaving the blocked set."""
     record_lifecycle_change(
         hassette,

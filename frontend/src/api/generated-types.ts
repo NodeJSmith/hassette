@@ -3639,8 +3639,8 @@ export interface components {
             type: "near_miss";
             /**
              * Ts
-             * @description ``miss.last_ts``, the last drop. ``miss.count`` covers the whole hour, even where ``miss.first_ts`` falls
-             *     before the requested range.
+             * @description ``miss.last_ts``, the last drop. The row is listed when its drops overlap the requested range, so this can
+             *     be past ``until``, and ``miss.count`` covers drops outside the range too.
              */
             ts: number;
             /** App Key */
@@ -3763,7 +3763,9 @@ export interface components {
         };
         /**
          * TimelineWrite
-         * @description One write an app made to Home Assistant. A write made by a listed run also appears in that run's ``calls``.
+         * @description One write an app made to Home Assistant.
+         *
+         *     A write made by a listed run is also among that run's calls, though ``AppRun.calls`` is capped.
          */
         TimelineWrite: {
             /**
@@ -5180,13 +5182,13 @@ export interface operations {
         parameters: {
             query?: {
                 since?: number | null;
-                /** @description Upper time bound (epoch seconds). */
+                /** @description Upper time bound (epoch seconds). A near-miss hour that began before it is listed even when its last drop, the row's ts, came after. */
                 until?: number | null;
                 /** @description Only this app. Connection changes and restarts are still listed, since they affect every app. */
                 app_key?: string | null;
                 /** @description App instance name. Omit for every instance of the app. */
                 instance_name?: string | null;
-                /** @description Entry types to list. Omit for runs and framework rows, plus near misses and writes when app_key is given. */
+                /** @description Entry types to list. Omit for runs and framework rows, plus near misses and writes when app_key is given. handler, miss_reason and show=filtered also list near misses. */
                 include?: ("run" | "near_miss" | "write" | "app" | "connection" | "block" | "session_start" | "session_end")[] | null;
                 /** @description Only these handler or job methods' runs and near misses, and no writes. Framework rows are still listed. */
                 handler?: string[] | null;
@@ -5241,7 +5243,7 @@ export interface operations {
         parameters: {
             query?: {
                 since?: number | null;
-                /** @description Upper time bound (epoch seconds). */
+                /** @description Upper time bound (epoch seconds). A near-miss hour that began before it is listed even when its last drop, the row's ts, came after. */
                 until?: number | null;
                 /** @description Only this app. Connection changes and restarts are still listed, since they affect every app. */
                 app_key?: string | null;

@@ -28,6 +28,7 @@ TimelineConnectionState = Literal["disconnected", "connecting", "waiting_for_cor
 OpenTimelineConnectionState = Annotated[TimelineConnectionState | UnknownValue, LenientValue("TimelineConnectionState")]
 
 TimelineBlockStatus = Literal["blocked", "unblocked", "removed"]
+"""A block row's status. ``removed`` closes a block whose app left the enabled config."""
 OpenTimelineBlockStatus = Annotated[TimelineBlockStatus | UnknownValue, LenientValue("TimelineBlockStatus")]
 
 SessionEndKind = Literal["clean", "fatal", "unclean"]
@@ -56,8 +57,8 @@ class TimelineNearMiss(BaseModel):
 
     type: Literal["near_miss"] = "near_miss"
     ts: float
-    """``miss.last_ts``, the last drop. ``miss.count`` covers the whole hour, even where ``miss.first_ts`` falls
-    before the requested range."""
+    """``miss.last_ts``, the last drop. The row is listed when its drops overlap the requested range, so this can
+    be past ``until``, and ``miss.count`` covers drops outside the range too."""
     app_key: str
     instance_name: str
     handler: HandlerRef
@@ -65,7 +66,10 @@ class TimelineNearMiss(BaseModel):
 
 
 class TimelineWrite(BaseModel):
-    """One write an app made to Home Assistant. A write made by a listed run also appears in that run's ``calls``."""
+    """One write an app made to Home Assistant.
+
+    A write made by a listed run is also among that run's calls, though ``AppRun.calls`` is capped.
+    """
 
     model_config = ConfigDict(use_attribute_docstrings=True)
 

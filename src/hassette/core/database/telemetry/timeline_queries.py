@@ -2,14 +2,16 @@
 
 Each source is one query, ordered and limited on its own, and the pages are merged here. Every row has the sort
 key ``(ts, rank, row id)``, where ``rank`` is its source's place in ``SOURCE_RANKS``, so a cursor holding the last
-listed row's key selects exactly the older rows of every source. Rows written after a page was read are newer, so
-they never shift later pages, except a run, which is stored when it ends but placed where it started.
+listed row's key selects exactly the older rows of every source. Most rows written after a page was read are newer than
+it, so they don't shift later pages. A run is stored when it ends but placed where it started, and a near-miss rollup
+moves up when its hour gets another drop, so either can be missed until the first page is read again.
 """
 
 import base64
 import binascii
 import json
 from collections.abc import Sequence
+from dataclasses import replace
 from typing import TYPE_CHECKING, Any
 
 from hassette_wire import (
@@ -28,6 +30,11 @@ from hassette_wire import (
 )
 
 from hassette.bus.bus import WAIT_FOR_HANDLER_METHOD
+from hassette.core.database.session_manager import (
+    SESSION_STATUS_FAILURE,
+    SESSION_STATUS_SUCCESS,
+    SESSION_STATUS_UNKNOWN,
+)
 from hassette.core.database.telemetry.execution_queries import (
     API_WRITE_COLUMNS,
     RUN_REGISTRATION_COLUMNS,
@@ -37,7 +44,6 @@ from hassette.core.database.telemetry.execution_queries import (
     app_run_from_row,
 )
 from hassette.core.database.telemetry.helpers import (
-    SQL_FAILED_STATUSES,
     SQL_KIND_HANDLER,
     SQL_KIND_JOB,
     SQL_NO_FILTER,
@@ -48,6 +54,7 @@ from hassette.core.database.telemetry.helpers import (
     SQL_STATUS_SKIPPED,
     SQL_STATUS_SUCCESS,
     SQL_STATUS_TIMED_OUT,
+    counts_as_run,
     fetch_all_as_dicts,
 )
 from hassette.core.database.telemetry.registration_queries import LISTENER_MISS_SELECT_COLUMNS, listener_miss_from_row
@@ -76,23 +83,23 @@ _RUN_SHOW_SQL: dict[TimelineShow, str] = {
     "no_calls": f"(e.status = {SQL_STATUS_SUCCESS} AND NOT {_HAS_CALL})",
     "cancelled": f"e.status IN ({SQL_STATUS_CANCELLED}, {SQL_STATUS_SKIPPED})",
 }
-"""The ``show`` values a run can match, each as a condition on ``executions e``."""
+"""The ``show`` values a run can match, each as a condition on ``executions e``. The names double as the counts
+query's column names, so they match ``TimelineHandlerCounts``' fields."""
 
 _ROUTINE_RUN = f"""(
     COALESCE(sj.trigger_type, '') = 'interval' AND e.status = {SQL_STATUS_SUCCESS}
     AND COALESCE(e.trigger_mode, '') != 'manual' AND NOT {_HAS_REFUSED_CALL}
 )"""
-"""An interval job's successful run with no refused call: there are too many to be worth listing. A run started
-by hand is never routine, since someone is looking for it."""
+"""An interval job's successful run with no refused call: what ``routine=False`` leaves out, since there are too
+many to be worth reading. A run started by hand is never routine, since someone is looking for it."""
 
 _RUNS_FROM = f"FROM executions e {RUN_REGISTRATION_JOINS}"
 _RUN_APP_KEY = "COALESCE(l.app_key, sj.app_key)"
 _RUN_INSTANCE = "COALESCE(l.instance_name, sj.instance_name)"
 _RUN_METHOD = "COALESCE(l.handler_method, sj.handler_method)"
 
-# `bus.wait_for` catches its event with a listener of Hassette's own, stored under the app. Its runs only matter
-# when they failed, which means the author's `where=` raised.
-_NOT_WAIT_FOR = f"(l.handler_method IS NOT '{WAIT_FOR_HANDLER_METHOD}' OR e.status IN {SQL_FAILED_STATUSES})"
+_NOT_WAIT_FOR = counts_as_run("e")
+_NOT_WAIT_FOR_MISS = f"l.handler_method IS NOT '{WAIT_FOR_HANDLER_METHOD}'"
 
 
 class Where:
@@ -168,18 +175,20 @@ def decode_timeline_cursor(cursor: str) -> tuple[float, int, int]:
     except (binascii.Error, UnicodeError, ValueError) as exc:
         raise InvalidTimelineCursorError("cursor is not one this server issued") from exc
     match payload:
-        case [int() | float() as ts, int(rank), int(row_id)]:
+        # Numbers past SQLite's 64 bits would fail at the query rather than here.
+        case [int() | float() as ts, int(rank), int(row_id)] if abs(ts) < 2**63 and abs(row_id) < 2**63:
             return float(ts), rank, row_id
     raise InvalidTimelineCursorError("cursor is not one this server issued")
 
 
 def session_end_kind(status: str | None) -> str | None:
     """How a session with this ``sessions.status`` ended, or ``None`` for one that hasn't."""
+    # "stopped" and "crashed" are allowed by the schema and written by no current code.
     return {
-        "success": "clean",
+        SESSION_STATUS_SUCCESS: "clean",
         "stopped": "clean",
-        "failure": "fatal",
-        "unknown": "unclean",
+        SESSION_STATUS_FAILURE: "fatal",
+        SESSION_STATUS_UNKNOWN: "unclean",
         "crashed": "unclean",
     }.get(status or "")
 
@@ -313,9 +322,10 @@ class TimelineQueriesMixin:
     ) -> list[tuple[int, TimelineNearMiss]]:
         """The newest matching near-miss rollups, each with its row id."""
         # A rollup belongs to the range when its hour of drops overlaps it, and sorts by its last drop.
-        where = bounded(TimelineFilters(since=filters.since), after, SOURCE_RANKS["near_miss"], "m.last_ts", "m.id")
+        where = bounded(replace(filters, until=None), after, SOURCE_RANKS["near_miss"], "m.last_ts", "m.id")
         if filters.until is not None:
             where.add("m.first_ts <= :until", until=filters.until)
+        where.add(_NOT_WAIT_FOR_MISS)
         where.add_equal("l.app_key", "app_key", filters.app_key)
         where.add_equal("l.instance_name", "instance_name", filters.instance_name)
         where.add_in("l.handler_method", "handlers", filters.handlers)
@@ -390,7 +400,9 @@ class TimelineQueriesMixin:
             for row in rows
         ]
 
-    async def lifecycle_rows(self, kind: str, where: Where, limit: int) -> list[tuple[dict[str, Any], dict[str, Any]]]:
+    async def fetch_lifecycle_rows(
+        self, kind: str, where: Where, limit: int
+    ) -> list[tuple[dict[str, Any], dict[str, Any]]]:
         """Return ``lifecycle_events`` rows of one kind with their decoded ``details``."""
         where.add("kind = :kind", kind=kind)
         select = "SELECT id, app_key, instance_name, from_status, to_status, details, ts FROM lifecycle_events"
@@ -418,7 +430,7 @@ class TimelineQueriesMixin:
                     }
                 ),
             )
-            for row, details in await self.lifecycle_rows("app", where, limit)
+            for row, details in await self.fetch_lifecycle_rows("app", where, limit)
         ]
 
     async def timeline_connection_rows(
@@ -433,7 +445,7 @@ class TimelineQueriesMixin:
                     {**details, "ts": row["ts"], "from_status": row["from_status"], "to_status": row["to_status"]}
                 ),
             )
-            for row, details in await self.lifecycle_rows("connection", where, limit)
+            for row, details in await self.fetch_lifecycle_rows("connection", where, limit)
         ]
 
     async def timeline_block_rows(
@@ -449,7 +461,7 @@ class TimelineQueriesMixin:
                     {**details, "ts": row["ts"], "app_key": row["app_key"], "to_status": row["to_status"]}
                 ),
             )
-            for row, details in await self.lifecycle_rows("block", where, limit)
+            for row, details in await self.fetch_lifecycle_rows("block", where, limit)
         ]
 
     async def timeline_session_starts(
@@ -457,6 +469,8 @@ class TimelineQueriesMixin:
     ) -> list[tuple[int, TimelineSessionStart]]:
         """The newest process starts, each with how the one before it ended."""
         where = bounded(filters, after, SOURCE_RANKS["session_start"], "s.started_at", "s.id")
+        if "restart" in filters.show:
+            where.add("p.stopped_at IS NOT NULL")
         # Only the session one id back is the previous process. A gap means retention deleted it, and an older one
         # would overstate the time down.
         select = """
@@ -528,6 +542,7 @@ class TimelineQueriesMixin:
             misses.add("m.last_ts >= :since", since=filters.since)
         if filters.until is not None:
             misses.add("m.first_ts <= :until", until=filters.until)
+        misses.add(_NOT_WAIT_FOR_MISS)
         misses.add_equal("l.app_key", "app_key", filters.app_key)
         misses.add_equal("l.instance_name", "instance_name", filters.instance_name)
         misses.add_in("m.reason", "reasons", filters.miss_reasons)

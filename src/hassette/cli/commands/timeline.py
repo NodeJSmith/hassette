@@ -1,8 +1,5 @@
 """The framework timeline CLI command."""
 
-from typing import Annotated
-
-from cyclopts import Parameter
 from hassette_wire import (
     TimelineAppStatus,
     TimelineBlock,
@@ -15,23 +12,31 @@ from hassette_wire import (
     TimelineSessionStart,
     TimelineWrite,
 )
-from whenever import SYSTEM_TZ, Instant
 
 import hassette.cli.output as cli_output
 from hassette.cli.client import make_client, query_params
-from hassette.cli.commands.log import fmt_write_target
+from hassette.cli.commands.log import fmt_caused_by, fmt_error, fmt_write_target
 from hassette.cli.context import DEFAULT_CLI_CONTEXT, CLIContextParam
-from hassette.cli.formatters import fmt_duration_s, fmt_handler_short, fmt_value_change, now_epoch
-from hassette.cli.types import AppKeyArg, InstanceArg, LimitArg, convert_duration, convert_since
+from hassette.cli.formatters import (
+    fmt_clock,
+    fmt_date_clock,
+    fmt_duration_s,
+    fmt_handler_short,
+    fmt_value_change,
+    now_epoch,
+)
+from hassette.cli.types import AppKeyArg, AroundArg, InstanceArg, LimitArg, WindowArg
+from hassette.schemas.query_constants import MAX_QUERY_LIMIT
 
 DEFAULT_WINDOW_SECONDS = 15 * 60
-TIMELINE_CLI_LIMIT = 500
+TIMELINE_CLI_LIMIT = MAX_QUERY_LIMIT
 """A window's rows are read together, so the CLI asks for the most one page holds."""
 
 MISS_FLUSH_SECONDS = 30
-"""How long a near miss can wait in memory before it's stored."""
+"""How long a near miss can wait in memory before it's stored: ``FLUSH_INTERVAL_SECONDS`` in
+``hassette.core.listener_miss_recorder``."""
 
-TRUNCATED_NOTE = "Older rows in this range were left out. Narrow --window, or filter with --app."
+TRUNCATED_NOTE = "Older rows in this range were left out. Narrow --window, raise --limit, or filter with --app."
 UNFLUSHED_NOTE = f"Near misses from the last {MISS_FLUSH_SECONDS} seconds may not be stored yet."
 
 PREVIOUS_END_WORDS = {
@@ -39,37 +44,6 @@ PREVIOUS_END_WORDS = {
     "fatal": "stopped on a fatal error",
     "unclean": "ended without stopping",
 }
-
-AroundArg = Annotated[
-    float | None,
-    Parameter(
-        name=["--around"],
-        converter=lambda _, tokens: convert_since(tokens[0].value),
-        help="The moment to look around: a timestamp (2026-05-22T14:00:00, local time) or how long ago (2h). "
-        "Omit to look back from now.",
-    ),
-]
-
-WindowArg = Annotated[
-    int | None,
-    Parameter(
-        name=["--window"],
-        converter=lambda _, tokens: convert_duration(tokens[0].value),
-        help="How far either side of --around to look, such as 30s, 15m (the default) or 2h.",
-    ),
-]
-
-
-def fmt_when(entry: TimelineEntry) -> str:
-    """The row's local date and time, to the second."""
-    local = Instant.from_timestamp(entry.ts).to_tz(SYSTEM_TZ)
-    return f"{local.month:02}-{local.day:02} {local.hour:02}:{local.minute:02}:{local.second:02}"
-
-
-def fmt_clock(ts: float) -> str:
-    """A time of day in the terminal's zone, to the second."""
-    local = Instant.from_timestamp(ts).to_tz(SYSTEM_TZ)
-    return f"{local.hour:02}:{local.minute:02}:{local.second:02}"
 
 
 def fmt_app(entry: TimelineEntry) -> str:
@@ -94,10 +68,10 @@ def describe_run(entry: TimelineRun) -> str:
         parts.append(f"called {call.operation or call.kind} {fmt_write_target(call.target)}{ending}")
     if (hidden := entry.run.call_count - len(entry.run.calls)) > 0:
         parts.append(f"and {hidden} more calls")
-    if execution.error_type is not None:
-        parts.append(f"{execution.error_type}: {execution.error_message}")
+    if (error := fmt_error(execution)) is not None:
+        parts.append(error)
     if trigger is not None and trigger.caused_by is not None:
-        parts.append(f"same context as a write by {trigger.caused_by.app_key}")
+        parts.append(f"same context as a write by {fmt_caused_by(trigger.caused_by)}")
     return "; ".join(parts)
 
 
@@ -183,7 +157,7 @@ def describe(entry: TimelineEntry) -> str:
 
 
 TIMELINE_COLUMNS: list[cli_output.Column] = [
-    cli_output.Column("ts", "When", row_formatter=fmt_when),
+    cli_output.Column("ts", "When", row_formatter=lambda entry: fmt_date_clock(entry.ts)),
     cli_output.Column("type", "Type"),
     cli_output.Column("app_key", "App", row_formatter=fmt_app),
     cli_output.Column("what", "What", wrap=True, overflow="fold", row_formatter=describe),
@@ -227,8 +201,9 @@ def cmd_timeline(
 ) -> None:
     """Show what Hassette recorded around a moment, oldest first (GET /api/timeline).
 
-    Lists runs, restarts and app, connection and block changes; --app adds that app's near misses and
-    writes, and narrows the rest to it. It reports what was recorded and draws no conclusions.
+    Lists runs, restarts and app, connection and block changes. --app adds that app's near misses and writes and
+    leaves out other apps; restarts and connection changes are always listed. It reports what was recorded and
+    draws no conclusions.
     """
     client = make_client(ctx)
     if instance is not None and app is None:

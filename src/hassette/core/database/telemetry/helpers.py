@@ -10,6 +10,7 @@ from typing import Any, assert_never
 import aiosqlite
 from hassette_wire import HandlerRef, QueryAuthor, QuerySourceTier
 
+from hassette.bus.bus import WAIT_FOR_HANDLER_METHOD
 from hassette.types.types import (
     APP_SOURCE_TIER,
     FRAMEWORK_APP_KEY,
@@ -389,3 +390,12 @@ def handler_job_union_arms(
 
     params: dict[str, Any] = {**since_params, **tier_params, **instance_params}
     return (fragment, params)
+
+
+def counts_as_run(alias: str) -> str:
+    """A condition keeping the runs worth showing, over ``executions`` as ``alias`` joined to ``listeners l``.
+
+    `bus.wait_for` catches its event with a listener of Hassette's own, stored under the app. Its runs only count
+    when they failed, which means the author's ``where=`` raised.
+    """
+    return f"(l.handler_method IS NOT '{WAIT_FOR_HANDLER_METHOD}' OR {alias}.status IN {SQL_FAILED_STATUSES})"

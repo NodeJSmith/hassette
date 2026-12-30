@@ -484,8 +484,10 @@ class HassetteClient:
 
         Args:
             since: Only rows at or after this Unix timestamp.
-            until: Only rows at or before this Unix timestamp.
-            app_key: Only this app's rows, plus connection changes and restarts. Adds its near misses and writes.
+            until: Only rows at or before this Unix timestamp, except a near-miss hour that began before it.
+            app_key: Only this app's rows, plus connection changes and restarts. Adds its near misses and writes,
+                which are otherwise left out, except that ``include``, ``handler``, ``miss_reason`` or
+                ``show="filtered"`` can ask for near misses.
             instance_name: Only this instance of the app.
             include: The entry types to list.
             handler: Only these handler or job methods' runs and near misses.

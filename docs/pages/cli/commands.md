@@ -525,7 +525,7 @@ A process that ended without stopping (a crash, a kill or a power loss) is shown
 | Flag                  | Description                                         |
 | --------------------- | --------------------------------------------------- |
 | `--around <time>`     | The moment to look around, in the [`--since` formats](#since-format). Without it, the command looks back from now. |
-| `--window <duration>` | How far either side of `--around` to look: `30s`, `15m` (the default), `2h`, `1d` or `1w`. |
+| `--window <duration>` | How far either side of `--around` to look, or how far back from now without it: `30s`, `15m` (the default), `2h`, `1d` or `1w`. |
 | `--app <key>`         | Only this app, with its near misses and writes. |
 | `--instance <name>`   | With `--app`, only this instance. |
 | `--limit <n>`         | The most rows to list, newest kept. Defaults to 500, the most the server returns. |

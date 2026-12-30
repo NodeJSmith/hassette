@@ -15,7 +15,8 @@ Hassette — async-first Home Assistant automation framework.
 │ run                    Start the Hassette framework server.                                      │
 │ status                 Show system status.                                                       │
 │ telemetry              Show telemetry status.                                                    │
-│ timeline               Show what Hassette recorded around a moment.                              │
+│ timeline               Show what Hassette recorded around a moment. --app adds its near misses   │
+│                        and writes.                                                               │
 │ --generate-completion  Print shell completion script to stdout.                                  │
 │ --help (-h)            Display this message and exit.                                            │
 │ --install-completion   Install shell completion for this application.                            │
@@ -586,13 +587,13 @@ Show telemetry status.
 $ hassette timeline --help
 Usage: hassette timeline [OPTIONS] [ARGS]
 
-Show what Hassette recorded around a moment.
+Show what Hassette recorded around a moment. --app adds its near misses and writes.
 
 ╭─ Parameters ─────────────────────────────────────────────────────────────────────────────────────╮
 │ AROUND --around      The moment to look around: a timestamp (2026-05-22T14:00:00, local time) or │
 │                      how long ago (2h). Omit to look back from now.                              │
-│ WINDOW --window      How far either side of --around to look, such as 30s, 15m (the default) or  │
-│                      2h.                                                                         │
+│ WINDOW --window      How far either side of --around to look, or how far back from now without   │
+│                      it, such as 30s, 15m (the default) or 2h.                                   │
 │ APP --app            Filter by app key.                                                          │
 │ INSTANCE --instance  Filter by app instance name. Requires --app.                                │
 │ LIMIT --limit        Maximum number of results to return.                                        │

@@ -92,7 +92,9 @@ app.command(execution_app)
 blocking_app = App(name="blocking", help="Show blocking findings: calls that stalled the event loop.")
 app.command(blocking_app)
 
-timeline_app = App(name="timeline", help="Show what Hassette recorded around a moment.")
+timeline_app = App(
+    name="timeline", help="Show what Hassette recorded around a moment. --app adds its near misses and writes."
+)
 app.command(timeline_app)
 
 config_app = App(name="config", help="Show current configuration.")
