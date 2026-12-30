@@ -135,7 +135,7 @@ input::placeholder { color: var(--ink-dim); opacity: 1; }
 .menu > button::after { content: ""; width: 7px; height: 7px; border: solid var(--ink-dim); border-width: 0 2px 2px 0; transform: translateY(-2px) rotate(45deg); flex: none; }
 .menu > button.set { border-color: var(--accent); background: var(--accent-bg); }
 .menu > button b { font-weight: 600; overflow-wrap: anywhere; }
-.options { position: absolute; z-index: 2; top: calc(100% + 6px); inset-inline-start: 0; width: max-content; min-width: 250px; max-width: calc(100cqw - 28px); background: var(--panel); border: 1px solid var(--edge); border-radius: 10px; padding: 6px; box-shadow: var(--raise); }
+.options { position: absolute; z-index: 2; top: calc(100% + 6px); inset-inline-start: 0; width: max-content; min-width: 250px; max-width: calc(100cqw - 28px); max-height: 440px; overflow-y: auto; background: var(--panel); border: 1px solid var(--edge); border-radius: 10px; padding: 6px; box-shadow: var(--raise); }
 .options button { width: 100%; display: grid; grid-template-columns: 20px minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 6px 10px; min-height: 40px; border-radius: 6px; }
 .options button:hover { background: var(--hover); }
 .options i { width: 18px; height: 18px; border: 2px solid var(--idle-dot); border-radius: 5px; display: grid; place-items: center; }
@@ -214,9 +214,7 @@ button.line:hover { background: var(--hover); }
 .lv-d .said { color: var(--ink-dim); }
 .line .who { color: var(--ink-dim); }
 .line .who code { font-size: .88em; }
-.two .line { grid-template-columns: 112px 10px minmax(0, 1fr); }
-.two .who { font-weight: 600; color: var(--ink); }
-.two .said { grid-column: 3; }
+.line .day { display: block; }
 .about { padding: 2px 8px 16px 166px; font-size: 15px; }
 .about pre { margin: 6px 0 10px; padding: 12px 14px; background: var(--page); border-radius: 8px; font: 13px/1.55 "Geist Mono", ui-monospace, monospace; overflow-x: auto; }
 .about p { display: flex; flex-wrap: wrap; gap: 4px 18px; align-items: center; }
@@ -260,11 +258,12 @@ button.line:hover { background: var(--hover); }
   .what, .run .flag { grid-column: 2; }
   .event::before { inset-inline-start: 17px; }
   .opened { grid-template-columns: minmax(0, 1fr); padding-inline: 42px 8px; }
-  .line, .two .line { grid-template-columns: 10px auto minmax(0, 1fr); gap: 0 8px; }
+  .line { grid-template-columns: 10px auto minmax(0, 1fr); gap: 0 8px; }
   .line .mark { grid-row: 1; }
   .line .time { grid-row: 1; grid-column: 2; }
+  .line .day { display: inline; }
   .line .who { font-size: 15px; font-weight: 600; }
-  .line .said, .two .said { grid-column: 2 / -1; }
+  .line .said { grid-column: 2 / -1; }
   .about, .edge { padding-inline-start: 26px; }
   .headline .plain, .unlisted .plain { min-height: 44px; }
   .counted { padding-inline-start: 42px; }
@@ -371,6 +370,8 @@ const NEW_LINES = [
   ["12-29 16:16:30", "Router check", "ping_router", "i", "Router answered in 4 ms", "router_check.py:22"],
 ];
 const TODAY = "12-29";
+// Every other function named on a log line is a handler, apart from on_initialize.
+const SCHEDULED = ["add_up_solar", "ping_router", "warm_up", "remind", "check_season", "audit_bulbs", "make_backup", "prune_old_copies", "lights_out"];
 const AROUND_MINUTES = 5;
 const CALLS_SHOWN = 5;
 const DEVICES_SHOWN = 5;
@@ -387,7 +388,6 @@ const OUTCOME = { success: "Accepted", pending: "Waiting", rejected: "Refused", 
 const CONTROLS = {
   page: ["Page", { apps: "Apps", detail: "App Detail", logs: "Logs" }],
   situation: ["Situation", { 0: "Refused call", 1: "Failure", 2: "All fine", 3: "Complex triggers" }],
-  rows: ["Log lines", { one: "App beside the message", two: "App above the message" }],
   look: ["Theme", { light: "Light", dark: "Dark" }],
   width: ["Width", { desktop: "Desktop", phone: "Phone" }],
 };
@@ -402,7 +402,7 @@ const SHAPES = {
 };
 SHAPES.bad = SHAPES.warn;
 
-const state = { view: "action", order: "newest", page: "apps", tab: "activity", situation: "0", rows: "one", look: "light", width: "desktop", handler: null, open: null, search: "", only: [], find: "", allCalls: false, menu: null, expanded: [], app: null, level: [], line: null, moment: null, later: 0, earlier: 0, caughtUp: false };
+const state = { view: "action", order: "newest", page: "apps", tab: "activity", situation: "0", sort: "newest", look: "light", width: "desktop", handler: null, open: null, search: "", only: [], find: "", allCalls: false, menu: null, expanded: [], app: null, level: [], line: null, moment: null, later: 0, earlier: 0, caughtUp: false };
 const UNFILTERED = { handler: null, only: [], find: "", app: null, level: [], line: null };
 const AT_LATEST = { moment: null, later: 0, earlier: 0 };
 const $ = (selector) => document.querySelector(selector);
@@ -705,16 +705,22 @@ function allLines() {
 const isQuiet = (line) => line.level === "d" || (!line.app && line.level === "i");
 const inMoment = (line) => state.moment && line.app === state.moment.app && line.h === state.moment.h && line.run === state.moment.run;
 
+/** What a function named on a log line is, since its name alone doesn't say. */
+const roleOf = (name) => name === "on_initialize" ? "Startup hook" : SCHEDULED.includes(name) ? "Scheduled job" : "Handler";
+
+/** Under an app or level heading, lines from both days sit together, so yesterday's say so. */
+const grouped = () => state.sort === "level" || state.sort === "name";
+
 function logRow(line, one) {
   const open = state.line === line.id;
   const who = one ? `<code>${esc(line.h)}</code>` : esc(line.app ?? "Hassette");
   const known = DETAIL[state.situation].name === line.app && DETAIL[state.situation].rows.some((run) => run.t === line.run);
   const about = !open ? "" : `<div class="about">${line.trace ? `<pre>${esc(line.trace)}</pre>` : ""}
-    <p>${line.h && !one ? `<code>${esc(line.h)}</code>` : ""}<span class="dim"><code>${esc(line.src)}</code></span></p>
+    <p>${line.h ? `<span><span class="dim">${roleOf(line.h)}</span> <code>${esc(line.h)}</code></span>` : ""}<span class="dim"><code>${esc(line.src)}</code></span></p>
     <p>${line.app && line.h !== "on_initialize" ? `<button class="plain" ${known ? `data-app="${esc(line.run)}"` : "data-picture"}>Open this run</button>` : ""}
       ${inMoment(line) ? "" : `<button class="plain" data-around="${esc(line.id)}">Logs around this time</button>`}<button class="plain" data-picture>Copy</button></p></div>`;
   return `<div class="logged lv-${line.level} ${inMoment(line) ? "marked" : ""}"><button class="line" data-line="${esc(line.id)}" aria-expanded="${open}">
-    <span class="time">${esc(line.at.slice(6))}</span><span class="mark"></span><span class="who">${who}</span><span class="said">${levelWord(line.level)}${esc(line.text)}</span></button>${about}</div>`;
+    <span class="time">${grouped() && !line.at.startsWith(TODAY) ? '<span class="day">Yesterday</span> ' : ""}${esc(line.at.slice(6))}</span><span class="mark"></span><span class="who">${who}</span><span class="said">${levelWord(line.level)}${esc(line.text)}</span></button>${about}</div>`;
 }
 
 /** What Logs says first: the worst thing logged in the range. */
@@ -733,8 +739,27 @@ function momentHeadline(marked) {
   const { app, h, at } = state.moment;
   const day = at.startsWith(TODAY) ? "today" : "yesterday";
   const own = marked ? `${marked === 1 ? "Its line is" : `Its ${marked} lines are`} marked in blue.` : "It logged nothing.";
-  const detail = h ? `<code>${esc(h)}</code> ran in ${esc(app)}. ${own}` : `A line from ${esc(app ?? "Hassette")} is marked in blue.`;
+  const detail = h ? `${roleOf(h)} <code>${esc(h)}</code> ran in ${esc(app)}. ${own}` : `A line from ${esc(app ?? "Hassette")} is marked in blue.`;
   return `<div class="headline is-moment"><h1>Around ${esc(at.slice(6))} ${day}</h1><p>${detail} <button class="plain" data-latest>Go to the latest logs</button></p></div>`;
+}
+
+function sortMenu(name) {
+  const open = state.menu === "sort";
+  const options = { newest: "Newest first", oldest: "Oldest first", level: "Level", name };
+  const rows = Object.entries(options).map(([value, text]) => `<button role="menuitemradio" aria-checked="${state.sort === value}" data-pick="sort" data-value="${value}"><i></i><span>${text}</span></button>`);
+  return `<div class="menu"><button data-menu="sort" aria-haspopup="true" aria-expanded="${open}" class="${state.sort === "newest" ? "" : "set"}"><span>Sort: <b>${options[state.sort]}</b></span></button>
+    ${open ? `<div class="options one" role="menu">${rows.join("")}</div>` : ""}</div>`;
+}
+
+/** The sorted lines as [heading, lines]. Lines under a level or a name stay newest first. */
+function logGroups(lines, byHandler) {
+  if (state.sort === "level") return Object.entries(LEVELS).map(([level, text]) => [text, lines.filter((line) => line.level === level)]);
+  if (state.sort === "name") {
+    const nameOf = (line) => (byHandler ? line.h : line.app ?? "Hassette");
+    return [...new Set(lines.map(nameOf))].sort((a, b) => a.localeCompare(b)).map((name) => [name, lines.filter((line) => nameOf(line) === name)]);
+  }
+  const days = [["Today", lines.filter((line) => line.at.startsWith(TODAY))], ["Yesterday", lines.filter((line) => !line.at.startsWith(TODAY))]];
+  return state.sort === "newest" ? days : days.reverse().map(([day, own]) => [day, [...own].reverse()]);
 }
 
 /** The list on Logs, and on an app's Logs tab, where the app is already picked. */
@@ -755,12 +780,13 @@ function logView(only) {
   const names = (lines, key) => [...new Set(lines.map((line) => line[key] ?? "Hassette"))].filter(Boolean).sort((a, b) => a.localeCompare(b));
   const listedByDefault = (lines) => lines.filter((line) => moment || !isQuiet(line)).length;
   const apps = [["", "All", listedByDefault(inRange)], ...names(every, "app").map((name) => [name, name, count(inRange, "app", name)])];
-  const handlers = [["", "All", listedByDefault(byApp)], ...names(every.filter((line) => line.app === app), "h").map((name) => [name, name, count(byApp, "h", name)])];
+  const handlers = [["", "All", listedByDefault(byApp)], ...names(every.filter((line) => line.app && (!app || line.app === app)), "h").map((name) => [name, name, count(byApp, "h", name)])];
   const levels = Object.entries(LEVELS).map(([level, text]) => [level, text, count(byHandler, "level", level)]);
+  const oneApp = Boolean(app && app !== "Hassette");
   const active = state.app || state.handler || state.level.length || state.find;
   const filters = `<div class="filters">${only ? "" : menu("app", "App", state.app ? [state.app] : [], apps, true)}
-    ${app && app !== "Hassette" ? menu("handler", "Handler", state.handler ? [state.handler] : [], handlers, true) : ""}
-    ${menu("level", "Show", state.level, levels)}${active ? '<button class="plain" data-all>Clear</button>' : ""}
+    ${app !== "Hassette" ? menu("handler", "Handler", state.handler ? [state.handler] : [], handlers, true) : ""}
+    ${menu("level", "Level", state.level, levels)}${sortMenu(oneApp ? "Handler" : "App")}${active ? '<button class="plain" data-all>Clear</button>' : ""}
     <input id="find" type="search" aria-label="Search logs" placeholder="Search" value="${esc(state.find)}"></div>`;
 
   const own = byApp.filter((line) => line.level === "i" && !line.app).length;
@@ -768,18 +794,23 @@ function logView(only) {
   const quiet = [own && `<button class="plain" data-pick="app" data-value="Hassette">${plural(own, "line")} from Hassette itself</button>`, debug && `<button class="plain" data-only="d">${plural(debug, "debug line")}</button>`].filter(Boolean);
   const unlisted = !asked && quiet.length ? `<p class="unlisted">Not listed: ${quiet.join(" and ")}.</p>` : "";
   const fresh = !moment && !state.caughtUp && state.line && !only ? `<button class="edge" data-fresh>Show ${NEW_LINES.length} new lines</button>` : "";
-  const row = (line) => logRow(line, Boolean(app && app !== "Hassette"));
-  const panel = (inner) => `<div class="panel ${state.rows === "two" ? "two" : ""}">${inner}</div>`;
+  // Under an app's heading, each line names its handler instead of the app again.
+  const row = (line) => logRow(line, oneApp || state.sort === "name");
+  const panel = (inner) => `<div class="panel">${inner}</div>`;
   const nothing = '<p class="counted" style="padding-inline-start:8px">Nothing matches in this time range.</p>';
+  const groups = logGroups(found, oneApp).filter(([, lines]) => lines.length);
+  const list = (top) => groups.map(([heading, lines], index) => `<h3>${rich(heading)}</h3>${panel((index ? "" : top) + lines.map(row).join(""))}`).join("");
   if (moment) {
     const edge = (side, text) => `<button class="edge" data-wider="${side}">Show ${AROUND_MINUTES} more minutes ${text}</button>`;
-    return `${momentHeadline(every.filter(inMoment).length)}${filters}${panel(edge("later", "after") + (found.map(row).join("") || nothing) + edge("earlier", "before"))}`;
+    const [after, before] = [edge("later", "after"), edge("earlier", "before")];
+    const lines = !groups.length ? panel(after + nothing + before)
+      : grouped() ? list("") + panel(after + before)
+      : state.sort === "oldest" ? panel(before + [...found].reverse().map(row).join("") + after)
+      : panel(after + found.map(row).join("") + before);
+    return `${momentHeadline(every.filter(inMoment).length)}${filters}${lines}`;
   }
-  const days = [["Today", (line) => line.at.startsWith(TODAY)], ["Yesterday", (line) => !line.at.startsWith(TODAY)]].map(([day, test]) => {
-    const lines = found.filter(test);
-    return lines.length ? `<h3>${day}</h3>${panel((day === "Today" ? fresh : "") + lines.map(row).join(""))}` : "";
-  });
-  return `${logHeadline(every, only)}${filters}${unlisted}${days.join("") || panel(nothing)}`;
+  const newest = state.sort === "newest";
+  return `${logHeadline(every, only)}${filters}${unlisted}${fresh && !newest ? panel(fresh) : ""}${list(newest ? fresh : "") || panel(nothing)}`;
 }
 
 function logsPage() {
@@ -812,12 +843,12 @@ document.addEventListener("click", (event) => {
     if (set === "situation" || set === "page") Object.assign(state, UNFILTERED, AT_LATEST, { open: null, expanded: [], tab: "activity" });
     if (set === "tab") Object.assign(state, UNFILTERED);
   } else if (moment) {
-    Object.assign(state, UNFILTERED, AT_LATEST, { page: "logs", moment: { app: DETAIL[state.situation].name, h: button.dataset.for, at: fullTime(moment), run: moment, back: true } });
+    Object.assign(state, UNFILTERED, AT_LATEST, { page: "logs", sort: "newest", moment: { app: DETAIL[state.situation].name, h: button.dataset.for, at: fullTime(moment), run: moment, back: true } });
     window.scrollTo(0, 0);
   } else if (around) {
     // Clears the filters, so the lines around it aren't hidden.
     const from = allLines().find((entry) => entry.id === around);
-    Object.assign(state, UNFILTERED, AT_LATEST, { page: "logs", moment: { app: from.app, h: from.h, at: from.at, run: from.run } });
+    Object.assign(state, UNFILTERED, AT_LATEST, { page: "logs", sort: "newest", moment: { app: from.app, h: from.h, at: from.at, run: from.run } });
     window.scrollTo(0, 0);
   } else if (line) {
     state.line = state.line === line ? null : line;
@@ -851,6 +882,9 @@ document.addEventListener("click", (event) => {
   } else if (name) {
     state.menu = wasOpen === name ? null : name;
     again = `[data-menu="${name}"]`;
+  } else if (pick === "sort") {
+    Object.assign(state, { sort: value, menu: null });
+    again = '[data-menu="sort"]';
   } else if (pick === "handler") {
     Object.assign(state, { handler: value || null, menu: null });
     again = '[data-menu="handler"]';
