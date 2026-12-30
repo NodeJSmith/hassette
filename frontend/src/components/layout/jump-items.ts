@@ -44,7 +44,7 @@ function appNames(manifests: AppManifest[]): Map<string, string> {
 
 /** A status worth naming beside an app. A running one says nothing. */
 function statusNote(status: string): string | undefined {
-  return status === "running" ? undefined : status;
+  return status === "running" ? undefined : `${status.charAt(0).toUpperCase()}${status.slice(1)}`;
 }
 
 function appItems({ manifests, appStatuses, navigate }: JumpSources, matches: (text: string) => boolean): JumpItem[] {

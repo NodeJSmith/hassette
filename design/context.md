@@ -1,6 +1,6 @@
 ---
 schema_version: 1
-updated_at: 2026-12-29
+updated_at: 2026-12-30
 ---
 
 # Hassette Design Context
@@ -22,12 +22,12 @@ The interface is an operational and diagnostic tool. It should make a quick heal
 
 ## Target Direction
 
-This is the approved direction for the redesign, covering all five pages: Apps, App Detail, Logs, Config and Diagnostics. **Only Apps is built so far**, with the shared pieces it uses in `frontend/src/components/new-look/` and the look's tokens (`--look-*`) in `frontend/src/styles/new-look.css`. Structure and look are approved for every page, in light and dark. The sections after this one describe the pages that haven't been rebuilt.
+This is the approved direction for the redesign, covering all five pages: Apps, App Detail, Logs, Config and Diagnostics. **Apps and the shared shell (sidebar, top bar, Jump to) are built**, with the shared pieces in `frontend/src/components/new-look/` and `frontend/src/components/layout/`, and the look's tokens (`--look-*`) in `frontend/src/styles/new-look.css`. Structure and look are approved for every page, in light and dark. The sections after this one describe the pages that haven't been rebuilt.
 
 - **Redesigning a page:** follow this section. Where it conflicts with a later section, this one wins.
 - **Fixing or extending a page that hasn't been redesigned:** follow the later sections. Don't mix the two looks on one page.
 - **When a redesigned page ships:** move what it settled into the later sections. Keep an old rule until no page uses it.
-- **The shared shell** (sidebar, status bar, global tokens) hasn't been redesigned. Scope the new styles and tokens to the redesigned page, and leave the shell alone until it gets its own change. The mock-up's sidebar shows the colors it will take then.
+- **The shared shell** follows this section, and the global page, surface, text, line and font tokens in `global.css` take the look's values, so pages not yet rebuilt share its colors and font.
 
 `design/research/2026-12-28-ui-direction/mockup.html` is the reference for those pages. Its two token blocks hold the approved light and dark colors, and its CSS holds sizes and spacing. The README beside it records what was rejected and why, the open questions, and the data the backend doesn't serve yet. Every page and tab has an approved mock-up, and they've been reviewed side by side. Get a mock-up approved before building a new page.
 
@@ -182,8 +182,8 @@ Preserve their core structure and character while improving details incrementall
 
 The baseline includes:
 
-- Persistent desktop navigation with app health visible in the sidebar.
-- A compact status bar and time-window controls.
+- Persistent desktop navigation with the connection status in the sidebar.
+- A top bar with the time range and "Jump to".
 - Serif page titles as an editorial accent within a technical interface.
 - Dense tables, app-detail tabs, and master-detail inspection views.
 - Light and dark themes with expressive operational colors.
@@ -232,7 +232,7 @@ This trail should be visible in page structure and links, not only available thr
 
 ### Lead With Health
 
-Connection state and app health should be understandable at a glance. Desktop navigation keeps app health visible. Mobile layouts may summarize or relocate it, but must not hide critical failures.
+Connection state and app health should be understandable at a glance. The sidebar keeps the connection status visible. Failed apps lead the Apps page and show in a banner on every other page.
 
 ### Make Exceptions Louder
 
@@ -252,7 +252,7 @@ Prefer small, reviewable improvements to the established screens. Reuse existing
 
 ## Layout & Information Architecture
 
-- Preserve the desktop sidebar, top status bar, primary pages, app-detail tabs, and master-detail handler view.
+- Preserve the desktop sidebar, top bar, primary pages, app-detail tabs, and master-detail handler view.
 - Keep app detail as the center of diagnostic work. Overview, handlers, code, logs, and config are complementary evidence surfaces.
 - Use tables for comparable records and scanning. Use cards or grouped sections when relationships and explanation matter more than column comparison.
 - Avoid wrapping every section in a card. Borders, spacing, and surface changes should establish hierarchy before additional containers are introduced.
@@ -275,8 +275,8 @@ Hassette is a monitoring dashboard checked occasionally, not a trading terminal 
 
 Responsive design should adapt the task rather than shrink the desktop screen.
 
-- At desktop widths, keep navigation and app health persistently visible.
-- Below the sidebar breakpoint, use an accessible drawer with reliable focus management and dismissal.
+- At desktop widths, keep navigation and the connection status persistently visible.
+- Below the sidebar breakpoint, the sidebar becomes a header whose menu button opens the pages, with reliable focus management and dismissal.
 - On mobile, prioritize connection state, current app health, recent failures, and the next useful action.
 - Convert wide tables into priority-column or stacked-row presentations where horizontal scrolling would obscure meaning.
 - In master-detail views, show the list and detail as separate steps on narrow screens, with a clear route back to the list.
@@ -290,7 +290,7 @@ Registered once in `frontend/src/global.css`'s `@theme inline` block and mirrore
 | Breakpoint | Value | Role |
 |---|---|---|
 | `tablet` | 1024px | Minor layout adjustments |
-| `sidebar` | 900px | Sidebar collapses to a drawer; tables switch to their compact column set |
+| `sidebar` | 900px | Sidebar becomes a header with a menu; tables switch to their compact column set |
 | `mobile` | 768px | Reduced padding, simplified tables, stacked layouts |
 | `small-mobile` | 480px | Minimal padding, essential content only |
 
@@ -317,7 +317,7 @@ Detail pages are the hardest to get right on mobile because every layer of conte
 
 ### Mobile Navigation Context
 
-On mobile, the header bar (hamburger, time window, connection status, theme toggle) stays fixed at the top of the viewport via sticky positioning. If it appears mid-page in the document flow, the sticky positioning has broken — that's a layout bug, not a design choice.
+On mobile, the header (menu button, connection status, "Jump to") stays at the top of the viewport via sticky positioning, and the top bar with the time range scrolls with the page.
 
 ## Typography
 
@@ -326,7 +326,7 @@ The established font roles are intentional:
 | Role | Family | Use |
 |---|---|---|
 | Display | Newsreader | Product wordmark and primary page titles |
-| Interface | Geist | Navigation, controls, labels, explanations, and body text |
+| Interface | Schibsted Grotesk | Navigation, controls, labels, explanations, and body text |
 | Data | Geist Mono | Code, paths, IDs, timestamps, durations, and compact numeric data |
 
 Use monospace because the content benefits from fixed-width scanning, not as a generic signal that the product is technical.
@@ -336,14 +336,14 @@ Use monospace because the content benefits from fixed-width scanning, not as a g
 | Element | Font | Size token |
 |---|---|---|
 | Primary page title (apps, handlers, logs, config) | Newsreader (`--font-heading`) | `--fs-display` |
-| Utility page title (e.g. diagnostics) | Geist | `--fs-h1` |
-| Section heading | Geist, `--fw-semibold` | `--fs-h3` |
+| Utility page title (e.g. diagnostics) | Schibsted Grotesk | `--fs-h1` |
+| Section heading | Schibsted Grotesk, `--fw-semibold` | `--fs-h3` |
 | Subsection label / table header | Geist Mono, `--fw-medium`, uppercase, `--tr-label` tracking | `--fs-xs` / `--fs-micro` |
-| Body text | Geist | `--fs-body` |
-| Secondary text | Geist | `--fs-small` |
-| Stat value | Geist, `--fw-medium` | `--fs-stat` |
+| Body text | Schibsted Grotesk | `--fs-body` |
+| Secondary text | Schibsted Grotesk | `--fs-small` |
+| Stat value | Schibsted Grotesk, `--fw-medium` | `--fs-stat` |
 
-Section headings ("handler health", "recent activity", "logs") use Geist semibold, not Newsreader — this keeps the serif accent reserved for page identity and creates visible hierarchy between the page title (serif, large) and section labels (sans, smaller, weighted).
+Section headings ("handler health", "recent activity", "logs") use the interface font, semibold, not Newsreader — this keeps the serif accent reserved for page identity and creates visible hierarchy between the page title (serif, large) and section labels (sans, smaller, weighted).
 
 - Page titles should be clearly larger than section titles.
 - App and handler names should remain prominent even when they contain underscores or long identifiers.
@@ -355,7 +355,7 @@ Adjust the type scale incrementally and validate representative dense screens be
 
 ## Color
 
-Hassette uses a paper-and-graphite neutral foundation with expressive semantic color.
+Hassette uses a cool grey (navy in dark) neutral foundation with expressive semantic color.
 
 | Role | Token family | Meaning |
 |---|---|---|
@@ -384,8 +384,8 @@ Concrete palette values may evolve, but these semantic roles should remain stabl
 
 ### Surfaces
 
-- Page background: `--bg-page` (warm off-white in light, near-black in dark).
-- Main content: `--bg-surface` (white in light, dark gray in dark).
+- Page background: `--bg-page` (pale blue-grey in light, navy in dark).
+- Main content: `--bg-surface` (white in light, a lighter navy in dark).
 - Recessed areas: `--bg-sunken` (table headers, code blocks, input backgrounds).
 - Active/pressed: `--bg-active`. Hover: `--bg-sunken`.
 
@@ -542,8 +542,8 @@ What does not animate: page transitions (no route animation), table row addition
 | Primary identifier (app name, handler name) | `--ink-1` | Geist Mono |
 | Numeric value (run count, duration, error rate) | `--ink-1` | Geist Mono |
 | Timestamp | `--ink-3` | Geist Mono |
-| Status/category | semantic color | Geist |
-| Secondary metadata (class name, trigger type) | `--ink-3` | Geist |
+| Status/category | semantic color | Schibsted Grotesk |
+| Secondary metadata (class name, trigger type) | `--ink-3` | Schibsted Grotesk |
 
 The reader's eye should land on primary identifiers first, then values, then timestamps.
 
@@ -597,7 +597,7 @@ Do not wrap tables in the decorative `Card` component (`frontend/src/components/
 
 - Page-level actions (Reload, Stop) sit right-aligned in the title row.
 - Button variants carry semantic meaning, not just visual weight: `success` for Start, `outline` for Reload, `danger` for Stop. `danger` is outlined (destructive text/border, transparent background) rather than filled — destructive but not urgent, so it doesn't dominate the page. The `*-ghost` variants (`success-ghost`, `warning-ghost`, `info-ghost`) are for compact toned actions, mostly icon-only: transparent at rest, tone-tinted hover. Canonical source: `frontend/src/components/ui/button.tsx`.
-- Neutral controls use `Button` too, never a raw `<button>` with its own styling: `ghost` (borderless, muted, highlight-tint hover) for tool buttons inside a denser surface (drawer and table headers, rows, field labels), `subtle` (the same with a resting border) for a tool button that stands alone, `link` for a text action that should read as the next step (show more, clear filters) and `link-muted` for one that should recede (reset, close); show/hide toggles take whichever fits how prominent the hidden content is. `outline` is for labelled button actions like Reload and Log in: it has its own fill and shadow. Controls that sit on a line of text take `size="inline"` so they don't change the line's height; controls that need a 44px touch target below the `sidebar` breakpoint take `touch`. A raw `<button>` is only for surfaces that don't look like buttons: table-header sort and filter controls, the config section toggle, sidebar group headers, the palette launcher, list rows, cards, and tab/pill groups.
+- Neutral controls use `Button` too, never a raw `<button>` with its own styling: `ghost` (borderless, muted, highlight-tint hover) for tool buttons inside a denser surface (drawer and table headers, rows, field labels), `subtle` (the same with a resting border) for a tool button that stands alone, `link` for a text action that should read as the next step (show more, clear filters) and `link-muted` for one that should recede (reset, close); show/hide toggles take whichever fits how prominent the hidden content is. `outline` is for labelled button actions like Reload and Log in: it has its own fill and shadow. Controls that sit on a line of text take `size="inline"` so they don't change the line's height; controls that need a 44px touch target below the `sidebar` breakpoint take `touch`. A raw `<button>` is only for surfaces that don't look like buttons: table-header sort and filter controls, the config section toggle, the "Jump to" button, list rows, cards, and tab/pill groups.
 
 ### Tabs
 
@@ -624,7 +624,7 @@ All timestamps, durations, rates, counts, and IDs go through the formatters in `
 
 **Refetches** (changing the time window, filtering) keep the already-loaded data on screen; don't swap content back to a spinner once a page has rendered.
 
-**Failures surface at the level they affect.** A failed or empty query renders `EmptyState` (`components/shared/`) with a specific title and body in the section that needed the data (e.g. "failed to load execution" vs. "execution not found" in `execution-detail.tsx`), and the rest of the page keeps working. Connection state lives in the persistent `SystemHealth` indicator (`components/shared/system-health.tsx`), not in per-page errors. Failed apps are status, not loading errors: they show through their status dot/badge, and the page-level `AlertBanner` (`components/layout/alert-banner.tsx`) lists every failed app with its error.
+**Failures surface at the level they affect.** A failed or empty query renders `EmptyState` (`components/shared/`) with a specific title and body in the section that needed the data (e.g. "failed to load execution" vs. "execution not found" in `execution-detail.tsx`), and the rest of the page keeps working. Connection state lives in the persistent `ConnectionIndicator` (`components/shared/system-health.tsx`), not in per-page errors. Failed apps are status, not loading errors: they show through their status dot/badge, and the page-level `AlertBanner` (`components/layout/alert-banner.tsx`) lists every failed app with its error.
 
 ## Accessibility
 
@@ -656,9 +656,9 @@ All timestamps, durations, rates, counts, and IDs go through the formatters in `
 
 These elements are working well — a change that regresses them needs a stated reason, not just an incidental side effect of something else:
 
-- Font pairing: Newsreader + Geist + Geist Mono is distinctive and legible.
+- Font pairing: Schibsted Grotesk + Geist Mono, with Newsreader titles on pages not yet rebuilt.
 - The 4px spacing grid — the scale itself is sound; apply it consistently rather than reaching for ad hoc values.
-- Dark mode token values — the dark palette is well-calibrated.
+- Dark mode token values (`--look-*`) — the navy palette is well-calibrated.
 - Status color semantics — the success/warning/destructive/muted mapping is clear.
 - Card styling — the border + radius + shadow combination.
 - Sidebar navigation — spacing and active-state treatment.

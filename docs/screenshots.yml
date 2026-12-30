@@ -230,18 +230,18 @@
 
 - url: "http://localhost:{port}/apps"
   output: docs/_static/web_ui_detail_status_bar.png
-  selector: "[data-testid='status-bar']"
+  selector: "[data-testid='top-bar']"
   width: 1400
   height: 900
   wait: 2000
 
-# Full viewport capture to show the palette against the darkened backdrop
+# Full viewport capture to show Jump to against the darkened backdrop
 - url: "http://localhost:{port}/apps"
-  output: docs/_static/web_ui_detail_command_palette.png
+  output: docs/_static/web_ui_detail_jump_to.png
   width: 1000
   height: 700
   wait: 2000
-  wait_for: "document.querySelector('[data-testid=\"cmd-palette-input\"]')"
+  wait_for: "document.querySelector('[data-testid=\"jump-input\"]')"
   javascript: "document.dispatchEvent(new KeyboardEvent('keydown', {key: 'k', ctrlKey: true, bubbles: true}))"
 
 - url: "http://localhost:{port}/apps/demo_stimulator/overview"

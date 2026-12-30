@@ -97,9 +97,14 @@ function JumpSearch({ onClose }: { onClose: () => void }) {
         onValueChange={setQuery}
         data-testid="jump-input"
       />
-      <CommandList className="mt-1.5 max-h-[min(480px,70dvh)]" data-testid="jump-results">
+      {/* No scroll anchoring: matches arrive above what's listed, and the list has to stay at the top. */}
+      <CommandList className="mt-1.5 max-h-[min(480px,70dvh)] [overflow-anchor:none]" data-testid="jump-results">
         {groups.map((group) => (
-          <CommandGroup key={group.heading} heading={group.heading}>
+          <CommandGroup
+            key={group.heading}
+            heading={group.heading}
+            className="[&_[cmdk-group-heading]]:px-2.5 [&_[cmdk-group-heading]]:text-sm [&_[cmdk-group-heading]]:font-semibold [&_[cmdk-group-heading]]:text-[var(--look-ink-dim)]"
+          >
             {group.items.map((item) => (
               <CommandItem
                 key={item.id}

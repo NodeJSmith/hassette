@@ -42,4 +42,4 @@ The URL follows `/apps/{appKey}/handlers/{kind}/{id}/exec/{executionId}`, where 
 
 - [Debug a Failing Handler](debug-handler.md): the invocations table that links to this page
 - [Logs](logs.md): the full log view behind "View all logs"
-- [Web UI overview](index.md): navigation, layout, and status bar controls
+- [Web UI overview](index.md): navigation, layout, and top bar controls
