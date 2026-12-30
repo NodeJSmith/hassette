@@ -1,231 +1,150 @@
-import { render, screen, waitFor } from "@testing-library/react";
-import { delay, http, HttpResponse } from "msw";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { screen, waitFor, within } from "@testing-library/react";
+import { http, HttpResponse } from "msw";
+import { describe, expect, it } from "vitest";
 
 import type { components } from "../../api/generated-types";
-import { useAppStore } from "../../state/store";
+import { renderWithAppState } from "../../test/render-helpers";
 import { server } from "../../test/server";
-import { getShikiHighlighter } from "../../utils/shiki";
 import { ConfigTab } from "./config-tab";
 
 type AppConfigResponse = components["schemas"]["AppConfigResponse"];
+type Instance = components["schemas"]["AppInstanceSettings"];
 
-/** Mocked at the getShikiHighlighter boundary (not the "shiki" package) so each test controls
- *  resolution/rejection directly — the real module caches per-language, which would make a
- *  once-resolved "toml" highlighter unrejectable for a later test in this same file. */
-vi.mock("../../utils/shiki", () => ({
-  getShikiHighlighter: vi.fn().mockResolvedValue({
-    codeToHtml: vi.fn().mockImplementation((code: string) => {
-      const escaped = code.replace(/</g, "&lt;").replace(/>/g, "&gt;");
-      return `<pre class="shiki"><code>${escaped}</code></pre>`;
-    }),
-  }),
-  SHIKI_THEMES: { light: "github-light", dark: "github-dark" },
-}));
-
-const APP_KEY = "test_app";
 const CONFIG_ENDPOINT = "/api/apps/:app_key/config";
-const MASK_SENTINEL = "••••••••";
-const HOST = "192.168.1.1";
-const PORT = 8080;
+const MASKED = "••••••••";
+const FILE = { kind: "config_file" as const, name: "/config/hassette.toml" };
+const DOTENV = { kind: "env_file" as const, name: "/config/.env" };
+const DEFAULT = { kind: "default" as const };
 
-/** Long enough to keep the request in flight while the component unmounts mid-request. */
-const MOCK_RESPONSE_DELAY_MS = 100;
-
-/** Fields shared by every app config response fixture below. Typed against the generated
- *  response model so a backend field rename fails the type check instead of silently drifting. */
-const baseAppConfigFields: Pick<AppConfigResponse, "app_key" | "filename" | "class_name" | "enabled" | "autostart"> = {
-  app_key: APP_KEY,
-  filename: "test_app.py",
-  class_name: "TestApp",
-  enabled: true,
-  autostart: true,
+const SCHEMA = {
+  type: "object",
+  required: ["lamp"],
+  properties: {
+    lamp: { type: "string", description: "The light to turn on." },
+    off_after: { type: "integer", default: 10, description: "Minutes without motion." },
+    api_key: { type: "string", default: null },
+    log_level: { default: null, description: "How much this app logs.\n\nMore about that." },
+  },
 };
 
-/** App config response with a schema that marks 'token' as a secret via anyOf. */
-const defaultConfig = {
-  ...baseAppConfigFields,
-  app_config: {
-    token: MASK_SENTINEL,
-    host: HOST,
-    port: PORT,
-  },
-  config_toml: `[hassette.apps.${APP_KEY}.config]\ntoken = "${MASK_SENTINEL}"\nhost = "${HOST}"\nport = ${PORT}\n`,
-  config_schema: {
-    type: "object",
-    properties: {
-      token: {
-        anyOf: [{ type: "string", writeOnly: true, format: "password" }, { type: "null" }],
-        title: "Token",
-      },
-      host: { type: "string", title: "Host" },
-      port: { type: "integer", title: "Port" },
-    },
-  },
-  framework_fields: [],
-};
+const instance = (name: string, values: Instance["values"], sources: Instance["sources"]): Instance => ({
+  instance_name: name,
+  complete: true,
+  values: { instance_name: name, ...values },
+  sources,
+});
 
-/** App config response without a schema — falls back to SimpleConfigTable. */
-const noSchemaConfig = {
-  ...baseAppConfigFields,
-  app_config: {
-    api_key: "some-value",
-  },
-  config_toml: `[hassette.apps.${APP_KEY}.config]\napi_key = "some-value"\n`,
-};
+const HALL = instance(
+  "hall",
+  { lamp: "light.hall", off_after: 4, api_key: MASKED, log_level: null },
+  { lamp: FILE, off_after: FILE, api_key: DOTENV, log_level: DEFAULT },
+);
 
-function renderConfigTab() {
-  return render(<ConfigTab appKey={APP_KEY} />);
+function renderTab(overrides: Partial<AppConfigResponse> = {}, instanceName?: string) {
+  const config: AppConfigResponse = {
+    app_key: "stair_lights",
+    filename: "stair_lights.py",
+    class_name: "StairLights",
+    enabled: true,
+    autostart: true,
+    framework_fields: ["instance_name", "log_level", "enabled", "autostart"],
+    config_schema: SCHEMA,
+    instances: [HALL],
+    ...overrides,
+  };
+  server.use(http.get(CONFIG_ENDPOINT, () => HttpResponse.json(config)));
+  return renderWithAppState(<ConfigTab appKey="stair_lights" instanceName={instanceName} />);
 }
 
-function waitForTestId(testId: string) {
-  return waitFor(() => {
-    expect(screen.getByTestId(testId)).toBeDefined();
-  });
-}
+const row = (name: string) => screen.getByTestId(`app-setting-${name}`);
+const names = () => screen.getAllByTestId(/^app-setting-/).map((each) => each.dataset.testid?.slice(12));
 
 describe("ConfigTab", () => {
-  beforeEach(() => {
-    server.use(
-      http.get(CONFIG_ENDPOINT, () => {
-        return HttpResponse.json(defaultConfig);
-      }),
-    );
+  it("lists what someone set or the app requires first, then the rest", async () => {
+    renderTab();
+    await screen.findByTestId("config-tab-content");
+    expect(names()).toEqual([
+      "lamp",
+      "off_after",
+      "api_key",
+      "log_level",
+      "framework_log_level",
+      "blocking_io_behavior",
+      "autostart",
+    ]);
+    expect(row("off_after").textContent).toContain("Minutes without motion.4Default: 10");
   });
 
-  it("shows loading state initially", () => {
-    renderConfigTab();
-    expect(screen.getByRole("status")).toBeDefined();
+  it("puts fields with an order ahead of the rest", async () => {
+    const properties = { ...SCHEMA.properties, off_after: { ...SCHEMA.properties.off_after, ui: { order: 1 } } };
+    renderTab({ config_schema: { ...SCHEMA, properties } });
+    await screen.findByTestId("config-tab-content");
+    expect(names().slice(0, 2)).toEqual(["off_after", "lamp"]);
   });
 
-  it("does not duplicate the file/class meta bar (shown above the tab bar instead)", async () => {
-    renderConfigTab();
-    await waitForTestId("config-tab-content");
-    expect(screen.queryByTestId("config-meta")).toBeNull();
+  it("hides a secret and says when it wasn't set in the config file", async () => {
+    renderTab();
+    await screen.findByTestId("config-tab-content");
+    expect(row("api_key").textContent).toContain("Set, hidden");
+    expect(row("api_key").textContent).toContain("From .env");
+    expect(row("off_after").textContent).not.toContain("From");
   });
 
-  it("renders config through the shared schema renderer when schema is present", async () => {
-    renderConfigTab();
-    await waitForTestId("config-tab-content");
-    expect(screen.getByTestId("config-schema-view")).toBeDefined();
+  it("keeps only the first paragraph of Hassette's own descriptions", async () => {
+    renderTab();
+    await screen.findByTestId("config-tab-content");
+    expect(row("log_level").textContent).toContain("How much this app logs.Same as Hassette's");
   });
 
-  it("masks the token field — shows the mask sentinel, not plaintext", async () => {
-    renderConfigTab();
-    await waitForTestId("config-schema-view");
-    const tokenCell = screen.getByTestId("config-value-token");
-    expect(tokenCell.textContent).toContain(MASK_SENTINEL);
+  it("lists each instance's value where they differ", async () => {
+    const porch = instance("porch", { lamp: "light.porch", off_after: 4 }, { lamp: FILE, off_after: FILE });
+    renderTab({ instances: [HALL, porch] });
+    await screen.findByTestId("config-tab-content");
+    expect(within(row("lamp")).getByText("porch")).toBeDefined();
+    expect(row("lamp").textContent).toContain("light.porch");
+    expect(row("off_after").textContent).not.toContain("porch");
   });
 
-  it("renders non-secret values plainly — host and port are visible", async () => {
-    renderConfigTab();
-    await waitForTestId("config-schema-view");
-    expect(screen.getByTestId("config-value-host").textContent).toContain(HOST);
-    expect(screen.getByTestId("config-value-port").textContent).toContain(String(PORT));
+  it("says where each instance's value came from when they differ only in that", async () => {
+    const porch = instance("porch", { lamp: "light.hall" }, { lamp: DOTENV });
+    renderTab({ instances: [HALL, porch] });
+    await screen.findByTestId("config-tab-content");
+    expect(row("lamp").textContent).toContain("porchlight.hallFrom .env");
   });
 
-  it("renders empty config message when schema has no properties", async () => {
-    server.use(
-      http.get(CONFIG_ENDPOINT, () => {
-        return HttpResponse.json({
-          ...defaultConfig,
-          app_config: {},
-          config_schema: { type: "object", properties: {} },
-        });
-      }),
-    );
-    renderConfigTab();
-    await waitForTestId("config-tab-content");
-    expect(screen.getByText(/no configuration/i)).toBeDefined();
+  it("names only the instances that aren't running", async () => {
+    const porch = { ...instance("porch", { lamp: "light.porch" }, { lamp: FILE }), complete: false };
+    renderTab({ instances: [HALL, porch] });
+    await screen.findByTestId("config-tab-content");
+    expect(screen.getByTestId("config-tab-stopped").textContent).toContain("Only what porch’s config sets is known");
+    expect(screen.getByTestId("config-tab-stopped").textContent).not.toContain("hall");
   });
 
-  it("falls back to SimpleConfigTable when no schema is provided", async () => {
-    server.use(
-      http.get(CONFIG_ENDPOINT, () => {
-        return HttpResponse.json(noSchemaConfig);
-      }),
-    );
-    renderConfigTab();
-    await waitForTestId("config-values-table");
-    expect(screen.getByTestId("config-value-api_key").textContent).toContain("some-value");
+  it("shows only the picked instance's values and sources", async () => {
+    const porch = { ...instance("porch", { lamp: "light.porch" }, { lamp: DOTENV }), complete: false };
+    renderTab({ instances: [HALL, porch] }, "porch");
+    await screen.findByTestId("config-tab-content");
+    expect(row("lamp").textContent).toContain("light.porchFrom .env");
+    expect(row("lamp").textContent).not.toContain("hall");
+    expect(row("api_key").textContent).not.toContain("Set, hidden");
   });
 
-  it("shows an error card when fetching the config fails", async () => {
+  it("says nothing about a stopped instance when a running one is picked", async () => {
+    const porch = { ...instance("porch", { lamp: "light.porch" }, { lamp: FILE }), complete: false };
+    renderTab({ instances: [HALL, porch] }, "hall");
+    await screen.findByTestId("config-tab-content");
+    expect(screen.queryByTestId("config-tab-stopped")).toBeNull();
+  });
+
+  it("says why everything is hidden when there is no schema", async () => {
+    renderTab({ config_schema: null });
+    await screen.findByTestId("config-tab-content");
+    expect(screen.getByTestId("config-tab-content").textContent).toContain("can’t read what this app’s settings are");
+  });
+
+  it("shows an error when the request fails", async () => {
     server.use(http.get(CONFIG_ENDPOINT, () => HttpResponse.json(null, { status: 500 })));
-    renderConfigTab();
-    await waitForTestId("config-tab-error");
-  });
-
-  it("shows the session-expired view instead of an inline error on a 401 that isn't Hassette's", async () => {
-    useAppStore.setState({ sessionExpired: false });
-    server.use(http.get(CONFIG_ENDPOINT, () => HttpResponse.json({}, { status: 401 })));
-    renderConfigTab();
-    await waitFor(() => expect(useAppStore.getState().sessionExpired).toBe(true));
-    expect(screen.queryByTestId("config-tab-error")).toBeNull();
-  });
-
-  it("falls back to a plain <pre> block when syntax highlighting fails", async () => {
-    vi.mocked(getShikiHighlighter).mockRejectedValueOnce(new Error("highlight failed"));
-    renderConfigTab();
-    const rawBlock = await screen.findByTestId("raw-config-toml");
-    expect(rawBlock.tagName).toBe("PRE");
-    expect(rawBlock.innerHTML).not.toContain("shiki");
-    expect(rawBlock.textContent).toContain(`host = "${HOST}"`);
-  });
-
-  it("aborts in-flight request on unmount", async () => {
-    let requestSignal: AbortSignal | undefined;
-
-    server.use(
-      http.get(CONFIG_ENDPOINT, async ({ request }) => {
-        requestSignal = request.signal;
-        await delay(MOCK_RESPONSE_DELAY_MS);
-        return HttpResponse.json(defaultConfig);
-      }),
-    );
-
-    const { unmount } = renderConfigTab();
-    expect(screen.getByRole("status")).toBeDefined();
-
-    await waitFor(() => expect(requestSignal).toBeDefined());
-    unmount();
-
-    expect(requestSignal!.aborted).toBe(true);
-  });
-
-  it("handles multi-instance list config by rendering per-instance blocks", async () => {
-    server.use(
-      http.get(CONFIG_ENDPOINT, () => {
-        return HttpResponse.json({
-          ...defaultConfig,
-          app_config: [
-            { instance_name: "kitchen", room: "kitchen" },
-            { instance_name: "bedroom", room: "bedroom" },
-          ],
-          config_toml: `[[hassette.apps.${APP_KEY}.config]]\ninstance_name = "kitchen"\nroom = "kitchen"\n\n[[hassette.apps.${APP_KEY}.config]]\ninstance_name = "bedroom"\nroom = "bedroom"\n`,
-        });
-      }),
-    );
-    renderConfigTab();
-    await waitForTestId("config-instance-0");
-    expect(screen.getByRole("heading", { name: "kitchen" })).toBeDefined();
-    expect(screen.getByRole("heading", { name: "bedroom" })).toBeDefined();
-  });
-
-  it("renders raw config as TOML with syntax highlighting", async () => {
-    renderConfigTab();
-    await waitForTestId("raw-config-toml");
-    const rawBlock = screen.getByTestId("raw-config-toml");
-    expect(rawBlock.innerHTML).toContain("shiki");
-    expect(rawBlock.textContent).toContain(`hassette.apps.${APP_KEY}.config`);
-    expect(rawBlock.textContent).toContain(`host = "${HOST}"`);
-    expect(rawBlock.textContent).toContain(`port = ${PORT}`);
-  });
-
-  it("includes Shiki token color utilities for light and dark themes", async () => {
-    renderConfigTab();
-    const rawBlock = await screen.findByTestId("raw-config-toml");
-    expect(rawBlock.className).toContain("[&_.shiki_span:not(.line)]:text-[var(--shiki-light,var(--ink-1))]");
-    expect(rawBlock.className).toContain("dark:[&_.shiki_span:not(.line)]:text-[var(--shiki-dark,var(--ink-1))]");
+    renderWithAppState(<ConfigTab appKey="stair_lights" />);
+    await waitFor(() => expect(screen.getByTestId("config-tab-error")).toBeDefined());
   });
 });

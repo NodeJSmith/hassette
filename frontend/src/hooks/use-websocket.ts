@@ -183,6 +183,8 @@ export function useWebSocket(): void {
             void queryClient.invalidateQueries({ queryKey: queryKeys.manifests() });
             void queryClient.invalidateQueries({ queryKey: queryKeys.manifest.prefix() });
             void queryClient.invalidateQueries({ queryKey: queryKeys.appGrid() });
+            // An instance that started or stopped changes which of its settings are known.
+            void queryClient.invalidateQueries({ queryKey: queryKeys.appConfigs() });
             void queryClient.invalidateQueries({ queryKey: queryKeys.systemStatus() });
             // A reloaded app can register different handlers and jobs.
             void queryClient.invalidateQueries({ queryKey: queryKeys.listenersForJump() });
@@ -193,6 +195,7 @@ export function useWebSocket(): void {
             // Signal-only: the config was read again, and applied or rejected.
             void queryClient.invalidateQueries({ queryKey: queryKeys.systemStatus() });
             void queryClient.invalidateQueries({ queryKey: queryKeys.config() });
+            void queryClient.invalidateQueries({ queryKey: queryKeys.appConfigs() });
             break;
 
           case "entity_state_changed":

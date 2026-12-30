@@ -61,9 +61,9 @@ The app's key from `hassette.toml` is not an `AppConfig` field. Hassette exposes
 
 ### Secret Fields
 
-A field declared [`SecretStr`][pydantic.SecretStr] (or `SecretBytes`, or `Secret[...]`) is masked wherever Hassette surfaces the config — the dashboard Config tab shows a masked placeholder, never the value. Masking follows the type, not the name: a `str` named `api_key` renders in full, while a `SecretStr` named anything renders masked.
+A field declared [`SecretStr`][pydantic.SecretStr] (or `SecretBytes`, or `Secret[...]`) is masked wherever Hassette surfaces the config — the dashboard Config tab shows `Set, hidden`, never the value. Masking follows the type, not the name: a `str` named `api_key` renders in full, while a `SecretStr` named anything renders masked.
 
-Hassette only shows a value it can tell is not a secret. A config key your `AppConfig` doesn't declare (a typo, the wrong case, an extra setting) is masked. So is a field typed `Any` or with a custom class, because it could hold anything. To see a value, declare the field with a plain type: a scalar, an enum, or a list, dict or `BaseModel` of them.
+Hassette only shows a value it can tell is not a secret. A config key your `AppConfig` doesn't declare (a typo, the wrong case, an extra setting) is masked. So is a field typed `Any` or with a custom class, because it could hold anything. On/off and empty values are never masked. To see a value, declare the field with a plain type: a scalar, an enum, or a list, dict or `BaseModel` of them.
 
 The rejected input is also left out of a config validation error, in the log and in the app's error message.
 
@@ -76,23 +76,13 @@ App code reads the real value with `get_secret_value()`. The plaintext stays ser
 !!! warning "Name-based masking is gone"
     Earlier versions masked fields whose name matched `token`, `password`, `secret`, and similar. That heuristic is removed — it missed names like `pat` or `connection_string` and gave false confidence. Type a field `SecretStr` to mask it.
 
-### Presentation Metadata
+### Setting Order and Descriptions
 
-Each field sets optional presentation hints under a `ui` namespace through `json_schema_extra`. The dashboard reads them when rendering the Config tab; every hint falls back to a schema-derived default when absent, so annotating is opt-in.
+The dashboard's Config tab lists each field by its name in code, with the field's docstring or `description` under it. Fields appear in declaration order. A field with a `ui.order` hint under `json_schema_extra` comes before those without, lowest first.
 
 ```python
 --8<-- "pages/core-concepts/apps/snippets/app_config_ui_metadata.py"
 ```
-
-| Key | Effect | Default when unset |
-|---|---|---|
-| `label` | field display name | humanized field name |
-| `group_label` | section title, set on a nested-group field | humanized group name |
-| `order` | sort order within a section | declaration order |
-| `widget` | force a value format, e.g. `"path"` | format derived from the field type |
-
-!!! note "`tier` is reserved"
-    The `ui` namespace reserves a `tier` key (`"common"` / `"advanced"`) for a future show-advanced view. It has no effect yet — don't repurpose the key before that lands.
 
 ### TOML Registration
 

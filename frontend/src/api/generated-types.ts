@@ -314,17 +314,18 @@ export interface paths {
         };
         /**
          * Get App Config
-         * @description Return the app configuration with schema-driven masking for the given app key.
+         * @description Return each configured instance's settings and the app config's schema, secrets masked.
          *
          *     A value is shown only when the config class declares its key with a type that can't hold
          *     a secret; ``SecretStr``, ``Secret[...]``, undeclared keys and unrecognized types are
          *     replaced by a masked placeholder. Plain ``str`` fields are never masked by name.
-         *     The ``config_schema`` is fully inlined (no ``$ref`` nodes remain).
+         *     The ``config_schema`` is fully inlined (no ``$ref`` nodes remain) and keyed by field name,
+         *     like ``instances[].values``.
          *
-         *     Masking needs the app's config class. It comes from the running instance when the
-         *     app is active, otherwise from the app class if it has already been loaded. When no
-         *     class can be had (a disabled app whose class was never loaded) or its schema
-         *     generation fails, every value is masked as a safe floor.
+         *     The config class comes from the running instance when the app is active, otherwise from
+         *     the app class if it has already been loaded. When it can't be had (a disabled app whose
+         *     class was never loaded), every value is masked and there is no schema. A class whose schema
+         *     can't be generated has no schema either, though its values are masked by type as usual.
          */
         get: operations["get_app_config_api_apps__app_key__config_get"];
         put?: never;
@@ -1392,7 +1393,7 @@ export interface components {
          * AppConfigResponse
          * @description An app's configuration, served by ``GET /api/apps/{app_key}/config``.
          *
-         *     Bundles the current config values, their TOML rendering, and the app config's JSON schema.
+         *     Bundles each instance's settings and the app config's JSON schema.
          */
         AppConfigResponse: {
             /** App Key */
@@ -1405,14 +1406,6 @@ export interface components {
             enabled: boolean;
             /** Autostart */
             autostart: boolean;
-            /** App Config */
-            app_config: {
-                [key: string]: unknown;
-            } | {
-                [key: string]: unknown;
-            }[];
-            /** Config Toml */
-            config_toml: string;
             /** Config Schema */
             config_schema?: {
                 [key: string]: unknown;

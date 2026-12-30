@@ -107,24 +107,16 @@ def test_code_tab_nosource_shows_not_found(page: Page, base_url: str) -> None:
     expect(error_display).to_contain_text("not found")
 
 
-def test_config_tab_renders(page: Page, base_url: str) -> None:
-    """Config tab renders app configuration values."""
+def test_config_tab_lists_settings(page: Page, base_url: str) -> None:
+    """Config tab lists the app's settings and says where to change them."""
     page.goto(base_url + "/apps/my_app")
     config_tab_btn = page.locator("[role='tab']", has_text="Config")
     expect(config_tab_btn).to_be_visible()
     config_tab_btn.click()
-    config_content = page.locator("[data-testid='config-values-table']")
-    expect(config_content).to_be_visible(timeout=DATA_LOAD_TIMEOUT_MS)
-
-
-def test_config_tab_shows_config_source(page: Page, base_url: str) -> None:
-    """Config tab shows the config source path (hassette.toml → apps.<key>.config)."""
-    page.goto(base_url + "/apps/my_app")
-    config_tab_btn = page.locator("[role='tab']", has_text="Config")
-    config_tab_btn.click()
-    config_content = page.locator("#tabpanel-config")
-    expect(config_content).to_be_visible(timeout=DATA_LOAD_TIMEOUT_MS)
-    expect(config_content).to_contain_text("hassette.toml → apps.my_app.config")
+    content = page.get_by_test_id("config-tab-content")
+    expect(content).to_be_visible(timeout=DATA_LOAD_TIMEOUT_MS)
+    expect(content.get_by_test_id("app-setting-log_level")).to_be_visible()
+    expect(content).to_contain_text("edit this app in hassette.toml")
 
 
 def test_app_detail_logs_tab(page: Page, base_url: str) -> None:

@@ -1043,7 +1043,7 @@
           "apps"
         ],
         "summary": "Get App Config",
-        "description": "Return the app configuration with schema-driven masking for the given app key.\n\nA value is shown only when the config class declares its key with a type that can't hold\na secret; ``SecretStr``, ``Secret[...]``, undeclared keys and unrecognized types are\nreplaced by a masked placeholder. Plain ``str`` fields are never masked by name.\nThe ``config_schema`` is fully inlined (no ``$ref`` nodes remain).\n\nMasking needs the app's config class. It comes from the running instance when the\napp is active, otherwise from the app class if it has already been loaded. When no\nclass can be had (a disabled app whose class was never loaded) or its schema\ngeneration fails, every value is masked as a safe floor.",
+        "description": "Return each configured instance's settings and the app config's schema, secrets masked.\n\nA value is shown only when the config class declares its key with a type that can't hold\na secret; ``SecretStr``, ``Secret[...]``, undeclared keys and unrecognized types are\nreplaced by a masked placeholder. Plain ``str`` fields are never masked by name.\nThe ``config_schema`` is fully inlined (no ``$ref`` nodes remain) and keyed by field name,\nlike ``instances[].values``.\n\nThe config class comes from the running instance when the app is active, otherwise from\nthe app class if it has already been loaded. When it can't be had (a disabled app whose\nclass was never loaded), every value is masked and there is no schema. A class whose schema\ncan't be generated has no schema either, though its values are masked by type as usual.",
         "operationId": "get_app_config_api_apps__app_key__config_get",
         "parameters": [
           {
@@ -5179,26 +5179,6 @@
             "type": "boolean",
             "title": "Autostart"
           },
-          "app_config": {
-            "anyOf": [
-              {
-                "additionalProperties": true,
-                "type": "object"
-              },
-              {
-                "items": {
-                  "additionalProperties": true,
-                  "type": "object"
-                },
-                "type": "array"
-              }
-            ],
-            "title": "App Config"
-          },
-          "config_toml": {
-            "type": "string",
-            "title": "Config Toml"
-          },
           "config_schema": {
             "anyOf": [
               {
@@ -5233,12 +5213,10 @@
           "class_name",
           "enabled",
           "autostart",
-          "app_config",
-          "config_toml",
           "framework_fields"
         ],
         "title": "AppConfigResponse",
-        "description": "An app's configuration, served by ``GET /api/apps/{app_key}/config``.\n\nBundles the current config values, their TOML rendering, and the app config's JSON schema."
+        "description": "An app's configuration, served by ``GET /api/apps/{app_key}/config``.\n\nBundles each instance's settings and the app config's JSON schema."
       },
       "AppGridEntry": {
         "properties": {

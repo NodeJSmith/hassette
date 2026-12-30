@@ -7,11 +7,10 @@ import { Headline } from "../components/new-look/headline";
 import { Panel } from "../components/new-look/panel";
 import { TEXT_LINK_CLASS } from "../components/new-look/text-link";
 import { momentText } from "../utils/day-time";
+import { fileName } from "../utils/setting-value";
 import type { Setting } from "./config-model";
 
 const APPS_PATH = "/apps";
-
-const fileName = (path: string): string => path.split(/[\\/]/).pop() ?? path;
 
 interface ConfigHeadlineProps {
   config: SystemConfig;

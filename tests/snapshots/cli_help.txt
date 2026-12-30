@@ -98,9 +98,9 @@ Usage: hassette app config [OPTIONS] KEY
 
 Show app configuration (GET /api/apps/{key}/config).
 
-Renders the app's metadata and masked config values. The fully-inlined config_schema is part of the
-response but is intentionally not shown — it is a large machine-oriented blob, not something a CLI
-reader needs.
+Renders the app's metadata and each instance's masked settings; --json adds where each setting came
+from. The fully-inlined config_schema is part of the response but is intentionally not shown: it is
+a large machine-oriented blob, not something a CLI reader needs.
 
 ╭─ Parameters ─────────────────────────────────────────────────────────────────────────────────────╮
 │ *  KEY --key  [required]                                                                         │

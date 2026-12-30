@@ -113,7 +113,7 @@ An edit that only reorders `config` blocks restarts nothing. With live config re
 
 ## Typed Configuration
 
-The values supplied under `config` are validated at startup against an [`AppConfig`][hassette.app.app_config.AppConfig] subclass defined in Python. A missing required field or a type mismatch fails that instance with a Pydantic `ValidationError`, logged with the field name and expected type. Other apps and instances still start. [Apps](../apps/index.md) covers defining the model — including [secret fields](index.md#secret-fields) (typed `SecretStr`, masked in the dashboard) and [presentation metadata](index.md#presentation-metadata) (the `ui` hints that control how each field renders).
+The values supplied under `config` are validated at startup against an [`AppConfig`][hassette.app.app_config.AppConfig] subclass defined in Python. A missing required field or a type mismatch fails that instance with a Pydantic `ValidationError`, logged with the field name and expected type. Other apps and instances still start. [Apps](../apps/index.md) covers defining the model — including [secret fields](index.md#secret-fields) (typed `SecretStr`, masked in the dashboard) and [setting order and descriptions](index.md#setting-order-and-descriptions) (how each field appears there).
 
 ## Developer Settings {#developer-settings}
 

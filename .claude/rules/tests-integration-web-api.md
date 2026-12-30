@@ -30,7 +30,7 @@ paths:
 Each of these collapses one file's repeated arrange/act shape; they stay file-local because no
 second file needs them.
 
-- `test_api_app_config.py` — `get_app_config(...)`, `get_global_config(...)`, `manifest_entry(...)`, `config_toml_section(...)`
+- `test_api_app_config.py` — `get_app_config(...)`, `get_global_config(...)`, `manifest_entry(...)`, `entry_values(...)`
 - `test_api_app_source.py` — `get_app_source(client, mock_hassette, *, app_dir, full_path)`
 - `test_execution_endpoint.py` — `get_execution_detail(...)`
 - `test_logs_endpoint.py` — `LOGS_RECENT_PATH`, `LOGS_LEVEL_PATH`

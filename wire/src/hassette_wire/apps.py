@@ -295,7 +295,7 @@ class AppInstanceSettings(BaseModel):
 class AppConfigResponse(BaseModel):
     """An app's configuration, served by ``GET /api/apps/{app_key}/config``.
 
-    Bundles the current config values, their TOML rendering, and the app config's JSON schema.
+    Bundles each instance's settings and the app config's JSON schema.
     """
 
     app_key: str
@@ -303,8 +303,6 @@ class AppConfigResponse(BaseModel):
     class_name: str
     enabled: bool
     autostart: bool
-    app_config: dict[str, Any] | list[dict[str, Any]]
-    config_toml: str
     config_schema: dict[str, Any] | None = None
     framework_fields: list[str]
     instances: list[AppInstanceSettings] = Field(default_factory=list)

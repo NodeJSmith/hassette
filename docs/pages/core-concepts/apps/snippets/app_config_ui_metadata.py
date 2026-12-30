@@ -4,12 +4,13 @@ from hassette import AppConfig
 
 
 class MyAppConfig(AppConfig):
-    # ui hints control how each field renders in the dashboard Config tab.
     api_host: str = Field(
         default="localhost",
-        json_schema_extra={"ui": {"label": "API Host", "order": 1}},
+        description="Where the service listens.",
+        json_schema_extra={"ui": {"order": 2}},
     )
     data_path: str = Field(
         default="/var/data",
-        json_schema_extra={"ui": {"widget": "path", "order": 2}},
+        description="Where readings are saved.",
+        json_schema_extra={"ui": {"order": 1}},
     )

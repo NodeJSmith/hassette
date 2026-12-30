@@ -168,15 +168,20 @@ def cmd_app_config(
 ) -> None:
     """Show app configuration (GET /api/apps/{key}/config).
 
-    Renders the app's metadata and masked config values. The fully-inlined
-    ``config_schema`` is part of the response but is intentionally not shown — it is a
-    large machine-oriented blob, not something a CLI reader needs.
+    Renders the app's metadata and each instance's masked settings; ``--json`` adds where each
+    setting came from. The fully-inlined ``config_schema`` is part of the response but is
+    intentionally not shown: it is a large machine-oriented blob, not something a CLI reader needs.
     """
     client = make_client(ctx)
     result = client.get(f"{app_route_path(key)}/config", AppConfigResponse)
-    # Render every field except config_schema, the large machine-oriented blob. Dumping the
-    # model (rather than naming fields) keeps new AppConfigResponse fields visible automatically.
-    detail = {field: value for field, value in result.model_dump(mode="json").items() if field != "config_schema"}
+    # Dumping the model (rather than naming fields) keeps new AppConfigResponse fields visible automatically.
+    detail = result.model_dump(mode="json", exclude={"config_schema"})
+    if not ctx.json_mode:
+        # One section per instance: a list of dicts would only say how many there are.
+        for instance in detail.pop("instances"):
+            # A stopped instance only has what its config entry sets, which must not read as all its settings.
+            kind = "settings" if instance["complete"] else "config_entry_only"
+            detail[f"{instance['instance_name']}_{kind}"] = instance["values"] or {"settings": "none set"}
     cli_output.render_detail_dict(detail, "App Config", json_mode=ctx.json_mode)
 
 

@@ -32,7 +32,7 @@ export type LogEntry = components["schemas"]["LogEntry"];
 // The config schema rides in a `dict[str, Any]` field, so the generated type is a bare
 // index signature. Narrow it to `SchemaNode` here — the single boundary where the config
 // view's shape is asserted — so consumers read typed fields without per-call-site casts.
-export type AppConfigData = Omit<components["schemas"]["AppConfigResponse"], "config_schema"> & {
+export type AppConfigData = Required<Omit<components["schemas"]["AppConfigResponse"], "config_schema">> & {
   config_schema?: SchemaNode | null;
 };
 export type AppSourceData = components["schemas"]["AppSource"];

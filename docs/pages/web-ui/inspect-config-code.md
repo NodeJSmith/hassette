@@ -31,13 +31,15 @@ See [Configuration](../core-concepts/configuration/index.md) for the full settin
 
 ![Per-app configuration tab](../../_static/web_ui_app_detail_config.png)
 
-The **Config** tab on an app detail page shows the configuration values Hassette loaded for the app, with a section for each configured instance. Secret fields (`SecretStr`), and any value Hassette [can't tell is not a secret](../core-concepts/apps/index.md#secret-fields), are masked server-side and displayed as `🔒 ••••••••`. The plaintext never reaches the browser. When a schema is available for the app's `AppConfig`, the tab uses the shared schema renderer (with top-level fields split into **App Settings** and **Hassette Settings** sections); apps without a schema fall back to a flat key-value table.
+The **Config** tab on an app's page is read-only. It lists the app's settings by their names in code, each with the description its author wrote on the field, then the settings every app has, such as `log_level` and `autostart`.
 
-The tab shows the `config` values Hassette loaded for the app: `hassette.toml` plus any `HASSETTE__APPS__<APP_KEY>__CONFIG__<FIELD>` environment overrides. It omits [`AppConfig`](../core-concepts/apps/index.md) field defaults and values read through `env_prefix`, the prefix an `AppConfig` uses to read environment variables directly. Hassette applies those when it validates the app's config, so a field that relies on one reads `not set` in the tab, or is missing from the table of an app without a schema. Validation still happens at startup — missing required fields and wrong types surface as startup errors rather than silent misconfiguration.
+**Overrides** holds what someone set, plus what the app requires, since that has no default. Each row shows the value, with the default under it when there is one, and says where it was set when that isn't the config file. **Defaults** holds the rest. With every instance picked in the page's Instance dropdown, a row lists each instance with its own value where they differ. With one picked, the tab shows only that instance.
 
-The tab is on the app detail page, accessible by selecting an app on the Apps page.
+A running instance shows every declared field with the value it is using, including values read from environment variables through `env_prefix`. An instance that isn't running shows what its config entry sets, with the rest at their defaults, and the tab says so.
 
-If a `HASSETTE__APPS__<APP_KEY>__CONFIG__<FIELD>` override doesn't appear in the tab, its name doesn't match the app key and field (see [App Configuration](../core-concepts/apps/configuration.md)). The tab can't confirm an `env_prefix` variable (see [Environment Variables](../core-concepts/apps/index.md#environment-variables)). A value set in `hassette.toml` takes precedence over an `env_prefix` variable. To check what the app received, log `self.app_config.<field>` in `on_initialize`.
+A secret reads `Set, hidden`. So does any value Hassette [can't tell is not a secret](../core-concepts/apps/index.md#secret-fields). The plaintext never reaches the browser. If Hassette hasn't loaded the app's code, it can't tell at all, so it hides everything but on/off and empty values.
+
+If a `HASSETTE__APPS__<APP_KEY>__CONFIG__<FIELD>` override doesn't take effect, check its name. A wrong field name appears as a row of its own under **Overrides**, and a wrong app key doesn't appear on this app's tab (see [App Configuration](../core-concepts/apps/configuration.md)). Hassette validates an app's config each time the app starts or reloads. A missing required field or a wrong type makes that instance fail, with the reason in the log and the app's error message.
 
 ## Read App Source Code
 
@@ -49,7 +51,7 @@ The **Code** tab on an app detail page displays the Python source of the app as 
 
 If Hassette runs in Docker, the container's app directory may differ from your local copy. The Code tab shows what is on disk inside the running container, without needing a shell.
 
-The tab is on the same app detail page as the Config tab.
+The tab is on the same app page as the Config tab.
 
 ## See Also
 
