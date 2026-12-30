@@ -145,6 +145,31 @@ describe("AppDetailPage", () => {
     expect(screen.queryByTestId("opened-run")).toBeNull();
   });
 
+  it("shows the latest failure's traceback under the headline", async () => {
+    const entry = run("00000000-0000-7000-8000-000000000003", 90, {
+      status: "error",
+      error_type: "KeyError",
+      error_traceback: "Traceback (most recent call last):\nKeyError: 'lamp'",
+    });
+    setup({ entries: [entry] });
+    renderPage();
+    await userEvent.click(await screen.findByRole("button", { name: "Show traceback" }));
+    expect(screen.getByRole("button", { name: "Hide traceback" })).toBeDefined();
+  });
+
+  it("says so when an app has no handlers, and lists what else happened", async () => {
+    setup({
+      listeners: [],
+      entries: [
+        { type: "session_start", ts: NOW - 300, session_id: 2, previous_stopped_at: NOW - 900, down_seconds: 600 },
+      ],
+    });
+    renderPage();
+    expect(await screen.findByText("No handlers or scheduled jobs")).toBeDefined();
+    expect(await screen.findByText("Hassette restarted")).toBeDefined();
+    expect(within(screen.getByTestId("activity")).queryByTestId("nothing-matches")).toBeNull();
+  });
+
   it("opens and closes a run in place", async () => {
     setup({ entries: [goodRun] });
     renderPage();

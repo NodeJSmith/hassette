@@ -274,7 +274,9 @@ export function AppDetailPage({ params }: Props) {
     { id: "code", label: "Code", href: appDetailPath(appKey, "code", { instance: instanceName }) },
     { id: "config", label: "Config", href: appDetailPath(appKey, "config", { instance: instanceName }) },
   ] as const;
-  const traceback = notWorking ? (state.down[0]?.error_traceback ?? manifest.error_traceback) : null;
+  const traceback = notWorking
+    ? (state.down[0]?.error_traceback ?? manifest.error_traceback)
+    : problem?.entry?.run.execution.error_traceback;
 
   return (
     <NewLookPage testId="app-detail-page">
@@ -325,8 +327,7 @@ export function AppDetailPage({ params }: Props) {
                 onViewCode={(line) => navigate(appDetailPath(appKey, "code", { line, instance: instanceName }))}
               />
             ) : (
-              // Under a headline that says the app isn't working, having no handlers isn't news.
-              !notWorking && <NothingMatches>It has no handlers or scheduled jobs.</NothingMatches>
+              <NothingMatches>No handlers or scheduled jobs</NothingMatches>
             )}
             {linked.isError && (
               <div className="mt-4">

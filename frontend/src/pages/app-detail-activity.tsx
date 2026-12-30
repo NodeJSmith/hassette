@@ -367,7 +367,8 @@ export function Activity({
   } else {
     list = (
       <>
-        {!found && (
+        {/* Unfiltered, a list of only starts and restarts speaks for itself. */}
+        {!found && (!unfiltered || rows.length === 0) && (
           <NothingMatches>
             {unfiltered ? "Nothing ran in this time range." : "Nothing matches in this time range."}
           </NothingMatches>
