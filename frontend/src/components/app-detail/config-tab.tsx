@@ -4,10 +4,11 @@ import { useQuery } from "@tanstack/react-query";
 
 import { getAppConfig } from "../../api/endpoints";
 import { queryKeys } from "../../lib/query-keys";
-import { parseRstInline } from "../../utils/rst-inline";
+import { nameList } from "../../utils/format";
 import { fileName } from "../../utils/setting-value";
 import { SectionHeading } from "../new-look/new-look-page";
 import { NothingMatches, Panel } from "../new-look/panel";
+import { RstText } from "../new-look/rst-text";
 import { SettingNote, SettingRow, SettingText } from "../new-look/setting-row";
 import { ErrorAlert } from "../shared/error-alert";
 import { Spinner } from "../shared/spinner";
@@ -23,20 +24,6 @@ interface Props {
 function sourceNote({ kind, name }: NonNullable<InstanceValue["elsewhere"]>): string {
   if (!name) return kind === "argument" ? "Set in the code that starts Hassette" : "Set outside the config files";
   return `From ${kind === "env_file" ? fileName(name) : name}`;
-}
-
-/** "front", "front and back", "front, side and back" */
-const listed = (names: string[]) =>
-  names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
-
-function About({ text }: { text: string }) {
-  return (
-    <span className="whitespace-pre-line">
-      {parseRstInline(text).map((segment, index) =>
-        segment.kind === "code" ? <code key={index}>{segment.text}</code> : segment.text,
-      )}
-    </span>
-  );
 }
 
 function Values({ setting }: { setting: AppSetting }) {
@@ -64,7 +51,13 @@ function SettingsPanel({ settings }: { settings: AppSetting[] }) {
           key={setting.name}
           testId={`app-setting-${setting.name}`}
           name={<code>{setting.name}</code>}
-          about={setting.about ? <About text={setting.about} /> : undefined}
+          about={
+            setting.about ? (
+              <span className="whitespace-pre-line">
+                <RstText text={setting.about} />
+              </span>
+            ) : undefined
+          }
           value={<Values setting={setting} />}
           own={isOverride(setting)}
         />
@@ -106,7 +99,7 @@ export function ConfigTab({ appKey, instanceName }: Props) {
       )}
       {stopped.length > 0 && (
         <p className="text-[15px] text-[var(--look-ink-dim)]" data-testid="config-tab-stopped">
-          Only what {listed(stopped)}&rsquo;s config sets is known, because{" "}
+          Only what {nameList(stopped)}&rsquo;s config sets is known, because{" "}
           {stopped.length === 1 ? "it isn't" : "they aren't"} running. The other settings are shown at their defaults.
         </p>
       )}

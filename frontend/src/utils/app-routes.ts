@@ -29,13 +29,14 @@ export interface NavPage {
 
 export const NAV_PAGES: readonly NavPage[] = [
   { path: "/apps", label: "Apps", testId: "nav-apps" },
-  { path: "/handlers", label: "Handlers", testId: "nav-handlers" },
   { path: "/logs", label: "Logs", testId: "nav-logs" },
   { path: "/config", label: "Config", testId: "nav-config" },
   { path: "/diagnostics", label: "Diagnostics", testId: "nav-diagnostics" },
 ];
 
 export const HOME_PATH = "/apps";
+/** The removed Handlers page's address, which old links still point at. */
+export const HANDLERS_PATH = "/handlers";
 export const CONFIG_PATH = "/config";
 export const LOGIN_PATH = "/login";
 
@@ -84,6 +85,23 @@ export function executionPath(
   query?: RouteQuery,
 ): string {
   return `/apps/${appKey}/handlers/${kind}/${handlerId}/exec/${executionId}` + buildQuery(query);
+}
+
+/**
+ * Where an old `/handlers` link goes. One filtered to an app opens that app, whose page lists its handlers and jobs;
+ * any other opens Apps. A search carries over to the page it lands on, and so does the time range.
+ */
+export function handlersRedirectPath(search: string): string {
+  const old = new URLSearchParams(search);
+  const app = old.get("app");
+  const path = app ? `/apps/${encodeURIComponent(app)}` : HOME_PATH;
+  return path + buildQuery({ search: old.get("search"), window: old.get("window") });
+}
+
+/** The app whose App Detail page a path shows, on any of its tabs, or `null` elsewhere. */
+export function appKeyOfPath(pathname: string): string | null {
+  const [root, key] = pathname.split("/").filter(Boolean);
+  return root === "apps" && key !== undefined ? key : null;
 }
 
 /** What Logs shows around a moment: every app's lines a few minutes either side. */

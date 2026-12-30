@@ -153,7 +153,7 @@ handler accumulates cancelled invocations. Cancelled is a persisted execution
 status, not a live counter. The telemetry database records each one, and the
 monitoring UI surfaces a cancelled count separate from failures.
 
-A `restart` handler working as designed shows many cancelled runs and no failures. Cancellation is the intended outcome, so it never counts against the success rate. In the monitoring UI, **Show: Cancelled or skipped** on the app's page lists those runs.
+A `restart` handler working as designed shows many cancelled runs and no failures. Cancellation is the intended outcome, so it never counts as a failure. In the monitoring UI, **Show: Cancelled or skipped** on the app's page lists those runs.
 
 ### Stall detection
 

@@ -9,7 +9,7 @@ describe("ErrorAlert", () => {
     const el = getByRole("alert");
     expect(el.textContent).toBe("boom");
     expect(el.dataset.testid).toBe("err");
-    expect(el.className).toContain("bg-[var(--destructive-bg)]");
+    expect(el.className).toContain("bg-[var(--look-head-bad)]");
     expect(el.className).toContain("text-foreground");
   });
 });

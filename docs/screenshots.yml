@@ -125,12 +125,6 @@
   wait: 2000
   wait_for: "document.querySelector('[data-testid=\"apps-list\"]')"
 
-- url: "http://localhost:{port}/handlers"
-  output: docs/_static/web_ui_handlers.png
-  width: 1400
-  height: 900
-  wait: 2000
-
 - url: "http://localhost:{port}/logs"
   output: docs/_static/web_ui_logs.png
   width: 1400
@@ -266,7 +260,8 @@
   output: docs/_static/web_ui_execution_detail.png
   selector: "[data-testid='activity-run']:has([data-testid='opened-run'])"
   width: 1400
-  height: 1300
+  # Taller than the opened run, or the sticky top bar is drawn across it.
+  height: 2400
   wait: 4000
   wait_for: "document.querySelector('[data-testid=\"opened-run\"]')"
 
@@ -285,26 +280,6 @@
   height: 900
   wait: 6000
   wait_for: "document.querySelector('[data-testid=\"activity-run\"]')"
-
-# ===========================================================================
-# Cancelled runs (restart/replace overlap modes)
-# bus_overlap and scheduler_overlap self-drive restart-mode handlers and jobs.
-# Both are autostart=false (too noisy for the log page), so the JS starts them
-# through the API and waits for cancellations to pile up. Crop to the scroll
-# wrapper (bounded by max-height) rather than the inner table container.
-# ===========================================================================
-- url: "http://localhost:{port}/handlers"
-  output: docs/_static/web_ui_handlers_cancelled.png
-  selector: "[data-testid='table-card-scroll']"
-  width: 1400
-  height: 900
-  wait: 2000
-  javascript: >-
-    (async()=>{
-    await fetch('/api/apps/bus_overlap/start',{method:'POST'});
-    await fetch('/api/apps/scheduler_overlap/start',{method:'POST'});
-    await new Promise(r=>setTimeout(r,12000));
-    })()
 
 # ===========================================================================
 # Blocking calls: Diagnostics' Details tab

@@ -2,10 +2,11 @@
 
 import type { DiagnosticsHistory, Freeze } from "@/api/endpoints";
 import { clockTime } from "@/utils/day-time";
+import { nameList } from "@/utils/format";
 
 import { type CounterRow, losses } from "./counters-model";
 import { type Part, PARTS, SERVICE_IF_BROKEN } from "./parts";
-import { countedText, freezeText, joined, lengthText } from "./words";
+import { countedText, freezeText, lengthText } from "./words";
 
 export interface ActivityEntry {
   key: string;
@@ -126,7 +127,7 @@ export function freezeEntry(freeze: Freeze, appName: (appKey: string) => string)
 function lossEntries(counters: CounterRow[]): ActivityEntry[] {
   return losses(counters).map((loss) => {
     const parts = [...new Set(loss.rows.map((row) => row.part))];
-    const counted = joined(loss.rows.map((row) => countedText(row.name, row.count)));
+    const counted = nameList(loss.rows.map((row) => countedText(row.name, row.count)));
     const until = loss.lastTs - loss.firstTs >= MIN_SPAN_SHOWING_END_SECONDS ? `, until ${clockTime(loss.lastTs)}` : "";
     return {
       key: `loss-${loss.firstTs}`,

@@ -1,29 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { INACTIVE_STATUSES, isFailureStatus, isReloadableStatus, statusToKind, statusToVariant } from "./status";
-
-describe("statusToVariant", () => {
-  it("maps known app statuses to correct variants", () => {
-    expect(statusToVariant("running")).toBe("success");
-    expect(statusToVariant("failed")).toBe("danger");
-    expect(statusToVariant("stopped")).toBe("warning");
-    expect(statusToVariant("disabled")).toBe("neutral");
-    expect(statusToVariant("blocked")).toBe("warning");
-    expect(statusToVariant("not_started")).toBe("neutral");
-    expect(statusToVariant("starting")).toBe("neutral");
-    expect(statusToVariant("stopping")).toBe("neutral");
-    expect(statusToVariant("shutting_down")).toBe("neutral");
-  });
-
-  it("maps degraded to warning variant", () => {
-    expect(statusToVariant("degraded")).toBe("warning");
-  });
-
-  it("returns neutral for unknown status", () => {
-    // @ts-expect-error — validates that statusToVariant still rejects arbitrary strings.
-    expect(statusToVariant("exploding")).toBe("neutral");
-  });
-});
+import { isFailureStatus, isReloadableStatus } from "./status";
 
 describe("isFailureStatus", () => {
   it("treats failed, degraded, and crashed as failures", () => {
@@ -55,36 +32,5 @@ describe("isReloadableStatus", () => {
     expect(isReloadableStatus("stopped")).toBe(false);
     expect(isReloadableStatus("failed")).toBe(false);
     expect(isReloadableStatus("disabled")).toBe(false);
-  });
-});
-
-describe("statusToKind", () => {
-  it("maps degraded to warn kind", () => {
-    expect(statusToKind("degraded")).toBe("warn");
-  });
-
-  it("maps known app statuses to correct kinds", () => {
-    expect(statusToKind("running")).toBe("ok");
-    expect(statusToKind("failed")).toBe("err");
-    expect(statusToKind("blocked")).toBe("warn");
-    expect(statusToKind("stopped")).toBe("mute");
-  });
-
-  it("returns mute for an unknown status", () => {
-    // @ts-expect-error — validates that statusToKind still rejects arbitrary strings.
-    expect(statusToKind("exploding")).toBe("mute");
-  });
-});
-
-describe("INACTIVE_STATUSES", () => {
-  it("contains exactly the intentionally non-active statuses", () => {
-    expect(INACTIVE_STATUSES).toEqual(new Set(["stopped", "disabled", "shutting_down"]));
-  });
-
-  it("does not include failure states that need attention", () => {
-    expect(INACTIVE_STATUSES.has("running")).toBe(false);
-    expect(INACTIVE_STATUSES.has("failed")).toBe(false);
-    expect(INACTIVE_STATUSES.has("blocked")).toBe(false);
-    expect(INACTIVE_STATUSES.has("starting")).toBe(false);
   });
 });

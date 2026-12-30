@@ -61,10 +61,15 @@ describe("toAppItem", () => {
   it("names the one instance that didn't start", () => {
     const instances = [
       createInstance({ instance_name: "porch", status: "running" }),
-      createInstance({ instance_name: "back", status: "failed", error_message: "ConnectError" }),
+      createInstance({ instance_name: "back", status: "failed", error_type: "OSError", error_message: "refused" }),
     ];
     const { problem } = item({}, { app: { status: "degraded", instances } });
-    expect(problem?.detail).toEqual({ kind: "not_started", instance: "back", message: "ConnectError" });
+    expect(problem?.detail).toEqual({
+      kind: "not_started",
+      instance: "back",
+      errorType: "OSError",
+      message: "refused",
+    });
   });
 
   it("marks an app unchecked when a part couldn't be read", () => {

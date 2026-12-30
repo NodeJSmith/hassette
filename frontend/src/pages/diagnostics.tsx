@@ -2,11 +2,11 @@ import { useState } from "react";
 
 import { activityEntries } from "@/components/diagnostics/activity-model";
 import { DetailsTab } from "@/components/diagnostics/details-tab";
-import { Dot } from "@/components/diagnostics/dot";
 import { EventList } from "@/components/diagnostics/event-list";
 import { calmDetail, headlineFor, type PartHealth, partsHealth } from "@/components/diagnostics/health-model";
 import { PartRow } from "@/components/diagnostics/part-row";
 import { useDiagnosticsData } from "@/components/diagnostics/use-diagnostics-data";
+import { Dot } from "@/components/new-look/dot";
 import { Headline } from "@/components/new-look/headline";
 import { NewLookPage, PageTitle, SectionHeading } from "@/components/new-look/new-look-page";
 import { NothingMatches, Panel } from "@/components/new-look/panel";
@@ -17,7 +17,7 @@ import { useManifests } from "@/hooks/use-manifests";
 import { useQueryParams } from "@/hooks/use-query-params";
 import { useAppStore } from "@/state/store";
 import { DIAGNOSTICS_PATH } from "@/utils/app-routes";
-import { clockTime, dayLabel } from "@/utils/day-time";
+import { clockTime, dayAtTime } from "@/utils/day-time";
 import { MS_PER_SECOND } from "@/utils/format";
 
 type DiagnosticsTab = "overview" | "details";
@@ -32,9 +32,7 @@ function diagnosticsHref(query: Record<string, string>, windowParam: string | nu
 
 /** "Hassette 0.60.0, running since today at 3:12 AM". */
 function runningSince(version: string, startedAt: number, nowMs: number): string {
-  const day = dayLabel(startedAt, nowMs);
-  const when = day === "Today" || day === "Yesterday" ? day.toLowerCase() : day;
-  return `Hassette ${version}, running since ${when} at ${clockTime(startedAt)}`;
+  return `Hassette ${version}, running since ${dayAtTime(startedAt, nowMs, clockTime(startedAt))}`;
 }
 
 export function DiagnosticsPage() {

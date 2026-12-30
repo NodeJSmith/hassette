@@ -3,6 +3,7 @@
 import type { LogCountGroup, LogEntry, LogsQuery } from "@/api/endpoints";
 import { dayLabel, momentText } from "@/utils/day-time";
 import { lastDotSegment, pluralize } from "@/utils/format";
+import { LOG_LEVELS } from "@/utils/log-levels";
 
 /** The app key the server reads as "lines no app owns"; here it means every line Hassette itself wrote. */
 export const HASSETTE_APP = "__hassette__";
@@ -162,14 +163,6 @@ export interface LogSection {
   entries: LogEntry[];
 }
 
-const LEVEL_HEADINGS: Record<ApiLevel, string> = {
-  CRITICAL: "Critical",
-  ERROR: "Error",
-  WARNING: "Warning",
-  INFO: "Info",
-  DEBUG: "Debug",
-};
-
 /** Splits the sorted lines under their headings, keeping the server's order. */
 export function logSections(
   entries: readonly LogEntry[],
@@ -180,7 +173,7 @@ export function logSections(
   const headingOf: Record<LogSort, (entry: LogEntry) => string> = {
     newest: (entry) => dayLabel(entry.timestamp, nowMs),
     oldest: (entry) => dayLabel(entry.timestamp, nowMs),
-    level: (entry) => LEVEL_HEADINGS[entry.level],
+    level: (entry) => LOG_LEVELS[entry.level].word,
     app: (entry) => appName(entry.app_key ?? null),
     handler: (entry) => (entry.handler ? lastDotSegment(entry.handler.handler_method) : "Outside a handler"),
   };

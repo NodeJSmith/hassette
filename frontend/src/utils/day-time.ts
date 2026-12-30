@@ -1,4 +1,4 @@
-/** Times as the redesigned pages show them: 12-hour, with the day as "Today", "Yesterday" or a date. */
+/** Times as the pages show them: 12-hour, with the day as "Today", "Yesterday" or a date. */
 
 import { MS_PER_SECOND } from "./format";
 
@@ -45,9 +45,8 @@ export function dayAndTime(ts: number, nowMs: number): string {
 }
 
 /** The time as it reads inside a sentence: "today at 3:12 AM", "yesterday at 9:00 PM", "on Dec 24 at 5:10 PM". */
-export function momentText(ts: number, nowMs: number): string {
-  const day = dayName(ts, nowMs);
-  return `${day === "Earlier" ? `on ${monthAndDay(ts)}` : day.toLowerCase()} at ${clockTime(ts)}`;
+export function momentText(ts: number, nowMs: number, time: string = clockTime(ts)): string {
+  return `${dayName(ts, nowMs) === "Earlier" ? "on " : ""}${dayAtTime(ts, nowMs, time)}`;
 }
 
 /** When something happens, inside a sentence: "today 4:14 PM", "tomorrow 2:15 AM", "Dec 24 5:10 PM". */

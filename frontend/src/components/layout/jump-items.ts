@@ -1,13 +1,22 @@
 import { toast } from "sonner";
 
-import { type AppManifest, type CalledDevice, type JobData, type ListenerData, stopApp } from "@/api/endpoints";
+import {
+  type AppManifest,
+  type AppStatus,
+  type CalledDevice,
+  type JobData,
+  type ListenerData,
+  type ResourceStatus,
+  stopApp,
+  stopInstance,
+} from "@/api/endpoints";
 import type { LiveAppStatus } from "@/state/store";
 import { appLiveStatus, instanceLiveStatus } from "@/utils/app-data";
 import { appDetailPath, type HandlerKind, handlerPath, NAV_PAGES } from "@/utils/app-routes";
-import { DOCS_URL } from "@/utils/constants";
-import { lastDotSegment, pluralize } from "@/utils/format";
+import { DOCS_URL, RELOAD_ALL_CONFIRM } from "@/utils/constants";
+import { lastDotSegment, nameList, pluralize } from "@/utils/format";
 import { reloadAllWithToast, reloadChangedWithToast } from "@/utils/reload";
-import { isFailureStatus } from "@/utils/status";
+import { DOWN_STATUSES, isFailureStatus, STATUS_WORDS } from "@/utils/status";
 
 export interface JumpItem {
   id: string;
@@ -16,6 +25,8 @@ export interface JumpItem {
   code?: boolean;
   /** What it is, at the far end of the row. */
   what?: string;
+  /** Asked before `run`. */
+  confirm?: { title: string; body: string; label: string; destructive?: boolean };
   run: () => void;
 }
 
@@ -45,8 +56,8 @@ function appNames(manifests: AppManifest[]): Map<string, string> {
 }
 
 /** A status worth naming beside an app. A running one says nothing. */
-function statusNote(status: string): string | undefined {
-  return status === "running" ? undefined : `${status.charAt(0).toUpperCase()}${status.slice(1)}`;
+function statusNote(status: AppStatus | ResourceStatus): string | undefined {
+  return status === "running" ? undefined : STATUS_WORDS[status];
 }
 
 function appItems({ manifests, appStatuses, navigate }: JumpSources, matches: (text: string) => boolean): JumpItem[] {
@@ -158,26 +169,71 @@ function pageItems({ navigate }: JumpSources): JumpItem[] {
   return NAV_PAGES.map((page) => ({ id: `page-${page.label}`, label: page.label, run: () => navigate(page.path) }));
 }
 
-/** Stops each app, and says which ones didn't stop. */
-async function stopWithToast(appKeys: string[]): Promise<void> {
-  const results = await Promise.allSettled(appKeys.map((key) => stopApp(key)));
-  const stuck = appKeys.filter((_, i) => results[i].status === "rejected");
-  if (stuck.length > 0) toast.error(`Couldn't stop ${stuck.join(", ")}`);
+/** One thing to stop: a whole app, or one failed instance of an app whose others run. */
+interface StopTarget {
+  /** How the question and a failure name it. */
+  name: string;
+  stop: () => Promise<unknown>;
+  /** Set when the app's other instances are left running. */
+  oneInstance?: boolean;
 }
 
-function actionItems({ manifests, appStatuses }: JumpSources): JumpItem[] {
+/** Stops each target, and says which ones didn't stop. */
+async function stopWithToast(targets: StopTarget[]): Promise<void> {
+  const results = await Promise.allSettled(targets.map((target) => target.stop()));
+  const stuck = targets.filter((_, i) => results[i].status === "rejected").map((target) => target.name);
+  if (stuck.length > 0) toast.error(`Couldn't stop ${nameList(stuck)}`);
+}
+
+/** What stopping the failing apps stops. A degraded app loses only the instances that are down. */
+function failingTargets({ manifests, appStatuses }: JumpSources): StopTarget[] {
+  return manifests.flatMap((m) => {
+    // Live status, not m.status — see appLiveStatus for why the cached manifest can be stale.
+    const status = appLiveStatus(appStatuses, m);
+    if (!isFailureStatus(status)) return [];
+    const down = (m.instances ?? []).filter((i) => DOWN_STATUSES.has(instanceLiveStatus(appStatuses, m, i)));
+    if (status !== "degraded" || down.length === 0) return [{ name: m.app_key, stop: () => stopApp(m.app_key) }];
+    return down.map((i) => ({
+      name: `${i.instance_name} of ${m.app_key}`,
+      stop: () => stopInstance(m.app_key, i.instance_name),
+      oneInstance: true,
+    }));
+  });
+}
+
+function stopFailingItem(sources: JumpSources): JumpItem {
+  const targets = failingTargets(sources);
+  const partly = targets.some((target) => target.oneInstance);
+  const names = targets.map((target) => target.name);
+  return {
+    id: "action-stop-failing",
+    label: "Stop all failing apps",
+    confirm:
+      targets.length === 0
+        ? undefined
+        : {
+            title: "Stop all failing apps?",
+            body: `Stops ${nameList(names)}.${partly ? " The other instances keep running." : ""}`,
+            label: "Stop",
+            destructive: true,
+          },
+    run: () => {
+      if (targets.length === 0) toast.info("No apps are failing");
+      else void stopWithToast(targets);
+    },
+  };
+}
+
+function actionItems(sources: JumpSources): JumpItem[] {
   return [
     { id: "action-reload-changed", label: "Reload changed apps", run: () => void reloadChangedWithToast() },
-    { id: "action-reload-all", label: "Reload all apps", run: () => void reloadAllWithToast() },
     {
-      id: "action-stop-failing",
-      label: "Stop all failing apps",
-      run: () => {
-        // Live status, not m.status — see appLiveStatus for why the cached manifest can be stale.
-        const failing = manifests.filter((m) => isFailureStatus(appLiveStatus(appStatuses, m)));
-        void stopWithToast(failing.map((m) => m.app_key));
-      },
+      id: "action-reload-all",
+      label: "Reload all apps",
+      confirm: RELOAD_ALL_CONFIRM,
+      run: () => void reloadAllWithToast(),
     },
+    stopFailingItem(sources),
     { id: "action-open-docs", label: "Open the docs", run: () => window.open(DOCS_URL, "_blank", "noreferrer") },
   ];
 }

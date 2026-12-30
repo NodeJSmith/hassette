@@ -1486,8 +1486,8 @@ export interface components {
          * @description One configured instance of an app and its lifecycle status.
          *
          *     Nested in ``AppSummary.instances``: configured instances in config order, then orphans by name.
-         *     ``error_message`` and ``error_traceback`` describe why the instance failed, and are ``None`` unless ``status`` is
-         *     ``failed``.
+         *     ``error_message``, ``error_type`` and ``error_traceback`` describe why the instance failed, and are ``None`` unless
+         *     ``status`` is ``failed``.
          */
         AppInstance: {
             /** App Key */
@@ -1499,6 +1499,11 @@ export interface components {
             status: components["schemas"]["ResourceStatus"];
             /** Error Message */
             error_message?: string | null;
+            /**
+             * Error Type
+             * @description The type name of the exception that failed the instance, such as ``ValueError``.
+             */
+            error_type?: string | null;
             /** Error Traceback */
             error_traceback?: string | null;
             /** Owner Id */

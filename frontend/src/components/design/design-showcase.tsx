@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 export const DESIGN_SECTION_CLASS = "flex flex-col gap-6";
 
 export const DESIGN_HEADING_CLASS =
-  "m-0 font-[family-name:var(--font-heading)] text-[length:var(--text-h2)] font-semibold leading-[var(--text-h2-leading)] tracking-[var(--text-h2-tracking)] text-foreground";
+  "m-0 text-[length:var(--text-h2)] font-semibold leading-[var(--text-h2-leading)] tracking-[var(--text-h2-tracking)] text-foreground";
 
 const DESIGN_GROUP_CLASS = "flex flex-col gap-3";
 

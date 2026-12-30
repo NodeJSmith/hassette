@@ -9,10 +9,12 @@ import { cn } from "@/lib/utils";
 import { handleUnauthorized } from "../../api/client";
 import type { AppSourceData } from "../../api/endpoints";
 import { getAppSource } from "../../api/endpoints";
+import { useCopy } from "../../hooks/use-copy";
 import { useQueryParams } from "../../hooks/use-query-params";
 import { parseSourceLocation } from "../../utils/format";
 import type { HandlerLine } from "../../utils/handler-lines";
 import { getShikiHighlighter, SHIKI_THEMES } from "../../utils/shiki";
+import { ErrorAlert } from "../shared/error-alert";
 import { Spinner } from "../shared/spinner";
 
 interface Props {
@@ -67,6 +69,7 @@ export function CodeTab({ appKey, lines }: Props) {
   const [error, setError] = useState<string | null>(null);
   const [source, setSource] = useState<AppSourceData | null>(null);
   const [highlightedHtml, setHighlightedHtml] = useState<string | null>(null);
+  const { copied, copy } = useCopy(source?.filename ?? "");
 
   useEffect(() => {
     const controller = new AbortController();
@@ -127,9 +130,9 @@ export function CodeTab({ appKey, lines }: Props) {
 
   if (error) {
     return (
-      <p className="mt-4 text-[var(--look-ink-dim)]" data-testid="code-tab-error">
-        {error}
-      </p>
+      <div className="mt-4">
+        <ErrorAlert data-testid="code-tab-error">{error}</ErrorAlert>
+      </div>
     );
   }
 
@@ -168,9 +171,9 @@ export function CodeTab({ appKey, lines }: Props) {
             type="button"
             className={cn(TEXT_LINK_CLASS, "min-h-9 max-mobile:min-h-11")}
             data-testid="copy-path-btn"
-            onClick={() => void navigator.clipboard.writeText(source.filename)}
+            onClick={() => void copy()}
           >
-            Copy path
+            {copied ? "Copied" : "Copy path"}
           </button>
         </div>
         <div

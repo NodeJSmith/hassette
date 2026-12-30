@@ -15,9 +15,9 @@ import { FULL_PAGE_CLASS, FULL_PAGE_TITLE_CLASS } from "./full-page-card";
 // theme changes to Card reach the login view too. The element stays a <form>, which is why
 // cardVariants() is composed here instead of rendering <Card>.
 const CARD_CLASS = cn(cardVariants(), "flex w-full max-w-sm flex-col gap-4 p-6");
-const LABEL_CLASS = "text-sm font-medium text-foreground-secondary";
+const LABEL_CLASS = "text-sm font-medium text-[var(--look-ink-detail)]";
 const INPUT_CLASS =
-  "w-full rounded-md border border-[var(--line-1)] bg-[var(--bg-sunken)] px-3 py-2 text-sm text-[var(--ink-1)] outline-none transition-colors placeholder:text-[var(--ink-4)] focus-visible:border-[var(--accent)] focus-visible:ring-2 focus-visible:ring-[var(--accent-soft)]";
+  "w-full rounded-md border border-[var(--look-edge)] bg-[var(--look-page)] px-3 py-2 text-sm text-[var(--look-ink)] outline-none transition-colors focus-visible:border-[var(--look-accent)] focus-visible:ring-2 focus-visible:ring-[var(--look-accent-bg)]";
 
 export function LoginPage() {
   useDocumentTitle("Log in");
@@ -45,8 +45,8 @@ export function LoginPage() {
   return (
     <div className={FULL_PAGE_CLASS} data-testid="login-page">
       <form className={CARD_CLASS} onSubmit={(e) => void handleSubmit(e)}>
-        <h1 className={FULL_PAGE_TITLE_CLASS}>log in</h1>
-        <p className="text-sm text-foreground-secondary">
+        <h1 className={FULL_PAGE_TITLE_CLASS}>Log in</h1>
+        <p className="text-sm text-[var(--look-ink-detail)]">
           Paste the token from the hassette startup log (or <code>docker logs</code> output).
         </p>
         <div className="flex flex-col gap-1">

@@ -4,10 +4,11 @@ import type { DiagnosticsHistory, ResourceStatus } from "@/api/endpoints";
 import type { HeadlineTone } from "@/components/new-look/headline";
 import type { ConnectionStatus } from "@/state/store";
 import { clockTime } from "@/utils/day-time";
+import { nameList } from "@/utils/format";
 
 import type { CounterRow } from "./counters-model";
 import { type Part, PART_NAMES, PARTS, SERVICE_IF_BROKEN } from "./parts";
-import { countedText, joined, timesText } from "./words";
+import { countedText, timesText } from "./words";
 
 export interface Service {
   name: string;
@@ -117,7 +118,7 @@ function partHealth(part: Part, input: HealthInput): PartHealth {
   const lost = input.counters.filter((row) => row.part === part && row.kind === "loss" && row.count > 0);
   if (lost.length > 0) {
     const counted = lost.map((row) => countedText(row.name, row.count));
-    return health("warn", "Records lost", `${joined(counted)} ${input.range}.`);
+    return health("warn", "Records lost", `${nameList(counted)} ${input.range}.`);
   }
 
   const since = part === "Home Assistant" ? input.connectedSince : null;
@@ -140,7 +141,7 @@ export function calmDetail(history: DiagnosticsHistory, range: string, sinceRest
   // The restart that began this run of Hassette isn't something that happened since it.
   const restarts = sinceRestart ? 0 : history.restarts.length;
   const restarted = `restarted ${restarts >= RESTARTS_LISTED ? "at least " : ""}${timesText(restarts)}`;
-  const said = joined(
+  const said = nameList(
     [lost ? `lost Home Assistant ${timesText(lost)}` : "", restarts ? restarted : ""].filter(Boolean),
   );
   if (said) return `It ${said} ${range}.`;
@@ -178,7 +179,7 @@ export function headlineFor(input: HeadlineInput, parts: PartHealth[]): Diagnost
   if (broken.length > 0) {
     const [first, ...others] = broken;
     const also = others.length
-      ? ` ${joined(others.map((part) => part.part))} ${others.length === 1 ? "isn’t" : "aren’t"} working either.`
+      ? ` ${nameList(others.map((part) => part.part))} ${others.length === 1 ? "isn’t" : "aren’t"} working either.`
       : "";
     if (first.part === "Home Assistant" && input.homeAssistantConnected === false) {
       const dropped = input.disconnectedSince
@@ -208,7 +209,7 @@ export function headlineFor(input: HeadlineInput, parts: PartHealth[]): Diagnost
   }
   const lost = input.counters.filter((row) => row.kind === "loss" && row.count > 0);
   if (lost.length > 0) {
-    const counted = joined(lost.map((row) => countedText(row.name, row.count)));
+    const counted = nameList(lost.map((row) => countedText(row.name, row.count)));
     // The sentence about the range names it, so the counts only do when there's no such sentence.
     const detail = input.calm ? `${counted}. ${input.calm}` : `${counted} ${input.range}.`;
     return { tone: "warn", title: "Some history is missing.", detail };

@@ -55,6 +55,8 @@ class AppInstanceInfo:
     """The live exception that failed this instance. In-process only; never serialized."""
     error_message: str | None = None
     """Serializable text form of ``error``'s message, which the web API and CLI read."""
+    error_type: str | None = None
+    """``error``'s type name, which the web API reads."""
     error_traceback: str | None = None
     """Serializable text form of ``error``'s traceback, which the web API and CLI read."""
     owner_id: str | None = None

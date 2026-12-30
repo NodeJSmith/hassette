@@ -1,4 +1,4 @@
-import { act, render, screen } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import type * as React from "react";
@@ -202,7 +202,7 @@ describe("App — visibilitychange tick recovery", () => {
 
     Object.defineProperty(document, "hidden", { value: false, writable: true, configurable: true });
 
-    // Smoke test only — tick-increment re-render behavior is covered in useRelativeTime's own tests.
+    // Smoke test only: the handler runs without error.
     act(() => {
       handlers.forEach((handler) => handler(new Event("visibilitychange")));
     });
@@ -308,6 +308,36 @@ describe("App — Jump to", () => {
     await user.click(device);
     expect(mockNavigate).toHaveBeenCalledWith("/apps?search=Stair%20ceiling");
     expect(screen.queryByRole("dialog", { name: JUMP_DIALOG_NAME })).toBeNull();
+  });
+
+  it.each([
+    ["cancel", 0],
+    ["confirm", 1],
+  ])("asks before reloading every app: %s", async (choice, reloads) => {
+    const user = userEvent.setup();
+    let requests = 0;
+    server.use(
+      http.post("/api/apps/reload", () => {
+        requests += 1;
+        return HttpResponse.json({ apps: [] });
+      }),
+    );
+    render(<App />);
+
+    const opener = screen.getByTestId("jump-to");
+    await user.click(opener);
+    await user.click(await screen.findByTestId("jump-result-action-reload-all"));
+    const question = await screen.findByRole("alertdialog", { name: "Reload every app?" });
+    expect(requests).toBe(0);
+    await user.click(
+      choice === "cancel"
+        ? within(question).getByRole("button", { name: "Cancel" })
+        : within(question).getByTestId("confirm-jump-action"),
+    );
+
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+    await waitFor(() => expect(requests).toBe(reloads));
+    expect(document.activeElement).toBe(opener);
   });
 
   it("opens a multi-instance app's handler on its own instance, and tells alike rows apart", async () => {
@@ -473,6 +503,22 @@ describe("App — FailedAppsAlert", () => {
     render(<App />);
     const banner = await screen.findByTestId(ALERT_BANNER_TESTID);
     expect(banner.textContent).toContain("degraded_app");
+  });
+
+  it.each([
+    ["/apps/failed_app", false],
+    ["/apps/failed_app/logs", false],
+    ["/apps/other_app", true],
+  ])("says a failed app once: on %s the banner shows is %s", async (path, shown) => {
+    // A second failed app, so the banner is there to wait for on every page.
+    seedManifests([
+      createAppSummary({ app_key: "failed_app", display_name: "Failed App", status: "failed" }),
+      createAppSummary({ app_key: "broken_app", display_name: "Broken App", status: "failed" }),
+    ]);
+    mockUseLocation.mockReturnValue([path, vi.fn()]);
+    render(<App />);
+    const banner = await screen.findByTestId(ALERT_BANNER_TESTID);
+    expect(banner.textContent?.includes("failed_app")).toBe(shown);
   });
 
   it("includes a failed app in the failure banner", async () => {

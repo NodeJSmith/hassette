@@ -49,6 +49,11 @@ const rejected = createApiWrite({
 });
 
 describe("headlineFor", () => {
+  it("names the type of the error that stopped it from starting", () => {
+    const text = headline({ notWorking: { title: "It didn't start.", message: "boom", errorType: "ValueError" } });
+    expect(text.detail).toEqual([{ code: "ValueError" }, ": boom."]);
+  });
+
   it("puts an app that isn't working before anything it ran", () => {
     const text = headline({ notWorking: { title: "It didn't start.", message: "boom" } });
 

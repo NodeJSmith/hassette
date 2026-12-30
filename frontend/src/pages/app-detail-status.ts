@@ -2,25 +2,16 @@
 
 import type { AppManifest, TimelineEntry } from "@/api/endpoints";
 import type { LiveAppStatus } from "@/state/store";
-import { appLiveStatus, appNeedsRestart, instanceLiveError, instanceLiveStatus } from "@/utils/app-data";
+import { appLiveStatus, appNeedsRestart, instanceLiveStatus, startFailure } from "@/utils/app-data";
 import { clockTime, dayAtTime } from "@/utils/day-time";
+import { nameList } from "@/utils/format";
 import { instanceStates, stateSentence } from "@/utils/instances";
-import { DOWN_STATUSES } from "@/utils/status";
+import { DOWN_STATUSES, STATUS_WORDS } from "@/utils/status";
 
 import type { NotWorking } from "./app-detail-model";
 
-const STATUS_WORDS: Record<string, string> = {
-  running: "Running",
-  starting: "Starting",
-  stopping: "Stopping",
-  stopped: "Stopped",
-  not_started: "Not started",
-  disabled: "Turned off in the config",
-  blocked: "Blocked",
-  failed: "Failed",
-  crashed: "Crashed",
-  degraded: "Partly running",
-};
+/** The header's words, which say where a disabled app was turned off. */
+const HEADER_WORDS: Record<string, string> = { ...STATUS_WORDS, disabled: "Turned off in the config" };
 
 export function appState(manifest: AppManifest, instanceName: string | undefined, live: LiveAppStatus) {
   const row = {
@@ -50,10 +41,11 @@ export function notWorkingOf(manifest: AppManifest, state: AppState, live: LiveA
   if (restart.count > 0) return { title: "It needs a Hassette restart.", message: restart.flag?.reason ?? null };
   if (state.status === "blocked") return { title: "It's blocked.", message: manifest.block_reason ?? null };
   if (down.length === 0 && !DOWN_STATUSES.has(state.status)) return null;
-  const [first] = down;
-  const message = (first && instanceLiveError(live, row, first)) ?? manifest.error_message ?? null;
-  if (down.length === 0 || down.length === instances.length) return { title: "It didn't start.", message };
-  return { title: `${down.map((instance) => instance.instance_name).join(", ")} didn't start.`, message };
+  const title =
+    down.length === 0 || down.length === instances.length
+      ? "It didn't start."
+      : `${nameList(down.map((instance) => instance.instance_name))} didn't start.`;
+  return { title, ...startFailure(live, manifest, down[0]) };
 }
 
 /** Why an app that isn't broken isn't running. */
@@ -71,7 +63,7 @@ export function statusText(
   nowMs: number,
 ): string {
   if (manifest.in_current_config === false) return "Not in the config";
-  const words = STATUS_WORDS[state.status] ?? state.status;
+  const words = HEADER_WORDS[state.status] ?? state.status;
   const names = state.instances.map((instance) => instance.instance_name);
   if (names.length > 1) return severalText(state, changes, nowMs);
   if (state.status !== "running") return words;
@@ -92,9 +84,9 @@ function since(names: readonly string[], changes: readonly TimelineEntry[], nowM
 
 /** Several instances at once: how many run, and what the others are doing. */
 function severalText(state: AppState, changes: readonly TimelineEntry[], nowMs: number): string {
-  if (state.status === "blocked") return STATUS_WORDS.blocked;
+  if (state.status === "blocked") return HEADER_WORDS.blocked;
   const running = state.all.filter((instance) => instance.status === "running" && !instance.needsRestart);
-  const off = state.status === "disabled" ? ` ${STATUS_WORDS.disabled}.` : "";
+  const off = state.status === "disabled" ? ` ${HEADER_WORDS.disabled}.` : "";
   if (running.length === state.all.length) {
     const names = running.map((instance) => instance.name);
     return `All ${running.length} running${since(names, changes, nowMs)}${off && `.${off}`}`;

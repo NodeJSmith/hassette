@@ -6,15 +6,15 @@ Three things go wrong with handlers: they don't fire, they fire but error, or th
 
 | Symptom | Check | What to look for |
 |---|---|---|
-| Handler never fires | Handlers page (sidebar > Handlers) | Missing from list, or zero invocations |
+| Handler never fires | The app's page | No line for the handler, or a line that says **No runs** |
 | Handler fires but errors | The app's page | The headline names it, and its run shows the traceback |
 | Handler fires too often | The app's page | A long list of runs in Activity |
 
 ## Common Causes
 
-**Missing `name=` on subscription.** `Bus` registration raises `TypeError` if `name=` is omitted, or [`ListenerNameRequiredError`][hassette.exceptions.ListenerNameRequiredError] if it is empty. The handler never appears in the Handlers page. Add `name="descriptive_name"` to the `bus.on_state_change()` call. See [handler registration](../core-concepts/bus/handlers.md) for the full signature.
+**Missing `name=` on subscription.** `Bus` registration raises `TypeError` if `name=` is omitted, or [`ListenerNameRequiredError`][hassette.exceptions.ListenerNameRequiredError] if it is empty. The app's page has no line for the handler. Add `name="descriptive_name"` to the `bus.on_state_change()` call. See [handler registration](../core-concepts/bus/handlers.md) for the full signature.
 
-**Wrong entity pattern.** The handler is registered for `"light.kitchen"` but the entity is `"light.kitchen_ceiling"`. The handler exists in the Handlers page but shows zero invocations. Check the listener's trigger column for the exact pattern that was registered, then correct it in the source.
+**Wrong entity pattern.** The handler is registered for `"light.kitchen"` but the entity is `"light.kitchen_ceiling"`. The handler's line says **No runs**. Read the trigger under its name, or [pick the line](#reading-an-apps-page) for the full entity ids, then correct the pattern in the source.
 
 **`changed_to` literal doesn't fit the state.** Home Assistant state values are strings. Bool and number literals are coerced first, so `changed_to=True` matches `"on"`, but only boolean-like strings (`on/off`, `true/false`, `yes/no`, `1/0`) coerce. On an entity reporting `"open"` or `"home"`, `changed_to=True` never matches. Use the exact state string. See [literal coercion](../core-concepts/bus/predicate-reference.md#literal-coercion).
 
@@ -24,31 +24,17 @@ Three things go wrong with handlers: they don't fire, they fire but error, or th
 
 **Handler fires too often.** A noisy entity fires the handler on every update, and its runs fill Activity. [Picking the handler](#reading-an-apps-page) shows whether `debounce` or `throttle` is set. If neither is, add one to the registration. `debounce=` waits until events go quiet, then runs once. `throttle=` runs at most once per interval and drops the rest. See [shared parameters](../core-concepts/bus/methods.md#shared-parameters) for both. To skip events the handler doesn't need, narrow the registration with `changed_to=` or a `where=` predicate. [Filtering & Predicates](../core-concepts/bus/filtering.md) covers both options.
 
-## Using the Handlers Page
-
-![Handlers page](../../_static/web_ui_handlers.png)
-
-Open **Handlers** in the sidebar. The page shows every registered event handler and scheduled job across all your apps in one table.
-
-Find your handler by searching the name box or filtering by app with the **App** column dropdown. The table shows:
-
-- **Runs**: total invocations in the current time window. Zero means the handler has never fired, or the time window is too narrow.
-- **Failed**: count of invocations that raised an unhandled exception. Shown in red when non-zero.
-- **err %**: failed divided by runs, as a percentage.
-
-Rows with any failure are highlighted in red. Click the handler name to go to its app's page with that handler picked.
-
-The time window for all counts comes from the time range in the top bar. If you see zero runs for a handler you expect to have fired, select **7d**, the widest preset the UI offers. A handler that last fired more than 7 days ago still shows zero runs. **Since restart**, the default, covers only the time since Hassette last started. After a recent restart, it hides older invocations.
-
 ## Reading an App's Page
 
-Open the app from the Apps page. The **Activity** tab opens first.
+Open the app from the Apps page, or press Ctrl+K (Cmd+K on macOS) and type the handler's name. The **Activity** tab opens first.
 
 ![An app's page](../../_static/web_ui_app_detail_overview.png)
 
 The headline says what's wrong: an app that didn't start, else the latest failed run, else the latest refused call. When there's none of these in the time range, it says so and names what ran last.
 
-Under it, each handler and scheduled job has one line: its name, what triggers it in plain words, and how it's doing in the time range. A job also shows its next run. A method registered more than once, for several devices for example, still has one line. An app with [several instances](manage-apps.md#multi-instance-apps) has one line for all of them.
+The time range in the top bar covers the headline, the counts and Activity. **Since restart**, the default, covers only the time since Hassette last started. If that was less than a week ago, select **7d** to see further back. A handler that last ran before the range says **No runs**.
+
+Under the headline, each handler and scheduled job has one line: its name, what triggers it in plain words, and how it's doing in the time range. A job also shows its next run. A method registered more than once, for several devices for example, still has one line. An app with [several instances](manage-apps.md#multi-instance-apps) has one line for all of them.
 
 Click a line to pick it. The line opens, and Activity narrows to that handler. The open line shows:
 

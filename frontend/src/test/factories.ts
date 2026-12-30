@@ -15,7 +15,6 @@ import type { ConnectedData, ExecutionCompletedData } from "../api/ws-types";
 import { BUNDLE_VERSION, type ServiceStatusEntry } from "../state/store";
 import type { ExecutionKind } from "../utils/app-routes";
 import { MS_PER_SECOND } from "../utils/format";
-import type { UnifiedRow } from "../utils/handler-rows";
 
 /** Fixed epoch-seconds timestamp shared by factories that need a deterministic time value. */
 export const FIXED_TEST_TIMESTAMP = 1700000000;
@@ -253,29 +252,6 @@ export function createListener(overrides: Partial<ListenerSummary> = {}): Listen
     last_error_traceback: null,
     ...overrides,
   } satisfies ListenerSummary;
-}
-
-export function createUnifiedRow(overrides: Partial<UnifiedRow> = {}): UnifiedRow {
-  return {
-    kind: "listener",
-    id: "listener/1",
-    handlerId: 1,
-    app_key: "app_a",
-    instance_name: "inst_0",
-    name: "handler",
-    handler_method: "app.Handler.handler",
-    trigger: "state change",
-    runs: 10,
-    failed: 0,
-    timed_out: 0,
-    cancelled: 0,
-    avg_duration_ms: 50,
-    next_run_ts: null,
-    source_tier: "app",
-    schedule_status: null,
-    schedule_status_reason: null,
-    ...overrides,
-  };
 }
 
 export function createJob(overrides: Partial<JobSummary> = {}): JobSummary {

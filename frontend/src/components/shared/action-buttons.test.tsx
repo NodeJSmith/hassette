@@ -483,3 +483,25 @@ describe("ActionButtons", () => {
     expect(stopInstance).toHaveBeenCalledWith("my_app", "office");
   });
 });
+
+describe("ActionButtons filled button", () => {
+  const filled = (labels: ("start" | "stop" | "reload")[]) => {
+    const { getAllByRole } = render(
+      <ActionButtons
+        appKey="my_app"
+        actions={labels.map((action) => ({ action, label: action, ariaLabel: action }))}
+      />,
+    );
+    return getAllByRole("button")
+      .filter((button) => button.className.includes("bg-[var(--look-button)]"))
+      .map((button) => button.textContent);
+  };
+
+  it("fills Start and leaves Reload plain when both show", () => {
+    expect(filled(["start", "reload", "stop"])).toEqual(["start"]);
+  });
+
+  it("fills Reload when there's nothing to start", () => {
+    expect(filled(["reload", "stop"])).toEqual(["reload"]);
+  });
+});

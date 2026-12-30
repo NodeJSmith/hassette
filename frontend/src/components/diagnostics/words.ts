@@ -40,9 +40,3 @@ export function countedText(name: string, count: number): string {
   if (count === 1) return `${name}: 1`;
   return `${count.toLocaleString("en-US")} ${name.charAt(0).toLowerCase()}${name.slice(1)}`;
 }
-
-/** "a", "a and b", "a, b and c". */
-export function joined(items: string[]): string {
-  if (items.length < 2) return items.join("");
-  return `${items.slice(0, -1).join(", ")} and ${items[items.length - 1]}`;
-}

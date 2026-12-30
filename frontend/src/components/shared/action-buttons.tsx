@@ -13,12 +13,13 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
+import { nameList } from "@/utils/format";
 
 import { ApiError } from "../../api/client";
 import type { ActionResponse } from "../../api/endpoints";
 import { reloadApp, reloadInstance, startApp, startInstance, stopApp, stopInstance } from "../../api/endpoints";
 import { useAsyncAction } from "../../hooks/use-async-action";
-import { type ActionName, nameList, type PlannedAction } from "../../utils/instances";
+import { type ActionName, type PlannedAction } from "../../utils/instances";
 
 interface ActionConfig {
   request: (appKey: string) => Promise<ActionResponse>;
@@ -115,12 +116,14 @@ interface Props {
   actions: readonly PlannedAction[];
 }
 
-/** The header's Start, Reload and Stop pills. Stop is plain; the others are filled. */
+/** The header's Start, Reload and Stop pills. At most one is filled: Start when it's offered, else Reload. */
 export function ActionButtons({ appKey, actions }: Props) {
   const { loading, run } = useAsyncAction();
   const [asking, setAsking] = useState<PlannedAction | null>(null);
 
   const exec = ({ action, instance }: PlannedAction) => void run(() => performAction(appKey, action, instance));
+
+  const main = actions.some(({ action }) => action === "start") ? "start" : "reload";
 
   return (
     <>
@@ -132,7 +135,7 @@ export function ActionButtons({ appKey, actions }: Props) {
               key={action}
               variant="outline"
               size="sm"
-              className={action === "stop" ? PILL_CLASS : MAIN_PILL_CLASS}
+              className={action === main ? MAIN_PILL_CLASS : PILL_CLASS}
               data-testid={instance ? `btn-${action}-${appKey}-${instance}` : `btn-${action}-${appKey}`}
               disabled={loading}
               onClick={() => (planned.confirm ? setAsking(planned) : exec(planned))}

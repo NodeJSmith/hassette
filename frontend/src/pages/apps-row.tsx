@@ -4,8 +4,7 @@ import { Row } from "@/components/new-look/row";
 import { Called, Flag, HandlerName, refusalReason, RunText, unnamedCaller } from "@/components/new-look/run-text";
 import { TriggerIcon } from "@/components/new-look/trigger-icon";
 import { clockTime, dayAndTime, dayName } from "@/utils/day-time";
-import { pluralize, sentenceEnd } from "@/utils/format";
-import { nameList } from "@/utils/instances";
+import { nameList, pluralize, sentenceEnd } from "@/utils/format";
 import {
   calledParts,
   type EntityName,
@@ -51,7 +50,14 @@ function problemLine(detail: ProblemDetail, name: EntityName): ReactNode {
     case "blocked":
       return detail.reason ? (BLOCK_REASONS[detail.reason] ?? sentenceEnd(detail.reason)) : "It was blocked.";
     case "not_started":
-      return detail.message ? <>Failed to start: {sentenceEnd(detail.message)}</> : "It failed to start.";
+      if (!detail.errorType && !detail.message) return "It failed to start.";
+      return (
+        <>
+          Failed to start: {detail.errorType && <code>{detail.errorType}</code>}
+          {detail.errorType && detail.message && ": "}
+          {detail.message ? sentenceEnd(detail.message) : "."}
+        </>
+      );
     case "failed_run":
       return (
         <>
@@ -77,7 +83,7 @@ function problemSearchText(detail: ProblemDetail, name: EntityName): string {
     case "blocked":
       return detail.reason ?? "";
     case "not_started":
-      return detail.message ?? "";
+      return `${detail.errorType ?? ""} ${detail.message ?? ""}`;
     case "failed_run":
       return `${detail.handler?.handler_method ?? ""} ${detail.errorType ?? ""} ${detail.message}`;
     case "refused": {

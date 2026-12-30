@@ -4,6 +4,7 @@ import { useInfiniteQuery } from "@tanstack/react-query";
 import { useState } from "react";
 
 import { getTimeline, getTimelineCounts, type TimelineEntry, type TimelineShow } from "@/api/endpoints";
+import { Dot, type DotTone } from "@/components/new-look/dot";
 import { Dropdown, MultiDropdown } from "@/components/new-look/dropdown";
 import { FilterRow, SearchBox } from "@/components/new-look/filter-row";
 import { DayHeading, SectionHeading } from "@/components/new-look/new-look-page";
@@ -12,6 +13,7 @@ import { OpenRow } from "@/components/new-look/open-row";
 import { NothingMatches, Panel } from "@/components/new-look/panel";
 import { Flag, SentenceText } from "@/components/new-look/run-text";
 import { TEXT_LINK_CLASS } from "@/components/new-look/text-link";
+import { ErrorAlert } from "@/components/shared/error-alert";
 import { Spinner } from "@/components/shared/spinner";
 import { useScopedQuery } from "@/hooks/use-scoped-query";
 import { useTimeScope } from "@/hooks/use-time-scope";
@@ -61,15 +63,20 @@ const ROW_CLASS =
 const RAIL_CLASS =
   "relative before:absolute before:top-0 before:bottom-0 before:start-[175px] before:w-0.5 before:bg-[var(--look-line)] max-mobile:before:start-[17px]";
 
-type Dot = "good" | "warn" | "bad" | "miss" | "note" | "idle";
+type Mark = "good" | "warn" | "bad" | "miss" | "note" | "idle";
 
-const DOT_CLASS: Record<Dot, string> = {
-  good: "size-3.5 mt-[5px] ms-[3px] bg-[var(--look-good-dot)]",
-  warn: "size-3.5 mt-[5px] ms-[3px] bg-[var(--look-warn-dot)]",
-  bad: "size-3.5 mt-[5px] ms-[3px] bg-[var(--look-bad-dot)]",
-  idle: "size-3.5 mt-[5px] ms-[3px] bg-[var(--look-idle-dot)]",
-  miss: "size-3.5 mt-[5px] ms-[3px] bg-[var(--look-panel)] shadow-[inset_0_0_0_2px_var(--look-idle-dot),0_0_0_4px_var(--look-panel)]",
-  note: "size-2 mt-2 ms-1.5 bg-[var(--look-idle-dot)]",
+/** Each mark's colour and size. A near miss is a ring, and a note is smaller than a run. */
+const MARKS: Record<Mark, { tone: DotTone; className: string }> = {
+  good: { tone: "good", className: "size-3.5 mt-[5px] ms-[3px]" },
+  warn: { tone: "warn", className: "size-3.5 mt-[5px] ms-[3px]" },
+  bad: { tone: "bad", className: "size-3.5 mt-[5px] ms-[3px]" },
+  idle: { tone: "idle", className: "size-3.5 mt-[5px] ms-[3px]" },
+  miss: {
+    tone: "none",
+    className:
+      "size-3.5 mt-[5px] ms-[3px] bg-[var(--look-panel)] shadow-[inset_0_0_0_2px_var(--look-idle-dot),0_0_0_4px_var(--look-panel)]",
+  },
+  note: { tone: "idle", className: "size-2 mt-2 ms-1.5" },
 };
 
 function RowSummary({
@@ -81,7 +88,7 @@ function RowSummary({
   quiet = false,
 }: {
   ts: number;
-  dot: Dot;
+  dot: Mark;
   title: React.ReactNode;
   line?: React.ReactNode;
   flag?: React.ReactNode;
@@ -93,12 +100,9 @@ function RowSummary({
       <span className="text-end font-semibold max-mobile:col-start-2 max-mobile:row-start-1 max-mobile:text-start max-mobile:text-[15px]">
         {clockTimeSeconds(ts)}
       </span>
-      <span
-        className={cn(
-          "relative rounded-full shadow-[0_0_0_4px_var(--look-panel)] max-mobile:row-start-1",
-          DOT_CLASS[dot],
-        )}
-        aria-hidden="true"
+      <Dot
+        tone={MARKS[dot].tone}
+        className={cn("relative shadow-[0_0_0_4px_var(--look-panel)] max-mobile:row-start-1", MARKS[dot].className)}
       />
       <span className="min-w-0 max-mobile:col-start-2">
         <span className={cn("block text-[17px]", quiet ? "font-normal" : "font-semibold")}>{title}</span>
@@ -114,7 +118,7 @@ function runSummary(runs: RunEntry[], name: EntityName, instance: string | null)
   const { execution, handler } = first.run;
   const handlerName = <code>{lastDotSegment(handler.handler_method)}</code>;
   let title: React.ReactNode = handlerName;
-  let dot: Dot = "good";
+  let dot: Mark = "good";
   let flag: React.ReactNode = null;
   const refused = runs.reduce((sum, entry) => sum + entry.run.execution.refused_call_count, 0);
   if (isFailedRun(first.run)) {
@@ -356,13 +360,7 @@ export function Activity({
 
   let list: React.ReactNode;
   if (timeline.isError) {
-    list = (
-      <Panel testId="activity-error">
-        <p className="m-0 px-2 py-3.5 text-[15px] text-[var(--look-bad)]" role="alert">
-          Couldn't read the activity: {timeline.error.message}
-        </p>
-      </Panel>
-    );
+    list = <ErrorAlert data-testid="activity-error">Couldn't read the activity: {timeline.error.message}</ErrorAlert>;
   } else if (!timeline.data) {
     list = <Spinner />;
   } else {

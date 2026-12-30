@@ -4,27 +4,25 @@ import { scheduleStatusDisplay } from "./schedule-status";
 
 describe("scheduleStatusDisplay", () => {
   it("returns manual display info", () => {
-    expect(scheduleStatusDisplay("manual")).toEqual({ label: "manual", text: "Manual only." });
+    expect(scheduleStatusDisplay("manual")).toEqual({ text: "Manual only." });
   });
 
   it("returns waiting display info", () => {
-    expect(scheduleStatusDisplay("waiting")).toEqual({ label: "waiting", text: "Waiting for entity time." });
+    expect(scheduleStatusDisplay("waiting")).toEqual({ text: "Waiting for entity time." });
   });
 
   it("returns completed display info with no reason", () => {
-    expect(scheduleStatusDisplay("completed")).toEqual({ label: "completed", text: "Schedule completed." });
+    expect(scheduleStatusDisplay("completed")).toEqual({ text: "Schedule completed." });
   });
 
   it("returns completed/trigger_error override with the same label as the default", () => {
     expect(scheduleStatusDisplay("completed", "trigger_error")).toEqual({
-      label: "completed",
       text: "Schedule stopped after trigger error.",
     });
   });
 
   it("returns scheduled/legacy_unknown override", () => {
     expect(scheduleStatusDisplay("scheduled", "legacy_unknown")).toEqual({
-      label: "unknown",
       text: "Legacy status unknown.",
     });
   });
@@ -39,9 +37,8 @@ describe("scheduleStatusDisplay", () => {
   });
 
   it("ignores reason overrides for statuses that don't define one", () => {
-    expect(scheduleStatusDisplay("manual", "trigger_error")).toEqual({ label: "manual", text: "Manual only." });
+    expect(scheduleStatusDisplay("manual", "trigger_error")).toEqual({ text: "Manual only." });
     expect(scheduleStatusDisplay("waiting", "legacy_unknown")).toEqual({
-      label: "waiting",
       text: "Waiting for entity time.",
     });
   });

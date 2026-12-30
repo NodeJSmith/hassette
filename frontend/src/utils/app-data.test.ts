@@ -7,9 +7,9 @@ import {
   appLiveStatus,
   appNeedsRestart,
   hasFailedActivityPart,
-  instanceLiveError,
   instanceLiveNeedsRestart,
   instanceLiveStatus,
+  startFailure,
 } from "./app-data";
 
 const NO_LIVE_STATUSES: LiveAppStatus = { instances: {}, apps: {} };
@@ -85,7 +85,7 @@ describe("appLiveStatus", () => {
 
 describe("instance live helpers", () => {
   const row = instanceRow("app", "failed", ["failed"]);
-  const inst = { ...row.instances[0], error_message: "boom" };
+  const inst = { ...row.instances[0], error_type: "ValueError", error_message: "boom" };
 
   it("apply a newer delta, including its null exception", () => {
     const live = liveDelta(
@@ -95,7 +95,7 @@ describe("instance live helpers", () => {
       ROW_REVISION + 1,
     );
     expect(instanceLiveStatus(live, row, inst)).toBe("running");
-    expect(instanceLiveError(live, row, inst)).toBeNull();
+    expect(startFailure(live, row, inst)).toEqual({ errorType: null, message: null });
   });
 
   it("keep the snapshot instance on a tie", () => {
@@ -106,7 +106,7 @@ describe("instance live helpers", () => {
       ROW_REVISION,
     );
     expect(instanceLiveStatus(live, row, inst)).toBe("failed");
-    expect(instanceLiveError(live, row, inst)).toBe("boom");
+    expect(startFailure(live, row, inst)).toEqual({ errorType: "ValueError", message: "boom" });
   });
 
   it("clear a cached needs-restart flag only through a newer delta", () => {

@@ -1,15 +1,7 @@
-import type { MouseEvent as ReactMouseEvent } from "react";
 import { useCallback, useEffect, useRef, useState } from "react";
-
-import { Button } from "@/components/ui/button";
 
 /** How long the ✓ confirmation stays up after a copy. */
 export const COPY_CONFIRM_MS = 1500;
-
-interface Props {
-  text: string;
-  label: string;
-}
 
 /** Copies `text`, and says so for a moment. Does nothing where the clipboard is off limits (plain HTTP). */
 export function useCopy(text: string) {
@@ -36,22 +28,4 @@ export function useCopy(text: string) {
   }, [text]);
 
   return { copied, copy };
-}
-
-/** Inline copy-to-clipboard glyph that confirms with a ✓; sits on the line of the value it copies. */
-export function CopyButton({ text, label }: Props) {
-  const { copied, copy } = useCopy(text);
-  const handleCopy = useCallback(
-    (e: ReactMouseEvent) => {
-      e.stopPropagation();
-      void copy();
-    },
-    [copy],
-  );
-
-  return (
-    <Button variant="ghost" size="inline" onClick={handleCopy} aria-label={label} title={copied ? "Copied" : label}>
-      {copied ? "✓" : "⧉"}
-    </Button>
-  );
 }

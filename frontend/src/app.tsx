@@ -1,7 +1,7 @@
 import { QueryClientProvider } from "@tanstack/react-query";
 import { type ComponentProps, lazy, Suspense, useEffect, useMemo, useState } from "react";
 import { Toaster } from "sonner";
-import { Redirect, Route, Router, Switch, useLocation } from "wouter";
+import { Redirect, Route, Router, Switch, useLocation, useSearch } from "wouter";
 
 import { ConfigRejectedBanner, TelemetryDegradedBanner } from "./components/layout/alert-banner";
 import { TopBarSlotContext } from "./components/layout/back-link";
@@ -19,13 +19,19 @@ import { focusInPageTarget } from "./lib/in-page-anchor";
 import { createQueryClient } from "./lib/query-client";
 import { AppsPage } from "./pages/apps";
 import { DesignPage } from "./pages/design";
-import { HandlersPage } from "./pages/handlers";
 import { LoginPage } from "./pages/login";
 import { LogsPage } from "./pages/logs";
 import { NotFoundPage } from "./pages/not-found";
 import { SessionExpiredPage } from "./pages/session-expired";
 import { ELAPSED_TIME_TICK_MS, useAppStore } from "./state/store";
-import { CONFIG_PATH, DIAGNOSTICS_PATH, HOME_PATH, LOGIN_PATH } from "./utils/app-routes";
+import {
+  CONFIG_PATH,
+  DIAGNOSTICS_PATH,
+  HANDLERS_PATH,
+  handlersRedirectPath,
+  HOME_PATH,
+  LOGIN_PATH,
+} from "./utils/app-routes";
 
 // Loaded on first visit: nothing else needs these pages, and the entry chunk has a size budget (.size-limit.json).
 const LazyAppDetailPage = lazy(() =>
@@ -51,6 +57,8 @@ const SKIP_LINK_CLASS =
   "sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-[var(--z-skip-link)] focus:rounded-md focus:border-2 focus:border-primary focus:bg-card focus:px-4 focus:py-2 focus:text-foreground";
 const LAYOUT_CLASS =
   "relative grid min-h-dvh [grid-template-columns:var(--size-sidebar)_minmax(0,1fr)] max-sidebar:flex max-sidebar:flex-col";
+// Lines the banners up with the page under them (`NewLookPage`), and takes no room while there are none.
+const BANNERS_CLASS = "w-full max-w-[1140px] px-9 pt-3 empty:hidden max-mobile:px-3.5";
 // `clip`, not `auto`: a scroll container here would stop the top bar sticking to the page.
 const MAIN_CLASS = "flex min-w-0 flex-1 flex-col overflow-x-clip bg-card";
 
@@ -128,7 +136,7 @@ function AppShell() {
           <main className={MAIN_CLASS} id={MAIN_CONTENT_ID} tabIndex={-1}>
             <TopBar onOpenJump={() => setJumpOpen(true)} slotRef={setTopBarSlot} />
             <TopBarSlotContext.Provider value={topBarSlot}>
-              <div className="pt-3 empty:hidden">
+              <div className={BANNERS_CLASS}>
                 {/* Diagnostics says it in its own headline, and leaves apps that failed to Apps. */}
                 {location !== DIAGNOSTICS_PATH && <TelemetryDegradedBanner />}
                 {/* The Config page's headline says the same. */}
@@ -166,7 +174,7 @@ function AppShell() {
                     </Route>
                   ))}
                   <Route path="/apps" component={AppsPage} />
-                  <Route path="/handlers" component={HandlersPage} />
+                  <Route path={HANDLERS_PATH} component={HandlersRedirect} />
                   <Route path="/diagnostics">
                     <Suspense fallback={<Spinner />}>
                       <DiagnosticsPage />
@@ -188,6 +196,11 @@ function AppShell() {
       </>
     </QueryClientProvider>
   );
+}
+
+/** Replaces the history entry, so Back doesn't land on the old address and bounce forward again. */
+function HandlersRedirect() {
+  return <Redirect to={handlersRedirectPath(useSearch())} replace />;
 }
 
 /** Side-effect component that wires up the WebSocket connection and its server-update reload prompt. */

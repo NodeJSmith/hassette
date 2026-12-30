@@ -35,9 +35,8 @@ globalThis.ResizeObserver = class ResizeObserver {
 // active item changes to keep the selection in view.
 Element.prototype.scrollIntoView = () => {};
 
-// jsdom does not implement the Pointer Events capture methods — vaul (shadcn Drawer) calls
-// setPointerCapture/releasePointerCapture/hasPointerCapture on pointerdown. fireEvent.click
-// never surfaced this gap because it doesn't dispatch pointer events; userEvent.click() does.
+// jsdom does not implement the Pointer Events capture methods, which the Radix primitives call on
+// pointerdown. userEvent.click() dispatches pointer events, so it needs them.
 Element.prototype.setPointerCapture = () => {};
 Element.prototype.releasePointerCapture = () => {};
 Element.prototype.hasPointerCapture = () => false;

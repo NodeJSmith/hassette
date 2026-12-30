@@ -6,8 +6,8 @@
 import type { JobData, ListenerData } from "@/api/endpoints";
 
 import { lastDotSegment, parseSourceLocation, pluralize } from "./format";
+import { durationWords } from "./format";
 import {
-  durationWords,
   type EntityName,
   HASSETTE_EVENTS,
   type IconKind,

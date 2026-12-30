@@ -57,7 +57,6 @@ const GROUPS: SwatchGroup[] = [
       { name: "warn-bg", cssVar: "--warn-bg" },
       { name: "err", cssVar: "--err" },
       { name: "err-bg", cssVar: "--err-bg" },
-      { name: "cancel", cssVar: "--cancel" },
       { name: "mute", cssVar: "--mute" },
       { name: "mute-bg", cssVar: "--mute-bg" },
     ],

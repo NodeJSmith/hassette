@@ -1,10 +1,8 @@
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 
 import { IconClose, IconMenu } from "../shared/icons";
 import { Spinner } from "../shared/spinner";
-import { StatusShape } from "../shared/status-shape";
 import { DESIGN_HEADING_CLASS, DESIGN_SECTION_CLASS, ShowcaseGroup } from "./design-showcase";
 
 const ROW_CLASS = "flex flex-wrap items-center gap-2";
@@ -59,52 +57,6 @@ export function ComponentShowcase() {
           <Button size="sm">Small</Button>
           <Button size="xs">Extra Small</Button>
           <Button disabled>Disabled</Button>
-        </div>
-      </ShowcaseGroup>
-
-      <ShowcaseGroup label="Badge">
-        <div className={ROW_CLASS}>
-          <Badge variant="success">Running</Badge>
-          <Badge variant="warning">Degraded</Badge>
-          <Badge variant="danger">Failed</Badge>
-          <Badge variant="neutral">Stopped</Badge>
-          <Badge variant="info">Info</Badge>
-        </div>
-        <div className={ROW_CLASS}>
-          <Badge variant="success" size="sm">
-            Small
-          </Badge>
-          <Badge variant="success" size="xs">
-            XS
-          </Badge>
-          <Badge variant="success" size="md">
-            Medium
-          </Badge>
-        </div>
-      </ShowcaseGroup>
-
-      <ShowcaseGroup label="Badge (chip variants)">
-        <div className={ROW_CLASS}>
-          <Badge variant="listener">Listener</Badge>
-          <Badge variant="job">Job</Badge>
-          <Badge variant="kind-ok">Kind</Badge>
-          <Badge variant="origin">Origin</Badge>
-          <Badge variant="muted">Muted</Badge>
-        </div>
-        <div className={ROW_CLASS}>
-          <Badge variant="listener" size="sm">
-            Small
-          </Badge>
-        </div>
-      </ShowcaseGroup>
-
-      <ShowcaseGroup label="StatusShape">
-        <div className={ROW_CLASS}>
-          <StatusShape kind="ok" />
-          <StatusShape kind="warn" />
-          <StatusShape kind="err" />
-          <StatusShape kind="cancel" />
-          <StatusShape kind="mute" />
         </div>
       </ShowcaseGroup>
 

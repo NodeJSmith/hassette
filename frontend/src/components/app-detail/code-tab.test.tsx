@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { delay, http, HttpResponse } from "msw";
 import type { ComponentProps } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -179,6 +179,17 @@ describe("CodeTab", () => {
     unmount();
 
     expect(requestSignal!.aborted).toBe(true);
+  });
+
+  it("says the path was copied", async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    await renderAndWaitForLoad();
+
+    fireEvent.click(screen.getByTestId("copy-path-btn"));
+
+    await waitFor(() => expect(screen.getByTestId("copy-path-btn").textContent).toBe("Copied"));
+    expect(writeText).toHaveBeenCalledWith(defaultSource.filename);
   });
 });
 

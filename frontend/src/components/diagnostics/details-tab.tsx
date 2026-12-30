@@ -1,18 +1,20 @@
 import { useEffect, useRef, useState } from "react";
 
 import type { DiagnosticsHistory } from "@/api/endpoints";
+import { Dot } from "@/components/new-look/dot";
 import { LogsAroundLink } from "@/components/new-look/logs-around-link";
+import { DayHeading } from "@/components/new-look/new-look-page";
 import { OpenRow } from "@/components/new-look/open-row";
 import { NothingMatches, Panel } from "@/components/new-look/panel";
 import { cn } from "@/lib/utils";
 import { clockTime, dayAndTime, dayLabel } from "@/utils/day-time";
+import { nameList } from "@/utils/format";
 
 import { type ActivityEntry, freezeEntry } from "./activity-model";
 import type { Burst, CounterRow } from "./counters-model";
-import { Dot } from "./dot";
 import { EventRows, ShowMore } from "./event-list";
 import { type Part, PART_NAMES } from "./parts";
-import { freezeText, joined } from "./words";
+import { freezeText } from "./words";
 
 const PAGE_SIZE = 10;
 const FREEZES_PART: Part = "Events and handlers";
@@ -225,7 +227,7 @@ export function DetailsTab(props: DetailsTabProps) {
       )}
       {counted.map((section) => (
         <section key={section.part} id={sectionId(section.part)}>
-          <h3 className="mt-[22px] mb-2 ps-2 font-[family-name:var(--look-font)] text-base">{section.part}</h3>
+          <DayHeading>{section.part}</DayHeading>
           <Panel>
             {section.hasFreezeRow && !history && (
               <p className="m-0 px-2 py-3 text-[15px] text-[var(--look-ink-dim)]">{freezesError}</p>
@@ -253,7 +255,7 @@ export function DetailsTab(props: DetailsTabProps) {
       ))}
       {rows !== undefined && without.length > 0 && (
         <p className="mt-[18px] mb-0 text-[15px] text-[var(--look-ink-dim)]">
-          {joined(without)} {without.length === 1 ? "has" : "have"} no counters.
+          {nameList(without)} {without.length === 1 ? "has" : "have"} no counters.
         </p>
       )}
     </>

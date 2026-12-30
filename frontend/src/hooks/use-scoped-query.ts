@@ -59,8 +59,7 @@ export interface UseScopedQueryOptions<T = unknown> {
  *   epoch-if-since-restart). This is the single source of truth for "what scope is this query
  *   currently showing" — a caller that needs to detect a scope change (e.g. to invalidate a
  *   derived snapshot) should compare this key, not re-derive its own copy of the preset/epoch
- *   logic above. Two independent copies of that logic drift apart silently; see
- *   use-log-filters.ts's `scopeKey`-based tracking for the pattern.
+ *   logic above, since two independent copies of that logic drift apart silently.
  */
 export function useScopedQuery<T>(
   baseKey: readonly unknown[],

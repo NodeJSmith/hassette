@@ -3,7 +3,7 @@
 import type { ApiWrite, TimelineEntry } from "@/api/endpoints";
 import type { HeadlineTone } from "@/components/new-look/headline";
 import { refusalReason, unnamedCaller } from "@/components/new-look/run-text";
-import { clockTimeSeconds, dayAtTime, dayName } from "@/utils/day-time";
+import { clockTimeSeconds, dayName, momentText } from "@/utils/day-time";
 import { lastDotSegment, pluralize, sentenceEnd } from "@/utils/format";
 import { calledParts, type EntityName, isRefused, type Sentence } from "@/utils/run-description";
 
@@ -12,6 +12,7 @@ import type { RunEntry } from "./app-detail-activity-model";
 export interface NotWorking {
   title: string;
   message: string | null;
+  errorType?: string | null;
 }
 
 export type Problem = { kind: "failed"; entry: RunEntry } | { kind: "refused"; call: ApiWrite; entry: RunEntry | null };
@@ -38,10 +39,8 @@ export interface HeadlineText {
 
 /** "at 3:22:09 PM" today, else "yesterday at 3:22:09 PM" or "on Dec 24 at 3:22:09 PM". */
 export function whenWords(ts: number, nowMs: number): string {
-  const day = dayName(ts, nowMs);
   const time = clockTimeSeconds(ts);
-  if (day === "Today") return `at ${time}`;
-  return `${day === "Earlier" ? "on " : ""}${dayAtTime(ts, nowMs, time)}`;
+  return dayName(ts, nowMs) === "Today" ? `at ${time}` : momentText(ts, nowMs, time);
 }
 
 /** The latest failed run, else the latest refused call, from the two lookups the page makes for them. */
@@ -73,21 +72,23 @@ function refusedTitle(call: ApiWrite, entry: RunEntry | null, nowMs: number): st
   return `${subject} ${what} ${when}.`;
 }
 
+/** "`ValueError`: the message", with whichever parts are on record. */
+function errorSentence(type: string | null | undefined, message: string | null | undefined): Sentence {
+  const detail: Sentence = type ? [{ code: type }] : [];
+  if (message) detail.push(`${type ? ": " : ""}${message}`);
+  return detail;
+}
+
 export function headlineFor(input: HeadlineInput, name: EntityName, nowMs: number): HeadlineText {
   const { notWorking, problem, failedRuns, lastRun, stopped, range } = input;
   if (notWorking) {
-    return {
-      tone: "bad",
-      title: notWorking.title,
-      detail: notWorking.message ? [sentenceEnd(notWorking.message)] : [],
-    };
+    const { title, message, errorType } = notWorking;
+    return { tone: "bad", title, detail: errorSentence(errorType, message && sentenceEnd(message)) };
   }
   if (problem?.kind === "failed") {
     const { execution, handler } = problem.entry.run;
     const verb = execution.status === "timed_out" ? "timed out" : "failed";
-    const detail: Sentence = [];
-    if (execution.error_type) detail.push({ code: execution.error_type });
-    if (execution.error_message) detail.push(`${execution.error_type ? ": " : ""}${execution.error_message}`);
+    const detail = errorSentence(execution.error_type, execution.error_message);
     if (failedRuns > 1)
       detail.push(`${detail.length > 0 ? ". " : ""}The latest of ${pluralize(failedRuns, "failed run")}.`);
     return {

@@ -20,18 +20,12 @@ export const UNREACHABLE_ATTEMPT_THRESHOLD = 5;
 /** Each reconnect waits a random delay in `[base * (1 - JITTER_RATIO), base]`, so tabs that lost
  * the same server don't all reconnect in lockstep. Jitter only shortens the delay, never extends it. */
 export const JITTER_RATIO = 0.5;
-const DEFAULT_LOG_LEVEL = "INFO";
+/** Sent on every connect, to hear that there are new log lines. */
+const SUBSCRIBE_PAYLOAD = JSON.stringify({ type: "subscribe", data: { logs: true, min_log_level: "INFO" } });
 
 /** `base` shortened by a random fraction of up to `JITTER_RATIO`. `random` returns a value in `[0, 1)`. */
 export function jitteredDelay(base: number, random: () => number = Math.random): number {
   return base * (1 - JITTER_RATIO * random());
-}
-
-function buildSubscribePayload(level: string): string {
-  return JSON.stringify({
-    type: "subscribe",
-    data: { logs: true, min_log_level: level },
-  });
 }
 
 export function useWebSocket(): void {
@@ -50,7 +44,6 @@ export function useWebSocket(): void {
 
   useEffect(() => {
     let unmounted = false;
-    let currentLogLevel = DEFAULT_LOG_LEVEL;
 
     function connect() {
       if (unmounted) return;
@@ -123,15 +116,7 @@ export function useWebSocket(): void {
             }
 
             // Subscribe to log streaming on every connect/reconnect
-            socket.send(buildSubscribePayload(currentLogLevel));
-
-            // Wire the targeted callback so LogTable can update the level
-            useAppStore.getState().setSendLogLevel((level: string) => {
-              currentLogLevel = level;
-              if (socket.readyState === WebSocket.OPEN) {
-                socket.send(buildSubscribePayload(level));
-              }
-            });
+            socket.send(SUBSCRIBE_PAYLOAD);
             break;
           }
 
@@ -145,6 +130,7 @@ export function useWebSocket(): void {
                 previous_status: msg.data.previous_status,
                 class_name: msg.data.class_name,
                 exception: msg.data.exception,
+                exception_type: msg.data.exception_type,
                 needs_restart: msg.data.needs_restart ?? null,
               },
               { app_status: msg.data.app_status, status_revision: msg.data.status_revision },
@@ -215,8 +201,6 @@ export function useWebSocket(): void {
           clearTimeout(handshakeTimer);
           handshakeTimer = null;
         }
-        // Clear the callback so stale socket references aren't used
-        useAppStore.getState().setSendLogLevel(() => {});
         if (unmounted) return;
         if (!openedThisAttempt && !hasOpenedRef.current) neverOpenedAttemptsRef.current += 1;
         useAppStore.getState().setConnection(closedStatus());

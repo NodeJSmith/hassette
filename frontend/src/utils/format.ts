@@ -3,47 +3,10 @@ export const SECONDS_PER_MINUTE = 60;
 export const SECONDS_PER_HOUR = 3600;
 export const SECONDS_PER_DAY = 86400;
 
-/** Format a Unix timestamp as "MM/DD HH:MM:SS AM/PM" to match old UI. */
-export function formatTimestamp(ts: number): string {
-  const d = new Date(ts * MS_PER_SECOND);
-  const month = String(d.getMonth() + 1).padStart(2, "0");
-  const day = String(d.getDate()).padStart(2, "0");
-  const time = d.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", second: "2-digit", hour12: true });
-  return `${month}/${day} ${time}`;
-}
-
-/** Format a duration in milliseconds with one decimal (e.g., "158.0ms"). */
-export function formatDuration(ms: number): string {
-  if (ms < 1) return "<1ms";
-  if (ms < 1000) return `${ms.toFixed(1)}ms`;
-  return `${(ms / 1000).toFixed(1)}s`;
-}
-
-/** Shown in place of a value that is absent or wasn't computed. */
-export const EMPTY_PLACEHOLDER = "—";
-
-/** Format a duration or "—" if null/undefined/zero. Use for averages where 0 means "no data". */
-export function formatDurationOrDash(ms: number | null | undefined): string {
-  return ms !== null && ms !== undefined && ms > 0 ? formatDuration(ms) : EMPTY_PLACEHOLDER;
-}
-
 /** Pluralize a label based on count (e.g., pluralize(1, "entry", "entries") → "1 entry"). */
 export function pluralize(count: number, singular: string, plural?: string): string {
   const label = count === 1 ? singular : (plural ?? `${singular}s`);
   return `${count} ${label}`;
-}
-
-/**
- * Truncate a UUID or ID string to its last 8 chars with a leading ellipsis, or "—" for
- * null/undefined. Execution IDs are UUID7 (time-prefixed), so the leading chars are
- * identical across rows in a session — the suffix is what varies and is worth showing.
- * The console log's short execution id is the same tail (SHORT_EXECUTION_ID_LENGTH in
- * src/hassette/logging_.py), so ids grep across both.
- */
-export function truncateId(id: string | null | undefined): string {
-  if (!id) return EMPTY_PLACEHOLDER;
-  if (id.length <= 8) return id;
-  return "…" + id.slice(-8);
 }
 
 /** Parse source_location "filename.py:LINE" into { filename, line }. */
@@ -55,59 +18,38 @@ export function parseSourceLocation(sourceLocation: string): { filename: string;
   return { filename, line: Number.isFinite(lineNum) ? lineNum : null };
 }
 
-/** Format a Unix timestamp as a relative time string (e.g., "2m ago", "in 8m"). */
-export function formatRelativeTime(ts: number): string {
-  const now = Date.now() / MS_PER_SECOND;
-  const diff = now - ts;
-  if (diff < 0) {
-    const abs = -diff;
-    if (abs < SECONDS_PER_MINUTE) return "in <1m";
-    if (abs < SECONDS_PER_HOUR) return `in ${Math.floor(abs / SECONDS_PER_MINUTE)}m`;
-    if (abs < SECONDS_PER_DAY) return `in ${Math.floor(abs / SECONDS_PER_HOUR)}h`;
-    return `in ${Math.floor(abs / SECONDS_PER_DAY)}d`;
-  }
-  if (diff < SECONDS_PER_MINUTE) return "just now";
-  if (diff < SECONDS_PER_HOUR) return `${Math.floor(diff / SECONDS_PER_MINUTE)}m ago`;
-  if (diff < SECONDS_PER_DAY) return `${Math.floor(diff / SECONDS_PER_HOUR)}h ago`;
-  return `${Math.floor(diff / SECONDS_PER_DAY)}d ago`;
-}
-
-/** Canonical display labels for time presets. */
-export const TIME_PRESET_LABELS: Record<string, string> = {
-  "since-restart": "since restart",
-  "1h": "in last hour",
-  "24h": "in last 24h",
-  "7d": "in last 7 days",
-};
-
-/** Format a Unix timestamp as a compact age string (e.g., "12s", "3m", "1h", "2d"). */
-export function formatAge(ts: number): string {
-  const now = Date.now() / MS_PER_SECOND;
-  const diff = Math.max(0, now - ts);
-  if (diff < SECONDS_PER_MINUTE) return `${Math.floor(diff)}s`;
-  if (diff < SECONDS_PER_HOUR) return `${Math.floor(diff / SECONDS_PER_MINUTE)}m`;
-  if (diff < SECONDS_PER_DAY) return `${Math.floor(diff / SECONDS_PER_HOUR)}h`;
-  return `${Math.floor(diff / SECONDS_PER_DAY)}d`;
-}
-
 /** Extract the last segment after the final dot (e.g. "foo.bar.Baz" → "Baz"). */
 export function lastDotSegment(s: string): string {
   const idx = s.lastIndexOf(".");
   return idx === -1 ? s : s.slice(idx + 1);
 }
 
-/**
- * Format a failure rate as a percentage string. Whole percentages render without a decimal
- * (e.g., "100%", "33%"); non-whole values keep one decimal (e.g., "42.9%"). Returns "—" if
- * total is 0.
- */
-export function formatRate(failed: number, total: number): string {
-  if (total <= 0) return EMPTY_PLACEHOLDER;
-  const fixed = ((failed / total) * 100).toFixed(1);
-  return (fixed.endsWith(".0") ? fixed.slice(0, -2) : fixed) + "%";
-}
-
 /** The text ending as a sentence does, adding a period when it has no closing mark. */
 export function sentenceEnd(text: string): string {
   return /[.!?…]$/.test(text) ? text : `${text}.`;
+}
+
+/** "a", "a and b", "a, b and c". */
+export function nameList(names: readonly string[]): string {
+  if (names.length < 2) return names.join("");
+  return `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
+}
+
+const UNITS: readonly [number, string][] = [
+  [SECONDS_PER_DAY, "day"],
+  [SECONDS_PER_HOUR, "hour"],
+  [SECONDS_PER_MINUTE, "minute"],
+  [1, "second"],
+];
+
+/** The largest unit that holds a number of seconds evenly: 3600 is one hour, 90 stays ninety seconds. */
+export function wholeUnit(seconds: number): { count: number; unit: string } {
+  const [size, unit] = UNITS.find(([length]) => seconds >= length && seconds % length === 0) ?? UNITS[UNITS.length - 1];
+  return { count: seconds / size, unit };
+}
+
+/** A set length of time, exactly: "1 hour", "90 seconds". A measured one is rounded by Diagnostics' `words.ts`. */
+export function durationWords(seconds: number): string {
+  const { count, unit } = wholeUnit(seconds);
+  return pluralize(count, unit);
 }

@@ -3,6 +3,16 @@ import { useEffect, useRef, useState } from "react";
 import { useLocation } from "wouter";
 
 import { getAllJobs, getAllListeners, getCalledDevices } from "@/api/endpoints";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { Command, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { useManifests } from "@/hooks/use-manifests";
@@ -11,7 +21,7 @@ import { queryKeys } from "@/lib/query-keys";
 import { useAppStore } from "@/state/store";
 import { RANGE_TEXT } from "@/utils/time-window";
 
-import { jumpGroups } from "./jump-items";
+import { jumpGroups, type JumpItem } from "./jump-items";
 
 /** Registrations change rarely, so reopening within this long doesn't ask again. */
 const REGISTRATIONS_STALE_TIME_MS = 300_000;
@@ -29,41 +39,68 @@ export function JumpTo({ open, onClose, mainContentId }: JumpToProps) {
   const opener = useRef<Element | null>(null);
   const [location] = useLocation();
   const openedAt = useRef(location);
+  // A pick that asks first. Held here because "Jump to" closes, and takes its search with it, before asking.
+  const [asking, setAsking] = useState<JumpItem | null>(null);
+
+  const returnFocus = (event: Event) => {
+    event.preventDefault();
+    const moved = location !== openedAt.current;
+    const target = moved ? document.getElementById(mainContentId) : opener.current;
+    if (target instanceof HTMLElement) target.focus();
+  };
 
   return (
-    <Dialog
-      open={open}
-      onOpenChange={(next) => {
-        if (!next) onClose();
-      }}
-    >
-      <DialogContent
-        showCloseButton={false}
-        overlayClassName="z-[var(--z-jump-backdrop)]"
-        className="top-6 z-[var(--z-jump-layer)] max-w-[min(var(--size-jump),calc(100%-28px))] translate-y-0 gap-0 rounded-[14px] border-[var(--look-edge)] bg-[var(--look-panel)] p-3 sm:max-w-[min(var(--size-jump),calc(100%-28px))]"
-        data-look="new"
-        data-testid="jump-dialog"
-        onOpenAutoFocus={() => {
-          opener.current = document.activeElement;
-          openedAt.current = location;
-        }}
-        onCloseAutoFocus={(event) => {
-          event.preventDefault();
-          const moved = location !== openedAt.current;
-          const target = moved ? document.getElementById(mainContentId) : opener.current;
-          if (target instanceof HTMLElement) target.focus();
+    <>
+      <Dialog
+        open={open}
+        onOpenChange={(next) => {
+          if (!next) onClose();
         }}
       >
-        <DialogTitle className="sr-only">Jump to</DialogTitle>
-        <DialogDescription className="sr-only">Find an app, handler, job, device, page or action</DialogDescription>
-        {/* Mounted only while open, so it starts blank and fetches nothing until then. */}
-        <JumpSearch onClose={onClose} />
-      </DialogContent>
-    </Dialog>
+        <DialogContent
+          showCloseButton={false}
+          overlayClassName="z-[var(--z-jump-backdrop)]"
+          className="top-6 z-[var(--z-jump-layer)] max-w-[min(var(--size-jump),calc(100%-28px))] translate-y-0 gap-0 rounded-[14px] border-[var(--look-edge)] bg-[var(--look-panel)] p-3 sm:max-w-[min(var(--size-jump),calc(100%-28px))]"
+          data-look="new"
+          data-testid="jump-dialog"
+          onOpenAutoFocus={() => {
+            opener.current = document.activeElement;
+            openedAt.current = location;
+          }}
+          onCloseAutoFocus={returnFocus}
+        >
+          <DialogTitle className="sr-only">Jump to</DialogTitle>
+          <DialogDescription className="sr-only">Find an app, handler, job, device, page or action</DialogDescription>
+          {/* Mounted only while open, so it starts blank and fetches nothing until then. */}
+          <JumpSearch onClose={onClose} onAsk={setAsking} />
+        </DialogContent>
+      </Dialog>
+      <AlertDialog open={asking !== null} onOpenChange={(next) => !next && setAsking(null)}>
+        <AlertDialogContent onCloseAutoFocus={returnFocus}>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{asking?.confirm?.title}</AlertDialogTitle>
+            <AlertDialogDescription>{asking?.confirm?.body}</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              variant={asking?.confirm?.destructive ? "destructive" : "default"}
+              data-testid="confirm-jump-action"
+              onClick={() => {
+                asking?.run();
+                setAsking(null);
+              }}
+            >
+              {asking?.confirm?.label}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </>
   );
 }
 
-function JumpSearch({ onClose }: { onClose: () => void }) {
+function JumpSearch({ onClose, onAsk }: { onClose: () => void; onAsk: (item: JumpItem) => void }) {
   const [, navigate] = useLocation();
   const [query, setQuery] = useState("");
   const [picked, setPicked] = useState("");
@@ -147,7 +184,8 @@ function JumpSearch({ onClose }: { onClose: () => void }) {
                 className="min-h-[var(--size-touch)] flex-wrap justify-between gap-x-3 gap-y-0 rounded-lg px-2.5 text-base data-[selected=true]:bg-[var(--look-accent-bg)] data-[selected=true]:text-[var(--look-ink)]"
                 data-testid={`jump-result-${item.id}`}
                 onSelect={() => {
-                  item.run();
+                  if (item.confirm) onAsk(item);
+                  else item.run();
                   onClose();
                 }}
               >

@@ -181,13 +181,12 @@ execution status, not a live counter. The telemetry database records each
 one, and the monitoring UI surfaces a cancelled count separate from
 failures.
 
-A `restart` job working as designed shows a high cancelled count and a 100%
-success rate. Cancellation is the intended outcome, so it never counts
-against the success rate. The cancelled column appears on the
-[Handlers page](../../web-ui/debug-handler.md#using-the-handlers-page)
-(sidebar > Handlers) for both jobs and event handlers.
-
-![Cancelled column in the monitoring UI handlers and jobs table](../../../_static/web_ui_handlers_cancelled.png)
+A `restart` job working as designed shows many cancelled runs and no
+failures. Cancellation is the intended outcome, so it never counts as a
+failure. On the
+[app's page](../../web-ui/debug-handler.md#activity), the **Cancelled or
+skipped** filter under **Show** lists cancelled runs of both jobs and event
+handlers.
 
 ### Stall detection
 

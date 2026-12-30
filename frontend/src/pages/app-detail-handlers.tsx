@@ -1,11 +1,15 @@
 import { type JobData, triggerJob } from "@/api/endpoints";
+import { PILL_CLASS } from "@/components/new-look/new-look-page";
 import { OpenRow } from "@/components/new-look/open-row";
 import { Panel } from "@/components/new-look/panel";
+import { ROW_STATUS_CLASS } from "@/components/new-look/row";
 import { Flag, SentenceText } from "@/components/new-look/run-text";
 import { TEXT_LINK_CLASS } from "@/components/new-look/text-link";
 import { TriggerIcon } from "@/components/new-look/trigger-icon";
+import { Button } from "@/components/ui/button";
 import { useAsyncAction } from "@/hooks/use-async-action";
 import { useRunNowFeedback } from "@/hooks/use-run-now-feedback";
+import { cn } from "@/lib/utils";
 import { nextRunAt, whenInSentence } from "@/utils/day-time";
 import { parseSourceLocation, pluralize } from "@/utils/format";
 import {
@@ -37,8 +41,7 @@ interface HandlerLinesProps {
 const ROW_CLASS =
   "grid-cols-[38px_minmax(0,1fr)_200px] gap-x-4 gap-y-0.5 px-2 py-[9px] max-mobile:grid-cols-[38px_minmax(0,1fr)]";
 const DETAILS_CLASS = "bg-[var(--look-accent-bg)] pe-2 ps-[62px] pb-3 text-[15px] max-mobile:ps-3.5";
-const RUN_BUTTON_CLASS =
-  "min-h-9 cursor-pointer rounded-lg border border-[var(--look-edge)] bg-[var(--look-panel)] px-[13px] py-1 text-[15px] font-semibold text-[var(--look-ink)] shadow-[var(--look-raise-small)] disabled:cursor-default disabled:opacity-60 max-mobile:min-h-11";
+const RUN_BUTTON_CLASS = cn(PILL_CLASS, "min-h-9 font-semibold max-mobile:min-h-11");
 
 function nextRunWords(job: JobData, nowMs: number): string | null {
   if (job.next_run) return `Next run ${nextRunAt(job.next_run, nowMs)}`;
@@ -56,8 +59,9 @@ function RunNowButton({ jobId, label, instance }: { jobId: number; label: string
   const { startWatching, cancelWatching } = useRunNowFeedback(jobId);
   return (
     <span className="flex flex-col items-end gap-1">
-      <button
-        type="button"
+      <Button
+        variant="outline"
+        size="sm"
         className={RUN_BUTTON_CLASS}
         disabled={loading}
         aria-label={`Run ${label} now`}
@@ -75,7 +79,7 @@ function RunNowButton({ jobId, label, instance }: { jobId: number; label: string
         }
       >
         {loading ? "Running…" : instance ? `Run now on ${instance}` : "Run now"}
-      </button>
+      </Button>
       {error && (
         <span className="text-[var(--look-bad)]" role="alert">
           {error}
@@ -198,7 +202,7 @@ export function HandlerLines({ lines, picked, onPick, ...rest }: HandlerLinesPro
                     {Number.isFinite(nextRun) && `. Next ${nextRunAt(nextRun, nowMs)}`}
                   </span>
                 </span>
-                <span className="min-w-0 text-end text-[15px] text-[var(--look-ink-dim)] max-mobile:col-start-2 max-mobile:text-start [&>*]:block max-mobile:[&>*]:me-1.5 max-mobile:[&>*]:inline">
+                <span className={ROW_STATUS_CLASS}>
                   {status.failed > 0 && <Flag tone="bad">{pluralize(status.failed, "run")} failed</Flag>}
                   {status.refused > 0 && <Flag tone="warn">{pluralize(status.refused, "call")} refused</Flag>}
                   {only && <span>Only {only}</span>}

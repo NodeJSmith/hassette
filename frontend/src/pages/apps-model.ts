@@ -4,11 +4,11 @@ import type { ApiWrite, AppGridEntry, AppRun } from "@/api/endpoints";
 import type { components } from "@/api/generated-types";
 import type { HeadlineTone } from "@/components/new-look/headline";
 import type { LiveAppStatus } from "@/state/store";
-import { appLiveStatus, appNeedsRestart, instanceLiveError, instanceLiveStatus } from "@/utils/app-data";
+import { appLiveStatus, appNeedsRestart, instanceLiveStatus, startFailure } from "@/utils/app-data";
 import { appDetailPath, executionPath, handlerPath, urlKindFor } from "@/utils/app-routes";
 import { type DayName, dayName } from "@/utils/day-time";
 import { pluralize } from "@/utils/format";
-import { DOWN_STATUSES } from "@/utils/status";
+import { DOWN_STATUSES, STATUS_WORDS } from "@/utils/status";
 
 type HandlerRef = components["schemas"]["HandlerRef"];
 type StatusRow = Parameters<typeof appNeedsRestart>[1];
@@ -31,7 +31,7 @@ export const GROUP_ORDER: readonly AppsGroup[] = [
 export type ProblemDetail =
   | { kind: "needs_restart"; instance: string | null; reason: string }
   | { kind: "blocked"; reason: string | null }
-  | { kind: "not_started"; instance: string | null; message: string | null }
+  | { kind: "not_started"; instance: string | null; errorType: string | null; message: string | null }
   | {
       kind: "failed_run";
       instance: string | null;
@@ -76,14 +76,10 @@ export interface AppItem {
   instanceCount: number;
 }
 
-const NOT_RUNNING = {
-  stopped: "Stopped",
-  disabled: "Disabled",
-  not_started: "Not started",
-} as const;
+const NOT_RUNNING = ["stopped", "disabled", "not_started"] as const;
 
-function isNotRunning(status: string): status is keyof typeof NOT_RUNNING {
-  return status in NOT_RUNNING;
+function isNotRunning(status: string): status is (typeof NOT_RUNNING)[number] {
+  return NOT_RUNNING.some((candidate) => candidate === status);
 }
 
 function failureCount(activity: AppGridEntry["activity"]): number {
@@ -137,8 +133,7 @@ function startCause(
   if (status === "blocked") return cause("Blocked", { kind: "blocked", reason: app.block_reason ?? null });
   if (status !== "failed" && status !== "crashed" && failedInstances.length === 0) return null;
   const failed = failedInstances[0];
-  const message = (failed && instanceLiveError(live, row, failed)) ?? app.error_message ?? null;
-  return cause("Didn't start", { kind: "not_started", instance, message });
+  return cause("Didn't start", { kind: "not_started", instance, ...startFailure(live, app, failed) });
 }
 
 function failureCause(
@@ -224,7 +219,7 @@ export function toAppItem(entry: AppGridEntry, live: LiveAppStatus): AppItem {
     let line = "Stopped.";
     if (!app.enabled) line = "Turned off in the config.";
     else if (app.autostart === false) line = "Autostart is off.";
-    stopped = { label: NOT_RUNNING[status], line };
+    stopped = { label: STATUS_WORDS[status], line };
   }
   const row = { app_key: app.app_key, status_revision: app.status_revision, instances: app.instances ?? [] };
   const states = row.instances
