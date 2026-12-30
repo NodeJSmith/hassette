@@ -67,7 +67,7 @@ Hassette works on one set of changes at a time: a start, a stop, a reload, or ev
 
 **Start** and **Reload** act on the named app only, and keep the config as Hassette last loaded it. To load an edit to `hassette.toml`, use [Reload changed](#reload-changed).
 
-**Capture debug logs**, beside them, turns on `DEBUG` logging for the app, or for the picked instance, until you turn it off or Hassette restarts. When only some instances are capturing, the button turns it on for the rest and names the ones already on.
+**Capture debug logs**, beside them, turns on `DEBUG` logging for the app, or for the picked instance, until you turn it off or Hassette restarts. Disabling or removing the app or instance in the config also ends it. When only some instances are capturing, the button turns it on for the rest and names the ones already on.
 
 These actions call the REST API — `POST /api/apps/{key}/start`, `/stop`, `/reload` for the whole app, or `POST /api/apps/{key}/instances/{instance_name}/start`, `/stop`, `/reload` for a single instance. The CLI exposes the same three actions as `hassette app start|stop|reload`, with `--instance` routing to the per-instance endpoint. See [CLI Commands](../cli/commands.md) for the full command reference.
 
@@ -98,7 +98,7 @@ A message then shows how it ended: how many apps were reloaded, started or stopp
 - **Apps you stopped stay stopped.** They run the new code once you start them.
 - **Config edits apply too.** An app you added starts, and one you removed or disabled stops.
 - **An invalid `hassette.toml` stops nothing.** The message says what to fix, and every app keeps running as it was. An app entry with no `filename` or `class_name` is the exception: Hassette logs a warning, skips the entry, and stops the app as if you had removed it.
-- **You can deploy by switching a link.** Set `apps.directory` to an absolute path that goes through the link, such as `/srv/current/apps`. Point the link at the new release, then use **Reload changed**. The old release can stay on disk. A relative path stays with the release Hassette started in.
+- **You can deploy by switching a link.** Set `apps.directory` to an absolute path that goes through the link, such as `/srv/current/apps`. Point the link at the new release, then use **Reload changed**. The old release can stay on disk. A relative path that Hassette finds through its working directory stays with the release it started in.
 - **Some edits still need a Hassette restart:** every setting other than `apps` and `only_apps` ([What a Reload Applies](../core-concepts/configuration/index.md#what-a-reload-applies)), and Python files or packages outside the [apps directory](../core-concepts/configuration/index.md#apps-directory).
 
 **Reload changed apps** in [Jump to](index.md#layout) does the same. From a script, use [`hassette app reload --changed`](../cli/commands.md#hassette-app-reload-changed), or `POST /api/apps/reload` with the body `{"changed_only": true}`.
@@ -113,7 +113,7 @@ A message then shows how it ended: how many apps were reloaded, started or stopp
 
 Apps you stopped stay stopped, and an invalid `hassette.toml` stops nothing, as above.
 
-**Reload all apps** in Jump to does the same without asking. From a script, use [`hassette app reload --all`](../cli/commands.md#hassette-app-reload-all) or `POST /api/apps/reload`.
+**Reload all apps** in [Jump to](index.md#layout) does the same, and asks first too. From a script, use [`hassette app reload --all`](../cli/commands.md#hassette-app-reload-all) or `POST /api/apps/reload`.
 
 ### When Code Edits Take Effect
 
@@ -156,7 +156,7 @@ An app's detail view shows its current lifecycle state. When more than one appli
 
 | State | Meaning |
 |-------|---------|
-| `DISABLED` | The app has `enabled = false` in `hassette.toml`. **Start** runs its instances until you stop them or Hassette restarts, but the app's badge still reads `DISABLED` and keeps offering **Start**. `hassette app instances <key>` shows whether it is running, and `hassette app stop <key>` stops it. Setting `enabled = true` in config makes the change permanent. |
+| `DISABLED` | The app has `enabled = false` in `hassette.toml`. **Start** runs its instances until you stop them or Hassette restarts. The app's page then shows them running and offers **Stop** and **Reload**, but the Apps page still lists the app under **Not running**. Setting `enabled = true` in config makes the change permanent. |
 | `BLOCKED` | Hassette is restricted to a different set of apps via [`hassette run --app <key>`](../core-concepts/apps/index.md#restricting-which-apps-run), so this app is excluded. The block lasts for the life of the process. |
 | `DEGRADED` | A multi-instance app has at least one failed instance and at least one that is still running, starting or stopping. The app is partially working — check which instance failed on the [app's page](#multi-instance-apps). |
 | `FAILED` | The app encountered an unhandled error. The headline on the app's page shows the error, with **Show traceback** under it. |

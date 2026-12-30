@@ -33,7 +33,7 @@ See [Configuration](../core-concepts/configuration/index.md) for the full settin
 
 The **Config** tab on an app's page is read-only. It lists the app's settings by their names in code, each with the description its author wrote on the field, then the settings every app has, such as `log_level` and `autostart`.
 
-**Overrides** holds what someone set, plus what the app requires, since that has no default. Each row shows the value, with the default under it when there is one, and says where it was set when that isn't the config file. **Defaults** holds the rest. With every instance picked in the page's Instance dropdown, a row lists each instance with its own value where they differ. With one picked, the tab shows only that instance.
+**Overrides** holds what someone set, plus what the app requires, since that has no default. Each row shows the value, with the default under it when there is one, and says where it was set when that isn't the config file. `autostart` is listed there only when it's off, without saying where it was set. **Defaults** holds the rest. With every instance picked in the page's Instance dropdown, a row lists each instance with its own value where they differ. With one picked, the tab shows only that instance.
 
 A running instance shows every declared field with the value it is using, including values read from environment variables through `env_prefix`. An instance that isn't running shows what its config entry sets, with the rest at their defaults, and the tab says so.
 
@@ -45,13 +45,11 @@ If a `HASSETTE__APPS__<APP_KEY>__CONFIG__<FIELD>` override doesn't take effect, 
 
 ![Code tab](../../_static/web_ui_app_detail_code.png)
 
-The **Code** tab on an app detail page displays the Python source of the app as deployed. The view is read-only and syntax-highlighted.
+The **Code** tab on an app detail page displays the app's Python file as it is on disk now. After an edit, that can be newer than the code Hassette is running ([When Code Edits Take Effect](manage-apps.md#when-code-edits-take-effect)). The view is read-only and syntax-highlighted.
 
-**Go to a handler** lists the handlers and jobs registered in that file, with the line that registers each one. Picking one scrolls there and marks the line. **Copy path** copies the file's path.
+**Go to a handler** lists the handlers and jobs registered in that file, with the line that registers each one. Picking one scrolls there and marks the line. **Copy path** copies the file's name as the app's `filename` setting gives it, such as `my_app.py`.
 
 If Hassette runs in Docker, the container's app directory may differ from your local copy. The Code tab shows what is on disk inside the running container, without needing a shell.
-
-The tab is on the same app page as the Config tab.
 
 ## See Also
 

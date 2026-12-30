@@ -36,7 +36,7 @@ These codes come from specific endpoints. Each endpoint lists the ones it can re
 | `instance_not_found` | 404 | The app's current config has no instance with this name. |
 | `bootstrap_not_released` | 409 | App bootstrap prerequisites aren't ready yet. Retry the start or reload later. |
 | `app_blocked` | 409 | The app is excluded by the [`--app` option of `hassette run`](../cli/commands.md#hassette-run), which runs only the named apps. Retrying won't help: restart Hassette with this app included in `--app`, or without the option. |
-| `reload_config_invalid` | 409 | `POST /api/apps/reload` found `hassette.toml` or another config source invalid, so no app was reloaded. `detail` names each setting to fix. It never shows the value of a secret setting such as `token`, but it can quote another rejected value, such as an unknown time zone. |
+| `reload_config_invalid` | 409 | `POST /api/apps/reload` found `hassette.toml` or another config source invalid, so no app was reloaded. `detail` names each setting to fix, or the file and position of a TOML syntax error. It never shows the value of a secret setting such as `token`, but it can quote another rejected value, such as an unknown time zone. |
 | `needs_restart` | 409 | A targeted instance needs a Hassette restart, so the start, stop, or reload did nothing to it. Retrying won't help until Hassette restarts. |
 | `action_failed` | 500 | A start, stop, or reload failed on at least one targeted instance. `detail` names each one with its failure. |
 | `telemetry_unavailable` | 503 | The telemetry database could not be read. |
@@ -53,7 +53,7 @@ The three `409` codes on the app action endpoints (`POST /api/apps/{app_key}/sta
 
 An action is never rejected because another one is running. It waits for the work already running, on any app, and for earlier actions on the same app. Actions queued together, on any app, finish together. A client that times out first doesn't cancel the action, so it can still run. The app's status shows whether a start or stop ran, and Hassette's log shows whether a reload did.
 
-The two `409` codes on the entity command endpoints (`POST /api/apps/{app_key}/instances/{instance_name}/buttons/{key}/press` and `.../switches/{key}/turn_on` or `/turn_off`) differ in whether a retry can help. `instance_not_running` clears once the instance starts again, for example after a reload finishes. It doesn't clear for a disabled app or one the `--app` filter excludes, since those don't start until their config or the filter changes, so check the app's `status` before retrying. `entity_not_declared` does not clear until the instance's declarations change. An app or instance that doesn't exist at all answers `app_not_found` or `instance_not_found` instead.
+The two `409` codes on the entity command endpoints (`POST /api/apps/{app_key}/instances/{instance_name}/buttons/{key}/press` and `.../switches/{key}/turn_on` or `/turn_off`) differ in whether a retry can help. `instance_not_running` clears once the instance starts again, for example after a reload finishes. It doesn't clear by itself for a disabled app, which stays stopped until someone starts it by hand or enables it in config. It can't clear for an app the `--app` filter excludes until the filter changes. Check the app's `status` before retrying. `entity_not_declared` does not clear until the instance's declarations change. An app or instance that doesn't exist at all answers `app_not_found` or `instance_not_found` instead.
 
 `POST /api/apps/reload`, which reloads every running or failed app, or only the changed ones, returns `bootstrap_not_released` or `reload_config_invalid` when the reload couldn't run. Otherwise it answers `200`, even when some apps failed or nothing had changed. See [Reload outcomes](#reload-outcomes).
 
@@ -87,8 +87,8 @@ So a whole-app action that worked on two instances and failed on a third answers
   "detail": "Stopped 1 of 2 instances of app 'lights'; 'porch' needs a hassette restart (flagged at 2024-01-01T12:00:00-06:00[America/Chicago]: on_shutdown timed out)",
   "code": "needs_restart",
   "outcomes": [
-    {"instance_name": "hall", "result": "succeeded", "needs_restart": false, "reason": null},
-    {"instance_name": "porch", "result": "refused", "needs_restart": true, "reason": "needs a hassette restart (flagged at 2024-01-01T12:00:00-06:00[America/Chicago]: on_shutdown timed out)"}
+    {"instance_name": "hall", "result": "succeeded", "needs_restart": false, "reason": null, "left_stopped": false},
+    {"instance_name": "porch", "result": "refused", "needs_restart": true, "reason": "needs a hassette restart (flagged at 2024-01-01T12:00:00-06:00[America/Chicago]: on_shutdown timed out)", "left_stopped": false}
   ]
 }
 ```
@@ -113,7 +113,8 @@ Either way it answers `200` once every restart has finished or failed. The statu
           "instance_name": "garage_door",
           "result": "failed",
           "needs_restart": false,
-          "reason": "the app class failed to load: No module named 'notify'"
+          "reason": "the app class failed to load: No module named 'notify'",
+          "left_stopped": false
         }
       ]
     }
@@ -138,7 +139,7 @@ These codes come from routing, authentication, request validation, or an unexpec
 | `http_error` | varies | Any other HTTP error, such as a `400` for a request body that isn't valid UTF-8. `status` carries the actual status. |
 | `internal_error` | 500 | An unexpected server error. |
 
-A `validation_failed` body summarizes each failure as `location: message`, joined by `; `. For example, `Validation failed: query.limit: Input should be greater than or equal to 1`. The summary never repeats the rejected value, so a pasted token can't come back in an error message.
+Most `validation_failed` bodies summarize each failure as `location: message`, joined by `; `. For example, `Validation failed: query.limit: Input should be greater than or equal to 1`. The summary never repeats the rejected value, so a pasted token can't come back in an error message. An invalid log level or execution ID is reported in a sentence of its own, which does quote the value.
 
 For an unexpected error, an `internal_error` body always carries the same `detail`, `Internal Server Error`. The traceback goes to Hassette's log with the request's method and path, and never into the response. The one exception is an app action sent, waiting or running while Hassette shuts down: its `detail` says that Hassette is shutting down.
 
@@ -155,7 +156,7 @@ Endpoints that read history from the telemetry database (logs, executions, liste
 
 A rejected CORS preflight (an `OPTIONS` request whose origin, method, or headers fall outside `cors_origins` and the allowed methods and headers) returns a `400` with a `text/plain` body. Browsers report a failed preflight to the calling script as a network error and never expose its body. Non-browser clients don't send preflights.
 
-The WebSocket at `/api/ws` reports problems with close codes, not problem bodies.
+The WebSocket at `/api/ws` refuses a connection without a valid credential with the usual `401` `not_authenticated` problem body. Once connected, it reports problems with close codes instead.
 
 ## Stability
 

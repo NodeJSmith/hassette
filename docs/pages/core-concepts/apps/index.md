@@ -37,7 +37,7 @@ The example defines every method with `async def`. Bus and scheduler registratio
 --8<-- "pages/core-concepts/apps/snippets/app_config_env_prefix.py"
 ```
 
-With `env_prefix="MYAPP_"`, the field `api_key` reads from `MYAPP_API_KEY`. Fields without a matching environment variable fall back to their declared defaults. Required fields (no default) raise a validation error at startup if absent.
+With `env_prefix="MYAPP_"`, the field `api_key` reads from `MYAPP_API_KEY` when the app's config in `hassette.toml` doesn't set it. A field set in neither place falls back to its declared default. Required fields (no default) raise a validation error at startup if absent.
 
 Choose a prefix that doesn't start with `HASSETTE__`. Hassette reads its own settings from variables with that prefix, using `__` to separate nested levels (`HASSETTE__LOGGING__LOG_LEVEL` is `[hassette.logging] log_level`). It [refuses to start](../configuration/index.md#unknown-keys) on a `HASSETTE__` name that matches none of its settings, so with `env_prefix="hassette__myapp_"` a variable like `HASSETTE__MYAPP_API_KEY` stops startup.
 
@@ -63,7 +63,7 @@ The app's key from `hassette.toml` is not an `AppConfig` field. Hassette exposes
 
 A field declared [`SecretStr`][pydantic.SecretStr] (or `SecretBytes`, or `Secret[...]`) is masked wherever Hassette surfaces the config — the dashboard Config tab shows `Set, hidden`, never the value. Masking follows the type, not the name: a `str` named `api_key` renders in full, while a `SecretStr` named anything renders masked.
 
-Hassette masks a field only when its type can hold one of those secret types, directly or inside another type. It shows every other field, including one typed `Any` or with a custom class. It also shows a config key that the `AppConfig` doesn't declare.
+Hassette masks a field only when its type can hold one of those secret types, directly or inside another type. It shows every other field, including one typed `Any` or with a custom class. It also shows a config key that the `AppConfig` doesn't declare. When Hassette hasn't loaded the app's code, as with a disabled app that never started, it can't read the types, so it hides everything but on/off and empty values.
 
 Inside a type that holds a secret, the other values stay readable in a plain `BaseModel`, a `list`, `set`, `tuple` or `dict` (or their `collections.abc` forms), and any of those made optional with `| None`. Anything else is hidden whole: a union of two or more types, a `RootModel`, `TypedDict`, dataclass, named tuple, `Json[...]`, a custom container, or a model that types its extra keys with `__pydantic_extra__`.
 
@@ -84,7 +84,7 @@ App code reads the real value with `get_secret_value()`. The plaintext of a mask
 
 ### Setting Order and Descriptions
 
-The dashboard's Config tab lists each field by its name in code, with the field's docstring or `description` under it. Fields appear in declaration order. A field with a `ui.order` hint under `json_schema_extra` comes before those without, lowest first.
+The dashboard's Config tab lists each field by its name in code, with the field's docstring or `description` under it. Fields that were set, and required ones, are listed under **Overrides**, and the rest under **Defaults**. Within each list, fields appear in declaration order, then the settings every app has. A field with a `ui.order` hint under `json_schema_extra` comes before the app's other fields in its list, lowest first.
 
 ```python
 --8<-- "pages/core-concepts/apps/snippets/app_config_ui_metadata.py"
