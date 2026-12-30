@@ -42,6 +42,13 @@ export function JumpTo({ open, onClose, mainContentId }: JumpToProps) {
   // A pick that asks first. Held here because "Jump to" closes, and takes its search with it, before asking.
   const [asking, setAsking] = useState<JumpItem | null>(null);
 
+  const returnFocus = (event: Event) => {
+    event.preventDefault();
+    const moved = location !== openedAt.current;
+    const target = moved ? document.getElementById(mainContentId) : opener.current;
+    if (target instanceof HTMLElement) target.focus();
+  };
+
   return (
     <>
       <Dialog
@@ -60,12 +67,7 @@ export function JumpTo({ open, onClose, mainContentId }: JumpToProps) {
             opener.current = document.activeElement;
             openedAt.current = location;
           }}
-          onCloseAutoFocus={(event) => {
-            event.preventDefault();
-            const moved = location !== openedAt.current;
-            const target = moved ? document.getElementById(mainContentId) : opener.current;
-            if (target instanceof HTMLElement) target.focus();
-          }}
+          onCloseAutoFocus={returnFocus}
         >
           <DialogTitle className="sr-only">Jump to</DialogTitle>
           <DialogDescription className="sr-only">Find an app, handler, job, device, page or action</DialogDescription>
@@ -74,7 +76,7 @@ export function JumpTo({ open, onClose, mainContentId }: JumpToProps) {
         </DialogContent>
       </Dialog>
       <AlertDialog open={asking !== null} onOpenChange={(next) => !next && setAsking(null)}>
-        <AlertDialogContent>
+        <AlertDialogContent onCloseAutoFocus={returnFocus}>
           <AlertDialogHeader>
             <AlertDialogTitle>{asking?.confirm?.title}</AlertDialogTitle>
             <AlertDialogDescription>{asking?.confirm?.body}</AlertDialogDescription>

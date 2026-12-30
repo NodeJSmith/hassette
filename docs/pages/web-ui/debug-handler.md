@@ -32,7 +32,7 @@ Open the app from the Apps page, or press Ctrl+K (Cmd+K on macOS) and type the h
 
 The headline says what's wrong: an app that didn't start, else the latest failed run, else the latest refused call. When there's none of these in the time range, it says so and names what ran last.
 
-The time range in the top bar covers the headline, the counts and Activity. **Since restart**, the default, covers only the time since Hassette last started, so select **7d** to see further back. A handler that last ran before the range says **No runs**.
+The time range in the top bar covers the headline, the counts and Activity. **Since restart**, the default, covers only the time since Hassette last started. If that was less than a week ago, select **7d** to see further back. A handler that last ran before the range says **No runs**.
 
 Under the headline, each handler and scheduled job has one line: its name, what triggers it in plain words, and how it's doing in the time range. A job also shows its next run. A method registered more than once, for several devices for example, still has one line. An app with [several instances](manage-apps.md#multi-instance-apps) has one line for all of them.
 

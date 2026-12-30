@@ -79,7 +79,7 @@ export interface AppItem {
 const NOT_RUNNING = ["stopped", "disabled", "not_started"] as const;
 
 function isNotRunning(status: string): status is (typeof NOT_RUNNING)[number] {
-  return (NOT_RUNNING as readonly string[]).includes(status);
+  return NOT_RUNNING.some((candidate) => candidate === status);
 }
 
 function failureCount(activity: AppGridEntry["activity"]): number {

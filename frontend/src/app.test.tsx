@@ -324,7 +324,8 @@ describe("App — Jump to", () => {
     );
     render(<App />);
 
-    await pressShortcut(user);
+    const opener = screen.getByTestId("jump-to");
+    await user.click(opener);
     await user.click(await screen.findByTestId("jump-result-action-reload-all"));
     const question = await screen.findByRole("alertdialog", { name: "Reload every app?" });
     expect(requests).toBe(0);
@@ -336,6 +337,7 @@ describe("App — Jump to", () => {
 
     await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
     await waitFor(() => expect(requests).toBe(reloads));
+    expect(document.activeElement).toBe(opener);
   });
 
   it("opens a multi-instance app's handler on its own instance, and tells alike rows apart", async () => {

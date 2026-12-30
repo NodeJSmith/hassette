@@ -96,9 +96,10 @@ export function AppDetailHeader(props: HeaderProps) {
   return (
     <div className="flex flex-wrap items-start justify-between gap-x-5 gap-y-2.5">
       <div className="min-w-0">
-        <p className="m-0 text-lg font-semibold" data-testid="app-title">
+        {/* A heading, unlike other pages' names: the Code tab has no headline to be one. */}
+        <h1 className="m-0 font-[family-name:var(--look-font)] text-lg font-semibold" data-testid="app-title">
           {manifest.display_name}
-        </p>
+        </h1>
         <p className="m-0 flex items-center gap-2 text-sm text-[var(--look-ink-dim)]" data-testid="app-status">
           {allRunning && <Dot tone="good" />}
           <span>{statusText}</span>
