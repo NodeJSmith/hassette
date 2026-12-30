@@ -88,6 +88,10 @@ all breaking changes ──> v1.0 tag
 #5251 design every page ──> #5232 Apps page
 #4084 timeline, #5233 App Detail data, #5232 Apps page ──> #5234 App Detail ──> #5235 sidebar and status bar
 #5251 design every page, #5232 Apps page ──> #5236 remaining pages
+#5264 Logs data ──> #5265 Logs page
+#3280 counter registry ──> #5267 counters by time range ──> #5269 Diagnostics page
+#4084 timeline ──> #5268 Diagnostics data ──> #5269 Diagnostics page
+#5267 counters by time range ──> #2994 status from DB
 ```
 
 Remove a chain once every step on it has closed.

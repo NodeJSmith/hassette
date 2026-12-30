@@ -449,6 +449,12 @@ Context: process-wide counters have accumulated one at a time, each with its own
 **Pick A2 instead if** drop counts must be exact to the second in live mode. **Pick B instead if** the counter set were closed; the uncounted paths show it isn't.
 **Reversibility:** easy
 **Ratified:** Chose one `(stage, reason)` counter registry persisted as `session_counters` rows and read from the DB, over a registry with a live reader or bespoke typed fields, to make a new counter cost one enum member and count every loss path under one taxonomy, accepting a breaking change to both status responses and a projector-run lag on counts. (Added during the ledger challenge, from Finding 17.)
+**Amended 2026-12-29 by the Diagnostics page design (#5251):** the registry is stored as time slices instead of session totals, and no longer waits for the projector. This replaces points 2 and 3, and changes points 1 and 4 as noted.
+- **Storage:** one row per session, counter and 5-minute slice in which the counter went up, with the count and the first and last time. It replaces `session_counters`: a session's total is the sum of its rows. The Diagnostics page follows a time range and says when something was lost, which a total can't do. `listener_misses` already stores hourly rollups this way, and Home Assistant's recorder and Sidekiq also store counts per slice of time. One row per lost record was rejected: losses come in bursts, often because the database can't keep up, so it would add writes at the worst moment.
+- **Writer:** its own background save, not the projector, because the page is built before this milestone starts. It keeps counts in memory until they're saved. A crash while the database is down loses the counts since the last save, as the projector would have.
+- **Reads:** an endpoint that takes a time range (#5267). `/health` drops its counter fields without gaining a `counters` list, and so does `/telemetry/status`. #2994 removes them, along with the `sessions.dropped_*` columns. Seeds write slice rows.
+- **Kinds:** a loss the reader's page repairs by itself isn't tagged `loss`, which covers `WS_CLIENT_CLOSED_TOO_SLOW`. The UI shows only `loss` and `failure` counters. `sampled` ones aren't shown.
+- **Cost of a new counter:** an enum member, and for `loss` and `failure` also a plain name, what it means, a reason and the part of Hassette it belongs to, so the UI can show it with no change of its own.
 
 ### D25: How are the new session-keyed tables retained and deleted?
 
