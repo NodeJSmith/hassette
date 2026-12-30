@@ -44,7 +44,7 @@ def test_logs_page_loads(page: Page, base_url: str) -> None:
 
 def test_config_page_loads(page: Page, base_url: str) -> None:
     page.goto(base_url + "/config")
-    expect(page.locator("body")).to_contain_text("config")
+    expect(page.locator("[data-testid='config-page']")).to_contain_text("Hassette is using your latest settings.")
 
 
 def test_sidebar_renders_nav_items(page: Page, base_url: str) -> None:

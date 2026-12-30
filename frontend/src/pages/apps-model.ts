@@ -193,35 +193,35 @@ function problemOf(
 ): Pick<AppItem, "problem" | "earlier"> {
   const row = { app_key: app.app_key, status_revision: app.status_revision, instances: app.instances ?? [] };
   const failedInstances = row.instances.filter((inst) => DOWN_STATUSES.has(instanceLiveStatus(live, row, inst)));
+  // What an app or instance did before it was stopped needs nobody's attention now.
+  const isOver = (instances: readonly string[]) =>
+    isNotRunning(status) || (instances.length > 0 && instances.every((name) => idle.includes(name)));
+  const failedIn = activity.last_error?.failed_instances ?? [];
+  const refusedIn = activity.refused_calls?.instances ?? [];
+  const failuresOver = isOver(failedIn);
+  const refusalsOver = isOver(refusedIn);
   const affected = new Set([
     ...failedInstances.map((inst) => inst.instance_name),
-    ...(activity.last_error?.failed_instances ?? []),
-    ...(activity.refused_calls?.instances ?? []),
+    ...(failuresOver ? [] : failedIn),
+    ...(refusalsOver ? [] : refusedIn),
   ]);
   const context: CauseContext = {
     app,
     instance: soleInstance(row.instances.length, affected),
     instanceQuery: (name) => (row.instances.length > 1 ? name : null),
   };
-  // What a stopped app or instance did before it stopped needs nobody's attention now.
-  const over = (instances: readonly string[] | null | undefined) =>
-    isNotRunning(status) || (instances?.length ? instances.every((name) => idle.includes(name)) : false);
-  const failure = failureCause(context, activity);
-  const refusal = refusedCause(context, activity);
-  const failuresOver = over(activity.last_error?.failed_instances);
-  const refusalsOver = over(activity.refused_calls?.instances);
-  // Worst first: the row describes the first of these and flags them all.
+  // Worst first: the row describes the first of the current ones and flags them all.
   const causes = [
-    startCause(context, live, row, status, failedInstances),
-    failuresOver ? null : failure,
-    refusalsOver ? null : refusal,
-  ].filter((cause) => cause !== null);
-  const earlier = [failuresOver ? failure : null, refusalsOver ? refusal : null].flatMap((cause) =>
-    cause ? [cause.flag.text] : [],
-  );
-  if (causes.length === 0) return { problem: null, earlier };
-  const [{ detail, at, href }] = causes;
-  const flags = causes.map((cause) => cause.flag);
+    { cause: startCause(context, live, row, status, failedInstances), over: false },
+    { cause: failureCause(context, activity), over: failuresOver },
+    { cause: refusedCause(context, activity), over: refusalsOver },
+  ].flatMap(({ cause, over }) => (cause ? [{ ...cause, over }] : []));
+  const current = causes.filter((cause) => !cause.over);
+  const earlier = causes.filter((cause) => cause.over).map((cause) => cause.flag.text);
+  if (current.length === 0) return { problem: null, earlier };
+
+  const [{ detail, at, href }] = current;
+  const flags = current.map((cause) => cause.flag);
   const tone = flags.some((flag) => flag.tone === "bad") ? "bad" : "warn";
   return { problem: { tone, flags, detail, at, href }, earlier };
 }

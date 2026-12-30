@@ -289,8 +289,7 @@
 # framework and displaced stalls no app is credited with. The JS starts the app
 # through the API, waits for both stall reasons, then for the page's own refetch
 # (DIAGNOSTICS_REFETCH_MS). Started apps persist for the rest of the run, so this
-# sits after every entry whose shot would show the stalls, and before
-# degraded_banner (a banner crop the stalls don't affect).
+# sits after every entry whose shot would show the stalls.
 # ===========================================================================
 - url: "http://localhost:{port}/diagnostics?tab=details"
   output: docs/_static/web_ui_diagnostics_details.png
@@ -306,15 +305,6 @@
     await new Promise(r=>setTimeout(r,11000));
     })()
 
-# ===========================================================================
-# Degraded app in the failure banner
-# degraded_demo has autostart=false and two instances: one starts normally,
-# the other is configured (crash_on_init=true) to raise during on_initialize()
-# so AppRegistry computes AppStatus.DEGRADED for the app as a whole. JS
-# starts the app via the API, then waits for the alert banner to mention it.
-# Runs LAST on purpose: entries share one browser and demo stack, so its "app
-# failed" banner would otherwise show in every full-page shot after it.
-# ===========================================================================
 # ===========================================================================
 # Session-expired view
 # Shown after a 401 that isn't Hassette's own (Home Assistant ingress session

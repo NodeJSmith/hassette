@@ -267,7 +267,13 @@ function LogList({ scope, moment }: { scope: LogScope; moment: Moment | null }) 
     </button>
   );
   const more = list.hasNextPage && (
-    <MoreLines failed={list.isFetchNextPageError} busy={isFetching} onLoad={() => void fetchNextPage()} />
+    <MoreLines
+      // A page that arrives, or another list, starts over.
+      key={JSON.stringify([data.listKey, list.data.pages.length])}
+      failed={list.isFetchNextPageError}
+      busy={isFetching}
+      onLoad={() => void fetchNextPage()}
+    />
   );
   const widen = (side: "earlier" | "later") => (
     <button type="button" className={EDGE_CLASS} onClick={() => setWider((now) => ({ ...now, [side]: now[side] + 1 }))}>
@@ -365,7 +371,7 @@ function LogList({ scope, moment }: { scope: LogScope; moment: Moment | null }) 
 }
 
 interface MoreLinesProps {
-  /** The last try failed, so the next one waits to be asked for. */
+  /** The last try failed. The end of the list then offers another. */
   failed: boolean;
   /** The list is being read already, for more lines or for new ones. */
   busy: boolean;
@@ -375,13 +381,17 @@ interface MoreLinesProps {
 /** The end of a list with more to load. It loads as it comes near the screen. */
 function MoreLines({ failed, busy, onLoad }: MoreLinesProps) {
   const end = useRef<HTMLDivElement>(null);
+  // Remembered, because reading the list again for new lines clears `failed`, and a failing page would be tried again
+  // each time.
+  const [waiting, setWaiting] = useState(false);
+  if (failed && !waiting) setWaiting(true);
   const load = useRef(onLoad);
   useEffect(() => {
     load.current = onLoad;
   });
-  // Watching again after each load reports at once when the end is still near, as after a page of short lines.
+  // A new observer reports straight away, so making one after each load goes on loading while the end is still near.
   useEffect(() => {
-    if (busy || failed || !end.current) return;
+    if (busy || waiting || !end.current) return;
     const observer = new IntersectionObserver(
       (entries) => {
         if (entries.some((entry) => entry.isIntersecting)) load.current();
@@ -390,9 +400,9 @@ function MoreLines({ failed, busy, onLoad }: MoreLinesProps) {
     );
     observer.observe(end.current);
     return () => observer.disconnect();
-  }, [busy, failed]);
+  }, [busy, waiting]);
 
-  if (failed) {
+  if (waiting) {
     return (
       <button type="button" className={EDGE_CLASS} onClick={onLoad} disabled={busy} data-testid="logs-more-retry">
         Couldn’t load more lines. Try again

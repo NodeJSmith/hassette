@@ -112,7 +112,7 @@ function PhoneHeader({ onOpenJump, mainContentId }: SidebarProps) {
         </PopoverContent>
       </Popover>
       <Brand />
-      <ConnectionIndicator className="ml-auto text-xs" />
+      <ConnectionIndicator className="ml-auto [&_a]:text-xs" />
       <Button variant="ghost" size="icon" touch aria-label="Jump to" data-testid="jump-to-icon" onClick={onOpenJump}>
         <SearchIcon className="size-[22px]" aria-hidden="true" />
       </Button>

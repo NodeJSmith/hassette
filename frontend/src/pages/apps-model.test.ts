@@ -92,6 +92,7 @@ describe("toAppItem", () => {
     const withFailuresIn = (...failed_instances: string[]) =>
       item({ ...failed, last_error: { error: null, failed_instances } }, { app: { status: "running", instances } });
     expect(withFailuresIn("back").problem).toBeNull();
+    expect(withFailuresIn("back").earlier).toEqual(["1 run failed"]);
     expect(withFailuresIn("back", "porch").problem?.detail.kind).toBe("failed_run");
   });
 

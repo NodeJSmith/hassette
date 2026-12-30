@@ -203,6 +203,7 @@ export function useLogData({ filters: typed, sort, scope, window: stretch, openI
 
   return {
     list,
+    listKey,
     entries,
     /** The range the lines on screen were read for. */
     preset: first?.preset ?? preset,
