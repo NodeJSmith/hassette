@@ -37,6 +37,7 @@ Examples:
         condition="San Francisco",
     )
 
+    # where receives the whole event; changed=False lets attribute-only updates through
     self.bus.on_state_change(
         "sensor.my_device_location",
         handler=handler,
@@ -273,8 +274,9 @@ def get_all_changes(
     """Get a dict of changed state and attribute values between old and new states.
 
     Args:
-        exclude (Sequence[str], optional): Keys to leave out, at every nesting level. Defaults to fields
-            that change every state update (e.g., `last_updated`, `last_changed`, `context`).
+        exclude (Sequence[str], optional): Keys to leave out, including inside dicts present in both
+            states. Defaults to fields that change every state update (e.g., `last_updated`, `last_changed`,
+            `context`).
 
     Returns:
         dict[str, Any]: A dict mapping each changed key to an (old_value, new_value) tuple, or to a nested dict of the
