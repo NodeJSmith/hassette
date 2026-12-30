@@ -6,10 +6,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useAppStore } from "../state/store";
 import {
   createApiWrite,
-  createAppActivityStats,
   createAppGridEntry,
   createAppGridResponse,
   createAppRun,
+  createDiagnosticsHistory,
   createExecution,
   createGridEntryFor,
   createInstance,
@@ -18,7 +18,8 @@ import {
 import { createWouterMock } from "../test/mock-wouter";
 import { renderWithAppState } from "../test/render-helpers";
 import { server } from "../test/server";
-import { AppsPage, FAILED_PART_RETRY_MS } from "./apps";
+import { AppsPage, FAILED_PART_RETRY_MS, NAMED_PROBLEMS } from "./apps";
+import { OUTAGE_MIN_SECONDS } from "./apps-outage";
 
 // Mutable search string for tests that need to control query params
 let mockSearch = "";
@@ -49,8 +50,8 @@ const renderPage = () => renderWithAppState(<AppsPage />, STATE_WITH_RESTART_EPO
 const actingEntry = createAppGridEntry({
   app: { app_key: "stair_lights", display_name: "Stair lights" },
   activity: {
-    last_action: { run: createAppRun({ calls: [createApiWrite()], call_count: 1 }) },
-    newest_run: { run: createAppRun() },
+    last_action: { run: createAppRun({ calls: [createApiWrite()], call_count: 1 }), other_instances: [] },
+    newest_run: { run: createAppRun(), other_instances: [] },
   },
 });
 
@@ -83,7 +84,7 @@ describe("AppsPage", () => {
     expect(getByRole("heading", { level: 1 }).textContent).toBe("No apps have problems.");
   });
 
-  it("describes what each app did, using friendly names", async () => {
+  it("says what each app did last, using friendly names", async () => {
     server.use(
       http.get("/api/entities/names", () => HttpResponse.json({ names: { "light.stair_ceiling": "Stair ceiling" } })),
     );
@@ -91,68 +92,146 @@ describe("AppsPage", () => {
     const { findByText, getByTestId } = renderPage();
     expect(await findByText("Stair ceiling")).toBeDefined();
     const row = getByTestId("app-row-stair_lights");
-    expect(row.textContent).toContain("binary_sensor.stair_motion on → off");
-    expect(row.textContent).toContain("on_motion called light.turn_off on Stair ceiling");
-    expect(within(row).getByRole("link").getAttribute("href")).toBe(
+    expect(row.textContent).toContain("Running");
+    expect(row.textContent).toContain("Called light.turn_off on Stair ceiling");
+    expect(within(row).getByRole("link", { name: "Stair lights" }).getAttribute("href")).toBe(
       "/apps/stair_lights/handlers/listener/1/exec/run-1",
     );
   });
 
-  it("shows the newest run when the URL picks the most recent view", async () => {
-    mockSearch = "run=recent";
-    serveApps(actingEntry);
-    const { findByTestId } = renderPage();
-    expect((await findByTestId("app-row-stair_lights")).textContent).toContain("on_motion made no calls");
-  });
-
-  it("picking a run view writes it to the URL", async () => {
-    const user = userEvent.setup();
-    serveApps(actingEntry);
-    const { findByTestId, findByRole } = renderPage();
-    await user.click(await findByTestId("apps-run"));
-    await user.click(await findByRole("menuitemradio", { name: "Most recent" }));
-    expect(mockNavigate).toHaveBeenCalledWith("/apps?run=recent", { replace: true });
-  });
-
-  it("lists an app with problems above the rest, with what went wrong", async () => {
-    serveApps(
-      createAppGridEntry({
-        app: { app_key: "broken" },
-        activity: {
-          stats: createAppActivityStats({ total_errors: 1 }),
-          last_error: {
-            error: { error_message: "light.stair_lamp", error_type: "EntityNotFoundError", ts: 1000 },
-            failed_instances: [],
+  describe("with one failing, one running and one stopped app", () => {
+    beforeEach(() => {
+      serveApps(
+        createGridEntryFor("walkway", "stopped"),
+        createAppGridEntry({
+          app: { app_key: "porch", display_name: "porch" },
+          activity: {
+            last_error: {
+              error: {
+                error_message: "light.stair_lamp",
+                error_type: "EntityNotFoundError",
+                ts: 1000,
+                failure_count: 1,
+              },
+              failed_instances: ["inst_0"],
+              other_instances: [],
+            },
           },
-        },
-      }),
-      createGridEntryFor("fine"),
-    );
-    const { findByTestId, getByRole } = renderPage();
-    const problems = await findByTestId("apps-problems");
-    expect(problems.textContent).toContain("raised EntityNotFoundError: light.stair_lamp.");
-    expect(problems.textContent).toContain("1 run failed");
-    expect(problems.textContent).not.toContain("fine");
-    expect(getByRole("heading", { level: 1 }).textContent).toBe("1 app has problems.");
+        }),
+        createAppGridEntry({ app: { app_key: "attic", display_name: "attic" } }),
+      );
+    });
+
+    const rowOrder = (container: HTMLElement) =>
+      [...container.querySelectorAll("[data-testid^='app-row-']")].map((row) =>
+        row.getAttribute("data-testid")?.replace("app-row-", ""),
+      );
+
+    it("names the failing app in the headline and lists every app by name", async () => {
+      const { findByTestId, getByRole, getByTestId, container } = renderPage();
+      expect((await findByTestId("app-row-porch")).textContent).toContain("raised EntityNotFoundError");
+      expect(getByRole("heading", { level: 1 }).textContent).toBe("1 app has problems.");
+      expect(getByTestId("apps-problems").textContent).toBe("porch 1 run failed");
+      expect(getByTestId("headline").textContent).toMatch(/1 more running, 1 stopped\. Last restart /);
+      expect(rowOrder(container)).toEqual(["attic", "porch", "walkway"]);
+    });
+
+    it("sorts by status from the URL, problems first and stopped last", async () => {
+      mockSearch = "sort=status";
+      const { findByTestId, container } = renderPage();
+      await findByTestId("app-row-porch");
+      expect(rowOrder(container)).toEqual(["porch", "attic", "walkway"]);
+    });
+
+    it("filters by status from the URL", async () => {
+      mockSearch = "status=stopped";
+      const { findByTestId, container } = renderPage();
+      await findByTestId("app-row-walkway");
+      expect(rowOrder(container)).toEqual(["walkway"]);
+    });
+
+    it("picking a status writes it to the URL, with a count beside each", async () => {
+      const user = userEvent.setup();
+      const { findByTestId, findByRole } = renderPage();
+      await user.click(await findByTestId("apps-status"));
+      await user.click(await findByRole("menuitemradio", { name: "Problems1" }));
+      expect(mockNavigate).toHaveBeenCalledWith("/apps?status=problems", { replace: true });
+    });
   });
 
-  it("names the stopped instance of an app whose others run", async () => {
-    serveApps(
-      createAppGridEntry({
-        app: {
-          app_key: "lights",
-          instance_count: 2,
-          instances: [
-            createInstance({ app_key: "lights", instance_name: "kitchen", status: "stopped" }),
-            createInstance({ app_key: "lights", instance_name: "hall" }),
-          ],
-        },
-      }),
-    );
-    const { findByTestId, getByRole } = renderPage();
+  it("links to the rest when more apps have problems than the headline names", async () => {
+    serveApps(...Array.from({ length: NAMED_PROBLEMS + 2 }, (_, i) => createGridEntryFor(`app_${i}`, "failed")));
+    const user = userEvent.setup();
+    const { findByRole, getByTestId } = renderPage();
+    await user.click(await findByRole("button", { name: "Show 2 more" }));
+    expect(within(getByTestId("apps-problems")).getAllByRole("link")).toHaveLength(NAMED_PROBLEMS);
+    expect(mockNavigate).toHaveBeenCalledWith("/apps?status=problems", { replace: true });
+  });
 
-    expect((await findByTestId("app-row-lights")).textContent).toContain("kitchen stopped");
-    expect(getByRole("heading", { level: 1 }).parentElement?.textContent).toContain("1 has a stopped instance.");
+  describe("with an app that has several instances", () => {
+    beforeEach(() => {
+      const instance = (instance_name: string, status: "running" | "stopped") =>
+        createInstance({ app_key: "lights", instance_name, status });
+      serveApps(
+        createAppGridEntry({
+          app: {
+            app_key: "lights",
+            display_name: "Lights",
+            instance_count: 2,
+            instances: [instance("kitchen", "stopped"), instance("hall", "running")],
+          },
+        }),
+      );
+    });
+
+    it("gives each one a line under the app", async () => {
+      const { findByTestId, getByTestId } = renderPage();
+      expect((await findByTestId("app-row-lights")).textContent).toBe("Lights1 of 2 running");
+      expect(getByTestId("app-row-lights-kitchen").textContent).toBe("kitchenStopped");
+      const hall = getByTestId("app-row-lights-hall");
+      expect(hall.textContent).toBe("hallRunningNo runs");
+      expect(within(hall).getByRole("link", { name: "Lights, hall" }).getAttribute("href")).toBe(
+        "/apps/lights?instance=hall",
+      );
+    });
+
+    it("lists only the instances with the picked status", async () => {
+      mockSearch = "status=stopped";
+      const { findByTestId, queryByTestId } = renderPage();
+      expect(await findByTestId("app-row-lights-kitchen")).toBeDefined();
+      expect(queryByTestId("app-row-lights-hall")).toBeNull();
+    });
+  });
+
+  describe("after Hassette was down", () => {
+    const serveRestart = (down_seconds: number) =>
+      server.use(
+        http.get("/api/diagnostics/history", () =>
+          HttpResponse.json(
+            createDiagnosticsHistory({
+              restarts: [
+                { type: "session_start", ts: Date.now() / 1000, session_id: 2, previous_end: "clean", down_seconds },
+              ],
+            }),
+          ),
+        ),
+      );
+
+    it("says how long no app could run", async () => {
+      serveRestart(OUTAGE_MIN_SECONDS);
+      serveApps(createGridEntryFor("a"));
+      const { findByTestId } = renderPage();
+      expect((await findByTestId("apps-outage")).textContent).toMatch(/^Hassette was down from .+ to .+M\. Handlers/);
+    });
+
+    it("leaves out an ordinary restart", async () => {
+      serveRestart(OUTAGE_MIN_SECONDS - 1);
+      serveApps(createGridEntryFor("a"));
+      const { findByTestId, queryByTestId } = renderPage();
+      await findByTestId("app-row-a");
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      expect(queryByTestId("apps-outage")).toBeNull();
+    });
   });
 
   it("follows live status over the fetched one", async () => {
@@ -175,7 +254,7 @@ describe("AppsPage", () => {
     });
 
     expect(getByRole("heading", { level: 1 }).textContent).toBe("1 app has problems.");
-    expect((await findByTestId("app-row-a")).textContent).toContain("Failed to start: ValueError: boom.");
+    expect((await findByTestId("app-row-a")).textContent).toContain("ValueError while starting");
   });
 
   it("names the error of an app that failed without a message", async () => {
@@ -183,7 +262,7 @@ describe("AppsPage", () => {
     entry.app.instances = [createInstance({ status: "failed", error_type: "TimeoutError", error_message: "" })];
     serveApps(entry);
     const { findByTestId } = renderPage();
-    expect((await findByTestId("app-row-a")).textContent).toContain("Failed to start: TimeoutError.");
+    expect((await findByTestId("app-row-a")).textContent).toContain("TimeoutError while starting");
   });
 
   it("searches what an app did, and says when nothing matches", async () => {

@@ -124,7 +124,7 @@ window; failures are few, so the status index reads almost nothing."""
 
 
 _NEWEST_RUN_CANDIDATES = f"""
-    SELECT l.app_key, e.id AS run_id, e.execution_start_ts AS start_ts
+    SELECT l.app_key, l.instance_name, e.id AS run_id, e.execution_start_ts AS start_ts
     FROM listeners l
     JOIN executions e ON e.id = (
         SELECT x.id FROM executions x
@@ -136,7 +136,7 @@ _NEWEST_RUN_CANDIDATES = f"""
 
     UNION ALL
 
-    SELECT sj.app_key, e.id, e.execution_start_ts
+    SELECT sj.app_key, sj.instance_name, e.id, e.execution_start_ts
     FROM scheduled_jobs sj
     JOIN executions e ON e.id = (
         SELECT x.id FROM executions x
@@ -147,47 +147,49 @@ _NEWEST_RUN_CANDIDATES = f"""
 """
 """The newest run of each handler and job, removed ones included: one index lookup each."""
 
-_APP_CALLS_WITH_RUNS = """
+_INSTANCE_CALLS_WITH_RUNS = """
     FROM api_writes w
     CROSS JOIN executions x ON x.execution_id = w.execution_id
     LEFT JOIN listeners l ON l.id = x.listener_id
     LEFT JOIN scheduled_jobs sj ON sj.id = x.job_id
-    WHERE w.app_key = {app}.app_key AND COALESCE(l.app_key, sj.app_key) = w.app_key
+    WHERE w.app_key = {instance}.app_key AND w.instance_name = {instance}.instance_name
+      AND COALESCE(l.app_key, sj.app_key) = w.app_key
+      AND COALESCE(l.instance_name, sj.instance_name) = w.instance_name
 """
-"""An app's calls joined to the runs that made them, formatted with ``app``: the alias of the row naming the app.
+"""An instance's calls joined to the runs that made them, formatted with ``instance``: the alias of the row naming it.
 
-CROSS JOIN makes SQLite walk the calls first, so it can stop at the newest. A run calling through another app's
-``Api`` stores its call under that other app, whose run it isn't; the last condition leaves it out."""
+CROSS JOIN makes SQLite walk the calls first, so it can stop at the newest. A run calling through the ``Api`` of
+another app or instance stores its call under that one, whose run it isn't; the last conditions leave it out."""
 
 _LAST_ACTION_CANDIDATES = f"""
-    SELECT calling_app.app_key, e.id AS run_id, e.execution_start_ts AS start_ts
+    SELECT caller.app_key, caller.instance_name, e.id AS run_id, e.execution_start_ts AS start_ts
     FROM (
-        SELECT a.app_key, (
-            SELECT x.execution_start_ts {_APP_CALLS_WITH_RUNS.format(app="a")}
+        SELECT i.app_key, i.instance_name, (
+            SELECT x.execution_start_ts {_INSTANCE_CALLS_WITH_RUNS.format(instance="i")}
             ORDER BY w.sent_ts DESC LIMIT 1
         ) AS newest_call_run_start_ts
         FROM (
-            SELECT app_key FROM listeners WHERE source_tier = {SQL_SOURCE_TIER_APP}
+            SELECT app_key, instance_name FROM listeners WHERE source_tier = {SQL_SOURCE_TIER_APP}
             UNION
-            SELECT app_key FROM scheduled_jobs WHERE source_tier = {SQL_SOURCE_TIER_APP}
-        ) a
-    ) calling_app
+            SELECT app_key, instance_name FROM scheduled_jobs WHERE source_tier = {SQL_SOURCE_TIER_APP}
+        ) i
+    ) caller
     JOIN executions e ON e.id = (
-        SELECT x.id {_APP_CALLS_WITH_RUNS.format(app="calling_app")}
-            AND w.sent_ts >= calling_app.newest_call_run_start_ts
+        SELECT x.id {_INSTANCE_CALLS_WITH_RUNS.format(instance="caller")}
+            AND w.sent_ts >= caller.newest_call_run_start_ts
         ORDER BY x.execution_start_ts DESC LIMIT 1
     )
 
     UNION ALL
 
-    SELECT COALESCE(l.app_key, sj.app_key), e.id, e.execution_start_ts
+    SELECT COALESCE(l.app_key, sj.app_key), COALESCE(l.instance_name, sj.instance_name), e.id, e.execution_start_ts
     {_FAILED_EXECUTIONS_FROM} AND e.source_tier = {SQL_SOURCE_TIER_APP}
 """
-"""Each app's latest-started run that made a call, and every failed run.
+"""Each instance's latest-started run that made a call, and every failed run.
 
-Runs overlap, so the run behind an app's newest call may not be the one that started last. A run that started later
+Runs overlap, so the run behind an instance's newest call may not be the one that started last. A run that started later
 can only have sent calls after its own start, so checking the calls sent since the first run's start finds it. An
-app with no recorded call has a NULL ``newest_call_run_start_ts``, which matches no call and drops it."""
+instance with no recorded call has a NULL ``newest_call_run_start_ts``, which matches no call and drops it."""
 
 
 class RunCalls(NamedTuple):
@@ -435,12 +437,13 @@ class ExecutionQueriesMixin:
         """
         tier_sql, tier_params = source_tier_clause(source_tier, "e")
         since_sql, since_params = since_clause(since, "e.execution_start_ts")
-        # One row per instance. MAX() is the query's only aggregate, so SQLite reads the other columns from the
+        # One row per instance. MAX() is the only MIN/MAX aggregate, so SQLite reads the other columns from the
         # row holding it: that instance's latest failure. group_by_app orders the instances by latest_ts.
         query = f"""
             SELECT COALESCE(l.app_key, sj.app_key) AS app_key,
                    COALESCE(l.instance_name, sj.instance_name) AS instance_name,
                    MAX(e.execution_start_ts) AS latest_ts,
+                   COUNT(*) AS failure_count,
                    e.error_message, e.error_type, {SQL_HANDLER_REF_COLUMNS}
             {_FAILED_EXECUTIONS_FROM} {tier_sql} {since_sql}
             GROUP BY 1, 2
@@ -449,35 +452,43 @@ class ExecutionQueriesMixin:
         return {app_key: last_error_result_from_rows(app_rows) for app_key, app_rows in group_by_app(rows).items()}
 
     async def get_per_app_newest_runs(self) -> dict[str, AppRunResult]:
-        """Return each app's run that started last, skipped ones aside. Apps with no run on record are absent."""
+        """Return each app's run that started last, skipped ones aside, then each other instance's.
+
+        Apps with no run on record are absent.
+        """
         return await self.fetch_app_runs(_NEWEST_RUN_CANDIDATES)
 
     async def get_per_app_last_actions(self) -> dict[str, AppRunResult]:
-        """Return each app's run that started last among those that made a call or failed.
+        """Return each app's run that started last among those that made a call or failed, then each other instance's.
 
         Apps with no such run on record are absent.
         """
         return await self.fetch_app_runs(_LAST_ACTION_CANDIDATES)
 
     async def fetch_app_runs(self, candidates: str) -> dict[str, AppRunResult]:
-        """Load the latest-started candidate run of each app, with the calls it made.
+        """Load the latest-started candidate run of each app's instances, with the calls it made.
 
         Args:
-            candidates: A SELECT of ``app_key``, ``run_id`` (an ``executions`` row id) and ``start_ts``.
+            candidates: A SELECT of ``app_key``, ``instance_name``, ``run_id`` (an ``executions`` row id) and
+                ``start_ts``.
         """
         # MAX() is the only aggregate, so SQLite reads run_id from the row holding it.
         query = f"""
             WITH picked AS (
-                SELECT app_key, run_id, MAX(start_ts) FROM ({candidates}) GROUP BY app_key
+                SELECT app_key, run_id, MAX(start_ts) AS latest_ts FROM ({candidates}) GROUP BY app_key, instance_name
             )
-            SELECT {RUN_REGISTRATION_COLUMNS}, p.app_key
+            SELECT {RUN_REGISTRATION_COLUMNS}, p.app_key, p.latest_ts
             FROM picked p
             JOIN executions e ON e.id = p.run_id
             {RUN_REGISTRATION_JOINS}
         """
         rows = await fetch_all_as_dicts(self.execute(query))
         calls = await self.fetch_run_calls([row["execution_id"] for row in rows if row["execution_id"] is not None])
-        return {row["app_key"]: AppRunResult(run=app_run_from_row(row, calls)) for row in rows}
+        results: dict[str, AppRunResult] = {}
+        for app_key, app_rows in group_by_app(rows).items():
+            latest, *others = [app_run_from_row(row, calls) for row in app_rows]
+            results[app_key] = AppRunResult(run=latest, other_instances=others)
+        return results
 
     async def fetch_run_calls(self, execution_ids: list[str]) -> dict[str, RunCalls]:
         """Return up to ``APP_RUN_CALL_LIMIT`` of each run's calls, oldest first, and how many it made in all.
@@ -589,28 +600,36 @@ def group_by_app(rows: list[dict[str, Any]]) -> dict[str, list[dict[str, Any]]]:
 
 def last_error_result_from_rows(rows: list[dict[str, Any]]) -> LastErrorResult:
     """Build one app's last-error result from its failing instances' rows, latest first."""
-    latest = rows[0]
+    latest, *others = [
+        LastError(
+            error_message=row["error_message"] or "",
+            error_type=row["error_type"],
+            ts=row["latest_ts"],
+            handler=handler_ref(row),
+            failure_count=row["failure_count"],
+        )
+        for row in rows
+    ]
     return LastErrorResult(
-        error=LastError(
-            error_message=latest["error_message"] or "",
-            error_type=latest["error_type"],
-            ts=latest["latest_ts"],
-            handler=handler_ref(latest),
-        ),
-        failed_instances=sorted(row["instance_name"] for row in rows),
+        error=latest, failed_instances=sorted(row["instance_name"] for row in rows), other_instances=others
     )
 
 
 def refused_calls_from_rows(rows: list[dict[str, Any]]) -> RefusedCalls:
     """Build one app's refused calls from the rows of the instances that made them, latest first."""
-    latest = rows[0]
+    latest, *others = [
+        RefusedCall(
+            call=api_write_from_row(row),
+            handler=handler_ref({**row, "instance_name": row["handler_instance_name"]}),
+            count=row["refused_count"],
+        )
+        for row in rows
+    ]
     return RefusedCalls(
         count=sum(row["refused_count"] for row in rows),
-        latest=RefusedCall(
-            call=api_write_from_row(latest),
-            handler=handler_ref({**latest, "instance_name": latest["handler_instance_name"]}),
-        ),
+        latest=latest,
         instances=sorted(row["instance_name"] for row in rows),
+        other_instances=others,
     )
 
 

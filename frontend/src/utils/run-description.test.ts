@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { createApiWrite, createAppRun, createExecution } from "../test/factories";
-import { calledParts, runIcon, scheduleSentence, sentenceText, triggerSentence } from "./run-description";
+import { calledParts, scheduleSentence, sentenceText, startIcon, triggerSentence } from "./run-description";
 
 const NAMES: Record<string, string> = {
   "binary_sensor.stair_motion": "Stair motion",
@@ -34,7 +34,7 @@ describe("triggerSentence", () => {
   it("says a button was used, not its timestamp state", () => {
     const run = stateChange("input_button.doorbell", "2026-01-01T00:00:00", "2026-01-02T00:00:00");
     expect(sentenceText(triggerSentence(run, name))).toBe("Doorbell was used");
-    expect(runIcon(run)).toBe("press");
+    expect(startIcon(run)).toBe("press");
   });
 
   it("names an event that is about no entity", () => {
@@ -45,7 +45,7 @@ describe("triggerSentence", () => {
   it("says a manual run was started by hand", () => {
     const run = createAppRun({ execution: createExecution("job", { trigger_mode: "manual" }) });
     expect(sentenceText(triggerSentence(run, name))).toBe("Started by hand");
-    expect(runIcon(run)).toBe("press");
+    expect(startIcon(run)).toBe("press");
   });
 });
 
@@ -108,17 +108,10 @@ describe("calledParts", () => {
   });
 });
 
-describe("runIcon", () => {
-  it("warns for a failed run, then for a refused call", () => {
-    const calls = [createApiWrite({ outcome: "rejected" })];
-    const failed = createAppRun({ execution: createExecution("handler", { status: "timed_out" }), calls });
-    expect(runIcon(failed)).toBe("bad");
-    expect(runIcon(createAppRun({ calls }))).toBe("warn");
-  });
-
+describe("startIcon", () => {
   it("tells a repeating job from a timed one", () => {
     const execution = createExecution("job");
-    expect(runIcon(createAppRun({ execution, trigger_type: "interval" }))).toBe("timer");
-    expect(runIcon(createAppRun({ execution, trigger_type: "cron" }))).toBe("clock");
+    expect(startIcon(createAppRun({ execution, trigger_type: "interval" }))).toBe("timer");
+    expect(startIcon(createAppRun({ execution, trigger_type: "cron" }))).toBe("clock");
   });
 });

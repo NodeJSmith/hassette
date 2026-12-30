@@ -466,6 +466,8 @@ class LastError(BaseModel):
     handler: HandlerRef | None = None
     """The handler or job that failed, as recorded with the run: it may since have been removed or renamed.
     ``None`` only when an older server didn't send it."""
+    failure_count: int | None = None
+    """How many of the instance's runs failed in the window. ``None`` only when an older server didn't send it."""
 
 
 class LastErrorResult(BaseModel):
@@ -479,6 +481,8 @@ class LastErrorResult(BaseModel):
     """Names of the instances with any failure in the window, sorted; empty when there were none. A name is the one
     recorded with the run, so that instance may since have been removed or renamed. ``None`` only when an older
     server didn't send it."""
+    other_instances: list[LastError] = []
+    """The most recent error of each other instance that had one, newest first."""
 
 
 class AppRun(BaseModel):
@@ -513,6 +517,8 @@ class AppRunResult(BaseModel):
 
     run: AppRun | None
     """The run. ``None`` means the lookup ran and the app has no such run on record."""
+    other_instances: list[AppRun] = []
+    """The same lookup's run for each other instance that has one, newest first."""
 
 
 class RefusedCall(BaseModel):
@@ -526,6 +532,8 @@ class RefusedCall(BaseModel):
     ``None`` when none of this app's runs is on record for the call. Then ``call.execution_id`` is ``None`` for a
     call made outside any run (e.g. in ``on_initialize``), and set when the run is still going, its record was
     lost, or it's another app's run that called through this app's ``Api``."""
+    count: int | None = None
+    """How many refused calls the instance made in the window. ``None`` only when an older server didn't send it."""
 
 
 class RefusedCalls(BaseModel):
@@ -542,6 +550,8 @@ class RefusedCalls(BaseModel):
     instances: list[str]
     """Names of the instances that made the refused calls, sorted. A name is the one recorded with the call, so that
     instance may since have been removed or renamed."""
+    other_instances: list[RefusedCall] = []
+    """The latest refused call of each other instance that made one, newest first."""
 
 
 class AppActivity(BaseModel):
@@ -578,12 +588,12 @@ class AppActivity(BaseModel):
     starts, so this can go back to an older run. ``None`` when the query failed or an older server didn't send
     it."""
     last_action: AppRunResult | None = None
-    """The app's run that started last among those that made a call or failed. Includes a failed run that made no
-    call, and a run whose calls were refused, never sent, or only fetched data. A call made through another app's
-    ``Api`` doesn't count. Ignores the grid's window, and leaves out a run that's still going, because a run is
-    recorded when it ends. A ``once=True`` handler's runs are deleted when Hassette next starts, so this can go
-    back to an older run. A run whose call records were deleted or never stored counts as one that made no call.
-    ``None`` when the query failed or an older server didn't send it."""
+    """The app's run that started last among those that made a call or failed. Includes a failed run that made no call,
+    and a run whose calls were refused, never sent, or only fetched data. A call made through the ``Api`` of another
+    app or instance doesn't count. Ignores the grid's window, and leaves out a run that's still going, because a run is
+    recorded when it ends. A ``once=True`` handler's runs are deleted when Hassette next starts, so this can go back to
+    an older run. A run whose call records were deleted or never stored counts as one that made no call. ``None`` when
+    the query failed or an older server didn't send it."""
     refused_calls: RefusedCalls | None = None
     """Refused calls in the window, or in all kept history when the request had no ``since``. ``None`` when the
     query failed or an older server didn't send it."""

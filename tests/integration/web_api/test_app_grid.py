@@ -140,8 +140,10 @@ class TestAppGrid:
                 "error_type": "ValueError",
                 "ts": pytest.approx(GRID_SINCE + 5),
                 "handler": SEEDED_HANDLER.model_dump(),
+                "failure_count": 1,
             },
             "failed_instances": ["main"],
+            "other_instances": [],
         }
         assert rows["my_app"]["blocking_event_count"] == SEEDED_BLOCKING_EVENTS
         assert rows["my_app"]["newest_run"]["run"]["execution"]["execution_id"] == SEEDED_NEWEST_RUN_ID
@@ -152,11 +154,16 @@ class TestAppGrid:
         # Ran and found nothing for this app: computed empties, never null.
         assert rows["quiet_app"]["stats"]["total_invocations"] == 0
         assert rows["quiet_app"]["activity_buckets"] == []
-        assert rows["quiet_app"]["last_error"] == {"error": None, "failed_instances": []}
+        assert rows["quiet_app"]["last_error"] == {"error": None, "failed_instances": [], "other_instances": []}
         assert rows["quiet_app"]["blocking_event_count"] == 0
-        assert rows["quiet_app"]["newest_run"] == {"run": None}
-        assert rows["quiet_app"]["last_action"] == {"run": None}
-        assert rows["quiet_app"]["refused_calls"] == {"count": 0, "latest": None, "instances": []}
+        assert rows["quiet_app"]["newest_run"] == {"run": None, "other_instances": []}
+        assert rows["quiet_app"]["last_action"] == {"run": None, "other_instances": []}
+        assert rows["quiet_app"]["refused_calls"] == {
+            "count": 0,
+            "latest": None,
+            "instances": [],
+            "other_instances": [],
+        }
         mock_hassette.telemetry_query_service.get_per_app_refused_calls.assert_awaited_once_with(
             since=pytest.approx(GRID_SINCE)
         )
@@ -339,6 +346,7 @@ def seed_grid_enrichments(mock_hassette: MagicMock, app_key: str) -> None:
                     error_type="ValueError",
                     ts=GRID_SINCE + 5,
                     handler=SEEDED_HANDLER,
+                    failure_count=1,
                 ),
                 failed_instances=["main"],
             )

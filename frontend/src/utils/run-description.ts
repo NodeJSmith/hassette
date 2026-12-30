@@ -55,13 +55,6 @@ export type RunCause = {
   execution: Pick<AppRun["execution"], "kind" | "trigger" | "trigger_mode">;
 } & Partial<Pick<AppRun, "trigger_type" | "trigger_label" | "trigger_detail">>;
 
-/** The icon for what started a run, or the warning icon when it failed or had a call refused. */
-export function runIcon(run: AppRun): IconKind {
-  if (isFailedRun(run)) return "bad";
-  if (run.calls.some(isRefused)) return "warn";
-  return startIcon(run);
-}
-
 /** The icon for what started a run, however the run went. */
 export function startIcon(run: RunCause): IconKind {
   const { execution } = run;

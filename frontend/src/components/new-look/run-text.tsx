@@ -1,8 +1,8 @@
 import type { ReactNode } from "react";
 
-import type { ApiWrite, AppRun } from "@/api/endpoints";
+import type { ApiWrite } from "@/api/endpoints";
 import { lastDotSegment } from "@/utils/format";
-import { calledParts, type EntityName, type Sentence, triggerSentence } from "@/utils/run-description";
+import { calledParts, type EntityName, type Sentence } from "@/utils/run-description";
 
 /** A device or value inside a sentence. */
 export function Device({ children }: { children: ReactNode }) {
@@ -43,46 +43,23 @@ interface CalledProps {
   /** The run's total, when the server listed only the first of its calls. */
   callCount?: number;
   name: EntityName;
+  /** Capitalizes it, where nothing comes before it. */
+  startsLine?: boolean;
 }
 
 /** What calls did, naming up to two devices: "called `light.turn_off` on **Stair ceiling**". */
-export function Called({ calls, callCount, name }: CalledProps) {
-  return <SentenceText sentence={calledParts(calls, callCount ?? calls.length, name)} />;
+export function Called({ calls, callCount, name, startsLine = false }: CalledProps) {
+  const sentence = calledParts(calls, callCount ?? calls.length, name);
+  return <SentenceText sentence={startsLine ? capitalized(sentence) : sentence} />;
+}
+
+function capitalized([first, ...rest]: Sentence): Sentence {
+  return typeof first === "string" ? [first.charAt(0).toUpperCase() + first.slice(1), ...rest] : [first, ...rest];
 }
 
 /** The handler or job method that ran, as code. */
 export function HandlerName({ method }: { method: string }) {
   return <code>{lastDotSegment(method)}</code>;
-}
-
-/** A run in words: what triggered it, then which handler ran and what it called or raised. */
-export function RunText({ run, name }: { run: AppRun; name: EntityName }) {
-  const cause = <SentenceText sentence={triggerSentence(run, name)} />;
-  const handler = <HandlerName method={run.handler.handler_method} />;
-  const { status, error_type: errorType } = run.execution;
-  if (status === "error" || status === "timed_out") {
-    return (
-      <>
-        {cause}. {handler}{" "}
-        {status === "timed_out" ? "timed out." : <>raised {errorType ? <code>{errorType}</code> : "an error"}.</>}
-      </>
-    );
-  }
-  if (run.call_count === 0) {
-    return (
-      <>
-        {cause}. {handler} made no calls
-      </>
-    );
-  }
-  return (
-    <>
-      {cause}
-      <span className="block">
-        {handler} <Called calls={run.calls} callCount={run.call_count} name={name} />
-      </span>
-    </>
-  );
 }
 
 /** How a call that wasn't accepted ended, in words. */

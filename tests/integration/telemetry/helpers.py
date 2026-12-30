@@ -366,7 +366,7 @@ async def insert_call(
     at: float,
     outcome: str = "success",
     app_key: str = "porch",
-    instance_name: str = "main",
+    instance_name: str = DEFAULT_TEST_INSTANCE_NAME,
 ) -> None:
     """Insert an ``api_writes`` row sent ``at`` seconds after ``BASE_TS``."""
     cursor = await db_svc.db.execute(

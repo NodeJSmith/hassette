@@ -5080,7 +5080,7 @@
                 "type": "null"
               }
             ],
-            "description": "The app's run that started last among those that made a call or failed. Includes a failed run that made no\ncall, and a run whose calls were refused, never sent, or only fetched data. A call made through another app's\n``Api`` doesn't count. Ignores the grid's window, and leaves out a run that's still going, because a run is\nrecorded when it ends. A ``once=True`` handler's runs are deleted when Hassette next starts, so this can go\nback to an older run. A run whose call records were deleted or never stored counts as one that made no call.\n``None`` when the query failed or an older server didn't send it."
+            "description": "The app's run that started last among those that made a call or failed. Includes a failed run that made no call,\nand a run whose calls were refused, never sent, or only fetched data. A call made through the ``Api`` of another\napp or instance doesn't count. Ignores the grid's window, and leaves out a run that's still going, because a run is\nrecorded when it ends. A ``once=True`` handler's runs are deleted when Hassette next starts, so this can go back to\nan older run. A run whose call records were deleted or never stored counts as one that made no call. ``None`` when\nthe query failed or an older server didn't send it."
           },
           "refused_calls": {
             "anyOf": [
@@ -5681,6 +5681,15 @@
               }
             ],
             "description": "The run. ``None`` means the lookup ran and the app has no such run on record."
+          },
+          "other_instances": {
+            "items": {
+              "$ref": "#/components/schemas/AppRun"
+            },
+            "type": "array",
+            "title": "Other Instances",
+            "description": "The same lookup's run for each other instance that has one, newest first.",
+            "default": []
           }
         },
         "type": "object",
@@ -7994,6 +8003,18 @@
               }
             ],
             "description": "The handler or job that failed, as recorded with the run: it may since have been removed or renamed.\n``None`` only when an older server didn't send it."
+          },
+          "failure_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Failure Count",
+            "description": "How many of the instance's runs failed in the window. ``None`` only when an older server didn't send it."
           }
         },
         "type": "object",
@@ -8031,6 +8052,15 @@
             ],
             "title": "Failed Instances",
             "description": "Names of the instances with any failure in the window, sorted; empty when there were none. A name is the one\nrecorded with the run, so that instance may since have been removed or renamed. ``None`` only when an older\nserver didn't send it."
+          },
+          "other_instances": {
+            "items": {
+              "$ref": "#/components/schemas/LastError"
+            },
+            "type": "array",
+            "title": "Other Instances",
+            "description": "The most recent error of each other instance that had one, newest first.",
+            "default": []
           }
         },
         "type": "object",
@@ -9027,6 +9057,18 @@
               }
             ],
             "description": "The handler or job that made the call, as recorded with the run: it may since have been removed or renamed.\n``None`` when none of this app's runs is on record for the call. Then ``call.execution_id`` is ``None`` for a\ncall made outside any run (e.g. in ``on_initialize``), and set when the run is still going, its record was\nlost, or it's another app's run that called through this app's ``Api``."
+          },
+          "count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Count",
+            "description": "How many refused calls the instance made in the window. ``None`` only when an older server didn't send it."
           }
         },
         "type": "object",
@@ -9061,6 +9103,15 @@
             "type": "array",
             "title": "Instances",
             "description": "Names of the instances that made the refused calls, sorted. A name is the one recorded with the call, so that\ninstance may since have been removed or renamed."
+          },
+          "other_instances": {
+            "items": {
+              "$ref": "#/components/schemas/RefusedCall"
+            },
+            "type": "array",
+            "title": "Other Instances",
+            "description": "The latest refused call of each other instance that made one, newest first.",
+            "default": []
           }
         },
         "type": "object",

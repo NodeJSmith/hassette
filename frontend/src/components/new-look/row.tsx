@@ -60,14 +60,13 @@ export function Row({ icon, title, children, status, href, testId }: RowProps) {
 }
 
 /**
- * A row that is one link. The link lies under the text instead of around it, because Chrome doesn't let text inside a
- * link be selected. A click on the text is passed on to the link, unless it only finished selecting text.
+ * Makes a whole row one link. The link lies under the text instead of around it, because Chrome doesn't let text
+ * inside a link be selected. A click on the text is passed on to the link, unless it only finished selecting text.
  */
-function LinkRow({ href, testId, children }: { href: string; testId?: string; children: ReactNode }) {
+export function useRowLink() {
   const link = useRef<HTMLAnchorElement>(null);
-  const textId = useId();
 
-  function passToLink(event: MouseEvent<HTMLDivElement>) {
+  function onRowClick(event: MouseEvent<HTMLElement>) {
     if (event.target === link.current || endsTextSelection(event)) return;
     const { ctrlKey, metaKey, shiftKey } = event;
     link.current?.dispatchEvent(
@@ -75,11 +74,18 @@ function LinkRow({ href, testId, children }: { href: string; testId?: string; ch
     );
   }
 
+  return { link, onRowClick };
+}
+
+function LinkRow({ href, testId, children }: { href: string; testId?: string; children: ReactNode }) {
+  const { link, onRowClick } = useRowLink();
+  const textId = useId();
+
   return (
     <div
       className={`${ROW_CLASS} relative cursor-pointer hover:bg-[var(--look-hover)]`}
       data-testid={testId}
-      onClick={passToLink}
+      onClick={onRowClick}
     >
       <Link ref={link} href={href} aria-labelledby={textId} className="absolute inset-0" />
       {/* Only the text itself is above the link, so the rest of the row still has a link's right-click menu. */}

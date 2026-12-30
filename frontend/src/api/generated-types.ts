@@ -1357,12 +1357,12 @@ export interface components {
              */
             newest_run?: components["schemas"]["AppRunResult"] | null;
             /**
-             * @description The app's run that started last among those that made a call or failed. Includes a failed run that made no
-             *     call, and a run whose calls were refused, never sent, or only fetched data. A call made through another app's
-             *     ``Api`` doesn't count. Ignores the grid's window, and leaves out a run that's still going, because a run is
-             *     recorded when it ends. A ``once=True`` handler's runs are deleted when Hassette next starts, so this can go
-             *     back to an older run. A run whose call records were deleted or never stored counts as one that made no call.
-             *     ``None`` when the query failed or an older server didn't send it.
+             * @description The app's run that started last among those that made a call or failed. Includes a failed run that made no call,
+             *     and a run whose calls were refused, never sent, or only fetched data. A call made through the ``Api`` of another
+             *     app or instance doesn't count. Ignores the grid's window, and leaves out a run that's still going, because a run is
+             *     recorded when it ends. A ``once=True`` handler's runs are deleted when Hassette next starts, so this can go back to
+             *     an older run. A run whose call records were deleted or never stored counts as one that made no call. ``None`` when
+             *     the query failed or an older server didn't send it.
              */
             last_action?: components["schemas"]["AppRunResult"] | null;
             /**
@@ -1690,6 +1690,12 @@ export interface components {
         AppRunResult: {
             /** @description The run. ``None`` means the lookup ran and the app has no such run on record. */
             run: components["schemas"]["AppRun"] | null;
+            /**
+             * Other Instances
+             * @description The same lookup's run for each other instance that has one, newest first.
+             * @default []
+             */
+            other_instances: components["schemas"]["AppRun"][];
         };
         /**
          * AppSource
@@ -3035,6 +3041,11 @@ export interface components {
              *     ``None`` only when an older server didn't send it.
              */
             handler?: components["schemas"]["HandlerRef"] | null;
+            /**
+             * Failure Count
+             * @description How many of the instance's runs failed in the window. ``None`` only when an older server didn't send it.
+             */
+            failure_count?: number | null;
         };
         /**
          * LastErrorResult
@@ -3050,6 +3061,12 @@ export interface components {
              *     server didn't send it.
              */
             failed_instances?: string[] | null;
+            /**
+             * Other Instances
+             * @description The most recent error of each other instance that had one, newest first.
+             * @default []
+             */
+            other_instances: components["schemas"]["LastError"][];
         };
         /**
          * ListenerMiss
@@ -3555,6 +3572,11 @@ export interface components {
              *     lost, or it's another app's run that called through this app's ``Api``.
              */
             handler: components["schemas"]["HandlerRef"] | null;
+            /**
+             * Count
+             * @description How many refused calls the instance made in the window. ``None`` only when an older server didn't send it.
+             */
+            count?: number | null;
         };
         /**
          * RefusedCalls
@@ -3573,6 +3595,12 @@ export interface components {
              *     instance may since have been removed or renamed.
              */
             instances: string[];
+            /**
+             * Other Instances
+             * @description The latest refused call of each other instance that made one, newest first.
+             * @default []
+             */
+            other_instances: components["schemas"]["RefusedCall"][];
         };
         /**
          * ReloadCounts
