@@ -3,10 +3,14 @@
 import json
 import tomllib
 from typing import Any
+from unittest.mock import patch
 
+from hassette_wire import SettingSource
 from httpx2 import AsyncClient, Response
 from pydantic import BaseModel, SecretStr
+from whenever import Instant
 
+from hassette.config.state import PendingRestart
 from hassette.web.config_view import MASK_SENTINEL
 from tests.integration.conftest import make_manifest_mock
 
@@ -538,3 +542,28 @@ class TestGlobalConfigManifestMasking:
         assert response.status_code == 200
         data = response.json()
         assert "config_values" in data
+
+
+async def test_global_config_lists_settings_waiting_for_a_restart(client, mock_hassette) -> None:
+    """A setting changed on disk is listed with both values; a secret only says that it changed."""
+    state = mock_hassette.config.state
+    changed_at = Instant.from_timestamp(1_800_000_000)
+    source = SettingSource(kind="config_file", name="/config/hassette.toml")
+    pending = {
+        "token": PendingRestart("token", SecretStr("old-secret"), SecretStr("new-secret"), changed_at, source),
+        "base_url": PendingRestart("base_url", "http://a:8123", "http://b:8123", changed_at, source),
+    }
+
+    with patch.object(state, "pending", pending):
+        response = await client.get("/api/config")
+
+    base_url, token = response.json()["pending_restart"]
+    assert (base_url["old_value"], base_url["new_value"], base_url["secret"]) == (
+        "http://a:8123",
+        "http://b:8123",
+        False,
+    )
+    assert (token["old_value"], token["new_value"], token["secret"]) == (None, None, True)
+    assert token["changed_at"] == 1_800_000_000
+    assert token["source"] == {"kind": "config_file", "name": "/config/hassette.toml"}
+    assert "-secret" not in response.text

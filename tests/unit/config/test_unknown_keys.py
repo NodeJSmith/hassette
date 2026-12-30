@@ -513,13 +513,13 @@ class TestReload:
 
         assert live.base_url == "http://a:8123"
 
-    def test_successful_reload_replaces_the_config(self, cfg: Path) -> None:
-        live = load(cfg, toml="base_url = 'http://a:8123'\n")
-        (cfg / "hassette.toml").write_text("base_url = 'http://b:8123'\n", encoding="utf-8")
+    def test_successful_reload_adopts_app_settings(self, cfg: Path) -> None:
+        live = load(cfg, toml="only_apps = ['porch']\n")
+        (cfg / "hassette.toml").write_text("only_apps = ['kitchen']\n", encoding="utf-8")
 
         live.reload()
 
-        assert live.base_url == "http://b:8123"
+        assert live.only_apps == ("kitchen",)
 
     def test_fixed_typo_clears_on_reload(self, cfg: Path) -> None:
         live = load(cfg)
@@ -540,7 +540,7 @@ class TestReload:
 
         live.reload()
 
-        assert live.verify_ssl is False
+        assert live.state.pending["verify_ssl"].new is False
 
     def test_reload_rejects_a_deleted_explicit_file_and_keeps_the_live_config(self, tmp_path: Path) -> None:
         """An editor's atomic save can briefly remove the file; the reload is rejected, not applied empty."""

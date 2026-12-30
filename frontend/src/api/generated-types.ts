@@ -1728,6 +1728,12 @@ export interface components {
             config_defaults?: {
                 [key: string]: unknown;
             };
+            /**
+             * Pending Restart
+             * @description Settings that changed on disk since Hassette started and need a restart. ``config_values`` still holds the
+             *     running values.
+             */
+            pending_restart?: components["schemas"]["PendingRestartSetting"][];
         };
         /**
          * DebugCaptureRequest
@@ -2689,6 +2695,40 @@ export interface components {
             flagged_at: number;
         };
         /**
+         * PendingRestartSetting
+         * @description A setting that changed on disk and takes effect only when Hassette restarts.
+         */
+        PendingRestartSetting: {
+            /**
+             * Key
+             * @description The setting's dotted name, such as ``logging.log_level``.
+             */
+            key: string;
+            /**
+             * Old Value
+             * @description The value Hassette is running with. ``None`` for a secret.
+             */
+            old_value?: unknown;
+            /**
+             * New Value
+             * @description The value a restart would use. ``None`` for a secret.
+             */
+            new_value?: unknown;
+            /**
+             * Secret
+             * @description Whether the setting is a secret, whose values are never served.
+             * @default false
+             */
+            secret: boolean;
+            /**
+             * Changed At
+             * @description When the change was saved, in epoch seconds.
+             */
+            changed_at: number;
+            /** @description Where the new value comes from; ``default`` when the setting was removed. */
+            source: components["schemas"]["SettingSource"];
+        };
+        /**
          * ProblemCode
          * @description Machine-readable reason carried in the ``code`` member of every web API error body.
          *
@@ -2879,6 +2919,23 @@ export interface components {
              * @constant
              */
             status: "ok";
+        };
+        /**
+         * SettingSource
+         * @description Where one setting's value comes from.
+         */
+        SettingSource: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "default" | "config_file" | "env_file" | "env_var" | "cli_flag" | "argument" | "other";
+            /**
+             * Name
+             * @description The file's path (``config_file``, ``env_file``), the variable's name (``env_var``) or the flag (``cli_flag``).
+             *     ``None`` for the other kinds.
+             */
+            name?: string | null;
         };
         /**
          * StackFrame

@@ -17,6 +17,12 @@ LogAuthor = Literal["app", "framework"]
 Not ``SourceTier``: an app's Bus or Api logs as ``'framework'`` even though its records' ``SourceTier`` is ``'app'``.
 """
 
+SettingSourceKind = Literal["default", "config_file", "env_file", "env_var", "cli_flag", "argument", "other"]
+"""Where a setting's value comes from: a built-in default, a TOML config file, a ``.env`` file, a process environment
+variable, a ``hassette run`` flag, an argument to the config class, or a custom settings source."""
+
+OpenSettingSourceKind = Annotated[SettingSourceKind | UnknownValue, LenientValue("SettingSourceKind")]
+
 CLOSED_VOCABULARIES = (SourceTier, LogLevel, LogAuthor)
 """Vocabularies that stay strict in response models: adding a value to one is a breaking wire change, not
 version skew. Every other enum or ``Literal`` a response carries uses an ``Open<TypeName>`` alias."""

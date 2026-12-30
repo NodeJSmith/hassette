@@ -1,0 +1,151 @@
+"""What a config reload adopts, and what it records as waiting for a restart."""
+
+import logging
+from pathlib import Path
+
+import pytest
+
+from hassette.config import HassetteConfig
+
+APP = """
+[hassette.apps.porch]
+filename = "porch.py"
+class_name = "Porch"
+config = { instance_name = "porch" }
+"""
+
+
+def write(path: Path, text: str) -> None:
+    path.write_text(text, encoding="utf-8")
+
+
+def load(tmp_path: Path, toml: str, **kwargs: str) -> HassetteConfig:
+    write(tmp_path / "hassette.toml", toml)
+    return HassetteConfig(environ={}, cwd=tmp_path, config_file=tmp_path / "hassette.toml", env_file=[], **kwargs)  # pyright: ignore[reportCallIssue]
+
+
+def reload_with(config: HassetteConfig, tmp_path: Path, toml: str) -> None:
+    write(tmp_path / "hassette.toml", toml)
+    config.reload()
+
+
+def test_app_config_change_is_adopted(tmp_path: Path) -> None:
+    config = load(tmp_path, APP)
+
+    reload_with(config, tmp_path, APP.replace('"porch" }', '"porch", delay = 5 }'))
+
+    assert config.apps.manifests["porch"].app_config == [{"instance_name": "porch", "delay": 5}]
+    assert config.state.pending == {}
+
+
+def test_process_setting_keeps_its_running_value(tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:
+    config = load(tmp_path, "[hassette.logging]\nlog_level = 'INFO'\n")
+
+    with caplog.at_level(logging.WARNING):
+        reload_with(config, tmp_path, "[hassette.logging]\nlog_level = 'DEBUG'\n")
+
+    assert config.logging.log_level == "INFO"
+    assert config.logging.bus_service == "INFO"
+    # The per-service levels that default to log_level aren't changes of their own.
+    assert list(config.state.pending) == ["logging.log_level"]
+    change = config.state.pending["logging.log_level"]
+    assert (change.old, change.new) == ("INFO", "DEBUG")
+    assert change.source.kind == "config_file"
+    assert change.source.name == str(tmp_path / "hassette.toml")
+    assert change.changed_at.timestamp() == pytest.approx((tmp_path / "hassette.toml").stat().st_mtime, abs=1)
+    assert "logging.log_level" in caplog.text
+
+
+def test_removed_setting_is_pending_with_default_source(tmp_path: Path) -> None:
+    config = load(tmp_path, "[hassette]\nasyncio_debug_mode = true\n")
+
+    reload_with(config, tmp_path, "")
+
+    change = config.state.pending["asyncio_debug_mode"]
+    assert (change.old, change.new, change.source.kind) == (True, False, "default")
+
+
+def test_reverting_a_change_clears_it(tmp_path: Path) -> None:
+    config = load(tmp_path, "[hassette]\nbase_url = 'http://a:8123'\n")
+    reload_with(config, tmp_path, "[hassette]\nbase_url = 'http://b:8123'\n")
+
+    reload_with(config, tmp_path, "[hassette]\nbase_url = 'http://a:8123'\n")
+
+    assert config.state.pending == {}
+
+
+def test_unchanged_pending_value_keeps_its_time_and_warns_once(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    config = load(tmp_path, "")
+    reload_with(config, tmp_path, "[hassette]\nbase_url = 'http://b:8123'\n")
+    first = config.state.pending["base_url"].changed_at
+    caplog.clear()
+
+    with caplog.at_level(logging.WARNING):
+        reload_with(config, tmp_path, "[hassette]\nbase_url = 'http://b:8123'\n" + APP)
+
+    assert config.state.pending["base_url"].changed_at == first
+    assert "need a Hassette restart" not in caplog.text
+
+
+def test_changed_secret_is_reported_without_its_value(tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:
+    config = load(tmp_path, "[hassette]\ntoken = 'old-secret-value'\n")
+
+    with caplog.at_level(logging.WARNING):
+        reload_with(config, tmp_path, "[hassette]\ntoken = 'new-secret-value'\n")
+
+    assert config.state.pending["token"].secret
+    assert "secret-value" not in caplog.text
+    assert "secret-value" not in repr(config.state)
+
+
+def test_apps_directory_is_app_facing(tmp_path: Path) -> None:
+    config = load(tmp_path, "")
+
+    reload_with(config, tmp_path, "[hassette.apps]\ndirectory = 'other'\n")
+
+    assert config.apps.directory == tmp_path / "other"
+    assert config.state.pending == {}
+
+
+@pytest.mark.parametrize(
+    ("earlier", "later", "expected"),
+    [
+        ("[hassette.logging]\nlog_level = 'DEBUG'\n", "[hassette.logging]\nqueue_max = 5\n", "default"),
+        ("[hassette.logging]\nlog_level = 'DEBUG'\n", "", "config_file"),
+    ],
+)
+def test_source_follows_table_replacement_between_files(
+    tmp_path: Path, earlier: str, later: str, expected: str
+) -> None:
+    """A later base file replaces whole tables of an earlier one, so the earlier file no longer sets their keys."""
+    write(tmp_path / "a.toml", earlier)
+    write(tmp_path / "b.toml", later.replace("queue_max", "log_queue_max"))
+
+    config = HassetteConfig(environ={}, cwd=tmp_path, config_file=["a.toml", "b.toml"], env_file=[])
+
+    assert config.state.source_of("logging.log_level").kind == expected
+
+
+def test_source_of_each_layer(tmp_path: Path) -> None:
+    write(tmp_path / "hassette.toml", "[hassette.logging]\nlog_level = 'DEBUG'\n[hassette.web_api]\nport = 1234\n")
+    write(tmp_path / "hassette.local.toml", "[hassette.web_api]\nhost = '127.0.0.1'\n")
+    write(tmp_path / ".env", "HASSETTE__BASE_URL=http://dotenv:8123\n")
+
+    config = HassetteConfig(
+        environ={"HA_TOKEN": "abc"},
+        cwd=tmp_path,
+        config_file=tmp_path / "hassette.toml",
+        env_file=tmp_path / ".env",
+        verify_ssl=False,  # pyright: ignore[reportCallIssue]
+    )
+
+    source_of = config.state.source_of
+    assert source_of("logging.log_level").name == str(tmp_path / "hassette.toml")
+    assert source_of("web_api.port").name == str(tmp_path / "hassette.toml")
+    assert source_of("web_api.host").name == str(tmp_path / "hassette.local.toml")
+    assert source_of("base_url").kind == "env_file"
+    assert source_of("token").kind == "env_var"
+    assert source_of("verify_ssl").kind == "argument"
+    assert source_of("timezone").kind == "default"
