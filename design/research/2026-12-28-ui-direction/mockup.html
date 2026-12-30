@@ -330,7 +330,7 @@ button.part:hover { background: var(--hover); }
 </head>
 <body>
 <div class="controls">
-  <p>Apps, App Detail, Logs and Diagnostics are approved. <b>Config is a proposal</b>, and so is the Config tab on App Detail. All data is made up. On Config, a setting or a group opens when picked, and the search covers every setting. On Logs, the dropdowns and search work, and a line opens when picked. To arrive at a moment, go to App Detail and pick “Logs around this time” in an open run. On Apps, the two switches and the search work. Searching also lists calls to a matching device: try “stair” or “valve”. On App Detail, pick a handler, or use the dropdowns above Activity, to filter it, and pick a run to open it. One app on Apps opens its App Detail page, and the situation picks which: Plant watering, Stair lights, Nightly backup or House monitor. On App Detail, the Activity, Logs and Config tabs work. Other app rows, tabs, time ranges and the reload and stop buttons are only pictures.</p>
+  <p>Every page here is approved. All data is made up. On Config, a setting or a group opens when picked, and the search covers every setting. On Logs, the dropdowns and search work, and a line opens when picked. To arrive at a moment, go to App Detail and pick “Logs around this time” in an open run. On Apps, the two switches and the search work. Searching also lists calls to a matching device: try “stair” or “valve”. On App Detail, pick a handler, or use the dropdowns above Activity, to filter it, and pick a run to open it. One app on Apps opens its App Detail page, and the situation picks which: Plant watering, Stair lights, Nightly backup or House monitor. On App Detail, the Activity, Logs and Config tabs work. Other app rows, tabs, time ranges and the reload and stop buttons are only pictures.</p>
 </div>
 <div class="stage"><div id="frame"></div></div>
 <script>
@@ -656,7 +656,6 @@ const CONTROLS = {
   situation: ["Situation", { 0: "Refused call", 1: "Failure", 2: "All fine", 3: "Complex triggers" }],
   health: ["Hassette itself (Diagnostics)", { ok: "Working", lost: "No Home Assistant", failed: "A part failed", gaps: "History missing" }],
   saved: ["Settings file (Config)", { ok: "In use", rejected: "Has a mistake", waiting: "Needs a restart" }],
-  layout: ["Settings list (Config)", { changed: "Overrides first", parts: "All in their groups" }],
   look: ["Theme", { light: "Light", dark: "Dark" }],
   width: ["Width", { desktop: "Desktop", phone: "Phone" }],
 };
@@ -671,7 +670,7 @@ const SHAPES = {
 };
 SHAPES.bad = SHAPES.warn;
 
-const state = { health: "ok", saved: "ok", layout: "changed", setting: null, groups: [], part: null, happened: null, range: "day", diagTab: "overview", counter: null, view: "action", order: "newest", page: "apps", tab: "activity", situation: "0", sort: "newest", look: "light", width: "desktop", handler: null, open: null, search: "", only: [], find: "", allCalls: false, menu: null, expanded: [], app: null, level: [], line: null, moment: null, later: 0, earlier: 0, caughtUp: false };
+const state = { health: "ok", saved: "ok", setting: null, groups: [], part: null, happened: null, range: "day", diagTab: "overview", counter: null, view: "action", order: "newest", page: "apps", tab: "activity", situation: "0", sort: "newest", look: "light", width: "desktop", handler: null, open: null, search: "", only: [], find: "", allCalls: false, menu: null, expanded: [], app: null, level: [], line: null, moment: null, later: 0, earlier: 0, caughtUp: false };
 const UNFILTERED = { handler: null, only: [], find: "", app: null, level: [], line: null };
 const AT_LATEST = { moment: null, later: 0, earlier: 0 };
 const $ = (selector) => document.querySelector(selector);
@@ -1164,31 +1163,30 @@ const waitingFor = (key) => SAVED[state.saved].waiting?.[0] === key && SAVED[sta
 const breakable = (name) => esc(name).replace(/[._]/g, "$&<wbr>");
 const isChanged = ([, key]) => key in CHANGED || Boolean(waitingFor(key));
 
-/** One setting: what it's called, its name in the file, and its value. It opens to what it does and where it was set. */
-function settingRow(setting) {
+/** One setting and its value. It opens to what it does, its name in the file, and where an override was set. A search that matches the name shows it. */
+function settingRow(setting, find) {
   const [, key, label, standard, about] = setting;
   const waiting = waitingFor(key);
   const [value, from] = waiting ? [waiting[2], "hassette.toml"] : CHANGED[key] ?? [standard, ""];
   const open = state.setting === key;
   const under = waiting ? `<span class="under warn">${esc(waiting[1])} after a restart</span>` : from && standard !== "Not set" ? `<span class="under dim">Default: ${esc(standard)}</span>` : "";
+  const source = from === "Environment variable" ? `the environment variable <code>HASSETTE__${key.toUpperCase().replace(".", "__")}</code>` : `<code>${from}</code>`;
   const more = !open ? "" : `<div class="within"><p>${esc(about).replace(/`(.+?)`/g, "<code>$1</code>")}</p>
-    <p class="dim">${!from ? "Not set anywhere, so Hassette uses the default." : from === "Environment variable" ? `Set by the environment variable <code>HASSETTE__${key.toUpperCase().replace(".", "__")}</code>.` : `Set in <code>${from}</code>.`}</p></div>`;
-  return `<div class="piece"><button class="part setting" data-setting="${key}" aria-expanded="${open}"><span><b>${esc(label)}</b><span class="dim"><code>${breakable(key)}</code></span></span><span class="value ${from ? "own" : ""}">${hiddenValue(value)}${under}</span></button>${more}</div>`;
+    <p class="dim"><code>${breakable(key)}</code>${from ? `, set in ${source}` : ""}</p></div>`;
+  return `<div class="piece"><button class="part setting" data-setting="${key}" aria-expanded="${open}"><span><b>${esc(label)}</b>${!open && find && key.includes(find) && !label.toLowerCase().includes(find) ? `<span class="dim"><code>${breakable(key)}</code></span>` : ""}</span><span class="value ${from ? "own" : ""}">${hiddenValue(value)}${under}</span></button>${more}</div>`;
 }
 
 /** The groups of settings. Closed, a group says how many it has; searching opens every group with a match. */
 function settingGroups(find) {
-  const everything = state.layout === "parts";
   const matches = ([, key, label, standard, about]) => `${key} ${label} ${about} ${CHANGED[key]?.[0] ?? standard}`.toLowerCase().includes(find);
   const groups = Object.entries(SETTING_PARTS).map(([name, does]) => {
     const all = SETTINGS.filter(([part]) => part === name);
-    const own = all.filter((setting) => (find ? matches(setting) : everything || !isChanged(setting)));
+    const own = all.filter((setting) => (find ? matches(setting) : !isChanged(setting)));
     if (!own.length) return "";
-    const changed = all.filter(isChanged).length;
     const open = find || state.groups.includes(name);
-    const count = find ? plural(own.length, "match").replace("matchs", "matches") : everything ? `${plural(own.length, "setting")}${changed ? `, ${plural(changed, "override")}` : ""}` : plural(own.length, "setting");
+    const count = find ? plural(own.length, "match").replace("matchs", "matches") : plural(own.length, "setting");
     return `<div class="piece"><button class="part group" ${find ? "disabled" : `data-group="${name}"`} aria-expanded="${Boolean(open)}"><span><b>${name}</b><span class="dim">${does}</span></span><span class="status dim">${count}</span></button>
-      ${open ? `<div class="settings">${own.map(settingRow).join("")}</div>` : ""}</div>`;
+      ${open ? `<div class="settings">${own.map((setting) => settingRow(setting, find)).join("")}</div>` : ""}</div>`;
   }).join("");
   return groups ? `<div class="panel">${groups}</div>` : `<p class="dim">No setting matches “${esc(state.find)}”.</p>`;
 }
@@ -1198,10 +1196,9 @@ function configPage() {
   const changed = SETTINGS.filter(isChanged);
   const find = state.find.trim().toLowerCase();
   const search = `<input id="find" type="search" aria-label="Search settings" placeholder="Search" value="${esc(state.find)}">`;
-  const everything = state.layout === "parts";
   const counted = `${changed.length} of its ${SETTINGS.length} settings are overridden.`;
   // Searching covers every setting, so the changed ones are found in their groups.
-  const first = everything || find ? "" : `<div class="section"><h2>Overrides</h2>${search}</div><div class="panel">${changed.map(settingRow).join("")}</div>`;
+  const first = find ? "" : `<div class="section"><h2>Overrides</h2>${search}</div><div class="panel">${changed.map((setting) => settingRow(setting)).join("")}</div>`;
   return `<div class="top"><div class="name">Config</div></div>
     <div class="headline is-${tint ?? "good"}"><h1>${title}</h1><p>${esc(detail)}${tint === "bad" ? "" : ` ${counted}`}</p></div>
     ${error ? `<div class="panel mistake"><p class="dim">${esc(error[0])}</p><pre>${esc(error[1])}</pre></div>` : ""}
