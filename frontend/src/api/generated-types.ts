@@ -3316,6 +3316,12 @@ export interface components {
             logger_name: string;
             /** Func Name */
             func_name?: string | null;
+            /**
+             * File Name
+             * @description The name of the source file the line was logged from, without its directory. ``None`` for a record stored
+             *     before file names were saved.
+             */
+            file_name?: string | null;
             /** Lineno */
             lineno?: number | null;
             /** Message */
@@ -3336,6 +3342,10 @@ export interface components {
             listener_id?: number | null;
             /** Job Id */
             job_id?: number | null;
+            /**
+             * @description The handler or job that was running, including one removed since. ``None`` outside a run, and while the
+             *     run's record isn't written yet.
+             */
             handler?: components["schemas"]["HandlerRef"] | null;
         };
         /**

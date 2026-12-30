@@ -453,7 +453,7 @@ A summary block comes first: kind, status, when it started, and how long it ran.
 
 Next comes a table of the [API writes](../core-concepts/database-telemetry.md#what-is-collected) the run sent: when each was sent, its kind, operation (such as `light.turn_on`), target, outcome, and error code. A `pending` outcome means Home Assistant hasn't answered yet. When the run made more writes than `--limit`, a notice on stderr says how many are shown. The table is left out when the run made no writes.
 
-The last table shows timestamp, level, author, function name, line number, and message for each log entry captured during that execution. Like `hassette log`, it leaves out Hassette's own lines below WARNING unless `--author all` is passed.
+The last table shows timestamp, level, author, function name, location (file name and line number, such as `stair_lights.py:44`), and message for each log entry captured during that execution. Like `hassette log`, it leaves out Hassette's own lines below WARNING unless `--author all` is passed.
 
 Execution records are written in batches, so a run from the last few seconds may not have one yet, and retention eventually removes old ones. When there's no record, the command still shows the writes and logs and prints "Execution record not found" on stderr. Retry in a few seconds if the run just happened.
 

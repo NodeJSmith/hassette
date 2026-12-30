@@ -84,7 +84,9 @@ export function LogRow({ entry, appName, instance, byFunction, withDay, marked, 
 function LogDetail({ entry, appName, marked }: { entry: LogEntry; appName: string; marked: boolean }) {
   const fn = functionRole(entry);
   const runHref = logEntryExecutionHref(entry);
-  const source = entry.lineno ? `${entry.logger_name}:${entry.lineno}` : entry.logger_name;
+  // A line stored before file names were saved is located by its logger.
+  const origin = entry.file_name || entry.logger_name;
+  const source = entry.lineno ? `${origin}:${entry.lineno}` : origin;
 
   return (
     <div className={cn("pe-2 pt-0.5 pb-4 text-[15px]", LINE_INDENT_CLASS)} data-testid="log-line-detail">
@@ -98,6 +100,11 @@ function LogDetail({ entry, appName, marked }: { entry: LogEntry; appName: strin
         <span className="text-[var(--look-ink-dim)]">
           <code>{source}</code>
         </span>
+        {entry.file_name && (
+          <span>
+            <span className="text-[var(--look-ink-dim)]">Logger</span> <code>{entry.logger_name}</code>
+          </span>
+        )}
       </p>
       <p className="mt-1.5 mb-0 flex flex-wrap items-center gap-x-[18px] gap-y-1">
         {runHref && (

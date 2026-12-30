@@ -8572,6 +8572,18 @@
             ],
             "title": "Func Name"
           },
+          "file_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "File Name",
+            "description": "The name of the source file the line was logged from, without its directory. ``None`` for a record stored\nbefore file names were saved."
+          },
           "lineno": {
             "anyOf": [
               {
@@ -8691,7 +8703,8 @@
               {
                 "type": "null"
               }
-            ]
+            ],
+            "description": "The handler or job that was running, including one removed since. ``None`` outside a run, and while the\nrun's record isn't written yet."
           }
         },
         "type": "object",

@@ -83,6 +83,21 @@ describe("LogsPage", () => {
     expect(screen.getByTestId("not-listed").textContent).toBe("Not listed: 57 lines from Hassette itself.");
   });
 
+  it.each([
+    { file_name: "stair_lights.py", shown: ["stair_lights.py:44", "Logger hassette.apps.stairs"] },
+    // Stored before file names were saved.
+    { file_name: null, shown: ["hassette.apps.stairs:44"] },
+  ])("says where an opened line was written (file name $file_name)", async ({ file_name, shown }) => {
+    serveLogs([{ ...errorLine, file_name, lineno: 44, logger_name: "hassette.apps.stairs" }]);
+    renderPage();
+
+    await userEvent.click(await screen.findByRole("button", { expanded: false, name: /stair_lamp/ }));
+
+    const detail = screen.getByTestId("log-line-detail");
+    for (const text of shown) expect(detail.textContent).toContain(text);
+    expect(detail.textContent?.includes("Logger ")).toBe(file_name !== null);
+  });
+
   it("opens a line in place, with its traceback and links", async () => {
     serveLogs([errorLine]);
     renderPage();

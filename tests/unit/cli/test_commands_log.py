@@ -19,7 +19,7 @@ from hassette.cli.commands.log import (
     cmd_log,
     execution_summary,
 )
-from hassette.cli.formatters import fmt_log_message
+from hassette.cli.formatters import EMPTY_VALUE, fmt_log_location, fmt_log_message
 from hassette.cli.output import Column, render_table
 from hassette.utils.exception_utils import get_traceback_string
 from tests.support.web_telemetry_helpers import (
@@ -368,6 +368,15 @@ class TestCmdExecution:
 # Column allocation at narrow widths
 
 
+@pytest.mark.parametrize(
+    ("file_name", "lineno", "expected"),
+    [("stair_lights.py", 44, "stair_lights.py:44"), (None, 44, "44"), (None, None, EMPTY_VALUE)],
+)
+def test_log_location(file_name: str | None, lineno: int | None, expected: str) -> None:
+    """A line stored without a file name shows its line number alone."""
+    assert fmt_log_location(make_log_entry(file_name=file_name, lineno=lineno)) == expected
+
+
 @pytest.mark.parametrize("columns", [LOG_COLUMNS, EXECUTION_LOG_COLUMNS], ids=["log", "execution"])
 def test_multiline_message_does_not_collapse_columns(columns: list[Column]) -> None:
     """A long multi-line message wraps in the Message column instead of starving the other columns."""
@@ -377,6 +386,7 @@ def test_multiline_message_does_not_collapse_columns(columns: list[Column]) -> N
         app_key="demo_app",
         instance_name="primary",
         func_name="tick",
+        file_name="door.py",
         lineno=314,
     )
     buf = StringIO()
@@ -394,7 +404,7 @@ def test_multiline_message_does_not_collapse_columns(columns: list[Column]) -> N
         "app_key": "demo_app",
         "instance_name": "primary",
         "func_name": "tick",
-        "lineno": "314",
+        "lineno": "door.py:314",
     }
     for col in columns:
         if col.field in identity_values:

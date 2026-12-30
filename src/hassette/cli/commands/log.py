@@ -11,6 +11,7 @@ from hassette.cli.formatters import (
     EMPTY_VALUE,
     fmt_duration_ms,
     fmt_log_author,
+    fmt_log_location,
     fmt_log_message,
     fmt_relative_time,
     fmt_value_change,
@@ -39,7 +40,7 @@ EXECUTION_LOG_COLUMNS: list[cli_output.Column] = [
     cli_output.Column("level", "Level"),
     cli_output.Column("author", "Author", formatter=fmt_log_author),
     cli_output.Column("func_name", "Function"),
-    cli_output.Column("lineno", "Line"),
+    cli_output.Column("lineno", "Location", row_formatter=fmt_log_location),
     cli_output.Column("message", "Message", wrap=True, overflow="fold", row_formatter=fmt_log_message),
 ]
 

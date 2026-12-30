@@ -26,6 +26,7 @@ CREATE TABLE log_records (
     level           TEXT NOT NULL,
     logger_name     TEXT NOT NULL,
     func_name       TEXT,
+    file_name       TEXT,
     lineno          INTEGER,
     message         TEXT NOT NULL,
     exc_info        TEXT,

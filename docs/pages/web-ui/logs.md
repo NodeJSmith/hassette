@@ -32,12 +32,14 @@ Picking a line opens it in place. An opened line shows:
 
 - the traceback, when the line recorded one
 - the handler or scheduled job that was running, or outside a run the function that wrote it
-- the logger name and line number
+- the file name and line number, such as `stair_lights.py:44`, and the logger name
 - **Open this run**, for a line written by a handler or job
 - **Logs around this time**, unless the line is already marked in that view
 - **Copy**, which copies the line and its traceback
 
 ![A log line opened to show its traceback](../../_static/web_ui_detail_log_line.png)
+
+A line stored by an earlier version has no file name, so it shows the logger name with the line number.
 
 !!! note
     **Copy** needs a secure page. Browsers block the clipboard on plain HTTP from another machine.

@@ -11,7 +11,7 @@ from hassette.logging_ import (
     LogIdentityFilter,
     _extract_correlation_attrs,  # pyright: ignore[reportPrivateUsage]
 )
-from hassette.logging_processors import persisted_exc_text, persisted_message
+from hassette.logging_processors import persisted_call_site, persisted_exc_text, persisted_message
 
 
 @dataclass
@@ -23,6 +23,7 @@ class LogRecordEntry:
     level: str
     logger_name: str
     func_name: str
+    file_name: str
     lineno: int
     message: str
     author: LogAuthor
@@ -43,6 +44,7 @@ def make_log_record_entry(
     level: str = "INFO",
     logger_name: str = "hassette.test",
     func_name: str = "fn",
+    file_name: str = "app.py",
     lineno: int = 1,
     message: str = "msg",
     exc_info: str | None = None,
@@ -64,6 +66,7 @@ def make_log_record_entry(
         level=level,
         logger_name=logger_name,
         func_name=func_name,
+        file_name=file_name,
         lineno=lineno,
         message=message,
         exc_info=exc_info,
@@ -81,6 +84,7 @@ def make_log_record_dict(
     level: str = "INFO",
     logger_name: str = "hassette.test",
     func_name: str = "fn",
+    file_name: str = "app.py",
     lineno: int = 1,
     message: str = "msg",
     exc_info: str | None = None,
@@ -89,7 +93,7 @@ def make_log_record_dict(
     execution_id: str | None = None,
     author: LogAuthor = "app",
 ) -> dict[str, Any]:
-    """Build the 13-key record dict shape ``insert_log_records()`` expects.
+    """Build the 14-key record dict shape ``insert_log_records()`` expects.
 
     Every field is an explicit keyword with a neutral default so callers spell out only
     what they assert on.
@@ -100,6 +104,7 @@ def make_log_record_dict(
         "level": level,
         "logger_name": logger_name,
         "func_name": func_name,
+        "file_name": file_name,
         "lineno": lineno,
         "message": message,
         "exc_info": exc_info,
@@ -147,8 +152,7 @@ def build_log_entry(record: logging.LogRecord) -> LogRecordEntry:
         timestamp=record.created,
         level=record.levelname,
         logger_name=record.name,
-        func_name=record.funcName or "",
-        lineno=record.lineno,
+        **persisted_call_site(record),
         message=persisted_message(record),
         exc_info=persisted_exc_text(record),
         **attrs,

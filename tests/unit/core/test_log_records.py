@@ -100,6 +100,7 @@ class TestMigration001LogRecords:
             "level",
             "logger_name",
             "func_name",
+            "file_name",
             "lineno",
             "message",
             "exc_info",
