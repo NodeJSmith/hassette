@@ -462,6 +462,7 @@ class HassetteClient:
         params = {"search": search, "since": since}
         return await self._transport.request("GET", "/api/calls/devices", list[CalledDevice], params=params)
 
+    # house-lint: ignore-next[HSL104] - a public method spells out its filters for callers and their editors
     async def get_timeline(
         self,
         *,

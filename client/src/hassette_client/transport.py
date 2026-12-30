@@ -105,6 +105,7 @@ class Transport:
         # with 401 instead of silently falling back to peer trust (e.g. from an unset environment variable).
         self.headers: Mapping[str, str] = {"Authorization": f"Bearer {token}"} if token is not None else {}
 
+    # house-lint: ignore-next[HSL104] - overloads restate the implementation's signature
     @overload
     async def request(
         self,
@@ -117,6 +118,7 @@ class Transport:
         status_model_on_503: bool = False,
     ) -> T: ...
 
+    # house-lint: ignore-next[HSL104] - overloads restate the implementation's signature
     @overload
     async def request(
         self,
@@ -129,6 +131,7 @@ class Transport:
         status_model_on_503: bool = False,
     ) -> Any: ...
 
+    # house-lint: ignore-next[HSL104] - overloads restate the implementation's signature
     async def request(
         self,
         method: HttpMethod,
