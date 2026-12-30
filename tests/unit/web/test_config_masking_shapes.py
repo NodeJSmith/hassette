@@ -49,6 +49,11 @@ class Login:
     password: Secret[str]
 
 
+class Share(BaseModel):
+    host: str = ""
+    token: SecretStr
+
+
 class ShapesConfig(AppConfig):
     token: SecretStr | None = None
     group: Aliased | None = None
@@ -150,12 +155,8 @@ def test_rejected_input_is_left_out_of_the_validation_error() -> None:
 
 
 def test_alias_that_repeats_the_name_keeps_the_rest_of_the_table_readable() -> None:
-    class Login(BaseModel):
-        host: str = ""
-        token: SecretStr
-
     class Repeated(AppConfig):
-        login: Login = Field(alias="login")
+        login: Share = Field(alias="login")
 
     entry = {"login": {"host": "nas", "token": PLAINTEXT}}
     assert mask_setting_values(Repeated, entry) == {"login": {"host": "nas", "token": MASK_SENTINEL}}
