@@ -99,7 +99,7 @@ class BusService(Service):
             logger=self.logger,
         )
 
-        # Lambda — must remain callable so hot-reload picks up config changes at fire time.
+        # A callable, so the timeout is read at fire time.
         self._config_resolver: Callable[[], float | None] = lambda: (
             self.hassette.config.lifecycle.event_handler_timeout_seconds
         )

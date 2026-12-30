@@ -2722,7 +2722,8 @@ export interface components {
             secret: boolean;
             /**
              * Changed At
-             * @description When the change was saved, in epoch seconds.
+             * @description When the change was saved, in epoch seconds. When no saved file carries it, such as a removed override,
+             *     when Hassette read it.
              */
             changed_at: number;
             /** @description Where the new value comes from; ``default`` when the setting was removed. */

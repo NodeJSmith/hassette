@@ -30,7 +30,8 @@ class PendingRestartSetting(BaseModel):
     secret: bool = False
     """Whether the setting is a secret, whose values are never served."""
     changed_at: float
-    """When the change was saved, in epoch seconds."""
+    """When the change was saved, in epoch seconds. When no saved file carries it, such as a removed override,
+    when Hassette read it."""
     source: SettingSource
     """Where the new value comes from; ``default`` when the setting was removed."""
 

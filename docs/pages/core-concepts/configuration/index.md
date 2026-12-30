@@ -161,7 +161,7 @@ The file watcher reloads apps when their source files or `hassette.toml` change 
 
 A reload, whether the file watcher or [Reload changed](../../web-ui/manage-apps.md#reload-changed) triggers it, applies two settings: `apps` (each app's entry and config, `apps.directory`, and `apps.warn_unconfigured`) and `only_apps`. Every other setting keeps the value Hassette started with until you restart it, so the config always describes the running process.
 
-When one of those other settings changed on disk, Hassette logs a WARNING naming it. `GET /api/config` lists each one under `pending_restart`, with the running value, the new value, and when the file was saved. A secret, such as `token`, is listed without its values.
+When one of those other settings changed on disk, Hassette logs a WARNING naming it. `GET /api/config` lists each one under `pending_restart`, with the running value, the new value, and when the change was saved. A secret, such as `token`, is listed without its values.
 
 ### State Proxy Polling
 

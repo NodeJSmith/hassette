@@ -6608,7 +6608,7 @@
           "changed_at": {
             "type": "number",
             "title": "Changed At",
-            "description": "When the change was saved, in epoch seconds."
+            "description": "When the change was saved, in epoch seconds. When no saved file carries it, such as a removed override,\nwhen Hassette read it."
           },
           "source": {
             "$ref": "#/components/schemas/SettingSource",

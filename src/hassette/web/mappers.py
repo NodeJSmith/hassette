@@ -30,13 +30,16 @@ from hassette_wire import (
     InstanceOutcome,
     ListenerKind,
     ListenerSummary,
+    PendingRestartSetting,
     ReadinessResponse,
     ReloadCounts,
     ReloadResponse,
     SystemStatusResponse,
 )
+from pydantic_core import to_jsonable_python
 from whenever import Date, Instant
 
+from hassette.config.state import ConfigState
 from hassette.integration.declarations import CommittedEntity
 from hassette.schemas.app_outcomes import AppReload, OutcomeResult
 from hassette.schemas.app_outcomes import InstanceOutcome as CoreInstanceOutcome
@@ -260,3 +263,18 @@ def app_activity_stats_from(summary: AppHealthSummary) -> AppActivityStats:
         total_job_timed_out=agg.job_timed_out,
         health=build_app_health(agg),
     )
+
+
+def pending_restart_from(state: ConfigState) -> list[PendingRestartSetting]:
+    """The settings waiting for a restart, in name order, with a secret's values left out."""
+    return [
+        PendingRestartSetting(
+            key=change.key,
+            old_value=None if change.secret else to_jsonable_python(change.old),
+            new_value=None if change.secret else to_jsonable_python(change.new),
+            secret=change.secret,
+            changed_at=change.changed_at.timestamp(),
+            source=change.source,
+        )
+        for _, change in sorted(state.pending.items())
+    ]

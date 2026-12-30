@@ -22,6 +22,7 @@ from pydantic_settings import (
     SettingsConfigDict,
     SettingsError,
 )
+from whenever import Instant
 
 from hassette import context as ctx
 from hassette.config.app_entries import clean_app
@@ -73,6 +74,7 @@ from hassette.config.state import RELOADABLE_SETTINGS, ConfigState, setting_item
 from hassette.exceptions import ConfigError, InvalidAppConfigError
 from hassette.schemas.app_config_shape import INSTANCE_NAME_KEY, configured_instance_names, normalize_app_config
 from hassette.types.types import FRAMEWORK_APP_KEY_PREFIX, AppDict, is_framework_key
+from hassette.utils.alias_utils import str_aliases
 
 LOGGER = getLogger(__name__)
 
@@ -94,6 +96,7 @@ class LoadInputs:
     strict_inputs: bool
     init_kwargs: dict[str, Any]
     """Setting values passed to `__init__`, with raw secrets swapped for their validated `SecretStr`."""
+    cli_flags: Mapping[str, str]
 
 
 class HassetteConfig(ExcludeExtrasMixin, BaseSettings):
@@ -135,6 +138,9 @@ class HassetteConfig(ExcludeExtrasMixin, BaseSettings):
             raise RuntimeError("HassetteConfig settings sources resolved outside HassetteConfig.__init__")
 
         locations = build.locations
+        # read here rather than when pydantic-settings calls it: it isn't a source of ours that records itself
+        if secrets := file_secret_settings():
+            build.secret_layers.append(SettingLayer("other", canonicalize_table(settings_cls, secrets)))
         init_kwargs = init_settings.init_kwargs if isinstance(init_settings, InitSettingsSource) else {}
         return (
             # the resolver owns config_dir: it decided which files are read
@@ -382,7 +388,7 @@ class HassetteConfig(ExcludeExtrasMixin, BaseSettings):
 
     @property
     def state(self) -> ConfigState:
-        """What the config files said, and which changes need a restart."""
+        """Where each setting came from, and which changes need a restart."""
         return self._state
 
     def __init__(
@@ -393,6 +399,7 @@ class HassetteConfig(ExcludeExtrasMixin, BaseSettings):
         env_file: FileList | None = None,
         strict_inputs: bool = True,
         cwd: Path | None = None,
+        cli_flags: Mapping[str, str] | None = None,
         **kwargs: Any,
     ) -> None:
         """Load the configuration from init kwargs, the environment, ``.env`` files and ``hassette.toml``.
@@ -410,6 +417,8 @@ class HassetteConfig(ExcludeExtrasMixin, BaseSettings):
                 client commands pass False so a typo doesn't stop ``hassette status``.
             cwd: Directory every relative input (location arguments, env and init-kwarg paths)
                 resolves against. Defaults to the current directory now; `reload` reuses it.
+            cli_flags: The command-line flag behind each of ``kwargs`` that came from one, so `state` can
+                report where the value was set.
             **kwargs: Setting values, the highest-priority source. A ``config_dir`` here is explicit.
 
                 Note: relative ``str``/``Path`` values of path settings resolve against `cwd`, but a
@@ -466,9 +475,12 @@ class HassetteConfig(ExcludeExtrasMixin, BaseSettings):
             env_file=env_file,
             strict_inputs=strict_inputs,
             init_kwargs=init_kwargs,
+            cli_flags=dict(cli_flags or {}),
         )
         self._locations = locations
-        provenance = Provenance((*build.layers, *toml_layers(build.toml_tables)))
+        layers = (*build.layers, *build.secret_layers, *toml_layers(build.toml_tables))
+        env_names = {name: str_aliases(info) for name, info in type(self).model_fields.items() if str_aliases(info)}
+        provenance = Provenance(layers, environ, env_names, self._load_inputs.cli_flags)
         self._state = ConfigState.from_load(dict(setting_items(self)), provenance)
 
     def reload(self) -> None:
@@ -486,20 +498,22 @@ class HassetteConfig(ExcludeExtrasMixin, BaseSettings):
             ConfigError: The configuration on disk is invalid; the running config is unchanged.
         """
         inputs = self._load_inputs
+        started = Instant.now()
         candidate = type(self)(
             environ=inputs.environ,
             cwd=inputs.cwd,
             config_file=inputs.config_file,
             env_file=inputs.env_file,
             strict_inputs=inputs.strict_inputs,
+            cli_flags=inputs.cli_flags,
             **inputs.init_kwargs,
         )
         candidate.set_validated_app_manifests()
         # object.__setattr__ bypasses validate_assignment, which would rebuild the already validated groups.
-        # A saved `config.apps` object keeps the old values.
+        # Code still holding the previous `config.apps` object sees the old values.
         for name in RELOADABLE_SETTINGS:
             object.__setattr__(self, name, getattr(candidate, name))
-        self._state.accept(candidate.state)
+        self._state.accept(dict(setting_items(candidate)), candidate.state.boot_provenance, read_at=started)
 
     def model_post_init(self, *args: Any) -> None:
         """Set default values for any unset fields after initialization."""
@@ -579,7 +593,7 @@ def record_init_layer(
 
 
 def toml_layers(tables: list[TomlTable]) -> list[SettingLayer]:
-    """One layer per TOML file, highest priority first.
+    """One layer per TOML file, highest priority first, following `HassetteTomlConfigSettingsSource`'s merge.
 
     A later base file replaces whole top-level keys of an earlier one, so an earlier file's layer drops the keys
     a later base file holds. An overlay merges, so it hides only what it actually holds.

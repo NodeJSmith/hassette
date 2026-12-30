@@ -83,7 +83,7 @@ class Delivery:
 
         Everything that can change between delivery and run is read now: ``listener.db_id`` (a debounced run can
         start after registration completes; ``None`` still produces an orphan record), the effective timeout
-        (``config_resolver`` reflects hot-reloaded config), and the app-level error handler.
+        (from ``config_resolver``), and the app-level error handler.
 
         Can propagate ``CancelledError``: the executor re-raises it after recording a cancellation.
 

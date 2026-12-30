@@ -58,6 +58,8 @@ class ConfigBuild:
     locations: ConfigLocations
     layers: list[SettingLayer] = field(default_factory=list)
     """What each source provided, highest priority first. The TOML files are in `toml_tables`."""
+    secret_layers: list[SettingLayer] = field(default_factory=list)
+    """What the file-secrets source provided, which ranks between the ``.env`` files and TOML."""
     env_keys: list[EnvKey] = field(default_factory=list)
     toml_tables: list[TomlTable] = field(default_factory=list)
     toml_data: Mapping[str, Any] = field(default_factory=dict)

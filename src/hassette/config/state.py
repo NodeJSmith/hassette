@@ -1,4 +1,4 @@
-"""What the config files said, what Hassette runs with, and how the two differ.
+"""What the config sources last said, what Hassette runs with, and how the two differ.
 
 A reload adopts only the app-facing settings (`RELOADABLE_SETTINGS`). Every other setting keeps the value
 Hassette started with, and one that changed on disk since then is recorded here as waiting for a restart.
@@ -21,6 +21,9 @@ if TYPE_CHECKING:
     from hassette.config.config import HassetteConfig
 
 LOGGER = logging.getLogger(__name__)
+
+MTIME_SLACK_SECONDS = 1
+"""How far a file's modification time can trail the clock: filesystems stamp it from a coarser one."""
 
 RELOADABLE_SETTINGS = ("apps", "only_apps")
 """The settings a reload adopts: which apps there are, where their code is, their config, and which of them run.
@@ -57,16 +60,17 @@ class ConfigState:
     boot_values: Mapping[str, Any] = field(repr=False)
     """Each setting as loaded at startup, keyed by dotted name."""
     boot_provenance: Provenance = field(repr=False)
-    latest_values: Mapping[str, Any] = field(repr=False)
-    """Each setting as the last successful load read it."""
     latest_provenance: Provenance = field(repr=False)
+    """The provenance of the last successful load."""
+    loaded_at: Instant
+    """When the last successful load started reading."""
     pending: dict[str, PendingRestart] = field(default_factory=dict)
     """Settings that need a restart to take effect, keyed by dotted name."""
 
     @classmethod
     def from_load(cls, values: Mapping[str, Any], provenance: Provenance) -> "ConfigState":
         """The state of a config that was just built."""
-        return cls(values, provenance, values, provenance)
+        return cls(values, provenance, provenance, Instant.now())
 
     def source_of(self, key: str) -> SettingSource:
         """Where the running value of the setting ``key`` came from."""
@@ -74,24 +78,25 @@ class ConfigState:
         provenance = self.latest_provenance if path[0] in RELOADABLE_SETTINGS else self.boot_provenance
         return provenance.source_of(path)
 
-    def accept(self, loaded: "ConfigState") -> None:
-        """Record a successful reload that read ``loaded``."""
-        self.latest_values = loaded.latest_values
-        self.latest_provenance = loaded.latest_provenance
+    def accept(self, values: Mapping[str, Any], provenance: Provenance, *, read_at: Instant) -> None:
+        """Record a successful reload that started reading ``values`` at ``read_at``."""
+        saved_since = self.loaded_at.subtract(seconds=MTIME_SLACK_SECONDS)
+        self.latest_provenance = provenance
+        self.loaded_at = read_at
 
         previous = self.pending
         self.pending = {}
-        for key, new in loaded.latest_values.items():
+        for key, new in values.items():
             old = self.boot_values[key]
             if key.split(".")[0] in RELOADABLE_SETTINGS or old == new:
                 continue
             path = key.split(".")
-            source = loaded.latest_provenance.source_of(path)
+            source = provenance.source_of(path)
             # A default that moved because another setting did (each service's log level) isn't a change of its own.
             if source == DEFAULT_SOURCE and self.boot_provenance.source_of(path) == DEFAULT_SOURCE:
                 continue
             seen = previous.get(key)
-            changed_at = seen.changed_at if seen is not None and seen.new == new else saved_at(source)
+            changed_at = seen.changed_at if seen is not None and seen.new == new else saved_at(source, saved_since)
             self.pending[key] = PendingRestart(key, old, new, changed_at, source)
 
         new_changes = {key: change.new for key, change in self.pending.items()}
@@ -102,13 +107,20 @@ class ConfigState:
             )
 
 
-def saved_at(source: SettingSource) -> Instant:
-    """When the file a value came from was saved, or now when it didn't come from a readable file."""
+def saved_at(source: SettingSource, saved_since: Instant) -> Instant:
+    """When the file a new value came from was saved.
+
+    Now, when the value didn't come from a readable file, or its file wasn't saved after ``saved_since``: an edit
+    that removes an override leaves the value to a file nobody touched.
+    """
     if source.kind in ("config_file", "env_file") and source.name is not None:
         try:
-            return Instant.from_timestamp(Path(source.name).stat().st_mtime)
+            saved = Instant.from_timestamp(Path(source.name).stat().st_mtime)
         except OSError:
             LOGGER.debug("Can't stat %s", source.name, exc_info=True)
+        else:
+            if saved >= saved_since:
+                return saved
     return Instant.now()
 
 

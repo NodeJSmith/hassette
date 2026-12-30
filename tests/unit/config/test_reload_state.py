@@ -1,6 +1,7 @@
 """What a config reload adopts, and what it records as waiting for a restart."""
 
 import logging
+import os
 from pathlib import Path
 
 import pytest
@@ -19,9 +20,9 @@ def write(path: Path, text: str) -> None:
     path.write_text(text, encoding="utf-8")
 
 
-def load(tmp_path: Path, toml: str, **kwargs: str) -> HassetteConfig:
+def load(tmp_path: Path, toml: str) -> HassetteConfig:
     write(tmp_path / "hassette.toml", toml)
-    return HassetteConfig(environ={}, cwd=tmp_path, config_file=tmp_path / "hassette.toml", env_file=[], **kwargs)  # pyright: ignore[reportCallIssue]
+    return HassetteConfig(environ={}, cwd=tmp_path, config_file=tmp_path / "hassette.toml", env_file=[])
 
 
 def reload_with(config: HassetteConfig, tmp_path: Path, toml: str) -> None:
@@ -149,3 +150,38 @@ def test_source_of_each_layer(tmp_path: Path) -> None:
     assert source_of("token").kind == "env_var"
     assert source_of("verify_ssl").kind == "argument"
     assert source_of("timezone").kind == "default"
+
+
+def test_source_names_the_variable_and_the_flag(tmp_path: Path) -> None:
+    config = HassetteConfig(
+        environ={"HA_TOKEN": "abc", "Hassette__Logging__Log_Level": "DEBUG", "HASSETTE__WEB_API": '{"port": 1234}'},
+        cwd=tmp_path,
+        config_file=[],
+        env_file=[],
+        cli_flags={"base_url": "--ha-url"},
+        base_url="http://flag:8123",  # pyright: ignore[reportCallIssue]
+    )
+
+    names = {key: config.state.source_of(key) for key in ("token", "logging.log_level", "web_api.port", "base_url")}
+
+    assert {key: (source.kind, source.name) for key, source in names.items()} == {
+        "token": ("env_var", "HA_TOKEN"),
+        "logging.log_level": ("env_var", "Hassette__Logging__Log_Level"),
+        "web_api.port": ("env_var", "HASSETTE__WEB_API"),
+        "base_url": ("cli_flag", "--ha-url"),
+    }
+
+
+def test_removing_an_override_is_timed_at_the_reload(tmp_path: Path) -> None:
+    """The value falls back to a file nobody touched, so that file's time would predate the change."""
+    base = tmp_path / "hassette.toml"
+    write(base, "[hassette]\nbase_url = 'http://base:8123'\n")
+    os.utime(base, (1_000_000_000, 1_000_000_000))
+    overlay = tmp_path / "hassette.local.toml"
+    write(overlay, "[hassette]\nbase_url = 'http://local:8123'\n")
+    config = HassetteConfig(environ={}, cwd=tmp_path, config_file=base, env_file=[])
+
+    overlay.unlink()
+    config.reload()
+
+    assert config.state.pending["base_url"].changed_at.timestamp() > 1_700_000_000
