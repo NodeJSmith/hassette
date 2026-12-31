@@ -88,9 +88,11 @@ jobs:
                         - 'noxfile.py'
                         - 'uv.lock'
                         - '.github/workflows/tests.yml'
-                      # The site's sources, including the packages its API reference is built from.
+                      # The site's sources, the packages its API reference is built from, and what its examples
+                      # import. One example is a link into docker/addon/seed.
                       docs:
                         - 'docs/**'
+                        - 'docker/addon/seed/apps/**'
                         - 'mkdocs.yml'
                         - 'CHANGELOG.md'
                         - 'src/**'
@@ -103,6 +105,7 @@ jobs:
                       # The examples and everything they import.
                       docs_snippets:
                         - 'docs/pages/**/*.py'
+                        - 'docker/addon/seed/apps/**'
                         - 'src/**'
                         - 'wire/**'
                         - 'client/**'

@@ -28,7 +28,7 @@ reviews:
   poem: false
 
   # CodeRabbit skips any PR over 100 files after these filters. Docs snippets are
-  # example code (the Python ones type-checked by the docs-check job) and generated
+  # example code (the Python ones type-checked by the `docs` job) and generated
   # files are rebuilt by scripts, so neither is worth a slot; docs prose stays in review.
   path_filters:
     - "!design/**"

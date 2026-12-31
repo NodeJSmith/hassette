@@ -135,7 +135,7 @@ def attach(repo: Path, images: list[Path]) -> str:
     if merge_ref == default_branch_ref(repo, remote):
         raise AttachError(
             f"branch {branch!r} tracks {remote}'s default branch, so the screenshots would be pushed there; "
-            f"push it to its own branch first: git push -u {remote} {branch}"
+            f"check out the PR's branch and push it first: git push -u {remote} <branch>"
         )
 
     head = git(repo, "rev-parse", "HEAD")
