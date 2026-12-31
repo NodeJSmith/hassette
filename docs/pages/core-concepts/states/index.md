@@ -125,6 +125,12 @@ Three common examples:
 - **`states.SensorState`** has `value: str | None`, `attributes.unit_of_measurement: str | None`, `attributes.device_class: SensorDeviceClass | str | None`
 - **`states.BinarySensorState`** has `value: bool | None`, `attributes.device_class: BinarySensorDeviceClass | None`
 
+The type of `states.InputDatetimeState.value` depends on the helper. It's a `Time` when the helper holds only a time, and a `ZonedDateTime` when it holds a date, with or without a time. Check which one you have before using it:
+
+```python
+--8<-- "pages/core-concepts/states/snippets/states_input_datetime.py"
+```
+
 The API reference lists every class with its full attribute signatures. Domains not covered there are handled by [Custom States](custom-states.md).
 
 ## Sensor Value Shapes

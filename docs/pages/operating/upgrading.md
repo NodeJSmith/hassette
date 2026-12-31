@@ -121,6 +121,15 @@ This applies when upgrading from 0.72 or earlier. An app with `enabled = false` 
 
 This applies when upgrading from 0.72 or earlier. Hassette used to send `hassette.event.app_load_completed` at startup and after a config or code change. It now also sends it after any start, stop or reload that changed an app. A handler you registered on that topic runs more often.
 
+## Time-Only `input_datetime` Helpers Have a `Time` Value
+
+This applies when upgrading from 0.72 or earlier. An `input_datetime` helper that holds only a time, such as an alarm set to 07:30, used to fail to convert: `self.states.input_datetime` raised an error, and `self.states.get()` returned a plain `BaseState` with the text `"07:30:00"`. Now its `value` is a `Time` from the [`whenever`](https://whenever.readthedocs.io/) library. Helpers with a date still give a `ZonedDateTime`.
+
+- **Code that parses the text itself,** such as `Time.parse_iso(state.value)`, now gets a `Time` and fails. Use `state.value` as it is.
+- **Type checking:** `InputDatetimeState.value` is now `ZonedDateTime | Time | None`, so a type checker may ask you to handle `Time`. Add an `isinstance` check, as in [Built-in State Types](../core-concepts/states/index.md#built-in-state-types).
+- **`isinstance(state, DateTimeBaseState)`** is now false for an `InputDatetimeState`. Check for `InputDatetimeState` instead.
+- **`timestamp_as_instant` and `timestamp_as_datetime`** on the attributes now return `None` for a time-only helper. They used to return a time on 1970-01-01.
+
 ## Service Call Listeners Match Lists of Entities
 
 This applies when upgrading from 0.72 or earlier, to listeners on service calls. A call can name its entities as a string, a list or a comma-separated string, and an ID passed in `target` always arrives as a list. Entity filters compared the whole value, so they missed lists.
