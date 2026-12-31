@@ -89,9 +89,16 @@ This applies when upgrading from 0.72 or earlier. With `import_dot_env_files` on
 
 ## A Rollback No Longer Stops at the Run History
 
-This applies when upgrading from 0.72 or earlier. When `hassette.db` was written by a newer version, or is damaged, Hassette now [moves it aside](../core-concepts/database.md#set-aside) and starts a new one, instead of stopping. This covers a rollback to this release or a later one. Rolling back to 0.72 or earlier still stops at startup if the format changed.
+This applies when upgrading from 0.72 or earlier. When `hassette.db` was written by a newer version, or is damaged, Hassette now [moves it aside](../core-concepts/database.md#set-aside) and starts a new one, instead of stopping. This covers a rollback to this release or a later one. Rolling back to 0.72 or earlier still stops at startup, because the format changed. [Delete `hassette.db`](../core-concepts/database.md#recovery) to start the older version, which begins with an empty history.
 
 `hassette.exceptions.SchemaVersionError` is removed, since nothing raises it. Remove any import of it.
+
+## The First Start Upgrades the Database
+
+This applies when upgrading from 0.72 or earlier. Hassette updates the format of `hassette.db` on the first start, before any app runs. With a large history on a slow machine, that start can take noticeably longer than usual.
+
+- **If startup stops because the upgrade timed out,** raise `migration_timeout_seconds` under `[hassette.database]` (default 120) and start again. Nothing is lost.
+- **The history takes about 7–15% more room afterwards.** A database already near `max_size_mb` (default 500) goes over the limit, so Hassette deletes the [oldest records](../core-concepts/database.md#by-size) sooner. Raise `max_size_mb` first to keep them.
 
 ## Reloads Load Helper Edits and Restart Every App That Uses Them
 
@@ -109,7 +116,7 @@ This applies when upgrading from 0.72 or earlier. An edited file is now loaded a
 
 **Clients of the web API:** an action on a busy app now waits its turn instead of answering `409` `action_in_progress`. That code is gone, and so is `ActionInProgressError` in `hassette-client`. Remove any handling for it, and allow a longer timeout for actions that may wait.
 
-**Programs and tests that build the config themselves:** Hassette re-reads the config when Home Assistant first connects, before any app starts. That replays the arguments `HassetteConfig()` was built with and drops anything assigned to the object afterwards. Pass every setting as an argument, or put it in `hassette.toml`.
+**Programs and tests that build the config themselves:** Hassette re-reads the config when Home Assistant first connects, before any app starts. That replays the arguments `HassetteConfig()` was built with, and drops anything assigned to `config.apps` or `config.only_apps` afterwards. Pass those two as arguments, or put them in `hassette.toml`. Other settings you assigned keep their values.
 
 **Code that catches `AppPrecheckFailedError`:** the exception is gone, because an app that can't load no longer stops startup.
 
@@ -118,6 +125,13 @@ This applies when upgrading from 0.72 or earlier. An edited file is now loaded a
 ## Reload Leaves Stopped Apps Stopped
 
 This applies when upgrading from 0.72 or earlier. **Reload**, `hassette app reload <key>`, the web API's reload endpoints and `app_handler.reload_app()` used to start a stopped app or instance: one you had stopped, or one that never started, as with `autostart = false`. They now leave it stopped. So does the reload button in Home Assistant. A failed one is still tried again. A script or automation that reloads an app to start it needs `hassette app start`, `POST /api/apps/{key}/start`, `start_app()` or, in Home Assistant, `switch.turn_on` instead. See [How Long a Stop Lasts](../web-ui/manage-apps.md#how-long-a-stop-lasts).
+
+## Apps That Start, Stop or Reload Apps
+
+This applies when upgrading from 0.72 or earlier, to code that calls `self.hassette.app_handler`.
+
+- **`force_reload`** is gone from `start_app()`, `reload_app()` and `reload_instance()`. A call that still passes it raises `TypeError`. Remove the argument. To load edited code, use [Reload changed](../web-ui/manage-apps.md#reload-changed).
+- **Lifecycle hooks** such as `on_initialize` and `on_shutdown` can't start, stop or reload any app. The call now raises [`AppActionFromHookError`][hassette.exceptions.AppActionFromHookError]. Make the call [from an event handler or a scheduled job](../core-concepts/apps/lifecycle.md#app-actions-from-a-hook) instead.
 
 ## A Disabled App You Started Shows What It Is Doing
 
@@ -164,6 +178,10 @@ This applies when upgrading from 0.72 or earlier. An `input_datetime` helper tha
 - **`isinstance(state, DateTimeBaseState)`** is now false for an `InputDatetimeState`. Check for `InputDatetimeState` instead.
 - **`EntityTime` with `attribute="timestamp"`** on a time-only helper now runs at the helper's time. Before, it ran at the wrong time or never.
 
+## `entity.refresh()` Raises When the State Doesn't Fit
+
+This applies when upgrading from 0.72 or earlier. `await entity.refresh()` now raises Pydantic's `ValidationError` when Home Assistant's data doesn't fit the entity's declared state type, and the entity keeps the state it had. Before, `state` could end up with the wrong type and fail later.
+
 ## Service Call Listeners Match Lists of Entities
 
 This applies when upgrading from 0.72 or earlier, to listeners on service calls. A call can name its entities as a string, a list or a comma-separated string, and an ID passed in `target` always arrives as a list. Entity filters compared the whole value, so they missed lists.
@@ -204,6 +222,17 @@ This applies when upgrading from 0.72 or earlier, to code that reads log lines f
 - **Blocking warnings:** the `message` of a logged `HassetteBlockingIOWarning` now starts with `HassetteBlockingIOWarning:`. It used to start with a file path and line number inside Hassette.
 
 Lines stored before the upgrade keep the stack in `message`, and their `stack` is empty.
+
+## Settings From the Environment Are Shown Unless They Are `SecretStr`
+
+This applies when upgrading from 0.72 or earlier. The **Config** tab, `GET /api/apps/{key}/config` and `hassette app config` now show the value of every field a running app declares. That includes values from environment variables and `.env` files, which they used to leave out. Anyone who can sign in to Hassette can read them.
+
+Only [secret types](../core-concepts/apps/index.md#secret-fields) are hidden. Before you upgrade, check each `AppConfig` for these two:
+
+- **A secret declared as `str`,** such as `api_key: str` read from `MYAPP_API_KEY`. Its value is now shown.
+- **A `str` marked as a password in its JSON schema,** with `format: "password"` or `writeOnly`. It used to be hidden and is now shown.
+
+Declare both as `SecretStr`, and read the value in your app with `self.app_config.api_key.get_secret_value()`.
 
 ## The App Config Response Lists Instances
 
