@@ -152,7 +152,7 @@ Debug capture puts one app at `DEBUG` on a running Hassette, with no restart and
 
 The captured lines are stored like any others, so `hassette log --app presence --author all` and the app's log view show them. An app-wide `on` captures every configured instance; `--instance` narrows it to one. An app-wide `off` ends capture for every instance.
 
-Capture lives in memory. It survives reloads and ends at `off` or a Hassette restart. `off` returns each logger to its configured level, replacing any [runtime change](#runtime-log-level-changes) made to the app's loggers.
+Capture lives in memory. It survives reloads, and ends at `off`, a Hassette restart, or a config change that disables or removes the app or instance. `off` returns each logger to its configured level, replacing any [runtime change](#runtime-log-level-changes) made to the app's loggers.
 
 Capture also works on an instance that isn't running; its levels apply when it starts. An instance added to the app's config while capture is on isn't captured until `on` runs again. A captured name removed from the config loses its capture at the app's next start.
 

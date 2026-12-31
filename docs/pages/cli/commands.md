@@ -1,6 +1,6 @@
 # Command Reference
 
-All commands support `--json` for structured output and `--debug` for verbose error details. `hassette --version` (or `-v`) prints the installed version. [Configuration & Scripting](configuration.md#output-modes) covers output modes in detail.
+All commands except [`hassette run`](#hassette-run) support `--json` for structured output and `--debug` for verbose error details. `hassette --version` (or `-v`) prints the installed version. [Configuration & Scripting](configuration.md#output-modes) covers output modes in detail.
 
 Every command except `run` queries a running instance — start the server with `hassette run` first. Each command wraps a REST endpoint, noted per command for scripting and direct HTTP access.
 
@@ -41,7 +41,7 @@ See [Restricting Which Apps Run](../core-concepts/apps/index.md#restricting-whic
 | Code | Meaning | Examples and what to do |
 |---|---|---|
 | 78 | The configuration must be edited before a restart can succeed. | Invalid values, unknown keys, invalid app keys, or `config_dir` set in a file (Hassette needs `config_dir` to find the files, so a value inside them is read too late). Fix the config, then restart. An app that can't load doesn't stop Hassette: it shows as `failed` once Hassette tries to start it. |
-| 1 | A runtime failure. | A fatal error such as a bad token or unreachable Home Assistant (see [Troubleshooting](../troubleshooting.md)), the web API port already taken (`Web API could not bind to 0.0.0.0:8126`), or an unexpected exception. |
+| 1 | A runtime failure. | The web API port already taken (`Web API could not bind to 0.0.0.0:8126`), a required service that failed, or an unexpected exception. An unreachable Home Assistant or a rejected token doesn't end the process: [Hassette stays up](../troubleshooting.md). |
 | 70 | Hassette stopped, but exited without waiting for work that was still running. | A task that ignored its cancellation for 5 seconds after shutdown, a thread that never returned, or an exit handler that hung. The log names each one in an ERROR. See [How shutdown is bounded](../operating/index.md#how-shutdown-is-bounded). |
 
 Under systemd, `RestartPreventExitStatus=78` keeps a config error from restart-looping. See [Exit Codes](../core-concepts/configuration/index.md#exit-codes).
@@ -58,24 +58,31 @@ A [rejected config reload](../core-concepts/configuration/index.md#rejected-relo
 
 ```console
 $ hassette status
-╭────────────────────── System Status ─────────────────────────╮
-│  status                  ok                                  │
-│  websocket_connected     true                                │
-│  bootstrap_released      true                                │
-│  uptime_seconds          16.57                               │
-│  entity_count            103                                 │
-│  app_count               3 tracked instances                 │
-│  services                EventStreamService, BusService, ... │
-│  version                 0.32.0                              │
-│  boot_issues             []                                  │
-│  log_queue_drops         0                                   │
-│  db_write_queue_drops    0                                   │
-│  log_persistence_active  true                                │
-│  pending_wait_for_count  0                                   │
-╰──────────────────────────────────────────────────────────────╯
+╭───────────────────── System Status ──────────────────────╮
+│  status                  ok                              │
+│  websocket_connected     true                            │
+│  bootstrap_released      true                            │
+│  uptime_seconds          2h 14m 33s                      │
+│  entity_count            103                             │
+│  app_count               3 tracked instances             │
+│  services                EventStreamService, BusService  │
+│  version                 0.72.0                          │
+│  api_schema_version      8                               │
+│  boot_issues             —                               │
+│  log_queue_drops         0                               │
+│  db_write_queue_drops    0                               │
+│  log_persistence_active  true                            │
+│  pending_wait_for_count  0                               │
+╰──────────────────────────────────────────────────────────╯
 ```
 
-`boot_issues` lists apps that failed to initialize. An empty list means all apps started cleanly. When an app appears here, check `hassette log --app <key>` for the error.
+`boot_issues` counts startup problems. `—` means there are none. The count covers:
+
+- each app that failed to start, or has a failed instance
+- each app blocked by [`--app`](#hassette-run)
+- one entry while apps wait for Home Assistant to connect
+
+`hassette status --json` names each one. For a failed app, `hassette app instances <key>` shows the error in its Error column.
 
 `db_write_queue_drops` counts records that persistence could not hand off to the database.
 The queue was full, or the database was not accepting writes.
@@ -91,7 +98,7 @@ Read this value with `log_persistence_active`; the counter changes only while pe
 
 ## `hassette app`
 
-`hassette app` and `hassette app list` are the same command. It lists all loaded apps with key, status, display name, instance count, restart flags, debug capture, handler invocations over the last hour, enabled state, autostart setting, and source file. **Restart** counts the app's instances that [need a Hassette restart](../operating/index.md#instances-that-need-a-restart), and is blank when none do. **Debug** reads `on` when any instance of the app has [debug capture](#hassette-app-debug-key-onoff) on. The app key is the `[hassette.apps.<key>]` section name from `hassette.toml`, and it is the identifier every `--app` flag takes. An instance is one running copy of an app class; most apps run a single instance, but the same class can run multiple times, each with its own config and `instance_name`.
+`hassette app` and `hassette app list` are the same command. It lists every configured app with key, status, display name, instance count, restart flags, debug capture, handler invocations over the last hour, enabled state, autostart setting, and source file. **Restart** counts the app's instances that [need a Hassette restart](../operating/index.md#instances-that-need-a-restart), and is blank when none do. **Debug** reads `on` when any instance of the app has [debug capture](#hassette-app-debug-key-onoff) on. The app key is the `[hassette.apps.<key>]` section name from `hassette.toml`, and it is the identifier every `--app` flag takes. An instance is one running copy of an app class; most apps run a single instance, but the same class can run multiple times, each with its own config and `instance_name`.
 
 ```console
 $ hassette app
@@ -110,7 +117,7 @@ $ hassette app
 - `activity_buckets`: run and error counts per time slice.
 - `last_error`: the most recent error, if any, with the handler or job it came from and the names of the instances that failed.
 - `blocking_event_count`: how many times the app's code [blocked the event loop](#hassette-blocking), counting only what `hassette blocking` reports.
-- `newest_run`: the most recent run of any of the app's handlers or jobs, with its calls to Home Assistant, whether or not they succeeded (the first 100 in `calls`, the total in `call_count`). Runs a job's predicate skipped don't count. A `self.bus.wait_for` call adds no run of its own either, unless its `where=` filter raised an error.
+- `newest_run`: the most recent run of any of the app's handlers or jobs, with its calls to Home Assistant, whether or not they succeeded (up to 100 in `calls`, keeping refused ones first when there are more, and the total in `call_count`). Runs a job's predicate skipped don't count. A `self.bus.wait_for` call adds no run of its own either, unless its `where=` filter raised an error.
 - `last_action`: the most recent run that failed, or that made a service call or another change (such as firing an event or setting a state), even if the call was refused or never sent. Reading states or history doesn't count, and neither does a call made through another app's `self.api`. It's often older than `newest_run`, because many runs end up doing nothing.
 - `refused_calls`: how many calls Home Assistant rejected, or that got no answer or were never sent. It also holds the latest one, with its error, and the names of the instances that made them.
 
@@ -214,7 +221,7 @@ hassette app instances my-app
 
 ### `hassette app debug <key> on|off` { #hassette-app-debug-key-onoff }
 
-Turns debug capture on or off for an app, or for one instance with `--instance`. While capture is on, the app's own logger and the framework loggers it owns log at `DEBUG`, and every line is stored, so `hassette log --app <key> --author all` shows it. Capture ends at `off` or a Hassette restart. The command doesn't prompt, and it responds while another action on the app is still running. With `--instance`, it calls `PUT /api/apps/{key}/instances/{instance_name}/debug`. [Debug Capture for One App](../operating/log-levels.md#debug-capture-for-one-app) covers what it changes.
+Turns debug capture on or off for an app, or for one instance with `--instance`. While capture is on, the app's own logger and the framework loggers it owns log at `DEBUG`, and every line is stored, so `hassette log --app <key> --author all` shows it. Capture ends at `off`, a Hassette restart, or a config change that disables or removes the app or instance. The command doesn't prompt, and it responds while another action on the app is still running. With `--instance`, it calls `PUT /api/apps/{key}/instances/{instance_name}/debug`. [Debug Capture for One App](../operating/log-levels.md#debug-capture-for-one-app) covers what it changes.
 
 ```bash
 hassette app debug my-app on
@@ -289,11 +296,11 @@ Lists all registered event bus listeners, or shows invocation history or near-mi
 
 ```console
 $ hassette listener
-┏━━━━┳━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━┳━━━━┳━━━━━━┳━━━━━┳━━━━━━┓
-┃ ID ┃ App              ┃ Target                    ┃ Kind       ┃ Handler              ┃ Total ┃ OK ┃ Fail ┃ Avg ┃ Last ┃
-┡━━━━╇━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━╇━━━━╇━━━━━━╇━━━━━╇━━━━━━┩
-│ 10 │ bus_handler_app  │ light.kitchen_main        │ state_cha… │ on_light_change      │ 0     │ 0  │ 0    │ 0ms │      │
-└────┴──────────────────┴───────────────────────────┴────────────┴──────────────────────┴───────┴────┴──────┴─────┴──────┘
+┏━━━━┳━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━┳━━━━━━━┳━━━━┳━━━━━━┳━━━━━┳━━━━━━┓
+┃ ID ┃ App             ┃ Target             ┃ Kind         ┃ Handler         ┃ Total ┃ OK ┃ Fail ┃ Avg ┃ Last ┃
+┡━━━━╇━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━╇━━━━━━━╇━━━━╇━━━━━━╇━━━━━╇━━━━━━┩
+│ 10 │ bus_handler_app │ light.kitchen_main │ state change │ on_light_change │ 0     │ 0  │ 0    │ 0ms │      │
+└────┴─────────────────┴────────────────────┴──────────────┴─────────────────┴───────┴────┴──────┴─────┴──────┘
 ```
 
 Each row shows the listener ID, app key, target, listener kind, handler, counts, duration, and last invocation time. State and attribute listeners use the entity ID as target; event listeners use the event name.
@@ -347,14 +354,14 @@ Lists all scheduled jobs, or shows execution history for a specific job. A job i
 
 ```console
 $ hassette job
-┏━━━━┳━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━┳━━━━━━━━━━━┳━━━━━━━━━┳━━━━━━━┳━━━━┳━━━━━━┳━━━━━━━━━┳━━━━━┳━━━━━━━━━━━━━━━━━━━━┓
-┃ ID ┃ App              ┃ Handler              ┃ Trigger  ┃ Status    ┃ Mode    ┃ Total ┃ OK ┃ Fail ┃ Skipped ┃ Avg ┃ Next Run           ┃
-┡━━━━╇━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━╇━━━━━━━━━━━╇━━━━━━━━━╇━━━━━━━╇━━━━╇━━━━━━╇━━━━━━━━━╇━━━━━╇━━━━━━━━━━━━━━━━━━━━┩
-│ 1  │ config_app       │ StateProxy.sync_all  │ interval │ Scheduled │ single  │ 0     │ 0  │ 0    │ 0       │ 0ms │ soon               │
-└────┴──────────────────┴──────────────────────┴──────────┴───────────┴─────────┴───────┴────┴──────┴─────────┴─────┴────────────────────┘
+┏━━━━┳━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━┳━━━━━━━━━━━┳━━━━━━━━┳━━━━━━━┳━━━━┳━━━━━━┳━━━━━━━━━┳━━━━━┳━━━━━━━━━━┓
+┃ ID ┃ App        ┃ Handler          ┃ Trigger  ┃ Status    ┃ Mode   ┃ Total ┃ OK ┃ Fail ┃ Skipped ┃ Avg ┃ Next Run ┃
+┡━━━━╇━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━╇━━━━━━━━━━━╇━━━━━━━━╇━━━━━━━╇━━━━╇━━━━━━╇━━━━━━━━━╇━━━━━╇━━━━━━━━━━┩
+│ 1  │ config_app │ refresh_forecast │ interval │ Scheduled │ single │ 0     │ 0  │ 0    │ 0       │ 0ms │ in <1m   │
+└────┴────────────┴──────────────────┴──────────┴───────────┴────────┴───────┴────┴──────┴─────────┴─────┴──────────┘
 ```
 
-Each row shows the job ID, app key, handler method, trigger type, schedule status (`scheduled`, `waiting`, `completed`, or `manual`), mode, execution counts, average duration, and next run time. `Skipped` counts runs where the job's predicate returned `False` and the handler never ran. Those runs still count toward `Total`, so a job showing `Total 68 / OK 0 / Fail 0 / Skipped 68` is being filtered out entirely rather than failing.
+Each row shows the job ID, app key, job name (under **Handler**), trigger type, schedule status (`scheduled`, `waiting`, `completed`, or `manual`), mode, execution counts, average duration, and next run time. `Skipped` counts runs where the job's predicate returned `False` and the handler never ran. Those runs still count toward `Total`, so a job showing `Total 68 / OK 0 / Fail 0 / Skipped 68` is being filtered out entirely rather than failing.
 
 `Total` also counts two outcomes the table leaves out: `cancelled` (the run was cancelled before it finished) and `timed_out` (the run exceeded its job timeout). When `Total` is larger than `OK + Fail + Skipped`, the difference is cancelled or timed-out runs. A `restart`-mode job cancels its running invocation every time the next tick arrives first, so a busy `restart` job builds up cancelled runs during normal operation (see [execution modes](../core-concepts/scheduler/execution-modes.md#cancelled-counts)). Outside `restart` mode, cancellations usually come from Hassette or the app shutting down mid-run. `hassette job --json` reports both counters per job, and `hassette job <id>` shows the status of each individual run.
 
@@ -374,11 +381,11 @@ Fires a job once, right now, outside its normal schedule. The job ID comes from 
 
 ```console
 $ hassette job trigger 1
-╭───────── Job Trigger ──────────╮
-│  status    accepted            │
-│  job_id    1                   │
-│  job_name  StateProxy.sync_all │
-╰────────────────────────────────╯
+╭──────── Job Trigger ─────────╮
+│  status    accepted          │
+│  job_id    1                 │
+│  job_name  refresh_forecast  │
+╰──────────────────────────────╯
 ```
 
 `accepted` means the scheduler queued the run. The job's mode decides what happens when a run is already in progress. A job that was never registered, or has since been removed, fails with a 409 and exit code 1. `hassette job` lists the current IDs. `--json` prints the response object on success and a JSON error document on failure.
@@ -493,7 +500,7 @@ $ hassette blocking --since 7d
 │ presence         │ bedroom, office   │ presence.py:44 in refresh    │ requests/api.py get          │ 4     │ 5.0s  │ 30m ago   │
 │ car_climate      │ car_climate       │ calendar_service.py:98 in    │ gcsa/_services/events_servi… │ 9     │ 534ms │ 2h ago    │
 │                  │                   │ get_calendar_events          │ get_events                   │       │       │           │
-│ garage_proximity │ garage_proximity  │ call site not captured       │                              │ 1     │ 212ms │ 2d ago    │
+│ garage_proximity │ garage_proximity  │ call site not captured       │                              │ 3     │ 212ms │ 2d ago    │
 │                  │                   │ (on_phone_arrive)            │                              │       │       │           │
 └──────────────────┴───────────────────┴──────────────────────────────┴──────────────────────────────┴───────┴───────┴───────────┘
 
@@ -576,7 +583,7 @@ The resolved Hassette configuration, as loaded from all sources (TOML, env vars,
 hassette config
 ```
 
-The panel appends `(default)` to each top-level entry that equals its schema default. A nested group carries the mark on its section header, and only when the whole group matches. Fields with no schema default, such as `default_factory` fields, never get the mark, and neither does a group containing one. The `--json` output holds the raw values with no marks.
+The panel appends `(default)` to each top-level entry that equals its default for the running mode (development or production). A nested group carries the mark on its section header, and only when the whole group matches. Fields with no fixed default, such as `config_dir` and `data_dir`, never get the mark, and neither does a group containing one. The `--json` output holds the raw values with no marks.
 
 **API endpoint:** `GET /api/config`
 
@@ -587,7 +594,7 @@ Hassette records every handler invocation and job execution to an internal datab
 ```console
 $ hassette telemetry
 ╭─────── Telemetry Status ────────╮
-│  degraded                False  │
+│  degraded                false  │
 │  dropped_overflow        0      │
 │  dropped_exhausted       0      │
 │  dropped_shutdown        0      │
@@ -616,7 +623,7 @@ These flags appear across multiple commands.
 | `--window <duration>`  | relative                     | `log`, `timeline`                                            | How far either side of `--around` to look (15 minutes by default), or how far back from now without it. |
 | `--source-tier <tier>` | `app`, `framework`, or `all` | `listener`, `job`, `app health`                              | Filters by source tier. `app` returns user automation records. `framework` returns internal Hassette component records. `all` returns both. |
 | `--author <author>`    | `app`, `framework`, or `all` | `log`, `execution`                                           | Filters log lines by who wrote them. `app` returns lines from app code. `framework` returns lines Hassette wrote. `all` returns both. Omitted, it returns app lines plus framework lines at WARNING and above. |
-| `--json`               | n/a                          | all commands                                                 | Outputs as JSON. See [Output Modes](configuration.md#output-modes).                                                                         |
+| `--json`               | n/a                          | all but `run`                                                | Outputs as JSON. See [Output Modes](configuration.md#output-modes).                                                                         |
 
 ### Global flags
 
