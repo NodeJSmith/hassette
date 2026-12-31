@@ -94,7 +94,7 @@
   --err-bg: var(--look-head-bad);
   --err-border: color-mix(in srgb, var(--look-bad) 30%, transparent);
   --mute: var(--look-idle-dot);
-  --mute-bg: var(--look-icon-none-bg);
+  --mute-bg: var(--look-idle-bg);
   --ok-vivid: var(--look-good-dot);
   --warn-vivid: var(--look-warn-dot);
   --err-vivid: var(--look-bad-dot);

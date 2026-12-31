@@ -25,7 +25,7 @@ Four areas change: configuration, app structure, event handlers, and API calls. 
 | Access app config | `self.args["entity"]` | `self.app_config.entity` | [Configuration](configuration.md) |
 | Logging | `self.log("message")` | `self.logger.info("message")` | [Mental Model](concepts.md) |
 
-`name=` in the bus and scheduler rows above is **required** — it identifies the listener or job in logs and the monitoring UI. Use a descriptive string like `"kitchen_motion"`. Omitting it raises `TypeError`; an empty bus listener name raises `ListenerNameRequiredError`. AppDaemon has no equivalent.
+`name=` in the bus and scheduler rows above is **required** — it identifies the listener or job in logs and across restarts. Use a descriptive string like `"kitchen_motion"`. Omitting it raises `TypeError`; an empty bus listener name raises `ListenerNameRequiredError`. AppDaemon has no equivalent.
 
 Hassette's API calls are `async` and need `await`. Bus and scheduler registration (`self.bus.on_*`, `self.scheduler.run_*`) are plain calls, as in AppDaemon. Without `await`, an API call never runs and raises no error; the only signals are Python's `RuntimeWarning: coroutine '...' was never awaited` and Pyright (see [Troubleshooting](../troubleshooting.md#forgotten-await)).
 

@@ -82,7 +82,7 @@ async def test_size_failsafe_leaves_info_and_above_log_records_untouched(initial
 
     initialized_service.hassette.config.database.max_size_mb = SIZE_FAILSAFE_TRIGGER_MB
 
-    await initialized_service._check_size_failsafe()  # pyright: ignore[reportPrivateUsage]
+    await initialized_service._do_run_size_failsafe()  # pyright: ignore[reportPrivateUsage]
 
     # Every failsafe-managed tier drained (the DB stays over this tiny limit regardless).
     assert await count_rows(db, "executions") == 0
@@ -100,7 +100,7 @@ async def test_size_failsafe_deletes_debug_lines_before_executions(initialized_s
     # Over the limit at the entry check, under it after the DEBUG tier's first batch.
     arm_failsafe(initialized_service, AsyncMock(side_effect=[ALWAYS_OVER_LIMIT_MB, 0.0, 0.0]))
 
-    await initialized_service._check_size_failsafe()  # pyright: ignore[reportPrivateUsage]
+    await initialized_service._do_run_size_failsafe()  # pyright: ignore[reportPrivateUsage]
 
     assert await count_rows(db, "log_records") == 0
     assert await count_rows(db, "executions") == 4
@@ -113,7 +113,7 @@ async def test_capped_debug_tier_stops_the_run_before_executions(initialized_ser
     db = await seed_debug_behind_older_executions(initialized_service)
     arm_failsafe(initialized_service, AsyncMock(return_value=ALWAYS_OVER_LIMIT_MB), max_iterations=1)
 
-    await initialized_service._check_size_failsafe()  # pyright: ignore[reportPrivateUsage]
+    await initialized_service._do_run_size_failsafe()  # pyright: ignore[reportPrivateUsage]
 
     assert await count_rows(db, "log_records") == 3  # one batch of 2, then capped
     assert await count_rows(db, "executions") == 4
@@ -142,7 +142,7 @@ async def test_debug_tier_queries_use_the_partial_index(
 
     with monkeypatch.context() as patch:
         patch.setattr(db, "execute", capturing_execute)
-        await initialized_service._check_size_failsafe()  # pyright: ignore[reportPrivateUsage]
+        await initialized_service._do_run_size_failsafe()  # pyright: ignore[reportPrivateUsage]
 
     assert any(sql.lstrip().startswith("DELETE") for sql, _ in captured)
     assert any(sql.lstrip().startswith("SELECT 1") for sql, _ in captured)

@@ -7,20 +7,10 @@ from hassette_wire import ExecutionKind, ExecutionStatus, ResourceStatus
 from hassette.events.base import Event, HassettePayload
 from hassette.schemas.app_snapshots import NeedsRestartInfo
 from hassette.types import ResourceRole, Topic
-from hassette.utils.exception_utils import exception_message, get_traceback_string, unwrap_failure
+from hassette.utils.exception_utils import extract_exception_fields
 
 if TYPE_CHECKING:
     from hassette.core.app_lifecycle.registry import StatusChange
-
-
-def extract_exception_fields(
-    exception: BaseException | None,
-) -> tuple[str | None, str | None, str | None]:
-    """Extract (message, type_name, traceback) from an exception's root (``unwrap_failure()``), or three Nones."""
-    if exception is None:
-        return None, None, None
-    exception = unwrap_failure(exception)
-    return exception_message(exception), type(exception).__name__, get_traceback_string(exception)
 
 
 @dataclass(slots=True, frozen=True)

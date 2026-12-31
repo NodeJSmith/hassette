@@ -33,7 +33,7 @@ exclude = [
 # function) that are not real code. CI already excludes them via the ruff-check
 # hook's `exclude: ^docs/.*\.(py|rst)$` in prek.toml; this keeps a
 # direct `ruff check .` in agreement with CI. Snippets keep Pyright coverage
-# separately via `pyright --project docs` (docs.yml).
+# separately via `pyright --project docs` (the docs job in tests.yml).
 #
 # Markdown is excluded too: ruff formats Python code blocks in .md files, and reads the
 # pymdownx snippet include `--8<-- "path"` as an expression, rewriting it to

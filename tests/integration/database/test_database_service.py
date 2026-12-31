@@ -147,7 +147,7 @@ async def test_heartbeat_update(initialized_service: DatabaseService) -> None:
 
 
 async def test_retention_cleanup(initialized_service: DatabaseService) -> None:
-    """run_retention_cleanup deletes old records but keeps recent ones."""
+    """enqueue_retention_cleanup deletes old records but keeps recent ones."""
     session_id = initialized_service.hassette.session_id
     db = initialized_service.db
 
@@ -194,7 +194,7 @@ async def test_retention_cleanup(initialized_service: DatabaseService) -> None:
     )
     await db.commit()
 
-    await initialized_service.run_retention_cleanup()
+    await initialized_service.enqueue_retention_cleanup()
 
     await write_queue(initialized_service).join()
 
@@ -266,14 +266,14 @@ async def test_serve_runs_size_failsafe(initialized_service: DatabaseService) ->
     initialized_service.hassette.config.database.size_failsafe_interval_seconds = 0.1  # pyright: ignore[reportAttributeAccessIssue]  # sub-second interval keeps the loop fast
 
     with patch.object(
-        initialized_service, "run_size_failsafe", wraps=initialized_service.run_size_failsafe
-    ) as mock_run_size_failsafe:
+        initialized_service, "enqueue_size_failsafe", wraps=initialized_service.enqueue_size_failsafe
+    ) as mock_enqueue_size_failsafe:
         await asyncio.wait_for(initialized_service.serve(), timeout=5.0)
 
     await shutdown_task
 
     # The size-failsafe branch should have been reached at least once
-    mock_run_size_failsafe.assert_called()
+    mock_enqueue_size_failsafe.assert_called()
 
 
 async def test_heartbeat_failure_counter_tracks_failures(initialized_service: DatabaseService) -> None:
@@ -514,17 +514,17 @@ async def test_enqueue_drops_task_on_queue_full(initialized_service: DatabaseSer
 
 
 async def test_size_failsafe_skips_when_limit_is_zero(initialized_service: DatabaseService) -> None:
-    """_check_size_failsafe() returns immediately when db_max_size_mb == 0."""
+    """_do_run_size_failsafe() returns immediately when db_max_size_mb == 0."""
     initialized_service.hassette.config.database.max_size_mb = 0
 
     # Patch get_live_data_size_mb to detect if it is ever called
     with patch.object(initialized_service, "get_live_data_size_mb") as mock_size:
-        await initialized_service._check_size_failsafe()
+        await initialized_service._do_run_size_failsafe()
         mock_size.assert_not_called()
 
 
 async def test_size_failsafe_logs_warning_on_consecutive_triggers(initialized_service: DatabaseService) -> None:
-    """_check_size_failsafe() bumps ``_consecutive_size_triggers`` on every call made while the
+    """_do_run_size_failsafe() bumps ``_consecutive_size_triggers`` on every call made while the
     DB stays over the limit — the entry-trigger WARNING it also logs starting on the second
     call is not asserted here (log output is not a behavioral contract; the counter is).
     """
@@ -539,19 +539,19 @@ async def test_size_failsafe_logs_warning_on_consecutive_triggers(initialized_se
     initialized_service.hassette.config.database.max_size_mb = SIZE_FAILSAFE_TRIGGER_MB
 
     # First trigger — counter goes to 1.
-    await initialized_service._check_size_failsafe()
+    await initialized_service._do_run_size_failsafe()
     assert initialized_service._consecutive_size_triggers == 1
 
     # Re-insert records for second trigger
     await seed_app_executions(db, session_id, age_offset=50)
 
     # Second trigger — counter goes to 2.
-    await initialized_service._check_size_failsafe()
+    await initialized_service._do_run_size_failsafe()
     assert initialized_service._consecutive_size_triggers == 2
 
 
 async def test_size_failsafe_logs_warning_on_exhaustion(initialized_service: DatabaseService) -> None:
-    """_check_size_failsafe() bumps ``_consecutive_exhaustion_triggers`` when the DB stays over
+    """_do_run_size_failsafe() bumps ``_consecutive_exhaustion_triggers`` when the DB stays over
     the size limit after every retention tier has been drained. The all-tiers-exhausted WARNING
     it also logs on that path is not asserted here (log output is not a behavioral contract; the
     counter is).
@@ -566,32 +566,32 @@ async def test_size_failsafe_logs_warning_on_exhaustion(initialized_service: Dat
     # Small enough that draining every tier still leaves the real DB over the limit.
     initialized_service.hassette.config.database.max_size_mb = SIZE_FAILSAFE_TRIGGER_MB
 
-    await initialized_service._check_size_failsafe()
+    await initialized_service._do_run_size_failsafe()
     assert initialized_service._consecutive_exhaustion_triggers == 1
 
-    await initialized_service._check_size_failsafe()
+    await initialized_service._do_run_size_failsafe()
     assert initialized_service._consecutive_exhaustion_triggers == 2
 
 
-async def test_run_size_failsafe_enqueues_check_size_failsafe(initialized_service: DatabaseService) -> None:
-    """run_size_failsafe() drives _check_size_failsafe() via the write queue.
+async def test_enqueue_size_failsafe_runs_it_through_the_write_queue(initialized_service: DatabaseService) -> None:
+    """enqueue_size_failsafe() drives _do_run_size_failsafe() via the write queue.
 
     initialized_service's fixture config sets max_size_mb=0 (size failsafe disabled by
     default), so it's raised here to a real non-zero limit the tiny test DB is well within --
-    _check_size_failsafe() resets _consecutive_size_triggers to 0 whenever the database is
+    _do_run_size_failsafe() resets _consecutive_size_triggers to 0 whenever the database is
     within its size limit. Seeding a nonzero value and observing it reset to 0 proves
-    _check_size_failsafe() genuinely ran, without mocking or spying on it.
+    _do_run_size_failsafe() genuinely ran, without mocking or spying on it.
     """
     initialized_service.hassette.config.database.max_size_mb = 500
     initialized_service._consecutive_size_triggers = 5
 
-    await initialized_service.run_size_failsafe()
+    await initialized_service.enqueue_size_failsafe()
     await write_queue(initialized_service).join()
 
     assert initialized_service._consecutive_size_triggers == 0
 
 
-@pytest.mark.parametrize("method_name", ["run_size_failsafe", "run_retention_cleanup"])
+@pytest.mark.parametrize("method_name", ["enqueue_size_failsafe", "enqueue_retention_cleanup"])
 async def test_cleanup_returns_false_when_db_is_none(initialized_service: DatabaseService, method_name: str) -> None:
     """Both cleanups are a no-op returning False when _db is None (never initialized)."""
     # Swap _db out (rather than closing it) so the real connection stays intact and gets
@@ -611,7 +611,7 @@ async def test_cleanup_returns_false_when_db_is_none(initialized_service: Databa
         initialized_service._db = real_db
 
 
-@pytest.mark.parametrize("method_name", ["run_size_failsafe", "run_retention_cleanup"])
+@pytest.mark.parametrize("method_name", ["enqueue_size_failsafe", "enqueue_retention_cleanup"])
 async def test_cleanup_returns_false_when_write_queue_is_none(
     initialized_service: DatabaseService, method_name: str
 ) -> None:
@@ -627,8 +627,8 @@ async def test_cleanup_returns_false_when_write_queue_is_none(
 @pytest.mark.parametrize(
     ("method_name", "interval_field"),
     [
-        ("run_size_failsafe", "size_failsafe_interval_seconds"),
-        ("run_retention_cleanup", "retention_interval_seconds"),
+        ("enqueue_size_failsafe", "size_failsafe_interval_seconds"),
+        ("enqueue_retention_cleanup", "retention_interval_seconds"),
     ],
 )
 async def test_serve_retries_cleanup_after_dropped_enqueue(

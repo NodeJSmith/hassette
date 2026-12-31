@@ -63,7 +63,7 @@ After a once-listener fires, its name+topic key is released. A subsequent regist
 
 ## The `name=` Requirement
 
-Every `self.bus.on_*()` call requires a `name=` argument. Omitting it entirely raises `TypeError` (no default value); passing an empty string raises [`ListenerNameRequiredError`][hassette.exceptions.ListenerNameRequiredError] at call time. Hassette uses this name in log output and the monitoring UI, and to avoid registering the same listener twice after a reload.
+Every `self.bus.on_*()` call requires a `name=` argument. Omitting it entirely raises `TypeError` (no default value); passing an empty string raises [`ListenerNameRequiredError`][hassette.exceptions.ListenerNameRequiredError] at call time. Hassette uses this name in log output and to avoid registering the same listener twice after a reload.
 
 === "Missing name (breaks)"
 
@@ -208,7 +208,7 @@ All registration methods (`on_state_change`, `on_attribute_change`, `on_call_ser
 
 ## Verify the Migration
 
-With Hassette running, run [`hassette listener --app <key>`](../cli/commands.md#hassette-listener) to confirm each subscription registered under its `name=`. `<key>` is the app's name from its `[hassette.apps.<key>]` table in `hassette.toml`. Then trigger the entity and watch `hassette log --app <key>` for the handler's log line.
+With Hassette running, run [`hassette listener --app <key>`](../cli/commands.md#hassette-listener) to confirm each subscription registered. `<key>` is the app's name from its `[hassette.apps.<key>]` table in `hassette.toml`. The Handler column shows each handler's method name, not its `name=`. Then trigger the entity and watch `hassette log --app <key>` for the handler's log line.
 
 ## See Also
 

@@ -131,7 +131,8 @@ export function AppDetailHeader(props: HeaderProps) {
             testId="instance-picker"
           />
         )}
-        <ActionButtons appKey={manifest.app_key} actions={actions} />
+        {/* Another app or instance starts with its own buttons, whatever is still running for the last one. */}
+        <ActionButtons key={`${manifest.app_key} ${instanceName ?? ""}`} appKey={manifest.app_key} actions={actions} />
         {!removed && !orphaned && <DebugButton {...props} />}
       </div>
     </div>

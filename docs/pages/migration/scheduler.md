@@ -22,7 +22,7 @@ Hassette scheduling lives on `self.scheduler`. All scheduling methods are plain 
 !!! note "`run_daily` is now cron-backed"
     Hassette's `run_daily` fires at the specified wall-clock time every day, handling DST transitions correctly. An interval-based approach drifts by an hour across a DST boundary. The cron-backed implementation does not.
 
-Every scheduling call takes a required `name=` that identifies the job in logs and the web UI. Each call returns a [`Job`][hassette.scheduler.classes.Job]. Call `.remove()` on it to stop the job.
+Every scheduling call takes a required `name=` that identifies the job in logs and across restarts. The web UI lists the job by its method name. Each call returns a [`Job`][hassette.scheduler.classes.Job]. Call `.remove()` on it to stop the job.
 
 ## Callback Signatures
 
