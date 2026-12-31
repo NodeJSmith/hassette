@@ -35,7 +35,7 @@ These codes come from specific endpoints. Each endpoint lists the ones it can re
 | `app_not_found` | 404 | No app with this key is configured. |
 | `instance_not_found` | 404 | The app's current config has no instance with this name. |
 | `bootstrap_not_released` | 409 | App bootstrap prerequisites aren't ready yet. Retry the start or reload later. |
-| `app_blocked` | 409 | The app is excluded by the [`--app` option of `hassette run`](../cli/commands.md#hassette-run), which runs only the named apps. Retrying won't help: restart Hassette with this app included in `--app`, or without the option. |
+| `app_blocked` | 409 | The app is left out by `only_apps` in `hassette.toml`, or by the [`--app` option of `hassette run`](../cli/commands.md#hassette-run). Either one runs only the named apps. Retrying won't help: add the app to `only_apps` and [reload the config](manage-apps.md#reload-changed), or restart Hassette with the app included in `--app` or without the option. |
 | `reload_config_invalid` | 409 | `POST /api/apps/reload` found `hassette.toml` or another config source invalid, so no app was reloaded. `detail` names each setting to fix, or the file and position of a TOML syntax error. It never shows the value of a secret setting such as `token`, but it can quote another rejected value, such as an unknown time zone. |
 | `needs_restart` | 409 | A targeted instance needs a Hassette restart, so the start, stop, or reload did nothing to it. Retrying won't help until Hassette restarts. |
 | `action_failed` | 500 | A start, stop, or reload failed on at least one targeted instance. `detail` names each one with its failure. |

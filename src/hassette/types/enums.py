@@ -163,7 +163,7 @@ class BlockReason(StrEnum):
     """Reasons an app may be intentionally blocked from starting."""
 
     ONLY_APP = auto()
-    """Hassette is restricted to specific apps via ``run --app``, so this app is excluded."""
+    """Hassette is restricted to specific apps via ``only_apps`` or ``run --app``, so this app is excluded."""
 
 
 class ConnectionState(StrEnum):

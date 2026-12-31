@@ -23,11 +23,10 @@ import { useQueryParams } from "@/hooks/use-query-params";
 import { useScopedQuery } from "@/hooks/use-scoped-query";
 import { queryKeys } from "@/lib/query-keys";
 import { useAppStore } from "@/state/store";
-import { hasFailedActivityPart } from "@/utils/app-data";
+import { hasFailedActivityPart, hasLosses } from "@/utils/app-data";
 import { parseTargetParam } from "@/utils/app-routes";
 import { clockTime, dayName, momentText } from "@/utils/day-time";
 
-import { hasLosses } from "./app-detail-model";
 import { TargetCallList, targetName } from "./apps-calls";
 import { APP_STATES, type AppsSort, type AppState, compareApps, hasState, headlineFor, toAppItem } from "./apps-model";
 import { AppsTable, searchText } from "./apps-table";
@@ -92,7 +91,9 @@ export function AppsPage() {
     placeholderData: keepPreviousData,
     refetchInterval: LOSSES_REFETCH_MS,
   });
-  const losses = lossesQuery.isError ? null : lossesQuery.data;
+  // A retry of a check that never answered is "pending" again, but the last word on it is still that it failed.
+  const lossesUnread = lossesQuery.isError || (lossesQuery.data === undefined && lossesQuery.errorUpdatedAt > 0);
+  const losses = lossesUnread ? null : lossesQuery.data;
 
   useQueryInvalidator(
     executionCompleted,
@@ -125,18 +126,18 @@ export function AppsPage() {
   const items = (data?.apps ?? []).map((entry) => toAppItem(entry, appStatus));
   const headline = headlineFor(items, losses);
   const mayBeMissing = hasLosses(losses);
-  const detailText = [
-    headline.detail,
-    restartEpochSeconds !== null && `Last restart ${restartText(restartEpochSeconds, nowMs)}.`,
-  ]
-    .filter(Boolean)
-    .join(" ");
-  const detail = mayBeMissing ? (
+  const restarted = restartEpochSeconds !== null && `Last restart ${restartText(restartEpochSeconds, nowMs)}.`;
+  const detail = (
     <>
-      {detailText} <Link href="/diagnostics">See Diagnostics</Link>
+      {headline.detail}
+      {mayBeMissing && (
+        <>
+          {" "}
+          <Link href="/diagnostics">See Diagnostics</Link>.
+        </>
+      )}
+      {restarted && ` ${restarted}`}
     </>
-  ) : (
-    detailText
   );
 
   const query = search.trim().toLowerCase();

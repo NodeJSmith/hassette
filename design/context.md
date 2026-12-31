@@ -50,7 +50,7 @@ People come here because something happened that shouldn't have, or something di
 - A row's problem comes before its time: "1 call refused", then "Ran today 10:05 AM".
 - A search or filter that finds nothing says so in one panel where the list would be.
 - Wording follows `.claude/rules/ui-wording.md`. Labels are plain nouns: Activity, Trigger, Filter, Logs. An event that a filter stopped "did not pass filter", and the reason reads "`is_dark` was False".
-- The headline never claims more than Hassette recorded. A finished run and an accepted call don't prove anything moved.
+- The headline never claims more than Hassette recorded. When some runs may be missing and nothing else is wrong, it's amber and says "found": "No failures found", "No problems found". A finished run and an accepted call don't prove anything moved.
 
 ## Apps
 

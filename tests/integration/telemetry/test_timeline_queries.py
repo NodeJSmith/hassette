@@ -8,7 +8,7 @@ from unittest.mock import MagicMock
 
 import aiosqlite
 import pytest
-from hassette_wire import TimelineEntry, TimelineSessionStart, TimelineShow
+from hassette_wire import TimelineEntry, TimelineEntryType, TimelineSessionStart, TimelineShow
 
 from hassette.bus.bus import WAIT_FOR_HANDLER_METHOD
 from hassette.core.database.failsafe import record_cleanup
@@ -329,11 +329,32 @@ class TestTimeline:
         db_hassette.pipeline_counters = counters
 
         now = time.time()
-        (loss,) = await query_service.get_timeline_losses(since=now - 60)
+        (loss,) = await query_service.get_timeline_losses(TimelineFilters(since=now - 60))
         assert (loss.name, loss.count) == ("Calls to Home Assistant not saved", 3)
         slices = await query_service.get_counter_slices(since=now - 60)
         assert sum(item.count for item in slices if item.counter == "api_write_record_dropped") == 3
-        assert await query_service.get_timeline_losses(until=now - 3600) == []
+        assert await query_service.get_timeline_losses(TimelineFilters(until=now - 3600)) == []
+
+    @pytest.mark.parametrize(
+        ("include", "lost"),
+        [(["run"], ["Runs not saved"]), (["near_miss"], ["Filtered-out events not saved"]), (["service"], [])],
+    )
+    async def test_losses_cover_only_what_the_request_lists(
+        self,
+        query_service: DatabaseQueryService,
+        db: DbFixture,
+        db_hassette: MagicMock,
+        include: list[TimelineEntryType],
+        lost: list[str],
+    ) -> None:
+        db_hassette.try_session_id.return_value = db[1]
+        counters = PipelineCounters()
+        counters.increment(PipelineCounter.EXECUTION_WRITE_QUEUE_OVERFLOW)
+        counters.increment(PipelineCounter.LISTENER_MISS_FLUSH_FAILED)
+        db_hassette.pipeline_counters = counters
+
+        losses = await query_service.get_timeline_losses(TimelineFilters(include=include))
+        assert [loss.name for loss in losses] == lost
 
     async def test_removed_history_counts_only_when_it_reaches_the_range(
         self, query_service: DatabaseQueryService, db: DbFixture

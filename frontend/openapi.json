@@ -7,9 +7,7 @@
   "paths": {
     "/api/health": {
       "get": {
-        "tags": [
-          "health"
-        ],
+        "tags": ["health"],
         "summary": "Get Health",
         "description": "Return the full system status. Always HTTP 200 while the process can serve.",
         "operationId": "get_health_api_health_get",
@@ -29,9 +27,7 @@
     },
     "/api/health/live": {
       "get": {
-        "tags": [
-          "health"
-        ],
+        "tags": ["health"],
         "summary": "Get Live",
         "description": "Return liveness status. Always 200 while the event loop can serve requests.",
         "operationId": "get_live_api_health_live_get",
@@ -51,9 +47,7 @@
     },
     "/api/health/ready": {
       "get": {
-        "tags": [
-          "health"
-        ],
+        "tags": ["health"],
         "summary": "Get Ready",
         "description": "Return readiness status. 200 only when aggregate status is 'ok', else 503.",
         "operationId": "get_ready_api_health_ready_get",
@@ -83,9 +77,7 @@
     },
     "/api/apps": {
       "get": {
-        "tags": [
-          "apps"
-        ],
+        "tags": ["apps"],
         "summary": "Get Apps",
         "description": "Return every app in the current config, plus a removed one while an instance is flagged needs-restart.\n\nThe app spine is queried from the ``app_manifests`` DB table (``database_unavailable`` on\nfailure) and overlaid with live runtime state via\n``RuntimeQueryService.overlay_listed_manifest_rows()``, which leaves out the other removed apps\n(see ``listed_apps``). ``GET /apps/{app_key}`` still answers for any of them.",
         "operationId": "get_apps_api_apps_get",
@@ -109,18 +101,14 @@
                 }
               }
             },
-            "x-problem-codes": [
-              "database_unavailable"
-            ]
+            "x-problem-codes": ["database_unavailable"]
           }
         }
       }
     },
     "/api/apps/{app_key}": {
       "get": {
-        "tags": [
-          "apps"
-        ],
+        "tags": ["apps"],
         "summary": "Get App",
         "description": "Return a single persisted app, overlaid with live runtime state.\n\nQueries the ``app_manifests`` DB table directly instead of the in-memory registry, so an\napp with historical telemetry but no loaded manifest returns 200 instead of 404. A DB\nfailure answers ``database_unavailable``; a genuinely unknown ``app_key`` answers\n``app_not_found``.",
         "operationId": "get_app_api_apps__app_key__get",
@@ -148,9 +136,7 @@
           },
           "400": {
             "description": "`invalid_app_key`: the app key is not a valid app key",
-            "x-problem-codes": [
-              "invalid_app_key"
-            ],
+            "x-problem-codes": ["invalid_app_key"],
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -161,9 +147,7 @@
           },
           "404": {
             "description": "`app_not_found`: no app with this key is configured",
-            "x-problem-codes": [
-              "app_not_found"
-            ],
+            "x-problem-codes": ["app_not_found"],
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -174,9 +158,7 @@
           },
           "503": {
             "description": "`database_unavailable`: the database could not be read",
-            "x-problem-codes": [
-              "database_unavailable"
-            ],
+            "x-problem-codes": ["database_unavailable"],
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -200,9 +182,7 @@
     },
     "/api/apps/reload": {
       "post": {
-        "tags": [
-          "apps"
-        ],
+        "tags": ["apps"],
         "summary": "Reload Apps",
         "description": "Load edited app code and config, and restart every running or failed app, or only the affected ones.\n\nWithout a body, or with ``changed_only`` false, all app code is imported again and the apps restart even when\nnothing changed. With ``changed_only`` true, only the edited files and the files that import them are, and only the\napps an edit affects restart. An app stopped by hand stays stopped. Answers 200 once every restart has finished or\nfailed: see ``counts``. When the config is invalid, answers 409 and reloads nothing.",
         "operationId": "reload_apps_api_apps_reload_post",
@@ -243,10 +223,7 @@
                 }
               }
             },
-            "x-problem-codes": [
-              "bootstrap_not_released",
-              "reload_config_invalid"
-            ]
+            "x-problem-codes": ["bootstrap_not_released", "reload_config_invalid"]
           },
           "422": {
             "description": "Validation Error",
@@ -263,9 +240,7 @@
     },
     "/api/apps/{app_key}/start": {
       "post": {
-        "tags": [
-          "apps"
-        ],
+        "tags": ["apps"],
         "summary": "Start App",
         "description": "Start every instance of the app, and report what the start did to each one.",
         "operationId": "start_app_api_apps__app_key__start_post",
@@ -293,9 +268,7 @@
           },
           "400": {
             "description": "`invalid_app_key`: the app key is not a valid app key",
-            "x-problem-codes": [
-              "invalid_app_key"
-            ],
+            "x-problem-codes": ["invalid_app_key"],
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -306,9 +279,7 @@
           },
           "404": {
             "description": "`app_not_found`: no app with this key is configured",
-            "x-problem-codes": [
-              "app_not_found"
-            ],
+            "x-problem-codes": ["app_not_found"],
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -318,12 +289,8 @@
             }
           },
           "409": {
-            "description": "`needs_restart`: a targeted instance needs a hassette restart; nothing was done to it (not retryable); `bootstrap_not_released`: app bootstrap prerequisites are not ready yet (retry later); `app_blocked`: the app is blocked by the --app filter (not retryable)",
-            "x-problem-codes": [
-              "needs_restart",
-              "bootstrap_not_released",
-              "app_blocked"
-            ],
+            "description": "`needs_restart`: a targeted instance needs a hassette restart; nothing was done to it (not retryable); `bootstrap_not_released`: app bootstrap prerequisites are not ready yet (retry later); `app_blocked`: the app is left out by only_apps or --app (not retryable)",
+            "x-problem-codes": ["needs_restart", "bootstrap_not_released", "app_blocked"],
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -334,9 +301,7 @@
           },
           "500": {
             "description": "`action_failed`: the action failed on at least one targeted instance",
-            "x-problem-codes": [
-              "action_failed"
-            ],
+            "x-problem-codes": ["action_failed"],
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -360,9 +325,7 @@
     },
     "/api/apps/{app_key}/stop": {
       "post": {
-        "tags": [
-          "apps"
-        ],
+        "tags": ["apps"],
         "summary": "Stop App",
         "description": "Stop every instance of the app, and report what the stop did to each one.",
         "operationId": "stop_app_api_apps__app_key__stop_post",
@@ -390,9 +353,7 @@
           },
           "400": {
             "description": "`invalid_app_key`: the app key is not a valid app key",
-            "x-problem-codes": [
-              "invalid_app_key"
-            ],
+            "x-problem-codes": ["invalid_app_key"],
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -403,9 +364,7 @@
           },
           "404": {
             "description": "`app_not_found`: no app with this key is configured",
-            "x-problem-codes": [
-              "app_not_found"
-            ],
+            "x-problem-codes": ["app_not_found"],
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -416,9 +375,7 @@
           },
           "409": {
             "description": "`needs_restart`: a targeted instance needs a hassette restart; nothing was done to it (not retryable)",
-            "x-problem-codes": [
-              "needs_restart"
-            ],
+            "x-problem-codes": ["needs_restart"],
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -429,9 +386,7 @@
           },
           "500": {
             "description": "`action_failed`: the action failed on at least one targeted instance",
-            "x-problem-codes": [
-              "action_failed"
-            ],
+            "x-problem-codes": ["action_failed"],
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -455,9 +410,7 @@
     },
     "/api/apps/{app_key}/reload": {
       "post": {
-        "tags": [
-          "apps"
-        ],
+        "tags": ["apps"],
         "summary": "Reload App",
         "description": "Restart the app's instances on the code already loaded, and report the result for each.\n\nA stopped or never-started instance is left stopped, and its outcome has ``left_stopped`` set. The same goes for one\nthe reload stops because a config edit read in the same pass disabled the app.",
         "operationId": "reload_app_api_apps__app_key__reload_post",
@@ -485,9 +438,7 @@
           },
           "400": {
             "description": "`invalid_app_key`: the app key is not a valid app key",
-            "x-problem-codes": [
-              "invalid_app_key"
-            ],
+            "x-problem-codes": ["invalid_app_key"],
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -498,9 +449,7 @@
           },
           "404": {
             "description": "`app_not_found`: no app with this key is configured",
-            "x-problem-codes": [
-              "app_not_found"
-            ],
+            "x-problem-codes": ["app_not_found"],
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -510,12 +459,8 @@
             }
           },
           "409": {
-            "description": "`needs_restart`: a targeted instance needs a hassette restart; nothing was done to it (not retryable); `bootstrap_not_released`: app bootstrap prerequisites are not ready yet (retry later); `app_blocked`: the app is blocked by the --app filter (not retryable)",
-            "x-problem-codes": [
-              "needs_restart",
-              "bootstrap_not_released",
-              "app_blocked"
-            ],
+            "description": "`needs_restart`: a targeted instance needs a hassette restart; nothing was done to it (not retryable); `bootstrap_not_released`: app bootstrap prerequisites are not ready yet (retry later); `app_blocked`: the app is left out by only_apps or --app (not retryable)",
+            "x-problem-codes": ["needs_restart", "bootstrap_not_released", "app_blocked"],
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -526,9 +471,7 @@
           },
           "500": {
             "description": "`action_failed`: the action failed on at least one targeted instance",
-            "x-problem-codes": [
-              "action_failed"
-            ],
+            "x-problem-codes": ["action_failed"],
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -552,9 +495,7 @@
     },
     "/api/apps/{app_key}/instances/{instance_name}/start": {
       "post": {
-        "tags": [
-          "apps"
-        ],
+        "tags": ["apps"],
         "summary": "Start Instance",
         "description": "Start one instance of the app by name, and report what the start did to it.",
         "operationId": "start_instance_api_apps__app_key__instances__instance_name__start_post",
@@ -591,9 +532,7 @@
           },
           "400": {
             "description": "`invalid_app_key`: the app key is not a valid app key",
-            "x-problem-codes": [
-              "invalid_app_key"
-            ],
+            "x-problem-codes": ["invalid_app_key"],
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -604,10 +543,7 @@
           },
           "404": {
             "description": "`app_not_found`: no app with this key is configured; `instance_not_found`: the app's current config has no instance with this name",
-            "x-problem-codes": [
-              "app_not_found",
-              "instance_not_found"
-            ],
+            "x-problem-codes": ["app_not_found", "instance_not_found"],
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -617,12 +553,8 @@
             }
           },
           "409": {
-            "description": "`needs_restart`: a targeted instance needs a hassette restart; nothing was done to it (not retryable); `bootstrap_not_released`: app bootstrap prerequisites are not ready yet (retry later); `app_blocked`: the app is blocked by the --app filter (not retryable)",
-            "x-problem-codes": [
-              "needs_restart",
-              "bootstrap_not_released",
-              "app_blocked"
-            ],
+            "description": "`needs_restart`: a targeted instance needs a hassette restart; nothing was done to it (not retryable); `bootstrap_not_released`: app bootstrap prerequisites are not ready yet (retry later); `app_blocked`: the app is left out by only_apps or --app (not retryable)",
+            "x-problem-codes": ["needs_restart", "bootstrap_not_released", "app_blocked"],
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -633,9 +565,7 @@
           },
           "500": {
             "description": "`action_failed`: the action failed on at least one targeted instance",
-            "x-problem-codes": [
-              "action_failed"
-            ],
+            "x-problem-codes": ["action_failed"],
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -659,9 +589,7 @@
     },
     "/api/apps/{app_key}/instances/{instance_name}/stop": {
       "post": {
-        "tags": [
-          "apps"
-        ],
+        "tags": ["apps"],
         "summary": "Stop Instance",
         "description": "Stop one instance of the app by name, and report what the stop did to it.",
         "operationId": "stop_instance_api_apps__app_key__instances__instance_name__stop_post",
@@ -698,9 +626,7 @@
           },
           "400": {
             "description": "`invalid_app_key`: the app key is not a valid app key",
-            "x-problem-codes": [
-              "invalid_app_key"
-            ],
+            "x-problem-codes": ["invalid_app_key"],
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -711,10 +637,7 @@
           },
           "404": {
             "description": "`app_not_found`: no app with this key is configured; `instance_not_found`: the app's current config has no instance with this name",
-            "x-problem-codes": [
-              "app_not_found",
-              "instance_not_found"
-            ],
+            "x-problem-codes": ["app_not_found", "instance_not_found"],
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -725,9 +648,7 @@
           },
           "409": {
             "description": "`needs_restart`: a targeted instance needs a hassette restart; nothing was done to it (not retryable)",
-            "x-problem-codes": [
-              "needs_restart"
-            ],
+            "x-problem-codes": ["needs_restart"],
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -738,9 +659,7 @@
           },
           "500": {
             "description": "`action_failed`: the action failed on at least one targeted instance",
-            "x-problem-codes": [
-              "action_failed"
-            ],
+            "x-problem-codes": ["action_failed"],
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -764,9 +683,7 @@
     },
     "/api/apps/{app_key}/instances/{instance_name}/reload": {
       "post": {
-        "tags": [
-          "apps"
-        ],
+        "tags": ["apps"],
         "summary": "Reload Instance",
         "description": "Restart one instance on the code already loaded, and report what the reload did to it.\n\nA stopped or never-started one is left stopped, and its outcome has ``left_stopped`` set. The same goes for one\nthe reload stops because a config edit read in the same pass disabled the app.",
         "operationId": "reload_instance_api_apps__app_key__instances__instance_name__reload_post",
@@ -803,9 +720,7 @@
           },
           "400": {
             "description": "`invalid_app_key`: the app key is not a valid app key",
-            "x-problem-codes": [
-              "invalid_app_key"
-            ],
+            "x-problem-codes": ["invalid_app_key"],
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -816,10 +731,7 @@
           },
           "404": {
             "description": "`app_not_found`: no app with this key is configured; `instance_not_found`: the app's current config has no instance with this name",
-            "x-problem-codes": [
-              "app_not_found",
-              "instance_not_found"
-            ],
+            "x-problem-codes": ["app_not_found", "instance_not_found"],
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -829,12 +741,8 @@
             }
           },
           "409": {
-            "description": "`needs_restart`: a targeted instance needs a hassette restart; nothing was done to it (not retryable); `bootstrap_not_released`: app bootstrap prerequisites are not ready yet (retry later); `app_blocked`: the app is blocked by the --app filter (not retryable)",
-            "x-problem-codes": [
-              "needs_restart",
-              "bootstrap_not_released",
-              "app_blocked"
-            ],
+            "description": "`needs_restart`: a targeted instance needs a hassette restart; nothing was done to it (not retryable); `bootstrap_not_released`: app bootstrap prerequisites are not ready yet (retry later); `app_blocked`: the app is left out by only_apps or --app (not retryable)",
+            "x-problem-codes": ["needs_restart", "bootstrap_not_released", "app_blocked"],
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -845,9 +753,7 @@
           },
           "500": {
             "description": "`action_failed`: the action failed on at least one targeted instance",
-            "x-problem-codes": [
-              "action_failed"
-            ],
+            "x-problem-codes": ["action_failed"],
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -871,9 +777,7 @@
     },
     "/api/apps/{app_key}/debug": {
       "put": {
-        "tags": [
-          "apps"
-        ],
+        "tags": ["apps"],
         "summary": "Set App Debug Capture",
         "description": "Turn debug capture on or off for every instance of the app, and report each instance's capture state.\n\n``enabled: true`` captures every configured instance; ``enabled: false`` ends capture for every instance of the\napp. Answers while a start, stop or reload is running, without waiting for it.",
         "operationId": "set_app_debug_capture_api_apps__app_key__debug_put",
@@ -911,9 +815,7 @@
           },
           "400": {
             "description": "`invalid_app_key`: the app key is not a valid app key",
-            "x-problem-codes": [
-              "invalid_app_key"
-            ],
+            "x-problem-codes": ["invalid_app_key"],
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -924,9 +826,7 @@
           },
           "404": {
             "description": "`app_not_found`: no app with this key is configured",
-            "x-problem-codes": [
-              "app_not_found"
-            ],
+            "x-problem-codes": ["app_not_found"],
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -950,9 +850,7 @@
     },
     "/api/apps/{app_key}/instances/{instance_name}/debug": {
       "put": {
-        "tags": [
-          "apps"
-        ],
+        "tags": ["apps"],
         "summary": "Set Instance Debug Capture",
         "description": "Turn debug capture on or off for one configured instance, running or not, and report its capture state.\n\nA stopped instance gets its DEBUG levels when it next starts. A name outside the app's config is a 404, as for\n``start``: a running orphan can only be stopped.",
         "operationId": "set_instance_debug_capture_api_apps__app_key__instances__instance_name__debug_put",
@@ -999,9 +897,7 @@
           },
           "400": {
             "description": "`invalid_app_key`: the app key is not a valid app key",
-            "x-problem-codes": [
-              "invalid_app_key"
-            ],
+            "x-problem-codes": ["invalid_app_key"],
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1012,10 +908,7 @@
           },
           "404": {
             "description": "`app_not_found`: no app with this key is configured; `instance_not_found`: the app's current config has no instance with this name",
-            "x-problem-codes": [
-              "app_not_found",
-              "instance_not_found"
-            ],
+            "x-problem-codes": ["app_not_found", "instance_not_found"],
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1039,9 +932,7 @@
     },
     "/api/apps/{app_key}/config": {
       "get": {
-        "tags": [
-          "apps"
-        ],
+        "tags": ["apps"],
         "summary": "Get App Config",
         "description": "Return each configured instance's settings and the app config's schema, secrets masked.\n\nA value is replaced by a masked placeholder where the config class's type for it can reach\n``SecretStr``, ``SecretBytes`` or ``Secret[...]``. Other values are shown, keys the class\ndoesn't declare included, except under a key spelled like a declared secret field.\nPlain ``str`` fields are never masked for having a secret-sounding name of their own.\nThe ``config_schema`` is fully inlined (no ``$ref`` nodes remain) and keyed by field name,\nlike ``instances[].values``.\n\nThe config class comes from the running instance when the app is active, otherwise from\nthe app class if it has already been loaded. When it can't be had (a disabled app whose\nclass was never loaded), every value is masked and there is no schema. A class whose schema\ncan't be generated has no schema either, though its values are masked by type as usual.",
         "operationId": "get_app_config_api_apps__app_key__config_get",
@@ -1069,9 +960,7 @@
           },
           "400": {
             "description": "`invalid_app_key`: the app key is not a valid app key",
-            "x-problem-codes": [
-              "invalid_app_key"
-            ],
+            "x-problem-codes": ["invalid_app_key"],
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1082,9 +971,7 @@
           },
           "404": {
             "description": "`app_not_found`: no app with this key is configured",
-            "x-problem-codes": [
-              "app_not_found"
-            ],
+            "x-problem-codes": ["app_not_found"],
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1108,9 +995,7 @@
     },
     "/api/apps/{app_key}/source": {
       "get": {
-        "tags": [
-          "apps"
-        ],
+        "tags": ["apps"],
         "summary": "Get App Source",
         "description": "Return the source code of the app file for the given app key.",
         "operationId": "get_app_source_api_apps__app_key__source_get",
@@ -1138,9 +1023,7 @@
           },
           "400": {
             "description": "`invalid_app_key`: the app key is not a valid app key",
-            "x-problem-codes": [
-              "invalid_app_key"
-            ],
+            "x-problem-codes": ["invalid_app_key"],
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1151,9 +1034,7 @@
           },
           "403": {
             "description": "`path_traversal`: the app's source path resolves outside its app directory",
-            "x-problem-codes": [
-              "path_traversal"
-            ],
+            "x-problem-codes": ["path_traversal"],
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1164,10 +1045,7 @@
           },
           "404": {
             "description": "`app_not_found`: no app with this key is configured; `source_not_found`: the app's source file does not exist",
-            "x-problem-codes": [
-              "app_not_found",
-              "source_not_found"
-            ],
+            "x-problem-codes": ["app_not_found", "source_not_found"],
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1178,9 +1056,7 @@
           },
           "500": {
             "description": "`source_unavailable`: the app's source file could not be read",
-            "x-problem-codes": [
-              "source_unavailable"
-            ],
+            "x-problem-codes": ["source_unavailable"],
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1204,9 +1080,7 @@
     },
     "/api/apps/{app_key}/instances/{instance_name}/buttons/{key}/press": {
       "post": {
-        "tags": [
-          "apps"
-        ],
+        "tags": ["apps"],
         "summary": "Press Button",
         "description": "Press a button an app instance declared, running its ``on_press`` handler.",
         "operationId": "press_button_api_apps__app_key__instances__instance_name__buttons__key__press_post",
@@ -1252,9 +1126,7 @@
           },
           "400": {
             "description": "`invalid_app_key`: the app key is not a valid app key",
-            "x-problem-codes": [
-              "invalid_app_key"
-            ],
+            "x-problem-codes": ["invalid_app_key"],
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1265,10 +1137,7 @@
           },
           "404": {
             "description": "`app_not_found`: no app with this key is configured; `instance_not_found`: the app's current config has no instance with this name",
-            "x-problem-codes": [
-              "app_not_found",
-              "instance_not_found"
-            ],
+            "x-problem-codes": ["app_not_found", "instance_not_found"],
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1279,10 +1148,7 @@
           },
           "409": {
             "description": "`instance_not_running`: the app instance exists but isn't running; `entity_not_declared`: the instance declares no such entity",
-            "x-problem-codes": [
-              "instance_not_running",
-              "entity_not_declared"
-            ],
+            "x-problem-codes": ["instance_not_running", "entity_not_declared"],
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1306,9 +1172,7 @@
     },
     "/api/apps/{app_key}/instances/{instance_name}/switches/{key}/turn_on": {
       "post": {
-        "tags": [
-          "apps"
-        ],
+        "tags": ["apps"],
         "summary": "Turn On Switch",
         "description": "Turn on a switch an app instance declared, running its ``on_toggle`` handler with ``True``.",
         "operationId": "turn_on_switch_api_apps__app_key__instances__instance_name__switches__key__turn_on_post",
@@ -1354,9 +1218,7 @@
           },
           "400": {
             "description": "`invalid_app_key`: the app key is not a valid app key",
-            "x-problem-codes": [
-              "invalid_app_key"
-            ],
+            "x-problem-codes": ["invalid_app_key"],
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1367,10 +1229,7 @@
           },
           "404": {
             "description": "`app_not_found`: no app with this key is configured; `instance_not_found`: the app's current config has no instance with this name",
-            "x-problem-codes": [
-              "app_not_found",
-              "instance_not_found"
-            ],
+            "x-problem-codes": ["app_not_found", "instance_not_found"],
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1381,10 +1240,7 @@
           },
           "409": {
             "description": "`instance_not_running`: the app instance exists but isn't running; `entity_not_declared`: the instance declares no such entity",
-            "x-problem-codes": [
-              "instance_not_running",
-              "entity_not_declared"
-            ],
+            "x-problem-codes": ["instance_not_running", "entity_not_declared"],
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1408,9 +1264,7 @@
     },
     "/api/apps/{app_key}/instances/{instance_name}/switches/{key}/turn_off": {
       "post": {
-        "tags": [
-          "apps"
-        ],
+        "tags": ["apps"],
         "summary": "Turn Off Switch",
         "description": "Turn off a switch an app instance declared, running its ``on_toggle`` handler with ``False``.",
         "operationId": "turn_off_switch_api_apps__app_key__instances__instance_name__switches__key__turn_off_post",
@@ -1456,9 +1310,7 @@
           },
           "400": {
             "description": "`invalid_app_key`: the app key is not a valid app key",
-            "x-problem-codes": [
-              "invalid_app_key"
-            ],
+            "x-problem-codes": ["invalid_app_key"],
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1469,10 +1321,7 @@
           },
           "404": {
             "description": "`app_not_found`: no app with this key is configured; `instance_not_found`: the app's current config has no instance with this name",
-            "x-problem-codes": [
-              "app_not_found",
-              "instance_not_found"
-            ],
+            "x-problem-codes": ["app_not_found", "instance_not_found"],
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1483,10 +1332,7 @@
           },
           "409": {
             "description": "`instance_not_running`: the app instance exists but isn't running; `entity_not_declared`: the instance declares no such entity",
-            "x-problem-codes": [
-              "instance_not_running",
-              "entity_not_declared"
-            ],
+            "x-problem-codes": ["instance_not_running", "entity_not_declared"],
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1510,9 +1356,7 @@
     },
     "/api/auth/session": {
       "post": {
-        "tags": [
-          "auth"
-        ],
+        "tags": ["auth"],
         "summary": "Create Session",
         "description": "Exchange a bearer token for an `HttpOnly`/`SameSite=Strict` session cookie.\n\nExempt from ``DefaultDenyMiddleware``'s default-deny by path (see\n``web/middleware.py``'s ``EXEMPT_ROUTES``) -- this handler performs its own\nbody-based token validation instead, since it's the one endpoint that must be\nreachable with zero prior credential (see design.md's Functional Requirements and\nthe Edge Case \"POST /api/auth/session with a correct token but no existing cookie\").",
         "operationId": "create_session_api_auth_session_post",
@@ -1546,9 +1390,7 @@
                 }
               }
             },
-            "x-problem-codes": [
-              "invalid_token"
-            ]
+            "x-problem-codes": ["invalid_token"]
           },
           "422": {
             "description": "Validation Error",
@@ -1565,9 +1407,7 @@
     },
     "/api/logs/recent": {
       "get": {
-        "tags": [
-          "logs"
-        ],
+        "tags": ["logs"],
         "summary": "Get Logs",
         "description": "Return recent log records from the database with optional filtering.",
         "operationId": "get_logs_api_logs_recent_get",
@@ -1677,11 +1517,7 @@
             "schema": {
               "anyOf": [
                 {
-                  "enum": [
-                    "app",
-                    "framework",
-                    "all"
-                  ],
+                  "enum": ["app", "framework", "all"],
                   "type": "string"
                 },
                 {
@@ -1729,9 +1565,7 @@
           },
           "503": {
             "description": "`database_unavailable`: the database could not be read",
-            "x-problem-codes": [
-              "database_unavailable"
-            ],
+            "x-problem-codes": ["database_unavailable"],
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1755,9 +1589,7 @@
     },
     "/api/logs": {
       "get": {
-        "tags": [
-          "logs"
-        ],
+        "tags": ["logs"],
         "summary": "Get Log Page",
         "description": "Return one page of the log records that match the filters, however many match in all.",
         "operationId": "get_log_page_api_logs_get",
@@ -1779,13 +1611,7 @@
             "in": "query",
             "required": false,
             "schema": {
-              "enum": [
-                "newest",
-                "oldest",
-                "level",
-                "app",
-                "handler"
-              ],
+              "enum": ["newest", "oldest", "level", "app", "handler"],
               "type": "string",
               "default": "newest",
               "title": "Sort"
@@ -1947,11 +1773,7 @@
             "schema": {
               "anyOf": [
                 {
-                  "enum": [
-                    "app",
-                    "framework",
-                    "all"
-                  ],
+                  "enum": ["app", "framework", "all"],
                   "type": "string"
                 },
                 {
@@ -1977,9 +1799,7 @@
           },
           "503": {
             "description": "`database_unavailable`: the database could not be read",
-            "x-problem-codes": [
-              "database_unavailable"
-            ],
+            "x-problem-codes": ["database_unavailable"],
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -2003,9 +1823,7 @@
     },
     "/api/logs/counts": {
       "get": {
-        "tags": [
-          "logs"
-        ],
+        "tags": ["logs"],
         "summary": "Get Log Counts",
         "description": "Count every matching log record by app, handler, level and author.",
         "operationId": "get_log_counts_api_logs_counts_get",
@@ -2151,9 +1969,7 @@
           },
           "503": {
             "description": "`database_unavailable`: the database could not be read",
-            "x-problem-codes": [
-              "database_unavailable"
-            ],
+            "x-problem-codes": ["database_unavailable"],
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -2177,9 +1993,7 @@
     },
     "/api/logs/level": {
       "put": {
-        "tags": [
-          "logs"
-        ],
+        "tags": ["logs"],
         "summary": "Set Log Level",
         "description": "Change a logger's effective level at runtime without restarting.\n\nThe change takes effect immediately for both structlog and stdlib callers on that logger.",
         "operationId": "set_log_level_api_logs_level_put",
@@ -2219,9 +2033,7 @@
     },
     "/api/calls": {
       "get": {
-        "tags": [
-          "calls"
-        ],
+        "tags": ["calls"],
         "summary": "Get Target Calls",
         "description": "Return the newest recorded calls to matching targets, how many there are, and the targets.\n\nWith no ``search``, ``target_kind`` or ``target_id``, every call that targeted something matches.",
         "operationId": "get_target_calls_api_calls_get",
@@ -2251,13 +2063,7 @@
             "schema": {
               "anyOf": [
                 {
-                  "enum": [
-                    "entity",
-                    "device",
-                    "area",
-                    "floor",
-                    "label"
-                  ],
+                  "enum": ["entity", "device", "area", "floor", "label"],
                   "type": "string"
                 },
                 {
@@ -2329,9 +2135,7 @@
           },
           "503": {
             "description": "`database_unavailable`: the database could not be read",
-            "x-problem-codes": [
-              "database_unavailable"
-            ],
+            "x-problem-codes": ["database_unavailable"],
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -2355,9 +2159,7 @@
     },
     "/api/calls/targets": {
       "get": {
-        "tags": [
-          "calls"
-        ],
+        "tags": ["calls"],
         "summary": "Get Called Targets",
         "description": "Return each matching target that had a call, with its call count, most recently called first.",
         "operationId": "get_called_targets_api_calls_targets_get",
@@ -2414,9 +2216,7 @@
           },
           "503": {
             "description": "`database_unavailable`: the database could not be read",
-            "x-problem-codes": [
-              "database_unavailable"
-            ],
+            "x-problem-codes": ["database_unavailable"],
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -2440,9 +2240,7 @@
     },
     "/api/timeline": {
       "get": {
-        "tags": [
-          "timeline"
-        ],
+        "tags": ["timeline"],
         "summary": "Get Timeline",
         "description": "Return recorded runs, near misses, writes, restarts, service failures and other changes, newest first.\n\nIt reports what was recorded and draws no conclusions. Near misses are stored about 30 seconds after the drop.",
         "operationId": "get_timeline_api_timeline_get",
@@ -2720,9 +2518,7 @@
           },
           "503": {
             "description": "`database_unavailable`: the database could not be read",
-            "x-problem-codes": [
-              "database_unavailable"
-            ],
+            "x-problem-codes": ["database_unavailable"],
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -2746,9 +2542,7 @@
     },
     "/api/timeline/counts": {
       "get": {
-        "tags": [
-          "timeline"
-        ],
+        "tags": ["timeline"],
         "summary": "Get Timeline Counts",
         "description": "Return each handler's and job's totals by result, and the restarts, for the timeline's filter menus.",
         "operationId": "get_timeline_counts_api_timeline_counts_get",
@@ -2870,9 +2664,7 @@
           },
           "503": {
             "description": "`database_unavailable`: the database could not be read",
-            "x-problem-codes": [
-              "database_unavailable"
-            ],
+            "x-problem-codes": ["database_unavailable"],
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -2896,9 +2688,7 @@
     },
     "/api/diagnostics/history": {
       "get": {
-        "tags": [
-          "diagnostics"
-        ],
+        "tags": ["diagnostics"],
         "summary": "Get Diagnostics History",
         "description": "Return the range's restarts, lost Home Assistant connections, service failures and freezes.",
         "operationId": "get_diagnostics_history_api_diagnostics_history_get",
@@ -2951,9 +2741,7 @@
           },
           "503": {
             "description": "`database_unavailable`: the database could not be read",
-            "x-problem-codes": [
-              "database_unavailable"
-            ],
+            "x-problem-codes": ["database_unavailable"],
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -2977,9 +2765,7 @@
     },
     "/api/executions/{execution_id}": {
       "get": {
-        "tags": [
-          "executions"
-        ],
+        "tags": ["executions"],
         "summary": "Get Execution Detail",
         "description": "Return one execution's record, the API writes it made, and its log records.\n\n``limit`` caps the writes and the logs separately. The record is written in batches, so it can\nlag the logs by a few seconds: ``execution`` is null until it lands (or once retention removed it).\n\nFor UUIDv7 execution IDs, the embedded timestamp decides ``retention_expired`` without a\ndatabase lookup. For historical UUIDv4 IDs, the database is queried.\n\nReturns 422 if the execution_id is not a valid UUID.",
         "operationId": "get_execution_detail_api_executions__execution_id__get",
@@ -3012,11 +2798,7 @@
             "schema": {
               "anyOf": [
                 {
-                  "enum": [
-                    "app",
-                    "framework",
-                    "all"
-                  ],
+                  "enum": ["app", "framework", "all"],
                   "type": "string"
                 },
                 {
@@ -3042,9 +2824,7 @@
           },
           "503": {
             "description": "`database_unavailable`: the database could not be read",
-            "x-problem-codes": [
-              "database_unavailable"
-            ],
+            "x-problem-codes": ["database_unavailable"],
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -3068,9 +2848,7 @@
     },
     "/api/executions/{execution_id}/repeats": {
       "get": {
-        "tags": [
-          "executions"
-        ],
+        "tags": ["executions"],
         "summary": "Get Failure Repeat",
         "description": "Return one of the runs that failed the same way as this one, for stepping through a folded timeline row.",
         "operationId": "get_failure_repeat_api_executions__execution_id__repeats_get",
@@ -3133,9 +2911,7 @@
           },
           "503": {
             "description": "`database_unavailable`: the database could not be read",
-            "x-problem-codes": [
-              "database_unavailable"
-            ],
+            "x-problem-codes": ["database_unavailable"],
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -3159,9 +2935,7 @@
     },
     "/api/bus/listeners": {
       "get": {
-        "tags": [
-          "bus"
-        ],
+        "tags": ["bus"],
         "summary": "Get Listener Metrics",
         "description": "Return per-listener invocation metrics, optionally scoped to one app, merged with live execution counts.",
         "operationId": "get_listener_metrics_api_bus_listeners_get",
@@ -3221,11 +2995,7 @@
             "in": "query",
             "required": false,
             "schema": {
-              "enum": [
-                "app",
-                "framework",
-                "all"
-              ],
+              "enum": ["app", "framework", "all"],
               "type": "string",
               "description": "Filter by source tier. 'app' excludes framework internals. 'framework' returns only internal actors. 'all' returns everything.",
               "default": "app",
@@ -3251,9 +3021,7 @@
           },
           "503": {
             "description": "`database_unavailable`: the database could not be read",
-            "x-problem-codes": [
-              "database_unavailable"
-            ],
+            "x-problem-codes": ["database_unavailable"],
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -3277,9 +3045,7 @@
     },
     "/api/config": {
       "get": {
-        "tags": [
-          "config"
-        ],
+        "tags": ["config"],
         "summary": "Get Config",
         "description": "Return the complete Hassette configuration as a JSON schema plus current values.\n\n``config_schema`` is the fully-inlined JSON schema derived from the\n``HassetteConfig`` class (all ``$ref``/``$defs`` resolved server-side).\n``config_values`` is the current configuration serialized to JSON with\nany ``SecretStr`` field replaced by a masked placeholder \u2014 the plaintext\nvalue is never sent over the wire. Every setting and nested group is present;\nonly ``apps.apps``, the app tables as written, is left out. ``config_defaults``\nmirrors the shape of ``config_values`` and holds each field's default for the\nrunning mode, omitting fields that have none.",
         "operationId": "get_config_api_config_get",
@@ -3299,9 +3065,7 @@
     },
     "/api/diagnostics/counters": {
       "get": {
-        "tags": [
-          "diagnostics"
-        ],
+        "tags": ["diagnostics"],
         "summary": "Get Counter History",
         "description": "Return every loss and failure counter with its count and time slices for the range.",
         "operationId": "get_counter_history_api_diagnostics_counters_get",
@@ -3366,9 +3130,7 @@
           },
           "503": {
             "description": "`database_unavailable`: the database could not be read",
-            "x-problem-codes": [
-              "database_unavailable"
-            ],
+            "x-problem-codes": ["database_unavailable"],
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -3392,9 +3154,7 @@
     },
     "/api/entities/names": {
       "get": {
-        "tags": [
-          "entities"
-        ],
+        "tags": ["entities"],
         "summary": "Entity Names",
         "description": "Return the friendly name of every entity that has one, from the states Hassette holds.",
         "operationId": "entity_names_api_entities_names_get",
@@ -3414,9 +3174,7 @@
     },
     "/api/entities/{entity_id}/history": {
       "get": {
-        "tags": [
-          "entities"
-        ],
+        "tags": ["entities"],
         "summary": "Entity History",
         "description": "Return the states an entity held around a moment, read from Home Assistant.\n\nAnswers ``home_assistant_unavailable`` when the history can't be read: Home Assistant is unreachable, errors,\nor doesn't serve history. An answer with no states means it has nothing for that time.",
         "operationId": "entity_history_api_entities__entity_id__history_get",
@@ -3471,9 +3229,7 @@
           },
           "503": {
             "description": "`home_assistant_unavailable`: Home Assistant could not be read",
-            "x-problem-codes": [
-              "home_assistant_unavailable"
-            ],
+            "x-problem-codes": ["home_assistant_unavailable"],
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -3497,9 +3253,7 @@
     },
     "/api/telemetry/status": {
       "get": {
-        "tags": [
-          "telemetry"
-        ],
+        "tags": ["telemetry"],
         "summary": "Telemetry Status",
         "description": "Health check for the database.\n\nReads a row of history from the database file, without waiting for reads in progress.\nReturns 503 with ``degraded: true`` when the database is\nunavailable; 200 with ``degraded: false`` when healthy.\n\nA probe, so a failure answers with this status body rather than a problem body: the CLI\nand container health checks read it as data.",
         "operationId": "telemetry_status_api_telemetry_status_get",
@@ -3529,9 +3283,7 @@
     },
     "/api/telemetry/app/{app_key}/health": {
       "get": {
-        "tags": [
-          "telemetry"
-        ],
+        "tags": ["telemetry"],
         "summary": "App Health",
         "description": "Health strip metrics for a single app instance.\n\nZero invocations classify as healthy, so an unknown ``app_key`` answers ``app_not_found`` rather\nthan a false green light. Existence is read from the ``app_manifests`` DB table, the same spine\nthe app grid lists. Framework keys report framework telemetry and never have a manifest row.",
         "operationId": "app_health_api_telemetry_app__app_key__health_get",
@@ -3586,11 +3338,7 @@
             "in": "query",
             "required": false,
             "schema": {
-              "enum": [
-                "app",
-                "framework",
-                "all"
-              ],
+              "enum": ["app", "framework", "all"],
               "type": "string",
               "description": "Filter by source tier. 'app' excludes framework internals. 'framework' returns only internal actors. 'all' returns everything.",
               "default": "app",
@@ -3612,9 +3360,7 @@
           },
           "404": {
             "description": "`app_not_found`: no app with this key is configured",
-            "x-problem-codes": [
-              "app_not_found"
-            ],
+            "x-problem-codes": ["app_not_found"],
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -3625,9 +3371,7 @@
           },
           "503": {
             "description": "`database_unavailable`: the database could not be read",
-            "x-problem-codes": [
-              "database_unavailable"
-            ],
+            "x-problem-codes": ["database_unavailable"],
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -3651,9 +3395,7 @@
     },
     "/api/telemetry/app/{app_key}/listeners": {
       "get": {
-        "tags": [
-          "telemetry"
-        ],
+        "tags": ["telemetry"],
         "summary": "App Listeners",
         "description": "Listener metrics with human-readable handler summaries.",
         "operationId": "app_listeners_api_telemetry_app__app_key__listeners_get",
@@ -3708,11 +3450,7 @@
             "in": "query",
             "required": false,
             "schema": {
-              "enum": [
-                "app",
-                "framework",
-                "all"
-              ],
+              "enum": ["app", "framework", "all"],
               "type": "string",
               "description": "Filter by source tier. 'app' excludes framework internals. 'framework' returns only internal actors. 'all' returns everything.",
               "default": "app",
@@ -3738,9 +3476,7 @@
           },
           "503": {
             "description": "`database_unavailable`: the database could not be read",
-            "x-problem-codes": [
-              "database_unavailable"
-            ],
+            "x-problem-codes": ["database_unavailable"],
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -3764,9 +3500,7 @@
     },
     "/api/telemetry/app/{app_key}/activity": {
       "get": {
-        "tags": [
-          "telemetry"
-        ],
+        "tags": ["telemetry"],
         "summary": "App Activity",
         "description": "Recent handler invocations and job executions for a single app, merged and sorted by time.",
         "operationId": "app_activity_api_telemetry_app__app_key__activity_get",
@@ -3833,11 +3567,7 @@
             "in": "query",
             "required": false,
             "schema": {
-              "enum": [
-                "app",
-                "framework",
-                "all"
-              ],
+              "enum": ["app", "framework", "all"],
               "type": "string",
               "description": "Filter by source tier. 'app' excludes framework internals. 'framework' returns only internal actors. 'all' returns everything.",
               "default": "app",
@@ -3863,9 +3593,7 @@
           },
           "503": {
             "description": "`database_unavailable`: the database could not be read",
-            "x-problem-codes": [
-              "database_unavailable"
-            ],
+            "x-problem-codes": ["database_unavailable"],
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -3889,9 +3617,7 @@
     },
     "/api/telemetry/app/{app_key}/jobs": {
       "get": {
-        "tags": [
-          "telemetry"
-        ],
+        "tags": ["telemetry"],
         "summary": "App Jobs",
         "description": "Job summaries for a single app instance, enriched with live registry data.\n\n``schedule_status``/``schedule_status_reason``, ``jitter``, and, for ``SCHEDULED`` jobs, live timing\n(``next_run``, ``fire_at``) are joined from the live scheduler registry by\n``db_id``. If the DB can't be read, the route answers ``database_unavailable``.",
         "operationId": "app_jobs_api_telemetry_app__app_key__jobs_get",
@@ -3946,11 +3672,7 @@
             "in": "query",
             "required": false,
             "schema": {
-              "enum": [
-                "app",
-                "framework",
-                "all"
-              ],
+              "enum": ["app", "framework", "all"],
               "type": "string",
               "description": "Filter by source tier. 'app' excludes framework internals. 'framework' returns only internal actors. 'all' returns everything.",
               "default": "app",
@@ -3976,9 +3698,7 @@
           },
           "503": {
             "description": "`database_unavailable`: the database could not be read",
-            "x-problem-codes": [
-              "database_unavailable"
-            ],
+            "x-problem-codes": ["database_unavailable"],
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -4002,9 +3722,7 @@
     },
     "/api/telemetry/app/{app_key}/last-runs": {
       "get": {
-        "tags": [
-          "telemetry"
-        ],
+        "tags": ["telemetry"],
         "summary": "App Last Runs",
         "description": "The newest run of each of an app's handler and job methods on each instance, with its calls, newest first.",
         "operationId": "app_last_runs_api_telemetry_app__app_key__last_runs_get",
@@ -4072,9 +3790,7 @@
           },
           "503": {
             "description": "`database_unavailable`: the database could not be read",
-            "x-problem-codes": [
-              "database_unavailable"
-            ],
+            "x-problem-codes": ["database_unavailable"],
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -4098,9 +3814,7 @@
     },
     "/api/telemetry/app/{app_key}/blocking": {
       "get": {
-        "tags": [
-          "telemetry"
-        ],
+        "tags": ["telemetry"],
         "summary": "App Blocking Findings",
         "description": "Blocking findings for one app: attributed events grouped by app call site.\n\nWithout ``instance_name``, findings cover every instance, which is what the multi-instance\nparent overview shows; with it, only that instance's events are counted.",
         "operationId": "app_blocking_findings_api_telemetry_app__app_key__blocking_get",
@@ -4164,9 +3878,7 @@
           },
           "503": {
             "description": "`database_unavailable`: the database could not be read",
-            "x-problem-codes": [
-              "database_unavailable"
-            ],
+            "x-problem-codes": ["database_unavailable"],
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -4190,9 +3902,7 @@
     },
     "/api/telemetry/blocking/findings": {
       "get": {
-        "tags": [
-          "telemetry"
-        ],
+        "tags": ["telemetry"],
         "summary": "All Blocking Findings",
         "description": "Blocking findings for every app and instance, in one response.",
         "operationId": "all_blocking_findings_api_telemetry_blocking_findings_get",
@@ -4227,9 +3937,7 @@
           },
           "503": {
             "description": "`database_unavailable`: the database could not be read",
-            "x-problem-codes": [
-              "database_unavailable"
-            ],
+            "x-problem-codes": ["database_unavailable"],
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -4253,9 +3961,7 @@
     },
     "/api/telemetry/blocking/unattributed": {
       "get": {
-        "tags": [
-          "telemetry"
-        ],
+        "tags": ["telemetry"],
         "summary": "Unattributed Blocking",
         "description": "Loop stalls credited to no app (displaced or framework).",
         "operationId": "unattributed_blocking_api_telemetry_blocking_unattributed_get",
@@ -4290,9 +3996,7 @@
           },
           "503": {
             "description": "`database_unavailable`: the database could not be read",
-            "x-problem-codes": [
-              "database_unavailable"
-            ],
+            "x-problem-codes": ["database_unavailable"],
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -4316,9 +4020,7 @@
     },
     "/api/telemetry/executions": {
       "get": {
-        "tags": [
-          "telemetry"
-        ],
+        "tags": ["telemetry"],
         "summary": "List Executions",
         "description": "Combined execution list (handler invocations and job executions).\n\nFilter by ``kind=handler`` or ``kind=job`` to restrict to one type.\nEach record includes a ``kind`` field that discriminates the execution type.",
         "operationId": "list_executions_api_telemetry_executions_get",
@@ -4330,10 +4032,7 @@
             "schema": {
               "anyOf": [
                 {
-                  "enum": [
-                    "handler",
-                    "job"
-                  ],
+                  "enum": ["handler", "job"],
                   "type": "string"
                 },
                 {
@@ -4391,9 +4090,7 @@
           },
           "503": {
             "description": "`database_unavailable`: the database could not be read",
-            "x-problem-codes": [
-              "database_unavailable"
-            ],
+            "x-problem-codes": ["database_unavailable"],
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -4417,9 +4114,7 @@
     },
     "/api/telemetry/listener/{listener_id}/executions": {
       "get": {
-        "tags": [
-          "telemetry"
-        ],
+        "tags": ["telemetry"],
         "summary": "Listener Executions",
         "description": "Execution history for a specific listener (handler invocations).",
         "operationId": "listener_executions_api_telemetry_listener__listener_id__executions_get",
@@ -4479,9 +4174,7 @@
           },
           "503": {
             "description": "`database_unavailable`: the database could not be read",
-            "x-problem-codes": [
-              "database_unavailable"
-            ],
+            "x-problem-codes": ["database_unavailable"],
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -4505,9 +4198,7 @@
     },
     "/api/telemetry/listener/{listener_id}/misses": {
       "get": {
-        "tags": [
-          "telemetry"
-        ],
+        "tags": ["telemetry"],
         "summary": "Listener Misses",
         "description": "Hourly rollups of the events that reached an app listener and didn't run its handler, latest first.",
         "operationId": "listener_misses_api_telemetry_listener__listener_id__misses_get",
@@ -4567,9 +4258,7 @@
           },
           "503": {
             "description": "`database_unavailable`: the database could not be read",
-            "x-problem-codes": [
-              "database_unavailable"
-            ],
+            "x-problem-codes": ["database_unavailable"],
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -4593,9 +4282,7 @@
     },
     "/api/telemetry/job/{job_id}/executions": {
       "get": {
-        "tags": [
-          "telemetry"
-        ],
+        "tags": ["telemetry"],
         "summary": "Job Executions",
         "description": "Execution history for a specific job.",
         "operationId": "job_executions_api_telemetry_job__job_id__executions_get",
@@ -4655,9 +4342,7 @@
           },
           "503": {
             "description": "`database_unavailable`: the database could not be read",
-            "x-problem-codes": [
-              "database_unavailable"
-            ],
+            "x-problem-codes": ["database_unavailable"],
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -4681,9 +4366,7 @@
     },
     "/api/telemetry/execution/{execution_id}": {
       "get": {
-        "tags": [
-          "telemetry"
-        ],
+        "tags": ["telemetry"],
         "summary": "Get Execution",
         "description": "Return a single execution record by its UUID.",
         "operationId": "get_execution_api_telemetry_execution__execution_id__get",
@@ -4719,9 +4402,7 @@
           },
           "503": {
             "description": "`database_unavailable`: the database could not be read",
-            "x-problem-codes": [
-              "database_unavailable"
-            ],
+            "x-problem-codes": ["database_unavailable"],
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -4745,9 +4426,7 @@
     },
     "/api/telemetry/app-grid": {
       "get": {
-        "tags": [
-          "telemetry"
-        ],
+        "tags": ["telemetry"],
         "summary": "App Grid",
         "description": "Every app ``GET /apps`` lists, joined with its activity, for the Apps grid.\n\nThe app spine is queried from the ``app_manifests`` DB table (``database_unavailable`` on\nfailure) and overlaid with live runtime state via\n``RuntimeQueryService.overlay_listed_manifest_rows()``, which leaves out removed apps (see ``listed_apps``).\nEach telemetry enrichment below is one all-apps lookup that fills one ``AppActivity`` part. A query that raises\n``DatabaseUnavailableError`` leaves its part ``None`` in every row and the response continues at\n200, with one summary warning naming the failed parts; any other error is a bug and returns 500\n\u2014 see ``.claude/rules/web-api.md``. ``activity_buckets`` and ``last_error`` only run for a\nwindow, so they are ``None`` when ``since`` is ``None``. ``newest_run`` and ``last_action`` ignore it.\n\nAlways uses ``source_tier='app'`` \u2014 framework actors are shown via FrameworkHealth,\nnot the manifest-driven app grid.",
         "operationId": "app_grid_api_telemetry_app_grid_get",
@@ -4782,9 +4461,7 @@
           },
           "503": {
             "description": "`database_unavailable`: the database could not be read",
-            "x-problem-codes": [
-              "database_unavailable"
-            ],
+            "x-problem-codes": ["database_unavailable"],
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -4808,9 +4485,7 @@
     },
     "/api/scheduler/jobs": {
       "get": {
-        "tags": [
-          "scheduler"
-        ],
+        "tags": ["scheduler"],
         "summary": "All Jobs",
         "description": "All scheduled jobs across all apps, enriched with live registry data.\n\n``schedule_status``/``schedule_status_reason`` and, for ``SCHEDULED`` jobs, live timing\n(``next_run``, ``fire_at``, ``jitter``) are joined from the live scheduler registry by\n``db_id``. If the DB can't be read, the route answers ``database_unavailable``.\n\nThe registry snapshot is taken once \u2014 not per app \u2014 to avoid fan-out overhead.",
         "operationId": "all_jobs_api_scheduler_jobs_get",
@@ -4836,11 +4511,7 @@
             "in": "query",
             "required": false,
             "schema": {
-              "enum": [
-                "app",
-                "framework",
-                "all"
-              ],
+              "enum": ["app", "framework", "all"],
               "type": "string",
               "description": "Filter by source tier. 'app' excludes framework internals. 'framework' returns only internal actors. 'all' returns everything.",
               "default": "app",
@@ -4866,9 +4537,7 @@
           },
           "503": {
             "description": "`database_unavailable`: the database could not be read",
-            "x-problem-codes": [
-              "database_unavailable"
-            ],
+            "x-problem-codes": ["database_unavailable"],
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -4892,9 +4561,7 @@
     },
     "/api/scheduler/jobs/{job_id}/trigger": {
       "post": {
-        "tags": [
-          "scheduler"
-        ],
+        "tags": ["scheduler"],
         "summary": "Trigger Job",
         "description": "Manually submit a job for immediate execution.\n\nResolves the job by ``job_id`` (the job's ``db_id``) in the live scheduler registry, then\nsubmits it through the same ``SchedulerService.submit_job()`` path used by ``Job.submit()``\n\u2014 fire-and-observe, dispatched via ``run_job_with_guard(job, trigger_mode=\"manual\")``.\n\nA live registration returns 202 accepted while its scheduler can start a run, even when overlap policy (``single``\nmode, queue capacity) later suppresses or drops the invocation \u2014 those outcomes are\ndecided asynchronously by the job's existing guard and are not previewed here. Returns\n409 when the job has no live registration: never registered, or removed via\n``Job.remove()``, ``Scheduler.remove_job()``/``remove_group()``, owner shutdown, or\n``if_exists=\"replace\"`` since the caller last saw it. Also returns 409 when the job's app is\nstopping or its scheduler isn't running.\n\nManual submission never consumes, moves, or completes a pending automatic occurrence \u2014\na pending one-shot or recurring schedule still fires at its own time.",
         "operationId": "trigger_job_api_scheduler_jobs__job_id__trigger_post",
@@ -4922,9 +4589,7 @@
           },
           "409": {
             "description": "`job_not_registered`: the job has no live registration, its app is stopping, or its scheduler isn't running",
-            "x-problem-codes": [
-              "job_not_registered"
-            ],
+            "x-problem-codes": ["job_not_registered"],
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -4957,11 +4622,7 @@
           },
           "action": {
             "type": "string",
-            "enum": [
-              "start",
-              "stop",
-              "reload"
-            ],
+            "enum": ["start", "stop", "reload"],
             "title": "Action"
           },
           "instance_name": {
@@ -4985,12 +4646,7 @@
           }
         },
         "type": "object",
-        "required": [
-          "app_key",
-          "action",
-          "instance_name",
-          "outcomes"
-        ],
+        "required": ["app_key", "action", "instance_name", "outcomes"],
         "title": "ActionResponse",
         "description": "Response for a start, stop or reload that succeeded on every instance it targeted.\n\nSent with 200 once the action has finished. ``instance_name`` is the server-confirmed instance the\naction ran against \u2014 ``None`` for an app-level action, the validated name for an instance-scoped one.\nCallers (the CLI and the frontend toast) compare this against the name they requested rather than\ntrusting their own request data, since a routing bug would otherwise still look like a plain 200."
       },
@@ -5008,10 +4664,7 @@
           }
         },
         "type": "object",
-        "required": [
-          "ok",
-          "err"
-        ],
+        "required": ["ok", "err"],
         "title": "ActivityBucket",
         "description": "A single time-window bucket for the sparkline chart."
       },
@@ -5068,24 +4721,13 @@
           },
           "kind": {
             "type": "string",
-            "enum": [
-              "handler",
-              "job"
-            ],
+            "enum": ["handler", "job"],
             "title": "Kind",
             "description": "Whether this is a handler invocation or a job execution."
           }
         },
         "type": "object",
-        "required": [
-          "row_id",
-          "status",
-          "timestamp",
-          "app_key",
-          "handler_id",
-          "handler_name",
-          "kind"
-        ],
+        "required": ["row_id", "status", "timestamp", "app_key", "handler_id", "handler_name", "kind"],
         "title": "ActivityFeedEntry",
         "description": "A single activity entry for the cross-app recent activity feed."
       },
@@ -5174,14 +4816,7 @@
           },
           "outcome": {
             "type": "string",
-            "enum": [
-              "pending",
-              "success",
-              "rejected",
-              "connection_lost",
-              "unresolved",
-              "not_sent"
-            ],
+            "enum": ["pending", "success", "rejected", "connection_lost", "unresolved", "not_sent"],
             "title": "Outcome",
             "description": "How the write ended; see ``ApiWriteOutcome``."
           },
@@ -5240,14 +4875,7 @@
           }
         },
         "type": "object",
-        "required": [
-          "write_id",
-          "app_key",
-          "instance_name",
-          "kind",
-          "outcome",
-          "sent_ts"
-        ],
+        "required": ["write_id", "app_key", "instance_name", "kind", "outcome", "sent_ts"],
         "title": "ApiWrite",
         "description": "One write an app's ``Api`` sent to Home Assistant, and how it ended."
       },
@@ -5337,12 +4965,7 @@
           }
         },
         "type": "object",
-        "required": [
-          "stats",
-          "activity_buckets",
-          "last_error",
-          "blocking_event_count"
-        ],
+        "required": ["stats", "activity_buckets", "last_error", "blocking_event_count"],
         "title": "AppActivity",
         "description": "What an app did: its activity over the grid's time window (``AppGridResponse.since``), and two of its runs.\n\n``newest_run`` and ``last_action`` ignore the window. Every other part covers it.\n\nEach part comes from its own all-apps enrichment lookup and is ``None`` when that lookup\nfailed or did not run: ``activity_buckets`` and ``last_error`` only run for a window, so they are\n``None`` when ``since`` is ``None``. A computed part is never ``None``. The parts are read\nseparately, so they need not agree with each other (e.g. error totals against ``last_error``).\n\nA part with a default is also ``None`` when an older server didn't send it; ``model_fields_set`` tells\nthat apart from a failed query."
       },
@@ -5466,14 +5089,7 @@
           }
         },
         "type": "object",
-        "required": [
-          "app_key",
-          "filename",
-          "class_name",
-          "enabled",
-          "autostart",
-          "framework_fields"
-        ],
+        "required": ["app_key", "filename", "class_name", "enabled", "autostart", "framework_fields"],
         "title": "AppConfigResponse",
         "description": "An app's configuration, served by ``GET /api/apps/{app_key}/config``.\n\nBundles each instance's settings and the app config's JSON schema."
       },
@@ -5489,10 +5105,7 @@
           }
         },
         "type": "object",
-        "required": [
-          "app",
-          "activity"
-        ],
+        "required": ["app", "activity"],
         "title": "AppGridEntry",
         "description": "One Apps grid row: an app joined with its activity, all in one response."
       },
@@ -5519,9 +5132,7 @@
           }
         },
         "type": "object",
-        "required": [
-          "apps"
-        ],
+        "required": ["apps"],
         "title": "AppGridResponse",
         "description": "The Apps grid: every app with its activity."
       },
@@ -5534,21 +5145,12 @@
           },
           "error_rate_class": {
             "type": "string",
-            "enum": [
-              "good",
-              "warn",
-              "bad"
-            ],
+            "enum": ["good", "warn", "bad"],
             "title": "Error Rate Class"
           },
           "health_status": {
             "type": "string",
-            "enum": [
-              "excellent",
-              "good",
-              "warning",
-              "critical"
-            ],
+            "enum": ["excellent", "good", "warning", "critical"],
             "title": "Health Status"
           },
           "last_activity_ts": {
@@ -5702,12 +5304,7 @@
           }
         },
         "type": "object",
-        "required": [
-          "app_key",
-          "instance_name",
-          "class_name",
-          "status"
-        ],
+        "required": ["app_key", "instance_name", "class_name", "status"],
         "title": "AppInstance",
         "description": "One configured instance of an app and its lifecycle status.\n\nNested in ``AppSummary.instances``: configured instances in config order, then orphans by name.\n``error_message``, ``error_type`` and ``error_traceback`` describe why the instance failed, and are ``None`` unless\n``status`` is ``failed``."
       },
@@ -5738,12 +5335,7 @@
           }
         },
         "type": "object",
-        "required": [
-          "instance_name",
-          "complete",
-          "values",
-          "sources"
-        ],
+        "required": ["instance_name", "complete", "values", "sources"],
         "title": "AppInstanceSettings",
         "description": "One app instance's settings and where each came from."
       },
@@ -5789,12 +5381,7 @@
           }
         },
         "type": "object",
-        "required": [
-          "total",
-          "apps",
-          "boot_id",
-          "entity_revision"
-        ],
+        "required": ["total", "apps", "boot_id", "entity_revision"],
         "title": "AppListResponse",
         "description": "Response for ``GET /api/apps``: every app with status counts.\n\n``boot_id`` and ``entity_revision`` order the declared entities it carries (``AppInstance.entities``) against\nother listings. An instance's availability follows its ``status``, ordered by ``AppSummary.status_revision``."
       },
@@ -5806,21 +5393,13 @@
           },
           "action": {
             "type": "string",
-            "enum": [
-              "start",
-              "stop",
-              "reload"
-            ],
+            "enum": ["start", "stop", "reload"],
             "title": "Action",
             "description": "What was done to the app: ``start`` (it wasn't running and now should be, such as an app the config added),\n``stop`` (it was stopped because it should no longer run, such as an app the config removed), or ``reload`` for\nanything else, including an app that was only refused."
           },
           "result": {
             "type": "string",
-            "enum": [
-              "succeeded",
-              "failed",
-              "refused"
-            ],
+            "enum": ["succeeded", "failed", "refused"],
             "title": "Result",
             "description": "The app's worst instance result: ``failed`` if any instance failed, else ``refused`` if any was refused, else\n``succeeded``. ``ReloadResponse.counts`` tallies apps by this."
           },
@@ -5834,12 +5413,7 @@
           }
         },
         "type": "object",
-        "required": [
-          "app_key",
-          "action",
-          "result",
-          "outcomes"
-        ],
+        "required": ["app_key", "action", "result", "outcomes"],
         "title": "AppReloadResult",
         "description": "One app's part of a reload of all or changed apps."
       },
@@ -5903,12 +5477,7 @@
           }
         },
         "type": "object",
-        "required": [
-          "execution",
-          "handler",
-          "calls",
-          "call_count"
-        ],
+        "required": ["execution", "handler", "calls", "call_count"],
         "title": "AppRun",
         "description": "One run of an app's handler or job, with the handler's name and the calls the run made."
       },
@@ -5936,9 +5505,7 @@
           }
         },
         "type": "object",
-        "required": [
-          "run"
-        ],
+        "required": ["run"],
         "title": "AppRunResult",
         "description": "The outcome of looking up one of an app's runs."
       },
@@ -5962,27 +5529,13 @@
           }
         },
         "type": "object",
-        "required": [
-          "app_key",
-          "filename",
-          "content",
-          "line_count"
-        ],
+        "required": ["app_key", "filename", "content", "line_count"],
         "title": "AppSource",
         "description": "An app's Python source file, served by ``GET /api/apps/{app_key}/source``."
       },
       "AppStatus": {
         "type": "string",
-        "enum": [
-          "disabled",
-          "blocked",
-          "degraded",
-          "failed",
-          "starting",
-          "stopping",
-          "running",
-          "stopped"
-        ],
+        "enum": ["disabled", "blocked", "degraded", "failed", "starting", "stopping", "running", "stopped"],
         "title": "AppStatus",
         "description": "An app's overall lifecycle status across its instances (distinct from the per-instance ``ResourceStatus``).\n\nMembers are listed in rollup order: the first that applies is the app's status. Only tracked instances count;\na configured instance that isn't tracked (shown as ``stopped``) never does."
       },
@@ -6093,24 +5646,13 @@
           }
         },
         "type": "object",
-        "required": [
-          "app_key",
-          "class_name",
-          "display_name",
-          "filename",
-          "enabled",
-          "status",
-          "status_revision"
-        ],
+        "required": ["app_key", "class_name", "display_name", "filename", "enabled", "status", "status_revision"],
         "title": "AppSummary",
         "description": "What an app is: its config identity, lifecycle status and instances.\n\nServed by ``GET /api/apps`` (in ``AppListResponse``) and ``GET /api/apps/{app_key}``, and\nnested as ``app`` in each ``AppGridEntry``. Activity over a time window lives in\n``AppActivity``, never here."
       },
       "BackpressurePolicy": {
         "type": "string",
-        "enum": [
-          "block",
-          "drop_newest"
-        ],
+        "enum": ["block", "drop_newest"],
         "title": "BackpressurePolicy",
         "description": "What a listener does when the bus is saturated: every dispatch slot is in use.\n\nThe slots are shared by all listeners across all apps \u2014 saturation means\nthe whole bus is at capacity, not that this listener alone is busy. This is\ndistinct from per-listener rate controls (``debounce``, ``throttle``, ``mode``),\nwhich operate inside the handler invoker after a dispatch slot is acquired."
       },
@@ -6122,10 +5664,7 @@
           },
           "tier": {
             "type": "string",
-            "enum": [
-              "watchdog",
-              "monkeypatch"
-            ],
+            "enum": ["watchdog", "monkeypatch"],
             "title": "Tier"
           },
           "call_site": {
@@ -6268,9 +5807,7 @@
           }
         },
         "type": "object",
-        "required": [
-          "findings"
-        ],
+        "required": ["findings"],
         "title": "BlockingFindingsResponse",
         "description": "Blocking findings for one app, or for every app."
       },
@@ -6308,12 +5845,7 @@
           }
         },
         "type": "object",
-        "required": [
-          "filename",
-          "lineno",
-          "function",
-          "display_path"
-        ],
+        "required": ["filename", "lineno", "function", "display_path"],
         "title": "BlockingFrameRef",
         "description": "A frame picked out for display, with a short path for summary lines."
       },
@@ -6339,10 +5871,7 @@
         "properties": {
           "severity": {
             "type": "string",
-            "enum": [
-              "err",
-              "warn"
-            ],
+            "enum": ["err", "warn"],
             "title": "Severity"
           },
           "label": {
@@ -6355,11 +5884,7 @@
           }
         },
         "type": "object",
-        "required": [
-          "severity",
-          "label",
-          "detail"
-        ],
+        "required": ["severity", "label", "detail"],
         "title": "BootIssue",
         "description": "A problem found while the server started, listed in ``SystemStatusResponse.boot_issues``."
       },
@@ -6367,13 +5892,7 @@
         "properties": {
           "kind": {
             "type": "string",
-            "enum": [
-              "entity",
-              "device",
-              "area",
-              "floor",
-              "label"
-            ],
+            "enum": ["entity", "device", "area", "floor", "label"],
             "title": "Kind",
             "description": "What ``id`` identifies. A call that targets an area, device, floor or label is listed under that id, not under\nthe entities it reached, which aren't recorded. Likewise a call to ``\"all\"`` is listed as an entity ``\"all\"``."
           },
@@ -6405,12 +5924,7 @@
           }
         },
         "type": "object",
-        "required": [
-          "kind",
-          "id",
-          "call_count",
-          "last_called_ts"
-        ],
+        "required": ["kind", "id", "call_count", "last_called_ts"],
         "title": "CalledTarget",
         "description": "A target that apps' calls named, and how many named it.\n\nA call is any recorded write that has a target: a service call, ``set_state`` or ``delete_entity``."
       },
@@ -6466,11 +5980,7 @@
           }
         },
         "type": "object",
-        "required": [
-          "app_key",
-          "instance_name",
-          "kind"
-        ],
+        "required": ["app_key", "instance_name", "kind"],
         "title": "CausingWrite",
         "description": "The recorded API write whose Home Assistant context fired a handler execution.\n\nMatched on Home Assistant's context id, best-effort: only a write that got a context id back from Home\nAssistant matches, and the match disappears once the write's record ages out of retention."
       },
@@ -6512,10 +6022,7 @@
           }
         },
         "type": "object",
-        "required": [
-          "message",
-          "rejected_at"
-        ],
+        "required": ["message", "rejected_at"],
         "title": "ConfigReloadError",
         "description": "The last config reload was rejected, so Hassette is running the config it had before."
       },
@@ -6577,10 +6084,7 @@
           }
         },
         "type": "object",
-        "required": [
-          "config_schema",
-          "config_values"
-        ],
+        "required": ["config_schema", "config_values"],
         "title": "ConfigSchemaResponse",
         "description": "Complete Hassette configuration as a JSON schema plus current values.\n\n``config_schema`` is the fully-inlined JSON schema (all ``$ref``/``$defs`` resolved)\nderived from ``HassetteConfig.model_json_schema()``.  ``config_values`` is the current\nconfiguration serialized to JSON with ``SecretStr`` fields replaced by a masked\nplaceholder.  Every field and nested group is present \u2014 nothing is omitted.\n``config_defaults`` mirrors the shape of ``config_values`` and holds each field's schema\ndefault; a field with no schema default (including ``default_factory`` fields) is omitted."
       },
@@ -6616,11 +6120,7 @@
           },
           "ending": {
             "type": "string",
-            "enum": [
-              "reconnected",
-              "hassette_stopped",
-              "still_down"
-            ],
+            "enum": ["reconnected", "hassette_stopped", "still_down"],
             "title": "Ending"
           },
           "cause": {
@@ -6643,10 +6143,7 @@
           }
         },
         "type": "object",
-        "required": [
-          "started_ts",
-          "ending"
-        ],
+        "required": ["started_ts", "ending"],
         "title": "ConnectionOutage",
         "description": "One lost Home Assistant connection, from the drop until it came back."
       },
@@ -6670,10 +6167,7 @@
           }
         },
         "type": "object",
-        "required": [
-          "counters",
-          "slices"
-        ],
+        "required": ["counters", "slices"],
         "title": "CounterHistoryResponse",
         "description": "What Hassette counted about itself, served by ``GET /api/diagnostics/counters``."
       },
@@ -6707,14 +6201,7 @@
           }
         },
         "type": "object",
-        "required": [
-          "counter",
-          "session_id",
-          "slice_start",
-          "count",
-          "first_ts",
-          "last_ts"
-        ],
+        "required": ["counter", "session_id", "slice_start", "count", "first_ts", "last_ts"],
         "title": "CounterSlice",
         "description": "What one counter went up by in one 5-minute slice of one session."
       },
@@ -6746,10 +6233,7 @@
           },
           "kind": {
             "type": "string",
-            "enum": [
-              "loss",
-              "failure"
-            ],
+            "enum": ["loss", "failure"],
             "title": "Kind"
           },
           "count": {
@@ -6758,15 +6242,7 @@
           }
         },
         "type": "object",
-        "required": [
-          "counter",
-          "part",
-          "name",
-          "meaning",
-          "reason",
-          "kind",
-          "count"
-        ],
+        "required": ["counter", "part", "name", "meaning", "reason", "kind", "count"],
         "title": "CounterTotal",
         "description": "One counter, what it means, and how far it went up in the requested range."
       },
@@ -6779,9 +6255,7 @@
           }
         },
         "type": "object",
-        "required": [
-          "enabled"
-        ],
+        "required": ["enabled"],
         "title": "DebugCaptureRequest",
         "description": "Request body for ``PUT /api/apps/{app_key}/debug`` and its instance-scoped twin."
       },
@@ -6812,11 +6286,7 @@
           }
         },
         "type": "object",
-        "required": [
-          "app_key",
-          "instance_name",
-          "instances"
-        ],
+        "required": ["app_key", "instance_name", "instances"],
         "title": "DebugCaptureResponse",
         "description": "Response for a ``PUT .../debug``: the capture state of each instance it targeted.\n\nAn app-wide ``enabled: true`` targets every configured instance. An app-wide ``enabled: false`` targets every\nconfigured instance plus any other name still captured. ``instance_name`` is the server-confirmed instance for an\ninstance-scoped request, ``None`` for an app-wide one."
       },
@@ -6829,12 +6299,7 @@
           },
           "platform": {
             "type": "string",
-            "enum": [
-              "button",
-              "switch",
-              "sensor",
-              "binary_sensor"
-            ],
+            "enum": ["button", "switch", "sensor", "binary_sensor"],
             "title": "Platform",
             "description": "``button``, ``switch``, ``sensor`` or ``binary_sensor``."
           },
@@ -6965,11 +6430,7 @@
           }
         },
         "type": "object",
-        "required": [
-          "key",
-          "platform",
-          "name"
-        ],
+        "required": ["key", "platform", "name"],
         "title": "DeclaredEntity",
         "description": "A Home Assistant button, switch, sensor or binary sensor an app instance declares through ``self.integration``.\n\nNested in ``AppInstance.entities`` on ``GET /api/apps``. Every platform shares one flat shape so a client\nthat meets a platform it doesn't know can skip that entity and keep the rest: ``unit``, ``state_class`` and\n``options`` are set for a sensor only, ``device_class`` for a sensor or binary sensor."
       },
@@ -7014,13 +6475,7 @@
           }
         },
         "type": "object",
-        "required": [
-          "restarts",
-          "outages",
-          "service_failures",
-          "freezes",
-          "freeze_count"
-        ],
+        "required": ["restarts", "outages", "service_failures", "freezes", "freeze_count"],
         "title": "DiagnosticsHistoryResponse",
         "description": "What happened to Hassette in the requested range. Every list is newest first."
       },
@@ -7046,22 +6501,12 @@
           },
           "platform": {
             "type": "string",
-            "enum": [
-              "button",
-              "switch",
-              "sensor",
-              "binary_sensor"
-            ],
+            "enum": ["button", "switch", "sensor", "binary_sensor"],
             "title": "Platform"
           }
         },
         "type": "object",
-        "required": [
-          "app_key",
-          "instance_name",
-          "key",
-          "platform"
-        ],
+        "required": ["app_key", "instance_name", "key", "platform"],
         "title": "EntityCommandResponse",
         "description": "Response (202) for a button press or switch turn-on/off sent to an app instance's declared entity.\n\n``status`` is ``\"accepted\"`` once the command event was published to the instance's handler. That is not\nproof the handler ran: its execution mode may drop the command, which shows only in the handler's telemetry."
       },
@@ -7089,12 +6534,7 @@
           }
         },
         "type": "object",
-        "required": [
-          "entity_id",
-          "start_ts",
-          "end_ts",
-          "states"
-        ],
+        "required": ["entity_id", "start_ts", "end_ts", "states"],
         "title": "EntityHistoryResponse",
         "description": "An entity's states around a moment, read from Home Assistant when asked."
       },
@@ -7111,10 +6551,7 @@
           }
         },
         "type": "object",
-        "required": [
-          "state",
-          "changed_ts"
-        ],
+        "required": ["state", "changed_ts"],
         "title": "EntityHistoryState",
         "description": "One state an entity held."
       },
@@ -7130,9 +6567,7 @@
           }
         },
         "type": "object",
-        "required": [
-          "names"
-        ],
+        "required": ["names"],
         "title": "EntityNamesResponse",
         "description": "Response for ``GET /api/entities/names``: what Home Assistant calls each entity."
       },
@@ -7140,10 +6575,7 @@
         "properties": {
           "kind": {
             "type": "string",
-            "enum": [
-              "handler",
-              "job"
-            ],
+            "enum": ["handler", "job"],
             "title": "Kind",
             "description": "Discriminator: 'handler' for bus invocations, 'job' for scheduled-job executions."
           },
@@ -7184,10 +6616,7 @@
           },
           "source_tier": {
             "type": "string",
-            "enum": [
-              "app",
-              "framework"
-            ],
+            "enum": ["app", "framework"],
             "title": "Source Tier",
             "default": "app"
           },
@@ -7303,14 +6732,7 @@
           }
         },
         "type": "object",
-        "required": [
-          "kind",
-          "execution_start_ts",
-          "duration_ms",
-          "status",
-          "error_type",
-          "error_message"
-        ],
+        "required": ["kind", "execution_start_ts", "duration_ms", "status", "error_type", "error_message"],
         "title": "Execution",
         "description": "One run of a handler or scheduled job.\n\n``kind`` says which. ``trigger`` is ``None`` for job executions and set on every handler row."
       },
@@ -7360,37 +6782,19 @@
           }
         },
         "type": "object",
-        "required": [
-          "execution",
-          "api_writes",
-          "api_writes_truncated",
-          "logs",
-          "logs_truncated",
-          "retention_expired"
-        ],
+        "required": ["execution", "api_writes", "api_writes_truncated", "logs", "logs_truncated", "retention_expired"],
         "title": "ExecutionDetailResponse",
         "description": "One handler or job execution: its record, the API writes it made, and its log records.\n\nServed by ``GET /api/executions/{execution_id}``. ``api_writes`` and ``logs`` are each capped by the request's\n``limit``."
       },
       "ExecutionMode": {
         "type": "string",
-        "enum": [
-          "single",
-          "restart",
-          "queued",
-          "parallel"
-        ],
+        "enum": ["single", "restart", "queued", "parallel"],
         "title": "ExecutionMode",
         "description": "Overlap behavior for a listener when a trigger fires while a prior invocation still runs."
       },
       "ExecutionStatus": {
         "type": "string",
-        "enum": [
-          "success",
-          "error",
-          "cancelled",
-          "timed_out",
-          "skipped"
-        ],
+        "enum": ["success", "error", "cancelled", "timed_out", "skipped"],
         "title": "ExecutionStatus",
         "description": "How a handler invocation or job execution ended."
       },
@@ -7512,11 +6916,7 @@
           }
         },
         "type": "object",
-        "required": [
-          "entry",
-          "nth",
-          "count"
-        ],
+        "required": ["entry", "nth", "count"],
         "title": "FailureRepeatResponse",
         "description": "One of the identical failures a run belongs to."
       },
@@ -7576,10 +6976,7 @@
             "anyOf": [
               {
                 "type": "string",
-                "enum": [
-                  "displaced",
-                  "framework"
-                ]
+                "enum": ["displaced", "framework"]
               },
               {
                 "type": "null"
@@ -7609,10 +7006,7 @@
           }
         },
         "type": "object",
-        "required": [
-          "ts",
-          "stack"
-        ],
+        "required": ["ts", "stack"],
         "title": "Freeze",
         "description": "One stretch in which a piece of code held the event loop, so nothing else ran."
       },
@@ -7620,10 +7014,7 @@
         "properties": {
           "kind": {
             "type": "string",
-            "enum": [
-              "handler",
-              "job"
-            ],
+            "enum": ["handler", "job"],
             "title": "Kind",
             "description": "``\"handler\"`` for a bus listener, ``\"job\"`` for a scheduled job."
           },
@@ -7655,12 +7046,7 @@
           }
         },
         "type": "object",
-        "required": [
-          "kind",
-          "id",
-          "name",
-          "handler_method"
-        ],
+        "required": ["kind", "id", "name", "handler_method"],
         "title": "HandlerRef",
         "description": "Names one handler or job of an app."
       },
@@ -7693,10 +7079,7 @@
           }
         },
         "type": "object",
-        "required": [
-          "instance_name",
-          "debug_capture"
-        ],
+        "required": ["instance_name", "debug_capture"],
         "title": "InstanceDebugCapture",
         "description": "One instance's debug capture state after a ``PUT .../debug``."
       },
@@ -7708,11 +7091,7 @@
           },
           "result": {
             "type": "string",
-            "enum": [
-              "succeeded",
-              "failed",
-              "refused"
-            ],
+            "enum": ["succeeded", "failed", "refused"],
             "title": "Result"
           },
           "needs_restart": {
@@ -7747,10 +7126,7 @@
           }
         },
         "type": "object",
-        "required": [
-          "instance_name",
-          "result"
-        ],
+        "required": ["instance_name", "result"],
         "title": "InstanceOutcome",
         "description": "What one start, stop or reload did to one instance it targeted.\n\nListed in ``ActionResponse.outcomes``, in ``AppReloadResult.outcomes`` for a reload of all or changed\napps, and in ``ProblemDetail.outcomes`` when an action answers with an error. Valid pairs: ``succeeded`` with\n``needs_restart`` false; ``failed`` with ``needs_restart`` true (this action left the instance needing a\nhassette restart) or false; ``refused`` with ``needs_restart`` true (the instance was already flagged, so\nnothing was done to it). A client that meets an unknown ``result`` must not assume success."
       },
@@ -7829,10 +7205,7 @@
           },
           "source_tier": {
             "type": "string",
-            "enum": [
-              "app",
-              "framework"
-            ],
+            "enum": ["app", "framework"],
             "title": "Source Tier",
             "default": "app"
           },
@@ -8125,10 +7498,7 @@
           }
         },
         "type": "object",
-        "required": [
-          "job_id",
-          "job_name"
-        ],
+        "required": ["job_id", "job_name"],
         "title": "JobTriggerResponse",
         "description": "Response for POST /api/scheduler/jobs/{job_id}/trigger \u2014 manual job submission.\n\nSeparate from ``ActionResponse`` (which has ``app_key``/``action`` but no ``job_id``) \u2014\nthe trigger response identifies the job, not an app action. ``status`` is always\n``\"accepted\"`` for a live registration (the endpoint returns 409 instead of this model\nwhen the job has no live registration) \u2014 overlap-policy suppression or dropping happens\nasynchronously and is not previewed in this response."
       },
@@ -8179,10 +7549,7 @@
           }
         },
         "type": "object",
-        "required": [
-          "error_message",
-          "ts"
-        ],
+        "required": ["error_message", "ts"],
         "title": "LastError",
         "description": "The most recent handler or job error for an app in the grid's window."
       },
@@ -8225,9 +7592,7 @@
           }
         },
         "type": "object",
-        "required": [
-          "error"
-        ],
+        "required": ["error"],
         "title": "LastErrorResult",
         "description": "The outcome of the last-error lookup for one app."
       },
@@ -8288,14 +7653,7 @@
           }
         },
         "type": "object",
-        "required": [
-          "hour_ts",
-          "reason",
-          "count",
-          "first_ts",
-          "last_ts",
-          "trigger"
-        ],
+        "required": ["hour_ts", "reason", "count", "first_ts", "last_ts", "trigger"],
         "title": "ListenerMiss",
         "description": "One hour of one reason an app listener dropped events that reached it, with the last such event.\n\nRecorded only for app listeners, and only for events in the listener's scope: an event for another entity, or\nthe default ``changed`` filter rejecting an unchanged state, records nothing. ``count`` adds up across restarts\nwithin the hour."
       },
@@ -8320,11 +7678,7 @@
           },
           "listener_kind": {
             "type": "string",
-            "enum": [
-              "state change",
-              "service call",
-              "event"
-            ],
+            "enum": ["state change", "service call", "event"],
             "title": "Listener Kind",
             "default": "event"
           },
@@ -8548,10 +7902,7 @@
           },
           "source_tier": {
             "type": "string",
-            "enum": [
-              "app",
-              "framework"
-            ],
+            "enum": ["app", "framework"],
             "title": "Source Tier",
             "default": "app"
           },
@@ -8632,9 +7983,7 @@
           }
         },
         "type": "object",
-        "required": [
-          "status"
-        ],
+        "required": ["status"],
         "title": "LivenessResponse",
         "description": "Response model for GET /api/health/live."
       },
@@ -8668,10 +8017,7 @@
             "anyOf": [
               {
                 "type": "string",
-                "enum": [
-                  "handler",
-                  "job"
-                ]
+                "enum": ["handler", "job"]
               },
               {
                 "type": "null"
@@ -8681,21 +8027,12 @@
           },
           "level": {
             "type": "string",
-            "enum": [
-              "DEBUG",
-              "INFO",
-              "WARNING",
-              "ERROR",
-              "CRITICAL"
-            ],
+            "enum": ["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"],
             "title": "Level"
           },
           "author": {
             "type": "string",
-            "enum": [
-              "app",
-              "framework"
-            ],
+            "enum": ["app", "framework"],
             "title": "Author"
           },
           "count": {
@@ -8709,15 +8046,7 @@
           }
         },
         "type": "object",
-        "required": [
-          "app_key",
-          "handler_method",
-          "handler_kind",
-          "level",
-          "author",
-          "count",
-          "latest_timestamp"
-        ],
+        "required": ["app_key", "handler_method", "handler_kind", "level", "author", "count", "latest_timestamp"],
         "title": "LogCountGroup",
         "description": "How many records share an app, handler, level and author."
       },
@@ -8738,10 +8067,7 @@
           }
         },
         "type": "object",
-        "required": [
-          "groups",
-          "snapshot_id"
-        ],
+        "required": ["groups", "snapshot_id"],
         "title": "LogCounts",
         "description": "Log record counts by every dimension a log view filters on, served by ``GET /api/logs/counts``."
       },
@@ -8761,13 +8087,7 @@
           },
           "level": {
             "type": "string",
-            "enum": [
-              "DEBUG",
-              "INFO",
-              "WARNING",
-              "ERROR",
-              "CRITICAL"
-            ],
+            "enum": ["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"],
             "title": "Level"
           },
           "logger_name": {
@@ -8872,10 +8192,7 @@
             "anyOf": [
               {
                 "type": "string",
-                "enum": [
-                  "app",
-                  "framework"
-                ]
+                "enum": ["app", "framework"]
               },
               {
                 "type": "null"
@@ -8887,10 +8204,7 @@
             "anyOf": [
               {
                 "type": "string",
-                "enum": [
-                  "handler",
-                  "job"
-                ]
+                "enum": ["handler", "job"]
               },
               {
                 "type": "null"
@@ -8933,14 +8247,7 @@
           }
         },
         "type": "object",
-        "required": [
-          "id",
-          "seq",
-          "timestamp",
-          "level",
-          "logger_name",
-          "message"
-        ],
+        "required": ["id", "seq", "timestamp", "level", "logger_name", "message"],
         "title": "LogEntry",
         "description": "One captured log record.\n\n``id`` identifies the stored record; ``seq`` orders records emitted by one server run. ``app_key``\nand ``instance_*`` are set for records an app emitted and ``None`` for framework records.\n``execution_*``, ``listener_id``, ``job_id`` and ``handler`` are set only for records emitted while a handler\nor job was running. ``author`` says who wrote the line: ``\"app\"`` for an app's own code, ``\"framework\"`` for\nHassette's, including its lines about an app."
       },
@@ -8957,10 +8264,7 @@
           }
         },
         "type": "object",
-        "required": [
-          "logger",
-          "level"
-        ],
+        "required": ["logger", "level"],
         "title": "LogLevelRequest",
         "description": "Request body for PUT /api/logs/level."
       },
@@ -8972,21 +8276,12 @@
           },
           "effective_level": {
             "type": "string",
-            "enum": [
-              "DEBUG",
-              "INFO",
-              "WARNING",
-              "ERROR",
-              "CRITICAL"
-            ],
+            "enum": ["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"],
             "title": "Effective Level"
           }
         },
         "type": "object",
-        "required": [
-          "logger",
-          "effective_level"
-        ],
+        "required": ["logger", "effective_level"],
         "title": "LogLevelResponse",
         "description": "Response for PUT /api/logs/level."
       },
@@ -9018,11 +8313,7 @@
           }
         },
         "type": "object",
-        "required": [
-          "entries",
-          "next_cursor",
-          "snapshot_id"
-        ],
+        "required": ["entries", "next_cursor", "snapshot_id"],
         "title": "LogPage",
         "description": "One page of log records, served by ``GET /api/logs``."
       },
@@ -9048,10 +8339,7 @@
           }
         },
         "type": "object",
-        "required": [
-          "reason",
-          "flagged_at"
-        ],
+        "required": ["reason", "flagged_at"],
         "title": "NeedsRestart",
         "description": "Why an app instance needs a hassette restart: a teardown left work that may still be running.\n\nPython can't stop a coroutine that ignores cancellation, so the only recovery is restarting hassette. Until\nthen the instance reports ``failed``. Nested in ``AppInstance`` and in the ``app_status_changed`` WS event."
       },
@@ -9087,11 +8375,7 @@
           }
         },
         "type": "object",
-        "required": [
-          "key",
-          "changed_at",
-          "source"
-        ],
+        "required": ["key", "changed_at", "source"],
         "title": "PendingRestartSetting",
         "description": "A setting that changed on disk and takes effect only when Hassette restarts."
       },
@@ -9170,12 +8454,7 @@
           }
         },
         "type": "object",
-        "required": [
-          "title",
-          "status",
-          "detail",
-          "code"
-        ],
+        "required": ["title", "status", "detail", "code"],
         "title": "ProblemDetail",
         "description": "RFC 9457 problem details body returned, as ``application/problem+json``, for every web API error."
       },
@@ -9183,11 +8462,7 @@
         "properties": {
           "status": {
             "type": "string",
-            "enum": [
-              "ok",
-              "degraded",
-              "starting"
-            ],
+            "enum": ["ok", "degraded", "starting"],
             "title": "Status"
           },
           "ready": {
@@ -9196,10 +8471,7 @@
           }
         },
         "type": "object",
-        "required": [
-          "status",
-          "ready"
-        ],
+        "required": ["status", "ready"],
         "title": "ReadinessResponse",
         "description": "Response model for GET /api/health/ready."
       },
@@ -9233,10 +8505,7 @@
           }
         },
         "type": "object",
-        "required": [
-          "call",
-          "handler"
-        ],
+        "required": ["call", "handler"],
         "title": "RefusedCall",
         "description": "A call that Home Assistant rejected, or that got no answer or was never sent."
       },
@@ -9276,11 +8545,7 @@
           }
         },
         "type": "object",
-        "required": [
-          "count",
-          "latest",
-          "instances"
-        ],
+        "required": ["count", "latest", "instances"],
         "title": "RefusedCalls",
         "description": "An app's refused calls over the grid's window, or over all kept history without one.\n\nA call is refused when its outcome is ``rejected``, ``connection_lost``, ``unresolved`` or ``not_sent``."
       },
@@ -9300,11 +8565,7 @@
           }
         },
         "type": "object",
-        "required": [
-          "succeeded",
-          "failed",
-          "refused"
-        ],
+        "required": ["succeeded", "failed", "refused"],
         "title": "ReloadCounts",
         "description": "How many apps a reload of all or changed apps left in each result."
       },
@@ -9345,10 +8606,7 @@
           }
         },
         "type": "object",
-        "required": [
-          "apps",
-          "counts"
-        ],
+        "required": ["apps", "counts"],
         "title": "ReloadResponse",
         "description": "Response for a reload of all or changed apps that ran: sent with 200 even when some apps failed.\n\nEvery app came back only if each entry in ``apps`` has the result ``succeeded``. A reload that didn't run (the\nconfig is invalid, or apps can't start yet) answers with a problem instead."
       },
@@ -9366,44 +8624,25 @@
           }
         },
         "type": "object",
-        "required": [
-          "count",
-          "first_ts"
-        ],
+        "required": ["count", "first_ts"],
         "title": "RepeatedFailure",
         "description": "How often a listed failure happened: the same handler or job failing with the same error."
       },
       "ResourceStatus": {
         "type": "string",
-        "enum": [
-          "not_started",
-          "starting",
-          "running",
-          "stopping",
-          "stopped",
-          "failed",
-          "crashed"
-        ],
+        "enum": ["not_started", "starting", "running", "stopping", "stopped", "failed", "crashed"],
         "title": "ResourceStatus",
         "description": "Enumeration for resource status."
       },
       "ScheduleStatus": {
         "type": "string",
-        "enum": [
-          "scheduled",
-          "waiting",
-          "completed",
-          "manual"
-        ],
+        "enum": ["scheduled", "waiting", "completed", "manual"],
         "title": "ScheduleStatus",
         "description": "Whether a scheduled job will run again on its own."
       },
       "ScheduleStatusReason": {
         "type": "string",
-        "enum": [
-          "legacy_unknown",
-          "trigger_error"
-        ],
+        "enum": ["legacy_unknown", "trigger_error"],
         "title": "ScheduleStatusReason",
         "description": "Qualifies a ``ScheduleStatus`` when the status alone does not explain the job's state.\n\nAbsent when the status needs no qualification."
       },
@@ -9437,11 +8676,7 @@
           },
           "ending": {
             "type": "string",
-            "enum": [
-              "recovered",
-              "hassette_stopped",
-              "still_down"
-            ],
+            "enum": ["recovered", "hassette_stopped", "still_down"],
             "title": "Ending"
           },
           "status": {
@@ -9472,13 +8707,7 @@
           }
         },
         "type": "object",
-        "required": [
-          "service",
-          "started_ts",
-          "duration_seconds",
-          "ending",
-          "status"
-        ],
+        "required": ["service", "started_ts", "duration_seconds", "ending", "status"],
         "title": "ServiceFailure",
         "description": "One of Hassette's own services failing, until it ran again."
       },
@@ -9552,10 +8781,7 @@
           }
         },
         "type": "object",
-        "required": [
-          "name",
-          "status"
-        ],
+        "required": ["name", "status"],
         "title": "ServiceInfo",
         "description": "One framework service and its lifecycle status, listed in ``SystemStatusResponse.services``."
       },
@@ -9569,9 +8795,7 @@
           }
         },
         "type": "object",
-        "required": [
-          "token"
-        ],
+        "required": ["token"],
         "title": "SessionRequest",
         "description": "Request body for ``POST /api/auth/session``: exchanges a bearer token for a session cookie."
       },
@@ -9592,15 +8816,7 @@
         "properties": {
           "kind": {
             "type": "string",
-            "enum": [
-              "default",
-              "config_file",
-              "env_file",
-              "env_var",
-              "cli_flag",
-              "argument",
-              "other"
-            ],
+            "enum": ["default", "config_file", "env_file", "env_var", "cli_flag", "argument", "other"],
             "title": "Kind"
           },
           "name": {
@@ -9617,9 +8833,7 @@
           }
         },
         "type": "object",
-        "required": [
-          "kind"
-        ],
+        "required": ["kind"],
         "title": "SettingSource",
         "description": "Where one setting's value comes from."
       },
@@ -9652,11 +8866,7 @@
           }
         },
         "type": "object",
-        "required": [
-          "filename",
-          "lineno",
-          "function"
-        ],
+        "required": ["filename", "lineno", "function"],
         "title": "StackFrame",
         "description": "One captured stack frame."
       },
@@ -9664,11 +8874,7 @@
         "properties": {
           "status": {
             "type": "string",
-            "enum": [
-              "ok",
-              "degraded",
-              "starting"
-            ],
+            "enum": ["ok", "degraded", "starting"],
             "title": "Status"
           },
           "websocket_connected": {
@@ -9853,11 +9059,7 @@
           }
         },
         "type": "object",
-        "required": [
-          "call",
-          "execution",
-          "handler"
-        ],
+        "required": ["call", "execution", "handler"],
         "title": "TargetCall",
         "description": "One call that named a target, with the run that made it."
       },
@@ -9886,11 +9088,7 @@
           }
         },
         "type": "object",
-        "required": [
-          "targets",
-          "calls",
-          "total"
-        ],
+        "required": ["targets", "calls", "total"],
         "title": "TargetCallsResponse",
         "description": "Recorded calls to the targets that match a request."
       },
@@ -9927,9 +9125,7 @@
           }
         },
         "type": "object",
-        "required": [
-          "degraded"
-        ],
+        "required": ["degraded"],
         "title": "TelemetryStatusResponse",
         "description": "Health check response for the database."
       },
@@ -10007,12 +9203,7 @@
           }
         },
         "type": "object",
-        "required": [
-          "ts",
-          "app_key",
-          "instance_name",
-          "to_status"
-        ],
+        "required": ["ts", "app_key", "instance_name", "to_status"],
         "title": "TimelineAppStatus",
         "description": "An app instance changed status."
       },
@@ -10034,11 +9225,7 @@
           },
           "to_status": {
             "type": "string",
-            "enum": [
-              "blocked",
-              "unblocked",
-              "removed"
-            ],
+            "enum": ["blocked", "unblocked", "removed"],
             "title": "To Status",
             "description": "``removed`` closes a block whose app left the enabled config."
           },
@@ -10055,11 +9242,7 @@
           }
         },
         "type": "object",
-        "required": [
-          "ts",
-          "app_key",
-          "to_status"
-        ],
+        "required": ["ts", "app_key", "to_status"],
         "title": "TimelineBlock",
         "description": "An app was blocked from starting, or unblocked."
       },
@@ -10079,13 +9262,7 @@
             "anyOf": [
               {
                 "type": "string",
-                "enum": [
-                  "disconnected",
-                  "connecting",
-                  "waiting_for_core",
-                  "connected",
-                  "auth_failed"
-                ]
+                "enum": ["disconnected", "connecting", "waiting_for_core", "connected", "auth_failed"]
               },
               {
                 "type": "null"
@@ -10095,13 +9272,7 @@
           },
           "to_status": {
             "type": "string",
-            "enum": [
-              "disconnected",
-              "connecting",
-              "waiting_for_core",
-              "connected",
-              "auth_failed"
-            ],
+            "enum": ["disconnected", "connecting", "waiting_for_core", "connected", "auth_failed"],
             "title": "To Status"
           },
           "cause": {
@@ -10142,10 +9313,7 @@
           }
         },
         "type": "object",
-        "required": [
-          "ts",
-          "to_status"
-        ],
+        "required": ["ts", "to_status"],
         "title": "TimelineConnection",
         "description": "The Home Assistant WebSocket connection changed state."
       },
@@ -10165,10 +9333,7 @@
           }
         },
         "type": "object",
-        "required": [
-          "handlers",
-          "restarts"
-        ],
+        "required": ["handlers", "restarts"],
         "title": "TimelineCountsResponse",
         "description": "Per-handler totals for the timeline's filters."
       },
@@ -10184,10 +9349,7 @@
           },
           "kind": {
             "type": "string",
-            "enum": [
-              "handler",
-              "job"
-            ],
+            "enum": ["handler", "job"],
             "title": "Kind"
           },
           "runs": {
@@ -10263,10 +9425,7 @@
           }
         },
         "type": "object",
-        "required": [
-          "name",
-          "count"
-        ],
+        "required": ["name", "count"],
         "title": "TimelineLoss",
         "description": "Records of one sort that Hassette lost, so the timeline may be missing them."
       },
@@ -10299,13 +9458,7 @@
           }
         },
         "type": "object",
-        "required": [
-          "ts",
-          "app_key",
-          "instance_name",
-          "handler",
-          "miss"
-        ],
+        "required": ["ts", "app_key", "instance_name", "handler", "miss"],
         "title": "TimelineNearMiss",
         "description": "One hour of one reason a listener dropped events (see ``ListenerMiss``)."
       },
@@ -10407,11 +9560,7 @@
           }
         },
         "type": "object",
-        "required": [
-          "entries",
-          "losses",
-          "heartbeat_interval_seconds"
-        ],
+        "required": ["entries", "losses", "heartbeat_interval_seconds"],
         "title": "TimelineResponse",
         "description": "One page of the framework timeline."
       },
@@ -10452,12 +9601,7 @@
           }
         },
         "type": "object",
-        "required": [
-          "ts",
-          "app_key",
-          "instance_name",
-          "run"
-        ],
+        "required": ["ts", "app_key", "instance_name", "run"],
         "title": "TimelineRun",
         "description": "One run of a handler or job."
       },
@@ -10516,11 +9660,7 @@
           }
         },
         "type": "object",
-        "required": [
-          "ts",
-          "service",
-          "to_status"
-        ],
+        "required": ["ts", "service", "to_status"],
         "title": "TimelineService",
         "description": "One of Hassette's own services failed, or ran again after failing."
       },
@@ -10543,11 +9683,7 @@
           },
           "end": {
             "type": "string",
-            "enum": [
-              "clean",
-              "fatal",
-              "unclean"
-            ],
+            "enum": ["clean", "fatal", "unclean"],
             "title": "End"
           },
           "error_message": {
@@ -10564,11 +9700,7 @@
           }
         },
         "type": "object",
-        "required": [
-          "ts",
-          "session_id",
-          "end"
-        ],
+        "required": ["ts", "session_id", "end"],
         "title": "TimelineSessionEnd",
         "description": "A Hassette process ended."
       },
@@ -10604,11 +9736,7 @@
             "anyOf": [
               {
                 "type": "string",
-                "enum": [
-                  "clean",
-                  "fatal",
-                  "unclean"
-                ]
+                "enum": ["clean", "fatal", "unclean"]
               },
               {
                 "type": "null"
@@ -10631,10 +9759,7 @@
           }
         },
         "type": "object",
-        "required": [
-          "ts",
-          "session_id"
-        ],
+        "required": ["ts", "session_id"],
         "title": "TimelineSessionStart",
         "description": "A Hassette process started, which is a restart when an earlier one is on record."
       },
@@ -10664,12 +9789,7 @@
           }
         },
         "type": "object",
-        "required": [
-          "ts",
-          "app_key",
-          "instance_name",
-          "write"
-        ],
+        "required": ["ts", "app_key", "instance_name", "write"],
         "title": "TimelineWrite",
         "description": "One write an app made to Home Assistant.\n\nA write made by a listed run is also among that run's calls, though ``AppRun.calls`` is capped."
       },
@@ -10711,9 +9831,7 @@
           }
         },
         "type": "object",
-        "required": [
-          "recent"
-        ],
+        "required": ["recent"],
         "title": "UnattributedBlockingResponse",
         "description": "Loop stalls that no app is credited with."
       },
@@ -10725,18 +9843,12 @@
           },
           "tier": {
             "type": "string",
-            "enum": [
-              "watchdog",
-              "monkeypatch"
-            ],
+            "enum": ["watchdog", "monkeypatch"],
             "title": "Tier"
           },
           "reason": {
             "type": "string",
-            "enum": [
-              "displaced",
-              "framework"
-            ],
+            "enum": ["displaced", "framework"],
             "title": "Reason"
           },
           "stall_duration_ms": {
@@ -10782,12 +9894,7 @@
           }
         },
         "type": "object",
-        "required": [
-          "detected_ts",
-          "tier",
-          "reason",
-          "stack"
-        ],
+        "required": ["detected_ts", "tier", "reason", "stack"],
         "title": "UnattributedStall",
         "description": "One blocking event that names no app."
       },
@@ -10812,9 +9919,7 @@
           }
         },
         "type": "object",
-        "required": [
-          "file"
-        ],
+        "required": ["file"],
         "title": "UnreadFile",
         "description": "A config or app file saved, added or deleted since Hassette loaded it."
       }

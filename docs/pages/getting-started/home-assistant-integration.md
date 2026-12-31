@@ -117,7 +117,7 @@ This automation turns `switch.motion_lights` off at 23:00. Paste it into **Setti
 | `failed` | The app failed. |
 | `stopped` | The app is stopped. |
 | `disabled` | The app has `enabled = false` in its config and none of its instances is running or failed. |
-| `blocked` | Hassette was started with `--app` and this app isn't in the list. |
+| `blocked` | Hassette runs only the apps named by `--app` or `only_apps`, and this isn't one of them. |
 | `unknown` | Hassette reports a status newer than your installed integration understands. Update the integration. |
 
 While an app is `failed` or `degraded`, the sensor carries an `error_message` attribute with the app's error text.

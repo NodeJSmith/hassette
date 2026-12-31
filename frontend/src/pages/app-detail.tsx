@@ -38,7 +38,7 @@ import { useScopedQuery } from "@/hooks/use-scoped-query";
 import { useTimeScope } from "@/hooks/use-time-scope";
 import { queryKeys } from "@/lib/query-keys";
 import { useAppStore } from "@/state/store";
-import { instanceLiveStatus } from "@/utils/app-data";
+import { hasLosses, instanceLiveStatus } from "@/utils/app-data";
 import { appDetailPath, type AppDetailTab, appsReturnPath, parseInstanceParam } from "@/utils/app-routes";
 import { handlerLines, lineStatus } from "@/utils/handler-lines";
 import { RANGE_TEXT } from "@/utils/time-window";
@@ -47,7 +47,7 @@ import { Activity, type ActivityFilters, isShow } from "./app-detail-activity";
 import type { RunEntry } from "./app-detail-activity-model";
 import { HandlerLines } from "./app-detail-handlers";
 import { AppDetailHeader } from "./app-detail-header";
-import { hasLosses, headlineFor, problemFrom } from "./app-detail-model";
+import { headlineFor, problemFrom } from "./app-detail-model";
 import { isSettled } from "./app-detail-opened-rows";
 import { appState, notWorkingOf, statusText, stoppedReason } from "./app-detail-status";
 
@@ -259,7 +259,7 @@ function AppDetail({ params }: Props) {
   const lookupError = failed.error ?? refused.error;
   const checking = failed.data === undefined || refused.data === undefined;
   const range = RANGE_TEXT[scope.preset];
-  const mayBeMissing = hasLosses(failed.data?.losses);
+  const mayBeMissing = failed.isError || hasLosses(failed.data?.losses);
   let headline = headlineFor(
     {
       notWorking,

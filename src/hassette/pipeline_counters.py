@@ -18,7 +18,7 @@ from collections.abc import Iterable
 from dataclasses import dataclass, replace
 from enum import Enum, StrEnum, auto
 
-from hassette_wire import HassettePart
+from hassette_wire import HassettePart, TimelineEntryType
 
 SLICE_SECONDS = 300
 """Width of one saved time slice."""
@@ -103,8 +103,14 @@ UNSAVED_MISSES = CounterSubject(
 )
 UNSAVED_FREEZES = CounterSubject(HassettePart.HISTORY, "Freezes not saved", "The number of freezes may be too low.")
 UNSAVED_LOG_LINES = CounterSubject(HassettePart.LOGS, "Log lines not saved", "Some lines are missing from Logs.")
-TIMELINE_SUBJECTS = frozenset({UNSAVED_RUNS, UNSAVED_CALLS, UNSAVED_CHANGES, UNSAVED_MISSES})
-"""The losses that can leave a row out of the timeline."""
+TIMELINE_SUBJECTS: dict[CounterSubject, frozenset[TimelineEntryType]] = {
+    UNSAVED_RUNS: frozenset({"run"}),
+    # A run lists the calls it made, so losing one can hide that the run had a refused call.
+    UNSAVED_CALLS: frozenset({"run", "write"}),
+    UNSAVED_CHANGES: frozenset({"app", "connection", "block", "service", "session_start", "session_end"}),
+    UNSAVED_MISSES: frozenset({"near_miss"}),
+}
+"""The losses that can leave something out of the timeline, and the entry types each one affects."""
 FREEZES = CounterSubject(
     HassettePart.EVENTS,
     "Freezes",

@@ -55,7 +55,8 @@ async def test_losses_that_cannot_be_read_are_unknown_and_not_none_lost(
     data = await get_json(client, f"{PATH}?since=1&until=2")
 
     assert (data["losses"], data["removed_before"]) == (None, None)
-    telemetry.get_timeline_losses.assert_awaited_once_with(since=1.0, until=2.0)
+    (filters,) = telemetry.get_timeline_losses.await_args.args
+    assert (filters.since, filters.until) == (1.0, 2.0)
 
 
 async def test_parameters_become_filters(client: "AsyncClient", telemetry: MagicMock) -> None:

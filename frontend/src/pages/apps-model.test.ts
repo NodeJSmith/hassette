@@ -176,6 +176,20 @@ describe("an app with several instances", () => {
     expect(app.instances.map((line) => line.leftOut)).toEqual([false, false]);
   });
 
+  it("counts a left-out app once when one of its instances needs a restart", () => {
+    const flag = { reason: "still running", flagged_at: 1000 };
+    const instances = [
+      createInstance({ instance_name: "porch", status: "stopped", needs_restart: flag }),
+      createInstance({ instance_name: "back", status: "stopped" }),
+    ];
+    const app = item({}, { app: { ...LEFT_OUT.app, instances } });
+    expect(app.line).toMatchObject({ state: "problems", leftOut: false });
+    expect(headlineFor([app, item({}, { app: { status: "stopped" } })])).toMatchObject({
+      title: "1 app has problems.",
+      detail: "1 stopped.",
+    });
+  });
+
   it("says stopped once for an app stopped as a whole", () => {
     const instances = ["porch", "back"].map((name) => createInstance({ instance_name: name, status: "stopped" }));
     expect(item({}, { app: { status: "stopped", instances } }).line).toMatchObject({

@@ -221,6 +221,7 @@ function lineFor({ app, activity, status, instance, start, trouble }: LineInput)
     (cause) => cause !== null,
   );
   // What an app or instance did before it was stopped needs nobody's attention now.
+  // Its label still says "Blocked", but someone chose that, so it counts as stopped.
   const leftOut = status === "blocked" && isLeftOut(app.block_reason);
   const stopped = (leftOut || NOT_RUNNING.has(status)) && start === null;
   const problem = stopped ? null : problemFrom([...(start ? [start] : []), ...during]);
@@ -294,7 +295,7 @@ function severalLine(
   // Recorded by an instance since renamed or removed, or not tied to one.
   const errors = trouble.errors.filter((error) => !names.has(error.handler?.instance_name ?? null));
   let start = blockedCause(app, status);
-  if (DOWN_STATUSES.has(status) && lines.every((line) => line.state !== "problems")) {
+  if (!start && DOWN_STATUSES.has(status) && lines.every((line) => line.state !== "problems")) {
     start = startProblem(
       app,
       "Didn't start",
@@ -316,11 +317,14 @@ function severalLine(
   });
   let label = running === lines.length ? `${running} running` : `${running} of ${lines.length} running`;
   if (own.state === "stopped") label = own.label;
+  const state = own.problem
+    ? "problems"
+    : (APP_STATES.find((candidate) => lines.some((line) => line.state === candidate)) ?? own.state);
   return {
     ...own,
-    state: own.problem
-      ? "problems"
-      : (APP_STATES.find((state) => lines.some((line) => line.state === state)) ?? own.state),
+    state,
+    // An instance that needs a restart makes the app a problem, whether or not it's left out.
+    leftOut: own.leftOut && state === "stopped",
     label,
     run: null,
     runUnknown: false,

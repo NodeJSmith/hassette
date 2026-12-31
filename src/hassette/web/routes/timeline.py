@@ -128,7 +128,7 @@ async def get_timeline(
     except InvalidTimelineCursorError as exc:
         raise WebApiError(ProblemCode.VALIDATION_FAILED, str(exc)) from exc
     try:
-        losses = await telemetry.get_timeline_losses(since=since, until=until)
+        losses = await telemetry.get_timeline_losses(filters)
         removed_before = await telemetry.get_removed_before(since=since)
     except DatabaseUnavailableError:
         LOGGER.warning("Can't read what history was lost or removed in the timeline's range", exc_info=True)
