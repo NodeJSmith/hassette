@@ -6,6 +6,7 @@ class ServiceWatchdogApp(App):
         # --8<-- [start:service]
         self.bus.on_hassette_service_failed(
             handler=self.on_service_failed,
+            where=lambda event: event.payload.data.top_level,
             name="service_watchdog",
         )
         # --8<-- [end:service]

@@ -348,7 +348,9 @@ Both methods accept `handler`, `where`, `kwargs`, `name`, `on_error`, and the [s
 
 ### `on_hassette_service_status` and shorthands
 
-`on_hassette_service_status` fires when a Hassette background service (WebSocket, database, bus, scheduler) transitions to a new [`ResourceStatus`][hassette.ResourceStatus]. Nothing restarts a failed service in-process. A required service's failure stops Hassette, so a [supervisor](../../operating/index.md#health-and-supervisors) can restart it. An optional service stays down until Hassette restarts or the app that owns it reloads. It also fires for apps and for the bus, scheduler and other parts that each app has of its own. `event.payload.data.top_level` is `True` only for Hassette's own services. This method exists for apps that pause work or alert when a service goes down. Three shorthands cover the common cases: `on_hassette_service_failed` (status `FAILED`), `on_hassette_service_crashed` (status `CRASHED`), and `on_hassette_service_started` (status `RUNNING`).
+`on_hassette_service_status` fires when a Hassette background service (WebSocket, database, bus, scheduler) transitions to a new [`ResourceStatus`][hassette.ResourceStatus]. It also fires for apps, and for the bus, scheduler and other parts that each app has of its own. `event.payload.data.top_level` is `True` only for Hassette's own services, so filter on it to ignore the rest. The WebSocket service also sends a `RUNNING` event each time its connection status changes, including when the connection drops. To track the connection, use [`on_websocket_connected` and `on_websocket_disconnected`](#on_websocket_connected-and-on_websocket_disconnected).
+
+Nothing restarts a failed service in-process. A required service's failure stops Hassette, so a [supervisor](../../operating/index.md#health-and-supervisors) can restart it. An optional service stays down until Hassette restarts or the app that owns it reloads. This method exists for apps that pause work or alert when a service goes down. Three shorthands cover the common cases: `on_hassette_service_failed` (status `FAILED`), `on_hassette_service_crashed` (status `CRASHED`), and `on_hassette_service_started` (status `RUNNING`).
 
 ```python
 --8<-- "pages/core-concepts/bus/snippets/methods/on_service_events.py:service"
@@ -356,7 +358,7 @@ Both methods accept `handler`, `where`, `kwargs`, `name`, `on_error`, and the [s
 
 All four accept `handler`, `where`, `kwargs`, `name`, `on_error`, and the [shared parameters](#shared-parameters) (`debounce`, `throttle`, `once`, `timeout`, `timeout_disabled`, `mode`, `backpressure`, `if_exists`).
 
-A service reports `FAILED` when its startup, a shutdown hook, or its `serve()` loop fails. It reports `CRASHED` when a [`FatalError`][hassette.exceptions.FatalError] escapes `serve()`. When a required service's `serve()` loop fails, Hassette also publishes a `CRASHED` event for it, because the failure ends the process. That event is best-effort: shutdown has already begun, so a handler may not get to run. [Service States](../../internals/index.md#service-states) has the full state diagram.
+A service reports `FAILED` when its startup, a shutdown hook, or its `serve()` method (the loop that does the service's ongoing work) fails. It reports `CRASHED` when a [`FatalError`][hassette.exceptions.FatalError] escapes `serve()`. When a required service's `serve()` loop fails, Hassette also publishes a `CRASHED` event for it, because the failure ends the process. That event is best-effort: shutdown has already begun, so a handler may not get to run. A required service that raises `FatalError` can send `CRASHED` twice: this event and its own. [Service States](../../internals/index.md#service-states) has the full state diagram.
 
 ## Error Handling
 
