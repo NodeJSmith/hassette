@@ -155,7 +155,10 @@ class AppSummary(BaseModel):
 
 
 class EntityNamesResponse(BaseModel):
-    """Response for ``GET /api/entities/names``: what Home Assistant calls each entity."""
+    """Response for ``GET /api/entities/names``: what Home Assistant calls each entity.
+
+    Exists only for the web UI and may change with it.
+    """
 
     model_config = ConfigDict(use_attribute_docstrings=True)
 

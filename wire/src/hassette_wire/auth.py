@@ -12,7 +12,10 @@ shape.
 
 
 class SessionRequest(BaseModel):
-    """Request body for ``POST /api/auth/session``: exchanges a bearer token for a session cookie."""
+    """Request body for ``POST /api/auth/session``: exchanges a bearer token for a session cookie.
+
+    Exists only for the web UI and may change with it; other programs send the token on every request.
+    """
 
     model_config = ConfigDict(use_attribute_docstrings=True)
 
@@ -27,7 +30,7 @@ class SessionResponse(BaseModel):
     """Response for ``POST /api/auth/session`` when the token is accepted.
 
     The session cookie arrives in the ``Set-Cookie`` response header; this body only confirms
-    success.
+    success. Exists only for the web UI and may change with it.
     """
 
     status: Literal["ok"] = "ok"

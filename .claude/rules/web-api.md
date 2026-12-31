@@ -67,7 +67,7 @@ Every error under `/api` is an RFC 9457 `application/problem+json` body with a `
 
 ## Client Coverage
 
-Every route needs a typed method on `hassette_client.HassetteClient`, unless the test's `BROWSER_ONLY_OPERATIONS` names it with a reason. `client/tests/test_openapi_coverage.py` reads the committed `frontend/openapi.json`, so a new route or query parameter fails it until a method sends it and the test's `CALLS` table lists that method, passing every keyword filter. A new probe-style route that answers 503 with its status model also goes in that test's `STATUS_MODEL_503_METHODS`.
+Every route needs a typed method on `hassette_client.HassetteClient`, unless the test's `BROWSER_ONLY_OPERATIONS` names it with a reason. A route named there also goes in the "Routes without a method" table in `docs/pages/web-ui/python-client.md`, and the docstring of a wire model only such routes use says it exists only for the web UI. `client/tests/test_openapi_coverage.py` reads the committed `frontend/openapi.json`, so a new route or query parameter fails it until a method sends it and the test's `CALLS` table lists that method, passing every keyword filter. A new probe-style route that answers 503 with its status model also goes in that test's `STATUS_MODEL_503_METHODS`.
 
 A route or response field the client starts depending on also needs an API schema bump in the same PR; see `.claude/rules/client-schema-floor.md`.
 

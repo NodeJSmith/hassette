@@ -45,7 +45,10 @@ class LogEntry(BaseModel):
 
 
 class LogPage(BaseModel):
-    """One page of log records, served by ``GET /api/logs``."""
+    """One page of log records, served by ``GET /api/logs``.
+
+    Exists only for the web UI and may change with it; ``GET /api/logs/recent`` is the route for other programs.
+    """
 
     model_config = ConfigDict(use_attribute_docstrings=True)
 
@@ -75,7 +78,10 @@ class LogCountGroup(BaseModel):
 
 
 class LogCounts(BaseModel):
-    """Log record counts by every dimension a log view filters on, served by ``GET /api/logs/counts``."""
+    """Log record counts by every dimension a log view filters on, served by ``GET /api/logs/counts``.
+
+    Exists only for the web UI and may change with it.
+    """
 
     model_config = ConfigDict(use_attribute_docstrings=True)
 
