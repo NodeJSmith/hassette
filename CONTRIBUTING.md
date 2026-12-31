@@ -191,7 +191,9 @@ Then visit http://localhost:8000
 - Use clear, simple language
 - Include practical examples
 - Follow progressive disclosure (simple → complex)
-- Test all code examples
+- Test all code examples with `uv run nox -s docs_snippets`, which imports every `.py` file under `docs/pages/` and runs the tests in them
+
+An example that needs an app from the reader's project imports it from `my_apps`, such as `from my_apps.motion_lights import MotionLights`. Add each new module to `MY_APPS` in `tests/docs_snippets/plugin.py`. If an example can't run, add it to `EXCLUDED` there with the reason.
 
 ### Example and Demo Apps
 

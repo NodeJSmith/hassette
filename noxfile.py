@@ -373,6 +373,7 @@ def docs_snippets(session: "Session"):
     session.run(
         "uv",
         "run",
+        # `python -m pytest` puts the repo root on sys.path, which `-p tests...` needs; plain `pytest` doesn't.
         "python",
         "-m",
         "pytest",

@@ -28,6 +28,7 @@ jobs:
         outputs:
             code: ${{ steps.filter.outputs.code }}
             client_compat: ${{ steps.filter.outputs.client_compat }}
+            docs_snippets: ${{ steps.filter.outputs.docs_snippets }}
         steps:
             - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
               with:
@@ -85,6 +86,17 @@ jobs:
                         - 'tools/check_wire_compat.py'
                         - 'noxfile.py'
                         - 'uv.lock'
+                        - '.github/workflows/tests.yml'
+                      # The examples and everything they import.
+                      docs_snippets:
+                        - 'docs/pages/**/*.py'
+                        - 'src/**'
+                        - 'wire/**'
+                        - 'client/**'
+                        - 'tests/docs_snippets/**'
+                        - 'pyproject.toml'
+                        - 'uv.lock'
+                        - 'noxfile.py'
                         - '.github/workflows/tests.yml'
 
     frontend:
@@ -240,10 +252,6 @@ jobs:
             - name: Test hassette-wire and hassette-client
               run: uv run nox -s wire client
 
-            # docs.yml runs these when the docs change; here, a src/ change that breaks an example fails its own PR.
-            - name: Run the docs examples
-              run: uv run nox -s docs_snippets
-
             - name: Run client floor check tests
               run: uv run pytest tests/unit/tools/test_check_client_floor.py
 
@@ -256,6 +264,29 @@ jobs:
             # drives a real AppTestHarness, catching missing runtime dependencies or package data before a release.
             - name: Smoke-test the built wheels
               run: uv run nox -s wheel_smoke
+
+    # Here rather than in docs.yml because tests-complete is a required check and nothing in docs.yml is.
+    docs-snippets:
+        needs: changes
+        if: needs.changes.outputs.docs_snippets == 'true' || github.event_name == 'workflow_dispatch'
+        runs-on: ubuntu-latest
+        timeout-minutes: 10
+
+        steps:
+            - name: Checkout code
+              uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+              with:
+                  persist-credentials: false
+
+            - name: Install uv and set the Python version
+              uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+              with:
+                  python-version: "3.13"
+
+            - run: uv sync
+
+            - name: Run the docs examples
+              run: uv run nox -s docs_snippets
 
     client-compat:
         needs: changes
@@ -400,7 +431,7 @@ jobs:
         # check instead of every job it gates reading as skipped.
         # The *_WANTED conditions repeat each job's `if:`. A new job needs adding to `needs`, the env
         # block and a `check` line, and its wanted condition must stay in step with its `if:`.
-        needs: [changes, frontend, test, workspace-members, client-compat, system, combine-and-report]
+        needs: [changes, frontend, test, workspace-members, docs-snippets, client-compat, system, combine-and-report]
         if: always()
         runs-on: ubuntu-latest
         steps:
@@ -409,9 +440,11 @@ jobs:
                   CHANGES_RESULT: ${{ needs.changes.result }}
                   CODE_WANTED: ${{ needs.changes.outputs.code == 'true' || github.event_name == 'workflow_dispatch' }}
                   COMPAT_WANTED: ${{ needs.changes.outputs.client_compat == 'true' || github.event_name == 'workflow_dispatch' }}
+                  SNIPPETS_WANTED: ${{ needs.changes.outputs.docs_snippets == 'true' || github.event_name == 'workflow_dispatch' }}
                   FRONTEND_RESULT: ${{ needs.frontend.result }}
                   TEST_RESULT: ${{ needs.test.result }}
                   WORKSPACE_RESULT: ${{ needs.workspace-members.result }}
+                  SNIPPETS_RESULT: ${{ needs.docs-snippets.result }}
                   COMPAT_RESULT: ${{ needs.client-compat.result }}
                   SYSTEM_RESULT: ${{ needs.system.result }}
                   COMBINE_RESULT: ${{ needs.combine-and-report.result }}
@@ -431,6 +464,7 @@ jobs:
                   check frontend "$CODE_WANTED" "$FRONTEND_RESULT"
                   check test "$CODE_WANTED" "$TEST_RESULT"
                   check workspace-members "$CODE_WANTED" "$WORKSPACE_RESULT"
+                  check docs-snippets "$SNIPPETS_WANTED" "$SNIPPETS_RESULT"
                   check client-compat "$COMPAT_WANTED" "$COMPAT_RESULT"
                   check system "$CODE_WANTED" "$SYSTEM_RESULT"
                   check combine-and-report "$CODE_WANTED" "$COMBINE_RESULT"

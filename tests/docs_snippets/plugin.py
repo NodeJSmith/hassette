@@ -8,10 +8,13 @@ page says it does.
 
 import importlib.util
 import sys
+from collections.abc import Generator
 from pathlib import Path
 from types import ModuleType
 
 import pytest
+
+from hassette.models.states.catalog import restore_catalog, snapshot_catalog
 
 DOCS_PAGES = Path(__file__).parents[2] / "docs" / "pages"
 STAND_IN_APPS = Path(__file__).parent / "apps"
@@ -33,7 +36,7 @@ MY_APPS: dict[str, Path] = {
 """``my_apps`` submodule → the file it loads: the docs' own version of the app where a page shows one."""
 
 MY_STATES = DOCS_PAGES / "core-concepts/states/snippets/custom-states/adding_custom_attributes.py"
-"""The file behind ``from .my_states import ...``, wherever a snippet writes that."""
+"""The file behind ``from .my_states import ...``, wherever a snippet writes that. Unrelated to ``my_apps.states``."""
 
 APPDAEMON_SNIPPET = "shows AppDaemon code, and appdaemon isn't installed"
 LINES_ONLY = "a few lines from inside a method or test, not a module"
@@ -59,8 +62,19 @@ EXCLUDED: dict[str, str] = {
 }
 """Snippet file under ``docs/pages`` → why it can't run here. Everything else must pass."""
 
-FAILING_HANDLER_SNIPPETS = {"testing_expected_failure.py", "testing_failures_at_exit.py"}
+FAILING_HANDLER_SNIPPETS = {
+    "testing/snippets/testing_expected_failure.py",
+    "testing/snippets/testing_failures_at_exit.py",
+}
 """Snippets whose page has the reader suppose that the motion handler raises ``ValueError("bad state")``."""
+
+
+FAILURE_HELP = """\
+Each file under docs/pages must import on its own, and its tests must pass. To fix a failure above:
+- An example that needs an app from the reader's project imports it from my_apps, and MY_APPS in
+  tests/docs_snippets/plugin.py says which file each my_apps module loads.
+- An example that can't run here goes in EXCLUDED in the same file, with the reason.
+Run it locally with: uv run nox -s docs_snippets"""
 
 
 def load_module(name: str, path: Path) -> ModuleType:
@@ -75,21 +89,52 @@ def load_module(name: str, path: Path) -> ModuleType:
 
 
 def pytest_configure() -> None:
-    """Fail on an exclusion whose snippet is gone, then make ``my_apps`` importable."""
-    stale = [path for path in EXCLUDED if not (DOCS_PAGES / path).exists()]
+    """Fail on a listed snippet that is gone, then make ``my_apps`` importable."""
+    stale = [path for path in (*EXCLUDED, *FAILING_HANDLER_SNIPPETS) if not (DOCS_PAGES / path).exists()]
     if stale:
-        raise pytest.UsageError(f"EXCLUDED names snippets that don't exist: {', '.join(stale)}")
+        raise pytest.UsageError(f"{__file__} names snippets that don't exist: {', '.join(stale)}")
 
     package = ModuleType("my_apps")
     package.__path__ = []
     sys.modules["my_apps"] = package
+    catalog = snapshot_catalog()
     for name, path in MY_APPS.items():
-        setattr(package, name, load_module(f"my_apps.{name}", path))
+        try:
+            module = load_module(f"my_apps.{name}", path)
+        except Exception as exc:  # whatever the file raises, name the file instead of ending in a pytest traceback
+            raise pytest.UsageError(f"{path} (my_apps.{name}) can't be imported: {exc!r}") from exc
+        setattr(package, name, module)
+    restore_catalog(catalog)
 
 
 def pytest_ignore_collect(collection_path: Path) -> bool | None:
     """Skip the excluded snippets."""
     return True if any(collection_path == DOCS_PAGES / path for path in EXCLUDED) else None
+
+
+@pytest.hookimpl(wrapper=True)
+def pytest_make_collect_report(
+    collector: pytest.Collector,
+) -> Generator[None, pytest.CollectReport, pytest.CollectReport]:
+    """Undo the state classes a snippet registers when it is imported.
+
+    A snippet can define its own class for a domain such as ``light``. Left registered, it would replace Hassette's
+    class in every other snippet's test.
+    """
+    if not isinstance(collector, pytest.Module):
+        return (yield)
+    catalog = snapshot_catalog()
+    try:
+        return (yield)
+    finally:
+        restore_catalog(catalog)
+
+
+def pytest_terminal_summary(terminalreporter: pytest.TerminalReporter) -> None:
+    """Say how to fix a failure, since pytest's own hints don't fit files that aren't written as test modules."""
+    if terminalreporter.stats.get("failed") or terminalreporter.stats.get("error"):
+        terminalreporter.section("docs examples")
+        terminalreporter.write_line(FAILURE_HELP)
 
 
 def pytest_pycollect_makemodule(module_path: Path) -> None:
@@ -102,7 +147,7 @@ def pytest_pycollect_makemodule(module_path: Path) -> None:
 @pytest.fixture(autouse=True)
 def failing_motion_handler(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -> None:
     """Make ``MotionLights``' handler raise in the snippets that say it does."""
-    if request.path.name not in FAILING_HANDLER_SNIPPETS:
+    if request.path not in {DOCS_PAGES / path for path in FAILING_HANDLER_SNIPPETS}:
         return
 
     async def lights_on(_self: object) -> None:
