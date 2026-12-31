@@ -27,7 +27,8 @@ export function useUnreadFiles(): UnreadFile[] {
   });
   const files = data?.unread_files ?? [];
   const rejectedAt = data?.config_reload_error?.rejected_at;
-  const stuck = rejectedAt !== undefined && !files.some((file) => (file.saved_at ?? 0) > rejectedAt);
+  // A deleted file has no time to compare, and deleting it may be the fix.
+  const stuck = rejectedAt !== undefined && !files.some((file) => (file.saved_at ?? Infinity) > rejectedAt);
   return stuck ? [] : files;
 }
 

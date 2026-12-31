@@ -463,6 +463,8 @@ class CodeGeneration:
         for name in evicted:
             evict_module(name)
         import_paths = self.paths_leading_to(affected)
+        for path in import_paths:  # a file whose import failed has bytecode but no module to find it by
+            remove_cached_bytecode(Path(path))
         for name, (module, file) in app_code_modules(self.roots, sys.modules.copy()).items():
             # A module imported through a link that has since moved or gone no longer resolves to the affected file.
             if file not in affected and module.__file__ not in import_paths:

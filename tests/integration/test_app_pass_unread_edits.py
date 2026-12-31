@@ -93,6 +93,22 @@ class TestUnreadAppFiles(AppPassTestBase):
         assert unread() == set()
         assert self.running(manifest).value() == 2
 
+    async def test_a_link_whose_import_failed_loads_the_file_it_is_pointed_at(self) -> None:
+        """The two files have one size and one save time, which is all Python's own bytecode check compares."""
+        for name, source in (("bad.py", "VALUE = 1 // 0\n"), ("good.py", "VALUE = 1 // 1\n")):
+            (self.app_dir / name).write_text(source)
+            os.utime(self.app_dir / name, (1_800_000_000, 1_800_000_000))
+        link = self.app_dir / f"{self.helper}.py"
+        link.symlink_to("bad.py")
+        (manifest,) = await self.deploy("unlinkfail")
+        assert self.status(manifest) is ResourceStatus.FAILED
+
+        link.unlink()
+        link.symlink_to("good.py")
+        await self.refresh()
+
+        assert self.running(manifest).value() == 1
+
     async def test_only_a_file_whose_time_changed_is_read_again(self, monkeypatch: pytest.MonkeyPatch) -> None:
         self.write_helper("VALUE = 1\n")
         await self.deploy("unstat")
