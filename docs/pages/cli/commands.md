@@ -422,7 +422,7 @@ A line logged with an exception shows the exception's type and message, such as 
 
 By default, the list holds app-authored lines plus Hassette's own lines at `WARNING` and above. `--author all` adds the rest of Hassette's lines. The Author column marks Hassette's lines `framework`. `--author app` and `--author framework` show only one side.
 
-`--level error` shows only lines at that exact level, not that level and above. The level is case-insensitive, and an unknown level exits with the server's error. Hassette's own lines below `WARNING` stay hidden under `--level` too, so `--level info --author all` is needed to see its `INFO` lines.
+`--level error` shows only lines at that exact level, not that level and above. The level is case-insensitive, and an unknown level exits with the server's error. Hassette's own lines below `WARNING` stay hidden under `--level` too, so add `--author framework` or `--author all` to see its `INFO` lines.
 
 `--around` shows what was logged around a past moment, with the time of each line. It takes the same times as [`hassette timeline`](#hassette-timeline), so the two can be read side by side:
 

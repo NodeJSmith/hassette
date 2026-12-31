@@ -115,7 +115,8 @@ LevelArg = Annotated[
     Parameter(
         name=["--level"],
         help="Show only log lines at this level (DEBUG, INFO, WARNING, ERROR, CRITICAL; case-insensitive). "
-        "Exact match, not a minimum. Hassette's own lines below WARNING stay hidden unless --author is 'all'.",
+        "Exact match, not a minimum. Hassette's own lines below WARNING stay hidden "
+        "unless --author is 'framework' or 'all'.",
     ),
 ]
 

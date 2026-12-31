@@ -380,7 +380,7 @@ class HassetteClient:
             limit: The most records to return.
             app_key: Only records emitted by this app. ``"__hassette__"`` selects the records no app owns.
             instance_name: Only records emitted by this app instance; requires ``app_key``.
-            level: Only records at this level. Framework lines below WARNING also need ``author="all"``.
+            level: Only records at this level. Framework lines below WARNING also need ``author``.
             since: Only records at or after this Unix timestamp.
             until: Only records at or before this Unix timestamp.
             execution_id: Only records emitted during this handler or job execution.

@@ -511,7 +511,7 @@ Show recent log entries, or those around a moment, newest first.
 │                      framework, all]                                                             │
 │ LEVEL --level        Show only log lines at this level (DEBUG, INFO, WARNING, ERROR, CRITICAL;   │
 │                      case-insensitive). Exact match, not a minimum. Hassette's own lines below   │
-│                      WARNING stay hidden unless --author is 'all'.                               │
+│                      WARNING stay hidden unless --author is 'framework' or 'all'.                │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
 ╭─ Global Options ─────────────────────────────────────────────────────────────────────────────────╮
 │ --config-dir PATH             Directory to read hassette.toml and .env from, and the default     │
