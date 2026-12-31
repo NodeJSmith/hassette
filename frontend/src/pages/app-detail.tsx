@@ -375,8 +375,8 @@ export function AppDetailPage({ params }: Props) {
               </p>
             )}
             <Activity
-              // A new link starts over, so its run is the open one.
-              key={`${instanceName ?? ""} ${execId ?? ""}`}
+              // Another app starts over, and so does a new link, so its run is the open one.
+              key={`${appKey} ${instanceName ?? ""} ${execId ?? ""}`}
               appKey={appKey}
               instanceName={instanceName}
               lines={lines}

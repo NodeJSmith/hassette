@@ -2,7 +2,7 @@ import { act, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { describe, expect, it, vi } from "vitest";
-import { Router } from "wouter";
+import { Router, useRoute } from "wouter";
 import { memoryLocation } from "wouter/memory-location";
 
 import type { AppManifest, ListenerData, TimelineEntry } from "../api/endpoints";
@@ -426,6 +426,93 @@ describe("AppDetailPage", () => {
 
       await waitFor(() => expect(openRun()).toEqual([activityRuns()[0]]));
     });
+  });
+
+  it("starts over on another app, rather than keeping the run open from the last one", async () => {
+    const boom = run("00000000-0000-7000-8000-000000000009", 30, { status: "error", error_message: "Boom" });
+    const others = { ...boom, app_key: "other_app" };
+    setup();
+    server.use(
+      http.get("/api/timeline", ({ request }) => {
+        const entries = new URL(request.url).searchParams.get("app_key") === "other_app" ? [others] : [failedRun];
+        return HttpResponse.json({ entries, next_cursor: null, live_losses: {}, heartbeat_interval_seconds: 30 });
+      }),
+    );
+    function AnyApp() {
+      const [, params] = useRoute("/apps/:key");
+      return <AppDetailPage params={{ key: params?.key ?? "" }} />;
+    }
+    const location = memoryLocation({ path: "/apps/other_app" });
+    renderWithAppState(
+      <Router hook={location.hook} searchHook={location.searchHook}>
+        <AnyApp />
+      </Router>,
+      { queryClient: createQueryClient(), storeOverrides: { restartEpochSeconds: NOW - 3600 } },
+    );
+    const onlyRun = async (error: string) => {
+      await waitFor(() => expect(screen.getByTestId("opened-run").textContent).toContain(error));
+      expect(activityRuns()).toHaveLength(1);
+    };
+    await onlyRun("Boom");
+    // Both are loaded from here on, so nothing but the app changes.
+    act(() => location.navigate("/apps/test_app"));
+    await onlyRun("lamp");
+
+    act(() => location.navigate("/apps/other_app"));
+
+    await onlyRun("Boom");
+  });
+
+  describe("rows the reader opened", () => {
+    const openRows = () => activityRuns().map((row) => within(row).queryByTestId("opened-run") !== null);
+
+    async function openBoth() {
+      const client = createTestQueryClient();
+      setup();
+      renderPage(undefined, undefined, client);
+      await waitFor(() => expect(openRows()).toEqual([false, true]));
+      await userEvent.click(within(activityRuns()[0]).getByRole("button", { expanded: false }));
+      expect(openRows()).toEqual([true, true]);
+      return client;
+    }
+
+    it("stay open in another time range, and no other one opens", async () => {
+      await openBoth();
+      const newest = run("00000000-0000-7000-8000-000000000003", 5, { status: "error", error_message: "Boom" });
+
+      setup({ entries: [newest, goodRun, failedRun] });
+      act(() => useAppStore.setState({ timePreset: "7d" }));
+
+      await waitFor(() => expect(openRows()).toEqual([false, true, true]));
+    });
+
+    it("leave the rest alone when one is no longer listed", async () => {
+      const client = await openBoth();
+
+      setup({ entries: [failedRun] });
+      await act(() => client.invalidateQueries());
+
+      await waitFor(() => expect(openRows()).toEqual([true]));
+    });
+  });
+
+  it("says so when the app can't be read", async () => {
+    setup();
+    server.use(http.get("/api/apps/:app_key", () => HttpResponse.json({ detail: "no such app" }, { status: 404 })));
+    renderPage();
+
+    expect((await screen.findByRole("alert")).textContent).toContain("no such app");
+  });
+
+  it("says in the table when what each handler called can't be read", async () => {
+    setup({ entries: [goodRun] });
+    server.use(
+      http.get("/api/telemetry/app/:app_key/last-runs", () => HttpResponse.json({ detail: "locked" }, { status: 503 })),
+    );
+    renderPage();
+
+    const row = await screen.findByTestId("handler-line-on_motion");
+    await waitFor(() => expect(row.textContent).toContain("Couldn't read the runs"));
   });
 
   it("opens quick repeats one at a time, the latest first", async () => {

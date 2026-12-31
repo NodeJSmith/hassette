@@ -154,3 +154,12 @@ describe("findOpened", () => {
     expect(reopened(before, at, after)).toEqual(expected);
   });
 });
+
+describe("openedRow", () => {
+  it("doesn't number a run from a search, whose list has only the matches", () => {
+    const [row] = activityRows([run(100, { status: "error" })], name);
+
+    expect(openedRow(row, { since: null, folded: false }).shown?.nth).toBeNull();
+    expect(openedRow(row, { since: null, folded: true }).shown?.nth).toBe(1);
+  });
+});

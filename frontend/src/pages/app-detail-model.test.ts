@@ -71,6 +71,12 @@ describe("headlineFor", () => {
     expect(text.count).toBe("3 of 9 runs failed.");
   });
 
+  it("says a run that took too long timed out", () => {
+    const text = headline({ problem: { kind: "failed", entry: entry({ status: "timed_out" }) }, stopped: "Stopped." });
+
+    expect(sentenceText(text.detail)).toContain("water_if_dry timed out at 10:05:33 AM.");
+  });
+
   it.each([
     [{ total: 77, failed: 77 }, "All 77 runs failed."],
     [{ total: 2, failed: 2 }, "Both runs failed."],
