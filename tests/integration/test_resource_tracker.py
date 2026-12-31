@@ -47,6 +47,8 @@ LATE_TEARDOWN_TEST = textwrap.dedent(
     """
 )
 
+INTERRUPTED_LATE_TEARDOWN_TEST = LATE_TEARDOWN_TEST + "    raise KeyboardInterrupt\n"
+
 INTERRUPTED_AND_LEAKING_TEST = textwrap.dedent(
     """
     from concurrent.futures import ThreadPoolExecutor
@@ -134,3 +136,11 @@ def test_leak_keeps_the_status_of_an_interrupted_session(tmp_path: Path, args: t
 
     assert result.returncode == pytest.ExitCode.INTERRUPTED, result.stdout + result.stderr
     assert "UNCLOSED: 1" in result.stdout
+
+
+@pytest.mark.parametrize("args", [("-p", "no:xdist"), ("-n", "2")], ids=["single-process", "xdist"])
+def test_fixture_torn_down_after_an_interrupt_is_not_a_leak(tmp_path: Path, args: tuple[str, ...]) -> None:
+    result = run_pytest(tmp_path, INTERRUPTED_LATE_TEARDOWN_TEST, *args)
+
+    assert result.returncode == pytest.ExitCode.INTERRUPTED, result.stdout + result.stderr
+    assert "RESOURCE LEAK REPORT" not in result.stdout

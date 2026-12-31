@@ -330,10 +330,12 @@ def pytest_testnodedown(node: typing.Any, error: object | None) -> None:  # noqa
         _worker_results.append(results)
 
 
+@pytest.hookimpl(trylast=True)
 def pytest_sessionfinish(session: pytest.Session, exitstatus: int) -> None:
     # Read here rather than in a session fixture's teardown: fixtures other plugins pull in ahead
     # of the tracker (e.g. the e2e live_server) tear down later, so a fixture would look too early
-    # and report their resources as unclosed. sessionfinish runs after all fixture teardown.
+    # and report their resources as unclosed. By sessionfinish they're torn down, except
+    # after an interrupt, when pytest's own sessionfinish hook does it: trylast runs this one after that.
     global _tracker
     if _tracker is None:
         return
