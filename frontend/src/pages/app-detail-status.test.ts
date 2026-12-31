@@ -35,6 +35,16 @@ describe("statusText", () => {
   });
 });
 
+describe("statusText of several instances", () => {
+  it("says where a disabled app that was started by hand is turned off", () => {
+    const instances = ["a", "b"].map((instance_name) => createInstance({ instance_name, status: "running" }));
+    const off = createAppSummary({ enabled: false, status: "running", instances });
+    expect(statusText(off, appState(off, undefined, LIVE), [], NOW_MS)).toBe(
+      "All 2 running. Turned off in the config.",
+    );
+  });
+});
+
 describe("notWorkingOf", () => {
   const failed = createAppSummary({
     status: "failed",

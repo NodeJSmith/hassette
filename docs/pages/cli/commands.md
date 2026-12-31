@@ -159,7 +159,7 @@ hassette app stop my-app --yes
 
 ### `hassette app reload <key>`
 
-Stops an app and starts it again, or a specific instance with `--instance`. Prompts for confirmation unless `--yes` is passed. Like `start`, it uses the code Hassette already loaded, and works on a failed app too. An app or instance you stopped [stays stopped](../web-ui/manage-apps.md#how-long-a-stop-lasts), and the command says so. Use `start` to run it again. To load an edited file, use [`--changed`](#hassette-app-reload-changed). See [When Code Edits Take Effect](../web-ui/manage-apps.md#when-code-edits-take-effect).
+Stops an app and starts it again, or a specific instance with `--instance`. Prompts for confirmation unless `--yes` is passed. Like `start`, it uses the code Hassette already loaded, and works on a failed app too. An app or instance that isn't running [stays stopped](../web-ui/manage-apps.md#how-long-a-stop-lasts), and the command says so. Use `start` to run it again. To load an edited file, use [`--changed`](#hassette-app-reload-changed). See [When Code Edits Take Effect](../web-ui/manage-apps.md#when-code-edits-take-effect).
 
 ```bash
 hassette app reload my-app --yes

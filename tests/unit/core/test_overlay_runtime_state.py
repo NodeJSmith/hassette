@@ -99,14 +99,16 @@ class TestOverlayRuntimeState:
             (False, True, False, True, AppStatus.FAILED, None),
             (True, True, False, True, AppStatus.DEGRADED, None),
             (True, True, True, True, AppStatus.BLOCKED, BlockReason.ONLY_APP.value),
-            (True, True, True, False, AppStatus.DISABLED, BlockReason.ONLY_APP.value),
+            (True, True, True, False, AppStatus.BLOCKED, BlockReason.ONLY_APP.value),
+            (False, False, True, False, AppStatus.DISABLED, BlockReason.ONLY_APP.value),
         ],
         ids=[
             "nothing_tracked_is_stopped",
             "failed_beats_stopped",
             "running_plus_failed_is_degraded",
             "blocked_beats_running_and_failed",
-            "disabled_beats_everything",
+            "disabled_does_not_hide_what_is_tracked",
+            "disabled_beats_blocked_when_nothing_is_tracked",
         ],
     )
     def test_status_priority_ladder(
@@ -123,9 +125,8 @@ class TestOverlayRuntimeState:
     ) -> None:
         """Derived status follows a strict precedence: disabled > blocked > degraded > failed > stopped.
 
-        Each row adds one more runtime condition on top of the row above it and asserts the
-        higher-priority status wins, so the table reads as the precedence order itself. `blocked`
-        stays visible in `block_reason` even once `disabled` outranks it for `status`.
+        Disabled applies only while nothing is tracked. `blocked` stays visible in `block_reason` even when
+        `disabled` outranks it for `status`.
         """
         manifest = create_app_manifest(expected_status, tmp_path, enabled=enabled)
         registry.set_manifests({manifest.app_key: manifest})

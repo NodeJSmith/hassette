@@ -47,14 +47,17 @@ export const queryKeys = {
     base: (appKey: string, instanceName: string | undefined) =>
       ["app-listeners", appKey, instanceName ?? null] as const,
     prefix: (appKey: string) => ["app-listeners", appKey] as const,
+    all: () => ["app-listeners"] as const,
   },
   appJobs: {
     base: (appKey: string, instanceName: string | undefined) => ["app-jobs", appKey, instanceName ?? null] as const,
     prefix: (appKey: string) => ["app-jobs", appKey] as const,
+    all: () => ["app-jobs"] as const,
   },
   lastRuns: {
     base: (appKey: string, instanceName: string | undefined) => ["last-runs", appKey, instanceName ?? null] as const,
     prefix: (appKey: string) => ["last-runs", appKey] as const,
+    all: () => ["last-runs"] as const,
   },
   restarts: () => ["restarts"] as const,
   diagnosticsDatabase: () => ["diagnostics-database"] as const,

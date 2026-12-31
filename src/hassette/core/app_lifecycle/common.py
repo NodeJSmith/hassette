@@ -30,6 +30,9 @@ ALREADY_STOPPED_REASON = "already stopped"
 CLEARED_FAILURE_REASON = "was not running; cleared its failure"
 """A stop's success reason for a target that held only a failure entry."""
 
+NOT_RUNNING_REASON = "it wasn't running, so start it to run it"
+"""A reload's reason for an instance that wasn't running and wasn't stopped by hand, which it leaves stopped."""
+
 LEFT_STOPPED_REASON = "it was stopped on purpose, so start it to run it again"
 """A reload's reason for an instance stopped by hand, which it leaves stopped."""
 
@@ -85,7 +88,7 @@ class ActionOutcomes:
         self._write(name, OutcomeResult.SUCCEEDED, reason, needs_restart=False, unchanged=True)
 
     def left_stopped(self, name: str, reason: str) -> None:
-        """Record that a reload left the instance stopped, as the user had asked."""
+        """Record that a reload left the instance stopped, because the user stopped it or it wasn't running."""
         self._write(name, OutcomeResult.SUCCEEDED, reason, needs_restart=False, left_stopped=True)
 
     def failed(self, name: str, reason: str, *, needs_restart: bool = False) -> None:

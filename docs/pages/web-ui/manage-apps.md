@@ -45,7 +45,7 @@ On the Apps page, an app with several instances has a row that counts how many a
 
 The app has one page, which covers all instances together: one row per handler, and each run names its instance. When only one instance has a failure or refused call in a row, the row says which.
 
-The top of the page says how many instances are running and what each other one is doing. With **All** picked in the **Instance** dropdown, each button says how many instances it covers, and **Start** names the instance it would start, or counts them. **Reload** leaves an instance you stopped [stopped](#how-long-a-stop-lasts), and counts or names only the instances it will reload. When the action fails on some instances, the message lists each one with its reason, then the ones that succeeded.
+The top of the page says how many instances are running and what each other one is doing. With **All** picked in the **Instance** dropdown, each button says how many instances it covers, and **Start** names the instance it would start, or counts them. **Reload** leaves an instance that isn't running [stopped](#how-long-a-stop-lasts), and counts or names only the instances it will reload. When the action fails on some instances, the message lists each one with its reason, then the ones that succeeded.
 
 Picking an instance in the dropdown narrows the page to it, and the header's buttons then act on that instance alone.
 
@@ -59,7 +59,7 @@ Action buttons appear at the top of an app's page. Which buttons appear depends 
 |--------|---------------|-------------|
 | **Start** | `STOPPED`, `FAILED`, or `DISABLED` | Starts the app's instances that aren't running, on the code Hassette already loaded. See [When Code Edits Take Effect](#when-code-edits-take-effect). |
 | **Stop** | `RUNNING` or `DEGRADED` | Shuts the app down gracefully and cancels its scheduled jobs. The app [stays stopped](#how-long-a-stop-lasts) until you start it. |
-| **Reload** | `RUNNING` or `DEGRADED` | Stops the app and starts it again, on the code Hassette already loaded. An instance you stopped [stays stopped](#how-long-a-stop-lasts). Hassette itself keeps running. See [When Code Edits Take Effect](#when-code-edits-take-effect). |
+| **Reload** | `RUNNING` or `DEGRADED` | Stops the app and starts it again, on the code Hassette already loaded. An instance that isn't running [stays stopped](#how-long-a-stop-lasts). Hassette itself keeps running. See [When Code Edits Take Effect](#when-code-edits-take-effect). |
 
 With several instances and **All** picked, **Start** is also offered while some run and others don't.
 
@@ -85,7 +85,7 @@ An app or instance you stop stays stopped. Saving its code or config doesn't bri
 - you turn `enabled` on in its config, with `autostart = true`, and Hassette loads the edit
 - Hassette restarts, if the app has `autostart = true`
 
-No reload brings it back: not **Reload**, **Reload changed**, **Reload all**, their CLI and API forms, or an [automatic reload](#when-code-edits-take-effect). A reload does start what you didn't stop, such as an instance that failed or an app with `autostart = false` that you name.
+No reload brings it back: not **Reload**, **Reload changed**, **Reload all**, their CLI and API forms, or an [automatic reload](#when-code-edits-take-effect). **Reload** also leaves alone an instance that never ran, such as one in an app with `autostart = false`, and says to start it instead. It does try a failed instance again.
 
 A new instance added to an app you stopped as a whole stays stopped too. When you stopped instances one at a time, a new or renamed instance has no stop of its own, so it starts as its config says. Removing a stopped instance from the config forgets its stop.
 
@@ -162,7 +162,7 @@ An app's detail view shows its current lifecycle state. When more than one appli
 
 | State | Meaning |
 |-------|---------|
-| `DISABLED` | The app has `enabled = false` in `hassette.toml`. **Start** runs its instances until you stop them or Hassette restarts. The app then shows as running, and its page offers **Stop** and **Reload**. Setting `enabled = true` in config makes the change permanent. |
+| `DISABLED` | The app has `enabled = false` in `hassette.toml` and none of its instances run. **Start** runs them until you stop them or Hassette restarts. The app then shows what it is doing, such as `RUNNING` or `FAILED`. Setting `enabled = true` in config makes the change permanent. |
 | `BLOCKED` | Hassette is restricted to a different set of apps via [`hassette run --app <key>`](../core-concepts/apps/index.md#restricting-which-apps-run), so this app is excluded. The block lasts for the life of the process. |
 | `DEGRADED` | A multi-instance app has at least one failed instance and at least one that is still running, starting or stopping. The app is partially working — check which instance failed on the [app's page](#multi-instance-apps). |
 | `FAILED` | The app encountered an unhandled error. The headline on the app's page shows the error, with **Show traceback** under it. |

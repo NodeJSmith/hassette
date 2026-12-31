@@ -152,7 +152,7 @@ class TestAppStatusRollup:
         statuses = set(present)
         live = statuses - {ResourceStatus.FAILED}
         conditions = {
-            AppStatus.DISABLED: not enabled,
+            AppStatus.DISABLED: not enabled and not statuses,
             AppStatus.BLOCKED: blocked,
             AppStatus.DEGRADED: ResourceStatus.FAILED in statuses and bool(live),
             AppStatus.FAILED: ResourceStatus.FAILED in statuses,
@@ -176,12 +176,22 @@ class TestAppStatusRollup:
         registry.set_manifests({})
         assert registry.app_status(APP_KEY) is AppStatus.STOPPING
 
-    def test_config_states_win(self, registry: AppRegistry) -> None:
+    def test_a_block_wins(self, registry: AppRegistry) -> None:
         seed_instances(registry, [ResourceStatus.FAILED])
         registry.block_app(APP_KEY, BlockReason.ONLY_APP)
         assert registry.app_status(APP_KEY) is AppStatus.BLOCKED
         registry.set_manifests({APP_KEY: make_manifest_obj(APP_KEY, enabled=False)})
+        assert registry.app_status(APP_KEY) is AppStatus.BLOCKED
+
+    @pytest.mark.parametrize("status", [ResourceStatus.RUNNING, ResourceStatus.FAILED])
+    def test_a_disabled_app_started_by_hand_shows_what_it_is_doing(
+        self, registry: AppRegistry, status: ResourceStatus
+    ) -> None:
+        registry.set_manifests({APP_KEY: make_manifest_obj(APP_KEY, enabled=False)})
         assert registry.app_status(APP_KEY) is AppStatus.DISABLED
+
+        seed_instances(registry, [status])
+        assert registry.app_status(APP_KEY) == status.value
 
 
 class TestDeltaAgreesWithSnapshot:

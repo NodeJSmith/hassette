@@ -658,6 +658,10 @@ describe("useWebSocket", () => {
     expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ["manifest"] });
     expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ["app-grid"] });
     expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ["system-status"] });
+    // The app page's tables: a started app registers handlers and jobs, a stopped one has none.
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ["app-listeners"] });
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ["app-jobs"] });
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ["last-runs"] });
   });
 
   it("invalidates the system-status and config queries on config_read", () => {

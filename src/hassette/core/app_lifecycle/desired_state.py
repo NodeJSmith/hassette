@@ -1,6 +1,7 @@
 """What an app instance is built from, and what the user last asked for by hand: a pass compares apps with these."""
 
 from collections import defaultdict
+from collections.abc import Collection
 from dataclasses import dataclass, replace
 from enum import StrEnum
 from pathlib import Path
@@ -67,19 +68,17 @@ class HandIntents:
         else:
             self._records[app_key][instance_name] = record
 
-    def record_reload(self, app_key: str, instance_name: str | None, record: IntentRecord) -> None:
-        """Store what a reload asks: run whatever it covers that wasn't stopped by hand. Only a start lifts a stop.
+    def record_reload(
+        self, app_key: str, instance_name: str | None, record: IntentRecord, tracked: Collection[str]
+    ) -> None:
+        """Store what a reload asks: run each instance it covers that is ``tracked`` and wasn't stopped by hand.
 
-        With no hand stop on the app, this is ``record``. Otherwise the stops stay as they are, the whole app's
-        included, and each instance not stopped gets a record of its own.
+        Only a start runs an instance that is stopped or never ran, so a reload leaves the whole app's record as it is:
+        that one also covers instances which aren't tracked.
         """
-        records = self._records.get(app_key, {})
-        if all(existing.intent is not Intent.STOPPED for existing in records.values()):
-            self.record(app_key, instance_name, record)
-            return
         for name in record.inputs if instance_name is None else [instance_name]:
-            if self.get(app_key, name) is not Intent.STOPPED:
-                records[name] = record
+            if name in tracked and self.get(app_key, name) is not Intent.STOPPED:
+                self.record(app_key, name, record)
 
     def get(self, app_key: str, instance_name: str) -> Intent | None:
         """What the user last asked of this instance by hand: its own record, else its app's, else ``None``."""

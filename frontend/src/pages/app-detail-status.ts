@@ -65,7 +65,7 @@ export function statusText(
   if (manifest.in_current_config === false) return "Not in the config";
   const words = HEADER_WORDS[state.status] ?? state.status;
   const names = state.instances.map((instance) => instance.instance_name);
-  if (names.length > 1) return severalText(state, changes, nowMs);
+  if (names.length > 1) return severalText(manifest, state, changes, nowMs);
   if (state.status !== "running") return words;
   return `${words}${since(names, changes, nowMs)}`;
 }
@@ -83,10 +83,10 @@ function since(names: readonly string[], changes: readonly TimelineEntry[], nowM
 }
 
 /** Several instances at once: how many run, and what the others are doing. */
-function severalText(state: AppState, changes: readonly TimelineEntry[], nowMs: number): string {
+function severalText(manifest: AppManifest, state: AppState, changes: readonly TimelineEntry[], nowMs: number): string {
   if (state.status === "blocked") return HEADER_WORDS.blocked;
   const running = state.all.filter((instance) => instance.status === "running" && !instance.needsRestart);
-  const off = state.status === "disabled" ? ` ${HEADER_WORDS.disabled}.` : "";
+  const off = manifest.enabled ? "" : ` ${HEADER_WORDS.disabled}.`;
   if (running.length === state.all.length) {
     const names = running.map((instance) => instance.name);
     return `All ${running.length} running${since(names, changes, nowMs)}${off && `.${off}`}`;
