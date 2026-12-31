@@ -165,6 +165,14 @@ def test_says_where_the_list_starts_when_it_stops_at_the_ceiling(cli_client_fact
     assert f"Rows before {fmt_date_clock(11)} were left out. Narrow --window or filter with --app." in notes
 
 
+def test_doesnt_suggest_a_filter_already_in_use(cli_client_factory: CLIClientFactory) -> None:
+    client = cli_client_factory.build(httpx.MockTransport(PagedServer(TIMELINE_ROW_CEILING + 10)))
+
+    notes = " ".join(runner.stderr(client, cmd_timeline, app="porch").split())
+
+    assert "were left out. Narrow --window." in notes
+
+
 def test_limit_caps_the_rows_across_pages(cli_client_factory: CLIClientFactory) -> None:
     server = PagedServer(2000)
     client = cli_client_factory.build(httpx.MockTransport(server))

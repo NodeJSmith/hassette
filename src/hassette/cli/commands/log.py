@@ -48,11 +48,11 @@ LOG_COLUMNS: list[cli_output.Column] = [
     cli_output.Column("message", "Message", wrap=True, overflow="fold", row_formatter=fmt_log_message),
 ]
 
-AROUND_LOG_COLUMNS: list[cli_output.Column] = [
+WINDOW_LOG_COLUMNS: list[cli_output.Column] = [
     cli_output.Column("timestamp", "When", formatter=fmt_date_clock),
     *LOG_COLUMNS[1:],
 ]
-"""``LOG_COLUMNS`` with the time of each line, which places it against the moment asked about."""
+"""``LOG_COLUMNS`` with the time of each line, for a listing of a window rather than of what just happened."""
 
 EXECUTION_LOG_COLUMNS: list[cli_output.Column] = [
     cli_output.Column("timestamp", "When", formatter=fmt_relative_time),
@@ -108,7 +108,7 @@ def cmd_log(
     until: float | None = None
     if in_window:
         since, until = window_bounds(around, window)
-        # The newest lines fill the limit first, so a low one would leave out the moment asked about.
+        # The newest lines fill the limit first, so a low one would leave out the start of the window.
         limit = MAX_LOG_LIMIT if limit is None else limit
     raw: list[Any] = client.get(
         "/api/logs/recent",
@@ -124,10 +124,12 @@ def cmd_log(
         ),
     )
     entries = parse_wire_list(LogEntry, raw)
-    cli_output.render_table(entries, AROUND_LOG_COLUMNS if in_window else LOG_COLUMNS, json_mode=ctx.json_mode)
-    if in_window and entries and len(entries) == limit and not ctx.json_mode:
+    if until is not None and entries and entries[0].timestamp > until:
+        client.error_usage("This server is too old for --around. Upgrade Hassette there, or use --since")
+    cli_output.render_table(entries, WINDOW_LOG_COLUMNS if in_window else LOG_COLUMNS, json_mode=ctx.json_mode)
+    if in_window and entries and len(entries) == limit:
         start = fmt_date_clock(entries[-1].timestamp)
-        fix = left_out_hint(can_raise_limit=len(entries) < MAX_LOG_LIMIT)
+        fix = left_out_hint(can_raise_limit=len(entries) < MAX_LOG_LIMIT, app=app)
         cli_output.stderr_console.print(
             f"Lines before {start} may have been left out. {fix}", highlight=False, markup=False
         )

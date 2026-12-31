@@ -62,13 +62,13 @@ def convert_duration(value: str) -> int:
     return int(match.group(1)) * _RELATIVE_MULTIPLIERS[match.group(2)]
 
 
-def convert_since(value: str) -> float:
-    """Convert a --since value to a Unix epoch float.
+def convert_since(value: str, flag: str = "--since") -> float:
+    """Convert a ``--since`` or ``--around`` value to a Unix epoch float; ``flag`` names it in errors.
 
     Raises ValueError with a descriptive message on invalid input.
     """
     if not value:
-        raise ValueError(f"Empty --since value. {_INVALID_FORMATS_HINT}")
+        raise ValueError(f"Empty {flag} value. {_INVALID_FORMATS_HINT}")
 
     if _RELATIVE_PATTERN.match(value):
         return now_epoch() - convert_duration(value)
@@ -81,7 +81,7 @@ def convert_since(value: str) -> float:
         except ValueError:
             continue
 
-    raise ValueError(f"Invalid --since value: {value!r}. {_INVALID_FORMATS_HINT}")
+    raise ValueError(f"Invalid {flag} value: {value!r}. {_INVALID_FORMATS_HINT}")
 
 
 SinceArg = Annotated[
@@ -160,9 +160,8 @@ AroundArg = Annotated[
     float | None,
     Parameter(
         name=["--around"],
-        converter=lambda _, tokens: convert_since(tokens[0].value),
-        help="The moment to look around: a timestamp (2026-05-22T14:00:00, local time) or how long ago (2h). "
-        "Omit to look back from now.",
+        converter=lambda _, tokens: convert_since(tokens[0].value, "--around"),
+        help="The moment to look around: a timestamp (2026-05-22T14:00:00, local time) or how long ago (2h).",
     ),
 ]
 
@@ -171,8 +170,8 @@ WindowArg = Annotated[
     Parameter(
         name=["--window"],
         converter=lambda _, tokens: convert_duration(tokens[0].value),
-        help="How far either side of --around to look, or how far back from now without it, such as 30s, "
-        "15m (the default) or 2h.",
+        help="How far either side of --around to look (15m by default), or without it, how far back from now. "
+        "Such as 30s, 15m or 2h.",
     ),
 ]
 
@@ -185,6 +184,9 @@ def window_bounds(around: float | None, window: int | None) -> tuple[float, floa
     return around - reach, around + reach
 
 
-def left_out_hint(*, can_raise_limit: bool) -> str:
+def left_out_hint(*, can_raise_limit: bool, app: str | None) -> str:
     """How to see what a limit cut from a window."""
-    return f"{'Raise --limit, narrow' if can_raise_limit else 'Narrow'} --window or filter with --app."
+    ways = ["raise --limit"] if can_raise_limit else []
+    ways += ["narrow --window"] if app is not None else ["narrow --window", "filter with --app"]
+    text = f"{', '.join(ways[:-1])} or {ways[-1]}" if len(ways) > 1 else ways[0]
+    return f"{text[0].upper()}{text[1:]}."

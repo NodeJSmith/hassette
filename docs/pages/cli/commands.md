@@ -441,7 +441,7 @@ The list is newest first here too. If the window holds more lines than `--limit`
 | `--instance <name>`    | With `--app`, only this instance.        |
 | `--since <duration>`   | Time window filter. Can't be combined with `--around` or `--window`. |
 | `--around <time>`      | The moment to look around, in the [`--since` formats](#--since-format). |
-| `--window <duration>`  | How far either side of `--around` to look, or how far back from now without it. `--around` alone looks 15 minutes either side. |
+| `--window <duration>`  | How far either side of `--around` to look (15 minutes by default), or how far back from now without it. An older server that can't end a list at a past moment gets an error. |
 | `--limit <n>`          | Maximum number of entries to return. Defaults to 100, or with `--around` or `--window` to 2000, the most the server returns. |
 | `--author <author>`    | Filters by `app`, `framework`, or `all`. |
 | `--level <level>`      | Shows only lines at this level.          |
@@ -606,10 +606,12 @@ These flags appear across multiple commands.
 
 | Flag                   | Format                       | Commands                                                     | Description                                                                                                                                 |
 | ---------------------- | ---------------------------- | ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| `--app <key>`          | string                       | `listener`, `job`, `log`, `blocking`                         | Filters results to a specific app key.                                                                                                      |
+| `--app <key>`          | string                       | `listener`, `job`, `log`, `timeline`, `blocking`             | Filters results to a specific app key.                                                                                                      |
 | `--instance <name>`    | string                       | `listener`, `job`, `log`, `timeline`, `blocking`, `app health`, `app activity`, `app start`, `app stop`, `app reload`, `app debug` | Filters to (read commands) or targets (action commands) a specific app instance by name. Requires `--app` for `listener`/`job`/`log`/`timeline`/`blocking`; requires the positional `<key>` for all `app` subcommands.         |
 | `--since <duration>`   | relative or absolute         | `listener`, `job`, `log`, `blocking`, `app health`, `app activity` | Time window for filtering. See [`--since` format](#--since-format).                                                                         |
 | `--limit <n>`          | integer                      | `log`, `timeline`, `execution`, `app activity`, per-ID commands | Maximum number of records to return.                                                                                                        |
+| `--around <time>`      | relative or absolute         | `log`, `timeline`                                            | The moment to look around. |
+| `--window <duration>`  | relative                     | `log`, `timeline`                                            | How far either side of `--around` to look (15 minutes by default), or how far back from now without it. |
 | `--source-tier <tier>` | `app`, `framework`, or `all` | `listener`, `job`, `app health`                              | Filters by source tier. `app` returns user automation records. `framework` returns internal Hassette component records. `all` returns both. |
 | `--author <author>`    | `app`, `framework`, or `all` | `log`, `execution`                                           | Filters log lines by who wrote them. `app` returns lines from app code. `framework` returns lines Hassette wrote. `all` returns both. Omitted, it returns app lines plus framework lines at WARNING and above. |
 | `--json`               | n/a                          | all commands                                                 | Outputs as JSON. See [Output Modes](configuration.md#output-modes).                                                                         |

@@ -59,7 +59,7 @@ def fmt_app(entry: TimelineEntry) -> str:
 
 
 def describe_run(entry: TimelineRun) -> str:
-    """The handler, how it ended, its trigger, its calls and its error, and its ID if something went wrong."""
+    """The handler, how it ended, its trigger, its calls and its error, and its ID if it needs a look."""
     execution = entry.run.execution
     parts = [f"{fmt_handler_short(entry.run.handler.handler_method)} {execution.status}"]
     trigger = execution.trigger
@@ -75,8 +75,8 @@ def describe_run(entry: TimelineRun) -> str:
         parts.append(error)
     if trigger is not None and trigger.caused_by is not None:
         parts.append(f"same context as a write by {fmt_caused_by(trigger.caused_by)}")
-    went_wrong = execution.status in ("error", "timed_out") or execution.refused_call_count > 0
-    if went_wrong and execution.execution_id is not None:
+    needs_a_look = execution.status in ("error", "timed_out") or execution.refused_call_count > 0
+    if needs_a_look and execution.execution_id is not None:
         parts.append(f"execution {execution.execution_id}")
     return "; ".join(parts)
 
@@ -185,10 +185,11 @@ def read_window(client: HassetteCLIClient, params: dict[str, Any], limit: int) -
 
     Everything but the rows and the cursor is the first page's.
     """
-    first = page = client.get(TIMELINE_PATH, TimelineResponse, params={**params, "limit": min(limit, MAX_QUERY_LIMIT)})
-    entries = list(page.entries)
     # Counted by what was asked for: a newer server's entry types are dropped as a page is parsed.
-    asked = MAX_QUERY_LIMIT
+    asked = min(limit, MAX_QUERY_LIMIT)
+    first = client.get(TIMELINE_PATH, TimelineResponse, params={**params, "limit": asked})
+    page = first
+    entries = list(first.entries)
     while page.next_cursor is not None and asked < limit:
         size = min(limit - asked, MAX_QUERY_LIMIT)
         page = client.get(TIMELINE_PATH, TimelineResponse, params={**params, "limit": size, "cursor": page.next_cursor})
@@ -197,12 +198,12 @@ def read_window(client: HassetteCLIClient, params: dict[str, Any], limit: int) -
     return first.model_copy(update={"entries": entries, "next_cursor": page.next_cursor})
 
 
-def timeline_notes(response: TimelineResponse, *, until: float | None, with_near_misses: bool, limit: int) -> list[str]:
+def timeline_notes(response: TimelineResponse, *, until: float | None, app: str | None, limit: int) -> list[str]:
     """What a reader needs to know before taking the table as the whole story."""
     notes: list[str] = []
     if response.next_cursor is not None:
         start = f"Rows before {fmt_date_clock(response.entries[-1].ts)}" if response.entries else "Older rows"
-        notes.append(f"{start} were left out. {left_out_hint(can_raise_limit=limit < TIMELINE_ROW_CEILING)}")
+        notes.append(f"{start} were left out. {left_out_hint(can_raise_limit=limit < TIMELINE_ROW_CEILING, app=app)}")
     unclean = any(
         (isinstance(entry, TimelineSessionEnd) and entry.end == "unclean")
         or (isinstance(entry, TimelineSessionStart) and entry.previous_end == "unclean")
@@ -219,7 +220,8 @@ def timeline_notes(response: TimelineResponse, *, until: float | None, with_near
             f"The running Hassette has dropped {sum(response.live_losses.values())} records since it started "
             f"({counted}), so rows may be missing."
         )
-    if with_near_misses and (until is None or until > now_epoch() - MISS_FLUSH_SECONDS):
+    # Only a listing narrowed to one app has near misses.
+    if app is not None and (until is None or until > now_epoch() - MISS_FLUSH_SECONDS):
         notes.append(UNFLUSHED_NOTE)
     return notes
 
@@ -257,5 +259,5 @@ def cmd_timeline(
         cli_output.render_detail(response, json_mode=True)
         return
     cli_output.render_table(list(reversed(response.entries)), TIMELINE_COLUMNS, json_mode=False)
-    for note in timeline_notes(response, until=until, with_near_misses=app is not None, limit=row_limit):
+    for note in timeline_notes(response, until=until, app=app, limit=row_limit):
         cli_output.stderr_console.print(note, highlight=False, markup=False)
