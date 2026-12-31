@@ -24,6 +24,7 @@ import { SentenceText } from "@/components/new-look/run-text";
 import { Tabs } from "@/components/new-look/tabs";
 import { TEXT_LINK_CLASS } from "@/components/new-look/text-link";
 import { Traceback } from "@/components/new-look/traceback";
+import { UnreadEditsStrip } from "@/components/new-look/unread-edits-strip";
 import { ErrorAlert } from "@/components/shared/error-alert";
 import { Spinner } from "@/components/shared/spinner";
 import { useCorrectUrl } from "@/hooks/use-correct-url";
@@ -298,6 +299,7 @@ export function AppDetailPage({ params }: Props) {
         statusText={statusText(manifest, state, changes.data?.entries ?? [], nowMs)}
         onDebugChanged={() => queryClient.invalidateQueries({ queryKey: queryKeys.manifest.base(appKey) })}
       />
+      <UnreadEditsStrip />
       <Tabs label="App sections" tabs={tabs} active={tab} />
       <div role="tabpanel" id={`tabpanel-${tab}`} aria-labelledby={`tab-${tab}`}>
         {tab === "activity" && (

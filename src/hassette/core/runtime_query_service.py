@@ -20,9 +20,11 @@ from hassette_wire import (
     ServiceInfo,
     ServiceStatusData,
     SystemStatusResponse,
+    UnreadFile,
 )
 from pydantic import BaseModel
 
+from hassette.app.loader import APP_CODE
 from hassette.bus import Bus
 from hassette.core.app_lifecycle.registry import StatusChange, listed_apps, overlay_runtime_state
 from hassette.core.bus_service import BusService
@@ -42,7 +44,7 @@ from hassette.schemas.ws_queue import WsClientSignal, WsQueueItem
 from hassette.types.enums import ResourceRole, Topic
 from hassette.utils import get_version
 from hassette.utils.exception_utils import exception_message, failure_type_name
-from hassette.web.mappers import config_reload_error_from, declared_entity_from
+from hassette.web.mappers import config_reload_error_from, declared_entity_from, unread_files_from
 
 if TYPE_CHECKING:
     from hassette import Hassette
@@ -400,8 +402,12 @@ class RuntimeQueryService(Resource):
         """Return whether the app bootstrap latch is open."""
         return self.hassette.app_bootstrap_coordinator.is_released()
 
-    def get_system_status(self) -> SystemStatusResponse:
+    def get_system_status(self, *, unread_files: list[UnreadFile] | None = None) -> SystemStatusResponse:
         """Build the system status snapshot from in-memory state.
+
+        Args:
+            unread_files: What ``get_unread_files`` found. It reads the disk, so only a caller that serves the list
+                asks for it.
 
         Returns:
             The status response, with ``status`` set to ``ok`` when Home Assistant is connected and
@@ -456,11 +462,27 @@ class RuntimeQueryService(Resource):
             api_schema_version=API_SCHEMA_VERSION,
             boot_issues=boot_issues,
             config_reload_error=config_reload_error_from(self.hassette.config.state.rejected),
+            unread_files=unread_files,
+            settings_needing_restart=sorted(self.hassette.config.state.pending),
             log_queue_drops=self.hassette.pipeline_counters.get(PipelineCounter.LOG_QUEUE_OVERFLOW),
             db_write_queue_drops=self.hassette.pipeline_counters.get(PipelineCounter.LOG_DB_WRITE_QUEUE_OVERFLOW),
             log_persistence_active=self.hassette.is_log_persistence_active(),
             pending_wait_for_count=pending_wait_for_count,
         )
+
+    async def get_unread_files(self) -> list[UnreadFile] | None:
+        """The config files, then the app files, with edits that aren't in use. The one answer every surface gives.
+
+        Returns:
+            The files, or ``None`` if they couldn't be looked up.
+        """
+        state = self.hassette.config.state
+        try:
+            files = await asyncio.to_thread(lambda: {**state.unread_files(), **APP_CODE.unread_files()})
+        except Exception:
+            self.logger.exception("Could not look for edits that aren't in use")
+            return None
+        return unread_files_from(files)
 
     def collect_boot_issues(self) -> list[BootIssue]:
         """Collect boot-time issues from blocked apps, failed app instances, and pending bootstrap.

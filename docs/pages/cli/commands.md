@@ -52,6 +52,8 @@ Reports system health: connection state, uptime, app instance count, entity coun
 
 A [rejected config reload](../core-concepts/configuration/index.md#rejected-reload) adds lines below the panel. They say what's wrong and in which file. With `--json`, read the `config_reload_error` object.
 
+[Files with edits that aren't in use](../web-ui/manage-apps.md#edits-that-arent-in-use) are listed below the panel too, with the command that loads them, and so are settings that wait for a Hassette restart. With `--json`, read `unread_files` and `settings_needing_restart`.
+
 `hassette status` still connects when the local config files are invalid. It warns, then ignores those files. Pass `--server-url` if the server isn't at the default address.
 
 ```console
@@ -188,7 +190,7 @@ If `hassette.toml` is invalid, nothing is reloaded. The error names the setting 
 
 It waits until every restart has finished, however long that takes. Pressing Ctrl-C stops the command, not the reload.
 
-With `--json`, it prints `apps` and `counts`. `apps` lists what happened to each app and its instances. See [Reload changed](../web-ui/manage-apps.md#reload-changed) for what it loads and which apps it leaves alone.
+A setting that only a Hassette restart puts in use is named in the output. With `--json`, it prints `apps`, `counts` and `settings_needing_restart`. `apps` lists what happened to each app and its instances. See [Reload changed](../web-ui/manage-apps.md#reload-changed) for what it loads and which apps it leaves alone.
 
 ### `hassette app reload --all` { #hassette-app-reload-all }
 

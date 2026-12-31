@@ -10,7 +10,7 @@ from hassette.config.defaults import get_defaults_dict
 from hassette.config.helpers import get_dev_mode
 from hassette.web.config_view import build_config_view, mask_app_config, resolve_app_config_cls
 from hassette.web.dependencies import HassetteDep
-from hassette.web.mappers import config_reload_error_from, pending_restart_from, unread_files_from
+from hassette.web.mappers import config_reload_error_from, pending_restart_from
 
 if TYPE_CHECKING:
     from hassette import Hassette
@@ -46,7 +46,6 @@ async def get_config(hassette: HassetteDep) -> ConfigSchemaResponse:
         reload_error=config_reload_error_from(state.rejected),
         config_sources=sources,
         last_read_at=state.loaded_at.timestamp(),
-        unread_files=unread_files_from(state),
     )
 
 

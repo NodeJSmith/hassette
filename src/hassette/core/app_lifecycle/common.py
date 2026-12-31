@@ -45,6 +45,9 @@ NOT_IN_CONFIG_REASON = "the instance is no longer in the app's config"
 NEWER_CODE_NOTE = "newer app code is on disk but not loaded; use Reload changed to load it"
 """Added to a start's or reload's outcome when the app's file, or one it imports, changed on disk since it loaded."""
 
+UNREAD_CONFIG_NOTE = "{files} changed since Hassette last read its config; use Reload changed to load the edit"
+"""Added to a start's or reload's outcome when a TOML file changed on disk since the config was read."""
+
 STOPPED_BEFORE_INIT_REASON = "stopped before it was initialized"
 """An instance process exit reached between its registration and its initialization."""
 

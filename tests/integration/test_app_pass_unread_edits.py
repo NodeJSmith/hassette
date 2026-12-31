@@ -1,0 +1,144 @@
+"""What Hassette says about files saved since it loaded them: which they are, and when each stops being listed."""
+
+import asyncio
+import os
+from pathlib import Path
+
+import pytest
+from hassette_wire import ResourceStatus
+
+import hassette.app.loader as loader
+from hassette.app.loader import APP_CODE
+from hassette.core.app_lifecycle.common import NEWER_CODE_NOTE
+from tests.support.app_pass import AppPassTestBase
+from tests.support.helpers import HANG_GUARD_TIMEOUT_SECONDS
+
+
+def unread() -> set[str]:
+    """The names of the app files with edits that aren't loaded."""
+    return {path.name for path in APP_CODE.unread_files()}
+
+
+class TestUnreadAppFiles(AppPassTestBase):
+    async def test_an_edited_helper_is_listed_until_it_is_loaded(self) -> None:
+        self.write_helper("VALUE = 1\n")
+        (manifest,) = await self.deploy("unhelper")
+        assert unread() == set()
+
+        self.write_helper("VALUE = 2\n")
+        assert unread() == {f"{self.helper}.py"}
+        await self.handler.reload_app(manifest.app_key)
+        assert unread() == {f"{self.helper}.py"}  # an app's own reload runs the loaded code
+
+        await self.refresh()
+        assert unread() == set()
+
+    async def test_a_save_that_changes_nothing_is_not_listed(self) -> None:
+        self.write_helper("VALUE = 1\n")
+        await self.deploy("untouched")
+
+        self.write_helper("VALUE = 1\n")
+        os.utime(self.app_dir / f"{self.helper}.py", (1, 1))
+
+        assert unread() == set()
+
+    async def test_an_edit_put_back_is_no_longer_listed(self) -> None:
+        self.write_helper("VALUE = 1\n")
+        await self.deploy("unback")
+        self.write_helper("VALUE = 2\n")
+        assert unread() == {f"{self.helper}.py"}
+
+        self.write_helper("VALUE = 1\n")
+
+        assert unread() == set()
+
+    async def test_the_fix_for_a_failed_import_is_listed_until_a_start_loads_it(self) -> None:
+        self.write_helper("VALUE = oops\n")
+        (manifest,) = await self.deploy("unfix")
+        assert self.status(manifest) is ResourceStatus.FAILED
+        assert unread() == set()
+
+        self.write_helper("VALUE = 1\n")
+        assert unread() == {f"{self.helper}.py"}
+        await self.handler.start_app(manifest.app_key)
+
+        assert unread() == set()
+
+    async def test_a_deleted_file_is_listed_only_while_it_is_loaded(self) -> None:
+        self.write_helper("VALUE = 1\n")
+        await self.deploy("undeleted")
+        spare = self.app_dir / "spare.py"
+        spare.write_text("X = 1\n")
+        await self.refresh()
+
+        spare.unlink()
+        (self.app_dir / f"{self.helper}.py").unlink()
+
+        assert {path.name: saved for path, saved in APP_CODE.unread_files().items()} == {f"{self.helper}.py": None}
+
+    async def test_only_a_file_whose_time_changed_is_read_again(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        self.write_helper("VALUE = 1\n")
+        await self.deploy("unstat")
+        APP_CODE.unread_files()
+        read: list[str] = []
+        real = loader.hash_file
+
+        def counted(path: Path) -> str:
+            read.append(path.name)
+            return real(path)
+
+        monkeypatch.setattr(loader, "hash_file", counted)
+        APP_CODE.unread_files()
+        assert read == []
+
+        self.write_helper("VALUE = 22\n")
+        APP_CODE.unread_files()
+        APP_CODE.unread_files()
+        assert read == [f"{self.helper}.py"]
+
+    async def test_loading_an_edit_no_app_uses_is_announced(self) -> None:
+        """Otherwise a page open on the list would keep showing a file that has been loaded."""
+        self.write_helper("VALUE = 1\n")
+        await self.deploy("unannounced")
+        (self.app_dir / "spare.py").write_text("X = 1\n")
+        done = await self.next_load_completed()
+
+        await self.refresh()
+
+        await asyncio.wait_for(done.wait(), HANG_GUARD_TIMEOUT_SECONDS)
+        assert unread() == set()
+
+
+class TestUnreadConfigNote(AppPassTestBase):
+    async def test_a_start_or_reload_says_the_config_has_edits_it_did_not_read(self) -> None:
+        self.write_helper("VALUE = 1\n")
+        (manifest,) = await self.deploy("unconfig")
+        self.write_toml(manifest, only_apps=(manifest.app_key,))
+        bump(self.toml_file)
+
+        (outcome,) = await self.handler.reload_app(manifest.app_key)
+
+        assert outcome.reason is not None
+        assert self.toml_file.name in outcome.reason
+        assert "Reload changed" in outcome.reason
+
+        await self.refresh()
+        (outcome,) = await self.handler.reload_app(manifest.app_key)
+        assert outcome.reason is None
+
+    async def test_it_comes_with_the_note_about_newer_code(self) -> None:
+        self.write_helper("VALUE = 1\n")
+        (manifest,) = await self.deploy("unboth")
+        self.write_helper("VALUE = 2\n")
+        bump(self.toml_file)
+
+        (outcome,) = await self.handler.reload_app(manifest.app_key)
+
+        assert outcome.reason is not None
+        assert outcome.reason.startswith(f"{NEWER_CODE_NOTE}; ")
+        assert self.toml_file.name in outcome.reason
+
+
+def bump(path: Path) -> None:
+    """Give ``path`` a modification time it can't have had, however fast the test runs."""
+    os.utime(path, (path.stat().st_atime, path.stat().st_mtime + 5))

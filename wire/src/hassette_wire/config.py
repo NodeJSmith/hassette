@@ -53,7 +53,7 @@ class ConfigReloadError(BaseModel):
 
 
 class UnreadFile(BaseModel):
-    """A config file that changed after Hassette last read its settings."""
+    """A config or app file saved, added or deleted since Hassette loaded it."""
 
     model_config = ConfigDict(use_attribute_docstrings=True)
 
@@ -88,6 +88,5 @@ class ConfigSchemaResponse(BaseModel):
     """Where each setting's value in ``config_values`` came from, keyed by dotted name (``logging.log_level``).
     A setting nothing sets has the kind ``default``. App entries under ``apps`` are not listed."""
     last_read_at: float | None = None
-    """When Hassette last read its config successfully, in epoch seconds."""
-    unread_files: list[UnreadFile] = Field(default_factory=list)
-    """Config files saved, added or deleted since then, whether or not automatic reloads are on."""
+    """When Hassette last read its config successfully, in epoch seconds. ``SystemStatusResponse.unread_files`` lists
+    what was saved since."""

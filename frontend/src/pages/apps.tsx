@@ -9,6 +9,7 @@ import { Headline } from "@/components/new-look/headline";
 import { MAIN_PILL_CLASS, NewLookPage, PageTitle, PILL_CLASS } from "@/components/new-look/new-look-page";
 import { OutageStrip } from "@/components/new-look/outage-strip";
 import { NothingMatches } from "@/components/new-look/panel";
+import { UnreadEditsStrip } from "@/components/new-look/unread-edits-strip";
 import { ErrorAlert } from "@/components/shared/error-alert";
 import { ReloadAllButton } from "@/components/shared/reload-all-button";
 import { ReloadChangedButton } from "@/components/shared/reload-changed-button";
@@ -160,6 +161,7 @@ export function AppsPage() {
           </ul>
         )}
       </Headline>
+      <UnreadEditsStrip />
       <OutageStrip nowMs={nowMs} />
       {items.length > 0 && (
         <>

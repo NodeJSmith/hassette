@@ -58,6 +58,7 @@ People come here because something happened that shouldn't have, or something di
 - This is where someone starts when something is wrong, and it's the only list of every app. It does both with one flat table: no groups, no app hidden, and no app listed twice.
 - The headline counts the apps with problems and names each one as a link, with what's wrong: a failure or refused call in the time range, or an app that failed to start, is blocked or needs a restart. What a stopped app or instance did before it stopped doesn't count. Past the first few names it links to the Problems filter. The detail line counts what's running and stopped and says when Hassette last restarted.
 - When Hassette was down for a while in the time range, a strip under the headline says from when to when. No app's row can show that. An ordinary restart doesn't get one.
+- When a config file or app file was saved but isn't in use yet, a strip under the headline names the files and has its own Reload changed button. It names files, not apps, because Hassette can't tell which app a config edit is for until it reads the file. It shows only where someone edits, reloads and checks: Apps, an app's page and Config.
 - Each row says the app's status, its last action and when that was. The last action is the latest run that made a call or failed, whatever the time range, or "No calls" with the time of the latest run. A problem takes the place of the status and the last action. The full error is on the page the row opens.
 - An app with several instances has its own row, which counts how many are running, and a line under it for each instance with its own status and last action. A problem recorded by an instance that no longer exists goes on the app's row.
 - "Status" filters by Problems, Running or Stopped. An app matches when any of its instances does, and only those instances are listed. "Sort" is by name, the default, or by status: problems, then running, then stopped. An app with several instances sorts by its worst one.
@@ -69,6 +70,7 @@ People come here because something happened that shouldn't have, or something di
 - The headline or its detail line names the handler that failed or was refused.
 - For a failure, the headline also says how many of that handler's runs failed ("3 of 120 runs failed"), unless it was the only run, and links to the traceback.
 - When Hassette was down for a while in the time range, the same strip as on Apps follows the headline.
+- When saved files aren't in use yet, the same strip as on Apps sits above the tabs, so it shows on Code and Config too.
 - An app is a collection of handlers and jobs. A table gives each handler or job method one row: its name, what triggers it in plain words, what its last run did, and when. A job also shows its next run. The last run says what it called, or "No calls". A failure or refused call in the time range takes its place, with a count.
 - A trigger with many entities is shortened: it names two, then counts the rest. The change it waits for is part of the sentence ("changes to on"). Other filters aren't mentioned until the row is opened. The opened row lists every trigger and filter, the file and line, and a link to the code. For a job it lists each scheduled job with its next run and a "Run now" button.
 - Picking a handler also filters Activity to it, the same as choosing it in the Handler dropdown.
@@ -102,7 +104,7 @@ People come here because something happened that shouldn't have, or something di
 
 People come here to check what Hassette is running with, usually after changing something. The page is read-only.
 
-- The headline says whether Hassette is using the latest edit. Red is for an edit it rejected: it names the file and the mistake, says Hassette kept the older settings, and says what won't work until it's fixed. Amber is for an edit Hassette hasn't read, since it doesn't watch the file by default in production, and for a change that needs a restart. Otherwise there's no headline, only a quiet line saying when the settings were last read and how many are overridden.
+- The headline says whether Hassette is using the latest edit. Red is for an edit it rejected: it names the file and the mistake, says Hassette kept the older settings, and says what won't work until it's fixed. Amber is for a change that needs a restart. Otherwise there's no headline, only a quiet line saying when the settings were last read and how many are overridden. An edit Hassette hasn't loaded gets the same strip as on Apps, and the quiet line then doesn't claim the latest settings are in use.
 - Two lists follow, "Overrides" and "Defaults". Overrides comes first and is always open, because few settings are ever changed. A setting that was set to its default goes in Defaults, with a note saying where it's also set. Each row shows the value, with the default under it. A change that needs a restart shows the value in use, with the new one under it in amber.
 - Defaults are in closed groups that share the names of Diagnostics' parts where they cover the same thing (`src/hassette/parts.py`). Each group says what it holds and how many settings. A setting's group, plain name and one-sentence description come from the config schema (`hassette/config/setting_ui.py`).
 - A setting goes by a plain name. Opening it shows what it does, its name in the file, where it was set if anything set it, and the values it accepts when there are only a few. A default doesn't say that it's a default, since the list already does.
@@ -148,6 +150,7 @@ Each of these exists once, in `frontend/src/components/new-look/` unless another
 | Whole row as a link, or as a button that opens it, with text that can be selected | `useRowLink` in `row.tsx`, `row-toggle.tsx`, `utils/text-selection.ts` | Apps, App Detail, Logs, Config, Diagnostics |
 | Icon for what starts something | `trigger-icon.tsx` | Apps (calls to an entity) |
 | "Hassette was down" strip | `outage-strip.tsx` | Apps, App Detail |
+| "Edits that aren't in use" strip | `unread-edits-strip.tsx` | Apps, App Detail, Config |
 | Dropdown for filtering, sorting or going to a handler | `dropdown.tsx` | Apps, App Detail, Logs |
 | Search box and filter row | `filter-row.tsx` | Apps, App Detail, Logs, Config |
 | Row that opens in place | `open-row.tsx` | App Detail, Logs, Config, Diagnostics |
