@@ -30,6 +30,7 @@ from hassette.exceptions.storage import StoreKind
 from hassette.integration.declarations import Declaration, EntityState, IntegrationPlatform, encode_value
 from hassette.utils.aiosqlite_utils import (
     SQLITE_BUSY_TIMEOUT_MS,
+    SQLITE_BUSY_TIMEOUT_SECONDS,
     check_file,
     close_connection_pair,
     connect_daemon,
@@ -217,7 +218,7 @@ class EntityStore:
         # A missing file starts empty. read_only_uri() raises rather than creating one, so a file deleted after this
         # check fails the open instead of loading as empty; Hassette never deletes it.
         documents = await self.read_documents() if self.path.exists() else []
-        self.conn = await connect_daemon(self.path, isolation_level=None, timeout=SQLITE_BUSY_TIMEOUT_MS / 1000)
+        self.conn = await connect_daemon(self.path, isolation_level=None, timeout=SQLITE_BUSY_TIMEOUT_SECONDS)
         for pragma in STATE_PRAGMAS:
             await execute_pragma_waiting(self.conn, pragma)
         await self.conn.execute(SCHEMA_DDL)
@@ -235,7 +236,7 @@ class EntityStore:
             sqlite3.Error: A read failed.
         """
         conn = await connect_daemon(
-            read_only_uri(self.path), uri=True, isolation_level=None, timeout=SQLITE_BUSY_TIMEOUT_MS / 1000
+            read_only_uri(self.path), uri=True, isolation_level=None, timeout=SQLITE_BUSY_TIMEOUT_SECONDS
         )
         try:
             has_table = await check_file(
