@@ -33,7 +33,6 @@ from hassette.core.state_proxy import StateProxy
 from hassette.event_handling import predicates as P
 from hassette.event_handling.accessors import get_path
 from hassette.events import AnyEvent
-from hassette.events.hassette import extract_exception_fields
 from hassette.integration.declarations import CommittedEntity
 from hassette.parts import SERVICE_PARTS
 from hassette.pipeline_counters import PipelineCounter
@@ -43,7 +42,7 @@ from hassette.schemas.app_snapshots import AppInstanceInfo, AppListingSnapshot, 
 from hassette.schemas.ws_queue import WsClientSignal, WsQueueItem
 from hassette.types.enums import ResourceRole, Topic
 from hassette.utils import get_version
-from hassette.utils.exception_utils import exception_message, failure_type_name
+from hassette.utils.exception_utils import exception_message, extract_exception_fields, failure_type_name
 from hassette.web.mappers import config_reload_error_from, declared_entity_from, unread_files_from
 
 if TYPE_CHECKING:

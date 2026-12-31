@@ -587,6 +587,32 @@ class TestIntent(AppPassTestBase):
 
         assert self.running(disabled).value() == 2
 
+    async def test_a_disabled_app_started_by_hand_stops_when_it_leaves_the_config(self) -> None:
+        self.write_helper("VALUE = 1\n")
+        disabled, other = await self.deploy("phandgone", "phandkept")
+        self.write_toml(edited(disabled, enabled=False), other)
+        await self.refresh()
+        await self.handler.start_app(disabled.app_key)
+
+        self.write_toml(other)
+        await self.refresh()
+
+        assert self.status(disabled) is None
+
+    async def test_enabling_an_app_started_by_hand_applies_a_config_edit_made_with_it(self) -> None:
+        self.write_helper("VALUE = 1\n")
+        (manifest,) = await self.deploy("phandon")
+        self.write_toml(edited(manifest, enabled=False))
+        await self.refresh()
+        await self.handler.start_app(manifest.app_key)
+        before = self.running(manifest)
+
+        self.write_toml(edited(manifest, app_config={"x": 1, "instance_name": manifest.app_key}))
+        await self.refresh()
+
+        assert self.running(manifest) is not before
+        assert self.running(manifest).app_config.model_dump()["x"] == 1
+
     async def test_changing_enabled_replaces_what_was_asked_by_hand(self) -> None:
         self.write_helper("VALUE = 1\n")
         (manifest,) = await self.deploy("ptoggle")
