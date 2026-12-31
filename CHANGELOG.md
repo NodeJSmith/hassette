@@ -7,164 +7,137 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [0.73.0](https://github.com/NodeJSmith/hassette/compare/v0.72.0...v0.73.0) (2026-12-31)
 
+Editing your apps no longer means restarting Hassette. **Reload changed** loads edited code, helpers and config, and restarts only the apps that use them. The web UI has been rebuilt to lead with what's wrong and what each app last did, and `hassette timeline` shows what happened around a moment. Several settings are gone, and Hassette won't start until you remove them from your config, so read the first group below before upgrading. The [Upgrading page](https://hassette.readthedocs.io/en/stable/pages/operating/upgrading/) has the full steps.
 
-### ⚠ BREAKING CHANGES
+### Breaking Changes
 
-* `telemetry_write_queue_max` under `[hassette.database]` is now `record_queue_max`, and a config with the old name stops Hassette at startup. The web API's `telemetry_unavailable` error code is now `database_unavailable`, and `TelemetryUnavailableError` in `hassette.exceptions` and `hassette-client` is now `DatabaseUnavailableError`.
-* `telemetry_write_queue_max` under `[hassette.database]` is now `record_queue_max`, and a config with the old name stops Hassette at startup. The web API's `telemetry_unavailable` error code is now `database_unavailable`, and `TelemetryUnavailableError` in `hassette.exceptions` and `hassette-client` is now `DatabaseUnavailableError`.
-* `web_api.run` and `web_api.run_ui` are removed, and the web API and web UI are always on. Delete both keys from `hassette.toml`, and the `HASSETTE__WEB_API__RUN` and `HASSETTE__WEB_API__RUN_UI` variables, or Hassette won't start. `make_test_config()` no longer turns the web API off.
-* `ui_hot_reload` under `[hassette.web_api]` is removed. A config that still sets it, even to `false`, stops Hassette at startup with the unknown-key error. Delete the line, or the `HASSETTE__WEB_API__UI_HOT_RELOAD` variable.
-* `InputDatetimeState.value` can now be a `Time`, for helpers that hold only a time, and `InputDatetimeState` no longer subclasses `DateTimeBaseState`. Loops over `self.states.input_datetime` now include those helpers, so check `isinstance(state.value, Time)` before using the value as a date and time.
-* `hassette.exceptions.SchemaVersionError` is removed. A `hassette.db` from a newer version no longer stops startup: Hassette moves it to `hassette.db.set-aside` and starts a new one. Remove any import of the exception.
-* Reload no longer starts an app or instance that is stopped or never started, in the web UI, CLI, web API, Home Assistant integration and `app_handler.reload_app()`. Use Start (`hassette app start`, `POST /api/apps/{key}/start`, `start_app()`, or `switch.turn_on` in Home Assistant) instead. A disabled app started by hand no longer reports `disabled`: read its `enabled` field to tell whether the config turns it off. `hassette.event.app_load_completed` now also fires after a start, stop or reload that changed an app.
-* `GET /api/bus/listeners` answers 422 to an `instance_name` without an `app_key`. It used to ignore the name and list every app's listeners, so send the app key with it. `framework_fields` in `GET /api/apps/{app_key}/config` no longer lists `enabled`, and is in display order instead of sorted.
-* A log line's call stack is no longer part of its `message`. Code that reads log lines from the web API, `hassette log --json` or `hassette-client` finds it in the new `stack` field instead. The `message` of a logged `HassetteBlockingIOWarning` now starts with `HassetteBlockingIOWarning:` instead of a file path and line number. Lines stored before the upgrade are unchanged.
-* Reloading an app or instance no longer starts one you stopped. Use start (`hassette app start`, the `/start` endpoints or `start_app()`) to run it again.
-* `GET /api/apps/{key}/config`, `hassette-client`'s `AppConfigResponse` and `hassette app config --json` no longer have `app_config` or `config_toml`; read `instances` instead. The `ui.label`, `ui.group_label` and `ui.widget` hints on `AppConfig` fields no longer affect the app's Config tab.
-* a config reload no longer applies settings outside `apps` and `only_apps`. Settings that did take effect on reload, such as `scheduler.job_timeout_seconds`, `lifecycle.event_handler_timeout_seconds` and `database.write_submit_timeout_seconds`, now need a Hassette restart.
-* `BlockingHandlerRef` is now `HandlerRef`, and the `kind` of a handler in a blocking finding is `"handler"` where it was `"listener"`. Import the new name, and change any check for `"listener"` in blocking findings.
-* Service call listeners filtered by entity now run when any entity in the call matches, including IDs sent as a list, which is how `self.api.turn_on` and `target` send them. An app that calls the service it listens for can trigger itself; skip its own calls with `P.EntityMatches("light.accent")(event)`. `D.EntityId` and `D.MaybeEntityId` skip the handler when a call names several entities; use the new `D.EntityIds` to receive them all. A comma-separated string of IDs no longer works as a filter, and entity IDs from service calls are lowercased.
-* Hassette refuses to start when an environment variable sets part of the `config` of an app that uses `[[hassette.apps.<key>.config]]` blocks, such as `HASSETTE__APPS__PRESENCE__CONFIG__INSTANCE_NAME`. The variable used to replace every block, so the app could start as a single instance. Remove the variable and set the value in the app's blocks in `hassette.toml`.
-* App reloads replace all app code at once, actions wait instead of being refused, and a broken app no longer stops startup. See "Reloads Restart Every App and Load Helper Edits" on the Upgrading page.
-    #### Configuration and startup
-    - `allow_startup_if_app_precheck_fails` is removed. Delete it from
-    `hassette.toml`, along with any
-    `HASSETTE__ALLOW_STARTUP_IF_APP_PRECHECK_FAILS` variable, or startup
-    stops with the unknown-key error.
-    - `AppPrecheckFailedError` and exit code 78 for app failures are
-    removed. An app that can't load shows as `FAILED` and the others run.
-    - The config is re-read when Home Assistant first connects, before any
-    app starts. A program or test that builds its own `HassetteConfig` must
-    pass every setting to the constructor, because anything assigned to it
-    afterwards is dropped.
-    #### Web API and Python client
-    - The `action_in_progress` error code and `hassette_client`'s
-    `ActionInProgressError` are removed. An action on a busy app waits its
-    turn, so remove any handling for them and allow a longer timeout.
-    #### Reloads
-    - With automatic reloads on, saving any loaded Python file restarts
-    every app, and an app stopped by hand stays stopped when it is edited.
-    - With automatic reloads off, Reload no longer loads an edited file,
-    unless that file's import had failed. Restart Hassette to load edits.
+#### Every install
 
-### Features
+- **Five settings are gone, and a config that still has one stops Hassette at startup.** Delete each from `hassette.toml`, along with its environment variable:
+  - `run` and `run_ui` under `[hassette.web_api]`. The web API and web UI are always on. If you had turned the web API off, Hassette now opens port 8126 behind a sign-in; set `host = "127.0.0.1"` to keep it on the same machine. See [The Web API and Web UI Are Always On](https://hassette.readthedocs.io/en/stable/pages/operating/upgrading/#the-web-api-and-web-ui-are-always-on). (#5370)
+  - `ui_hot_reload` under `[hassette.web_api]`. It had stopped doing anything. (#5354)
+  - `allow_startup_if_app_precheck_fails`. An app that can't load now shows as `FAILED` while the others run, and Hassette no longer exits with code 78 for it. A deployment that relied on that exit code can look for `Failed to load app` in the log. (#5174)
+  - `telemetry_write_queue_max` under `[hassette.database]`. Rename this one to `execution_queue_max`, not to the `write_queue_max` that the error suggests. (#5372, #5376)
+- **The web UI and the web API now show the settings an app reads from its own environment variables and `.env` files.** They used to leave them out. Anyone who can open the web UI or API can read them, and only `SecretStr` and pydantic's other secret types are hidden. Declare each secret as `SecretStr`, including a `str` you had marked with `format: "password"` or `writeOnly`, which no longer hides it. See [Settings From the Environment Are Shown](https://hassette.readthedocs.io/en/stable/pages/operating/upgrading/#settings-from-the-environment). (#5302, #5305)
+- **An environment variable that sets part of an app's `config` stops startup when the app uses `[[hassette.apps.<key>.config]]` blocks.** `HASSETTE__APPS__PRESENCE__CONFIG__INSTANCE_NAME`, for example, used to replace every block, so the app could start as a single instance. Set the value in the app's blocks instead. (#5209)
+- **Reload no longer starts an app or instance that is stopped or never started.** This covers the web UI, the CLI, the web API, Home Assistant's reload button and `app_handler.reload_app()`. Use `hassette app start`, `POST /api/apps/{key}/start`, `start_app()` or, in Home Assistant, `switch.turn_on`. A failed app is still tried again. (#5306, #5314)
+- **With automatic reloads off, Reload on one app no longer loads its edited file.** It restarts the app on the code already loaded. Use **Reload changed** or `hassette app reload --changed` to load edits. With automatic reloads on, an app you stopped by hand now stays stopped when you edit it. (#5174, #5193)
+- **A config reload applies only `apps` and `only_apps`.** Settings that used to take effect on a reload, such as `scheduler.job_timeout_seconds`, `lifecycle.event_handler_timeout_seconds` and `database.write_submit_timeout_seconds`, now need a Hassette restart. Hassette logs a warning naming each one that's waiting. (#5279)
 
-* a reload never starts an app that wasn't running ([#5314](https://github.com/NodeJSmith/hassette/issues/5314)) ([ec138fa](https://github.com/NodeJSmith/hassette/commit/ec138fa7ae76eea20e7895e7c6ecb0deaf802782))
-* always serve the web API and web UI ([#5370](https://github.com/NodeJSmith/hassette/issues/5370)) ([64abb88](https://github.com/NodeJSmith/hassette/commit/64abb887362a5f40d1aef1ca39a3262876cfb01f))
-* **cli:** add hassette timeline to see what happened around a time ([#5287](https://github.com/NodeJSmith/hassette/issues/5287)) ([6a03960](https://github.com/NodeJSmith/hassette/commit/6a03960648ff7488a338f32776e97ff3dcb12d1a))
-* **client:** let reloads and app actions wait longer than other requests ([#5328](https://github.com/NodeJSmith/hassette/issues/5328)) ([285d4e7](https://github.com/NodeJSmith/hassette/commit/285d4e75ee3af2d19b4c84de3c70df380f5d35c6))
-* give time-only `input_datetime` helpers a `Time` value ([#5353](https://github.com/NodeJSmith/hassette/issues/5353)) ([e7c0e21](https://github.com/NodeJSmith/hassette/commit/e7c0e2127d05e9092dbf409d66068d05377f5b0b))
-* keep the run you're reading open, and the page when a refresh fails ([#5325](https://github.com/NodeJSmith/hassette/issues/5325)) ([c28e448](https://github.com/NodeJSmith/hassette/commit/c28e44897f40f02be246cc8856d955e314f8d95d))
-* leave stopped apps and instances stopped when reloading ([#5306](https://github.com/NodeJSmith/hassette/issues/5306)) ([8e0c0da](https://github.com/NodeJSmith/hassette/commit/8e0c0da79802323d3a4946317191ec8d433b5ff6))
-* load helper edits on save and keep hand-stopped apps stopped ([#5174](https://github.com/NodeJSmith/hassette/issues/5174)) ([e0ab070](https://github.com/NodeJSmith/hassette/commit/e0ab07038286f89e4db0aa25d6071c7d3af67088))
-* load logs as you scroll, and stop flagging stopped apps as needing a look ([#5304](https://github.com/NodeJSmith/hassette/issues/5304)) ([481ef40](https://github.com/NodeJSmith/hassette/commit/481ef40403101af81be35778db5615e22563f1bd))
-* look at a past moment's logs and its whole timeline from the command line ([#5327](https://github.com/NodeJSmith/hassette/issues/5327)) ([9a40d22](https://github.com/NodeJSmith/hassette/commit/9a40d22cc842c16acb5e014ae3da33154d107bbf))
-* name call targets and near misses for what they are in the web API ([#5313](https://github.com/NodeJSmith/hassette/issues/5313)) ([e55862d](https://github.com/NodeJSmith/hassette/commit/e55862d8b399d9ec6c6084113754d11a1d9748e6))
-* name the database settings and errors after the database, not telemetry ([#5372](https://github.com/NodeJSmith/hassette/issues/5372)) ([c47119f](https://github.com/NodeJSmith/hassette/commit/c47119fd126d722d59739668df3336d6cc28d84c))
-* name the database settings and errors after the database, not telemetry ([#5372](https://github.com/NodeJSmith/hassette/issues/5372)) ([15a1a09](https://github.com/NodeJSmith/hassette/commit/15a1a09e892e5c5492a4f1a5ea16cd5fe3709607))
-* rebuild the Apps page to lead with what's wrong and what each app last did ([#5282](https://github.com/NodeJSmith/hassette/issues/5282)) ([19c01d9](https://github.com/NodeJSmith/hassette/commit/19c01d9707833dcb72085d87b83e1e29aa402e32))
-* rebuild the Config page around whether your latest edit is in use ([#5298](https://github.com/NodeJSmith/hassette/issues/5298)) ([fc90bd8](https://github.com/NodeJSmith/hassette/commit/fc90bd8ad585ea4bb400beb8c186523508750163))
-* rebuild the Logs page to lead with errors and show the logs around any moment ([#5293](https://github.com/NodeJSmith/hassette/issues/5293)) ([a54005f](https://github.com/NodeJSmith/hassette/commit/a54005f0f0594e0f46dbf882f88dfd4df90272ec))
-* reload every app in place, loading edited code and config ([#5189](https://github.com/NodeJSmith/hassette/issues/5189)) ([8dedb50](https://github.com/NodeJSmith/hassette/commit/8dedb50f066892a75abf0536b8c186de31599af7))
-* remove the Handlers page and make the web UI's pages work alike ([#5303](https://github.com/NodeJSmith/hassette/issues/5303)) ([0ff51e1](https://github.com/NodeJSmith/hassette/commit/0ff51e1fb02ab41b5825d8685abb1277476008ce))
-* remove the unused `ui_hot_reload` setting ([#5354](https://github.com/NodeJSmith/hassette/issues/5354)) ([c8761c4](https://github.com/NodeJSmith/hassette/commit/c8761c46c27f2c70882c9406ffd835b13eb6ac86))
-* report each app's newest run, last action and refused calls on the app grid ([#5247](https://github.com/NodeJSmith/hassette/issues/5247)) ([899c7a4](https://github.com/NodeJSmith/hassette/commit/899c7a419b3d34d357995bad562f54f2220dcd0b))
-* restart only the apps an edit affects, and add Reload changed ([#5193](https://github.com/NodeJSmith/hassette/issues/5193)) ([686ea35](https://github.com/NodeJSmith/hassette/commit/686ea3542db221738802600286a22ddad1ce9cc8))
-* restyle the web UI's sidebar and top bar, and replace the command palette with Jump to ([#5292](https://github.com/NodeJSmith/hassette/issues/5292)) ([57eab37](https://github.com/NodeJSmith/hassette/commit/57eab374fe473c411fb76ab5be0717081ea547eb))
-* save what Hassette lost or failed to do over time, and serve it by time range ([#5295](https://github.com/NodeJSmith/hassette/issues/5295)) ([877d04f](https://github.com/NodeJSmith/hassette/commit/877d04f2f94420a204d50e9ebbe6b311bf542d27))
-* say when history was lost or removed instead of that nothing ran ([#5317](https://github.com/NodeJSmith/hassette/issues/5317)) ([e2b44b7](https://github.com/NodeJSmith/hassette/commit/e2b44b7b8c5e0da2292029472db75f4f62dd55b0))
-* say when Home Assistant was unreachable for a while ([#5326](https://github.com/NodeJSmith/hassette/issues/5326)) ([28ff72d](https://github.com/NodeJSmith/hassette/commit/28ff72dfd1b4e4abeecf679158c12940e2369954))
-* say which saved files aren't in use yet ([#5320](https://github.com/NodeJSmith/hassette/issues/5320)) ([042381f](https://github.com/NodeJSmith/hassette/commit/042381f64941d3f99459ee1815fd17933c574b9d))
-* serve every log line in a time range, with filter counts and handler names ([#5281](https://github.com/NodeJSmith/hassette/issues/5281)) ([7ac1f43](https://github.com/NodeJSmith/hassette/commit/7ac1f43fda28e7e804843cf562252a3f17307bd7))
-* serve refused calls on runs, handler filters and an entity's history to the web UI ([#5284](https://github.com/NodeJSmith/hassette/issues/5284)) ([63ce49c](https://github.com/NodeJSmith/hassette/commit/63ce49c7d558f62da5c6c648c91be700d3b24037))
-* serve where each setting comes from, and which config files are unread ([#5290](https://github.com/NodeJSmith/hassette/issues/5290)) ([9079b7c](https://github.com/NodeJSmith/hassette/commit/9079b7cc62a21b1b26e409aa44195da66012da15))
-* set a damaged or newer run history aside instead of stopping ([#5351](https://github.com/NodeJSmith/hassette/issues/5351)) ([3763af4](https://github.com/NodeJSmith/hassette/commit/3763af41980202627e297f5fc52e9e13f45c0968))
-* show a log line's call stack apart from its message ([#5310](https://github.com/NodeJSmith/hassette/issues/5310)) ([1050e4c](https://github.com/NodeJSmith/hassette/commit/1050e4ccda8ef3ab5a13c2b92ed5ea94683c27e3))
-* show a rejected config reload in hassette status and the web UI ([#5283](https://github.com/NodeJSmith/hassette/issues/5283)) ([d47683f](https://github.com/NodeJSmith/hassette/commit/d47683f4be71379a5801e328a9ab6406bae2f902))
-* show an app's settings as overrides and defaults on its Config tab ([#5302](https://github.com/NodeJSmith/hassette/issues/5302)) ([aa0eb04](https://github.com/NodeJSmith/hassette/commit/aa0eb045c980d5ec479c1d60d8b71080a2021819))
-* show exactly the entity picked in Jump to, and say when a reload is running ([#5321](https://github.com/NodeJSmith/hassette/issues/5321)) ([0026450](https://github.com/NodeJSmith/hassette/commit/0026450d20891f77b255c1991774e386d1084acb))
-* show the file each log line came from ([#5307](https://github.com/NodeJSmith/hassette/issues/5307)) ([6fa8c1b](https://github.com/NodeJSmith/hassette/commit/6fa8c1b2a11f9a681542a210c1ac991f468a0313))
-* **ui:** show apps and handlers as tables, and a repeated failure once ([#5311](https://github.com/NodeJSmith/hassette/issues/5311)) ([ecbd3c0](https://github.com/NodeJSmith/hassette/commit/ecbd3c0c2206caa2cea2591418e840d1bd358f41))
-* **web:** find which app called a device with new recorded-call endpoints ([#5280](https://github.com/NodeJSmith/hassette/issues/5280)) ([46ab963](https://github.com/NodeJSmith/hassette/commit/46ab963d14ef73b0200ad0edd62e02087f5f891c))
-* **web:** rebuild App Detail around what failed and what ran ([#5297](https://github.com/NodeJSmith/hassette/issues/5297)) ([4717fdf](https://github.com/NodeJSmith/hassette/commit/4717fdfe7e0fd26b2739027960030b1d53038c07))
-* **web:** rebuild Diagnostics around whether Hassette itself is working ([#5299](https://github.com/NodeJSmith/hassette/issues/5299)) ([4516c00](https://github.com/NodeJSmith/hassette/commit/4516c00b7c6e17468ce5093034e00f7e5ffc1a51))
-* **web:** serve service failures, restarts, lost connections and freezes for Diagnostics ([#5294](https://github.com/NodeJSmith/hassette/issues/5294)) ([4c1192b](https://github.com/NodeJSmith/hassette/commit/4c1192b7710ed9c02d25d4d32e43fde01cf6efb3))
+#### Apps
 
+- **Service call listeners filtered by entity now run when any entity in the call matches.** They used to miss IDs sent as a list, which is how `self.api.turn_on` and `target` send them. See [Service Call Listeners Match Lists of Entities](https://hassette.readthedocs.io/en/stable/pages/operating/upgrading/#service-call-listeners-match-lists-of-entities). (#5210)
+  - **Check any handler that calls the service it listens for.** It can now trigger itself without end. Skip its own calls with `P.EntityMatches("light.accent")(event)`.
+  - `D.EntityId` and `D.MaybeEntityId` skip the handler and log an error when a call names several entities. Use the new `D.EntityIds` to receive them all.
+  - A comma-separated string of IDs no longer works as a filter, and entity IDs from service calls are lowercased.
+- **`InputDatetimeState.value` is a `Time` for helpers that hold only a time.** Loops over `self.states.input_datetime` now include those helpers, so check `isinstance(state.value, Time)` before using the value as a date and time. `InputDatetimeState` no longer subclasses `DateTimeBaseState`. (#5353)
+- **An `on_initialize` or `on_shutdown` that starts, stops or reloads an app gets `AppActionFromHookError`.** Make the call from a handler or a job instead. (#5174)
+- **`force_reload` is gone from `app_handler.start_app()`, `reload_app()` and `reload_instance()`.** A call that still passes it raises `TypeError`. (#5174)
+- **`hassette.event.app_load_completed` also fires after a start, stop or reload that changed an app.** A handler on that topic runs more often. (#5314)
+- **`SchemaVersionError` and `AppPrecheckFailedError` are removed, and `TelemetryUnavailableError` in `hassette.exceptions` is now `DatabaseUnavailableError`.** Nothing raises the first two any more, so remove their imports. (#5351, #5174, #5372)
+- **The `label`, `group_label` and `widget` hints under `ui` on an `AppConfig` field have no effect.** The Config tab lists settings by their names in code. `order` still works. (#5302)
+
+#### Scripts and programs that use the web API, `--json` output or `hassette-client`
+
+- **`check_server_version()` in `hassette-client` 0.73 rejects a Hassette older than 0.73.** Upgrade Hassette before the client. (#5189)
+- **An action on a busy app waits its turn instead of failing.** The `action_in_progress` error code and `ActionInProgressError` are gone. Remove any handling for them, and allow a longer timeout. (#5174)
+- **The `telemetry_unavailable` error code is now `database_unavailable`**, and the client's `TelemetryUnavailableError` is now `DatabaseUnavailableError`. The `/api/telemetry/...` addresses and `hassette telemetry` keep their names. (#5372)
+- **An app's config response no longer has `app_config` or `config_toml`.** Read `instances`, which has each instance's values and where they were set. This covers `GET /api/apps/{key}/config`, `hassette app config --json` and `AppConfigResponse`. In the same response, `framework_fields` no longer lists `enabled`. (#5302, #5313)
+- **A disabled app you started by hand reports what it's doing, not `disabled`.** Read its `enabled` field to tell whether the config turns it off. Its status sensor in Home Assistant changes the same way. (#5314)
+- **A log line's call stack is in a new `stack` field, no longer in `message`.** The `message` of a logged `HassetteBlockingIOWarning` now starts with `HassetteBlockingIOWarning:` instead of a file path. Lines stored before the upgrade are unchanged. (#5310)
+- **In blocking findings, a handler's `kind` is `"handler"` where it was `"listener"`**, and `BlockingHandlerRef` is now `HandlerRef`. (#5245)
+- **`GET /api/bus/listeners` answers 422 to an `instance_name` without an `app_key`.** It used to ignore the name and list every app's listeners. (#5313)
+- **Two loggers have new names.** Update any log filter on `hassette.TelemetryQueryService` (now `hassette.DatabaseQueryService`) or on the job queue's logger (now `hassette.SchedulerService.ScheduledJobQueue`). (#5372, #5363)
+
+#### Tests, and programs that embed Hassette
+
+- **Pass `apps` and `only_apps` to the `HassetteConfig` constructor.** Hassette reads the config again when Home Assistant first connects, which drops anything assigned to those two afterwards. Other settings keep what you assigned. (#5174, #5279)
+- **`make_test_config()` no longer turns the web API off.** `AppTestHarness` still opens no port, but a test that runs a real `Hassette` now does. Give it a free one with `web_api={"host": "127.0.0.1", "port": ...}`. (#5370)
+
+### For App Authors: You Can Now Delete
+
+- **Restarts of Hassette in a deploy script, such as `docker compose restart hassette` after a `git pull`.** Run `hassette app reload --changed`. Changes to Hassette's own settings, and to Python files outside the apps directory, still need a restart. (#5193)
+- **A second listener, or your own check for a list, written because an entity filter missed calls with several entities.** Filter with `where={"entity_id": "light.kitchen"}`, or take `D.EntityIds`. (#5210)
+- **`Time.parse_iso(...)` on the state of a time-only `input_datetime` helper.** Use `state.value`, which is already a `Time`. Leaving the parsing in now fails. (#5353)
+- **A second `HassetteClient` with a long `request_timeout` just for reloads.** Reloads wait five minutes by default, and `action()`, `reload_all()` and `reload_changed()` take a `timeout` for one call. (#5328)
+- **An `asyncio.Lock` around `self.store` reads that guards against stale values.** A read always sees writes that finished before it. Keep a lock that makes a read and a later write one step. (#5263)
+
+### Reloading Apps
+
+- **Reload changed** loads edited code, helpers and config, and restarts only the apps that use them. It's a button on the Apps page, `hassette app reload --changed`, and `reload_changed()` in `hassette-client`. See [Manage Apps](https://hassette.readthedocs.io/en/stable/pages/web-ui/manage-apps/#reload-changed). (#5193)
+- **Reload all** loads the same edits and restarts every running or failed app, while Hassette stays connected to Home Assistant. It's also `hassette app reload --all`. (#5189)
+- With automatic reloads on, saving a helper restarts the apps that import it, directly or through other files. Before, a helper edit needed a Hassette restart. (#5174, #5193)
+- When saved files aren't in use yet, the web UI and `hassette status` name them. (#5320)
+- When a config reload is rejected, `hassette status` and the web UI show the mistake until it's fixed. Before, the only sign was one line in the log. (#5283)
+- An app reads its `.env` files each time it starts, and a reload that finds a changed value restarts the apps that use it. Before, an edited value needed a Hassette restart. If two `.env` files set the same variable, the later file now wins. (#5316)
+
+### Web UI
+
+- **Apps** is one table of what each app last did, with the apps that have problems named at the top. Apps left out by `only_apps` or `--app` count as stopped, not as problems. Search also finds the calls made to an entity. Start, Stop and Reload are on each app's own page. (#5282, #5311, #5378)
+- **An app's page** opens with what failed, then lists its handlers and jobs with what triggers each, and every run. A failure that repeats is one row that you can step through. (#5297, #5311, #5325)
+- **Logs** covers every line in the time range, filters by app, handler and level, and loads more as you scroll. **Logs around this time** shows every app's lines from five minutes either side of a line or run. (#5293, #5304)
+- **Config** shows whether your latest edit is in use, then the settings you've changed and where each was set. An app's Config tab does the same for its own settings. (#5298, #5302)
+- **Diagnostics** says whether Hassette itself is working, with its restarts, lost connections, failed services, freezes and lost records. (#5299)
+- **Jump to** replaces the command palette. It finds apps, handlers, jobs and the entities your apps called, and no longer has **Stop all failing**. (#5292, #5321)
+- The Handlers page is gone. Each app's page lists its handlers, and old links open the right app. Use the CLI for run counts and error rates across all apps. (#5303)
+- An app's page no longer lists its blocking calls. `hassette blocking` does. (#5297)
+- The pages say when Home Assistant was unreachable for five minutes or more, and when some history was lost or removed, instead of showing that nothing ran or failed. (#5326, #5317, #5378)
+- An opened log line shows the file it came from, and its call stack apart from the message. (#5307, #5310)
+- One slow history read no longer holds up every page. On a 470 MB history, a lookup that every open app page repeats went from 679 ms to 4 ms. (#5319)
+
+### CLI
+
+- `hassette timeline` lists what Hassette recorded around a moment: runs, restarts, app changes and lost connections. Add `--app` to see that app's calls and the events its handlers skipped. For example: `hassette timeline --around 2026-12-31T05:00:00 --window 30m`. (#5287, #5327)
+- `hassette log` takes `--around` and `--window` to show the logs from a past moment, and `--instance` with `--app`. (#5327)
+- `hassette log` includes Hassette's own warnings by default, such as a lost connection to Home Assistant, not only its errors. (#5281)
+
+### API and `hassette-client`
+
+- New client methods: `get_timeline()`, `get_target_calls()` and `get_called_targets()` to find which app called an entity, and `get_counter_history()` for what Hassette lost and when. (#5287, #5280, #5313, #5295)
+- `GET /api/logs` and `GET /api/logs/counts` page through and count every log line in a time range. (#5281)
+
+### Database
+
+- A damaged `hassette.db`, or one from a newer version, no longer stops startup. Hassette moves it to `hassette.db.set-aside` and starts a new one. Rolling back to 0.72 or earlier still stops at startup until you delete `hassette.db`, because this release changes the format. See [A Database That Can't Be Used](https://hassette.readthedocs.io/en/stable/pages/core-concepts/database/#set-aside). (#5351)
+- When `max_size_mb` is exceeded, a run and the calls it made are deleted together. Calls used to go first, so a run still listed looked like it had made none. (#5317)
+- The first start updates `hassette.db`, which can take longer than usual with a large history. The history can take more room afterwards, so one close to `max_size_mb` can lose its oldest records. See [The First Start Upgrades the Database](https://hassette.readthedocs.io/en/stable/pages/operating/upgrading/#the-first-start-upgrades-the-database). (#5280, #5377)
+
+### Error Handling
+
+- Blocking calls and freezes are credited to the app that caused them, including calls in `on_initialize` and in tasks your code started. `hassette blocking` may show more findings for an app, and its `blocking_io_behavior` now covers all of them. (#5357)
+- The event behind `on_hassette_service_status` has a `top_level` field, so an app watching for failed services can ignore the parts of other apps. (#5367)
+
+### Security
+
+- `GET /api/config` no longer returns app secrets in plain text. It included each app's config as written in `hassette.toml`, so any signed-in client could read them. A config error no longer quotes the rejected value, which could be a secret, in the log. (#5296)
+- Hidden settings are now the ones declared as a pydantic secret, such as `SecretStr`, or that can hold one. A misspelled secret key in `hassette.toml` is shown, because nothing marks it as a secret. (#5305)
+- `hassette-client` no longer shows the password from a malformed `base_url` in errors and logs. (#5190)
 
 ### Bug Fixes
 
-* apply only app settings on a config reload, leaving the rest for a restart ([#5279](https://github.com/NodeJSmith/hassette/issues/5279)) ([539a34c](https://github.com/NodeJSmith/hassette/commit/539a34c97150c3815ee374c82064ec91c6cbe2b7))
-* **client:** keep base_url credentials out of errors and logs when the URL is malformed ([#5190](https://github.com/NodeJSmith/hassette/issues/5190)) ([7f45179](https://github.com/NodeJSmith/hassette/commit/7f45179c03029a0bcba0e0650cbfc29ccd908b67))
-* credit blocking calls and freezes to the app that caused them ([#5357](https://github.com/NodeJSmith/hassette/issues/5357)) ([bc9a0cc](https://github.com/NodeJSmith/hassette/commit/bc9a0ccf6466b09faf6285b92cec43feb6a89419))
-* **deps:** update dependency cyclopts to &gt;=5.10,&lt;5.11 ([#5204](https://github.com/NodeJSmith/hassette/issues/5204)) ([e16a27a](https://github.com/NodeJSmith/hassette/commit/e16a27a496b9fd409c90e914d15e4562dc4ece75))
-* end a waiting restart trigger at once when its listener or job is cancelled ([#5365](https://github.com/NodeJSmith/hassette/issues/5365)) ([6a3ae46](https://github.com/NodeJSmith/hassette/commit/6a3ae462f459503f2b26a1d75a4aba21e1f87beb))
-* end queued triggers at once when their job is replaced or cancelled ([#5340](https://github.com/NodeJSmith/hassette/issues/5340)) ([4312872](https://github.com/NodeJSmith/hassette/commit/4312872448cce0e262652c8eb34b09516b0ed5d9))
-* hide only the app settings declared as secrets ([#5305](https://github.com/NodeJSmith/hassette/issues/5305)) ([801f282](https://github.com/NodeJSmith/hassette/commit/801f2827b8fcb29536d7236df7199785e4e33747))
-* keep an entity's declared state type when calling refresh() ([#5215](https://github.com/NodeJSmith/hassette/issues/5215)) ([eda9c35](https://github.com/NodeJSmith/hassette/commit/eda9c35be6a0330f6d37ef509376a463eb5beef0))
-* keep cron and daily jobs on time when the clocks change ([#5332](https://github.com/NodeJSmith/hassette/issues/5332)) ([b6d317a](https://github.com/NodeJSmith/hassette/commit/b6d317ab476c209e52bea9c0d1340e6252fcad62))
-* keep runs of once=True handlers after a restart ([#5333](https://github.com/NodeJSmith/hassette/issues/5333)) ([fa9f4c9](https://github.com/NodeJSmith/hassette/commit/fa9f4c9a00faecc4bfbeca80e83d2de0c3494940))
-* keep since-restart data accurate while a tab stays open ([#5250](https://github.com/NodeJSmith/hassette/issues/5250)) ([647fb52](https://github.com/NodeJSmith/hassette/commit/647fb52fdb79034752e9c5811402e07b2839edb5))
-* let entities be copied without acting on the original ([#5330](https://github.com/NodeJSmith/hassette/issues/5330)) ([596993c](https://github.com/NodeJSmith/hassette/commit/596993c4284bcf04b38928c1233ec13c90fd9f12))
-* log the first connection failure visibly after waiting for Home Assistant to start ([#5199](https://github.com/NodeJSmith/hassette/issues/5199)) ([dab071e](https://github.com/NodeJSmith/hassette/commit/dab071e279b6cd57be2c79bf842c59b2aee3f95d))
-* name the real cause and limit in database log messages ([#5172](https://github.com/NodeJSmith/hassette/issues/5172)) ([d0bc390](https://github.com/NodeJSmith/hassette/commit/d0bc39048e34af4f4a01448ba9589bb396b1aeab))
-* read an app's .env values again when it starts ([#5316](https://github.com/NodeJSmith/hassette/issues/5316)) ([3c2ce31](https://github.com/NodeJSmith/hassette/commit/3c2ce3148e72d3d7a97eff726e4730014c7d7abd))
-* refuse environment overrides that would wipe out an app's instances ([#5209](https://github.com/NodeJSmith/hassette/issues/5209)) ([8d160e1](https://github.com/NodeJSmith/hassette/commit/8d160e1490c1443a820a4c9ae346aad2ac52e4cb))
-* reload apps for a save made in the same second as the one before it ([#5331](https://github.com/NodeJSmith/hassette/issues/5331)) ([8325a4b](https://github.com/NodeJSmith/hassette/commit/8325a4bb14c493b58c1ecde1ca79c13381ea5f0d))
-* remove a job group in one step when called from another thread ([#5355](https://github.com/NodeJSmith/hassette/issues/5355)) ([a54b7f3](https://github.com/NodeJSmith/hassette/commit/a54b7f320724efb207aa37a1b4bf3e01479fcf22))
-* run service call listeners when a call targets a list of entities ([#5210](https://github.com/NodeJSmith/hassette/issues/5210)) ([171977b](https://github.com/NodeJSmith/hassette/commit/171977b5b869a4274ea4c29ae24484b5aee36841))
-* say where to find the login token on the login page ([#5308](https://github.com/NodeJSmith/hassette/issues/5308)) ([d92e461](https://github.com/NodeJSmith/hassette/commit/d92e4618fa0d730ec48e7306958e986e65effaec))
-* show multi-key service data filters as one group in listener descriptions ([#5291](https://github.com/NodeJSmith/hassette/issues/5291)) ([d631c2a](https://github.com/NodeJSmith/hassette/commit/d631c2afbbc5915449a8d63a1eac00b99749a513))
-* stop an app when a reload lands with the edit that disables it ([#5374](https://github.com/NodeJSmith/hassette/issues/5374)) ([6b158f8](https://github.com/NodeJSmith/hassette/commit/6b158f8b92466c3b984c472c89d9c791867d890d))
-* stop an app's own bus or scheduler showing as Hassette's on Diagnostics ([#5367](https://github.com/NodeJSmith/hassette/issues/5367)) ([6d75e6f](https://github.com/NodeJSmith/hassette/commit/6d75e6f8aed1a228ff80c50580f2629687e69525))
-* stop concurrent store reads from returning stale or deleted values ([#5263](https://github.com/NodeJSmith/hassette/issues/5263)) ([129cc04](https://github.com/NodeJSmith/hassette/commit/129cc0452fb48585578bcdd653d3b4df375e90e7))
-* stop the config endpoints showing secrets written in shapes an app's config doesn't declare ([#5296](https://github.com/NodeJSmith/hassette/issues/5296)) ([1e713a9](https://github.com/NodeJSmith/hassette/commit/1e713a9b2b4cb58f5b62bab523d146505d00daa1))
-* **ui:** say when Apps may be missing a failure, and stop counting left-out apps as problems ([#5378](https://github.com/NodeJSmith/hassette/issues/5378)) ([0752d06](https://github.com/NodeJSmith/hassette/commit/0752d06f469ead7c4a99e00dd04e8b0f0aa2c2fa))
-* warn that recreating an unversioned database loses telemetry ([#5179](https://github.com/NodeJSmith/hassette/issues/5179)) ([d79b7bf](https://github.com/NodeJSmith/hassette/commit/d79b7bf9ec0aabe64550b09f90098ee97f7299ad))
-
-
-### Performance Improvements
-
-* stop one slow history read from holding up every page ([#5319](https://github.com/NodeJSmith/hassette/issues/5319)) ([651a8f2](https://github.com/NodeJSmith/hassette/commit/651a8f285518abc08521351fc564adb43993be4a))
-* upgrade a large database faster on the first start ([#5377](https://github.com/NodeJSmith/hassette/issues/5377)) ([2b36760](https://github.com/NodeJSmith/hassette/commit/2b36760399bae1d9cbcee76368d1c74bfeb20722))
-
-
-### Refactoring
-
-* count every dropped record, including losses that went uncounted ([#5288](https://github.com/NodeJSmith/hassette/issues/5288)) ([91d74c2](https://github.com/NodeJSmith/hassette/commit/91d74c2b96ec78299ad572f0b4ccc51987e32f53))
-* define the default log row limits in one place ([#5182](https://github.com/NodeJSmith/hassette/issues/5182)) ([5db8036](https://github.com/NodeJSmith/hassette/commit/5db80367a50907479b2b354fc6bce0f49c425a58))
-* **di:** drop redundant guards in AnnotatedMatcher.match ([#5175](https://github.com/NodeJSmith/hassette/issues/5175)) ([dfef195](https://github.com/NodeJSmith/hassette/commit/dfef19542d51cbed918297ba2781102a2887618d))
-* make CommandExecutor's clock and unowned-warning limit public ([#5244](https://github.com/NodeJSmith/hassette/issues/5244)) ([c9c429e](https://github.com/NodeJSmith/hassette/commit/c9c429ef2cc6d0c1122c424b7b480d919cd883ab))
-* make StateProxy's retry and sync members public ([#5258](https://github.com/NodeJSmith/hassette/issues/5258)) ([47130d4](https://github.com/NodeJSmith/hassette/commit/47130d4da45f6b2b33acf0fde0c2bf226105226b))
-* move extract_exception_fields to exception_utils ([#5347](https://github.com/NodeJSmith/hassette/issues/5347)) ([2ef7dd6](https://github.com/NodeJSmith/hassette/commit/2ef7dd6d4c18017841ef7c9783fb937f44cf43f6))
-* name a handler the same way in blocking findings as in runs ([#5245](https://github.com/NodeJSmith/hassette/issues/5245)) ([298d868](https://github.com/NodeJSmith/hassette/commit/298d868980a344f879fa1ad59ddf103e74cc11f5))
-* require a name on every stored listener registration ([#5195](https://github.com/NodeJSmith/hassette/issues/5195)) ([624f668](https://github.com/NodeJSmith/hassette/commit/624f6687594a918c8bf5b0af3ac00031a0e69b9c))
-* tidy event_handling annotations and predicate collection checks ([#5240](https://github.com/NodeJSmith/hassette/issues/5240)) ([18c932e](https://github.com/NodeJSmith/hassette/commit/18c932e9452ddf0813469fb24045c4525972d96c))
-
+- `run_cron` and `run_daily` jobs stay on time around a clock change. A run could land an hour early or late, and a job like `*/15 * * * *` could go quiet for over an hour in autumn. (#5332)
+- `EntityTime` with `attribute="timestamp"` runs at the right time for a time-only `input_datetime` helper. Before, it ran at the wrong time or never. (#5353)
+- `self.store.get()` and `get_or_set()` no longer return an old or deleted value when something else in the app is reading the store. (#5263)
+- `entity.refresh()` keeps the state type your entity class declares. It now raises `ValidationError` when the new data doesn't fit, and keeps the previous state. (#5215)
+- A copied entity's `.sync` acts on the copy, not the original, and an entity fetched from Home Assistant can be deep-copied. A test that replaces a method on `entity.sync` must now replace it on the facade class. (#5330)
+- Runs of `once=True` handlers stay in the history after a restart. (#5333)
+- On WSL, or wherever `WATCHFILES_FORCE_POLLING` is set, a save made in the same second as the one before it reloads your apps. (#5331)
+- Triggers waiting behind a `mode="queued"` job or handler end at once when it's replaced or cancelled. The same goes for a trigger waiting to restart a `mode="restart"` one. (#5340, #5365)
+- A reload that arrives together with an edit that disables the app stops the app. Before, it could keep running. (#5374)
+- `remove_group()` called from a sync handler removes all the group's jobs in one step, so none can start partway through. (#5355)
+- If Home Assistant was still starting when Hassette connected, the first failure after that is logged as an error. Before, nothing appeared at the default log level for five minutes. (#5199)
+- The description of a filter on several service data keys groups them with "and", so a negated filter reads correctly. (#5291)
+- With "Since restart" selected, a tab left open keeps showing everything since the restart. (#5250)
+- The login page says where to find the token. It used to point at the startup log, which never contains it. (#5308)
+- Database warnings in the log name the real cause and limit. (#5172, #5179)
 
 ### Documentation
 
-* add missing Docker, add-on and proxy-address steps to recovery, upgrade and integration pages ([#5176](https://github.com/NodeJSmith/hassette/issues/5176)) ([ed206db](https://github.com/NodeJSmith/hassette/commit/ed206db6d1a4c922addaba3672c7a0689151057c))
-* clarify that a REST connect timeout leaves the outcome unknown ([#5346](https://github.com/NodeJSmith/hassette/issues/5346)) ([632b955](https://github.com/NodeJSmith/hassette/commit/632b9557216d83f7bd44bd7171cc912aeb6d0607))
-* correct event filtering docstrings and examples that never fire ([#5277](https://github.com/NodeJSmith/hassette/issues/5277)) ([4a6c8f5](https://github.com/NodeJSmith/hassette/commit/4a6c8f54f344275c3f84eca191b86327dacd326c))
-* correct hassette.di docstrings on source types and value conversion ([#5191](https://github.com/NodeJSmith/hassette/issues/5191)) ([cb80daf](https://github.com/NodeJSmith/hassette/commit/cb80daf76386394526e2d85a03d7671c3cfca5b7))
-* correct the Docker troubleshooting and CLI command pages ([#5364](https://github.com/NodeJSmith/hassette/issues/5364)) ([f5f5265](https://github.com/NodeJSmith/hassette/commit/f5f5265bd31bd19dde5cf35b91ed8600e109f30c))
-* correct what `--json` leaves out compared to the human output ([#5241](https://github.com/NodeJSmith/hassette/issues/5241)) ([e4c203c](https://github.com/NodeJSmith/hassette/commit/e4c203c3e35ab1c00bdede1874383764ef3a6f1a))
-* correct when handler annotations resolve and where state classes are listed ([#5167](https://github.com/NodeJSmith/hassette/issues/5167)) ([7303de0](https://github.com/NodeJSmith/hassette/commit/7303de0cd4c81d6622952cde2b377f779b9dbc6d))
-* correct when P.Guard is needed for plain callables ([#5343](https://github.com/NodeJSmith/hassette/issues/5343)) ([32299df](https://github.com/NodeJSmith/hassette/commit/32299df80bac5134b2e5d5d2d2e9b6eca395ef6a))
-* correct where to get the full execution UUID and four other telemetry claims ([#5201](https://github.com/NodeJSmith/hassette/issues/5201)) ([7f63f58](https://github.com/NodeJSmith/hassette/commit/7f63f5806bb0c399e8156dd03e1e9316be4094be))
-* correct which CLI commands time out after 10 seconds ([#5224](https://github.com/NodeJSmith/hassette/issues/5224)) ([95f875c](https://github.com/NodeJSmith/hassette/commit/95f875c3961497ee5b91100069dd944d43314ca4))
-* correct who merges helper updates in the input_number model docs ([#5318](https://github.com/NodeJSmith/hassette/issues/5318)) ([ec7ca7a](https://github.com/NodeJSmith/hassette/commit/ec7ca7ad062f99a0310a9e758dcf5e01737c6aaa))
-* explain what None means when updating a helper ([#5329](https://github.com/NodeJSmith/hassette/issues/5329)) ([aae48ae](https://github.com/NodeJSmith/hassette/commit/aae48aed0a051ad53e61bc9498c56b7fa219992e))
-* fix condition docstring examples that call missing methods and accessors ([#5237](https://github.com/NodeJSmith/hassette/issues/5237)) ([399e18f](https://github.com/NodeJSmith/hassette/commit/399e18ff5a7d94ec8c0c6d801cba9df86de1ff9e))
-* fix migration examples that crash when copied ([#5342](https://github.com/NodeJSmith/hassette/issues/5342)) ([6924197](https://github.com/NodeJSmith/hassette/commit/692419747851daff38f0404da34aec871c1b4fbf))
-* fix the counter shortcut and testing examples in Managing Helpers ([#5229](https://github.com/NodeJSmith/hassette/issues/5229)) ([509d155](https://github.com/NodeJSmith/hassette/commit/509d155ecac308ffc730910cf5e05922c477d93f))
-* match the web UI pages to the redesigned UI ([#5309](https://github.com/NodeJSmith/hassette/issues/5309)) ([67144f4](https://github.com/NodeJSmith/hassette/commit/67144f4ddf3893cabc474623aa2f09b0ea761ae9))
-* note that an app may miss its own on_app_stopping event ([#5184](https://github.com/NodeJSmith/hassette/issues/5184)) ([5b09c91](https://github.com/NodeJSmith/hassette/commit/5b09c9178f566cd0471981ff076bbdc7ec6c6da6))
-* rewrite the database page around what Hassette stores ([#5375](https://github.com/NodeJSmith/hassette/issues/5375)) ([6485716](https://github.com/NodeJSmith/hassette/commit/6485716b2aa03c2dfca27caa51761d2248319e39))
-* say what upgrading to 0.73 shows, drops and rewrites ([#5380](https://github.com/NodeJSmith/hassette/issues/5380)) ([39bd09d](https://github.com/NodeJSmith/hassette/commit/39bd09d2e2ed64664cf0a0ddb6efe52cd2f25929))
-* say where a listener's or job's name shows up ([#5361](https://github.com/NodeJSmith/hassette/issues/5361)) ([8b39f9e](https://github.com/NodeJSmith/hassette/commit/8b39f9ee37503eea85e67306ab6eff4246f2e4c0))
-* show the app behind the returned-event test example ([#5202](https://github.com/NodeJSmith/hassette/issues/5202)) ([e7e8ad1](https://github.com/NodeJSmith/hassette/commit/e7e8ad17184dded7615d931a2519c2a598454a5b))
-* update stale status and connection error samples in the CLI pages ([#5249](https://github.com/NodeJSmith/hassette/issues/5249)) ([5d7aa8c](https://github.com/NodeJSmith/hassette/commit/5d7aa8ca8f91c008fe7c171b67629eb8f52d2d6e))
+- The [Database](https://hassette.readthedocs.io/en/stable/pages/core-concepts/database/) page replaces Database & Telemetry. It says which files are safe to delete, why a record might be missing, and how to recover in the add-on. (#5375)
+- The web UI pages describe the rebuilt UI. (#5309)
+- The recovery, upgrade and Home Assistant integration pages have the missing Docker and add-on steps. (#5176, #5380)
+- Examples that failed when copied are fixed in the migration guide, Managing Helpers, and the event filter and condition reference. (#5342, #5229, #5277, #5237)
+- The docstrings of the helper update models explain what `None` means for each field. (#5329)
 
 ## [0.72.0](https://github.com/NodeJSmith/hassette/compare/v0.71.1...v0.72.0) (2026-12-26)
 
