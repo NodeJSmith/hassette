@@ -367,7 +367,7 @@ class CommandExecutor(Service):
         tokens = ExecutionTokens(
             execution_id=CURRENT_EXECUTION_ID.set(execution_id), marker=CURRENT_EXECUTION.set(marker)
         )
-        # Not asdict(), which deep-copies every value.
+        # Not asdict(), which deep-copies any value that isn't a plain builtin, such as a mock.
         structlog.contextvars.bind_contextvars(
             **{field.name: getattr(context, field.name) for field in fields(context)}
         )
