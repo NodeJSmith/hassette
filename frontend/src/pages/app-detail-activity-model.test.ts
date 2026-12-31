@@ -156,6 +156,17 @@ describe("findOpened", () => {
 });
 
 describe("openedRow", () => {
+  it("opens a row that isn't a run by its key alone", () => {
+    const [row] = activityRows([restart], name);
+
+    expect(openedRow(row, { since: null, folded: true })).toEqual({
+      key: row.key,
+      run: null,
+      failure: null,
+      shown: null,
+    });
+  });
+
   it("doesn't number a run from a search, whose list has only the matches", () => {
     const [row] = activityRows([run(100, { status: "error" })], name);
 

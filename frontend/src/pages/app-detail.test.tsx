@@ -486,6 +486,19 @@ describe("AppDetailPage", () => {
       await waitFor(() => expect(openRows()).toEqual([false, true, true]));
     });
 
+    it("step through their own runs, not each other's", async () => {
+      setup({ entries: [run("newer", 60), run("older", 62), failedRun] });
+      renderPage();
+      await waitFor(() => expect(openRows()).toEqual([false, true]));
+      const [quick, failure] = activityRuns();
+      await userEvent.click(within(quick).getByRole("button", { expanded: false }));
+
+      await userEvent.click(within(quick).getByRole("button", { name: "Previous" }));
+
+      expect(within(quick).getByTestId("repeat-position").textContent).toContain("Run 1 of 2");
+      expect(within(failure).getByTestId("opened-run").textContent).toContain("lamp");
+    });
+
     it("leave the rest alone when one is no longer listed", async () => {
       const client = await openBoth();
 
