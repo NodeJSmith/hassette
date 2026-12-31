@@ -369,11 +369,11 @@ class DatabaseService(DatabaseRetentionMixin, DatabaseSizeFailsafeMixin, Service
                     raise RuntimeError(f"Heartbeat failed {self._consecutive_heartbeat_failures} consecutive times")
 
             if time.monotonic() >= next_retention:
-                enqueued = await self.run_retention_cleanup()
+                enqueued = await self.enqueue_retention_cleanup()
                 retention_attempt = CleanupAttempt(attempted_at=time.monotonic(), enqueued=enqueued)
 
             if time.monotonic() >= next_size_failsafe:
-                enqueued = await self.run_size_failsafe()
+                enqueued = await self.enqueue_size_failsafe()
                 size_failsafe_attempt = CleanupAttempt(attempted_at=time.monotonic(), enqueued=enqueued)
 
     async def on_shutdown(self) -> None:
@@ -517,7 +517,7 @@ class DatabaseService(DatabaseRetentionMixin, DatabaseSizeFailsafeMixin, Service
         budget = self.hassette.config.lifecycle.startup_timeout_seconds * _STARTUP_CLEANUP_BUDGET_FRACTION
         try:
             async with asyncio.timeout(budget):
-                await self._check_size_failsafe()
+                await self._do_run_size_failsafe()
                 await self._do_run_retention_cleanup()
         except TimeoutError:
             # Cancelling the await doesn't stop a statement already running on aiosqlite's worker
