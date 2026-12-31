@@ -1,5 +1,5 @@
 import { ChevronRight } from "lucide-react";
-import { type MouseEvent, type ReactNode, useId } from "react";
+import { Fragment, type MouseEvent, type ReactNode, useId } from "react";
 
 import { type AppRun, type JobData, triggerJob } from "@/api/endpoints";
 import { Dot } from "@/components/new-look/dot";
@@ -230,6 +230,17 @@ const CELL_CLASS = "px-2 py-[9px] align-baseline max-mobile:p-0";
 /** Text sits above the row's button, so it can be selected. */
 const TEXT_CLASS = "relative";
 
+/** A name from code that wraps after an underscore rather than in the middle of a word. */
+function BreakableName({ name }: { name: string }) {
+  return name.split(/(?<=_)/).map((part, index) => (
+    // The parts come from one fixed name and never reorder.
+    <Fragment key={index}>
+      {index > 0 && <wbr />}
+      {part}
+    </Fragment>
+  ));
+}
+
 function LineRow({
   line,
   lastRuns,
@@ -267,7 +278,9 @@ function LineRow({
             aria-expanded={open}
             aria-controls={open ? detailsId : undefined}
           />
-          <span className={cn(TEXT_CLASS, "font-semibold")}>{line.name}</span>
+          <span className={cn(TEXT_CLASS, "font-semibold")}>
+            <BreakableName name={line.name} />
+          </span>
         </td>
         <td
           className={cn(
