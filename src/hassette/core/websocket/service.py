@@ -111,9 +111,6 @@ class WebsocketService(WebsocketMessageIOMixin, Service):
     url: str
     """WebSocket URL to connect to."""
 
-    _session: aiohttp.ClientSession | None
-    """HTTP client session for making requests."""
-
     _ws: aiohttp.ClientWebSocketResponse | None
     """WebSocket connection."""
 
@@ -122,9 +119,6 @@ class WebsocketService(WebsocketMessageIOMixin, Service):
 
     _recv_task: asyncio.Task | None
     """Task for receiving messages from the WebSocket."""
-
-    _subscription_ids: set[int]
-    """Set of active subscription IDs."""
 
     _send_ready_event: asyncio.Event
     """Send gate: auth succeeded and the recv loop is running.
@@ -157,7 +151,6 @@ class WebsocketService(WebsocketMessageIOMixin, Service):
     def __init__(self, hassette: "Hassette", *, parent: "Resource | None" = None) -> None:
         super().__init__(hassette, parent=parent)
         self.url = self.hassette.ws_url
-        self._session = None
         self._ws = None
         self._pending = PendingResponses(
             self.logger,
@@ -166,7 +159,6 @@ class WebsocketService(WebsocketMessageIOMixin, Service):
         )
         self._seq = count(1)
         self._recv_task = None
-        self._subscription_ids = set()
         self._send_ready_event = asyncio.Event()
         self._core_started_event = asyncio.Event()
         self._policy = ReconnectPolicy()
@@ -387,7 +379,6 @@ class WebsocketService(WebsocketMessageIOMixin, Service):
         Args:
             session: The aiohttp ClientSession to use for the WebSocket connection.
         """
-        self._session = session
         self._ws = await session.ws_connect(
             self.url,
             heartbeat=self.hassette.config.websocket.heartbeat_interval_seconds,
@@ -411,7 +402,7 @@ class WebsocketService(WebsocketMessageIOMixin, Service):
         recv_task.add_done_callback(self._handle_recv_task_done)
 
         self._send_ready_event.set()
-        self._subscription_ids.add(await self.subscribe_events())
+        await self.subscribe_events()
         return recv_task
 
     async def wait_for_core_running(self, recv_task: asyncio.Task) -> None:
@@ -535,9 +526,11 @@ class WebsocketService(WebsocketMessageIOMixin, Service):
         return self._ws.close_code if self._ws is not None else None
 
     async def partial_cleanup(self) -> None:
-        """Cancel recv task, close WebSocket, clear futures and subscriptions.
+        """Tear down one failed connection so serve() can retry.
 
-        Does NOT close self._session — that is owned by serve()'s async with block.
+        Cancels the recv task, closes the WebSocket and fails pending replies.
+
+        Does NOT close the HTTP session, which belongs to serve()'s ``async with`` block.
         Suppresses all exceptions so cleanup never prevents retry.
         """
         close_code = self.current_close_code()  # before the close() below
@@ -545,57 +538,33 @@ class WebsocketService(WebsocketMessageIOMixin, Service):
 
         if (recv_task := self._recv_task) is not None:
             self._recv_task = None  # detach first: the done-callback ignores a task we cancel
-            recv_task.cancel()
             # asyncio.timeout re-raises a cancellation that lands as the receive task finishes,
             # so shutdown doesn't resume the reconnect loop.
             with suppress(Exception):
                 async with asyncio.timeout(CLEANUP_TIMEOUT_SECONDS):
-                    await asyncio.gather(recv_task, return_exceptions=True)
+                    await cancel_and_drain(recv_task)
 
         if self._ws is not None and not self._ws.closed:
             with suppress(Exception):
                 await self._ws.close()
 
         self._pending.fail_all(close_code)
-        self._subscription_ids.clear()
         self._ws = None
 
     async def cleanup(self) -> None:
-        """Cleanup resources after the WebSocket connection is closed."""
+        """Mark the service disconnected and release what serve() left behind.
+
+        The socket and HTTP session are already closed: shutdown ends serve() first, and leaving its
+        ``async with`` block closes both.
+        """
         self.set_connection_state(ConnectionState.DISCONNECTED)
 
-        # Fail all pending response futures before the close() below.
         self._pending.fail_all(self.current_close_code())
-
-        # Try to unsubscribe (best-effort; ignore errors if socket is going away). This must run
-        # before the send-ready gate closes below — send_json() raises immediately once the gate
-        # is shut, which would otherwise make this loop a silent no-op.
-        if self._ws and not self._ws.closed and self._subscription_ids:
-            for sid in list(self._subscription_ids):
-                with suppress(Exception):
-                    await self.send_json(type="unsubscribe_events", subscription=sid)
-            self._subscription_ids.clear()
-
         self._send_ready_event.clear()
 
         if (recv_task := self._recv_task) is not None:
             self._recv_task = None  # detach first: the done-callback ignores a task we cancel
             await cancel_and_drain(recv_task)
-
-        if self._ws and not self._ws.closed:
-            await self._ws.close(
-                code=aiohttp.WSCloseCode.GOING_AWAY,
-                message=b"Shutting down WebSocket connection",
-            )
-            self.logger.debug("Closed WebSocket with code %s", aiohttp.WSCloseCode.GOING_AWAY)
-
-        # Close the aiohttp session. The sleep(0) yields to the event loop so
-        # the underlying transport can finalize — without it, aiohttp's __del__
-        # emits "Unclosed client session" during GC.
-        if self._session:
-            await self._session.close()
-            await asyncio.sleep(0)
-            self.logger.debug("Closed aiohttp session")
 
         await super().cleanup()
 
@@ -606,7 +575,6 @@ class WebsocketService(WebsocketMessageIOMixin, Service):
         secret = self.hassette.config.token
         token = secret.get_secret_value() if secret is not None else None
         truncated_token = self.hassette.config.truncated_token
-        ws_url = self.hassette.ws_url
 
         with anyio.fail_after(AUTHENTICATION_TIMEOUT_SECONDS):
             msg = await self.receive_auth_message(self._ws)
@@ -616,12 +584,14 @@ class WebsocketService(WebsocketMessageIOMixin, Service):
             msg = await self.receive_auth_message(self._ws)
 
             if msg["type"] == "auth_ok":
-                self.logger.debug("Authenticated successfully with Home Assistant at %s", ws_url)
+                self.logger.debug("Authenticated successfully with Home Assistant at %s", self.url)
                 return
 
             # serve()'s OutageLog reports the rejection at the level D3's retry-or-park decision calls for.
             if msg["type"] == "auth_invalid":
-                raise InvalidAuthError(f"Authentication failed - invalid access token ({truncated_token}) for {ws_url}")
+                raise InvalidAuthError(
+                    f"Authentication failed - invalid access token ({truncated_token}) for {self.url}"
+                )
 
             raise RuntimeError(f"Unexpected authentication response: {msg}")
 

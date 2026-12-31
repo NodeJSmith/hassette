@@ -9,6 +9,7 @@ message ids, missing field names, and traceback frames -- never frame contents o
 import json
 import logging
 import traceback
+from collections.abc import Mapping
 from typing import Any
 
 from hassette.core.websocket.responses import command_label
@@ -54,7 +55,7 @@ def log_dispatch_failure(logger: logging.Logger, data: dict[str, Any], exc: Exce
     )
 
 
-def hass_event_type(data: dict[str, Any]) -> str | None:
+def hass_event_type(data: Mapping[str, Any]) -> str | None:
     """The HA event type of an ``event`` frame, or None when the frame isn't one or is malformed."""
     if data.get("type") != "event":
         return None

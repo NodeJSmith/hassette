@@ -163,7 +163,7 @@ async def test_start_recv_and_subscribe_subscribes_without_advertising_connected
     for coro in spawned_coros:
         coro.close()
     assert result is websocket_service._recv_task
-    assert websocket_service._subscription_ids == {42}
+    cast("AsyncMock", websocket_service.subscribe_events).assert_awaited_once()
     assert websocket_service._send_ready_event.is_set()
     assert websocket_service.connection_state == ConnectionState.CONNECTING
     assert websocket_service.get_connected_generation() is None
