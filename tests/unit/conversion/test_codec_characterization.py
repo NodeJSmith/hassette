@@ -11,10 +11,11 @@ Write golden values from observation, not from calling the same code path twice.
 from typing import Literal
 
 import pytest
-from whenever import PlainDateTime, Time, ZonedDateTime
+from whenever import Instant, PlainDateTime, Time, ZonedDateTime
 
 from hassette.clock import Clock
 from hassette.conversion import STATE_REGISTRY
+from hassette.events import HassStateDict
 from hassette.models.states.base import BaseState, DateTimeBaseState, TimeBaseState
 from hassette.models.states.binary_sensor import BinarySensorState
 from hassette.models.states.input import InputButtonState, InputDatetimeState, InputNumberState
@@ -131,6 +132,53 @@ class TestDateTimeValueTypeFamily:
         assert isinstance(state.value, ZonedDateTime)
         assert state.value.to_plain() == expected_wall_clock
         assert state.value.tz_id == Clock().now().tz_id
+
+
+class TestInputDatetimeValue:
+    """input_datetime reports a datetime, a date or a time, depending on the helper's has_date and has_time."""
+
+    @pytest.mark.parametrize("has_date", [True, False])
+    @pytest.mark.parametrize("raw_value", ["unknown", "unavailable"])
+    def test_missing_value_is_none(self, raw_value: str, has_date: bool) -> None:
+        raw = make_state_dict("input_datetime.alarm", raw_value, attributes={"has_date": has_date, "has_time": True})
+        assert make_typed_state(InputDatetimeState, raw).value is None
+
+    def test_time_only_yields_time(self) -> None:
+        state = make_typed_state(InputDatetimeState, time_only_alarm())
+        assert state.value == Time(7, 30)
+
+    def test_time_only_via_registry_keeps_the_typed_class(self) -> None:
+        state = STATE_REGISTRY.try_convert_state(time_only_alarm())
+        assert type(state) is InputDatetimeState
+        assert state.value == Time(7, 30)
+
+    def test_time_only_timestamp_is_not_a_date(self) -> None:
+        """Home Assistant sends seconds since midnight here, which would read as 1970-01-01."""
+        attributes = make_typed_state(InputDatetimeState, time_only_alarm()).attributes
+        assert attributes.timestamp == 27000
+        assert attributes.timestamp_as_instant is None
+        assert attributes.timestamp_as_datetime is None
+
+    def test_timestamp_with_a_date_converts(self) -> None:
+        moment = Instant.from_utc(2026, 10, 1, 8)
+        raw = make_state_dict(
+            "input_datetime.wake_up",
+            "2026-10-01 08:00:00",
+            attributes={"has_date": True, "has_time": True, "timestamp": moment.timestamp()},
+        )
+        attributes = make_typed_state(InputDatetimeState, raw).attributes
+        assert attributes.timestamp_as_instant == moment
+        assert attributes.timestamp_as_datetime is not None
+        assert attributes.timestamp_as_datetime.to_instant() == moment
+
+
+def time_only_alarm() -> HassStateDict:
+    """The state Home Assistant sends for an input_datetime helper that holds only a time, set to 07:30."""
+    return make_state_dict(
+        "input_datetime.alarm",
+        "07:30:00",
+        attributes={"has_date": False, "has_time": True, "hour": 7, "minute": 30, "second": 0, "timestamp": 27000},
+    )
 
 
 class TestTimeValueTypeFamily:
