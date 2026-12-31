@@ -49,7 +49,7 @@ async def start_garage_door(client: HassetteClient) -> None:
     except AppNotFoundError:
         print("No app with that key")
     except AppBlockedError:
-        print("The server's --app filter excludes this app")
+        print("The server's only_apps or --app leaves out this app")
     except HassetteClientError as exc:
         print(f"Couldn't start it: {exc}")
     # --8<-- [end:handle]

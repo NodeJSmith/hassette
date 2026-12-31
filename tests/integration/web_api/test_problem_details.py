@@ -52,7 +52,7 @@ LOG_LEVELS = ", ".join(sorted(VALID_LOG_LEVEL_NAMES))
 TOKEN_SENTINEL = "SENTINEL-TOKEN-VALUE"
 """Planted in a rejected field to prove a validation `detail` never echoes the input."""
 
-BLOCKED = AppBlockedError("App 'my_app' is blocked by the --app filter")
+BLOCKED = AppBlockedError("App 'my_app' is left out by only_apps or --app")
 NOT_RELEASED = AppBootstrapNotReleasedError("not released")
 
 EXECUTION_UUID = "01890000-0000-7000-8000-000000000000"
@@ -320,7 +320,7 @@ ROUTE_CASES = {
         "/api/apps/my_app/reload",
         409,
         "app_blocked",
-        "App 'my_app' is blocked by the --app filter",
+        "App 'my_app' is left out by only_apps or --app",
         operation="/api/apps/{app_key}/reload",
         arrange=raising("reload_app", BLOCKED),
     ),
@@ -387,7 +387,7 @@ ROUTE_CASES = {
         "/api/apps/my_app/instances/instance_0/start",
         409,
         "app_blocked",
-        "App 'my_app' is blocked by the --app filter",
+        "App 'my_app' is left out by only_apps or --app",
         operation="/api/apps/{app_key}/instances/{instance_name}/start",
         arrange=raising("start_instance", BLOCKED),
     ),

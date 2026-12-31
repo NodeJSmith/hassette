@@ -173,7 +173,7 @@ class TestAppEndpoints:
         the registry silently no-op'd.
         """
         mock_hassette.app_handler.start_app = AsyncMock(
-            side_effect=AppBlockedError("App 'my_app' is blocked by the --app filter")
+            side_effect=AppBlockedError("App 'my_app' is left out by only_apps or --app")
         )
 
         response = await client.post(APP_START_PATH)
@@ -217,7 +217,7 @@ class TestAppEndpoints:
         stop-then-start, so the same block applies).
         """
         mock_hassette.app_handler.reload_app = AsyncMock(
-            side_effect=AppBlockedError("App 'my_app' is blocked by the --app filter")
+            side_effect=AppBlockedError("App 'my_app' is left out by only_apps or --app")
         )
 
         response = await client.post(APP_RELOAD_PATH)
@@ -434,7 +434,7 @@ class TestAppInstanceEndpoints:
             AppBootstrapNotReleasedError("not released"),
             # A blocked app's instance start or reload (reload is stop-then-start, so the same block applies)
             # must surface as a rejected request, not a 200 for an action the registry silently no-op'd.
-            AppBlockedError("App 'my_app' is blocked by the --app filter"),
+            AppBlockedError("App 'my_app' is left out by only_apps or --app"),
         ],
         ids=["before_release", "blocked_app"],
     )

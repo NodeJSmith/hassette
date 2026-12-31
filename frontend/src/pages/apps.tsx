@@ -20,7 +20,7 @@ import { useDocumentTitle } from "@/hooks/use-document-title";
 import { useEntityNames } from "@/hooks/use-entity-names";
 import { useQueryInvalidator } from "@/hooks/use-query-invalidator";
 import { useQueryParams } from "@/hooks/use-query-params";
-import { useScopedQuery } from "@/hooks/use-scoped-query";
+import { lastFetchFailed, useScopedQuery } from "@/hooks/use-scoped-query";
 import { queryKeys } from "@/lib/query-keys";
 import { useAppStore } from "@/state/store";
 import { hasFailedActivityPart, hasLosses } from "@/utils/app-data";
@@ -91,9 +91,7 @@ export function AppsPage() {
     placeholderData: keepPreviousData,
     refetchInterval: LOSSES_REFETCH_MS,
   });
-  // A retry of a check that never answered is "pending" again, but the last word on it is still that it failed.
-  const lossesUnread = lossesQuery.isError || (lossesQuery.data === undefined && lossesQuery.errorUpdatedAt > 0);
-  const losses = lossesUnread ? null : lossesQuery.data;
+  const losses = lastFetchFailed(lossesQuery) ? null : lossesQuery.data;
 
   useQueryInvalidator(
     executionCompleted,
@@ -127,7 +125,7 @@ export function AppsPage() {
   const headline = headlineFor(items, losses);
   const mayBeMissing = hasLosses(losses);
   const restarted = restartEpochSeconds !== null && `Last restart ${restartText(restartEpochSeconds, nowMs)}.`;
-  const detail = (
+  const detail = (headline.detail || mayBeMissing || restarted) && (
     <>
       {headline.detail}
       {mayBeMissing && (

@@ -281,7 +281,7 @@ async def _await_operation(
     except AppBlockedError as exc:
         raise WebApiError(
             ProblemCode.APP_BLOCKED,
-            f"App {app_key!r} is blocked by the --app filter",
+            f"App {app_key!r} is left out by only_apps or --app",
             outcomes=_wire_outcomes_or_none(exc.outcomes),
         ) from exc
     except AppRemovedError as exc:

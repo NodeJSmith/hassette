@@ -295,7 +295,7 @@ function severalLine(
   // Recorded by an instance since renamed or removed, or not tied to one.
   const errors = trouble.errors.filter((error) => !names.has(error.handler?.instance_name ?? null));
   let start = blockedCause(app, status);
-  if (!start && DOWN_STATUSES.has(status) && lines.every((line) => line.state !== "problems")) {
+  if (DOWN_STATUSES.has(status) && lines.every((line) => line.state !== "problems")) {
     start = startProblem(
       app,
       "Didn't start",

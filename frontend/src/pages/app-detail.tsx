@@ -34,7 +34,7 @@ import { useManifest } from "@/hooks/use-manifest";
 import { useQueryInvalidator } from "@/hooks/use-query-invalidator";
 import { useQueryParams } from "@/hooks/use-query-params";
 import { isExecutionDefined, useAppExecution } from "@/hooks/use-scoped-execution";
-import { useScopedQuery } from "@/hooks/use-scoped-query";
+import { lastFetchFailed, useScopedQuery } from "@/hooks/use-scoped-query";
 import { useTimeScope } from "@/hooks/use-time-scope";
 import { queryKeys } from "@/lib/query-keys";
 import { useAppStore } from "@/state/store";
@@ -259,7 +259,7 @@ function AppDetail({ params }: Props) {
   const lookupError = failed.error ?? refused.error;
   const checking = failed.data === undefined || refused.data === undefined;
   const range = RANGE_TEXT[scope.preset];
-  const mayBeMissing = failed.isError || hasLosses(failed.data?.losses);
+  const mayBeMissing = lastFetchFailed(failed) || hasLosses(failed.data?.losses);
   let headline = headlineFor(
     {
       notWorking,
