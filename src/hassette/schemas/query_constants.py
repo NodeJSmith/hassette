@@ -10,6 +10,9 @@ DEFAULT_QUERY_LIMIT = 50
 MAX_QUERY_LIMIT = 500
 """Upper bound on the row cap a client may request for telemetry list queries."""
 
+MAX_LOG_LIMIT = 2000
+"""Upper bound on the row cap a client may request of `/logs/recent` and `/logs`."""
+
 DEFAULT_SPARKLINE_BUCKETS = 12
 """Default number of time buckets for per-app activity sparklines."""
 
@@ -34,6 +37,7 @@ __all__ = [
     "DEFAULT_SPARKLINE_BUCKETS",
     "EXECUTION_DETAIL_DEFAULT_LIMIT",
     "LOG_PAGE_DEFAULT_LIMIT",
+    "MAX_LOG_LIMIT",
     "MAX_QUERY_LIMIT",
     "RECENT_LOGS_DEFAULT_LIMIT",
     "TIMELINE_DEFAULT_LIMIT",

@@ -320,9 +320,9 @@ class RuntimeQueryService(Resource):
                 thread_leaked=data.thread_leaked,
             )
         )
-        await self.schedule_flush()
+        self.schedule_flush()
 
-    async def schedule_flush(self) -> None:
+    def schedule_flush(self) -> None:
         """Schedule a single flush task for the current event-loop tick if not already scheduled.
 
         All completion events arriving within the same drain cycle are collected in
@@ -342,8 +342,7 @@ class RuntimeQueryService(Resource):
         handler invocations from job executions. One message per ``drain_and_persist()``
         cycle, not one per record.
         """
-        # Reset BEFORE the awaits so new events arriving during broadcast land in
-        # the fresh pending list and schedule_flush re-arms correctly.
+        # Reset first, so the next completion schedules a new flush even if this broadcast raises.
         self._flush_scheduled = False
 
         completions = self._pending_completions

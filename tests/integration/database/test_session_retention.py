@@ -10,6 +10,7 @@ import pytest
 
 from hassette.const.misc import SECONDS_PER_DAY
 from hassette.core.database.service import DatabaseService
+from hassette.types.types import FRAMEWORK_APP_KEY
 from tests.support.helpers import seed_listener_for_fk
 from tests.support.sql import count_rows, insert_execution_row
 
@@ -177,3 +178,42 @@ async def test_retired_listener_waits_for_its_recent_misses_to_age_out(initializ
     remaining = {row[0] for row in await cursor.fetchall()}
     assert ids[0] in remaining
     assert await count_rows(db, "listener_misses", listener_id=ids[0]) == 1
+
+
+@pytest.mark.parametrize("source_tier", ["app", "framework"])
+async def test_removed_listener_is_deleted_once_its_removal_and_runs_age_out(
+    initialized_service: DatabaseService, source_tier: str
+) -> None:
+    """A listener goes once both its removal and its last run are past retention, though nothing retired it.
+
+    Each finished ``bus.wait_for`` leaves such a row. An app that keeps running isn't reconciled, and framework
+    listeners never are, so ``retired_at`` alone would keep every one of them.
+    """
+    db = initialized_service.db
+    retention_days = initialized_service.hassette.config.database.retention_days
+    old_ts = time.time() - (retention_days + 5) * SECONDS_PER_DAY
+    recent_ts = time.time() - 60
+    session_id = await insert_session(db, started_at=old_ts, stopped_at=None)
+
+    ids: dict[str, int] = {}
+    for name, removed_at, ran_at in (
+        ("aged", old_ts, old_ts),
+        ("recent run", old_ts, recent_ts),
+        ("just removed", recent_ts, old_ts),
+        ("live", None, old_ts),
+    ):
+        cursor = await db.execute(
+            "INSERT INTO listeners (app_key, instance_name, name, handler_method, topic, source_location, once,"
+            " removed_at, source_tier) VALUES (?, 'inst', ?, 'h', 't', 'x.py:1', 1, ?, ?)",
+            ("app" if source_tier == "app" else FRAMEWORK_APP_KEY, name, removed_at, source_tier),
+        )
+        assert cursor.lastrowid is not None
+        ids[name] = cursor.lastrowid
+        await insert_execution_row(db, listener_id=ids[name], session_id=session_id, execution_start_ts=ran_at)
+    await db.commit()
+
+    await initialized_service._do_run_retention_cleanup()
+
+    cursor = await db.execute("SELECT id FROM listeners")
+    remaining = {row[0] for row in await cursor.fetchall()}
+    assert remaining == {ids["recent run"], ids["just removed"], ids["live"]}

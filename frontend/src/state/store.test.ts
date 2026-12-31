@@ -164,23 +164,13 @@ describe("useAppStore", () => {
 
   describe("setTelemetryHealth", () => {
     it("applies a partial update without touching unrelated fields", () => {
-      useAppStore.setState({
-        telemetryDegraded: false,
-        droppedOverflow: 5,
-        droppedExhausted: 2,
-        droppedShutdown: 1,
-        errorHandlerFailures: 0,
-      });
+      useAppStore.setState({ telemetryDegraded: false, errorHandlerFailures: 2 });
 
-      useAppStore.getState().setTelemetryHealth({ telemetryDegraded: true, droppedOverflow: 10 });
+      useAppStore.getState().setTelemetryHealth({ telemetryDegraded: true });
 
       const state = useAppStore.getState();
       expect(state.telemetryDegraded).toBe(true);
-      expect(state.droppedOverflow).toBe(10);
-      // Untouched fields retain their prior values
-      expect(state.droppedExhausted).toBe(2);
-      expect(state.droppedShutdown).toBe(1);
-      expect(state.errorHandlerFailures).toBe(0);
+      expect(state.errorHandlerFailures).toBe(2);
     });
   });
 

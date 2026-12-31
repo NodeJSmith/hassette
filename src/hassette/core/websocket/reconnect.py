@@ -28,6 +28,7 @@ from hassette.exceptions import (
     InvalidAuthError,
     WebsocketClosedError,
 )
+from hassette.utils.service_utils import cancel_and_drain
 
 FAST_BACKOFF_INITIAL_SECONDS = 1.0
 """D8: delay before the first retry after a failure."""
@@ -460,8 +461,7 @@ async def race_recv_task(awaitable: Awaitable[_T], recv_task: asyncio.Task) -> _
         await asyncio.wait({task, recv_task}, return_when=asyncio.FIRST_COMPLETED)
     finally:
         if not task.done():
-            task.cancel()
-            await asyncio.gather(task, return_exceptions=True)
+            await cancel_and_drain(task)
     if recv_task.done():
         if task.done() and not task.cancelled():
             task.exception()  # retrieved so a losing failure doesn't log as never retrieved

@@ -1,7 +1,7 @@
 """Integration tests for POST /api/scheduler/jobs/{job_id}/trigger (manual submission)."""
 
 from typing import TYPE_CHECKING
-from unittest.mock import AsyncMock, MagicMock
+from unittest.mock import MagicMock
 
 from httpx2 import Response
 
@@ -37,7 +37,7 @@ async def post_trigger(
     `submit_error` makes `submit_job()` raise instead of accepting the submission, modelling a
     handle that went stale between lookup and submission.
     """
-    mock_hassette.scheduler_service.get_live_job = AsyncMock(return_value=job)
+    mock_hassette.scheduler_service.get_live_job = MagicMock(return_value=job)
     mock_hassette.scheduler_service.submit_job = MagicMock(return_value=None, side_effect=submit_error)
 
     return await client.post(TRIGGER_URL.format(job_id=job_id))
@@ -59,7 +59,7 @@ class TestTriggerJobEndpoint:
 
     async def test_returns_409_for_unknown_job_id(self, client: "AsyncClient", mock_hassette: MagicMock) -> None:
         """POST returns 409 when get_live_job() raises ValueError (job not in the registry)."""
-        mock_hassette.scheduler_service.get_live_job = AsyncMock(
+        mock_hassette.scheduler_service.get_live_job = MagicMock(
             side_effect=ValueError("Job is not currently triggerable")
         )
 
@@ -92,7 +92,7 @@ class TestTriggerJobEndpoint:
         response = await post_trigger(client, mock_hassette, job=make_registered_job(trigger=None))
 
         assert response.status_code == 202
-        mock_hassette.scheduler_service.dequeue_job.assert_not_called()
+        mock_hassette.scheduler_service.remove_job.assert_not_called()
 
     async def test_submits_through_submit_job_regardless_of_guard_state(
         self, client: "AsyncClient", mock_hassette: MagicMock

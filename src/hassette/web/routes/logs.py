@@ -17,7 +17,7 @@ from hassette_wire import (
 )
 
 from hassette.exceptions import InvalidLogCursorError
-from hassette.schemas.query_constants import LOG_PAGE_DEFAULT_LIMIT, RECENT_LOGS_DEFAULT_LIMIT
+from hassette.schemas.query_constants import LOG_PAGE_DEFAULT_LIMIT, MAX_LOG_LIMIT, RECENT_LOGS_DEFAULT_LIMIT
 from hassette.web.dependencies import (
     VALID_LOG_LEVEL_NAMES,
     AuthorQuery,
@@ -34,9 +34,6 @@ from hassette.web.errors import WebApiError, problem_responses
 from hassette.web.utils import peer_address_or_unknown
 
 LOGGER = logging.getLogger(__name__)
-
-LOGS_LIMIT_CAP = 2000
-"""Upper bound a client may request via the `limit` query parameter of `/logs/recent` and `/logs`."""
 
 router = APIRouter(tags=["logs"])
 
@@ -68,7 +65,7 @@ def validate_log_level(level: str | None) -> str | None:
 )
 async def get_logs(
     telemetry: TelemetryDep,
-    limit: Annotated[int, Query(ge=1, le=LOGS_LIMIT_CAP)] = RECENT_LOGS_DEFAULT_LIMIT,
+    limit: Annotated[int, Query(ge=1, le=MAX_LOG_LIMIT)] = RECENT_LOGS_DEFAULT_LIMIT,
     app_key: LogAppKeyQuery = None,
     level: Annotated[
         str | None,
@@ -78,6 +75,7 @@ async def get_logs(
         ),
     ] = None,
     since: SinceQuery = None,
+    until: UntilQuery = None,
     execution_id: str | None = None,
     author: AuthorQuery = None,
     instance_name: InstanceNameQuery = None,
@@ -88,6 +86,7 @@ async def get_logs(
     raw = await telemetry.get_log_records(
         limit=limit,
         since=since,
+        until=until,
         app_key=app_key,
         level=level,
         execution_id=execution_id,
@@ -104,7 +103,7 @@ async def get_logs(
 )
 async def get_log_page(
     telemetry: TelemetryDep,
-    limit: Annotated[int, Query(ge=1, le=LOGS_LIMIT_CAP)] = LOG_PAGE_DEFAULT_LIMIT,
+    limit: Annotated[int, Query(ge=1, le=MAX_LOG_LIMIT)] = LOG_PAGE_DEFAULT_LIMIT,
     sort: QueryLogSort = "newest",
     cursor: Annotated[
         str | None,

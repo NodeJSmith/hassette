@@ -76,7 +76,7 @@ class HassetteConnectionError(HassetteClientError):
 
 
 class HassetteTimeoutError(HassetteClientError):
-    """The request didn't complete within the client's ``request_timeout``.
+    """The request didn't complete within the client's ``request_timeout``, or the call's own ``timeout``.
 
     The outcome is unknown: the server may have carried out the request, or may still be working on it.
     """

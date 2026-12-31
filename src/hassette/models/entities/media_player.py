@@ -16,7 +16,7 @@ class MediaPlayerEntity(BaseEntity[MediaPlayerState, StringStateValue]):
     @property
     def sync(self) -> "MediaPlayerEntitySyncFacade":
         """Return the typed synchronous facade for this entity."""
-        return self._get_or_create_sync(MediaPlayerEntitySyncFacade)
+        return MediaPlayerEntitySyncFacade(entity=self)
 
     async def turn_on(self) -> None:
         """Turns on the power of a media player."""

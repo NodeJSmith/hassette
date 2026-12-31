@@ -17,7 +17,6 @@ if TYPE_CHECKING:
 
     from hassette import Hassette
     from hassette.core.database.telemetry.query_service import TelemetryQueryService
-    from hassette.core.scheduler_service import SchedulerService
     from hassette.events import HassStateDict
     from hassette.scheduler.classes import Job
     from hassette.web.dependencies import TelemetryFilters
@@ -87,14 +86,6 @@ def enrich_jobs_with_live(
             LOGGER.warning("Failed to enrich job summary for job_id=%s; using DB row", js.job_id, exc_info=True)
             enriched.append(js)
     return enriched
-
-
-async def enrich_jobs_with_live_data(
-    db_jobs: list[JobSummary],
-    scheduler_service: "SchedulerService",
-) -> list[JobSummary]:
-    """Enrich DB job rows with a snapshot of the scheduler's live registry."""
-    return enrich_jobs_with_live(db_jobs, await scheduler_service.get_all_jobs())
 
 
 async def listener_summaries(

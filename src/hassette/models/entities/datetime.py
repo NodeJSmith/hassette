@@ -13,7 +13,7 @@ class DateTimeEntity(BaseEntity[DateTimeState, StringStateValue]):
     @property
     def sync(self) -> "DateTimeEntitySyncFacade":
         """Return the typed synchronous facade for this entity."""
-        return self._get_or_create_sync(DateTimeEntitySyncFacade)
+        return DateTimeEntitySyncFacade(entity=self)
 
     async def set_value(
         self,

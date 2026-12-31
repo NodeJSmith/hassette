@@ -9,12 +9,13 @@ import aiosqlite
 from hassette_wire import LogLevel
 
 from hassette.core.database.service import DatabaseService
+from hassette.core.database.sql import STORAGE_ERRORS
 from hassette.core.database.telemetry.blocking_queries import BlockingQueriesMixin
 from hassette.core.database.telemetry.call_queries import CallQueriesMixin
 from hassette.core.database.telemetry.counter_queries import CounterQueriesMixin
 from hassette.core.database.telemetry.diagnostics_queries import DiagnosticsQueriesMixin
 from hassette.core.database.telemetry.execution_queries import ExecutionQueriesMixin
-from hassette.core.database.telemetry.helpers import STORAGE_ERRORS, fetch_all_as_dicts, row_to_dict, run_read_cleanup
+from hassette.core.database.telemetry.helpers import fetch_all_as_dicts, row_to_dict, run_read_cleanup
 from hassette.core.database.telemetry.log_queries import LogQueriesMixin
 from hassette.core.database.telemetry.registration_queries import RegistrationQueriesMixin
 from hassette.core.database.telemetry.summary_queries import SummaryQueriesMixin

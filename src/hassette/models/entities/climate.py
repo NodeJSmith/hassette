@@ -13,7 +13,7 @@ class ClimateEntity(BaseEntity[ClimateState, StringStateValue]):
     @property
     def sync(self) -> "ClimateEntitySyncFacade":
         """Return the typed synchronous facade for this entity."""
-        return self._get_or_create_sync(ClimateEntitySyncFacade)
+        return ClimateEntitySyncFacade(entity=self)
 
     async def set_preset_mode(
         self,

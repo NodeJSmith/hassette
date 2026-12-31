@@ -81,10 +81,7 @@ async def test_reconcile_retires_non_live_once_listener(
     telemetry_repo: TelemetryRepository,
     telemetry_db: aiosqlite.Connection,
 ) -> None:
-    """reconcile_registrations() retires a non-live once=True listener like any other.
-
-    Deleting a once=True listener that already ran is ``SessionManager.cleanup_stale_once_listeners``'s job.
-    """
+    """reconcile_registrations() retires a non-live once=True listener like any other."""
     live_id = await register_listener_row(telemetry_repo, make_listener_registration(topic="topic.live", name="live"))
     once_id = await register_listener_row(
         telemetry_repo, make_listener_registration(once=True, name=ONCE_LISTENER_NAME)

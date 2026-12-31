@@ -13,7 +13,7 @@ class ScriptEntity(BaseEntity[ScriptState, BoolStateValue]):
     @property
     def sync(self) -> "ScriptEntitySyncFacade":
         """Return the typed synchronous facade for this entity."""
-        return self._get_or_create_sync(ScriptEntitySyncFacade)
+        return ScriptEntitySyncFacade(entity=self)
 
     async def turn_on(self) -> None:
         """Runs the sequence of actions defined in a script."""

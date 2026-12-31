@@ -41,15 +41,15 @@ def endless_delete_connect(statement_started: asyncio.Event) -> Any:
 
 
 async def seed_stale_executions(service: DatabaseService, count: int) -> None:
-    """Insert ``count`` committed handler executions one day past the configured retention window."""
+    """Insert ``count`` committed handler executions a second apart, from one day past the retention window."""
     await seed_listener_for_fk(service.db)
     retention_days = service.hassette.config.database.retention_days
     old_ts = time.time() - ((retention_days + 1) * SECONDS_PER_DAY)
-    for _ in range(count):
+    for index in range(count):
         await service.db.execute(
             "INSERT INTO executions (kind, listener_id, session_id, execution_start_ts, duration_ms, status)"
             " VALUES ('handler', 1, ?, ?, 10.0, 'success')",
-            (service.hassette.session_id, old_ts),
+            (service.hassette.session_id, old_ts - index),
         )
     await service.db.commit()
 

@@ -138,7 +138,13 @@ The rows run oldest first: runs, restarts, service failures, app status changes 
 hassette timeline --around 2026-05-22T05:00:00 --window 5m --app porch
 ```
 
-A `Home Assistant connection` row or a `Hassette started` row explains a gap for every app. For one run's logs and calls, take its execution ID from the `--json` output and pass it to `hassette execution <id>`.
+A `Home Assistant connection` row or a `Hassette started` row explains a gap for every app. For one run's logs and calls, pass its execution ID to `hassette execution <id>`. A run that failed, timed out or had a call refused shows its ID at the end of its row. The other IDs are in the `--json` output.
+
+`hassette log` takes the same two flags, for what was logged then. Add `--author all` to include Hassette's own routine lines, such as connecting and starting apps:
+
+```bash
+hassette log --around 2026-05-22T05:00:00 --window 5m --author all
+```
 
 ## Monitoring a Specific App
 
@@ -169,7 +175,7 @@ When an app runs as multiple instances (one per room, for example — declared i
 hassette listener --app remote_control --instance office
 ```
 
-`--instance` needs an app: `--app` on `listener` and `job`, or the app key on `app health` and `app activity`. The `log` command does not support `--instance`.
+`--instance` needs an app: `--app` on `listener`, `job` and `log`, or the app key on `app health` and `app activity`.
 
 ## Comparing Time Windows
 

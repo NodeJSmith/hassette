@@ -512,7 +512,7 @@
         },
         "max_size_mb": {
           "default": 500,
-          "description": "The most data the database holds before the oldest records are deleted.\n\nThe limit applies to in-use database pages, not the file on disk: free pages and the WAL don't count, so the\nfile can sit above the limit by that amount until reclaim runs. When live data exceeds it, the oldest\npersisted DEBUG log lines are deleted first, then execution and blocking-event records; log lines at INFO and\nabove are exempt and expire only on ``logging.log_retention_days``. 0 disables the size failsafe.",
+          "description": "The most data the database holds before the oldest records are deleted.\n\nThe limit applies to in-use database pages, not the file on disk: free pages and the WAL don't count, so the\nfile can sit above the limit by that amount until reclaim runs. When live data exceeds it, the oldest\npersisted DEBUG log lines are deleted first, then near misses, Hassette's own runs, blocking events, and app runs\nwith the calls they made; log lines at INFO and above are exempt and expire only on\n``logging.log_retention_days``. 0 disables the size failsafe.",
           "minimum": 0,
           "title": "Max Size Mb",
           "type": "number",

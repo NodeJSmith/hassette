@@ -184,7 +184,7 @@ async def test_coded_non_corruption_error_propagates_raw_and_closes_both_connect
     db_path = tmp_path / "store.db"
     write_foreign_db(db_path, user_version=0)
     before = db_path.read_bytes()
-    monkeypatch.setattr("hassette.store.wrapper.SQLITE_BUSY_TIMEOUT_MS", 50)
+    monkeypatch.setattr("hassette.store.wrapper.SQLITE_BUSY_TIMEOUT_SECONDS", 0.05)
     locker = sqlite3.connect(db_path, isolation_level=None)
     locker.execute("BEGIN EXCLUSIVE")
     store = AsyncStore(db_path)

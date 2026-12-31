@@ -13,7 +13,7 @@ class AlertEntity(BaseEntity[AlertState, StringStateValue]):
     @property
     def sync(self) -> "AlertEntitySyncFacade":
         """Return the typed synchronous facade for this entity."""
-        return self._get_or_create_sync(AlertEntitySyncFacade)
+        return AlertEntitySyncFacade(entity=self)
 
     async def toggle(self) -> None:
         """Toggles alert's notifications."""

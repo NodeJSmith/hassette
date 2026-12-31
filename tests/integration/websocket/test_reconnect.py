@@ -7,7 +7,7 @@ test_subscribe_events_retry.py.
 
 import asyncio
 import time
-from unittest.mock import AsyncMock, MagicMock
+from unittest.mock import AsyncMock
 
 import pytest
 
@@ -21,12 +21,11 @@ from hassette.types.enums import ConnectionState
 
 
 async def test_partial_cleanup_cancels_recv_and_closes_ws(websocket_service: WebsocketService) -> None:
-    """partial_cleanup cancels recv task, closes ws, clears futures and subscription ids."""
+    """partial_cleanup cancels recv task, closes ws, fails pending futures."""
     fake_ws = build_fake_ws()
     fake_recv_task = asyncio.create_task(asyncio.sleep(100))
     websocket_service._ws = fake_ws
     websocket_service._recv_task = fake_recv_task
-    websocket_service._subscription_ids = {1, 2}
 
     # Seed a pending future
     fut = websocket_service.hassette.loop.create_future()
@@ -36,22 +35,9 @@ async def test_partial_cleanup_cancels_recv_and_closes_ws(websocket_service: Web
 
     assert websocket_service._ws is None
     assert websocket_service._recv_task is None
-    assert websocket_service._subscription_ids == set()
     assert websocket_service._pending.entries == {}
     assert fut.done()
     assert isinstance(fut.exception(), WebsocketClosedError)
-
-
-async def test_partial_cleanup_preserves_session(websocket_service: WebsocketService) -> None:
-    """partial_cleanup must NOT clear self._session."""
-    fake_session = MagicMock()
-    websocket_service._session = fake_session
-    websocket_service._ws = build_fake_ws()
-    websocket_service._recv_task = asyncio.create_task(asyncio.sleep(0))
-
-    await websocket_service.partial_cleanup()
-
-    assert websocket_service._session is fake_session
 
 
 async def test_partial_cleanup_suppresses_errors(websocket_service: WebsocketService) -> None:
