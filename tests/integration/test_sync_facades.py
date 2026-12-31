@@ -241,6 +241,21 @@ async def test_removal_from_a_worker_thread_releases_guards_on_the_loop_thread()
         assert job not in harness.app.scheduler.list_jobs()
 
 
+async def test_group_removal_from_a_worker_thread_is_one_step_on_the_loop() -> None:
+    """The loop runs nothing else between two members' removals, so a half-removed group is never visible."""
+    async with AppTestHarness(SyncRegisteringApp, config={"instance_name": "sync_registering_app"}) as harness:
+        scheduler = harness.app.scheduler
+        for name in ("first", "second", "third"):
+            scheduler.run_in(harness.app.delayed_task, 3600, name=name, group="morning")
+        with patch.object(
+            scheduler.task_bucket, "run_callback_sync", wraps=scheduler.task_bucket.run_callback_sync
+        ) as hop:
+            await asyncio.to_thread(scheduler.sync.remove_group, "morning")
+
+        assert hop.call_count == 1
+        assert scheduler.list_jobs(group="morning") == []
+
+
 @pytest.mark.parametrize(
     ("register", "facade"),
     [

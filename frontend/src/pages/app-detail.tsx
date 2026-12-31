@@ -39,7 +39,7 @@ import { useTimeScope } from "@/hooks/use-time-scope";
 import { queryKeys } from "@/lib/query-keys";
 import { useAppStore } from "@/state/store";
 import { instanceLiveStatus } from "@/utils/app-data";
-import { appDetailPath, type AppDetailTab, parseInstanceParam } from "@/utils/app-routes";
+import { appDetailPath, type AppDetailTab, appsReturnPath, parseInstanceParam } from "@/utils/app-routes";
 import { handlerLines, lineStatus } from "@/utils/handler-lines";
 import { RANGE_TEXT } from "@/utils/time-window";
 
@@ -187,6 +187,7 @@ export function AppDetailPage({ params }: Props) {
   useRefreshOnRun(queryKeys.timeline.prefix(appKey));
   useRefreshOnRun(queryKeys.timelineCounts.prefix(appKey));
 
+  const appsQuery = useAppStore((s) => s.appsQuery);
   const live = useAppStore((s) => s.appStatus);
   const state = manifest ? appState(manifest, instanceName, live) : null;
   // A start or stop adds a row to Activity, with no run to announce it.
@@ -292,7 +293,7 @@ export function AppDetailPage({ params }: Props) {
 
   return (
     <NewLookPage testId="app-detail-page">
-      <BackLink href="/apps">Apps</BackLink>
+      <BackLink href={appsReturnPath(appsQuery)}>Apps</BackLink>
       <AppDetailHeader
         manifest={manifest}
         instanceName={instanceName}

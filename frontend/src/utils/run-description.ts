@@ -1,5 +1,5 @@
 /**
- * Puts a recorded run into words: what triggered it, what it called, and which icon stands for it. Sentences are
+ * Puts a recorded run into words: what triggered it and what it called. Sentences are
  * returned as pieces, because an entity, a name from code and plain words are each styled differently.
  */
 
@@ -14,10 +14,8 @@ export type Sentence = SentencePiece[];
 /** An entity's friendly name, or its id when it has none. */
 export type EntityName = (entityId: string) => string;
 
-export type IconKind = "event" | "press" | "clock" | "timer" | "none" | "warn";
-
 /** Entity domains whose change means someone pressed or used something. Their state is only a timestamp. */
-export const PRESS_DOMAINS: ReadonlySet<string> = new Set(["event", "button", "input_button"]);
+const PRESS_DOMAINS: ReadonlySet<string> = new Set(["event", "button", "input_button"]);
 /** Call outcomes that count as refused (mirrors `RefusedCalls` in `hassette_wire.telemetry`). */
 const REFUSED_OUTCOMES: ReadonlySet<ApiWrite["outcome"]> = new Set([
   "rejected",
@@ -72,17 +70,7 @@ function domainOf(entityId: string): string {
 /** The parts of a run that say what started it. */
 export type RunCause = {
   execution: Pick<AppRun["execution"], "kind" | "trigger" | "trigger_mode">;
-} & Partial<Pick<AppRun, "trigger_type" | "trigger_label" | "trigger_detail">>;
-
-/** The icon for what started a run, however the run went. */
-export function startIcon(run: RunCause): IconKind {
-  const { execution } = run;
-  if (execution.trigger_mode === "manual") return "press";
-  if (execution.kind === "job") return run.trigger_type === "interval" ? "timer" : "clock";
-  const trigger = execution.trigger;
-  if (trigger?.topic === "hassette.event.integration_command") return "press";
-  return trigger?.entity_id && PRESS_DOMAINS.has(domainOf(trigger.entity_id)) ? "press" : "event";
-}
+} & Partial<Pick<AppRun, "trigger_label" | "trigger_detail">>;
 
 /**
  * What set a run off.

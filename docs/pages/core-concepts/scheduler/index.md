@@ -45,7 +45,7 @@ The `at` parameter accepts `"HH:MM"` strings. Without `at=`, the job fires at mi
 ??? note "Synchronous usage (AppSync only)"
     [`AppSync`][hassette.app.app.AppSync] is an alternative base class for automations that must call blocking libraries. Its lifecycle hooks run in a worker thread outside the async event loop. `self.scheduler.sync` exposes a [`SchedulerSyncFacade`][hassette.scheduler.sync.SchedulerSyncFacade] that mirrors all scheduling methods as blocking calls. Calling it from inside the event loop raises `RuntimeError`; `async` code uses the `self.scheduler` methods directly. The [Apps](../apps/index.md) page covers the `AppSync` pattern.
 
-`name=` identifies each job in logs and the [monitoring UI](../../web-ui/index.md). It must be unique within the app instance — duplicates raise `ValueError`. See [Scheduling Methods](methods.md) for details.
+`name=` identifies each job in logs, in [`hassette job`](../../cli/commands.md#hassette-job) output, and across restarts. The [monitoring UI](../../web-ui/index.md) lists a job by its method name. Each name must be unique within the app instance — duplicates raise `ValueError`. See [Scheduling Methods](methods.md) for details.
 
 ### Register a job with no automatic schedule
 
