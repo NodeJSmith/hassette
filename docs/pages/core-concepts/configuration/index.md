@@ -24,6 +24,14 @@ When the same setting appears in multiple sources, the higher-precedence source 
 
 `.env` files do double duty: they feed settings resolution and are loaded into `os.environ`, so other libraries see those variables too. `import_dot_env_files = false` limits them to settings resolution only — useful when the process environment is managed externally (a container orchestrator, systemd) and `.env` should not leak into it.
 
+An app's own settings follow the file. Each time an app starts, its `AppConfig` reads the environment Hassette was started with, then the `.env` files as they are now. When an app's value in `.env` is edited, [**Reload changed**](../../web-ui/manage-apps.md#reload-changed) restarts the apps whose settings it changes.
+
+The copy in `os.environ` is made once, at startup. Code that reads `os.environ` itself, such as another library, sees an edited value only after Hassette restarts. So do, for the values in Hassette's `.env`:
+
+- an app whose `AppConfig` sets its own `env_file`
+- an app whose `AppConfig` replaces `settings_customise_sources` and takes the value from `os.environ`
+- a value written as `${NAME}` where `NAME` is set in a different `.env` file
+
 ## File Locations
 
 --8<-- "pages/core-concepts/configuration/snippets/file_discovery.md"

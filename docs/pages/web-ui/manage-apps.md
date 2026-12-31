@@ -97,7 +97,7 @@ An app with `enabled = false` that you start by hand also keeps running through 
 
 **Reload changed** is at the top of the apps page. It loads edits to your apps' code, the helpers they import, and the apps in `hassette.toml`. Only the apps those edits affect restart, and the rest keep running. Use it to deploy, such as after a `git pull`, without restarting Hassette. It starts right away, without asking.
 
-An app is affected when its own file changed, when a file it imports changed, directly or through other files, or when its config changed. See [When Code Edits Take Effect](#when-code-edits-take-effect).
+An app is affected when its own file changed, when a file it imports changed, directly or through other files, or when its config changed. A value in a [`.env` file](../core-concepts/configuration/index.md) counts as config when one of the fields its `AppConfig` declares reads it. See [When Code Edits Take Effect](#when-code-edits-take-effect).
 
 A message then shows how it ended: how many apps were reloaded, started or stopped, and each app that failed with its reason. One broken app doesn't hold back the others.
 
