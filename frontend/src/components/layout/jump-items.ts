@@ -7,16 +7,14 @@ import {
   type JobData,
   type ListenerData,
   type ResourceStatus,
-  stopApp,
-  stopInstance,
 } from "@/api/endpoints";
 import type { LiveAppStatus } from "@/state/store";
 import { appLiveStatus, instanceLiveStatus } from "@/utils/app-data";
-import { appDetailPath, type HandlerKind, handlerPath, NAV_PAGES } from "@/utils/app-routes";
+import { appDetailPath, type HandlerKind, handlerPath, NAV_PAGES, targetCallsPath } from "@/utils/app-routes";
 import { DOCS_URL, RELOAD_ALL_CONFIRM } from "@/utils/constants";
-import { lastDotSegment, nameList, pluralize } from "@/utils/format";
+import { lastDotSegment, pluralize } from "@/utils/format";
 import { reloadAllWithToast, reloadChangedWithToast } from "@/utils/reload";
-import { DOWN_STATUSES, isFailureStatus, STATUS_WORDS } from "@/utils/status";
+import { STATUS_WORDS } from "@/utils/status";
 
 export interface JumpItem {
   id: string;
@@ -26,7 +24,7 @@ export interface JumpItem {
   /** What it is, at the far end of the row. */
   what?: string;
   /** Asked before `run`. */
-  confirm?: { title: string; body: string; label: string; destructive?: boolean };
+  confirm?: { title: string; body: string; label: string };
   run: () => void;
 }
 
@@ -159,8 +157,7 @@ function targetItems({ targets, range, navigate }: JumpSources): JumpItem[] {
       id: `target-${target.kind}-${target.id}`,
       label,
       what: target.kind === "entity" ? calls : `${target.kind}, ${calls}`,
-      // Apps lists the calls to whatever its search names.
-      run: () => navigate(`/apps?search=${encodeURIComponent(label)}`),
+      run: () => navigate(targetCallsPath(target)),
     };
   });
 }
@@ -169,71 +166,21 @@ function pageItems({ navigate }: JumpSources): JumpItem[] {
   return NAV_PAGES.map((page) => ({ id: `page-${page.label}`, label: page.label, run: () => navigate(page.path) }));
 }
 
-/** One thing to stop: a whole app, or one failed instance of an app whose others run. */
-interface StopTarget {
-  /** How the question and a failure name it. */
-  name: string;
-  stop: () => Promise<unknown>;
-  /** Set when the app's other instances are left running. */
-  oneInstance?: boolean;
+/** Says a reload is running until it ends. "Jump to" has closed by then, and no button on the page shows it. */
+function reloadFromJump(reload: () => Promise<void>): void {
+  const waiting = toast.loading("Reloading…");
+  void reload().finally(() => toast.dismiss(waiting));
 }
 
-/** Stops each target, and says which ones didn't stop. */
-async function stopWithToast(targets: StopTarget[]): Promise<void> {
-  const results = await Promise.allSettled(targets.map((target) => target.stop()));
-  const stuck = targets.filter((_, i) => results[i].status === "rejected").map((target) => target.name);
-  if (stuck.length > 0) toast.error(`Couldn't stop ${nameList(stuck)}`);
-}
-
-/** What stopping the failing apps stops. A degraded app loses only the instances that are down. */
-function failingTargets({ manifests, appStatuses }: JumpSources): StopTarget[] {
-  return manifests.flatMap((m) => {
-    // Live status, not m.status — see appLiveStatus for why the cached manifest can be stale.
-    const status = appLiveStatus(appStatuses, m);
-    if (!isFailureStatus(status)) return [];
-    const down = (m.instances ?? []).filter((i) => DOWN_STATUSES.has(instanceLiveStatus(appStatuses, m, i)));
-    if (status !== "degraded" || down.length === 0) return [{ name: m.app_key, stop: () => stopApp(m.app_key) }];
-    return down.map((i) => ({
-      name: `${i.instance_name} of ${m.app_key}`,
-      stop: () => stopInstance(m.app_key, i.instance_name),
-      oneInstance: true,
-    }));
-  });
-}
-
-function stopFailingItem(sources: JumpSources): JumpItem {
-  const targets = failingTargets(sources);
-  const partly = targets.some((target) => target.oneInstance);
-  const names = targets.map((target) => target.name);
-  return {
-    id: "action-stop-failing",
-    label: "Stop all failing apps",
-    confirm:
-      targets.length === 0
-        ? undefined
-        : {
-            title: "Stop all failing apps?",
-            body: `Stops ${nameList(names)}.${partly ? " The other instances keep running." : ""}`,
-            label: "Stop",
-            destructive: true,
-          },
-    run: () => {
-      if (targets.length === 0) toast.info("No apps are failing");
-      else void stopWithToast(targets);
-    },
-  };
-}
-
-function actionItems(sources: JumpSources): JumpItem[] {
+function actionItems(): JumpItem[] {
   return [
-    { id: "action-reload-changed", label: "Reload changed apps", run: () => void reloadChangedWithToast() },
+    { id: "action-reload-changed", label: "Reload changed apps", run: () => reloadFromJump(reloadChangedWithToast) },
     {
       id: "action-reload-all",
       label: "Reload all apps",
       confirm: RELOAD_ALL_CONFIRM,
-      run: () => void reloadAllWithToast(),
+      run: () => reloadFromJump(reloadAllWithToast),
     },
-    stopFailingItem(sources),
     { id: "action-open-docs", label: "Open the docs", run: () => window.open(DOCS_URL, "_blank", "noreferrer") },
   ];
 }
@@ -249,7 +196,7 @@ export function jumpGroups(input: JumpSources): JumpGroup[] {
   const query = sources.query.trim().toLowerCase();
   const matches = (text: string) => text.toLowerCase().includes(query);
   const pages = pageItems(sources);
-  const actions = actionItems(sources);
+  const actions = actionItems();
 
   const groups: JumpGroup[] = query
     ? [

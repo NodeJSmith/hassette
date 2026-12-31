@@ -66,6 +66,23 @@ describe("ActionButtons", () => {
     vi.clearAllMocks();
   });
 
+  it("keeps the pressed button, saying what's running, while the app's status moves", async () => {
+    let finish = (_: ActionResponse) => {};
+    startApp.mockReturnValue(new Promise((resolve) => (finish = resolve)));
+    const user = userEvent.setup();
+    const { getByTestId, rerender, queryByTestId } = render(<Buttons status="stopped" />);
+
+    await user.click(getByTestId("btn-start-my_app"));
+    rerender(<Buttons status="starting" />);
+
+    const button = getByTestId("btn-start-my_app") as HTMLButtonElement;
+    expect(button.textContent).toBe("Starting…");
+    expect(button.disabled).toBe(true);
+
+    finish({ app_key: "my_app", action: "start", instance_name: null, outcomes: [] });
+    await waitFor(() => expect(queryByTestId("btn-start-my_app")).toBeNull());
+  });
+
   // -- Button visibility by status --
 
   it("shows Start when status is stopped", () => {
