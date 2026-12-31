@@ -23,7 +23,7 @@ from collections.abc import Callable, Iterable, Mapping
 from contextlib import AsyncExitStack
 from logging import getLogger
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Generic, TypeVar
+from typing import TYPE_CHECKING, Any
 
 import pydantic
 from hassette_wire import ResourceStatus
@@ -62,7 +62,6 @@ if TYPE_CHECKING:
     from hassette.events import HassStateDict
 
 LOGGER = getLogger(__name__)
-AppType = TypeVar("AppType", bound=App)
 
 STARTUP_HANDLER_WAIT_SECONDS = DEFAULT_SIMULATE_TIMEOUT
 """How long ``start_app()`` waits for the handlers startup triggered, before it warns and continues."""
@@ -195,7 +194,7 @@ def synthesize_manifest(app_cls: type[App], instance_name: object) -> AppManifes
         raise AppConfigurationError(app_cls, exc) from exc
 
 
-class AppTestHarness(SimulationMixin, IntegrationSimulationMixin, TimeControlMixin, Generic[AppType]):
+class AppTestHarness[AppType: App](SimulationMixin, IntegrationSimulationMixin, TimeControlMixin):
     """Async context manager that wires an App class into Hassette test infrastructure.
 
     Provides the app instance, started on entry by default, with access to its bus, scheduler,
@@ -619,7 +618,7 @@ class AppTestScope:
         raise primary
 
 
-async def construct_app(
+async def construct_app[AppType: App](
     harness: HassetteHarness,
     app_cls: type[AppType],
     config: Mapping[str, Any],

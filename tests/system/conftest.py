@@ -13,7 +13,7 @@ import time
 from collections.abc import AsyncIterator, Awaitable, Callable, Iterator
 from contextlib import asynccontextmanager
 from pathlib import Path
-from typing import IO, Any, NoReturn, TypeVar
+from typing import IO, Any, NoReturn
 
 import httpx2 as httpx
 import pytest
@@ -74,8 +74,6 @@ STARTUP_ATTEMPTS = 3
 _STARTUP_ATTEMPTS_KEY = pytest.StashKey[int]()
 _STARTUP_ERROR_KEY = pytest.StashKey[str]()
 SHUTDOWN_TIMEOUT = LifecycleConfig.model_fields["total_shutdown_timeout_seconds"].default
-
-EventT = TypeVar("EventT", bound=Event[Any])
 
 
 class SystemTestConfig(HassetteConfig):
@@ -406,7 +404,9 @@ def make_fired_recorder() -> tuple[list[int], Callable[[], Awaitable[None]]]:
     return fired, _callback
 
 
-def make_event_collector(event_type: type[EventT]) -> tuple[list[EventT], Callable[[EventT], Awaitable[None]]]:
+def make_event_collector[EventT: Event[Any]](
+    event_type: type[EventT],
+) -> tuple[list[EventT], Callable[[EventT], Awaitable[None]]]:
     """Return a list and an async bus handler that appends every event it receives to that list.
 
     Register the handler with any ``bus.on_*`` call; the registration kwargs stay with the caller.

@@ -87,7 +87,7 @@ OPTIONAL_TEXT_FIELDS = ("default_entity_id", "entity_category", "icon", "unit", 
 STORE_KIND: StoreKind = "entity_state"
 """How a refusal of this file names its store."""
 
-InstanceKey: typing.TypeAlias = tuple[str, str]
+type InstanceKey = tuple[str, str]
 """``(app_key, instance_name)``."""
 
 

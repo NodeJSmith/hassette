@@ -6,7 +6,7 @@ a sensible default; callers pass only the fields they care about.
 
 import asyncio
 from collections.abc import Awaitable, Callable, Iterable
-from typing import TYPE_CHECKING, Any, Literal, TypeVar
+from typing import TYPE_CHECKING, Any, Literal
 from unittest.mock import AsyncMock, MagicMock, Mock
 
 from hassette_wire import ExecutionMode, ExecutionStatus, ScheduleStatus, SourceTier
@@ -44,8 +44,6 @@ from tests.support.task_buckets import make_closing_task_bucket
 if TYPE_CHECKING:
     from hassette import Hassette
     from hassette.events import HassStateDict
-
-ResourceT = TypeVar("ResourceT", bound=Resource)
 
 
 def make_listener_registration(
@@ -548,7 +546,7 @@ def make_sync_executor(*, max_workers: int = 2) -> SyncExecutor:
     return executor
 
 
-def wire_dependent_resource(
+def wire_dependent_resource[ResourceT: Resource](
     hassette: AsyncMock,
     dependent_cls: type[ResourceT],
     *dep_classes: type[Resource],
@@ -573,7 +571,7 @@ def wire_dependent_resource(
     return dependent_cls(hassette=hassette), deps
 
 
-def make_bypassed_service(cls: type[ResourceT], hassette: Any) -> ResourceT:
+def make_bypassed_service[ResourceT: Resource](cls: type[ResourceT], hassette: Any) -> ResourceT:
     """Build a service instance without running its ``__init__``.
 
     Sets the fields that module-level ``mark_ready()`` and the shutdown paths read, so a

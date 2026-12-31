@@ -8,7 +8,7 @@ import asyncio
 import json
 import logging
 from collections.abc import Awaitable, Callable, Collection, Mapping
-from typing import Any, Literal, NoReturn, TypeVar, get_args, get_origin
+from typing import Any, Literal, NoReturn, get_args, get_origin
 
 import aiohttp
 from hassette_wire import ConnectedWsMessage
@@ -34,10 +34,8 @@ HEARTBEAT_SECONDS = 30.0
 CONNECTED_TYPE = "connected"
 """The ``type`` of the message the server sends first on every connection."""
 
-MessageT = TypeVar("MessageT", bound=BaseModel)
 
-
-async def listen(
+async def listen[MessageT: BaseModel](
     transport: Transport,
     on_message: Callable[[MessageT], Awaitable[None]],
     types: Collection[type[MessageT]],
@@ -78,7 +76,7 @@ async def listen(
         await ws.close()
 
 
-def message_classes(types: Collection[type[MessageT]]) -> Mapping[str, type[MessageT]]:
+def message_classes[MessageT: BaseModel](types: Collection[type[MessageT]]) -> Mapping[str, type[MessageT]]:
     """Map each requested message class's ``type`` tag to the class.
 
     Raises:

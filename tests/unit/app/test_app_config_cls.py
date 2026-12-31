@@ -1,10 +1,6 @@
 """`App.app_config_cls` is resolved when the subclass is defined, not only by the app loader (issue #4040)."""
 
-from typing import Generic, TypeVar
-
 from hassette.app import App, AppConfig, AppSync
-
-T = TypeVar("T")
 
 
 class _GreetingConfig(AppConfig):
@@ -27,7 +23,7 @@ class _UnparameterizedApp(App):
     pass
 
 
-class _Mixin(Generic[T]):
+class _Mixin[T]:
     pass
 
 
@@ -55,3 +51,15 @@ def test_unparameterized_app_falls_back_to_app_config() -> None:
 def test_subclass_with_generic_mixin_inherits_parent_config_cls() -> None:
     """A subclass listing another generic base still resolves the parent's `App[...]` config (issue #4782)."""
     assert _GreetingMixinApp.app_config_cls is _GreetingConfig
+
+
+def test_generic_mixin_listed_after_app_overrides_lifecycle_hooks() -> None:
+    """`App` lists `Generic` before `Resource`, so a generic mixin's hook wins over `Resource`'s empty one."""
+
+    class HookMixin[T]:
+        async def on_initialize(self) -> None: ...
+
+    class MixinApp(App[_GreetingConfig], HookMixin[int]):
+        pass
+
+    assert MixinApp.on_initialize is HookMixin.on_initialize

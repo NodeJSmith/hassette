@@ -2,7 +2,6 @@ import heapq
 import typing
 from collections.abc import Iterator
 from dataclasses import dataclass, field
-from typing import Generic, TypeVar
 
 from hassette_wire import LogLevel, ScheduleStatus
 from whenever import ZonedDateTime
@@ -15,7 +14,6 @@ if typing.TYPE_CHECKING:
     from hassette import Hassette
     from hassette.scheduler.classes import Job
 
-T = TypeVar("T")
 
 __all__ = ["HeapQueue", "ScheduledJobQueue"]
 
@@ -165,7 +163,7 @@ class ScheduledJobQueue(Resource):
 
 
 @dataclass
-class HeapQueue(Generic[T]):
+class HeapQueue[T]:
     _queue: list[T] = field(default_factory=list)
 
     def __iter__(self) -> Iterator[T]:

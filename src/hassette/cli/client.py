@@ -83,7 +83,7 @@ def query_params(**values: Any) -> dict[str, Any]:
     return {key: value for key, value in values.items() if value is not None}
 
 
-def parse_wire(model: type[M], data: Any) -> M:
+def parse_wire[M: BaseModel](model: type[M], data: Any) -> M:
     """Validate a server response body against a wire model, tolerating a newer server's vocabulary.
 
     The CLI supports talking to a newer server, so every parse goes through
@@ -94,7 +94,7 @@ def parse_wire(model: type[M], data: Any) -> M:
     return model.model_validate(data, context=LENIENT_CONTEXT)
 
 
-def parse_wire_list(model: type[M], raw: list[Any]) -> list[M]:
+def parse_wire_list[M: BaseModel](model: type[M], raw: list[Any]) -> list[M]:
     """Validate each element of a list response with :func:`parse_wire`."""
     return [parse_wire(model, entry) for entry in raw]
 

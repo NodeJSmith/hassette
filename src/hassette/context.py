@@ -10,7 +10,7 @@ hands the outer root back on exit, and roots that exit out of order still leave 
 from collections.abc import Callable, Generator
 from contextlib import contextmanager
 from contextvars import ContextVar
-from typing import TYPE_CHECKING, Any, TypeVar
+from typing import TYPE_CHECKING, Any
 
 from hassette.exceptions import HassetteNotInitializedError, RootNotCurrentError
 
@@ -29,9 +29,6 @@ CURRENT_EXECUTION: ContextVar["ExecutionMarker | None"] = ContextVar("CURRENT_EX
 Inherited like ``CURRENT_EXECUTION_ID``, so a task an app starts keeps naming that app after the execution or hook
 ends. The two differ inside a hook: ``running_hooks()`` replaces this with the hook's own app, while the ID, if a
 handler asked for the start or stop, stays that handler's so its log lines correlate."""
-
-T = TypeVar("T")
-RootT = TypeVar("RootT", bound="Hassette")
 
 _active_roots: "list[Hassette]" = []
 """Every root inside a ``use_hassette()`` block, oldest first; the last is the current root."""
@@ -54,7 +51,7 @@ def try_get_hassette() -> "Hassette | None":
 
 
 @contextmanager
-def use_hassette(build: Callable[[], RootT]) -> Generator[RootT, Any, Any]:
+def use_hassette[RootT: "Hassette"](build: Callable[[], RootT]) -> Generator[RootT, Any, Any]:
     """Run ``build``, make its result the current root for the block, and drop it from the active roots on exit.
 
     ``build`` runs while the previous root is still current, so it should read no global. On exit, from whichever
@@ -91,7 +88,7 @@ def require_current(root: "Hassette") -> None:
 
 
 @contextmanager
-def use(var: ContextVar[T], value: T) -> Generator[None, Any, Any]:
+def use[T](var: ContextVar[T], value: T) -> Generator[None, Any, Any]:
     """Temporarily set a ContextVar to `value` within a block."""
     token = var.set(value)
     try:

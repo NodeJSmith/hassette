@@ -3,7 +3,7 @@
 import time
 from collections.abc import AsyncIterator, Awaitable, Callable, Sequence
 from contextlib import asynccontextmanager
-from typing import Any, TypeVar
+from typing import Any
 
 import aiosqlite
 import pytest
@@ -19,8 +19,6 @@ BASE_TS = 1_000_000.0
 
 DbFixture = tuple[DatabaseService, int]
 """What the ``db`` fixture yields: an initialized ``DatabaseService`` and its seeded session id."""
-
-RowT = TypeVar("RowT")
 
 
 async def commit_returning_id(db_svc: DatabaseService, cursor: aiosqlite.Cursor) -> int:
@@ -63,7 +61,7 @@ async def running_command_executor(hassette: Any) -> AsyncIterator[CommandExecut
         await exc.on_shutdown()
 
 
-async def only_row(query: Awaitable[Sequence[RowT]]) -> RowT:
+async def only_row[RowT](query: Awaitable[Sequence[RowT]]) -> RowT:
     """Await ``query`` and return its single row, asserting there is exactly one."""
     rows = await query
     assert len(rows) == 1, f"expected exactly 1 row, got {len(rows)}"
