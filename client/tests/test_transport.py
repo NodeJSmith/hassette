@@ -132,7 +132,7 @@ async def test_a_bulk_reload_waits_long_for_the_answer_but_not_to_connect(
     with pytest.raises(HassetteTimeoutError, match="timed out while connecting"):
         await client.reload_changed()
 
-    assert [(timeout.total, timeout.sock_connect) for timeout in allowed] == [(expected, request_timeout)] * 2
+    assert [(timeout.total, timeout.connect) for timeout in allowed] == [(expected, request_timeout)] * 2
 
 
 async def test_refused_connection_raises_connection_error(session: aiohttp.ClientSession) -> None:

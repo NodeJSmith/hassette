@@ -222,7 +222,7 @@ class Transport:
                 json=body.model_dump(mode="json") if body is not None else None,
                 headers=self.headers,
                 # However long the answer may take, an unreachable server is noticed as fast as on any other request.
-                timeout=aiohttp.ClientTimeout(total=timeout, sock_connect=self.request_timeout),
+                timeout=aiohttp.ClientTimeout(total=timeout, connect=self.request_timeout),
                 # Following a redirect would hide the forward-auth login page a proxy sent it to.
                 allow_redirects=False,
             ) as response:

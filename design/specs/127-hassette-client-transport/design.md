@@ -1056,5 +1056,6 @@ no longer depends on git's `versionsort.suffix`. KI-001 keeps only the still-ope
 ### 2026-12-31: slow calls take their own timeout (D5)
 
 `action()`, `reload_all()` and `reload_changed()` take a `timeout`, so a slow app no longer needs a second client.
-The two bulk reloads, which D5 predates, wait five minutes by default, since they answer only once every app has
-restarted. Every other method keeps the constructor's `request_timeout`, which still bounds connecting on all of them.
+The two bulk reloads, which D5 predates, wait five minutes by default, or `request_timeout` if that's longer, since
+they answer only once every app has restarted. Every other method keeps the constructor's `request_timeout`, which
+still bounds connecting on all of them.
