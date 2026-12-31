@@ -1,7 +1,7 @@
 /** Steps through the runs an Activity row stands for, opening one at a time. */
 
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import type { ReactNode } from "react";
+import { type ReactNode, useEffect } from "react";
 
 import { getFailureRepeat } from "@/api/endpoints";
 import { PILL_CLASS } from "@/components/new-look/new-look-page";
@@ -118,14 +118,21 @@ export function FailureRepeats({ latest, shown, onShow, nowMs, children }: Repea
     placeholderData: keepPreviousData,
   });
   const answer = query.isPlaceholderData ? undefined : query.data;
+  // An opened run's number is only known while it's the latest, so it's kept for when it no longer is.
+  useEffect(() => {
+    if (shown?.nth === null && nth !== null) onShow({ ...shown, nth });
+  });
 
   let position: Position = { entry: latest, nth: total, count: total };
   if (shown?.entry) {
     // The newest copy, since one of its calls can have been waiting for an answer when the row opened.
     const entry = [latest, answer?.entry].find((copy) => copy?.run.execution.execution_id === shown.from);
-    position = { entry: entry ?? shown.entry, nth, count: Math.max(nth ?? 1, answer?.count ?? total) };
+    // While the count is asked for again, the last one stands.
+    const counted = answer ?? (alreadyKnown || query.data?.nth !== nth ? undefined : query.data);
+    position = { entry: entry ?? shown.entry, nth, count: Math.max(nth ?? 1, counted?.count ?? total) };
   } else if (shown) {
-    position = query.data ?? shown.before ?? position;
+    // While it's asked for again, the last answer for this same step stands, but not one for another step.
+    position = answer ?? (query.data?.nth === nth ? query.data : shown.before) ?? position;
   }
 
   function step(to: number | null) {

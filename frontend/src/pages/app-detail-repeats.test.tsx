@@ -174,4 +174,32 @@ describe("the run a row opened on", () => {
 
     expect(shown()).toBe("first-seen");
   });
+
+  it("gives way to the latest, not an earlier step, while another loads", async () => {
+    server.use(
+      http.get("/api/executions/:execution_id/repeats", async ({ request }) => {
+        const nth = Number(new URL(request.url).searchParams.get("nth"));
+        if (nth === 59) return HttpResponse.json({ entry: failure("older", 90), nth, count: 60 });
+        return delay("infinite");
+      }),
+    );
+    render(failureRepeats(null)(failure("latest", 60)));
+    await userEvent.click(screen.getByRole("button", { name: "Previous" }));
+    await waitFor(() => expect(shown()).toBe("older"));
+    await userEvent.click(screen.getByRole("button", { name: "Latest" }));
+
+    await userEvent.click(screen.getByRole("button", { name: "First" }));
+
+    expect(shown()).toBe("latest");
+  });
+
+  it("keeps the number it had as the latest once it no longer is", async () => {
+    const repeats = failureRepeats({ from: "first-seen", entry: first, nth: null, since: null });
+    const { rerender } = render(repeats(first));
+    expect(position()).toContain("Failure 60 of 60");
+
+    rerender(repeats({ ...failure("newer", 1), repeats: { count: 61, first_ts: NOW - 3600 } }));
+
+    expect(position()).toContain("Failure 60 of 61");
+  });
 });
