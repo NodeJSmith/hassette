@@ -188,14 +188,15 @@ def readiness_response_from(status: SystemStatusResponse) -> ReadinessResponse:
     return ReadinessResponse(status=status.status, ready=status.status == "ok")
 
 
-def connected_data_from(status: SystemStatusResponse) -> ConnectedData:
-    """Build a ``ConnectedData`` from a ``SystemStatusResponse``.
+def connected_data_from(status: SystemStatusResponse, *, started_at: float | None) -> ConnectedData:
+    """Build a ``ConnectedData`` from a ``SystemStatusResponse`` and the current session's start time.
 
     ``uptime_seconds`` is sourced from ``SystemStatusResponse.uptime_seconds``, which
     is computed from the same ``_start_time`` used by ``GET /health``.
     """
     return ConnectedData(
         uptime_seconds=status.uptime_seconds,
+        started_at=started_at,
         entity_count=status.entity_count,
         app_count=status.app_count,
         version=status.version,

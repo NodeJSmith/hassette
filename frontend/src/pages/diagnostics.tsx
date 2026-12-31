@@ -19,6 +19,7 @@ import { useAppStore } from "@/state/store";
 import { DIAGNOSTICS_PATH } from "@/utils/app-routes";
 import { clockTime, dayAtTime } from "@/utils/day-time";
 import { MS_PER_SECOND } from "@/utils/format";
+import { latestOutage, outageText } from "@/utils/outage";
 import { toggled } from "@/utils/toggle";
 
 type DiagnosticsTab = "overview" | "details";
@@ -71,6 +72,7 @@ export function DiagnosticsPage() {
   const startedAt =
     restartEpochSeconds ?? (status ? data.statusUpdatedAt / MS_PER_SECOND - status.uptime_seconds : null);
   const outages = history?.outages ?? [];
+  const hassetteOutage = latestOutage(history?.restarts ?? []);
   const healthInput = {
     services: data.services,
     homeAssistantConnected: status?.websocket_connected ?? null,
@@ -93,6 +95,7 @@ export function DiagnosticsPage() {
       connection,
       statusError: data.statusError,
       calm: history ? calmDetail(history, range, data.sinceRestart) : "",
+      down: hassetteOutage && outageText(hassetteOutage, nowMs),
     },
     parts,
   );

@@ -18,8 +18,8 @@ import {
 import { createWouterMock } from "../test/mock-wouter";
 import { renderWithAppState } from "../test/render-helpers";
 import { server } from "../test/server";
+import { OUTAGE_MIN_SECONDS } from "../utils/outage";
 import { AppsPage, FAILED_PART_RETRY_MS, NAMED_PROBLEMS } from "./apps";
-import { OUTAGE_MIN_SECONDS } from "./apps-outage";
 
 // Mutable search string for tests that need to control query params
 let mockSearch = "";

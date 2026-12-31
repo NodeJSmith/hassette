@@ -48,10 +48,16 @@ const input = (overrides: Partial<HealthInput> = {}): HealthInput => ({
   ...overrides,
 });
 
-function headline(overrides: Partial<HealthInput> = {}, extra: { statusError?: string } = {}) {
+function headline(overrides: Partial<HealthInput> = {}, extra: { statusError?: string; down?: string } = {}) {
   const health = input(overrides);
   return headlineFor(
-    { ...health, connection: "connected", statusError: extra.statusError ?? null, calm: "Calm." },
+    {
+      ...health,
+      connection: "connected",
+      statusError: extra.statusError ?? null,
+      calm: "Calm.",
+      down: extra.down ?? null,
+    },
     partsHealth(health),
   );
 }
@@ -65,6 +71,19 @@ describe("diagnostics headline", () => {
   it("says Hassette is working when nothing is wrong", () => {
     expect(headline()).toEqual({ tone: "good", title: "Hassette is working normally.", detail: "Calm." });
     expect(problems({})).toEqual([]);
+  });
+
+  it("says when Hassette was down, though it's working now", () => {
+    expect(headline({}, { down: "down from 3:28 AM to 1:59 PM" })).toEqual({
+      tone: "warn",
+      title: "Hassette is working, but was down from 3:28 AM to 1:59 PM.",
+      detail: "Handlers and jobs didn’t run during that time. Calm.",
+    });
+  });
+
+  it("puts a part that isn't working ahead of an earlier outage", () => {
+    const { title } = headline({ services: [fileWatcherFailed] }, { down: "down from 3:28 AM to 1:59 PM" });
+    expect(title).toBe("App loading isn’t fully working.");
   });
 
   it("names the database when it can't be read, though every service says it's running", () => {

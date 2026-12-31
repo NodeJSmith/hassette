@@ -111,7 +111,7 @@ People come here to check what Hassette is running with, usually after changing 
 This page is about Hassette itself: is it working, and was it working when something went wrong? An app that failed to start belongs to Apps, whose headline names it, so it isn't repeated here.
 
 - There are two tabs. Overview says what's wrong and what happened. Details holds the counts behind it.
-- The headline says Hassette is working normally, or names the problem and what it means for apps. Red is for a part that isn't working now, amber for history that was lost. The detail line says how often it lost Home Assistant and restarted in the time range.
+- The headline says Hassette is working normally, or names the problem and what it means for apps. Red is for a part that isn't working now, amber for history that was lost and for a while when Hassette was down, which the headline gives the times of. The detail line says how often it lost Home Assistant and restarted in the time range.
 - The part with a problem comes next, already open. Then "Activity", then every other part.
 - "Activity" lists restarts, lost connections, services that failed, and records that weren't saved, newest first and split by day. Each says how long it lasted. Opening one says what the reader would have missed, and links to the logs around that time.
 - Services are grouped into parts by what they do: Home Assistant, Events and handlers, Scheduler, App loading, History, Logs, Integration, and Web UI and API. Each part has one line saying what it does. Opening it shows the services' code names, any error, and a link to its counters.

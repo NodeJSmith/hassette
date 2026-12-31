@@ -120,6 +120,12 @@ export interface ConnectedWsMessage {
  */
 export interface ConnectedData {
   uptime_seconds: number;
+  /**
+   * When Hassette last started (Unix epoch seconds), equal to the restart's time in the recorded history.
+   *
+   * ``None`` before that's recorded, and from a server released before this field existed.
+   */
+  started_at?: number | null;
   entity_count: number;
   /**
    * Number of app instances currently tracked (starting, running, or failed), not the number of configured apps.

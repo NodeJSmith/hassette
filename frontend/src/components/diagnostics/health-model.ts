@@ -154,11 +154,13 @@ interface HeadlineInput extends HealthInput {
   statusError: string | null;
   /** The calm sentence about the range, when the history could be read. */
   calm: string;
+  /** "down from 3:28 AM to 1:59 PM", when Hassette was down for a while in the range. */
+  down: string | null;
 }
 
 /**
- * What's worst, in one short sentence. Red is for a part that isn't working now, amber for one that isn't ready yet
- * and for history that was lost. A counted failure, such as an app's error handler failing, is neither: only lost
+ * What's worst, in one short sentence. Red is for a part that isn't working now, amber for one that isn't ready yet,
+ * for history that was lost, and for a while when Hassette was down. A counted failure, such as an app's error handler failing, is neither: only lost
  * records turn a part amber, and Details shows the rest.
  */
 export function headlineFor(input: HeadlineInput, parts: PartHealth[]): DiagnosticsHeadline {
@@ -214,5 +216,9 @@ export function headlineFor(input: HeadlineInput, parts: PartHealth[]): Diagnost
   }
   const unready = parts.find((part) => part.level === "warn");
   if (unready) return { tone: "warn", title: `${unready.part} isn’t ready.`, detail: input.calm };
+  if (input.down) {
+    const detail = `Handlers and jobs didn’t run during that time. ${input.calm}`.trim();
+    return { tone: "warn", title: `Hassette is working, but was ${input.down}.`, detail };
+  }
   return { tone: "good", title: "Hassette is working normally.", detail: input.calm };
 }

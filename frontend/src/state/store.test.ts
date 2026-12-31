@@ -127,7 +127,12 @@ describe("useAppStore", () => {
       expect(useAppStore.getState().logHintVersion).toBe(versionBefore);
     });
 
-    it("stores the restart as a moment, derived from the connected data's uptime", () => {
+    it("takes the restart from the server, so the range begins exactly at the recorded one", () => {
+      useAppStore.getState().handleWsConnected(createConnectedData({ started_at: 1_700_000_000.25 }), false);
+      expect(useAppStore.getState().restartEpochSeconds).toBe(1_700_000_000.25);
+    });
+
+    it("works the restart out from the uptime when the server doesn't say when it was", () => {
       vi.useFakeTimers();
       onTestFinished(() => {
         vi.useRealTimers();

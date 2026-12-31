@@ -150,13 +150,14 @@ async def websocket_endpoint(websocket: WebSocket) -> None:
         await websocket.send_denial_response(unauthorized_response())
         return
     await websocket.accept()
-    runtime = websocket.app.state.hassette.runtime_query_service
+    hassette = websocket.app.state.hassette
+    runtime = hassette.runtime_query_service
     queue = await runtime.register_ws_client()
     state = WsConnectionState()
     try:
-        # Send initial connection info (includes uptime_seconds for time-window filtering)
+        # Send initial connection info (includes started_at for time-window filtering)
         status = runtime.get_system_status()
-        connected = connected_data_from(status)
+        connected = connected_data_from(status, started_at=hassette.session_manager.started_at)
         await websocket.send_json({"type": "connected", "data": connected.model_dump(), "timestamp": time.time()})
         async with anyio.create_task_group() as tg:
             tg.start_soon(_read_client, websocket, state, tg.cancel_scope)

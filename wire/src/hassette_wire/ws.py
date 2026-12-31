@@ -90,6 +90,10 @@ class ConnectedData(BaseModel):
     model_config = ConfigDict(use_attribute_docstrings=True)
 
     uptime_seconds: float
+    started_at: float | None = None
+    """When Hassette last started (Unix epoch seconds), equal to the restart's time in the recorded history.
+
+    ``None`` before that's recorded, and from a server released before this field existed."""
     entity_count: int
     app_count: int
     """Number of app instances currently tracked (starting, running, or failed), not the number of configured apps.

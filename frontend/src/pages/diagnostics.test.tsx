@@ -6,6 +6,7 @@ import { createDiagnosticsHistory, createServiceInfo, createSystemStatus } from 
 import { createTestQueryClient } from "../test/query-test-utils";
 import { renderWithAppState } from "../test/render-helpers";
 import { server } from "../test/server";
+import { OUTAGE_MIN_SECONDS } from "../utils/outage";
 import { DiagnosticsPage } from "./diagnostics";
 
 const SERVICES = [
@@ -65,6 +66,24 @@ describe("DiagnosticsPage", () => {
     expect(await findByText("Lost the connection for 6 seconds")).toBeDefined();
     expect(getByRole("heading", { level: 1 }).textContent).toBe("Hassette is working normally.");
     expect(getByTestId("diag-part-History").textContent).toContain("Working");
+  });
+
+  it("says in the headline that Hassette was down for a while", async () => {
+    server.use(
+      http.get("/api/diagnostics/history", () =>
+        HttpResponse.json(
+          createDiagnosticsHistory({
+            restarts: [
+              { type: "session_start", ts: Date.now() / 1000, session_id: 2, down_seconds: OUTAGE_MIN_SECONDS },
+            ],
+          }),
+        ),
+      ),
+    );
+    const { findByText, getByRole } = render();
+
+    expect(await findByText(/^Restarted, and was down for/)).toBeDefined();
+    expect(getByRole("heading", { level: 1 }).textContent).toMatch(/^Hassette is working, but was down from .+M\.$/);
   });
 
   it.each([

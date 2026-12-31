@@ -7,13 +7,7 @@ import { useScopedQuery } from "@/hooks/use-scoped-query";
 import { queryKeys } from "@/lib/query-keys";
 import { useAppStore } from "@/state/store";
 import { DIAGNOSTICS_PATH } from "@/utils/app-routes";
-import { clockTime, dayName, whenInSentence } from "@/utils/day-time";
-
-/** A stop shorter than this is an ordinary restart or update, which the page's restart time already covers. */
-export const OUTAGE_MIN_SECONDS = 300;
-
-/** The restart that ends an outage is recorded around the moment "since restart" begins, on either side of it. */
-const RESTART_MARGIN_SECONDS = 60;
+import { latestOutage, outageText } from "@/utils/outage";
 
 /** The latest time in the range that Hassette was down, since no app could run then and no row shows it. */
 export function AppsOutage({ nowMs }: { nowMs: number }) {
@@ -21,15 +15,12 @@ export function AppsOutage({ nowMs }: { nowMs: number }) {
   // An error is left to Diagnostics, which reads the same history and says what couldn't be read.
   const { data: history } = useScopedQuery(
     queryKeys.restarts(),
-    (since, signal) => getDiagnosticsHistory(since === null ? null : since - RESTART_MARGIN_SECONDS, signal),
+    (since, signal) => getDiagnosticsHistory(since, signal),
     { placeholderData: keepPreviousData },
   );
-  const outage = history?.restarts.find((restart) => (restart.down_seconds ?? 0) >= OUTAGE_MIN_SECONDS);
+  const outage = latestOutage(history?.restarts ?? []);
   if (!outage) return null;
 
-  const start = outage.ts - (outage.down_seconds ?? 0);
-  const sameDay = dayName(start, nowMs) === "Today";
-  const time = (ts: number) => (sameDay ? clockTime(ts) : whenInSentence(ts, nowMs));
   const href = urlWindowParam ? `${DIAGNOSTICS_PATH}?window=${urlWindowParam}` : DIAGNOSTICS_PATH;
   return (
     <div
@@ -37,10 +28,7 @@ export function AppsOutage({ nowMs }: { nowMs: number }) {
       data-testid="apps-outage"
     >
       <p className="m-0">
-        <b className="font-semibold">
-          Hassette was down from {time(start)} to {time(outage.ts)}.
-        </b>{" "}
-        Handlers and jobs didn’t run.
+        <b className="font-semibold">Hassette was {outageText(outage, nowMs)}.</b> Handlers and jobs didn’t run.
       </p>
       <Link href={href} className={TEXT_LINK_CLASS}>
         See details

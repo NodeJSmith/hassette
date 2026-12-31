@@ -418,6 +418,7 @@ def create_hassette_stub(
     wire_bus_and_scheduler(hassette, scheduler_jobs=scheduler_jobs)
     wire_integration_service(hassette, declared_entities=declared_entities)
     hassette.runtime_query_service = hassette._runtime_query_service
+    hassette.session_manager.started_at = None
     wire_database(hassette)
     wire_telemetry_stubs(hassette)
     return hassette
