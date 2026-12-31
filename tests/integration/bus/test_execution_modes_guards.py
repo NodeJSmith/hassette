@@ -480,8 +480,7 @@ async def test_queued_trigger_pending_done_resolved_on_release(
 
     Complements ``test_cancelling_queued_listener_releases_pending`` (in
     ``test_execution_modes.py``) with an explicit assertion that the ``pending_done`` set is empty
-    after release, and that the bus goes idle with no dispatch task left parked: the released run's
-    done-callback resolves the futures, so outer dispatch tasks unwind rather than hanging.
+    after release, and that the bus goes idle with no dispatch task left parked.
     """
     harness, _hassette, bus = bus_harness
     await seed(harness, ENTITY, "v0")
@@ -494,11 +493,7 @@ async def test_queued_trigger_pending_done_resolved_on_release(
     guard = sub.listener.invoker.guard
     await wait_for(lambda: len(guard.pending) >= 1)
 
-    # Before release: both the running invocation and the queued trigger have
-    # pending_done futures parked (non-parallel modes add one per invocation).
-    assert len(sub.listener.invoker.pending_done) >= 2, (
-        "pending_done must hold futures for both the running and queued invocations"
-    )
+    assert len(sub.listener.invoker.pending_done) == 1, "the queued trigger's future, not the running one's"
 
     # Cancel/release the listener — must drain all pending_done futures.
     sub.cancel()
@@ -533,20 +528,20 @@ async def test_repeated_release_waits_for_the_unwinding_run(
 
     await fire(harness, "v0", "a")
     await asyncio.wait_for(probe.started.wait(), timeout=HANG_GUARD_TIMEOUT_SECONDS)
-    parked = list(invoker.pending_done)
-    assert parked, "the running dispatch parks a completion future"
+    tracker = harness.bus_service.dispatch_tracker
+    assert tracker.pending_tasks == 1, "the running handler's dispatch"
 
     sub.cancel()
     await asyncio.wait_for(probe.cleanup_started.wait(), timeout=HANG_GUARD_TIMEOUT_SECONDS)
     invoker.guard.release(invoker.pending_done)
 
-    assert not any(f.done() for f in parked), "a repeated release resolved dispatch while the handler was unwinding"
+    await asyncio.sleep(0)
+    assert tracker.pending_tasks == 1, "a repeated release ended the dispatch while the handler was unwinding"
     assert not probe.cleanup_ran.is_set()
 
     probe.cleanup_gate.set()
-    await asyncio.wait_for(asyncio.gather(*parked), timeout=HANG_GUARD_TIMEOUT_SECONDS)
-    assert probe.cleanup_ran.is_set()
     await asyncio.wait_for(harness.bus_service.await_dispatch_idle(), timeout=HANG_GUARD_TIMEOUT_SECONDS)
+    assert probe.cleanup_ran.is_set()
 
 
 async def test_handler_cancelling_own_subscription_is_cancelled(

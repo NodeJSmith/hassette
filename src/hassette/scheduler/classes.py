@@ -323,13 +323,13 @@ class Job:
     in-flight dispatch to race in that case."""
 
     pending_done: "set[asyncio.Future[None]]" = field(default_factory=set, init=False, repr=False, compare=False)
-    """Unresolved per-invocation completion futures for non-parallel modes.
+    """Completion futures of triggers that haven't started yet, for non-parallel modes.
 
-    Each ``run_job_with_guard`` call for single/restart/queued parks the outer dispatch task on
-    a future that resolves when the invocation actually runs (or is dropped/released). A queued
-    invocation accepted into the guard deque has no live child until drain time, so its future
-    would hang forever if the job is cancelled first. ``SchedulerService.remove_job`` passes it to
-    ``job.guard.release()``, which resolves those futures so the dispatch tasks unwind.
+    Each ``run_job_with_guard`` call for single/restart/queued parks the outer dispatch task on a
+    future. It leaves this set when the invocation starts, and that invocation's task resolves it. A
+    queued trigger has no such task until drain time, so its future would hang forever if the job is
+    removed first. ``SchedulerService.remove_job`` passes the set to ``job.guard.release()``, which
+    resolves what is left so those dispatch tasks unwind.
     """
 
     def __hash__(self) -> int:

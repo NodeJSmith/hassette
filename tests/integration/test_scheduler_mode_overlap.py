@@ -329,21 +329,19 @@ async def test_repeated_release_waits_for_the_unwinding_run() -> None:
 
     async with AppTestHarness(_UnwindApp, config={"instance_name": "unwind_app"}) as harness:
         job, dispatch, _next_job = await start_overrun(harness, "unwind_job", probe.started)
-        parked = list(job.pending_done)
-        assert parked, "the running dispatch parks a completion future"
 
         harness.app.scheduler.remove_job(job)
         await asyncio.wait_for(probe.cleanup_started.wait(), timeout=HANG_GUARD_TIMEOUT_SECONDS)
         job.guard.release(job.pending_done)
 
-        assert not any(f.done() for f in parked), "a repeated release resolved dispatch while the run was unwinding"
+        await asyncio.sleep(0)
+        assert not dispatch.done(), "a repeated release ended the dispatch while the run was unwinding"
         assert not probe.cleanup_ran.is_set()
 
         probe.cleanup_gate.set()
-        await asyncio.wait_for(asyncio.gather(*parked), timeout=HANG_GUARD_TIMEOUT_SECONDS)
-        assert probe.cleanup_ran.is_set()
         with contextlib.suppress(asyncio.CancelledError):
             await asyncio.wait_for(dispatch, timeout=HANG_GUARD_TIMEOUT_SECONDS)
+        assert probe.cleanup_ran.is_set()
 
 
 # restart mode cancels in-flight and starts fresh
