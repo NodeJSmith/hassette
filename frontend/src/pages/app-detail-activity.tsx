@@ -396,14 +396,14 @@ export function Activity({
 
   const handlers = counts.data?.handlers ?? [];
   const picked = handlers.filter((entry) => handler === null || entry.handler_method === handler);
-  const shown = (value: TimelineShow) => {
+  const countFor = (value: TimelineShow) => {
     if (value === "restart") return counts.data?.restarts ?? 0;
     const key = value === "near_miss" ? "near_misses" : value;
     return picked.reduce((total, entry) => total + entry[key], 0);
   };
   const showOptions = SHOW_OPTIONS.map((option) => ({
     ...option,
-    count: shown(option.value),
+    count: countFor(option.value),
   }));
   // "All" counts what the unfiltered list holds, so it leaves routine runs out; picking a handler lists its too.
   const handlerOptions = [

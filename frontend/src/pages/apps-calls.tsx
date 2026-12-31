@@ -30,7 +30,7 @@ const REFUSED_FLAGS: Partial<Record<TargetCall["call"]["outcome"], string>> = {
 };
 
 interface TargetCallListProps {
-  /** Part of an entity's friendly name or entity id. */
+  /** Part of a target's friendly name or id. */
   search: string;
   /** App display names by app key. */
   appNames: ReadonlyMap<string, string>;
@@ -46,7 +46,7 @@ function heading({ targets }: TargetCalls, search: string, range: string): strin
   return `Calls to ${what}, ${range}`;
 }
 
-/** The call with the entities the search matched first, since a row names only the first two. */
+/** The call with the targets the search matched first, since a row names only the first two. */
 function matchedFirst(call: TargetCall["call"], targets: TargetCalls["targets"]): TargetCall["call"] {
   const matched = new Set(targets.map((target) => `${target.kind}_id:${target.id}`));
   const isMatched = (key: string, id: string) => matched.has(`${key}:${id}`);
@@ -66,7 +66,7 @@ function CallRow({
 }: {
   entry: TargetCall;
   appName: string;
-  /** The entities the search matched. With several, the heading leaves open which, so each row has to say. */
+  /** The targets the search matched. With several, the heading leaves open which, so each row has to say. */
   targets: TargetCalls["targets"];
   name: EntityName;
   nowMs: number;
@@ -114,7 +114,7 @@ function CallRow({
   );
 }
 
-/** Calls to entities whose name matches, for someone who knows what changed but not which app did it. */
+/** Calls to targets whose name matches, for someone who knows what changed but not which app did it. */
 export function TargetCallList({ search, appNames, name, nowMs, refresh }: TargetCallListProps) {
   // The search that "Show all" was pressed for, so a new search starts cut short again.
   const [expandedSearch, setExpandedSearch] = useState<string | null>(null);

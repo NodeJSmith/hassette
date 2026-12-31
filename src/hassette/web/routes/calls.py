@@ -37,7 +37,7 @@ async def get_target_calls(
 ) -> TargetCallsResponse:
     """Return the newest recorded calls to matching targets, how many there are, and the targets.
 
-    With no filter, every call that targeted something matches.
+    With no ``search``, ``target_kind`` or ``target_id``, every call that targeted something matches.
     """
     if target_id is not None and target_kind is None:
         raise WebApiError(ProblemCode.VALIDATION_FAILED, "target_id requires target_kind")

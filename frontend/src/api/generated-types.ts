@@ -540,7 +540,7 @@ export interface paths {
          * Get Target Calls
          * @description Return the newest recorded calls to matching targets, how many there are, and the targets.
          *
-         *     With no filter, every call that targeted something matches.
+         *     With no ``search``, ``target_kind`` or ``target_id``, every call that targeted something matches.
          */
         get: operations["get_target_calls_api_calls_get"];
         put?: never;
@@ -2807,7 +2807,8 @@ export interface components {
             /**
              * Unchanged
              * @description Whether the instance was already where the action would put it, so nothing was done: a start of one already
-             *     running, or a stop of one already stopped. Its ``result`` is ``succeeded``.
+             *     running, or a stop of one already stopped. Its ``result`` is
+             *     ``succeeded``. A reload that starts nothing sets ``left_stopped`` instead.
              * @default false
              */
             unchanged: boolean;
@@ -4123,7 +4124,7 @@ export interface components {
             cancelled: number;
             /**
              * Near Misses
-             * @description Events that didn't run the handler, whatever the reason: the sum of their near-miss rows' ``count``.
+             * @description Events recorded as near misses, for any reason: the sum of their rows' ``count``.
              */
             near_misses: number;
         };
@@ -5455,7 +5456,7 @@ export interface operations {
                 execution_id?: string | null;
                 /** @description Filter log lines by who wrote them. Omit for the default view: app-authored lines plus framework lines at WARNING and above. 'all' returns every line; 'app' or 'framework' returns only that author's lines. */
                 author?: ("app" | "framework" | "all") | null;
-                /** @description App instance name. Omit for every instance of the app. */
+                /** @description App instance name. Omit for every instance of the app. Needs an app_key. */
                 instance_name?: string | null;
             };
             header?: never;
@@ -5505,7 +5506,7 @@ export interface operations {
                 until?: number | null;
                 /** @description Only this app's records. `__hassette__` selects the records no app owns. */
                 app_key?: string | null;
-                /** @description App instance name. Omit for every instance of the app. */
+                /** @description App instance name. Omit for every instance of the app. Needs an app_key. */
                 instance_name?: string | null;
                 /** @description Only records at one of these levels. Repeatable. */
                 level?: string[] | null;
@@ -5559,7 +5560,7 @@ export interface operations {
                 until?: number | null;
                 /** @description Only this app's records. `__hassette__` selects the records no app owns. */
                 app_key?: string | null;
-                /** @description App instance name. Omit for every instance of the app. */
+                /** @description App instance name. Omit for every instance of the app. Needs an app_key. */
                 instance_name?: string | null;
                 /** @description Only records whose message, call stack, traceback, function, logger, file name, app key or running handler or job contains this text, ignoring the case of ASCII letters. */
                 search?: string | null;
@@ -5733,7 +5734,7 @@ export interface operations {
                 until?: number | null;
                 /** @description Only this app. Restarts, service failures and connection changes are still listed, since they affect every app. */
                 app_key?: string | null;
-                /** @description App instance name. Omit for every instance of the app. */
+                /** @description App instance name. Omit for every instance of the app. Needs an app_key. */
                 instance_name?: string | null;
                 /** @description Entry types to list. Omit for runs and framework rows, plus near misses and writes when app_key is given. handler, miss_reason and show=near_miss also list near misses. */
                 include?: ("run" | "near_miss" | "write" | "app" | "connection" | "block" | "service" | "session_start" | "session_end")[] | null;
@@ -5796,7 +5797,7 @@ export interface operations {
                 until?: number | null;
                 /** @description Only this app. Restarts, service failures and connection changes are still listed, since they affect every app. */
                 app_key?: string | null;
-                /** @description App instance name. Omit for every instance of the app. */
+                /** @description App instance name. Omit for every instance of the app. Needs an app_key. */
                 instance_name?: string | null;
                 /** @description Only near misses dropped for one of these reasons. */
                 miss_reason?: ("filter" | "throttled" | "debounce_superseded" | "once_spent" | "busy" | "queue_full" | "backpressure" | "hold_cancelled" | "hold_recheck_failed" | "hold_entity_missing")[] | null;
@@ -5970,7 +5971,7 @@ export interface operations {
         parameters: {
             query?: {
                 app_key?: string | null;
-                /** @description App instance name. Omit for every instance of the app. */
+                /** @description App instance name. Omit for every instance of the app. Needs an app_key. */
                 instance_name?: string | null;
                 since?: number | null;
                 /** @description Filter by source tier. 'app' excludes framework internals. 'framework' returns only internal actors. 'all' returns everything. */
@@ -6172,7 +6173,7 @@ export interface operations {
     app_health_api_telemetry_app__app_key__health_get: {
         parameters: {
             query?: {
-                /** @description App instance name. Omit for every instance of the app. */
+                /** @description App instance name. Omit for every instance of the app. Needs an app_key. */
                 instance_name?: string | null;
                 since?: number | null;
                 /** @description Filter by source tier. 'app' excludes framework internals. 'framework' returns only internal actors. 'all' returns everything. */
@@ -6228,7 +6229,7 @@ export interface operations {
     app_listeners_api_telemetry_app__app_key__listeners_get: {
         parameters: {
             query?: {
-                /** @description App instance name. Omit for every instance of the app. */
+                /** @description App instance name. Omit for every instance of the app. Needs an app_key. */
                 instance_name?: string | null;
                 since?: number | null;
                 /** @description Filter by source tier. 'app' excludes framework internals. 'framework' returns only internal actors. 'all' returns everything. */
@@ -6275,7 +6276,7 @@ export interface operations {
     app_activity_api_telemetry_app__app_key__activity_get: {
         parameters: {
             query?: {
-                /** @description App instance name. Omit for every instance of the app. */
+                /** @description App instance name. Omit for every instance of the app. Needs an app_key. */
                 instance_name?: string | null;
                 limit?: number;
                 since?: number | null;
@@ -6323,7 +6324,7 @@ export interface operations {
     app_jobs_api_telemetry_app__app_key__jobs_get: {
         parameters: {
             query?: {
-                /** @description App instance name. Omit for every instance of the app. */
+                /** @description App instance name. Omit for every instance of the app. Needs an app_key. */
                 instance_name?: string | null;
                 since?: number | null;
                 /** @description Filter by source tier. 'app' excludes framework internals. 'framework' returns only internal actors. 'all' returns everything. */
@@ -6370,7 +6371,7 @@ export interface operations {
     app_last_runs_api_telemetry_app__app_key__last_runs_get: {
         parameters: {
             query?: {
-                /** @description App instance name. Omit for every instance of the app. */
+                /** @description App instance name. Omit for every instance of the app. Needs an app_key. */
                 instance_name?: string | null;
                 since?: number | null;
             };
@@ -6415,7 +6416,7 @@ export interface operations {
     app_blocking_findings_api_telemetry_app__app_key__blocking_get: {
         parameters: {
             query?: {
-                /** @description App instance name. Omit for every instance of the app. */
+                /** @description App instance name. Omit for every instance of the app. Needs an app_key. */
                 instance_name?: string | null;
                 since?: number | null;
             };

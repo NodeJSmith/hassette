@@ -80,7 +80,7 @@ class ActionOutcomes:
         """Record that the instance is in the action's target state; ``reason`` notes a success that wasn't plain."""
         self._write(name, OutcomeResult.SUCCEEDED, reason, needs_restart=False)
 
-    def already_there(self, name: str, reason: str) -> None:
+    def unchanged(self, name: str, reason: str) -> None:
         """Record that the instance was already in the action's target state, so nothing was done to it."""
         self._write(name, OutcomeResult.SUCCEEDED, reason, needs_restart=False, unchanged=True)
 

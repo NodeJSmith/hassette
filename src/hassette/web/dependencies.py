@@ -28,7 +28,9 @@ VALID_APP_KEY = re.compile(rf"^[a-zA-Z_][a-zA-Z0-9_.]{{0,{MAX_APP_KEY_LENGTH - 1
 # repeating the `Query(...)`/`Path(...)` call in every signature.
 AppKeyPath = Annotated[str, Path(description="Use `__hassette__` to query framework-internal actor telemetry.")]
 """App key path parameter; also accepts the framework-internal ``__hassette__`` actor."""
-InstanceNameQuery = Annotated[str | None, Query(description="App instance name. Omit for every instance of the app.")]
+InstanceNameQuery = Annotated[
+    str | None, Query(description="App instance name. Omit for every instance of the app. Needs an app_key.")
+]
 """Instance filter shared by the telemetry and log routes; a name no row carries answers empty."""
 SinceQuery = Annotated[float | None, Query(allow_inf_nan=False)]
 """Lower time bound (epoch seconds); rejects NaN and infinity."""

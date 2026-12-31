@@ -418,7 +418,7 @@ class AppChangeReconcilerMixin:
             left_stopped = action is Action.RELOAD and stopped_by_hand
             if entry is None:
                 if action is Action.STOP:
-                    plan.outcomes.already_there(name, ALREADY_STOPPED_REASON)
+                    plan.outcomes.unchanged(name, ALREADY_STOPPED_REASON)
                 elif left_stopped:
                     plan.outcomes.left_stopped(name, LEFT_STOPPED_REASON)
             else:
@@ -443,7 +443,7 @@ class AppChangeReconcilerMixin:
             plan.stop.append(name)
             plan.create.append(name)
         elif action is Action.START:
-            plan.outcomes.already_there(name, ALREADY_RUNNING_REASON)
+            plan.outcomes.unchanged(name, ALREADY_RUNNING_REASON)
 
     def _stopped_by_hand(self, app_key: str, name: str) -> bool:
         """Whether a hand stop is why the instance shouldn't run, and not the ``--app`` filter or the config."""

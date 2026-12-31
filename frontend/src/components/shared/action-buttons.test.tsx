@@ -217,7 +217,6 @@ describe("ActionButtons", () => {
     ...reloaded(instance_name),
     reason: "it was stopped on purpose",
     left_stopped: true,
-    unchanged: false,
   });
 
   async function reloadAnswering(outcomes: ActionResponse["outcomes"]) {

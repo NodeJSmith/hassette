@@ -271,7 +271,7 @@ class TimelineHandlerCounts(BaseModel):
     cancelled: int
     """Cancelled and skipped runs."""
     near_misses: int
-    """Events that didn't run the handler, whatever the reason: the sum of their near-miss rows' ``count``."""
+    """Events recorded as near misses, for any reason: the sum of their rows' ``count``."""
 
 
 class TimelineCountsResponse(BaseModel):

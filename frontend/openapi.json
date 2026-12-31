@@ -1688,10 +1688,10 @@
                   "type": "null"
                 }
               ],
-              "description": "App instance name. Omit for every instance of the app.",
+              "description": "App instance name. Omit for every instance of the app. Needs an app_key.",
               "title": "Instance Name"
             },
-            "description": "App instance name. Omit for every instance of the app."
+            "description": "App instance name. Omit for every instance of the app. Needs an app_key."
           }
         ],
         "responses": {
@@ -1856,10 +1856,10 @@
                   "type": "null"
                 }
               ],
-              "description": "App instance name. Omit for every instance of the app.",
+              "description": "App instance name. Omit for every instance of the app. Needs an app_key.",
               "title": "Instance Name"
             },
-            "description": "App instance name. Omit for every instance of the app."
+            "description": "App instance name. Omit for every instance of the app. Needs an app_key."
           },
           {
             "name": "level",
@@ -2057,10 +2057,10 @@
                   "type": "null"
                 }
               ],
-              "description": "App instance name. Omit for every instance of the app.",
+              "description": "App instance name. Omit for every instance of the app. Needs an app_key.",
               "title": "Instance Name"
             },
-            "description": "App instance name. Omit for every instance of the app."
+            "description": "App instance name. Omit for every instance of the app. Needs an app_key."
           },
           {
             "name": "search",
@@ -2205,7 +2205,7 @@
           "calls"
         ],
         "summary": "Get Target Calls",
-        "description": "Return the newest recorded calls to matching targets, how many there are, and the targets.\n\nWith no filter, every call that targeted something matches.",
+        "description": "Return the newest recorded calls to matching targets, how many there are, and the targets.\n\nWith no ``search``, ``target_kind`` or ``target_id``, every call that targeted something matches.",
         "operationId": "get_target_calls_api_calls_get",
         "parameters": [
           {
@@ -2494,10 +2494,10 @@
                   "type": "null"
                 }
               ],
-              "description": "App instance name. Omit for every instance of the app.",
+              "description": "App instance name. Omit for every instance of the app. Needs an app_key.",
               "title": "Instance Name"
             },
-            "description": "App instance name. Omit for every instance of the app."
+            "description": "App instance name. Omit for every instance of the app. Needs an app_key."
           },
           {
             "name": "include",
@@ -2800,10 +2800,10 @@
                   "type": "null"
                 }
               ],
-              "description": "App instance name. Omit for every instance of the app.",
+              "description": "App instance name. Omit for every instance of the app. Needs an app_key.",
               "title": "Instance Name"
             },
-            "description": "App instance name. Omit for every instance of the app."
+            "description": "App instance name. Omit for every instance of the app. Needs an app_key."
           },
           {
             "name": "miss_reason",
@@ -3177,10 +3177,10 @@
                   "type": "null"
                 }
               ],
-              "description": "App instance name. Omit for every instance of the app.",
+              "description": "App instance name. Omit for every instance of the app. Needs an app_key.",
               "title": "Instance Name"
             },
-            "description": "App instance name. Omit for every instance of the app."
+            "description": "App instance name. Omit for every instance of the app. Needs an app_key."
           },
           {
             "name": "since",
@@ -3542,10 +3542,10 @@
                   "type": "null"
                 }
               ],
-              "description": "App instance name. Omit for every instance of the app.",
+              "description": "App instance name. Omit for every instance of the app. Needs an app_key.",
               "title": "Instance Name"
             },
-            "description": "App instance name. Omit for every instance of the app."
+            "description": "App instance name. Omit for every instance of the app. Needs an app_key."
           },
           {
             "name": "since",
@@ -3664,10 +3664,10 @@
                   "type": "null"
                 }
               ],
-              "description": "App instance name. Omit for every instance of the app.",
+              "description": "App instance name. Omit for every instance of the app. Needs an app_key.",
               "title": "Instance Name"
             },
-            "description": "App instance name. Omit for every instance of the app."
+            "description": "App instance name. Omit for every instance of the app. Needs an app_key."
           },
           {
             "name": "since",
@@ -3777,10 +3777,10 @@
                   "type": "null"
                 }
               ],
-              "description": "App instance name. Omit for every instance of the app.",
+              "description": "App instance name. Omit for every instance of the app. Needs an app_key.",
               "title": "Instance Name"
             },
-            "description": "App instance name. Omit for every instance of the app."
+            "description": "App instance name. Omit for every instance of the app. Needs an app_key."
           },
           {
             "name": "limit",
@@ -3902,10 +3902,10 @@
                   "type": "null"
                 }
               ],
-              "description": "App instance name. Omit for every instance of the app.",
+              "description": "App instance name. Omit for every instance of the app. Needs an app_key.",
               "title": "Instance Name"
             },
-            "description": "App instance name. Omit for every instance of the app."
+            "description": "App instance name. Omit for every instance of the app. Needs an app_key."
           },
           {
             "name": "since",
@@ -4015,10 +4015,10 @@
                   "type": "null"
                 }
               ],
-              "description": "App instance name. Omit for every instance of the app.",
+              "description": "App instance name. Omit for every instance of the app. Needs an app_key.",
               "title": "Instance Name"
             },
-            "description": "App instance name. Omit for every instance of the app."
+            "description": "App instance name. Omit for every instance of the app. Needs an app_key."
           },
           {
             "name": "since",
@@ -4111,10 +4111,10 @@
                   "type": "null"
                 }
               ],
-              "description": "App instance name. Omit for every instance of the app.",
+              "description": "App instance name. Omit for every instance of the app. Needs an app_key.",
               "title": "Instance Name"
             },
-            "description": "App instance name. Omit for every instance of the app."
+            "description": "App instance name. Omit for every instance of the app. Needs an app_key."
           },
           {
             "name": "since",
@@ -7732,7 +7732,7 @@
           "unchanged": {
             "type": "boolean",
             "title": "Unchanged",
-            "description": "Whether the instance was already where the action would put it, so nothing was done: a start of one already\nrunning, or a stop of one already stopped. Its ``result`` is ``succeeded``.",
+            "description": "Whether the instance was already where the action would put it, so nothing was done: a start of one already\nrunning, or a stop of one already stopped. Its ``result`` is\n``succeeded``. A reload that starts nothing sets ``left_stopped`` instead.",
             "default": false
           }
         },
@@ -10188,7 +10188,7 @@
           "near_misses": {
             "type": "integer",
             "title": "Near Misses",
-            "description": "Events that didn't run the handler, whatever the reason: the sum of their near-miss rows' ``count``."
+            "description": "Events recorded as near misses, for any reason: the sum of their rows' ``count``."
           }
         },
         "type": "object",

@@ -55,7 +55,7 @@ async def test_search_matches_name_or_id(client: "AsyncClient", search: str, exp
     assert [target["id"] for target in data] == expected
 
 
-async def test_devices_carry_names_and_counts(client: "AsyncClient", telemetry: MagicMock) -> None:
+async def test_targets_carry_names_and_counts(client: "AsyncClient", telemetry: MagicMock) -> None:
     data = await get_json(client, f"{TARGETS_PATH}?since=50")
 
     assert data[0] == {

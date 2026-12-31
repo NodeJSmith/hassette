@@ -212,7 +212,8 @@ class InstanceOutcome(BaseModel):
     ``succeeded``, and nothing was started."""
     unchanged: bool = False
     """Whether the instance was already where the action would put it, so nothing was done: a start of one already
-    running, or a stop of one already stopped. Its ``result`` is ``succeeded``."""
+    running, or a stop of one already stopped. Its ``result`` is
+    ``succeeded``. A reload that starts nothing sets ``left_stopped`` instead."""
 
 
 class ActionResponse(BaseModel):
