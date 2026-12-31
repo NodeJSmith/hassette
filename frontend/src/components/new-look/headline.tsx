@@ -14,7 +14,7 @@ const TONE_CLASS: Record<HeadlineTone, string> = {
 
 interface HeadlineProps {
   /** The worst thing the headline reports: `bad` for a failure, `warn` for a refused call, `good` for neither.
-   *  `neutral` is for an app that's stopped, whose earlier failures need nothing done now.
+   *  `neutral` is for an app that's stopped, whether or not something failed first.
    *  `moment` reports nothing: it names the time a page is showing. */
   tone: HeadlineTone;
   title: ReactNode;

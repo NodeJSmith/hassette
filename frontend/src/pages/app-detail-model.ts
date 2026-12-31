@@ -112,6 +112,7 @@ export function headlineFor(input: HeadlineInput, name: EntityName, nowMs: numbe
   const { notWorking, problem, stopped } = input;
   if (notWorking || !stopped) return text;
   // Not green, since it isn't working, and not red, since nothing needs doing about a problem now, as on Apps.
+  // The same words as the title, but keeping the handler's name in code font.
   const happened: Sentence = problem?.kind === "failed" ? failedSentence(problem.entry, nowMs) : [text.title];
   return { ...text, tone: "neutral", title: stopped, detail: [...happened, " ", ...text.detail] };
 }
