@@ -31,7 +31,6 @@ from hassette.core.integration_service import CommitCounts, IntegrationService
 from hassette.core.integration_store import InstanceKey, StoredRow
 from hassette.core.state_proxy import StateProxy
 from hassette.core.web_api_service import WebApiService
-from hassette.core.web_ui_watcher import WebUiWatcherService
 from hassette.core.websocket.service import WebsocketService
 from hassette.error_context import ErrorContext
 from hassette.exceptions import HassetteError
@@ -183,9 +182,6 @@ class HarnessHassette(Hassette):
         if self._real_file_watcher:
             return super()._build_file_watcher()
         return self.add_child(HarnessFileWatcherService)
-
-    def _build_web_ui_watcher(self) -> WebUiWatcherService:
-        return self.add_child(HarnessWebUiWatcherService)
 
     def _build_api_resource(self) -> ApiResource:
         if self._api_mock_url is not None:
@@ -627,12 +623,3 @@ class HarnessFileWatcherService(ParkedServeMixin, FileWatcherService):
 
     async def on_initialize(self) -> None:
         mark_ready(self, reason="Harness file watcher double (not watching)")
-
-
-class HarnessWebUiWatcherService(ParkedServeMixin, WebUiWatcherService):
-    """Web UI watcher double: ready and parked, watching nothing."""
-
-    required: ClassVar[bool] = False
-
-    async def on_initialize(self) -> None:
-        mark_ready(self, reason="Harness web UI watcher double (not watching)")

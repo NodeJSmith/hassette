@@ -141,7 +141,6 @@ def make_config_schema_response() -> ConfigSchemaResponse:
             "web_api": {
                 "run": True,
                 "run_ui": True,
-                "ui_hot_reload": False,
                 "host": "0.0.0.0",
                 "port": DEFAULT_WEB_API_PORT,
                 "cors_origins": [],

@@ -39,7 +39,6 @@ from hassette.core.scheduler_service import SchedulerService
 from hassette.core.state_proxy import StateProxy
 from hassette.core.sync_executor_service import SyncExecutorService
 from hassette.core.web_api_service import WebApiService
-from hassette.core.web_ui_watcher import WebUiWatcherService
 from hassette.core.websocket.service import WebsocketService
 from hassette.integration.integration import Integration
 from hassette.integration.sync import IntegrationSyncFacade
@@ -58,7 +57,6 @@ from hassette.testing._harness_resources import (
     HarnessHassette,
     HarnessTelemetryQueryService,
     HarnessWebApiService,
-    HarnessWebUiWatcherService,
     OfflineApiResource,
 )
 from tests.support.ready_timing import assert_marks_ready_in, find_mark_ready_classes
@@ -98,7 +96,6 @@ MARK_READY_HOOKS: dict[type, tuple[str, ...]] = {
     AppHandler: ("after_initialize",),
     FileWatcherService: ("on_initialize", "serve"),
     WebApiService: ("on_initialize",),
-    WebUiWatcherService: ("on_initialize", "serve"),
     WebsocketService: ("on_initialize",),
     # Harness doubles: nothing to run, so ready as soon as they initialize (the executor double, in serve).
     HarnessCommandExecutor: ("serve",),
@@ -106,7 +103,6 @@ MARK_READY_HOOKS: dict[type, tuple[str, ...]] = {
     HarnessFileWatcherService: ("on_initialize",),
     HarnessTelemetryQueryService: ("on_initialize",),
     HarnessWebApiService: ("on_initialize",),
-    HarnessWebUiWatcherService: ("on_initialize",),
     OfflineApiResource: ("on_initialize",),
 }
 
