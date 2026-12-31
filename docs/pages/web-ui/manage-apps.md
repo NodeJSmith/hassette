@@ -95,7 +95,7 @@ An app with `enabled = false` that you start by hand also keeps running through 
 
 ### Reload Changed
 
-**Reload changed** is at the top of the apps page. It loads edits to your apps' code, the helpers they import, and the apps in `hassette.toml`. Only the apps those edits affect restart, and the rest keep running. Use it to deploy, such as after a `git pull`, without restarting Hassette. It starts right away, without asking.
+**Reload changed** is at the top of the apps page, or beside the [files with edits that aren't in use](#edits-that-arent-in-use) while any are listed. It loads edits to your apps' code, the helpers they import, and the apps in `hassette.toml`. Only the apps those edits affect restart, and the rest keep running. Use it to deploy, such as after a `git pull`, without restarting Hassette. It starts right away, without asking.
 
 An app is affected when its own file changed, when a file it imports changed, directly or through other files, or when its config changed. A value in a [`.env` file](../core-concepts/configuration/index.md) counts as config when one of the fields its `AppConfig` declares reads it. See [When Code Edits Take Effect](#when-code-edits-take-effect).
 
@@ -133,7 +133,7 @@ Saving `hassette.toml` restarts only the instances whose settings changed, on th
 
 #### Edits That Aren't in Use {#edits-that-arent-in-use}
 
-The apps page, each app's page and **Config** name the files you saved since Hassette loaded them, with a **Reload changed** button. Python files under your [apps directory](../core-concepts/configuration/index.md#apps-directory) are compared by content, so a save that changes nothing isn't listed. Config and `.env` files are compared by save time.
+The apps page, each app's page and **Config** name the files you saved since Hassette loaded them, with a **Reload changed** button. On the apps page, it takes the place of the one at the top. Python files under your [apps directory](../core-concepts/configuration/index.md#apps-directory) are compared by content, so a save that changes nothing isn't listed. Config and `.env` files are compared by save time.
 
 !!! warning "Switching a link that `apps.directory` goes through isn't noticed"
     No file is listed, and apps keep running the old code. Use **Reload changed** after switching one.

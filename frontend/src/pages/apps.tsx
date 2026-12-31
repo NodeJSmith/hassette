@@ -9,7 +9,7 @@ import { Headline } from "@/components/new-look/headline";
 import { MAIN_PILL_CLASS, NewLookPage, PageTitle, PILL_CLASS } from "@/components/new-look/new-look-page";
 import { OutageStrip } from "@/components/new-look/outage-strip";
 import { NothingMatches } from "@/components/new-look/panel";
-import { UnreadEditsStrip } from "@/components/new-look/unread-edits-strip";
+import { UnreadEditsStrip, useUnreadFiles } from "@/components/new-look/unread-edits-strip";
 import { ErrorAlert } from "@/components/shared/error-alert";
 import { ReloadAllButton } from "@/components/shared/reload-all-button";
 import { ReloadChangedButton } from "@/components/shared/reload-changed-button";
@@ -89,6 +89,7 @@ export function AppsPage() {
     GRID_REFRESH_MAX_WAIT_MS,
   );
 
+  const unread = useUnreadFiles().length > 0;
   const name = useEntityNames();
   const qp = useQueryParams();
   const state = APP_STATES.find((candidate) => candidate === qp.get("status")) ?? null;
@@ -133,7 +134,8 @@ export function AppsPage() {
   return (
     <NewLookPage testId="apps-page">
       <PageTitle title="Apps">
-        <ReloadChangedButton className={MAIN_PILL_CLASS} />
+        {/* The strip has its own while it shows. */}
+        {!unread && <ReloadChangedButton className={MAIN_PILL_CLASS} />}
         <ReloadAllButton className={PILL_CLASS} />
       </PageTitle>
       <Headline tone={headline.tone} title={headline.title} detail={detail}>
