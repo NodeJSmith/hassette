@@ -113,8 +113,8 @@ class CommandExecutor(Service):
         self.bound_executions = 0
         """How many handler and job executions are running.
 
-        The blocking-IO watchdog reads it from its own thread, to report a freeze no app caused only when a handler
-        or job was waiting on it. Only the event loop changes it.
+        The blocking-IO watchdog reads it from its own thread, to report a freeze no app caused only while a handler
+        or job is running, whether or not it was waiting on the loop. Only the event loop changes it.
         """
 
     @property
