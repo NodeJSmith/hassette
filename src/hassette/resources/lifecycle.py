@@ -35,7 +35,7 @@ def is_top_level(resource: LifecycleMixin) -> bool:
 
     The root is its own parent, so it needs ruling out separately.
     """
-    root = resource.hassette
+    root: Any = resource.hassette
     return resource.parent is root and resource is not root
 
 
