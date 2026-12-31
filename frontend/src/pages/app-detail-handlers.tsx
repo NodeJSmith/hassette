@@ -32,6 +32,8 @@ interface HandlerLinesProps {
   lastRuns: readonly AppRun[] | undefined;
   /** The runs couldn't be read. */
   lastRunsFailed: boolean;
+  /** Some runs may not have been recorded, so a handler with none can't be said to have had none. */
+  mayBeMissing: boolean;
   name: EntityName;
   nowMs: number;
   /** The `method` of the picked line, which is open and filters Activity. */
@@ -196,16 +198,16 @@ function Problem({ tone, children }: { tone: "bad" | "warn"; children: ReactNode
   );
 }
 
-interface LastRunProps extends Pick<HandlerLinesProps, "name" | "allInstances" | "lastRunsFailed"> {
+interface LastRunProps extends Pick<HandlerLinesProps, "name" | "allInstances" | "lastRunsFailed" | "mayBeMissing"> {
   status: LineStatus;
   /** Its newest run, once that's read. */
   run: AppRun | undefined;
 }
 
 /** What went wrong in the time range, and what the newest run called. */
-function LastRun({ status, run, lastRunsFailed, name, allInstances }: LastRunProps) {
+function LastRun({ status, run, lastRunsFailed, name, allInstances, mayBeMissing }: LastRunProps) {
   const { failed, refused, allSkipped, lastRun, problemInstances } = status;
-  if (lastRun === null) return "No runs";
+  if (lastRun === null) return mayBeMissing ? "No runs found" : "No runs";
   if (allSkipped) return "Skipped";
   const only = allInstances && problemInstances.length === 1 ? problemInstances[0] : null;
   let called: ReactNode = null;

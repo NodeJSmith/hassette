@@ -92,7 +92,7 @@ class AppConfigStateMixin:
         )
 
     def resolve_only_apps(self) -> None:
-        """Apply the ``--app`` exclusive-app filter, if given."""
+        """Apply the exclusive-app filter, ``only_apps`` in the config or ``--app``, if given."""
         requested = set(self.hassette.config.only_apps)
         if not requested:
             return

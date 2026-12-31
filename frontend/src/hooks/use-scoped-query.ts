@@ -39,6 +39,19 @@ export interface UseScopedQueryOptions<T = unknown> {
 }
 
 /**
+ * Whether the last answer to a query was a failure. `isError` alone forgets that while it asks again: a query with no
+ * data of its own goes back to "pending", or shows the previous range's data as if it had succeeded.
+ */
+export function lastFetchFailed({
+  isError,
+  errorUpdatedAt,
+  data,
+  isPlaceholderData,
+}: Pick<UseQueryResult, "isError" | "errorUpdatedAt" | "data" | "isPlaceholderData">): boolean {
+  return isError || (errorUpdatedAt > 0 && (data === undefined || isPlaceholderData));
+}
+
+/**
  * Wraps `useQuery` with time-window scoping.
  *
  * Reads the selected preset and `restartEpochSeconds` from the app store, computes the

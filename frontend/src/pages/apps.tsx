@@ -3,7 +3,7 @@ import { useEffect } from "react";
 import { Link, useSearch } from "wouter";
 
 import { ApiError } from "@/api/client";
-import { getAppGrid } from "@/api/endpoints";
+import { getAppGrid, getTimelineLosses } from "@/api/endpoints";
 import { Dropdown, type DropdownOption } from "@/components/new-look/dropdown";
 import { FilterRow, PickedFilter, SearchBox } from "@/components/new-look/filter-row";
 import { Headline } from "@/components/new-look/headline";
@@ -20,10 +20,10 @@ import { useDocumentTitle } from "@/hooks/use-document-title";
 import { useEntityNames } from "@/hooks/use-entity-names";
 import { useQueryInvalidator } from "@/hooks/use-query-invalidator";
 import { useQueryParams } from "@/hooks/use-query-params";
-import { useScopedQuery } from "@/hooks/use-scoped-query";
+import { lastFetchFailed, useScopedQuery } from "@/hooks/use-scoped-query";
 import { queryKeys } from "@/lib/query-keys";
 import { useAppStore } from "@/state/store";
-import { hasFailedActivityPart } from "@/utils/app-data";
+import { hasFailedActivityPart, hasLosses } from "@/utils/app-data";
 import { parseTargetParam } from "@/utils/app-routes";
 import { clockTime, dayName, momentText } from "@/utils/day-time";
 
@@ -33,6 +33,8 @@ import { AppsTable, searchText } from "./apps-table";
 
 /** How often the grid re-asks while an enrichment failure is on screen; a healthy grid doesn't poll. */
 export const FAILED_PART_RETRY_MS = 30_000;
+/** How often the page asks whether history was lost. Nothing announces a run that couldn't be saved. */
+const LOSSES_REFETCH_MS = 30_000;
 /**
  * How the grid follows finished runs: once they pause, and at least this often while they keep coming. The response
  * carries up to two runs per instance, so it isn't refetched on every run. Status changes don't wait for it: they arrive over
@@ -83,6 +85,14 @@ export function AppsPage() {
     refetchInterval: (query) => (hasFailedActivityPart(query.state.data) ? FAILED_PART_RETRY_MS : false),
   });
 
+  // Its own request, since the grid isn't refetched while runs aren't being saved.
+  const lossesQuery = useScopedQuery(queryKeys.timelineLosses(), (since, signal) => getTimelineLosses(since, signal), {
+    waitForRestartEpoch: false,
+    placeholderData: keepPreviousData,
+    refetchInterval: LOSSES_REFETCH_MS,
+  });
+  const losses = lastFetchFailed(lossesQuery) ? null : lossesQuery.data;
+
   useQueryInvalidator(
     executionCompleted,
     (events) => events !== null,
@@ -112,13 +122,21 @@ export function AppsPage() {
 
   const nowMs = Date.now();
   const items = (data?.apps ?? []).map((entry) => toAppItem(entry, appStatus));
-  const headline = headlineFor(items);
-  const detail = [
-    headline.detail,
-    restartEpochSeconds !== null && `Last restart ${restartText(restartEpochSeconds, nowMs)}.`,
-  ]
-    .filter(Boolean)
-    .join(" ");
+  const headline = headlineFor(items, losses);
+  const mayBeMissing = hasLosses(losses);
+  const restarted = restartEpochSeconds !== null && `Last restart ${restartText(restartEpochSeconds, nowMs)}.`;
+  const detail = (headline.detail || mayBeMissing || restarted) && (
+    <>
+      {headline.detail}
+      {mayBeMissing && (
+        <>
+          {" "}
+          <Link href="/diagnostics">See Diagnostics</Link>.
+        </>
+      )}
+      {restarted && ` ${restarted}`}
+    </>
+  );
 
   const query = search.trim().toLowerCase();
   const found = items.filter((item) => !query || searchText(item, name).includes(query));
@@ -221,7 +239,7 @@ export function AppsPage() {
             <>
               <div data-testid="apps-list">
                 {listed.length > 0 ? (
-                  <AppsTable items={listed} state={state} name={name} nowMs={nowMs} />
+                  <AppsTable items={listed} state={state} name={name} nowMs={nowMs} mayBeMissing={mayBeMissing} />
                 ) : (
                   <NothingMatches>{query ? `No app matches “${search}”.` : "No apps match"}</NothingMatches>
                 )}

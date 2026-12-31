@@ -384,6 +384,56 @@ describe("AppsPage", () => {
     expect((await findByTestId("app-row-a")).textContent).toContain("ValueError while starting");
   });
 
+  it.each([
+    { case: "was lost", losses: [{ name: "Runs not saved", count: 61 }], title: "No problems found." },
+    { case: "couldn't be checked", losses: null, title: "Couldn't check every app." },
+  ])("doesn't say all is well when history $case", async ({ losses, title }) => {
+    const queries: URLSearchParams[] = [];
+    server.use(
+      http.get("/api/timeline", ({ request }) => {
+        queries.push(new URL(request.url).searchParams);
+        return HttpResponse.json({ entries: [], next_cursor: null, losses, heartbeat_interval_seconds: 30 });
+      }),
+    );
+    serveApps(createGridEntryFor("quiet_app"));
+    const { findByRole, getByTestId } = renderPage();
+    const link = await findByRole("link", { name: "See Diagnostics" });
+    expect(link.getAttribute("href")).toBe("/diagnostics");
+    expect(getByTestId("headline").dataset.tone).toBe("warn");
+    expect(within(getByTestId("headline")).getByRole("heading").textContent).toBe(title);
+    expect(getByTestId("app-row-quiet_app").textContent).toContain("No runs found");
+    expect(queries[0].has("since")).toBe(true);
+  });
+
+  it("keeps saying it couldn't check while it checks again for a newly picked range", async () => {
+    serveApps(createGridEntryFor("quiet_app"));
+    const queryClient = createTestQueryClient();
+    const { findByText, getByTestId } = renderWithAppState(<AppsPage />, { ...STATE_WITH_RESTART_EPOCH, queryClient });
+    await findByText("No apps have problems.");
+
+    server.use(http.get("/api/timeline", () => HttpResponse.json({ detail: "db down" }, { status: 503 })));
+    act(() => useAppStore.setState({ timePreset: "7d" }));
+    await findByText("Couldn't check every app.");
+
+    let checking = false;
+    server.use(
+      http.get("/api/timeline", () => {
+        checking = true;
+        return new Promise<never>(() => {});
+      }),
+    );
+    act(() => void queryClient.refetchQueries({ queryKey: queryKeys.timelineLosses(), type: "active" }));
+    await waitFor(() => expect(checking).toBe(true));
+    expect(getByTestId("headline").textContent).toContain("Couldn't check every app.");
+  });
+
+  it("says why an app left out by only_apps isn't running", async () => {
+    serveApps(createAppGridEntry({ app: { app_key: "left", status: "blocked", block_reason: "only_app" } }));
+    const { findByTestId, getByTestId } = renderPage();
+    expect((await findByTestId("app-row-left")).textContent).toContain("Left out by only_apps or --app");
+    expect(getByTestId("headline").dataset.tone).toBe("good");
+  });
+
   it("names the error of an app that failed without a message", async () => {
     const entry = createGridEntryFor("a", "failed");
     entry.app.instances = [createInstance({ status: "failed", error_type: "TimeoutError", error_message: "" })];

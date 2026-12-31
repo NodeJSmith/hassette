@@ -39,6 +39,7 @@ export const queryKeys = {
       ["timeline", appKey, instanceName ?? null, ...filters] as const,
     prefix: (appKey: string) => ["timeline", appKey] as const,
   },
+  timelineLosses: () => ["timeline-losses"] as const,
   timelineCounts: {
     base: (appKey: string, instanceName: string | undefined) =>
       ["timeline-counts", appKey, instanceName ?? null] as const,

@@ -5,8 +5,24 @@ import type {
   AppStatus,
   NeedsRestart,
   ResourceStatus,
+  TimelineResponse,
 } from "@/api/endpoints";
 import { type AppStatusEntry, appStatusKey, type LiveAppStatus } from "@/state/store";
+
+import type { Sentence } from "./run-description";
+
+/** Whether rows may be missing from a timeline page: it lists losses, or they couldn't be read. */
+export function hasLosses(losses: TimelineResponse["losses"] | undefined): boolean {
+  return losses === null || (losses !== undefined && losses.length > 0);
+}
+
+/** Why an app with the `only_app` block reason isn't running. `--app` sets `only_apps`, so either can be the cause. */
+export const LEFT_OUT: Sentence = ["Left out by ", { code: "only_apps" }, " or ", { code: "--app" }];
+
+/** Whether a block was asked for, by naming the apps to run, rather than being something to fix. */
+export function isLeftOut(blockReason: string | null | undefined): boolean {
+  return blockReason === "only_app";
+}
 
 /** `AppActivity` parts the server computes only for a request with a `since`; `null` otherwise.
  *  Mirrors `WINDOWED_ACTIVITY_PARTS` in `hassette_wire.telemetry`. */

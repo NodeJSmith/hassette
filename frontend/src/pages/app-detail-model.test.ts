@@ -172,7 +172,7 @@ describe("headlineFor with history removed", () => {
 describe("headlineFor when runs may be missing", () => {
   it("doesn't say that nothing ran", () => {
     const text = headline({ mayBeMissing: true });
-    expect(text.title).toBe("No failures found in the last 24 hours.");
+    expect(text).toMatchObject({ tone: "warn", title: "No failures found in the last 24 hours." });
     expect(text.detail).toEqual(["No runs found, but some may be missing."]);
   });
 

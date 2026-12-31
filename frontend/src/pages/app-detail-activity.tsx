@@ -20,6 +20,7 @@ import { useScopedQuery } from "@/hooks/use-scoped-query";
 import { useTimeScope } from "@/hooks/use-time-scope";
 import { queryKeys } from "@/lib/query-keys";
 import { cn } from "@/lib/utils";
+import { hasLosses } from "@/utils/app-data";
 import { executionPath, urlKindFor } from "@/utils/app-routes";
 import { clockTimeSeconds, whenWords } from "@/utils/day-time";
 import { lastDotSegment, pluralize } from "@/utils/format";
@@ -34,7 +35,7 @@ import {
   type RunEntry,
   type ShownRun,
 } from "./app-detail-activity-model";
-import { hasLosses, removedHistoryText } from "./app-detail-model";
+import { removedHistoryText } from "./app-detail-model";
 import { isSettled, useOpenedRows } from "./app-detail-opened-rows";
 import { FailureRepeats, QuickRepeats } from "./app-detail-repeats";
 import { OpenedMiss, OpenedRun } from "./app-detail-run";

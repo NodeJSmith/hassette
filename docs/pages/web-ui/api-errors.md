@@ -7,7 +7,7 @@ Every error response from the web API (paths under `/api`) is an [RFC 9457](http
   "type": "about:blank",
   "title": "Conflict",
   "status": 409,
-  "detail": "App 'garage_door' is blocked by the --app filter",
+  "detail": "App 'garage_door' is left out by only_apps or --app",
   "code": "app_blocked"
 }
 ```
@@ -35,7 +35,7 @@ These codes come from specific endpoints. Each endpoint lists the ones it can re
 | `app_not_found` | 404 | No app with this key is configured. |
 | `instance_not_found` | 404 | The app's current config has no instance with this name. |
 | `bootstrap_not_released` | 409 | App bootstrap prerequisites aren't ready yet. Retry the start or reload later. |
-| `app_blocked` | 409 | The app is excluded by the [`--app` option of `hassette run`](../cli/commands.md#hassette-run), which runs only the named apps. Retrying won't help: restart Hassette with this app included in `--app`, or without the option. |
+| `app_blocked` | 409 | The app is left out by `only_apps` in `hassette.toml`, or by the [`--app` option of `hassette run`](../cli/commands.md#hassette-run). Either one runs only the named apps. Retrying won't help: add the app to `only_apps` and [reload the config](manage-apps.md#reload-changed), or restart Hassette with the app included in `--app` or without the option. |
 | `reload_config_invalid` | 409 | `POST /api/apps/reload` found `hassette.toml` or another config source invalid, so no app was reloaded. `detail` names each setting to fix, or the file and position of a TOML syntax error. It never shows the value of a secret setting such as `token`, but it can quote another rejected value, such as an unknown time zone. |
 | `needs_restart` | 409 | A targeted instance needs a Hassette restart, so the start, stop, or reload did nothing to it. Retrying won't help until Hassette restarts. |
 | `action_failed` | 500 | A start, stop, or reload failed on at least one targeted instance. `detail` names each one with its failure. |
@@ -49,7 +49,7 @@ These codes come from specific endpoints. Each endpoint lists the ones it can re
 | `instance_not_running` | 409 | A button press or switch command targets an app instance that exists but isn't running. |
 | `entity_not_declared` | 409 | A button press or switch command names a key the running instance doesn't declare on that platform. |
 
-The three `409` codes on the app action endpoints (`POST /api/apps/{app_key}/start` and the others) mean different things. `bootstrap_not_released` clears on its own once Hassette finishes connecting, so a retry succeeds. `app_blocked` does not clear until the `--app` filter changes. `needs_restart` does not clear until Hassette restarts.
+The three `409` codes on the app action endpoints (`POST /api/apps/{app_key}/start` and the others) mean different things. `bootstrap_not_released` clears on its own once Hassette finishes connecting, so a retry succeeds. `app_blocked` does not clear until `only_apps` or `--app` names the app. `needs_restart` does not clear until Hassette restarts.
 
 An action is never rejected because another one is running. It waits for the work already running, on any app, and for earlier actions on the same app. Actions queued together, on any app, finish together. A client that times out first doesn't cancel the action, so it can still run. The app's status shows whether a start or stop ran, and Hassette's log shows whether a reload did.
 

@@ -5,21 +5,14 @@ import { ChevronCell, CLICKABLE, ClickableTable } from "@/components/new-look/cl
 import { Dot, type DotTone } from "@/components/new-look/dot";
 import { Panel } from "@/components/new-look/panel";
 import { useRowLink } from "@/components/new-look/row";
-import { Called, Flag, HandlerName } from "@/components/new-look/run-text";
+import { Called, Flag, HandlerName, SentenceText } from "@/components/new-look/run-text";
 import { cn } from "@/lib/utils";
+import { LEFT_OUT } from "@/utils/app-data";
 import { clockTime, dayName, listTime, whenInSentence } from "@/utils/day-time";
 import { nameList } from "@/utils/format";
 import { calledParts, type EntityName, isFailedRun, sentenceText, triggerSentence } from "@/utils/run-description";
 
 import { type AppItem, type AppLine, type AppState, type Problem, type ProblemDetail, problemTone } from "./apps-model";
-
-const BLOCK_REASONS: Record<string, ReactNode> = {
-  only_app: (
-    <>
-      Left out by <code>hassette run --app</code>
-    </>
-  ),
-};
 
 /** What the last action column says about a problem. The whole message is a click away, on the page the row opens. */
 function problemText(detail: ProblemDetail, name: EntityName): ReactNode {
@@ -27,7 +20,7 @@ function problemText(detail: ProblemDetail, name: EntityName): ReactNode {
     case "needs_restart":
       return "Restart Hassette to recover";
     case "blocked":
-      return detail.reason && (BLOCK_REASONS[detail.reason] ?? detail.reason);
+      return detail.reason;
     case "not_started":
       return detail.errorType ? (
         <>
@@ -48,12 +41,32 @@ function problemText(detail: ProblemDetail, name: EntityName): ReactNode {
   }
 }
 
+interface LineProps {
+  line: AppLine;
+  name: EntityName;
+  nowMs: number;
+  /** Some runs may not have been recorded, so an app with none can't be said to have had none. */
+  mayBeMissing: boolean;
+}
+
 /** What a line's app or instance did last. */
-function LastAction({ line, name, nowMs }: { line: AppLine; name: EntityName; nowMs: number }) {
+function LastAction({ line, name, nowMs, mayBeMissing }: LineProps) {
   const { problem, run, runUnknown, state, earlier } = line;
   if (problem) return problemText(problem.detail, name);
-  if (state === "stopped") return earlier.length > 0 ? `Earlier, ${nameList(earlier)}` : null;
-  if (!run) return runUnknown ? "Couldn't read the runs" : "No runs";
+  if (state === "stopped") {
+    const before = earlier.length > 0 ? `Earlier, ${nameList(earlier)}` : null;
+    if (!line.leftOut) return before;
+    return (
+      <>
+        <SentenceText sentence={LEFT_OUT} />
+        {before && `. ${before}`}
+      </>
+    );
+  }
+  if (!run) {
+    if (runUnknown) return "Couldn't read the runs";
+    return mayBeMissing ? "No runs found" : "No runs";
+  }
   if (isFailedRun(run)) {
     const { status, error_type: errorType } = run.execution;
     return (
@@ -92,8 +105,8 @@ function problemSearchText({ detail, flags }: Problem, name: EntityName): string
   }
 }
 
-function lineSearchText({ problem, run }: AppLine, name: EntityName): string {
-  const parts = [problem ? problemSearchText(problem, name) : ""];
+function lineSearchText({ problem, run, leftOut }: AppLine, name: EntityName): string {
+  const parts = [problem ? problemSearchText(problem, name) : "", leftOut ? sentenceText(LEFT_OUT) : ""];
   if (run) {
     parts.push(
       run.handler.handler_method,
@@ -113,7 +126,7 @@ export function searchText(item: AppItem, name: EntityName): string {
 
 const STATE_TONES: Record<AppState, DotTone> = { problems: "bad", running: "good", stopped: "idle" };
 
-function LineRow({ item, line, name, nowMs }: { item: AppItem; line: AppLine; name: EntityName; nowMs: number }) {
+function LineRow({ item, line, ...rest }: LineProps & { item: AppItem }) {
   const { link, onRowClick } = useRowLink();
   const isInstance = line.instance !== null;
   // An app's own line above its instances' lines: it counts them and takes their worst color.
@@ -162,9 +175,9 @@ function LineRow({ item, line, name, nowMs }: { item: AppItem; line: AppLine; na
           isInstance && "max-mobile:ps-5",
         )}
       >
-        {(!isGroup || line.problem) && (
+        {(!isGroup || line.problem || line.leftOut) && (
           <span className={CLICKABLE.text}>
-            <LastAction line={line} name={name} nowMs={nowMs} />
+            <LastAction line={line} {...rest} />
           </span>
         )}
       </td>
@@ -174,33 +187,29 @@ function LineRow({ item, line, name, nowMs }: { item: AppItem; line: AppLine; na
           "text-end whitespace-nowrap text-[var(--look-ink-dim)] max-mobile:col-span-2 max-mobile:col-start-2 max-mobile:row-start-2",
         )}
       >
-        {at !== null && <span className={CLICKABLE.text}>{listTime(at, nowMs)}</span>}
+        {at !== null && <span className={CLICKABLE.text}>{listTime(at, rest.nowMs)}</span>}
       </td>
       <ChevronCell />
     </tr>
   );
 }
 
-interface AppsTableProps {
+interface AppsTableProps extends Omit<LineProps, "line"> {
   items: readonly AppItem[];
   /** With a status picked, an app with several instances lists only the ones that have it. */
   state: AppState | null;
-  name: EntityName;
-  nowMs: number;
 }
 
 /** Every app in one list, with a line for each instance of an app that has several. */
-export function AppsTable({ items, state, name, nowMs }: AppsTableProps) {
+export function AppsTable({ items, state, ...rest }: AppsTableProps) {
   return (
     <Panel testId="apps-table">
       <ClickableTable heads={["App", "Status", "Last action", "When"]}>
         {items.flatMap((item) => [
-          <LineRow key={item.appKey} item={item} line={item.line} name={name} nowMs={nowMs} />,
+          <LineRow key={item.appKey} item={item} line={item.line} {...rest} />,
           ...item.instances
             .filter((line) => state === null || line.state === state)
-            .map((line) => (
-              <LineRow key={`${item.appKey} ${line.instance}`} item={item} line={line} name={name} nowMs={nowMs} />
-            )),
+            .map((line) => <LineRow key={`${item.appKey} ${line.instance}`} item={item} line={line} {...rest} />),
         ])}
       </ClickableTable>
     </Panel>

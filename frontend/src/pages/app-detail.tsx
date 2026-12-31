@@ -34,11 +34,11 @@ import { useManifest } from "@/hooks/use-manifest";
 import { useQueryInvalidator } from "@/hooks/use-query-invalidator";
 import { useQueryParams } from "@/hooks/use-query-params";
 import { isExecutionDefined, useAppExecution } from "@/hooks/use-scoped-execution";
-import { useScopedQuery } from "@/hooks/use-scoped-query";
+import { lastFetchFailed, useScopedQuery } from "@/hooks/use-scoped-query";
 import { useTimeScope } from "@/hooks/use-time-scope";
 import { queryKeys } from "@/lib/query-keys";
 import { useAppStore } from "@/state/store";
-import { instanceLiveStatus } from "@/utils/app-data";
+import { hasLosses, instanceLiveStatus } from "@/utils/app-data";
 import { appDetailPath, type AppDetailTab, appsReturnPath, parseInstanceParam } from "@/utils/app-routes";
 import { handlerLines, lineStatus } from "@/utils/handler-lines";
 import { RANGE_TEXT } from "@/utils/time-window";
@@ -47,7 +47,7 @@ import { Activity, type ActivityFilters, isShow } from "./app-detail-activity";
 import type { RunEntry } from "./app-detail-activity-model";
 import { HandlerLines } from "./app-detail-handlers";
 import { AppDetailHeader } from "./app-detail-header";
-import { hasLosses, headlineFor, problemFrom } from "./app-detail-model";
+import { headlineFor, problemFrom } from "./app-detail-model";
 import { isSettled } from "./app-detail-opened-rows";
 import { appState, notWorkingOf, statusText, stoppedReason } from "./app-detail-status";
 
@@ -259,6 +259,7 @@ function AppDetail({ params }: Props) {
   const lookupError = failed.error ?? refused.error;
   const checking = failed.data === undefined || refused.data === undefined;
   const range = RANGE_TEXT[scope.preset];
+  const mayBeMissing = lastFetchFailed(failed) || hasLosses(failed.data?.losses);
   let headline = headlineFor(
     {
       notWorking,
@@ -268,7 +269,7 @@ function AppDetail({ params }: Props) {
       stopped: stoppedReason(manifest, state),
       range,
       removedBefore: failed.data?.removed_before ?? null,
-      mayBeMissing: hasLosses(failed.data?.losses),
+      mayBeMissing,
     },
     name,
     nowMs,
@@ -363,6 +364,7 @@ function AppDetail({ params }: Props) {
                 lines={lines}
                 lastRuns={lastRuns.data}
                 lastRunsFailed={lastRuns.isError}
+                mayBeMissing={mayBeMissing}
                 name={name}
                 nowMs={nowMs}
                 picked={filters.handler}

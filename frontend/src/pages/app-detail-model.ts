@@ -3,7 +3,7 @@
  * stopped app, it leads with why the app isn't running and the detail line has the rest.
  */
 
-import type { ApiWrite, TimelineEntry, TimelineResponse } from "@/api/endpoints";
+import type { ApiWrite, TimelineEntry } from "@/api/endpoints";
 import type { HeadlineTone } from "@/components/new-look/headline";
 import { refusalReason, unnamedCaller } from "@/components/new-look/run-text";
 import { whenInSentence, whenWords } from "@/utils/day-time";
@@ -97,11 +97,6 @@ function failedCount({ total, failed }: { total: number; failed: number }): stri
   return `${failed} of ${total} runs failed.`;
 }
 
-/** Whether rows may be missing from a timeline page: it lists losses, or they couldn't be read. */
-export function hasLosses(losses: TimelineResponse["losses"] | undefined): boolean {
-  return losses === null || (losses !== undefined && losses.length > 0);
-}
-
 /** Says that the size limit removed what a list or a headline would otherwise seem to cover. */
 export function removedHistoryText(removedBefore: number, nowMs: number): string {
   return `History before ${whenInSentence(removedBefore, nowMs)} was removed to stay under the size limit.`;
@@ -145,11 +140,17 @@ function worstFirst(input: HeadlineInput, name: EntityName, nowMs: number): Head
     };
   }
   const detail: Sentence = [];
-  if (lastRun) detail.push({ code: lastRun.name }, ` was the last to run, ${whenWords(lastRun.ts, nowMs)}.`);
+  if (lastRun)
+    detail.push(
+      { code: lastRun.name },
+      ` was the last to run, ${whenWords(lastRun.ts, nowMs)}.${mayBeMissing ? " Some runs may be missing." : ""}`,
+    );
   else if (mayBeMissing) detail.push("No runs found, but some may be missing.");
   else if (removedBefore === null) detail.push("Nothing ran in this time range.");
   const none = mayBeMissing ? "No failures found" : "No failures";
-  if (removedBefore === null) return { tone: "good", title: `${none} ${range}.`, detail };
+  // Amber, as on Apps: a failure may be among what's missing.
+  const tone = mayBeMissing ? "warn" : "good";
+  if (removedBefore === null) return { tone, title: `${none} ${range}.`, detail };
   detail.push(`${lastRun || mayBeMissing ? " " : ""}${removedHistoryText(removedBefore, nowMs)}`);
-  return { tone: "good", title: `${none} since ${whenInSentence(removedBefore, nowMs)}.`, detail };
+  return { tone, title: `${none} since ${whenInSentence(removedBefore, nowMs)}.`, detail };
 }

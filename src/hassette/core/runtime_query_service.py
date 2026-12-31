@@ -372,7 +372,7 @@ class RuntimeQueryService(Resource):
         )
 
     def get_registry_only_apps(self) -> list[str]:
-        """Return the exclusive-app filter (``--app`` CLI flag), sorted.
+        """Return the exclusive-app filter (``only_apps`` in the config or ``--app``), sorted.
 
         Sourced from ``AppRegistry`` — the exclusive-app filter is session-specific
         in-memory state, never persisted to the ``app_manifests`` DB table.

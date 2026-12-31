@@ -2,10 +2,18 @@
 
 import type { AppManifest, TimelineEntry } from "@/api/endpoints";
 import type { LiveAppStatus } from "@/state/store";
-import { appLiveStatus, appNeedsRestart, instanceLiveStatus, startFailure } from "@/utils/app-data";
+import {
+  appLiveStatus,
+  appNeedsRestart,
+  instanceLiveStatus,
+  isLeftOut,
+  LEFT_OUT,
+  startFailure,
+} from "@/utils/app-data";
 import { clockTime, dayAtTime } from "@/utils/day-time";
 import { nameList } from "@/utils/format";
 import { instanceStates, stateSentence } from "@/utils/instances";
+import { sentenceText } from "@/utils/run-description";
 import { DOWN_STATUSES, STATUS_WORDS } from "@/utils/status";
 
 import type { NotWorking } from "./app-detail-model";
@@ -40,7 +48,9 @@ export function notWorkingOf(manifest: AppManifest, state: AppState, live: LiveA
   const { row, instances, down } = state;
   const restart = appNeedsRestart(live, { ...row, instances });
   if (restart.count > 0) return { title: "Needs a Hassette restart.", message: restart.flag?.reason ?? null };
-  if (state.status === "blocked") return { title: "Blocked.", message: manifest.block_reason ?? null };
+  if (state.status === "blocked" && !isLeftOut(manifest.block_reason)) {
+    return { title: "Blocked.", message: manifest.block_reason ?? null };
+  }
   if (down.length === 0 && !DOWN_STATUSES.has(state.status)) return null;
   const title =
     down.length === 0 || down.length === instances.length
@@ -51,6 +61,7 @@ export function notWorkingOf(manifest: AppManifest, state: AppState, live: LiveA
 
 /** Why an app that isn't broken isn't running. */
 export function stoppedReason(manifest: AppManifest, state: AppState): string | null {
+  if (state.status === "blocked" && isLeftOut(manifest.block_reason)) return `${sentenceText(LEFT_OUT)}.`;
   if (!NOT_RUNNING.has(state.status)) return null;
   if (!manifest.enabled) return "Turned off in the config.";
   return manifest.autostart === false ? "Not running: autostart is off." : "Stopped.";

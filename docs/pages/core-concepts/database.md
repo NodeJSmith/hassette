@@ -116,7 +116,7 @@ Every change to an app instance's status, to the Home Assistant connection, and 
 | `app` | An instance's status changes, for example `starting` to `running` or `running` to `failed` | App key and instance name | The exception type on `failed`; the reason and pending tasks when the instance needs a Hassette restart |
 | `connection` | The connection state changes: `disconnected`, `connecting`, `waiting_for_core`, `connected` or `auth_failed` | None | The failure's cause on a reconnect or `auth_failed`, the core state on `waiting_for_core`, and the close code when the socket drops |
 | `service` | One of the services `GET /api/health` lists moves to `failed` or `crashed`, or to `running` again afterwards | None | The service name, and the exception type and message on a failure |
-| `block` | An app outside the `run --app` filter is `blocked`, is `unblocked` when the filter changes, or is `removed` when it leaves the enabled config while blocked | App key | The block reason |
+| `block` | An app that `only_apps` or `run --app` leaves out is `blocked`, is `unblocked` when the filter changes, or is `removed` when it leaves the enabled config while blocked | App key | The block reason |
 | `cleanup` | The [size limit](#by-size) removes app runs or API writes | None | How far back the removal reached |
 
 A session starts with a `connecting` row, and each blocked app gets a `blocked` row at every start. A failure repeated with a new exception writes a row each time.

@@ -587,7 +587,9 @@ class AppChangeReconcilerMixin:
         if self.registry.is_blocked(app_key):
             fail_future(
                 request.result,
-                AppBlockedError(f"App {app_key!r} is blocked by the --app filter", outcomes=outcomes.snapshot(names)),
+                AppBlockedError(
+                    f"App {app_key!r} is left out by only_apps or --app", outcomes=outcomes.snapshot(names)
+                ),
             )
             return
 

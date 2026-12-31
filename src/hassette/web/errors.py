@@ -87,7 +87,7 @@ CODE_DESCRIPTIONS: Mapping[ProblemCode, str] = {
     ProblemCode.APP_NOT_FOUND: "no app with this key is configured",
     ProblemCode.INSTANCE_NOT_FOUND: "the app's current config has no instance with this name",
     ProblemCode.BOOTSTRAP_NOT_RELEASED: "app bootstrap prerequisites are not ready yet (retry later)",
-    ProblemCode.APP_BLOCKED: "the app is blocked by the --app filter (not retryable)",
+    ProblemCode.APP_BLOCKED: "the app is left out by only_apps or --app (not retryable)",
     ProblemCode.RELOAD_CONFIG_INVALID: "the configuration on disk is invalid, so no app was reloaded",
     ProblemCode.NEEDS_RESTART: "a targeted instance needs a hassette restart; nothing was done to it (not retryable)",
     ProblemCode.ACTION_FAILED: "the action failed on at least one targeted instance",

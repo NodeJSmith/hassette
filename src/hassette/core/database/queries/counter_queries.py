@@ -11,6 +11,7 @@ from hassette_wire import CounterSlice, TimelineLoss
 
 from hassette.core.database.queries.helpers import fetch_all_as_dicts, since_clause
 from hassette.pipeline_counters import TIMELINE_SUBJECTS, CounterSubject, PipelineCounter
+from hassette.schemas.timeline_filters import TimelineFilters
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -86,15 +87,14 @@ class CounterQueriesMixin:
             for item in self.hassette.pipeline_counters.unsaved()
         ]
 
-    async def get_timeline_losses(
-        self, *, since: float | None = None, until: float | None = None
-    ) -> list[TimelineLoss]:
-        """What was lost in a time range that the timeline would have listed, for all apps together."""
+    async def get_timeline_losses(self, filters: TimelineFilters) -> list[TimelineLoss]:
+        """What was lost in the time range among the entry types ``filters`` lists, for all apps together."""
+        listed = set(filters.sources())
         subjects = {counter.id: counter.description.subject for counter in PipelineCounter if counter.description}
         totals: Counter[CounterSubject] = Counter()
-        for item in await self.get_counter_slices(since=since, until=until):
+        for item in await self.get_counter_slices(since=filters.since, until=filters.until):
             subject = subjects.get(item.counter)
-            if subject in TIMELINE_SUBJECTS:
+            if subject is not None and listed & TIMELINE_SUBJECTS.get(subject, frozenset()):
                 totals[subject] += item.count
         return [TimelineLoss(name=subject.name, count=count) for subject, count in totals.items()]
 
