@@ -3,7 +3,7 @@
 import type { DiagnosticsHistory, Freeze } from "@/api/endpoints";
 import { clockTime } from "@/utils/day-time";
 import { nameList } from "@/utils/format";
-import { type HassettePart, ifBroken } from "@/utils/hassette-parts";
+import { ifBroken, type PartName } from "@/utils/hassette-parts";
 import { MISSED } from "@/utils/outage";
 import { fileName } from "@/utils/setting-value";
 
@@ -73,7 +73,7 @@ function outageEntries(outages: DiagnosticsHistory["outages"]): ActivityEntry[] 
     return {
       key: `outage-${outage.started_ts}`,
       ts: outage.started_ts,
-      who: "Home Assistant" satisfies HassettePart,
+      who: "Home Assistant" satisfies PartName,
       level: outage.ending === "still_down" ? "error" : "warning",
       text,
       meaning,
@@ -84,7 +84,7 @@ function outageEntries(outages: DiagnosticsHistory["outages"]): ActivityEntry[] 
 
 function failureEntries(
   failures: DiagnosticsHistory["service_failures"],
-  partOf: (service: string) => HassettePart | undefined,
+  partOf: (service: string) => PartName | undefined,
 ): ActivityEntry[] {
   return failures.map((failure) => {
     const part = partOf(failure.service);
@@ -143,7 +143,7 @@ function lossEntries(counters: CounterRow[]): ActivityEntry[] {
     return {
       key: `loss-${loss.firstTs}`,
       ts: loss.firstTs,
-      who: parts.length === 1 ? parts[0] : ("History" satisfies HassettePart),
+      who: parts.length === 1 ? parts[0] : ("History" satisfies PartName),
       level: "warning",
       text: `${counted}${until}`,
       meaning: [...new Set(loss.rows.map((row) => row.meaning))].join(" "),
@@ -155,7 +155,7 @@ function lossEntries(counters: CounterRow[]): ActivityEntry[] {
 interface ActivityInput {
   history: DiagnosticsHistory | undefined;
   counters: CounterRow[];
-  partOf: (service: string) => HassettePart | undefined;
+  partOf: (service: string) => PartName | undefined;
   appName: (appKey: string) => string;
 }
 

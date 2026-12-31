@@ -547,7 +547,7 @@
         },
         "execution_queue_max": {
           "default": 1000,
-          "description": "How many run records can wait to be saved before new ones are dropped.",
+          "description": "How many run records can wait to be saved before new ones are dropped.\n\nIt doesn't limit how many handlers and jobs run.",
           "minimum": 1,
           "title": "Execution Queue Max",
           "type": "integer",

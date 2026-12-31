@@ -1,4 +1,4 @@
-"""Batch drain/retry/persist pipeline for CommandExecutor's telemetry write queue.
+"""Batch drain/retry/persist pipeline for CommandExecutor's queue of run records.
 
 Every function here takes ``executor: "CommandExecutor"`` as an explicit first argument and
 operates on its state (``execution_queue``, ``clock``, etc.) and counts drops on ``Hassette.pipeline_counters``.
