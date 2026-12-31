@@ -6,6 +6,7 @@ on:
             - "docs/**"
             - "mkdocs.yml"
             - "pyproject.toml"
+            - "tests/docs_snippets/**"
             - "tools/docs/check_snippet_orphans.py"
             - "tools/docs/inventories.py"
             - "tools/docs/inventories/**"
@@ -16,6 +17,7 @@ on:
             - "docs/**"
             - "mkdocs.yml"
             - "pyproject.toml"
+            - "tests/docs_snippets/**"
             - "tools/docs/check_snippet_orphans.py"
             - "tools/docs/inventories.py"
             - "tools/docs/inventories/**"
@@ -127,6 +129,9 @@ jobs:
 
             - name: Type-check snippets
               run: uv run pyright --project docs
+
+            - name: Run snippets
+              run: uv run nox -s docs_snippets
 
             - name: Build docs (strict)
               run: uv run mkdocs build --strict

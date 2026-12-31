@@ -240,6 +240,10 @@ jobs:
             - name: Test hassette-wire and hassette-client
               run: uv run nox -s wire client
 
+            # docs.yml runs these when the docs change; here, a src/ change that breaks an example fails its own PR.
+            - name: Run the docs examples
+              run: uv run nox -s docs_snippets
+
             - name: Run client floor check tests
               run: uv run pytest tests/unit/tools/test_check_client_floor.py
 

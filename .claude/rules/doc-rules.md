@@ -140,7 +140,7 @@ Don't show all three if the concept is simple enough that minimal and realistic 
 
 ### Snippets and drift prevention
 
-All code examples — including minimal fragments — live in tested snippet files. Snippets are external `.py` files in a `snippets/` subdirectory co-located with the page that includes them. A page at `docs/pages/core-concepts/bus/index.md` uses snippets from `docs/pages/core-concepts/bus/snippets/`. CI type-checks all snippets via Pyright.
+All code examples — including minimal fragments — live in tested snippet files. Snippets are external `.py` files in a `snippets/` subdirectory co-located with the page that includes them. A page at `docs/pages/core-concepts/bus/index.md` uses snippets from `docs/pages/core-concepts/bus/snippets/`. CI type-checks all snippets via Pyright, and imports each one and runs its `test_` functions (`uv run nox -s docs_snippets`). A snippet that imports an app from the reader's project uses `my_apps.<module>`; `tests/docs_snippets/plugin.py` maps each module to a file and lists the snippets that can't run.
 
 **Full file include:**
 ```

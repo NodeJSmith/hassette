@@ -364,6 +364,29 @@ def system_canary(session: "Session"):
 
 
 @nox.session(python=False)
+def docs_snippets(session: "Session"):
+    """Import every example under docs/pages and run the tests in them.
+
+    Every file is collected as a test module, so an example that can't be imported fails as a collection error.
+    ``tests/docs_snippets/plugin.py`` holds the exclusions and the apps the examples import.
+    """
+    session.run(
+        "uv",
+        "run",
+        "python",
+        "-m",
+        "pytest",
+        "docs/pages",
+        "-p",
+        "tests.docs_snippets.plugin",
+        "--import-mode=importlib",
+        "--override-ini=python_files=*.py",
+        *session.posargs,
+        external=True,
+    )
+
+
+@nox.session(python=False)
 def screenshots(session: "Session"):
     """Capture all documentation screenshots via the YAML manifest."""
     session.run("uv", "run", "python", "scripts/capture_screenshots.py", external=True)
