@@ -30,6 +30,15 @@ if typing.TYPE_CHECKING:
     from collections.abc import Callable, Coroutine
 
 
+def is_top_level(resource: LifecycleMixin) -> bool:
+    """Whether the resource is one of Hassette's own services: a direct child of the root.
+
+    The root is its own parent, so it needs ruling out separately.
+    """
+    root: Any = resource.hassette
+    return resource.parent is root and resource is not root
+
+
 def create_service_status_event(
     resource: LifecycleMixin,
     status: ResourceStatus,
@@ -50,6 +59,7 @@ def create_service_status_event(
         exception=exception,
         ready=resource.is_ready(),
         ready_phase=resource._ready_reason,
+        top_level=is_top_level(resource),
     )
 
 

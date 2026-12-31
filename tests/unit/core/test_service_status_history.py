@@ -23,17 +23,17 @@ class Root:
         return [call.args[0]() for call in self.session_manager.write_lifecycle_row.call_args_list]
 
 
-def service_of(root: Root, parent: object) -> ConcreteResource:
+def service_of(root: Root, *, top_level: bool) -> ConcreteResource:
     hassette = make_mock_hassette(sealed=False)
     hassette.record_service_status = lambda resource: Hassette.record_service_status(root, resource)  # pyright: ignore[reportArgumentType]
     resource = ConcreteResource(hassette)
-    resource.parent = parent  # pyright: ignore[reportAttributeAccessIssue]
+    resource.parent = hassette if top_level else None  # pyright: ignore[reportAttributeAccessIssue]
     return resource
 
 
 async def test_a_failure_and_the_recovery_after_it_are_recorded() -> None:
     root = Root()
-    service = service_of(root, root)
+    service = service_of(root, top_level=True)
 
     await handle_running(service)
     await handle_failed(service, ValueError("boom"))
@@ -49,7 +49,7 @@ async def test_a_failure_and_the_recovery_after_it_are_recorded() -> None:
 
 async def test_a_resource_the_root_does_not_own_records_nothing() -> None:
     root = Root()
-    nested = service_of(root, object())
+    nested = service_of(root, top_level=False)
 
     await handle_failed(nested, ValueError("boom"))
 
@@ -58,7 +58,7 @@ async def test_a_resource_the_root_does_not_own_records_nothing() -> None:
 
 @pytest.mark.parametrize("then_running", [False, True])
 async def test_status_error_lasts_as_long_as_the_failure(then_running: bool) -> None:
-    resource = service_of(Root(), None)
+    resource = service_of(Root(), top_level=False)
     error = ValueError("boom")
 
     await handle_failed(resource, error)

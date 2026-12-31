@@ -440,6 +440,7 @@ class SimulationMixin:
             exception=exception,
             ready=ready,
             ready_phase=ready_phase,
+            top_level=role is not ResourceRole.APP,
         )
         return await self.simulate_event(event, timeout=timeout)
 

@@ -9,10 +9,11 @@ import contextlib
 import typing
 
 import pytest
-from hassette_wire import ResourceStatus
 
 from hassette.core.runtime_query_service import RuntimeQueryService
-from hassette.events.hassette import HassetteServiceEvent, HassetteSimpleEvent
+from hassette.events.hassette import HassetteSimpleEvent
+from hassette.resources.base import Resource
+from hassette.resources.lifecycle import handle_running
 from hassette.testing import wait_for
 from hassette.types.enums import ResourceRole, Topic
 
@@ -21,6 +22,20 @@ if typing.TYPE_CHECKING:
 
     from hassette import HassetteConfig
     from hassette.testing import HassetteHarness
+
+
+class ServiceProbe(Resource):
+    """Stands in for one of the root's own services."""
+
+
+class NestedProbe(Resource):
+    """Stands in for a resource that an app or a service owns."""
+
+
+class AppProbe(Resource):
+    """Stands in for an app instance."""
+
+    role = ResourceRole.APP
 
 
 @contextlib.asynccontextmanager
@@ -90,43 +105,27 @@ class TestSubscriptionWiring:
         assert len(signals) == 1
         assert signals[0]["data"] == {}
 
-    @pytest.mark.parametrize(
-        ("role", "expect_broadcast"),
-        [
-            (ResourceRole.SERVICE, True),
-            (ResourceRole.RESOURCE, True),
-            (ResourceRole.APP, False),
-        ],
-    )
-    async def test_service_status_subscription_excludes_app_role(
+    async def test_service_status_covers_only_the_roots_own_services(
         self,
         hassette_harness: "Callable[[HassetteConfig], HassetteHarness]",
         test_config: "HassetteConfig",
-        role: ResourceRole,
-        expect_broadcast: bool,
     ) -> None:
-        """Regression test for #1666: app lifecycle transitions stay out of the Services panel.
+        """Regression test for #1666 and #2938: only the services the Diagnostics page lists reach it.
 
-        Apps are Resources and emit service_status through the shared lifecycle machinery; the
-        Diagnostics Services panel shows framework resources only, and two instances of one app
-        class would collide on their shared class-name ``resource_name``. Dispatches through the
-        real Bus so the subscription's ``where=`` filter is exercised, not just the handler.
+        Every resource emits service_status, and the page matches them to its services by class name. An app
+        or a service has a ``Bus`` of its own, whose transitions would overwrite the framework ``Bus``.
         """
         async with (
             hassette_harness(test_config) as harness,
-            initialized_runtime(harness) as (_svc, broadcast_calls),
+            initialized_runtime(harness) as (svc, broadcast_calls),
         ):
-            await harness.hassette.send_event(
-                HassetteServiceEvent.from_service_status(
-                    resource_name="SomeResource", role=role, status=ResourceStatus.RUNNING
-                )
-            )
-            await harness.hassette.bus_service.await_dispatch_idle()
+            hassette = harness.hassette
+            broadcast_calls.clear()
 
-        # The harness's own resources broadcast service_status too; match only the injected event.
-        status_calls = [
-            call
-            for call in broadcast_calls
-            if call["type"] == "service_status" and call["data"]["resource_name"] == "SomeResource"
-        ]
-        assert bool(status_calls) is expect_broadcast
+            await handle_running(NestedProbe(hassette, parent=svc))
+            await handle_running(AppProbe(hassette, parent=svc))
+            await handle_running(ServiceProbe(hassette, parent=hassette))
+            await hassette.bus_service.await_dispatch_idle()
+
+        names = {call["data"]["resource_name"] for call in broadcast_calls if call["type"] == "service_status"}
+        assert names & {"NestedProbe", "AppProbe", "ServiceProbe"} == {"ServiceProbe"}

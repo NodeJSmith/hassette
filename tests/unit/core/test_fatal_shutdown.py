@@ -86,6 +86,7 @@ class TestRequiredServiceFailure:
 
         await wait_for(lambda: bool(sent), desc="CRASHED telemetry event")
         assert sent[0].payload.data.resource_name == "_RequiredService"
+        assert sent[0].payload.data.top_level is True
 
     async def test_first_reason_wins(self, hassette: Hassette) -> None:
         hassette.record_fatal_reason("earlier reason")
