@@ -125,7 +125,7 @@ function Details({
                   {entityId && (
                     <>
                       {" "}
-                      <code>{entityId}</code>
+                      (<code>{entityId}</code>)
                     </>
                   )}
                 </li>
@@ -204,8 +204,9 @@ interface LastRunProps extends Pick<HandlerLinesProps, "name" | "allInstances" |
 
 /** What went wrong in the time range, and what the newest run called. */
 function LastRun({ status, run, lastRunsFailed, name, allInstances }: LastRunProps) {
-  const { failed, refused, lastRun, problemInstances } = status;
+  const { failed, refused, allSkipped, lastRun, problemInstances } = status;
   if (lastRun === null) return "No runs";
+  if (allSkipped) return "Skipped";
   const only = allInstances && problemInstances.length === 1 ? problemInstances[0] : null;
   let called: ReactNode = null;
   if (lastRunsFailed) called = "Couldn't read the runs";

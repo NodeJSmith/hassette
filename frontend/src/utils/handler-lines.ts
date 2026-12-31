@@ -45,7 +45,9 @@ export interface LineStatus {
   total: number;
   failed: number;
   refused: number;
-  /** When it last ran in the time range; `null` when it didn't. */
+  /** It was due in the time range, and every run was skipped. */
+  allSkipped: boolean;
+  /** When it last ran, or was skipped, in the time range; `null` when neither. */
   lastRun: number | null;
   /** The instances with a failure or refused call. */
   problemInstances: string[];
@@ -95,7 +97,15 @@ export function lineStatus({ listeners, jobs }: HandlerLine): LineStatus {
     ),
   ];
   const total = entries.reduce((sum, e) => sum + e.total, 0);
-  return { total, failed, refused, lastRun: ran.length > 0 ? Math.max(...ran) : null, problemInstances };
+  const skipped = jobs.reduce((sum, job) => sum + job.skipped, 0);
+  return {
+    total,
+    failed,
+    refused,
+    allSkipped: total > 0 && skipped === total,
+    lastRun: ran.length > 0 ? Math.max(...ran) : null,
+    problemInstances,
+  };
 }
 
 function isManual(job: JobData): boolean {
@@ -117,6 +127,8 @@ interface Condition {
 
 const CHANGE_RE = /^(?:attr \S+ )?(→|from) (.+)$/;
 const EVENT_FIELD_RE = /^value is (.+) from get_path\('payload\.([\w.]+)'\)$/;
+/** How `C.Present()` and `C.Missing()` summarize: whether there was a state at all, not a state to change to. */
+const NOT_A_STATE = ["present", "missing"];
 const IDENTIFIER_RE = /^[A-Za-z_]\w*$/;
 /** What `changed=True` adds: "changes" already says it. */
 const PLAIN_CHANGE_RE = /^(state changed|attr \S+ changed)$/;
@@ -130,7 +142,7 @@ function condition(text: string): Condition | null {
     const attribute = /^attr (\S+) /.exec(text)?.[1];
     const state = attribute ? [{ code: attribute }] : ["state"];
     const words: Sentence = word === "to" ? ["New ", ...state, ` is ${value}`] : ["Old ", ...state, ` was ${value}`];
-    return { change: { word, value }, words };
+    return NOT_A_STATE.includes(value) ? { words } : { change: { word, value }, words };
   }
   const field = EVENT_FIELD_RE.exec(text);
   if (field) return { words: [{ code: field[2] }, ` is ${field[1]}`] };

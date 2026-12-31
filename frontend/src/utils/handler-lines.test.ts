@@ -54,6 +54,12 @@ describe("lineSentence", () => {
     expect(sentenceFor(listeners)).toBe("When Rex outside or Milo outside change");
   });
 
+  it("leaves out a filter on whether there was a state, which no state changes to", () => {
+    const listener = stateListener("light.desk", { filters: ["from present", "→ missing"] });
+
+    expect(sentenceFor([listener])).toBe("When Desk lamp changes");
+  });
+
   it("names two entities and counts the rest", () => {
     const listeners = [
       stateListener("binary_sensor.rex"),
@@ -163,7 +169,22 @@ describe("lineStatus and lineNotes", () => {
       [],
     )[0];
 
-    expect(lineStatus(line)).toEqual({ total: 3, failed: 1, refused: 0, lastRun: 80, problemInstances: ["kitchen"] });
+    expect(lineStatus(line)).toEqual({
+      total: 3,
+      failed: 1,
+      refused: 0,
+      allSkipped: false,
+      lastRun: 80,
+      problemInstances: ["kitchen"],
+    });
+  });
+
+  it("tells a job whose every run was skipped from one that ran", () => {
+    const skipped = createJob({ total_executions: 3, successful: 0, failed: 0, skipped: 3, last_executed_at: 100 });
+    const ran = createJob({ total_executions: 3, successful: 1, failed: 0, skipped: 2, last_executed_at: 100 });
+
+    expect(lineStatus(handlerLines([], [skipped])[0])).toMatchObject({ allSkipped: true, lastRun: 100 });
+    expect(lineStatus(handlerLines([], [ran])[0]).allSkipped).toBe(false);
   });
 
   it("notes the options and skipped triggers", () => {
