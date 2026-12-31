@@ -1,5 +1,7 @@
 """The framework timeline CLI command."""
 
+from typing import Any
+
 from hassette_wire import (
     TimelineAppStatus,
     TimelineBlock,
@@ -15,7 +17,7 @@ from hassette_wire import (
 )
 
 import hassette.cli.output as cli_output
-from hassette.cli.client import make_client, query_params
+from hassette.cli.client import HassetteCLIClient, make_client, query_params
 from hassette.cli.commands.log import fmt_caused_by, fmt_error, fmt_write_target
 from hassette.cli.context import DEFAULT_CLI_CONTEXT, CLIContextParam
 from hassette.cli.formatters import (
@@ -26,19 +28,19 @@ from hassette.cli.formatters import (
     fmt_value_change,
     now_epoch,
 )
-from hassette.cli.types import AppKeyArg, AroundArg, InstanceArg, LimitArg, WindowArg
+from hassette.cli.types import AppKeyArg, AroundArg, InstanceArg, LimitArg, WindowArg, left_out_hint, window_bounds
 from hassette.schemas.query_constants import MAX_QUERY_LIMIT
 
-DEFAULT_WINDOW_SECONDS = 15 * 60
-TIMELINE_CLI_LIMIT = MAX_QUERY_LIMIT
-"""A window's rows are read together, so the CLI asks for the most one page holds."""
+TIMELINE_ROW_CEILING = 5000
+"""The most rows one command reads, over as many pages as that takes."""
 
 MISS_FLUSH_SECONDS = 30
 """How long a near miss can wait in memory before it's stored: ``FLUSH_INTERVAL_SECONDS`` in
 ``hassette.core.listener_miss_recorder``."""
 
-TRUNCATED_NOTE = "Older rows in this range were left out. Narrow --window, raise --limit, or filter with --app."
 UNFLUSHED_NOTE = f"Near misses from the last {MISS_FLUSH_SECONDS} seconds may not be stored yet."
+
+TIMELINE_PATH = "/api/timeline"
 
 PREVIOUS_END_WORDS = {
     "clean": "stopped normally",
@@ -57,7 +59,7 @@ def fmt_app(entry: TimelineEntry) -> str:
 
 
 def describe_run(entry: TimelineRun) -> str:
-    """The handler, how it ended, its trigger, its calls and its error."""
+    """The handler, how it ended, its trigger, its calls and its error, and its ID if it needs a look."""
     execution = entry.run.execution
     parts = [f"{fmt_handler_short(entry.run.handler.handler_method)} {execution.status}"]
     trigger = execution.trigger
@@ -73,6 +75,9 @@ def describe_run(entry: TimelineRun) -> str:
         parts.append(error)
     if trigger is not None and trigger.caused_by is not None:
         parts.append(f"same context as a write by {fmt_caused_by(trigger.caused_by)}")
+    needs_a_look = execution.status in ("error", "timed_out") or execution.refused_call_count > 0
+    if needs_a_look and execution.execution_id is not None:
+        parts.append(f"execution {execution.execution_id}")
     return "; ".join(parts)
 
 
@@ -175,11 +180,30 @@ TIMELINE_COLUMNS: list[cli_output.Column] = [
 ]
 
 
-def timeline_notes(response: TimelineResponse, *, until: float | None, with_near_misses: bool) -> list[str]:
+def read_window(client: HassetteCLIClient, params: dict[str, Any], limit: int) -> TimelineResponse:
+    """The newest ``limit`` rows ``params`` asks for, read page by page into one response.
+
+    Everything but the rows and the cursor is the first page's.
+    """
+    # Counted by what was asked for: a newer server's entry types are dropped as a page is parsed.
+    asked = min(limit, MAX_QUERY_LIMIT)
+    first = client.get(TIMELINE_PATH, TimelineResponse, params={**params, "limit": asked})
+    page = first
+    entries = list(first.entries)
+    while page.next_cursor is not None and asked < limit:
+        size = min(limit - asked, MAX_QUERY_LIMIT)
+        page = client.get(TIMELINE_PATH, TimelineResponse, params={**params, "limit": size, "cursor": page.next_cursor})
+        entries += page.entries
+        asked += size
+    return first.model_copy(update={"entries": entries, "next_cursor": page.next_cursor})
+
+
+def timeline_notes(response: TimelineResponse, *, until: float | None, app: str | None, limit: int) -> list[str]:
     """What a reader needs to know before taking the table as the whole story."""
     notes: list[str] = []
     if response.next_cursor is not None:
-        notes.append(TRUNCATED_NOTE)
+        start = f"Rows before {fmt_date_clock(response.entries[-1].ts)}" if response.entries else "Older rows"
+        notes.append(f"{start} were left out. {left_out_hint(can_raise_limit=limit < TIMELINE_ROW_CEILING, app=app)}")
     unclean = any(
         (isinstance(entry, TimelineSessionEnd) and entry.end == "unclean")
         or (isinstance(entry, TimelineSessionStart) and entry.previous_end == "unclean")
@@ -199,7 +223,8 @@ def timeline_notes(response: TimelineResponse, *, until: float | None, with_near
         notes.append(
             f"History before {fmt_date_clock(response.removed_before)} was removed to stay under the size limit."
         )
-    if with_near_misses and (until is None or until > now_epoch() - MISS_FLUSH_SECONDS):
+    # Only a listing narrowed to one app has near misses.
+    if app is not None and (until is None or until > now_epoch() - MISS_FLUSH_SECONDS):
         notes.append(UNFLUSHED_NOTE)
     return notes
 
@@ -223,21 +248,19 @@ def cmd_timeline(
     if instance is not None and app is None:
         client.error_usage("--instance requires --app")
 
-    reach = DEFAULT_WINDOW_SECONDS if window is None else window
-    since = (now_epoch() if around is None else around) - reach
-    until = None if around is None else around + reach
+    since, until = window_bounds(around, window)
+    row_limit = TIMELINE_ROW_CEILING if limit is None else min(limit, TIMELINE_ROW_CEILING)
     params = query_params(
         since=since,
         until=until,
         app_key=app,
         instance_name=None if app is None else client.known_instance_or_none(app, instance),
-        limit=TIMELINE_CLI_LIMIT if limit is None else limit,
     )
-    response = client.get("/api/timeline", TimelineResponse, params=params)
+    response = read_window(client, params, row_limit)
 
     if ctx.json_mode:
         cli_output.render_detail(response, json_mode=True)
         return
     cli_output.render_table(list(reversed(response.entries)), TIMELINE_COLUMNS, json_mode=False)
-    for note in timeline_notes(response, until=until, with_near_misses=app is not None):
+    for note in timeline_notes(response, until=until, app=app, limit=row_limit):
         cli_output.stderr_console.print(note, highlight=False, markup=False)

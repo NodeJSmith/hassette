@@ -6,8 +6,7 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 
 from hassette.pipeline_counters import PipelineCounter
-from hassette.schemas.query_constants import MAX_QUERY_LIMIT
-from hassette.web.routes.logs import LOGS_LIMIT_CAP
+from hassette.schemas.query_constants import MAX_LOG_LIMIT, MAX_QUERY_LIMIT
 
 from .conftest import APP_GRID_PATH, TELEMETRY_STATUS_PATH, get_json, seed_grid_apps, telemetry_error
 
@@ -173,7 +172,7 @@ class TestLimitParameterValidation:
         ("path", "limit"),
         [
             ("/api/logs/recent", 0),
-            ("/api/logs/recent", LOGS_LIMIT_CAP + 1),
+            ("/api/logs/recent", MAX_LOG_LIMIT + 1),
             ("/api/telemetry/listener/1/executions", 0),
             ("/api/telemetry/listener/1/executions", MAX_QUERY_LIMIT + 1),
             ("/api/telemetry/listener/1/misses", 0),
@@ -189,7 +188,7 @@ class TestLimitParameterValidation:
     @pytest.mark.parametrize(
         ("path", "limit"),
         [
-            ("/api/logs/recent", LOGS_LIMIT_CAP),
+            ("/api/logs/recent", MAX_LOG_LIMIT),
             ("/api/telemetry/listener/1/executions", MAX_QUERY_LIMIT),
             ("/api/telemetry/listener/1/misses", MAX_QUERY_LIMIT),
             ("/api/telemetry/job/1/executions", MAX_QUERY_LIMIT),

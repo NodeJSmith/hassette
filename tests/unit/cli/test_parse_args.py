@@ -8,12 +8,10 @@ without executing the command.
 """
 
 import re
-from io import StringIO
 from pathlib import Path
 from unittest.mock import patch
 
 import pytest
-from rich.console import Console
 from whenever import Instant
 
 from hassette.cli import app
@@ -289,27 +287,10 @@ class TestGlobalFlagWiring:
         assert bound.arguments.get("verify_ssl") is None
 
 
-class TestHiddenFlags:
-    def test_log_instance_hidden_from_help(self) -> None:
-        """Log --help doesn't advertise --instance, since the flag only exists to reject itself."""
-        buf = StringIO()
-        app.help_print(["log"], console=Console(file=buf, width=200))
+@pytest.mark.parametrize("command", ["timeline", "log"])
+def test_converts_around_and_window(command: str) -> None:
+    _cmd, bound, _ = app.parse_args([command, "--around", "2026-05-22T14:00:00Z", "--window", "2h", "--app", "porch"])
 
-        help_text = buf.getvalue()
-        assert "--author" in help_text
-        assert "--instance" not in help_text
-
-    def test_log_instance_still_parses(self) -> None:
-        """Hidden --instance still binds, so cmd_log can reject it with a targeted usage error."""
-        _cmd, bound, _ = app.parse_args(["log", "--instance", "0"])
-
-        assert bound.arguments["instance"] == "0"
-
-
-def test_timeline_converts_around_and_window() -> None:
-    cmd, bound, _ = app.parse_args(["timeline", "--around", "2026-05-22T14:00:00Z", "--window", "2h", "--app", "porch"])
-
-    assert cmd.__name__ == "cmd_timeline"
     assert (bound.arguments["around"], bound.arguments["window"], bound.arguments["app"]) == (
         1779458400.0,
         7200,

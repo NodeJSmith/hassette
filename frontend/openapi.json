@@ -1637,6 +1637,24 @@
             }
           },
           {
+            "name": "until",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only records at or before this time.",
+              "title": "Until"
+            },
+            "description": "Only records at or before this time."
+          },
+          {
             "name": "execution_id",
             "in": "query",
             "required": false,
