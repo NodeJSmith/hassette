@@ -128,6 +128,6 @@ async def test_size_failsafe_iteration_loop_continues_past_progress_checkpoint(
     config.size_failsafe_max_iterations = iterations
     await seed_stale_executions(initialized_service, iterations + 3)
 
-    await initialized_service._check_size_failsafe()
+    await initialized_service._do_run_size_failsafe()
 
     assert await count_rows(initialized_service.db, "executions") == 3

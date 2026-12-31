@@ -51,7 +51,7 @@ is chronically blocking listener/scheduled_job cleanup."""
 class TargetDeleteResult:
     """Outcome of ``_delete_target_batched()`` for one retention target.
 
-    ``exhausted`` and ``error`` never both hold: a failure returns before the exhaustion check.
+    ``capped`` and ``error`` never both hold: a failure returns before the cap check.
     """
 
     deleted: int
@@ -65,7 +65,7 @@ class TargetDeleteResult:
     correlating with other operational symptoms.
     """
 
-    exhausted: bool = False
+    capped: bool = False
     """The per-cycle batch cap ran out with rows matching the cutoff still present."""
 
     error: Exception | None = None
@@ -133,7 +133,7 @@ class DatabaseRetentionMixin:
     db: aiosqlite.Connection
     enqueue_if_ready: "Callable[[Callable[[], Coroutine[Any, Any, Any]]], bool]"
 
-    async def run_retention_cleanup(self) -> bool:
+    async def enqueue_retention_cleanup(self) -> bool:
         """Enqueue a retention cleanup; False if dropped (no database, or write queue full)."""
         return self.enqueue_if_ready(self._do_run_retention_cleanup)
 
@@ -204,9 +204,9 @@ class DatabaseRetentionMixin:
         raised, alongside the rows earlier batches already committed. The failed batch is already
         rolled back; the caller logs the error.
 
-        ``exhausted`` is set when the per-cycle batch cap ran out with rows matching the cutoff
+        ``capped`` is set when the per-cycle batch cap ran out with rows matching the cutoff
         still present. The caller must treat it the same as a failure for parent-guard gating
-        purposes: an exhausted target's cutoff window still has known-stale rows, the exact
+        purposes: a capped target's cutoff window still has known-stale rows, the exact
         condition the parent-guard's own NOT EXISTS check assumes can't happen for any target it
         isn't told about. The remainder is picked up on the next retention cycle either way.
         """
@@ -216,10 +216,10 @@ class DatabaseRetentionMixin:
         max_batches = config.database.retention_max_batches_per_target
 
         total_deleted = 0
-        exhausted = False
+        capped = False
         for batch_number in range(1, max_batches + 1):
             try:
-                async with write_transaction(self.db, self, target.failsafe_label):
+                async with write_transaction(self.db, self, target.label):
                     batch_count = await _execute_target_delete(self.db, target, cutoff=cutoff, batch_limit=batch_size)
             except STORAGE_ERRORS as exc:
                 return TargetDeleteResult(total_deleted, error=exc)
@@ -230,7 +230,7 @@ class DatabaseRetentionMixin:
             if batch_number % CLEANUP_PROGRESS_LOG_INTERVAL == 0:
                 self.logger.info(
                     "Retention cleanup in progress: %s — %d deleted across %d batches so far",
-                    target.failsafe_label,
+                    target.label,
                     total_deleted,
                     batch_number,
                 )
@@ -246,12 +246,12 @@ class DatabaseRetentionMixin:
             except STORAGE_ERRORS as exc:
                 return TargetDeleteResult(total_deleted, error=exc)
             if stale_row is not None:
-                exhausted = True
+                capped = True
                 self.logger.warning(
                     "Retention cleanup: %s hit the %d-batch cap for this cycle with records still past "
                     "cutoff — treating as incomplete and skipping parent-guard deletes this cycle; "
                     "remainder continues next cycle",
-                    target.failsafe_label,
+                    target.label,
                     max_batches,
                 )
 
@@ -260,10 +260,10 @@ class DatabaseRetentionMixin:
             self.logger.info(
                 "Retention cleanup: deleted %d %s in %.1fs",
                 total_deleted,
-                target.failsafe_label,
+                target.label,
                 elapsed,
             )
-        return TargetDeleteResult(total_deleted, exhausted=exhausted)
+        return TargetDeleteResult(total_deleted, capped=capped)
 
     def live_app_keys(self) -> list[str]:
         """Return every app key retention must treat as present: in the current config, running, or flagged.
@@ -435,7 +435,7 @@ class DatabaseRetentionMixin:
         on one target does not roll back deletes already committed for another.
         Parent-guard deletes for listeners/scheduled_jobs only run once every target has both
         succeeded AND fully cleared its cutoff window this cycle; a target that failed or hit
-        the per-cycle batch cap (see ``_delete_target_batched``'s ``exhausted`` return) skips
+        the per-cycle batch cap (see ``_delete_target_batched``'s ``capped`` return) skips
         the guard for this cycle so it can never run against a state where an upstream delete
         is known to be incomplete. The same gate covers pruning ``app_manifests`` rows for apps
         removed from config and deleting old unreferenced ``sessions`` rows, both of which run
@@ -459,13 +459,13 @@ class DatabaseRetentionMixin:
             result = await self._delete_target_batched(target, now, config)
             # Recorded on success and failure alike: a failed target's earlier committed batches are
             # real, durable progress, so report them rather than a false zero.
-            deleted_by_label[target.failsafe_label] = result.deleted
+            deleted_by_label[target.label] = result.deleted
             if result.error is not None:
-                self.logger.error("Retention cleanup failed for %s", target.failsafe_label, exc_info=result.error)
-                failed_labels.add(target.failsafe_label)
+                self.logger.error("Retention cleanup failed for %s", target.label, exc_info=result.error)
+                failed_labels.add(target.label)
                 continue
-            if result.exhausted:
-                incomplete_labels.add(target.failsafe_label)
+            if result.capped:
+                incomplete_labels.add(target.label)
 
         guard = ParentGuardResult()
         parent_guard_failed = False

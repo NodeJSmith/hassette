@@ -118,7 +118,7 @@ class RetentionTarget:
     """Processing order, lower number first: the size failsafe's deletion chain and the age pass
     both walk targets by it. ``failsafe_exempt`` targets only use it for the age pass."""
     retention_days_getter: Callable[["HassetteConfig"], int]
-    failsafe_label: str
+    label: str
     source_tier: SourceTier | None = None
     """Restrict this target to rows of one source tier. ``None`` means no tier filter (the
     target's table has no ``source_tier`` column, or every row in it should be managed together)."""
@@ -141,7 +141,7 @@ _RETENTION_TABLES: list[RetentionTarget] = [
         timestamp_col="timestamp",
         priority=0,
         retention_days_getter=lambda cfg: cfg.logging.log_retention_days,
-        failsafe_label="debug log records",
+        label="debug log records",
         level="DEBUG",
     ),
     RetentionTarget(
@@ -149,14 +149,14 @@ _RETENTION_TABLES: list[RetentionTarget] = [
         timestamp_col="last_ts",
         priority=1,
         retention_days_getter=lambda cfg: cfg.database.retention_days,
-        failsafe_label="listener misses",
+        label="listener misses",
     ),
     RetentionTarget(
         table="executions",
         timestamp_col="execution_start_ts",
         priority=2,
         retention_days_getter=lambda cfg: cfg.database.framework_retention_days,
-        failsafe_label="framework executions",
+        label="framework executions",
         source_tier="framework",
     ),
     RetentionTarget(
@@ -164,14 +164,14 @@ _RETENTION_TABLES: list[RetentionTarget] = [
         timestamp_col="detected_ts",
         priority=3,
         retention_days_getter=lambda cfg: cfg.database.retention_days,
-        failsafe_label="blocking events",
+        label="blocking events",
     ),
     RetentionTarget(
         table="executions",
         timestamp_col="execution_start_ts",
         priority=RUNS_AND_CALLS_PRIORITY,
         retention_days_getter=lambda cfg: cfg.database.retention_days,
-        failsafe_label="app executions",
+        label="app executions",
         source_tier="app",
     ),
     RetentionTarget(
@@ -179,14 +179,14 @@ _RETENTION_TABLES: list[RetentionTarget] = [
         timestamp_col="sent_ts",
         priority=RUNS_AND_CALLS_PRIORITY,
         retention_days_getter=lambda cfg: cfg.database.retention_days,
-        failsafe_label="api writes",
+        label="api writes",
     ),
     RetentionTarget(
         table="log_records",
         timestamp_col="timestamp",
         priority=5,
         retention_days_getter=lambda cfg: cfg.logging.log_retention_days,
-        failsafe_label="log records",
+        label="log records",
         failsafe_exempt=True,
     ),
     RetentionTarget(
@@ -194,7 +194,7 @@ _RETENTION_TABLES: list[RetentionTarget] = [
         timestamp_col="ts",
         priority=6,
         retention_days_getter=lambda cfg: cfg.database.retention_days,
-        failsafe_label="lifecycle events",
+        label="lifecycle events",
         failsafe_exempt=True,
     ),
     RetentionTarget(
@@ -202,7 +202,7 @@ _RETENTION_TABLES: list[RetentionTarget] = [
         timestamp_col="last_ts",
         priority=7,
         retention_days_getter=lambda cfg: cfg.database.retention_days,
-        failsafe_label="counter slices",
+        label="counter slices",
         failsafe_exempt=True,
     ),
 ]
