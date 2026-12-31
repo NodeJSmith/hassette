@@ -190,7 +190,6 @@ async def test_mark_connected_reports_connected_and_publishes_connected(websocke
     assert websocket_service._connected_at is not None
     assert websocket_service.is_connected is True
     assert websocket_service.has_ever_connected is True
-    assert websocket_service._connected_event.is_set() is True
     assert websocket_service.get_connected_generation() == 1
     assert capture.by_topic(Topic.HASSETTE_EVENT_WEBSOCKET_CONNECTED)
 
@@ -281,7 +280,6 @@ async def test_subscription_failure_before_external_readiness_leaves_history_fal
 
     assert websocket_service.has_ever_connected is False
     assert websocket_service.is_connected is False
-    assert websocket_service._connected_event.is_set() is False
     assert websocket_service.get_connected_generation() is None
     assert capture.by_topic(Topic.HASSETTE_EVENT_WEBSOCKET_CONNECTED) == []
     assert capture.by_topic(Topic.HASSETTE_EVENT_WEBSOCKET_DISCONNECTED) == []

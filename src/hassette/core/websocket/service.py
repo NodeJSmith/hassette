@@ -168,7 +168,6 @@ class WebsocketService(WebsocketMessageIOMixin, Service):
         self._recv_task = None
         self._subscription_ids = set()
         self._send_ready_event = asyncio.Event()
-        self._connected_event = asyncio.Event()
         self._core_started_event = asyncio.Event()
         self._policy = ReconnectPolicy()
         self._outage_log = OutageLog(self.logger, self.url)
@@ -261,7 +260,6 @@ class WebsocketService(WebsocketMessageIOMixin, Service):
             self._ever_connected = True
         else:
             # Leaving CONNECTED is logged by OutageLog.record_failure, which knows whether it was a flap.
-            self._connected_event.clear()
             self._connected_generation = None
 
         # Last, after the bookkeeping, so the transition is fully applied whatever the writer does; it never raises.
@@ -272,34 +270,9 @@ class WebsocketService(WebsocketMessageIOMixin, Service):
         """True while the connection state is CONNECTED, i.e. externally ready for HA traffic."""
         return self._connection_state == ConnectionState.CONNECTED
 
-    async def wait_connected(self, *, timeout: float | None = None) -> bool:
-        """Wait until the Home Assistant WebSocket is connected and subscribed.
-
-        Resource readiness only means this service is running and attempting to connect;
-        callers that need HA data should wait on the connection state explicitly.
-        """
-        if self.is_connected and self._connected_event.is_set():
-            return True
-        try:
-            await asyncio.wait_for(self._connected_event.wait(), timeout=timeout)
-        except TimeoutError:
-            return False
-        return self.is_connected
-
     def get_connected_generation(self) -> int | None:
         """Return the active externally ready connection generation, if any."""
-        if not self.is_connected or not self._connected_event.is_set():
-            return None
-        return self._connected_generation
-
-    async def wait_connected_generation(self, *, timeout: float | None = None) -> int | None:
-        """Wait for an externally ready connection and return its active generation."""
-        if (generation := self.get_connected_generation()) is not None:
-            return generation
-        connected = await self.wait_connected(timeout=timeout)
-        if not connected:
-            return None
-        return self._connected_generation
+        return self._connected_generation if self.is_connected else None
 
     async def before_shutdown(self) -> None:
         """Announce the disconnect before teardown begins."""
@@ -521,7 +494,6 @@ class WebsocketService(WebsocketMessageIOMixin, Service):
         generation = next(self._generation_seq)
         self._connected_generation = generation
         self.set_connection_state(ConnectionState.CONNECTED)
-        self._connected_event.set()
         self._connected_at = time.monotonic()
         self._policy.on_connected()
         self._outage_log.record_connected(now=self._connected_at, was_ever_connected=was_ever_connected)

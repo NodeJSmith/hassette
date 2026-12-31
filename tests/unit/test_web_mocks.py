@@ -107,9 +107,6 @@ class TestWebsocketAndBootstrap:
         assert ws.is_connected is False
         assert ws.has_ever_connected is False
         assert ws.get_connected_generation() is None
-        assert await ws.wait_connected() is False
-        assert await ws.wait_connected_generation() is None
-        assert not ws._connected_event.is_set()
         assert not ws._send_ready_event.is_set()
 
     async def test_bootstrap_defaults_to_state_capability(self):
