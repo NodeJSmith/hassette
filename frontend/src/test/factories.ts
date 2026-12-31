@@ -134,11 +134,11 @@ export function createAppActivity(overrides: Partial<AppActivity> = {}): AppActi
   return {
     stats: createAppActivityStats(),
     activity_buckets: [],
-    last_error: { error: null, failed_instances: [] },
+    last_error: { error: null, failed_instances: [], other_instances: [] },
     blocking_event_count: 0,
-    newest_run: { run: null },
-    last_action: { run: null },
-    refused_calls: { count: 0, latest: null, instances: [] },
+    newest_run: { run: null, other_instances: [] },
+    last_action: { run: null, other_instances: [] },
+    refused_calls: { count: 0, latest: null, instances: [], other_instances: [] },
     ...overrides,
   } satisfies AppActivity;
 }

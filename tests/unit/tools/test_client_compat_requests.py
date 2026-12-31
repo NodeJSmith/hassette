@@ -40,6 +40,7 @@ def test_success_requests_skip_requests_missing_their_seed_id() -> None:
         "app-listeners",
         "app-activity",
         "app-jobs",
+        "app-last-runs",
         "app-blocking",
         "app-live",
         "listener-executions",
@@ -47,6 +48,7 @@ def test_success_requests_skip_requests_missing_their_seed_id() -> None:
         "job-executions",
         "execution",
         "execution-failed",
+        "failure-repeat",
     }
     assert "health" in without_ids
 

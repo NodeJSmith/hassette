@@ -235,7 +235,9 @@ export const useAppStore = create<AppStore>()((set) => ({
     // render where connection is "connected" but serviceStatus/appStatus are stale.
     set((state) => ({
       connection: "connected",
-      restartEpochSeconds: Date.now() / MS_PER_SECOND - data.uptime_seconds,
+      // The server's own time for it, because a range that begins there has to include the recorded restart. Worked
+      // out from the uptime, it's off by the message's delay and by any difference between the two clocks.
+      restartEpochSeconds: data.started_at ?? Date.now() / MS_PER_SECOND - data.uptime_seconds,
       serverUpdated: state.serverUpdated || isVersionChange(data.version),
       // `isReconnect && {...}` is `false` (spreads to nothing) on first connect, or the object
       // (spreads its fields in) on reconnect — clears stale data only when reconnecting.

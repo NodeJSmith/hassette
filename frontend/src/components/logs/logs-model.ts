@@ -149,11 +149,7 @@ export function logHeadline(
       fromIsCode: !appName,
       when: momentText(latest.latest_timestamp, nowMs),
     },
-    also: !errors.length
-      ? "There were no errors."
-      : warningCount
-        ? `There ${warningCount === 1 ? "was" : "were"} also ${pluralize(warningCount, "warning")}.`
-        : "",
+    also: !errors.length ? "No errors." : warningCount ? `Also ${pluralize(warningCount, "warning")}.` : "",
     show: errors.length ? "error" : "warning",
   };
 }

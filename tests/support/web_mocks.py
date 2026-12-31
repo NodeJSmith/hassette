@@ -21,7 +21,7 @@ from hassette_wire import (
 )
 from whenever import Instant
 
-from hassette.config.models import DEFAULT_WEB_API_PORT
+from hassette.config.models import DEFAULT_WEB_API_PORT, BlockingIODetectionConfig, LoggingConfig
 from hassette.core.runtime_query_service import RuntimeQueryService
 from hassette.core.state_proxy_sync import StateCacheFreshness
 from hassette.integration.declarations import CommandDispatchResult, CommittedEntity, IntegrationPlatform
@@ -154,8 +154,8 @@ def wire_config(
     config.web_api.cors_origins = cors_origins
     config.web_api.auth_enabled = auth_enabled
     # logging group
-    config.logging.log_level = log_level
-    config.logging.web_api = log_level
+    config.logging = LoggingConfig.model_validate({"log_level": log_level})
+    config.blocking_io = BlockingIODetectionConfig()
     # lifecycle group
     config.lifecycle.startup_timeout_seconds = STUB_STARTUP_TIMEOUT
     config.lifecycle.app_startup_timeout_seconds = STUB_APP_STARTUP_TIMEOUT
@@ -418,6 +418,7 @@ def create_hassette_stub(
     wire_bus_and_scheduler(hassette, scheduler_jobs=scheduler_jobs)
     wire_integration_service(hassette, declared_entities=declared_entities)
     hassette.runtime_query_service = hassette._runtime_query_service
+    hassette.session_manager.started_at = None
     wire_database(hassette)
     wire_telemetry_stubs(hassette)
     return hassette

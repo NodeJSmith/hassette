@@ -80,7 +80,7 @@ describe("LogsPage", () => {
     expect((await screen.findByRole("heading", { level: 1 })).textContent).toBe("1 error since the last restart.");
     const line = await screen.findByTestId("log-line");
     expect(line.textContent).toContain("Error light.stair_lamp not found");
-    expect(screen.getByTestId("not-listed").textContent).toBe("Not listed: 57 lines from Hassette itself.");
+    expect(screen.getByTestId("not-listed").textContent).toBe("Not listed: 57 info lines from Hassette itself.");
   });
 
   it.each([
@@ -162,7 +162,7 @@ describe("LogsPage", () => {
     renderPage();
 
     const headline = await screen.findByTestId("headline");
-    expect(headline.textContent).toContain("Handler light_the_stairs ran in stair_lights. Its line is marked");
+    expect(headline.textContent).toContain("Handler light_the_stairs ran in stair_lights. The run's line is marked");
     expect(within(headline).getByText("Back to the run").getAttribute("href")).toBe("/apps/stair_lights");
     await waitFor(() => expect(screen.getAllByTestId("log-line")).toHaveLength(2));
     expect(screen.getAllByTestId("log-line").map((line) => line.dataset.marked)).toEqual(["true", undefined]);

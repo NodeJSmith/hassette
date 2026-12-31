@@ -41,6 +41,7 @@ from hassette.schemas.app_config_shape import INSTANCE_NAME_KEY, configured_inst
 from hassette.schemas.app_outcomes import InstanceOutcome as CoreInstanceOutcome
 from hassette.schemas.app_outcomes import OutcomeResult
 from hassette.schemas.app_snapshots import AppFullSnapshot
+from hassette.types.enums import DEFAULT_BLOCKING_IO_BEHAVIOR
 from hassette.web.config_view import (
     app_instance_settings,
     by_field_name,
@@ -66,6 +67,7 @@ from hassette.web.utils import peer_address_or_unknown
 
 if TYPE_CHECKING:
     from hassette import Hassette
+    from hassette.config.config import HassetteConfig
 
 LOGGER = getLogger(__name__)
 
@@ -332,6 +334,7 @@ def _build_config_response(
     manifest: AppManifest,
     config_schema: dict[str, Any] | None,
     instances: list[AppInstanceSettings],
+    hassette_defaults: dict[str, str | None],
 ) -> AppConfigResponse:
     return AppConfigResponse(
         app_key=app_key,
@@ -342,7 +345,20 @@ def _build_config_response(
         framework_fields=FRAMEWORK_FIELDS,
         config_schema=config_schema,
         instances=instances,
+        hassette_defaults=hassette_defaults,
     )
+
+
+def hassette_defaults_for(config: "HassetteConfig") -> dict[str, str | None]:
+    """What the app settings that fall back to Hassette's own come to while an app leaves them unset."""
+    logs = config.logging
+    # The levels of the loggers an app instance owns: its lifecycle logger and those of its child resources.
+    levels = {logs.app_handler, logs.bus_service, logs.scheduler_service, logs.api, logs.state_proxy, logs.task_bucket}
+    return {
+        "log_level": logs.apps,
+        "framework_log_level": next(iter(levels)) if len(levels) == 1 else None,
+        "blocking_io_behavior": str(config.blocking_io.behavior or DEFAULT_BLOCKING_IO_BEHAVIOR),
+    }
 
 
 def _instance_settings(
@@ -621,7 +637,7 @@ async def get_app_config(app_key: str, hassette: HassetteDep) -> AppConfigRespon
             LOGGER.warning("Failed to generate config schema for %s", app_key, exc_info=True)
 
     instances = _instance_settings(hassette, app_key, manifest, app_config_cls)
-    return _build_config_response(app_key, manifest, config_schema, instances)
+    return _build_config_response(app_key, manifest, config_schema, instances, hassette_defaults_for(hassette.config))
 
 
 @router.get(

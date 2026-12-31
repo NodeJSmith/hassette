@@ -17,7 +17,7 @@ from hassette.config.config import HassetteConfig
 from hassette.config.setting_ui import SettingGroup
 from hassette.web.config_view import MASK_SENTINEL, build_config_view
 
-_ALLOWED_UI_KEYS = {"label", "group_label", "order", "widget", "tier", "group", "unit", "unset", "at_default"}
+_ALLOWED_UI_KEYS = {"label", "group_label", "order", "widget", "tier", "group", "unit", "unset", "follows"}
 _ALLOWED_TIER_VALUES = {"common", "advanced"}
 _HASSETTE_PARTS_TS = Path(__file__).parents[3] / "frontend" / "src" / "utils" / "hassette-parts.ts"
 _LONGEST_SUMMARY = 120

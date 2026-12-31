@@ -65,6 +65,10 @@ BROWSER_ONLY_OPERATIONS: dict[tuple[str, str], str] = {
         "relays Home Assistant's history for one entity to the web UI; a program asks Home Assistant for it"
     ),
     ("GET", "/api/timeline/counts"): "the totals behind the web UI's timeline filter menus",
+    ("GET", "/api/executions/{execution_id}/repeats"): (
+        "steps through a folded failure in the web UI; get_timeline without fold_failures lists every one"
+    ),
+    ("GET", "/api/telemetry/app/{app_key}/last-runs"): "the last run column of the web UI's handler table",
     ("GET", "/api/diagnostics/history"): "the web UI's Diagnostics page; get_timeline is how code reads history",
 }
 """Routes with no client method on purpose, each with the reason."""
@@ -128,6 +132,7 @@ CALLS: dict[str, list[Callable[[HassetteClient], Awaitable[Any]]]] = {
             search="kitchen",
             routine=False,
             miss_reason=["filter"],
+            fold_failures=True,
             limit=1,
             cursor="abc",
         )

@@ -399,8 +399,8 @@
   }
 
   ::selection {
-    background: var(--primary-soft);
-    color: var(--foreground);
+    /* Has to show on every surface, including an open row's --look-accent-bg. See-through, so the text keeps its color. */
+    background: color-mix(in srgb, var(--look-accent) 35%, transparent);
   }
 
   :where(:focus-visible) {

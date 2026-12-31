@@ -40,9 +40,9 @@ function DebugButton({ manifest, instanceName, onDebugChanged }: HeaderProps) {
   const shown = configured.filter((instance) => instanceName === undefined || instance.instance_name === instanceName);
   const on = shown.filter((instance) => instance.debug_capture).map((instance) => instance.instance_name);
   const capturing = shown.length > 0 && on.length === shown.length;
-  const all = instanceName === undefined && configured.length > 1 ? ` for all ${configured.length}` : "";
+  const all = instanceName === undefined && configured.length > 1 ? " for all" : "";
   return (
-    <span className="flex flex-col items-start gap-0.5">
+    <>
       <Button
         variant="outline"
         size="sm"
@@ -65,11 +65,15 @@ function DebugButton({ manifest, instanceName, onDebugChanged }: HeaderProps) {
         {capturing ? `Capturing debug logs${all}` : `Capture debug logs${all}`}
       </Button>
       {!capturing && on.length > 0 && (
-        <span className="px-2 text-sm text-[var(--look-ink-dim)]" data-testid="debug-partial">
+        // On its own line under the row of controls, without making the row wider.
+        <span
+          className="-ms-2 w-0 min-w-full text-end text-sm text-[var(--look-ink-dim)] max-mobile:text-start"
+          data-testid="debug-partial"
+        >
           Already on for {nameList(on)}.
         </span>
       )}
-    </span>
+    </>
   );
 }
 
@@ -110,7 +114,7 @@ export function AppDetailHeader(props: HeaderProps) {
           </p>
         )}
       </div>
-      <div className="flex flex-wrap items-start gap-2">
+      <div className="flex flex-wrap items-center gap-2">
         {several && (
           <Dropdown
             label="Instance"

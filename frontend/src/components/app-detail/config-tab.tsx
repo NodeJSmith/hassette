@@ -1,15 +1,17 @@
 /** An app's Config tab: the settings someone set, then the rest. Read-only. */
 
 import { useQuery } from "@tanstack/react-query";
+import { useState } from "react";
 
 import { getAppConfig } from "../../api/endpoints";
 import { queryKeys } from "../../lib/query-keys";
 import { nameList } from "../../utils/format";
 import { fileName } from "../../utils/setting-value";
+import { toggled } from "../../utils/toggle";
 import { SectionHeading } from "../new-look/new-look-page";
 import { NothingMatches, Panel } from "../new-look/panel";
 import { RstText } from "../new-look/rst-text";
-import { SettingNote, SettingRow, SettingText } from "../new-look/setting-row";
+import { AllowedValues, SettingNote, SettingRow, SettingText } from "../new-look/setting-row";
 import { ErrorAlert } from "../shared/error-alert";
 import { Spinner } from "../shared/spinner";
 import { type AppSetting, appSettings, type InstanceValue, isOverride } from "./config-model";
@@ -18,6 +20,13 @@ interface Props {
   appKey: string;
   /** Shows only this instance of an app with several. */
   instanceName?: string;
+}
+
+/** "Also set in hassette.toml", for a setting that was set to its default. */
+function alsoSetNote({ kind, name }: NonNullable<AppSetting["alsoSet"]>): string {
+  if (name) return `Also set in ${fileName(name)}`;
+  if (kind === "argument") return "Also set in the code that starts Hassette";
+  return kind === "config_file" ? "Also set in the config" : "Also set outside the config files";
 }
 
 /** Where a setting was set, for one that wasn't set in the config file. */
@@ -38,12 +47,16 @@ function Values({ setting }: { setting: AppSetting }) {
         </span>
       ))}
       {setting.set && setting.standard !== null && <SettingNote>Default: {setting.standard}</SettingNote>}
-      {!listed && setting.values[0]?.elsewhere && <SettingNote>{sourceNote(setting.values[0].elsewhere)}</SettingNote>}
+      {!listed && !setting.alsoSet && setting.values[0]?.elsewhere && (
+        <SettingNote>{sourceNote(setting.values[0].elsewhere)}</SettingNote>
+      )}
+      {setting.alsoSet && <SettingNote>{alsoSetNote(setting.alsoSet)}</SettingNote>}
     </>
   );
 }
 
 function SettingsPanel({ settings }: { settings: AppSetting[] }) {
+  const [open, setOpen] = useState<string[]>([]);
   return (
     <Panel>
       {settings.map((setting) => (
@@ -60,6 +73,9 @@ function SettingsPanel({ settings }: { settings: AppSetting[] }) {
           }
           value={<Values setting={setting} />}
           own={isOverride(setting)}
+          details={setting.allowed.length > 0 ? <AllowedValues values={setting.allowed} /> : undefined}
+          open={open.includes(setting.name)}
+          onToggle={() => setOpen(toggled(open, setting.name))}
         />
       ))}
     </Panel>
@@ -104,11 +120,7 @@ export function ConfigTab({ appKey, instanceName }: Props) {
         </p>
       )}
       <SectionHeading>Overrides</SectionHeading>
-      {overrides.length === 0 ? (
-        <NothingMatches>Nothing is overridden: every setting is at its default.</NothingMatches>
-      ) : (
-        <SettingsPanel settings={overrides} />
-      )}
+      {overrides.length === 0 ? <NothingMatches>No overrides</NothingMatches> : <SettingsPanel settings={overrides} />}
       {rest.length > 0 && (
         <>
           <SectionHeading>Defaults</SectionHeading>

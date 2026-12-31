@@ -48,7 +48,7 @@ async def test_parameters_become_filters(client: "AsyncClient", telemetry: Magic
     await get_json(
         client,
         f"{PATH}?since=1&until=2&app_key=porch&instance_name=main&include=run&include=app&handler=Porch.a"
-        "&show=failed&search=ceiling&routine=false&miss_reason=filter&limit=5&cursor=abc",
+        "&show=failed&search=ceiling&routine=false&miss_reason=filter&fold_failures=true&limit=5&cursor=abc",
     )
 
     filters = telemetry.get_timeline.await_args.args[0]
@@ -59,7 +59,7 @@ async def test_parameters_become_filters(client: "AsyncClient", telemetry: Magic
         ["failed"],
     )
     assert (filters.search, list(filters.named_entities)) == ("ceiling", ["light.kitchen"])
-    assert (filters.routine, list(filters.miss_reasons)) == (False, ["filter"])
+    assert (filters.routine, list(filters.miss_reasons), filters.fold_failures) == (False, ["filter"], True)
     assert telemetry.get_timeline.await_args.kwargs == {"limit": 5, "cursor": "abc"}
 
 

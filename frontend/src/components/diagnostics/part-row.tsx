@@ -18,12 +18,12 @@ interface PartRowProps {
   health: PartHealth;
   open: boolean;
   onToggle: () => void;
-  /** Where its counters are listed, when it has any. */
-  countersHref: string | null;
+  /** Its section of Details, when it has one. */
+  detailsHref: string | null;
 }
 
 /** One part of Hassette. It opens to any error and the services in it. */
-export function PartRow({ health, open, onToggle, countersHref }: PartRowProps) {
+export function PartRow({ health, open, onToggle, detailsHref }: PartRowProps) {
   return (
     <OpenRow
       open={open}
@@ -56,10 +56,10 @@ export function PartRow({ health, open, onToggle, countersHref }: PartRowProps) 
             </li>
           ))}
         </ul>
-        {countersHref && (
+        {detailsHref && (
           <p className="mt-2.5 mb-0">
-            <Link href={countersHref} className={TEXT_LINK_CLASS}>
-              See its counters
+            <Link href={detailsHref} className={TEXT_LINK_CLASS}>
+              See details
             </Link>
           </p>
         )}

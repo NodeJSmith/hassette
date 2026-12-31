@@ -5,21 +5,20 @@
 
 import type { JobData, ListenerData } from "@/api/endpoints";
 
-import { lastDotSegment, parseSourceLocation, pluralize } from "./format";
-import { durationWords } from "./format";
+import { durationWords, lastDotSegment, parseSourceLocation, pluralize } from "./format";
 import {
+  capitalized,
   type EntityName,
-  HASSETTE_EVENTS,
-  type IconKind,
-  PRESS_DOMAINS,
+  entityPiece,
+  KNOWN_EVENTS,
   scheduleSentence,
   type Sentence,
 } from "./run-description";
 
-/** How many devices a line names before it counts the rest. */
+/** How many entities a line names before it counts the rest. */
 const MAX_NAMED_SUBJECTS = 2;
 const STATE_TOPIC = "hass.event.state_changed.";
-const INTEGRATION_COMMAND_TOPIC = "hassette.event.integration_command";
+const HOME_ASSISTANT = "Home Assistant";
 
 export interface HandlerLine {
   /** The `handler_method` the registrations share, which the timeline filters on. */
@@ -29,17 +28,26 @@ export interface HandlerLine {
   jobs: JobData[];
 }
 
-/** One set of devices or events that share the same conditions. */
+/** One thing that starts a handler: "**Stair motion** changes". */
+export interface Trigger {
+  words: Sentence;
+  /** The entity's id, when the words name it by something else. */
+  entityId: string | null;
+}
+
+/** The triggers that share the same conditions. */
 export interface TriggerRule {
-  heading: string;
-  subjects: Sentence[];
+  triggers: Trigger[];
   conditions: Sentence[];
 }
 
 export interface LineStatus {
+  total: number;
   failed: number;
   refused: number;
-  /** When it last ran in the time range; `null` when it didn't. */
+  /** It was due in the time range, and every run was skipped. */
+  allSkipped: boolean;
+  /** When it last ran, or was skipped, in the time range; `null` when neither. */
   lastRun: number | null;
   /** The instances with a failure or refused call. */
   problemInstances: string[];
@@ -88,27 +96,20 @@ export function lineStatus({ listeners, jobs }: HandlerLine): LineStatus {
       entries.filter((e) => e.failed + (e.timed_out ?? 0) + e.refused_call_count > 0).map((e) => e.instance_name),
     ),
   ];
-  return { failed, refused, lastRun: ran.length > 0 ? Math.max(...ran) : null, problemInstances };
+  const total = entries.reduce((sum, e) => sum + e.total, 0);
+  const skipped = jobs.reduce((sum, job) => sum + job.skipped, 0);
+  return {
+    total,
+    failed,
+    refused,
+    allSkipped: total > 0 && skipped === total,
+    lastRun: ran.length > 0 ? Math.max(...ran) : null,
+    problemInstances,
+  };
 }
 
 function isManual(job: JobData): boolean {
   return job.schedule_status === "manual";
-}
-
-export function lineIcon(line: HandlerLine): IconKind {
-  const status = lineStatus(line);
-  if (status.failed > 0) return "bad";
-  if (status.refused > 0) return "warn";
-  const first = [...line.listeners, ...line.jobs].sort(
-    (a, b) => sourceLine(a.source_location) - sourceLine(b.source_location),
-  )[0];
-  if ("job_id" in first) {
-    if (isManual(first)) return "press";
-    return first.trigger_type === "interval" ? "timer" : "clock";
-  }
-  if (first.topic === INTEGRATION_COMMAND_TOPIC) return "press";
-  const entityId = stateEntity(first);
-  return entityId && PRESS_DOMAINS.has(entityId.split(".")[0]) ? "press" : "event";
 }
 
 /** The entity a state or attribute listener watches, or `null` for any other listener. */
@@ -126,6 +127,8 @@ interface Condition {
 
 const CHANGE_RE = /^(?:attr \S+ )?(→|from) (.+)$/;
 const EVENT_FIELD_RE = /^value is (.+) from get_path\('payload\.([\w.]+)'\)$/;
+/** How `C.Present()` and `C.Missing()` summarize: whether there was a state at all, not a state to change to. */
+const NOT_A_STATE = ["present", "missing"];
 const IDENTIFIER_RE = /^[A-Za-z_]\w*$/;
 /** What `changed=True` adds: "changes" already says it. */
 const PLAIN_CHANGE_RE = /^(state changed|attr \S+ changed)$/;
@@ -139,7 +142,7 @@ function condition(text: string): Condition | null {
     const attribute = /^attr (\S+) /.exec(text)?.[1];
     const state = attribute ? [{ code: attribute }] : ["state"];
     const words: Sentence = word === "to" ? ["New ", ...state, ` is ${value}`] : ["Old ", ...state, ` was ${value}`];
-    return { change: { word, value }, words };
+    return NOT_A_STATE.includes(value) ? { words } : { change: { word, value }, words };
   }
   const field = EVENT_FIELD_RE.exec(text);
   if (field) return { words: [{ code: field[2] }, ` is ${field[1]}`] };
@@ -161,14 +164,17 @@ function conditionsOf(listener: ListenerData): Condition[] {
     .filter((c) => c !== null);
 }
 
-type SubjectKind = "state" | "attribute" | "service" | "event";
+const SUBJECT_KINDS = ["state", "attribute", "service", "event", "known event"] as const;
+type SubjectKind = (typeof SUBJECT_KINDS)[number];
 
 interface Watched {
   kind: SubjectKind;
   subject: Sentence;
-  /** Told apart by this, so the same device watched twice is named once. */
+  /** What the subject does, for one and for several: "is called", "are called". */
+  verbs: readonly [string, string];
+  /** Told apart by this, so the same entity watched twice is named once. */
   key: string;
-  attribute: string | null;
+  entityId: string | null;
   conditions: Condition[];
   holdSeconds: number | null;
 }
@@ -178,21 +184,41 @@ const ATTRIBUTE_RE = /\battr (\S+) changed\b/;
 const DOMAIN_RE = /\bdomain ([\w*]+)/;
 const SERVICE_RE = /\bservice ([\w*]+)/;
 
+/** The attribute a listener watches, or `null` when it watches something else. */
+function watchedAttribute(listener: ListenerData): string | null {
+  if (!stateEntity(listener)) return null;
+  return (
+    ATTRIBUTE_RE.exec(listener.human_description ?? "")?.[1] ??
+    (listener.filters ?? []).map((f) => /^attr (\S+) /.exec(f)?.[1]).find((match) => match !== undefined) ??
+    null
+  );
+}
+
+/** The attribute each attribute listener watches, by the listener's id. */
+export function watchedAttributes(lines: readonly HandlerLine[]): ReadonlyMap<number, string> {
+  const listeners = lines.flatMap((line) => line.listeners);
+  return new Map(
+    listeners.flatMap((listener) => {
+      const attribute = watchedAttribute(listener);
+      return attribute === null ? [] : [[listener.listener_id, attribute]];
+    }),
+  );
+}
+
 function watched(listener: ListenerData, name: EntityName): Watched {
-  const base = { conditions: conditionsOf(listener), holdSeconds: listener.duration ?? null, attribute: null };
+  const base = { conditions: conditionsOf(listener), holdSeconds: listener.duration ?? null, entityId: null };
   const entityId = stateEntity(listener);
   if (entityId) {
-    const description = listener.human_description ?? "";
-    const attribute =
-      ATTRIBUTE_RE.exec(description)?.[1] ??
-      (listener.filters ?? []).map((f) => /^attr (\S+) /.exec(f)?.[1]).find((match) => match !== undefined) ??
-      null;
-    const subject: Sentence = entityId.includes("*") ? [{ code: entityId }] : [{ device: name(entityId) }];
+    const attribute = watchedAttribute(listener);
+    const entity: Sentence = entityId.includes("*")
+      ? ["any entity matching ", { code: entityId }]
+      : [entityPiece(entityId, name)];
     return {
       ...base,
       kind: attribute ? "attribute" : "state",
-      attribute,
-      subject,
+      subject: attribute ? [...entity, "'s ", { code: attribute }, " attribute"] : entity,
+      verbs: ["changes", "change"],
+      entityId: name(entityId) === entityId ? null : entityId,
       key: `${entityId} ${attribute ?? ""}`,
     };
   }
@@ -204,13 +230,17 @@ function watched(listener: ListenerData, name: EntityName): Watched {
     if (domain && service) subject = [{ code: `${domain}.${service}` }];
     else if (domain) subject = ["a ", { code: domain }, " service"];
     else if (service) subject = [{ code: service }];
-    return { ...base, kind: "service", subject, key: `${domain ?? ""}.${service ?? ""}` };
+    const key = `${domain ?? ""}.${service ?? ""}`;
+    return { ...base, kind: "service", subject, verbs: ["is called", "are called"], key };
   }
-  if (listener.topic in HASSETTE_EVENTS) {
-    return { ...base, kind: "event", subject: [HASSETTE_EVENTS[listener.topic]], key: listener.topic };
+  const key = listener.topic;
+  const known = KNOWN_EVENTS.get(key);
+  if (known) {
+    // The words are already a whole sentence: "Home Assistant connects".
+    return { ...base, kind: "known event", subject: [known.happens], verbs: ["", ""], key };
   }
-  const event = listener.topic.replace(/^hass\.event\./, "");
-  return { ...base, kind: "event", subject: [{ code: event }], key: listener.topic };
+  const event = key.replace(/^hass\.event\./, "");
+  return { ...base, kind: "event", subject: [{ code: event }], verbs: ["is sent", "are sent"], key };
 }
 
 const conditionKey = (c: Condition) => JSON.stringify(c.words);
@@ -229,67 +259,43 @@ function listSubjects(subjects: readonly Sentence[]): Sentence {
   ];
 }
 
-/** "When **Stair motion** changes to on and `is_dark` is True", for listeners of one kind. */
-function listenerClause(entries: readonly Watched[]): Sentence {
-  const subjects = [...new Map(entries.map((entry) => [entry.key, entry])).values()];
-  const [first] = subjects;
-  const many = subjects.length > 1;
-  let sentence: Sentence;
-  if (first.kind === "attribute" && !many) {
-    sentence = [...first.subject, "'s ", { code: first.attribute ?? "" }, " changes"];
-  } else if (first.kind === "attribute") {
-    const named = subjects.map((s): Sentence => [...s.subject, "'s ", { code: s.attribute ?? "" }]);
-    sentence = [...listSubjects(named), " change"];
-  } else if (first.kind === "state") {
-    sentence = [...listSubjects(subjects.map((s) => s.subject)), many ? " change" : " changes"];
-  } else if (first.kind === "service") {
-    sentence = [...listSubjects(subjects.map((s) => s.subject)), many ? " are called" : " is called"];
-  } else if (first.key in HASSETTE_EVENTS) {
-    // A Hassette event's words are already a whole sentence ("Home Assistant connected").
-    sentence = listSubjects(subjects.map((s) => s.subject));
-  } else {
-    sentence = [...listSubjects(subjects.map((s) => s.subject)), many ? " are sent" : " is sent"];
-  }
+const withVerb = ({ subject, verbs: [verb] }: Watched): Sentence => (verb ? [...subject, ` ${verb}`] : subject);
 
-  const shared = entries.every(
-    (entry) =>
-      entry.holdSeconds === entries[0].holdSeconds &&
-      conditionsKey(entry.conditions) === conditionsKey(entries[0].conditions),
+/** " from off to on", for a change every entry waits for, or nothing. "from" reads first however it was registered. */
+function changeWords(entries: readonly Watched[]): string {
+  const words = entries.map(({ conditions }) =>
+    (["from", "to"] as const)
+      .flatMap((word) => conditions.filter((c) => c.change?.word === word))
+      .map((c) => ` ${c.change?.word} ${c.change?.value}`)
+      .join(""),
   );
-  if (!shared) return [...sentence, " (some have filters)"];
+  return words.every((other) => other === words[0]) ? words[0] : "";
+}
 
-  const { conditions, holdSeconds } = entries[0];
-  const changes = conditions.filter((c) => c.change);
-  // "from" reads before "to" however they were registered.
-  for (const word of ["from", "to"] as const) {
-    for (const c of changes.filter((change) => change.change?.word === word)) {
-      sentence.push(` ${word} ${c.change?.value}`);
-    }
+/** "**Stair motion** changes to on", for listeners of one kind. Their other filters are left to the opened row. */
+function listenerClause(entries: readonly Watched[]): Sentence {
+  const distinct = [...new Map(entries.map((entry) => [entry.key, entry])).values()];
+  const [first] = distinct;
+  const subjects = distinct.map((entry) => entry.subject);
+  if (first.kind === "known event") {
+    // "Home Assistant connects or disconnects", rather than naming it twice.
+    const [lead] = subjects[0];
+    const sameSubject = typeof lead === "string" && lead.startsWith(HOME_ASSISTANT);
+    return listSubjects(
+      subjects.map(([words], index) =>
+        index > 0 && sameSubject && typeof words === "string" ? [words.replace(`${HOME_ASSISTANT} `, "")] : [words],
+      ),
+    );
   }
-  const rest = conditions.filter((c) => !c.change);
-  if (rest.length === 1) sentence.push(" and ", ...rest[0].words);
-  if (rest.length > 1) sentence.push(` and ${rest.length} filters pass`);
-  if (holdSeconds) sentence.push(` and stays that way for ${durationWords(holdSeconds)}`);
-  return sentence;
+  return [...listSubjects(subjects), ` ${first.verbs[distinct.length > 1 ? 1 : 0]}${changeWords(entries)}`];
 }
 
 /** What triggers a handler or job line, in one sentence. */
 export function lineSentence({ listeners, jobs }: HandlerLine, name: EntityName): Sentence {
-  const clauses: Sentence[] = [];
   const entries = listeners.map((listener) => watched(listener, name));
-  const isHassette = (entry: Watched) => entry.key in HASSETTE_EVENTS;
-  const groups = [
-    entries.filter((entry) => entry.kind === "state"),
-    entries.filter((entry) => entry.kind === "attribute"),
-    entries.filter((entry) => entry.kind === "service"),
-    entries.filter((entry) => entry.kind === "event" && !isHassette(entry)),
-    entries.filter(isHassette),
-  ];
-  for (const group of groups) {
-    if (group.length === 0) continue;
-    const clause = listenerClause(group);
-    clauses.push(["When ", ...(isHassette(group[0]) ? lowerFirstUnlessName(clause) : clause)]);
-  }
+  const clauses: Sentence[] = SUBJECT_KINDS.map((kind) => entries.filter((entry) => entry.kind === kind))
+    .filter((group) => group.length > 0)
+    .map((group) => ["When ", ...listenerClause(group)]);
 
   const manual = jobs.filter(isManual);
   const scheduled = jobs.filter((job) => !isManual(job));
@@ -303,29 +309,20 @@ export function lineSentence({ listeners, jobs }: HandlerLine, name: EntityName)
   if (schedules.length > MAX_NAMED_SUBJECTS) clauses.push([`On ${schedules.length} schedules`]);
   else clauses.push(...schedules);
   if (manual.length > 0) {
-    clauses.push([
-      manual.length > 1 ? `When you start one of its ${manual.length} jobs by hand` : "When you start it by hand",
-    ]);
+    clauses.push([manual.length > 1 ? `When one of ${manual.length} jobs is started by hand` : "When started by hand"]);
   }
 
   return clauses.flatMap((clause, index) => (index === 0 ? clause : [", or ", ...lowerFirstUnlessName(clause)]));
 }
 
-/** Lowercases a clause's first word, leaving a device's or code's own name alone. */
+/** Lowercases a clause's first word, leaving a name alone. */
 function lowerFirstUnlessName(clause: Sentence): Sentence {
   const [first, ...rest] = clause;
-  if (typeof first !== "string" || first.startsWith("Home Assistant")) return clause;
+  if (typeof first !== "string") return clause;
   return [first.charAt(0).toLowerCase() + first.slice(1), ...rest];
 }
 
-const RULE_HEADINGS: Record<SubjectKind, [string, string]> = {
-  state: ["Changes to", "Any of these changes"],
-  attribute: ["Changes to", "Any of these changes"],
-  service: ["Call to", "A call to any of these"],
-  event: ["Event", "Any of these events"],
-};
-
-/** The line's devices and events, grouped by the conditions they share. */
+/** The line's triggers, grouped by the conditions they share. */
 export function lineRules({ listeners }: HandlerLine, name: EntityName): TriggerRule[] {
   const groups = new Map<string, Watched[]>();
   for (const entry of listeners.map((listener) => watched(listener, name))) {
@@ -333,13 +330,13 @@ export function lineRules({ listeners }: HandlerLine, name: EntityName): Trigger
     groups.set(key, [...(groups.get(key) ?? []), entry]);
   }
   return [...groups.values()].map((group) => {
-    const subjects = [...new Map(group.map((entry) => [entry.key, entry])).values()].map((entry) =>
-      entry.attribute ? [...entry.subject, "'s ", { code: entry.attribute }] : entry.subject,
-    );
-    const [one, several] = RULE_HEADINGS[group[0].kind];
+    const triggers = [...new Map(group.map((entry) => [entry.key, entry])).values()].map((entry) => ({
+      words: capitalized(withVerb(entry)),
+      entityId: entry.entityId,
+    }));
     const conditions = group[0].conditions.map((c) => c.words);
     if (group[0].holdSeconds) conditions.push([`Stays that way for ${durationWords(group[0].holdSeconds)}`]);
-    return { heading: subjects.length > 1 ? several : one, subjects, conditions };
+    return { triggers, conditions };
   });
 }
 

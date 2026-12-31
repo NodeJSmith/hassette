@@ -168,6 +168,8 @@ from hassette_wire.telemetry import (
     requested_activity_parts,
 )
 from hassette_wire.timeline import (
+    FailureRepeatResponse,
+    RepeatedFailure,
     SessionEndKind,
     TimelineAppStatus,
     TimelineBlock,
@@ -284,6 +286,7 @@ __all__ = [
     "ExecutionMode",
     "ExecutionStatus",
     "ExecutionTrigger",
+    "FailureRepeatResponse",
     "Freeze",
     "HandlerRef",
     "HassettePart",
@@ -324,6 +327,7 @@ __all__ = [
     "ReloadCounts",
     "ReloadRequest",
     "ReloadResponse",
+    "RepeatedFailure",
     "ResourceStatus",
     "ScheduleStatus",
     "ScheduleStatusReason",

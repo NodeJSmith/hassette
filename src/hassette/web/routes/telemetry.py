@@ -26,6 +26,7 @@ from hassette_wire import (
     AppGridEntry,
     AppGridResponse,
     AppHealth,
+    AppRun,
     AppRunResult,
     BlockingFindingsResponse,
     Execution,
@@ -199,6 +200,18 @@ async def app_jobs(
     """
     db_jobs = list(await telemetry.get_job_summary(app_key=app_key, **filters.query_kwargs()))
     return await enrich_jobs_with_live_data(db_jobs, scheduler_service)
+
+
+@router.get(
+    "/app/{app_key}/last-runs",
+    response_model=list[AppRun],
+    responses=problem_responses(ProblemCode.TELEMETRY_UNAVAILABLE),
+)
+async def app_last_runs(
+    app_key: AppKeyPath, telemetry: TelemetryDep, instance_name: InstanceNameQuery = None, since: SinceQuery = None
+) -> list[AppRun]:
+    """The newest run of each of an app's handler and job methods on each instance, with its calls, newest first."""
+    return await telemetry.get_last_runs(app_key, instance_name=instance_name, since=since)
 
 
 @router.get(

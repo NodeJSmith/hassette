@@ -1,4 +1,4 @@
-"""Execution detail endpoint: one execution's record, API writes and logs."""
+"""Execution endpoints: one execution's record, API writes and logs, and the failures identical to it."""
 
 import time
 from logging import getLogger
@@ -6,12 +6,12 @@ from typing import TYPE_CHECKING, Annotated
 
 import uuid_utils
 from fastapi import APIRouter, Query
-from hassette_wire import ExecutionDetailResponse, LogEntry, ProblemCode
+from hassette_wire import ExecutionDetailResponse, FailureRepeatResponse, LogEntry, ProblemCode
 
 from hassette.const.misc import SECONDS_PER_DAY
 from hassette.exceptions import TelemetryUnavailableError
 from hassette.schemas.query_constants import EXECUTION_DETAIL_DEFAULT_LIMIT
-from hassette.web.dependencies import AuthorQuery, HassetteDep, TelemetryDep
+from hassette.web.dependencies import AuthorQuery, HassetteDep, SinceQuery, TelemetryDep
 from hassette.web.errors import WebApiError, problem_responses
 
 if TYPE_CHECKING:
@@ -97,3 +97,23 @@ async def get_execution_detail(
         logs_truncated=logs_truncated,
         retention_expired=retention_expired,
     )
+
+
+@router.get(
+    "/{execution_id}/repeats",
+    response_model=FailureRepeatResponse,
+    responses=problem_responses(ProblemCode.TELEMETRY_UNAVAILABLE),
+)
+async def get_failure_repeat(
+    execution_id: str,
+    telemetry: TelemetryDep,
+    since: SinceQuery = None,
+    nth: Annotated[
+        int | None, Query(ge=1, description="Which one, counted from the oldest as 1. Omit for the newest.")
+    ] = None,
+) -> FailureRepeatResponse:
+    """Return one of the runs that failed the same way as this one, for stepping through a folded timeline row."""
+    repeat = await telemetry.get_failure_repeat(execution_id, nth=nth, since=since)
+    if repeat is None:
+        raise WebApiError(ProblemCode.NOT_FOUND, "No failure on record for this run in the requested range")
+    return repeat

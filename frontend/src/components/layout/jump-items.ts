@@ -255,7 +255,7 @@ export function jumpGroups(input: JumpSources): JumpGroup[] {
     ? [
         { heading: "Apps", items: appItems(sources, matches) },
         { heading: "Handlers and jobs", items: handlerItems(sources, matches) },
-        { heading: "Devices your apps called", items: deviceItems(sources) },
+        { heading: "Entities your apps called", items: deviceItems(sources) },
         { heading: "Pages", items: pages.filter((item) => matches(item.label)) },
         { heading: "Actions", items: actions.filter((item) => matches(item.label)) },
       ]

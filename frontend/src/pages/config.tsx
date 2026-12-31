@@ -10,6 +10,7 @@ import { Spinner } from "../components/shared/spinner";
 import { useDocumentTitle } from "../hooks/use-document-title";
 import { queryKeys } from "../lib/query-keys";
 import { useAppStore } from "../state/store";
+import { toggled } from "../utils/toggle";
 import { ConfigHeadline } from "./config-headline";
 import { byPart, isOverride, matchesSearch, type Setting, settingsFrom } from "./config-model";
 import { ConfigGroups, SettingList } from "./config-rows";
@@ -44,7 +45,7 @@ export function ConfigPage() {
 
 function ConfigContent({ config }: { config: SystemConfig }) {
   const [search, setSearch] = useState("");
-  const [openKey, setOpenKey] = useState<string | null>(null);
+  const [openKeys, setOpenKeys] = useState<string[]>([]);
   const [openGroups, setOpenGroups] = useState<string[]>([]);
   useAppStore((s) => s.tick); // keeps "today" and "yesterday" current
 
@@ -57,8 +58,8 @@ function ConfigContent({ config }: { config: SystemConfig }) {
     : settings.filter((setting) => !isOverride(setting));
   const rows = {
     find,
-    openKey,
-    onToggle: (setting: Setting) => setOpenKey((key) => (key === setting.key ? null : setting.key)),
+    openKeys,
+    onToggle: (setting: Setting) => setOpenKeys((open) => toggled(open, setting.key)),
   };
   return (
     <>
@@ -78,7 +79,7 @@ function ConfigContent({ config }: { config: SystemConfig }) {
       {!find && (
         <div data-testid="config-overrides">
           {overrides.length === 0 ? (
-            <NothingMatches>Nothing is overridden: every setting is at its default.</NothingMatches>
+            <NothingMatches>No overrides</NothingMatches>
           ) : (
             <Panel>
               <SettingList settings={overrides} {...rows} />
@@ -94,9 +95,7 @@ function ConfigContent({ config }: { config: SystemConfig }) {
           <ConfigGroups
             settings={grouped}
             openGroups={openGroups}
-            onToggleGroup={(group) =>
-              setOpenGroups((open) => (open.includes(group) ? open.filter((each) => each !== group) : [...open, group]))
-            }
+            onToggleGroup={(group) => setOpenGroups((open) => toggled(open, group))}
             {...rows}
           />
         )}

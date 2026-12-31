@@ -321,6 +321,7 @@ def success_requests(ids: SeedIds) -> list[FixtureRequest]:
         FixtureRequest("calls", "GET", "/api/calls"),
         FixtureRequest("called-devices", "GET", "/api/calls/devices"),
         FixtureRequest("timeline", "GET", "/api/timeline"),
+        FixtureRequest("timeline-folded", "GET", "/api/timeline", query={"fold_failures": "true"}),
         FixtureRequest("timeline-counts", "GET", "/api/timeline/counts"),
         FixtureRequest("counters", "GET", "/api/diagnostics/counters"),
         FixtureRequest("diagnostics-history", "GET", "/api/diagnostics/history"),
@@ -343,6 +344,7 @@ def success_requests(ids: SeedIds) -> list[FixtureRequest]:
             FixtureRequest("app-listeners", "GET", "/api/telemetry/app/{app_key}/listeners", app, ALL_TIERS),
             FixtureRequest("app-activity", "GET", "/api/telemetry/app/{app_key}/activity", app, ALL_TIERS),
             FixtureRequest("app-jobs", "GET", "/api/telemetry/app/{app_key}/jobs", app, ALL_TIERS),
+            FixtureRequest("app-last-runs", "GET", "/api/telemetry/app/{app_key}/last-runs", app),
             FixtureRequest("app-blocking", "GET", "/api/telemetry/app/{app_key}/blocking", app),
         ]
     if ids.multi_app_listed:
@@ -366,4 +368,5 @@ def success_requests(ids: SeedIds) -> list[FixtureRequest]:
     if ids.failed_execution_id is not None:
         failed = {"execution_id": ids.failed_execution_id}
         requests.append(FixtureRequest("execution-failed", "GET", "/api/telemetry/execution/{execution_id}", failed))
+        requests.append(FixtureRequest("failure-repeat", "GET", "/api/executions/{execution_id}/repeats", failed))
     return requests

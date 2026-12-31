@@ -51,6 +51,8 @@ class SessionManager(Resource):
         super().__init__(hassette, parent=parent)
         self._database_service = database_service
         self._session_id: int | None = None
+        self.started_at: float | None = None
+        """When this session began (Unix epoch seconds), as its row records it; None until the row exists."""
         self._repository = TelemetryRepository(database_service)
         self.lifecycle_drop_warn_pacer = WarnPacer()
         self.counter_save_warn_pacer = WarnPacer()
@@ -164,8 +166,10 @@ class SessionManager(Resource):
         await self._database_service.submit(self._do_mark_orphaned_sessions())
 
     async def create_session(self) -> None:
-        """Insert a new session row and store the session ID."""
-        self._session_id = await self._database_service.submit(self._do_create_session())
+        """Insert a new session row, and store its ID and start time."""
+        started_at = time.time()
+        self._session_id = await self._database_service.submit(self._do_create_session(started_at))
+        self.started_at = started_at
         self.logger.debug("Created session %s", self._session_id)
 
     async def cleanup_stale_once_listeners(self) -> None:
@@ -225,13 +229,12 @@ class SessionManager(Resource):
             self.logger.info("Marked %d API write(s) left pending by an earlier run as unresolved", cursor.rowcount)
         await db.commit()
 
-    async def _do_create_session(self) -> int:
+    async def _do_create_session(self, started_at: float) -> int:
         """Execute the session INSERT and return the new row ID; called by the write-queue worker."""
         db = self._database_service.db
-        now = time.time()
         cursor = await db.execute(
             "INSERT INTO sessions (started_at, last_heartbeat_at, status) VALUES (?, ?, ?)",
-            (now, now, SESSION_STATUS_RUNNING),
+            (started_at, started_at, SESSION_STATUS_RUNNING),
         )
         await db.commit()
         if cursor.lastrowid is None:

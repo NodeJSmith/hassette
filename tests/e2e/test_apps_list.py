@@ -18,11 +18,12 @@ def test_apps_list_renders_all_apps(page: Page, base_url: str) -> None:
     expect(body).to_contain_text("Disabled App")
 
 
-def test_headline_leads_with_apps_that_need_a_look(page: Page, base_url: str) -> None:
-    """The failed app is listed under the headline, ahead of the rest."""
+def test_headline_names_the_apps_with_problems(page: Page, base_url: str) -> None:
+    """The failed app is named in the headline, and stays in its place in the list."""
     page.goto(base_url + "/apps")
-    expect(page.get_by_role("heading", level=1)).to_contain_text("a look")
+    expect(page.get_by_role("heading", level=1)).to_contain_text("problems.")
     expect(page.locator("[data-testid='apps-problems']")).to_contain_text("Broken App")
+    expect(page.locator("[data-testid='apps-list'] [data-testid='app-row-broken_app']")).to_be_visible()
 
 
 def test_app_row_links_to_detail(page: Page, base_url: str) -> None:
@@ -33,14 +34,23 @@ def test_app_row_links_to_detail(page: Page, base_url: str) -> None:
     expect(page.locator("[data-testid='app-title']")).to_contain_text("My App")
 
 
-def test_sort_dropdown_lists_every_app_a_to_z(page: Page, base_url: str) -> None:
-    """Picking "A to Z" writes it to the URL and drops the day groups."""
+def test_sort_dropdown_puts_problems_first(page: Page, base_url: str) -> None:
+    """Picking "Status" writes it to the URL and moves the failed app above the running ones."""
     page.goto(base_url + "/apps")
     page.locator("[data-testid='apps-sort']").click()
-    page.get_by_role("menuitemradio", name="A to Z").click()
-    expect(page).to_have_url(re.compile(r"sort=name"))
-    expect(page.locator("[data-testid='apps-list'] h3")).to_have_count(0)
-    expect(page.locator("[data-testid='apps-list'] [data-testid='app-row-broken_app']")).to_be_visible()
+    page.get_by_role("menuitemradio", name="Status").click()
+    expect(page).to_have_url(re.compile(r"sort=status"))
+    expect(page.locator("[data-testid='apps-list'] tbody tr").first).to_contain_text("Broken App")
+
+
+def test_status_dropdown_filters_the_list(page: Page, base_url: str) -> None:
+    """Picking "Problems" writes it to the URL and leaves out the apps without any."""
+    page.goto(base_url + "/apps")
+    page.locator("[data-testid='apps-status']").click()
+    page.get_by_role("menuitemradio", name="Problems").click()
+    expect(page).to_have_url(re.compile(r"status=problems"))
+    expect(page.locator("[data-testid='app-row-broken_app']")).to_be_visible()
+    expect(page.locator("[data-testid='app-row-disabled_app']")).to_have_count(0)
 
 
 def test_search_narrows_the_list(page: Page, base_url: str) -> None:

@@ -32,6 +32,6 @@ export interface UiHints {
   unit?: string;
   /** Stands for an empty value. */
   unset?: string;
-  /** Replaces the value while nobody has changed it. */
-  at_default?: string;
+  /** The official name of the setting this one takes its value from until someone sets it. */
+  follows?: string;
 }

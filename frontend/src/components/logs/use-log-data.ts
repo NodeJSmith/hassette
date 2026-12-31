@@ -46,8 +46,8 @@ interface UseLogDataParams {
   scope: LogScope;
   /** Set around a moment. Unset, the list follows the selected time range. */
   window: LogWindow | null;
-  /** While a line is open, new ones wait to be asked for. */
-  openId: number | null;
+  /** While any line is open, new ones wait to be asked for. */
+  openIds: readonly number[];
 }
 
 /** Counts of what was logged since the list was read. Asks again on a timer, and when the server hints at new lines. */
@@ -82,7 +82,7 @@ function useDebounced(value: string, delayMs: number): string {
   return value === "" ? value : settled;
 }
 
-export function useLogData({ filters: typed, sort, scope, window: stretch, openId }: UseLogDataParams) {
+export function useLogData({ filters: typed, sort, scope, window: stretch, openIds }: UseLogDataParams) {
   const queryClient = useQueryClient();
   const search = useDebounced(typed.search, SEARCH_DEBOUNCE_MS);
   const filters = { ...typed, search };
@@ -119,7 +119,7 @@ export function useLogData({ filters: typed, sort, scope, window: stretch, openI
   const takesNewLines = ({ pages }: InfiniteData<ScopedPage, PageParam>) =>
     pages.length === 1 &&
     (sort === "newest" || pages[0].next_cursor === null) &&
-    !pages[0].entries.some((entry) => entry.id === openId);
+    !pages[0].entries.some((entry) => openIds.includes(entry.id));
   const list = useInfiniteQuery({
     queryKey: listKey,
     queryFn: async ({ pageParam, signal }): Promise<ScopedPage> => {

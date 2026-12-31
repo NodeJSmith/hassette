@@ -37,7 +37,7 @@ function connectionLine(connection: ConnectionStatus, homeAssistant: boolean | u
 
 /**
  * The one connection line. It tells two links apart: the browser's to Hassette, and Hassette's to Home Assistant,
- * which can only be known while the first one is up. Picking it opens Diagnostics.
+ * which can only be known while the first one is up. Only a dot while both are up. Picking it opens Diagnostics.
  *
  * Render it once: it's a `role="status"` live region, and two would announce each change twice.
  */
@@ -60,19 +60,19 @@ export function ConnectionIndicator({ className }: { className?: string }) {
       className={cn("min-w-0", className)}
       role="status"
       data-testid="ws-indicator"
-      title={unreachableUrl ? `Can't reach ${unreachableUrl}` : undefined}
+      title={unreachableUrl ? `Can't reach ${unreachableUrl}` : label}
     >
       <Link
         href="/diagnostics"
         className="flex min-h-9 items-center gap-2 rounded-md px-2 py-1.5 text-sm text-[var(--look-ink-dim)] no-underline hover:bg-[var(--look-hover)] hover:no-underline max-sidebar:min-h-[var(--size-touch)]"
       >
         <Dot {...LINK_DOTS[tone]} />
-        <span className="min-w-0" data-testid="health-label">
+        <span className={tone === "live" ? "sr-only" : "min-w-0"} data-testid="health-label">
           {label}
         </span>
       </Link>
       {unreachableUrl && (
-        // Wraps in the narrow sidebar; on a phone's header there's only room for the label, and the title has the URL.
+        // On a phone's header there's only room for the label, and the title has the URL.
         <span
           className="block px-2 text-xs break-all text-[var(--look-ink-dim)] max-sidebar:sr-only"
           data-testid="ws-url"

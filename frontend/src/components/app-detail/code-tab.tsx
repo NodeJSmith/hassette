@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { Dropdown } from "@/components/new-look/dropdown";
 import { FilterRow } from "@/components/new-look/filter-row";
@@ -70,6 +70,7 @@ export function CodeTab({ appKey, lines }: Props) {
   const [source, setSource] = useState<AppSourceData | null>(null);
   const [highlightedHtml, setHighlightedHtml] = useState<string | null>(null);
   const { copied, copy } = useCopy(source?.filename ?? "");
+  const codeRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -119,7 +120,12 @@ export function CodeTab({ appKey, lines }: Props) {
     prev?.classList.remove("line--focus");
     const el = document.querySelector(`[data-testid="code-line-${focusLine}"]`);
     if (el) {
-      el.scrollIntoView({ behavior: "smooth", block: "center" });
+      // Not `scrollIntoView`, which scrolls the page along with the code.
+      const box = codeRef.current;
+      if (box) {
+        const above = el.getBoundingClientRect().top - box.getBoundingClientRect().top;
+        box.scrollTo({ top: box.scrollTop + above - box.clientHeight / 2, behavior: "smooth" });
+      }
       el.classList.add("line--focus");
     }
   }, [focusLine, loading, highlightedHtml]);
@@ -177,6 +183,7 @@ export function CodeTab({ appKey, lines }: Props) {
           </button>
         </div>
         <div
+          ref={codeRef}
           tabIndex={0}
           aria-label={source.filename}
           className={cn(

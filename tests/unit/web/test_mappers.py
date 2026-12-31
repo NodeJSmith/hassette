@@ -200,7 +200,7 @@ def test_connected_data_from_uses_system_status_fields():
     """entity_count, app_count, and uptime_seconds come from SystemStatusResponse."""
     status = make_system_status(entity_count=100, app_count=5, uptime_seconds=300.0)
 
-    result = connected_data_from(status)
+    result = connected_data_from(status, started_at=None)
 
     assert isinstance(result, ConnectedData)
     assert result.entity_count == 100
@@ -212,16 +212,23 @@ def test_connected_data_from_uptime_seconds_from_status():
     """uptime_seconds is derived from SystemStatusResponse, not a separate parameter."""
     status = make_system_status(uptime_seconds=42.5)
 
-    result = connected_data_from(status)
+    result = connected_data_from(status, started_at=None)
 
     assert result.uptime_seconds == 42.5
+
+
+def test_connected_data_from_carries_the_session_start() -> None:
+    """started_at is the caller's session start, unchanged."""
+    result = connected_data_from(make_system_status(), started_at=1700000000.25)
+
+    assert result.started_at == 1700000000.25
 
 
 def test_connected_data_from_no_session_id():
     """ConnectedData has no session_id field."""
     status = make_system_status()
 
-    result = connected_data_from(status)
+    result = connected_data_from(status, started_at=None)
 
     assert not hasattr(result, "session_id")
 

@@ -2622,6 +2622,18 @@
             "description": "Only near misses dropped for one of these reasons."
           },
           {
+            "name": "fold_failures",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "description": "Of the runs of one handler or job that failed with the same error, list only the newest, with how many there are in its repeats. Ignored with search.",
+              "default": false,
+              "title": "Fold Failures"
+            },
+            "description": "Of the runs of one handler or job that failed with the same error, list only the newest, with how many there are in its repeats. Ignored with search."
+          },
+          {
             "name": "limit",
             "in": "query",
             "required": false,
@@ -2981,6 +2993,97 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ExecutionDetailResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "`telemetry_unavailable`: the telemetry store could not be read",
+            "x-problem-codes": [
+              "telemetry_unavailable"
+            ],
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/executions/{execution_id}/repeats": {
+      "get": {
+        "tags": [
+          "executions"
+        ],
+        "summary": "Get Failure Repeat",
+        "description": "Return one of the runs that failed the same way as this one, for stepping through a folded timeline row.",
+        "operationId": "get_failure_repeat_api_executions__execution_id__repeats_get",
+        "parameters": [
+          {
+            "name": "execution_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Execution Id"
+            }
+          },
+          {
+            "name": "since",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Since"
+            }
+          },
+          {
+            "name": "nth",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Which one, counted from the oldest as 1. Omit for the newest.",
+              "title": "Nth"
+            },
+            "description": "Which one, counted from the oldest as 1. Omit for the newest."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FailureRepeatResponse"
                 }
               }
             }
@@ -3824,6 +3927,102 @@
                     "$ref": "#/components/schemas/JobSummary"
                   },
                   "title": "Response App Jobs Api Telemetry App  App Key  Jobs Get"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "`telemetry_unavailable`: the telemetry store could not be read",
+            "x-problem-codes": [
+              "telemetry_unavailable"
+            ],
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/telemetry/app/{app_key}/last-runs": {
+      "get": {
+        "tags": [
+          "telemetry"
+        ],
+        "summary": "App Last Runs",
+        "description": "The newest run of each of an app's handler and job methods on each instance, with its calls, newest first.",
+        "operationId": "app_last_runs_api_telemetry_app__app_key__last_runs_get",
+        "parameters": [
+          {
+            "name": "app_key",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "Use `__hassette__` to query framework-internal actor telemetry.",
+              "title": "App Key"
+            },
+            "description": "Use `__hassette__` to query framework-internal actor telemetry."
+          },
+          {
+            "name": "instance_name",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "App instance name. Omit for every instance of the app.",
+              "title": "Instance Name"
+            },
+            "description": "App instance name. Omit for every instance of the app."
+          },
+          {
+            "name": "since",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Since"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AppRun"
+                  },
+                  "title": "Response App Last Runs Api Telemetry App  App Key  Last Runs Get"
                 }
               }
             }
@@ -5080,7 +5279,7 @@
                 "type": "null"
               }
             ],
-            "description": "The app's run that started last among those that made a call or failed. Includes a failed run that made no\ncall, and a run whose calls were refused, never sent, or only fetched data. A call made through another app's\n``Api`` doesn't count. Ignores the grid's window, and leaves out a run that's still going, because a run is\nrecorded when it ends. A ``once=True`` handler's runs are deleted when Hassette next starts, so this can go\nback to an older run. A run whose call records were deleted or never stored counts as one that made no call.\n``None`` when the query failed or an older server didn't send it."
+            "description": "The app's run that started last among those that made a call or failed. Includes a failed run that made no call,\nand a run whose calls were refused, never sent, or only fetched data. A call made through the ``Api`` of another\napp or instance doesn't count. Ignores the grid's window, and leaves out a run that's still going, because a run is\nrecorded when it ends. A ``once=True`` handler's runs are deleted when Hassette next starts, so this can go back to\nan older run. A run whose call records were deleted or never stored counts as one that made no call. ``None`` when\nthe query failed or an older server didn't send it."
           },
           "refused_calls": {
             "anyOf": [
@@ -5203,7 +5402,23 @@
               "$ref": "#/components/schemas/AppInstanceSettings"
             },
             "type": "array",
-            "title": "Instances"
+            "title": "Instances",
+            "description": "Each configured instance's settings, in config order."
+          },
+          "hassette_defaults": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "type": "object",
+            "title": "Hassette Defaults",
+            "description": "What each setting that follows Hassette's own comes to while the app leaves it unset, by field name. ``None``\nwhen that differs between parts of Hassette."
           }
         },
         "type": "object",
@@ -5665,6 +5880,15 @@
               }
             ],
             "description": "The run. ``None`` means the lookup ran and the app has no such run on record."
+          },
+          "other_instances": {
+            "items": {
+              "$ref": "#/components/schemas/AppRun"
+            },
+            "type": "array",
+            "title": "Other Instances",
+            "description": "The same lookup's run for each other instance that has one, newest first.",
+            "default": []
           }
         },
         "type": "object",
@@ -7342,6 +7566,30 @@
         "title": "ExecutionTrigger",
         "description": "The event that fired a handler execution: which event, entity and value change.\n\nOld and new values are display strings, not typed values: a string as Home Assistant reports\nit, anything else as compact JSON, cut to 255 characters with a trailing ``\u2026``. Duration and\ndebounced runs describe the event that started the hold or debounce, not the state when the\nhandler ran."
       },
+      "FailureRepeatResponse": {
+        "properties": {
+          "entry": {
+            "$ref": "#/components/schemas/TimelineRun"
+          },
+          "nth": {
+            "type": "integer",
+            "title": "Nth",
+            "description": "Its place among them, counted from the oldest, which is 1, so it keeps its number as new ones arrive."
+          },
+          "count": {
+            "type": "integer",
+            "title": "Count"
+          }
+        },
+        "type": "object",
+        "required": [
+          "entry",
+          "nth",
+          "count"
+        ],
+        "title": "FailureRepeatResponse",
+        "description": "One of the identical failures a run belongs to."
+      },
       "Freeze": {
         "properties": {
           "ts": {
@@ -7978,6 +8226,18 @@
               }
             ],
             "description": "The handler or job that failed, as recorded with the run: it may since have been removed or renamed.\n``None`` only when an older server didn't send it."
+          },
+          "failure_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Failure Count",
+            "description": "How many of the instance's runs failed in the window. ``None`` only when an older server didn't send it."
           }
         },
         "type": "object",
@@ -8015,6 +8275,15 @@
             ],
             "title": "Failed Instances",
             "description": "Names of the instances with any failure in the window, sorted; empty when there were none. A name is the one\nrecorded with the run, so that instance may since have been removed or renamed. ``None`` only when an older\nserver didn't send it."
+          },
+          "other_instances": {
+            "items": {
+              "$ref": "#/components/schemas/LastError"
+            },
+            "type": "array",
+            "title": "Other Instances",
+            "description": "The most recent error of each other instance that had one, newest first.",
+            "default": []
           }
         },
         "type": "object",
@@ -9011,6 +9280,18 @@
               }
             ],
             "description": "The handler or job that made the call, as recorded with the run: it may since have been removed or renamed.\n``None`` when none of this app's runs is on record for the call. Then ``call.execution_id`` is ``None`` for a\ncall made outside any run (e.g. in ``on_initialize``), and set when the run is still going, its record was\nlost, or it's another app's run that called through this app's ``Api``."
+          },
+          "count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Count",
+            "description": "How many refused calls the instance made in the window. ``None`` only when an older server didn't send it."
           }
         },
         "type": "object",
@@ -9045,6 +9326,15 @@
             "type": "array",
             "title": "Instances",
             "description": "Names of the instances that made the refused calls, sorted. A name is the one recorded with the call, so that\ninstance may since have been removed or renamed."
+          },
+          "other_instances": {
+            "items": {
+              "$ref": "#/components/schemas/RefusedCall"
+            },
+            "type": "array",
+            "title": "Other Instances",
+            "description": "The latest refused call of each other instance that made one, newest first.",
+            "default": []
           }
         },
         "type": "object",
@@ -9115,6 +9405,27 @@
         ],
         "title": "ReloadResponse",
         "description": "Response for a reload of all or changed apps that ran: sent with 200 even when some apps failed.\n\nEvery app came back only if each entry in ``apps`` has the result ``succeeded``. A reload that didn't run (the\nconfig is invalid, or apps can't start yet) answers with a problem instead."
+      },
+      "RepeatedFailure": {
+        "properties": {
+          "count": {
+            "type": "integer",
+            "title": "Count",
+            "description": "How many runs in the requested range failed this way, the listed one included."
+          },
+          "first_ts": {
+            "type": "number",
+            "title": "First Ts",
+            "description": "When the first of them started."
+          }
+        },
+        "type": "object",
+        "required": [
+          "count",
+          "first_ts"
+        ],
+        "title": "RepeatedFailure",
+        "description": "How often a listed failure happened: the same handler or job failing with the same error."
       },
       "ResourceStatus": {
         "type": "string",
@@ -10013,6 +10324,17 @@
           },
           "run": {
             "$ref": "#/components/schemas/AppRun"
+          },
+          "repeats": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RepeatedFailure"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "With ``fold_failures``, on the newest of several identical failures: the ones it stands for."
           }
         },
         "type": "object",

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { createJob, createListener } from "../test/factories";
-import { handlerLines, lineIcon, lineNotes, lineRules, lineSentence, lineStatus } from "./handler-lines";
+import { handlerLines, lineNotes, lineRules, lineSentence, lineStatus } from "./handler-lines";
 import { type EntityName, sentenceText } from "./run-description";
 
 const NAMES: Record<string, string> = {
@@ -42,42 +42,53 @@ describe("handlerLines", () => {
 });
 
 describe("lineSentence", () => {
-  it("puts a change filter into the verb and names a predicate as true", () => {
+  it("puts a change filter into the verb and leaves other filters to the opened row", () => {
     const listener = stateListener("binary_sensor.stair_motion", { filters: ["→ on", "is_dark"] });
 
-    expect(sentenceFor([listener])).toBe("When Stair motion changes to on and is_dark is True");
+    expect(sentenceFor([listener])).toBe("When Stair motion changes to on");
   });
 
-  it("says how long the state has to hold", () => {
-    const listener = stateListener("binary_sensor.stair_motion", { filters: ["→ off"], duration: 240 });
+  it("leaves out a change that only some of the entities wait for", () => {
+    const listeners = [stateListener("binary_sensor.rex", { filters: ["→ off"] }), stateListener("binary_sensor.milo")];
 
-    expect(sentenceFor([listener])).toBe("When Stair motion changes to off and stays that way for 4 minutes");
+    expect(sentenceFor(listeners)).toBe("When Rex outside or Milo outside change");
   });
 
-  it("names two devices and counts the rest, saying when only some are filtered", () => {
+  it("leaves out a filter on whether there was a state, which no state changes to", () => {
+    const listener = stateListener("light.desk", { filters: ["from present", "→ missing"] });
+
+    expect(sentenceFor([listener])).toBe("When Desk lamp changes");
+  });
+
+  it("names two entities and counts the rest", () => {
     const listeners = [
       stateListener("binary_sensor.rex"),
       stateListener("binary_sensor.milo"),
       stateListener("binary_sensor.luna", { filters: ["is_home"] }),
     ];
 
-    expect(sentenceFor(listeners)).toBe("When Rex outside, Milo outside or 1 other change (some have filters)");
+    expect(sentenceFor(listeners)).toBe("When Rex outside, Milo outside or 1 other change");
   });
 
-  it("counts several shared filters, and reads a where list as its parts", () => {
-    const listener = stateListener("light.desk", { filters: ["is_dark and is_home"] });
-
-    expect(sentenceFor([listener])).toBe("When Desk lamp changes and 2 filters pass");
+  it("says a wildcard covers any entity that matches it", () => {
+    expect(sentenceFor([stateListener("sensor.*temperature*")])).toBe(
+      "When any entity matching sensor.*temperature* changes",
+    );
   });
 
-  it("names the field an event filter checks", () => {
-    const listener = createListener({
-      topic: "hass.event.integration_command",
-      listener_kind: "event",
-      filters: ["value is tv_popup from get_path('payload.data.command')"],
-    });
+  it.each([
+    [["hass.event.guest_mode"], "When guest_mode is sent"],
+    [["constructor"], "When constructor is sent"],
+    [["hass.event.homeassistant_started"], "When Home Assistant starts"],
+    [
+      ["hassette.event.websocket_connected", "hassette.event.websocket_disconnected"],
+      "When Home Assistant connects or disconnects",
+    ],
+    [["hassette.event.integration_command"], "When a button or switch is used in Home Assistant"],
+  ])("names the event for %j", (topics, expected) => {
+    const listeners = topics.map((topic) => createListener({ topic, listener_kind: "event", filters: [] }));
 
-    expect(sentenceFor([listener])).toBe("When integration_command is sent and data.command is tv_popup");
+    expect(sentenceFor(listeners)).toBe(expected);
   });
 
   it("names the attribute an attribute listener watches", () => {
@@ -85,7 +96,7 @@ describe("lineSentence", () => {
       human_description: "entity light.desk and attr brightness changed",
     });
 
-    expect(sentenceFor([listener])).toBe("When Desk lamp's brightness changes");
+    expect(sentenceFor([listener])).toBe("When Desk lamp's brightness attribute changes");
   });
 
   it("names the service a call listener watches", () => {
@@ -109,12 +120,12 @@ describe("lineSentence", () => {
     });
 
     expect(sentenceFor([stateListener("light.desk")], [job])).toBe("When Desk lamp changes, or every 10 minutes");
-    expect(sentenceFor([], [createJob({ schedule_status: "manual" })])).toBe("When you start it by hand");
+    expect(sentenceFor([], [createJob({ schedule_status: "manual" })])).toBe("When started by hand");
   });
 });
 
 describe("lineRules", () => {
-  it("groups devices that share their conditions", () => {
+  it("groups the triggers that share their conditions, with the id of each named entity", () => {
     const line = handlerLines(
       [
         stateListener("binary_sensor.rex"),
@@ -126,12 +137,30 @@ describe("lineRules", () => {
 
     const rules = lineRules(line, name);
 
-    expect(rules.map((rule) => rule.heading)).toEqual(["Any of these changes", "Changes to"]);
+    expect(rules.map((rule) => rule.triggers.map(({ words }) => sentenceText(words)))).toEqual([
+      ["Rex outside changes", "Milo outside changes"],
+      ["Desk lamp changes"],
+    ]);
+    expect(rules[1].triggers[0].entityId).toBe("light.desk");
     expect(rules[1].conditions.map(sentenceText)).toEqual(["New state is on"]);
+  });
+
+  it("reads a where list as its parts, names the field an event filter checks, and says how long a state holds", () => {
+    const conditions = (overrides: Parameters<typeof createListener>[0]) =>
+      lineRules(handlerLines([stateListener("light.desk", overrides)], [])[0], name)[0].conditions.map(sentenceText);
+
+    expect(conditions({ filters: ["is_dark and is_home"] })).toEqual(["is_dark is True", "is_home is True"]);
+    expect(conditions({ filters: ["value is tv_popup from get_path('payload.data.command')"] })).toEqual([
+      "data.command is tv_popup",
+    ]);
+    expect(conditions({ filters: ["→ off"], duration: 240 })).toEqual([
+      "New state is off",
+      "Stays that way for 4 minutes",
+    ]);
   });
 });
 
-describe("lineStatus and lineIcon", () => {
+describe("lineStatus and lineNotes", () => {
   it("adds up failures and refused calls and names the instances they're in", () => {
     const line = handlerLines(
       [
@@ -141,17 +170,22 @@ describe("lineStatus and lineIcon", () => {
       [],
     )[0];
 
-    expect(lineStatus(line)).toEqual({ failed: 1, refused: 0, lastRun: 80, problemInstances: ["kitchen"] });
-    expect(lineIcon(line)).toBe("bad");
+    expect(lineStatus(line)).toEqual({
+      total: 3,
+      failed: 1,
+      refused: 0,
+      allSkipped: false,
+      lastRun: 80,
+      problemInstances: ["kitchen"],
+    });
   });
 
-  it("takes the icon of what starts it", () => {
-    const icon = (entity: string) => lineIcon(handlerLines([stateListener(entity)], [])[0]);
+  it("tells a job whose every run was skipped from one that ran", () => {
+    const skipped = createJob({ total_executions: 3, successful: 0, failed: 0, skipped: 3, last_executed_at: 100 });
+    const ran = createJob({ total_executions: 3, successful: 1, failed: 0, skipped: 2, last_executed_at: 100 });
 
-    expect(icon("light.desk")).toBe("event");
-    expect(icon("button.doorbell")).toBe("press");
-    expect(lineIcon(handlerLines([], [createJob({ trigger_type: "interval" })])[0])).toBe("timer");
-    expect(lineIcon(handlerLines([], [createJob({ schedule_status: "manual" })])[0])).toBe("press");
+    expect(lineStatus(handlerLines([], [skipped])[0])).toMatchObject({ allSkipped: true, lastRun: 100 });
+    expect(lineStatus(handlerLines([], [ran])[0]).allSkipped).toBe(false);
   });
 
   it("notes the options and skipped triggers", () => {

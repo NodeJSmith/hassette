@@ -186,16 +186,7 @@ start a new session.
 
 Every page has a sidebar, a top bar, and **Jump to**.
 
-The **sidebar** holds the pages: Apps, Logs, Config, and Diagnostics. Below them is the connection line, which opens Diagnostics when selected:
-
-| It says | What it means |
-|---|---|
-| Connected | The browser is connected to Hassette, and Hassette is connected to Home Assistant |
-| No Home Assistant | Hassette isn't connected to Home Assistant |
-| Connecting... | The browser is making its first connection to Hassette |
-| Reconnecting to Hassette..., Not connected to Hassette, or Can't reach Hassette | The browser has lost or can't reach Hassette, so the page may be out of date |
-
-Counts of dropped telemetry events and failed error handlers appear under the line when there are any. The light and dark switch is beside the Hassette name at the top. The Hassette version and when it started are on Diagnostics.
+The **sidebar** holds the pages: Apps, Logs, Config, and Diagnostics. Counts of dropped telemetry events and failed error handlers appear below them when there are any. The light and dark switch is beside the Hassette name at the top. The Hassette version and when it started are on Diagnostics.
 
 ![Sidebar](../../_static/web_ui_detail_sidebar.png)
 
@@ -203,18 +194,27 @@ The **top bar** holds the time range (Since restart, 1h, 24h, 7d), which scopes 
 
 ![Top bar](../../_static/web_ui_detail_status_bar.png)
 
-**Jump to** opens from the top bar, or with Ctrl+K (Cmd+K on macOS). With nothing typed, it lists the pages and these actions: reload changed apps, reload all apps, stop all failing apps, and open the docs. Reloading all apps and stopping the failing ones ask first, and a partly running app has only its failed instances stopped. A search finds apps and their instances, handlers, scheduled jobs, and the devices that apps called. **Enter** picks the first match and **Esc** closes the list. A device shows how many calls it got in the selected time range, and picking it opens Apps with those calls listed.
+At the end of the bar, a dot shows the connection. It's green while everything is connected, and has words beside it otherwise. Selecting it opens Diagnostics.
+
+| It says | What it means |
+|---|---|
+| Nothing, with a green dot | The browser is connected to Hassette, and Hassette is connected to Home Assistant |
+| No Home Assistant | Hassette isn't connected to Home Assistant |
+| Connecting... | The browser is making its first connection to Hassette |
+| Reconnecting to Hassette..., Not connected to Hassette, or Can't reach Hassette | The browser has lost or can't reach Hassette, so the page may be out of date |
+
+**Jump to** opens from the top bar, or with Ctrl+K (Cmd+K on macOS). With nothing typed, it lists the pages and these actions: reload changed apps, reload all apps, stop all failing apps, and open the docs. Reloading all apps and stopping the failing ones ask first, and a partly running app has only its failed instances stopped. A search finds apps and their instances, handlers, scheduled jobs, and the entities that apps called. **Enter** picks the first match and **Esc** closes the list. An entity shows how many calls it got in the selected time range, and picking it opens Apps with those calls listed.
 
 ![Jump to](../../_static/web_ui_detail_jump_to.png)
 
-On a phone, the sidebar becomes a header. The light and dark switch and the connection line stay in it. The menu button opens the pages, and the search icon opens Jump to.
+On a phone, the sidebar becomes a header. The light and dark switch and the connection dot stay in it. The menu button opens the pages, and the search icon opens Jump to.
 
 **Alert banners** appear below the top bar when something needs attention:
 
 - A red banner says when Hassette rejected the last config edit. The Config page says so in its headline instead.
 - An amber banner says when telemetry is degraded: Hassette's health check against the telemetry database failed, so the file is unreachable, locked, or unresponsive and some execution history may be missing. It also reports any writes dropped to queue overflow or failed writes. The cause is in Hassette's log, in a `Telemetry health check failed` warning. Diagnostics says so in its headline instead.
 
-Apps that failed are on the [Apps page](manage-apps.md), which leads with them.
+Apps that failed are on the [Apps page](manage-apps.md), whose headline names them.
 
 ## Pages
 

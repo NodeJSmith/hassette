@@ -6,15 +6,15 @@ Three things go wrong with handlers: they don't fire, they fire but error, or th
 
 | Symptom | Check | What to look for |
 |---|---|---|
-| Handler never fires | The app's page | No line for the handler, or a line that says **No runs** |
+| Handler never fires | The app's page | No row for the handler, or a row that says **No runs** |
 | Handler fires but errors | The app's page | The headline names it, and its run shows the traceback |
 | Handler fires too often | The app's page | A long list of runs in Activity |
 
 ## Common Causes
 
-**Missing `name=` on subscription.** `Bus` registration raises `TypeError` if `name=` is omitted, or [`ListenerNameRequiredError`][hassette.exceptions.ListenerNameRequiredError] if it is empty. The app's page has no line for the handler. Add `name="descriptive_name"` to the `bus.on_state_change()` call. See [handler registration](../core-concepts/bus/handlers.md) for the full signature.
+**Missing `name=` on subscription.** `Bus` registration raises `TypeError` if `name=` is omitted, or [`ListenerNameRequiredError`][hassette.exceptions.ListenerNameRequiredError] if it is empty. The app's page has no row for the handler. Add `name="descriptive_name"` to the `bus.on_state_change()` call. See [handler registration](../core-concepts/bus/handlers.md) for the full signature.
 
-**Wrong entity pattern.** The handler is registered for `"light.kitchen"` but the entity is `"light.kitchen_ceiling"`. The handler's line says **No runs**. The trigger under its name shows devices by their Home Assistant names, or by entity id when Hassette has no name for them. A bare id can therefore mean the entity doesn't exist. [Pick the line](#reading-an-apps-page) to see every device, use **View code** to check the id in the registration, then correct it in the source.
+**Wrong entity pattern.** The handler is registered for `"light.kitchen"` but the entity is `"light.kitchen_ceiling"`. The handler's row says **No runs**. Its trigger shows an entity by its Home Assistant name, or by entity id when Hassette has no name for it. A bare id can therefore mean the entity doesn't exist. [Open the row](#reading-an-apps-page) to see every entity with its id, use **View code** to check the id in the registration, then correct it in the source.
 
 **`changed_to` literal doesn't fit the state.** Home Assistant state values are strings. Bool and number literals are coerced first, so `changed_to=True` matches `"on"`, but only boolean-like strings (`on/off`, `true/false`, `yes/no`, `1/0`) coerce. On an entity reporting `"open"` or `"home"`, `changed_to=True` never matches. Use the exact state string. See [literal coercion](../core-concepts/bus/predicate-reference.md#literal-coercion).
 
@@ -30,15 +30,21 @@ Open the app from the Apps page, or press Ctrl+K (Cmd+K on macOS) and type the h
 
 ![An app's page](../../_static/web_ui_app_detail_overview.png)
 
-The headline says what's wrong: an app that didn't start, else the latest failed run, else the latest refused call. When there's none of these in the time range, it says so and names what ran last.
+The headline says what's wrong: an app that didn't start, else the latest failed run, else the latest refused call. When there's none of these in the time range, it says so and names what ran last. For a failure, it also says how many of that handler's runs failed, and **Show traceback** shows the latest one's traceback there. Timeouts and Hassette's own exceptions, such as `DependencyResolutionError`, have no **Show traceback**. Open the run in Activity to see its error and logs. If Hassette was down for a while in the time range, a strip under the headline says when.
 
 The time range in the top bar covers the headline, the counts and Activity. **Since restart**, the default, covers only the time since Hassette last started. If that was less than a week ago, select **7d** to see further back. A handler that last ran before the range says **No runs**.
 
-Under the headline, each handler and scheduled job has one line: its name, what triggers it in plain words, and how it's doing in the time range. A job also shows its next run. A method registered more than once, for several devices for example, still has one line. An app with [several instances](manage-apps.md#multi-instance-apps) has one line for all of them.
+Under the headline, a table has one row for each handler and scheduled job:
 
-Click a line to pick it. The line opens, and Activity narrows to that handler. The open line shows:
+- **Trigger** is what starts it, in plain words. A job also shows its next run.
+- **Last run** is what the latest run called, or how many runs failed or calls were refused in the time range. **Skipped** means a job was due but its `where=` condition stopped every run.
+- **When** is the time of the latest run.
 
-- every device or event it listens to, with the filters on each
+A method registered more than once, for several entities for example, still has one row. An app with [several instances](manage-apps.md#multi-instance-apps) has one row for all of them.
+
+Click a row to open it, which also narrows Activity to that handler. The open row shows:
+
+- every entity, service or event that triggers it, with the filters on each
 - the file and line that registered it, and **View code** to open the Code tab there
 - options that change when it runs, such as `debounce` or `throttle`, and any triggers skipped because it was already running
 - for a job, its next run and a **Run now** button
@@ -53,13 +59,15 @@ Activity lists runs, newest first and split by day, with Hassette restarts in be
 - **Show** picks what happened: failed, timed out, call refused, made calls, made no calls, did not pass filter, cancelled or skipped, or restarts. Pick more than one to see any of them.
 - **Search** matches handler names, errors, triggers, calls and log lines.
 
-A run of a job that repeats on an interval is routine when it succeeded, had no call refused and wasn't started by hand. Those aren't listed, so a timer that fires every few seconds doesn't bury the rest. A line above the list counts them, and each count lists them. Picking a handler, using **Show** or searching lists them too.
+A failure that repeats takes one row, such as "`check_sensors` failed 77 times", listed at its latest time. [Opening it](execution-detail.md#step-through-repeated-failures) lets you step through each one. Failures are the same when the handler, instance, exception class and message all match. While you search, each match gets its own row, though identical runs within seconds of each other still share one.
+
+A run of a job that repeats on an interval is routine when it succeeded, had no call refused and wasn't started by hand. Those aren't listed, so a timer that fires every few seconds doesn't bury the rest. A line above the list counts each job's, with a **Show** link that lists them. Picking a handler, using the **Show** dropdown or searching lists them too.
 
 A run's row shows its trigger and how many calls it made. [Opening it](execution-detail.md) shows the calls, the logs and any traceback.
 
 ### Run a Job Now
 
-**Run now** on an open job line submits the job outside its schedule. A 409 response (code `job_not_registered`) usually means the job has no live registration. It was never registered, or it was removed since the page loaded (`Job.remove()`, `Scheduler.remove_job()`/`remove_group()`, owner shutdown, or `if_exists="replace"`). The same response appears when the app is stopping or its scheduler isn't running. It does not mean the job is busy: a job already running under an [execution mode](../core-concepts/scheduler/execution-modes.md) such as `single`, or with its `queued` backlog full, still accepts the submission.
+**Run now** in an open job row submits the job outside its schedule. A 409 response (code `job_not_registered`) usually means the job has no live registration. It was never registered, or it was removed since the page loaded (`Job.remove()`, `Scheduler.remove_job()`/`remove_group()`, owner shutdown, or `if_exists="replace"`). The same response appears when the app is stopping or its scheduler isn't running. It does not mean the job is busy: a job already running under an [execution mode](../core-concepts/scheduler/execution-modes.md) such as `single`, or with its `queued` backlog full, still accepts the submission.
 
 Acceptance doesn't guarantee the job ran, since `single` mode and a full `queued` cap can still suppress or drop it. A message says "Execution recorded" when the run appears, or "No execution recorded" if none appears within a few seconds. The new run's trigger reads "Started by hand".
 

@@ -16,11 +16,15 @@ interface HeadlineProps {
    *  `moment` reports nothing: it names the time a page is showing. */
   tone: HeadlineTone;
   title: ReactNode;
-  /** The smaller line under it. */
+  /** What the title counts, listed under it. */
+  children?: ReactNode;
+  /** The smaller line under both. */
   detail?: ReactNode;
+  /** What the headline can show on request, such as a traceback. */
+  footer?: ReactNode;
 }
 
-export function Headline({ tone, title, detail }: HeadlineProps) {
+export function Headline({ tone, title, children, detail, footer }: HeadlineProps) {
   return (
     <div
       className={cn(
@@ -33,11 +37,13 @@ export function Headline({ tone, title, detail }: HeadlineProps) {
       <h1 className="m-0 max-w-[24ch] font-[family-name:var(--look-font)] text-[length:clamp(25px,3.3cqw,34px)] leading-[1.12] font-semibold tracking-[-0.022em] text-balance text-[var(--look-head-ink)]">
         {title}
       </h1>
+      {children}
       {detail && (
         <p className="mt-2 mb-0 max-w-[62ch] text-[17px] leading-[1.45] text-pretty text-[var(--look-ink-detail)]">
           {detail}
         </p>
       )}
+      {footer && <div className="mt-2.5">{footer}</div>}
     </div>
   );
 }

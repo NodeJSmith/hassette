@@ -62,6 +62,20 @@ async def test_session_manager_creates_session(session_manager: SessionManager, 
     assert row[1] is None  # stopped_at is NULL while running
 
 
+async def test_started_at_is_the_time_on_the_session_row(
+    session_manager: SessionManager, db_service: DatabaseService
+) -> None:
+    """A range that begins at started_at includes the session's own row, so the two must be the same number."""
+    assert session_manager.started_at is None
+
+    await session_manager.create_session()
+
+    cursor = await db_service.db.execute("SELECT started_at FROM sessions WHERE id = ?", (session_manager.session_id,))
+    row = await cursor.fetchone()
+    assert row is not None
+    assert session_manager.started_at == row[0]
+
+
 async def test_session_manager_marks_orphaned_sessions(
     session_manager: SessionManager, db_service: DatabaseService
 ) -> None:

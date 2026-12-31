@@ -2,14 +2,14 @@
 
 import type { AppRun, TimelineEntry } from "@/api/endpoints";
 import { dayLabel } from "@/utils/day-time";
-import { type EntityName, sentenceText, triggerSentence } from "@/utils/run-description";
+import { type EntityName, isFailedRun, sentenceText, triggerSentence } from "@/utils/run-description";
 import { DOWN_STATUSES } from "@/utils/status";
 
 export type RunEntry = Extract<TimelineEntry, { type: "run" }>;
 export type MissEntry = Extract<TimelineEntry, { type: "near_miss" }>;
 
 export type ActivityRow =
-  /** One run, or quick repeats of the same one, newest first. */
+  /** One run, or quick repeats of the same one, newest first. A folded failure is the latest run, with `repeats`. */
   | { kind: "run"; key: string; ts: number; runs: RunEntry[] }
   | { kind: "miss"; key: string; ts: number; entry: MissEntry }
   /** Something that happened to the app or to Hassette, which has nothing to open. */
@@ -23,6 +23,16 @@ const RESTART_SECONDS = 120;
 export function runKey(run: AppRun): string {
   const { execution } = run;
   return execution.execution_id ?? `${execution.listener_id}-${execution.job_id}-${execution.execution_start_ts}`;
+}
+
+/** Whether two runs failed the same way, as the server's `fold_failures` decides it. */
+function sameFailure(a: RunEntry, b: RunEntry): boolean {
+  return isFailedRun(a.run) && failureKey(a) === failureKey(b);
+}
+
+function failureKey({ instance_name: instance, run: { handler, execution } }: RunEntry): string {
+  const { status, error_type: type, error_message: message } = execution;
+  return JSON.stringify(["failure", instance, handler.kind, handler.handler_method, status, type, message]);
 }
 
 function sameRun(a: RunEntry, b: RunEntry, name: EntityName): boolean {
@@ -60,7 +70,7 @@ function noteFor(entry: FrameworkEntry, restarts: readonly number[]): Omit<Note,
       const crashed = entry.previous_end === "unclean" || entry.previous_end === "fatal";
       const parts = [
         down === null || down === undefined ? null : `Down for ${downFor(down)}`,
-        crashed ? "It didn't stop normally" : null,
+        crashed ? "Didn't shut down cleanly" : null,
       ].filter((part) => part !== null);
       return { text: "Hassette restarted", detail: parts.join(". ") || undefined };
     }
@@ -105,11 +115,22 @@ export function activityRows(entries: readonly TimelineEntry[], name: EntityName
     if (entry.type === "write") continue;
     if (entry.type === "run") {
       const last = rows[rows.length - 1];
-      if (last?.kind === "run" && last.ts - entry.ts <= REPEAT_SECONDS && sameRun(last.runs[0], entry, name)) {
+      if (
+        last?.kind === "run" &&
+        // A run listed beside the folded row that stands for it is there because a link named it, or for a refused call.
+        !last.runs[0].repeats &&
+        !entry.repeats &&
+        last.ts - entry.ts <= REPEAT_SECONDS &&
+        sameRun(last.runs[0], entry, name)
+      ) {
         last.runs.push(entry);
+        // Keyed by its oldest run, so the row stays open when another repeat arrives.
+        last.key = runKey(entry.run);
         continue;
       }
-      rows.push({ kind: "run", key: runKey(entry.run), ts: entry.ts, runs: [entry] });
+      // A folded failure's latest run changes each time it fails again, so what it failed with names the row.
+      const key = entry.repeats ? failureKey(entry) : runKey(entry.run);
+      rows.push({ kind: "run", key, ts: entry.ts, runs: [entry] });
       continue;
     }
     if (entry.type === "near_miss") {
@@ -124,6 +145,38 @@ export function activityRows(entries: readonly TimelineEntry[], name: EntityName
   return rows;
 }
 
+/** The run Activity opens by itself: the one a link named, else the one the headline is about. */
+export interface PinnedRun {
+  entry: RunEntry;
+  /** A link named it, so it gets its own row even when a folded one stands for it. */
+  byLink: boolean;
+}
+
+/**
+ * Finds the pinned run among the listed entries. When it isn't there, `addMissing` lists it too, in its place by time.
+ *
+ * @returns The entries, and the id of the run whose row starts open: the pinned one, or the folded one that stands for it.
+ */
+export function withPinned(
+  entries: readonly TimelineEntry[],
+  pinned: PinnedRun | null,
+  addMissing: boolean,
+): { entries: readonly TimelineEntry[]; openId: string | null } {
+  if (!pinned) return { entries, openId: null };
+  const { entry: run, byLink } = pinned;
+  const standsForIt = (entry: TimelineEntry): entry is RunEntry =>
+    entry.type === "run" && (runKey(entry.run) === runKey(run.run) || (!byLink && sameFailure(entry, run)));
+  const found = entries.find(standsForIt);
+  if (found) return { entries, openId: found.run.execution.execution_id ?? null };
+  if (!addMissing) return { entries, openId: null };
+  const older = entries.findIndex((entry) => entry.ts < run.ts);
+  const at = older === -1 ? entries.length : older;
+  return {
+    entries: [...entries.slice(0, at), run, ...entries.slice(at)],
+    openId: run.run.execution.execution_id ?? null,
+  };
+}
+
 export function rowsByDay(rows: readonly ActivityRow[], nowMs: number): [string, ActivityRow[]][] {
   const days = new Map<string, ActivityRow[]>();
   for (const row of rows) {
@@ -133,7 +186,34 @@ export function rowsByDay(rows: readonly ActivityRow[], nowMs: number): [string,
   return [...days];
 }
 
-export function findRun(rows: readonly ActivityRow[], executionId: string): string | null {
-  const row = rows.find((r) => r.kind === "run" && r.runs.some((e) => e.run.execution.execution_id === executionId));
+/** A row the reader opened. Later lists can group its runs differently, so it's remembered by more than its key. */
+export interface Opened {
+  key: string;
+  /** For a run row: its latest run when it was opened, and what that failed with. */
+  run: string | null;
+  failure: string | null;
+}
+
+export function openedRow(row: ActivityRow): Opened {
+  if (row.kind !== "run") return { key: row.key, run: null, failure: null };
+  const [latest] = row.runs;
+  return { key: row.key, run: runKey(latest.run), failure: isFailedRun(latest.run) ? failureKey(latest) : null };
+}
+
+/**
+ * The key of the row that now shows what the reader opened: the folded row, if that's what it was, else the one its run
+ * is in, else the folded row that stands for its failure. A group of quick repeats can keep its key and lose the run.
+ */
+export function findOpened(rows: readonly ActivityRow[], { key, run, failure }: Opened): string | null {
+  const runRows = rows.filter((row) => row.kind === "run");
+  const row =
+    (key === failure ? rows.find((candidate) => candidate.key === key) : undefined) ??
+    runRows.find(({ runs }) => runs.some((entry) => runKey(entry.run) === run)) ??
+    rows.find((candidate) => candidate.key === key) ??
+    runRows.find(({ runs: [latest] }) => latest.repeats && failureKey(latest) === failure);
   return row?.key ?? null;
+}
+
+export function findRun(rows: readonly ActivityRow[], executionId: string): ActivityRow | null {
+  return rows.find((r) => r.kind === "run" && r.runs.some((e) => e.run.execution.execution_id === executionId)) ?? null;
 }

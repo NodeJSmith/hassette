@@ -30,7 +30,7 @@ const headline = (input: Partial<HeadlineInput>) =>
     {
       notWorking: null,
       problem: null,
-      failedRuns: 0,
+      runs: null,
       lastRun: null,
       stopped: null,
       range: "in the last 24 hours",
@@ -50,24 +50,33 @@ const rejected = createApiWrite({
 
 describe("headlineFor", () => {
   it("names the type of the error that stopped it from starting", () => {
-    const text = headline({ notWorking: { title: "It didn't start.", message: "boom", errorType: "ValueError" } });
+    const text = headline({ notWorking: { title: "Didn't start.", message: "boom", errorType: "ValueError" } });
     expect(text.detail).toEqual([{ code: "ValueError" }, ": boom."]);
   });
 
   it("puts an app that isn't working before anything it ran", () => {
-    const text = headline({ notWorking: { title: "It didn't start.", message: "boom" } });
+    const text = headline({ notWorking: { title: "Didn't start.", message: "boom" } });
 
-    expect(text).toMatchObject({ tone: "bad", title: "It didn't start." });
+    expect(text).toMatchObject({ tone: "bad", title: "Didn't start." });
     expect(sentenceText(text.detail)).toBe("boom.");
   });
 
   it("names the failed handler, when, and what it raised", () => {
     const failed = entry({ status: "error", error_type: "KeyError", error_message: "lamp" });
 
-    const text = headline({ problem: { kind: "failed", entry: failed }, failedRuns: 3 });
+    const text = headline({ problem: { kind: "failed", entry: failed }, runs: { total: 9, failed: 3 } });
 
     expect(text.title).toBe("water_if_dry failed at 10:05:33 AM.");
-    expect(sentenceText(text.detail)).toBe("KeyError: lamp. The latest of 3 failed runs.");
+    expect(sentenceText(text.detail)).toBe("KeyError: lamp.");
+    expect(text.count).toBe("3 of 9 runs failed.");
+  });
+
+  it.each([
+    [{ total: 77, failed: 77 }, "All 77 runs failed."],
+    [{ total: 2, failed: 2 }, "Both runs failed."],
+    [{ total: 1, failed: 1 }, undefined],
+  ])("counts %j as %s", (runs, count) => {
+    expect(headline({ problem: { kind: "failed", entry: entry({ status: "error" }) }, runs }).count).toBe(count);
   });
 
   it("counts a run's refused calls and says why", () => {

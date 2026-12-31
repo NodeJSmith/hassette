@@ -14,6 +14,7 @@ from whenever import Instant
 
 from hassette.app.app_config import AppConfig
 from hassette.config import HassetteConfig
+from hassette.config.models import BlockingIODetectionConfig, LoggingConfig
 from hassette.config.state import PendingRestart, RejectedLoad
 from hassette.web.config_view import MASK_SENTINEL
 from tests.integration.conftest import make_manifest_mock
@@ -71,6 +72,24 @@ async def get_global_config(
 
 class TestAppConfigEndpoint:
     """Tests for GET /api/apps/{app_key}/config."""
+
+    @pytest.mark.parametrize(("scheduler_level", "framework_level"), [("INFO", "INFO"), ("DEBUG", None)])
+    async def test_says_what_unset_framework_settings_come_to(
+        self, client, mock_hassette, scheduler_level: str, framework_level: str | None
+    ) -> None:
+        """An app's unset levels are served as Hassette's own, or as None when its parts log at different levels."""
+        mock_hassette.config.logging = LoggingConfig.model_validate(
+            {"apps": "WARNING", "scheduler_service": scheduler_level}
+        )
+        mock_hassette.config.blocking_io = BlockingIODetectionConfig()
+
+        response = await get_app_config(client, mock_hassette, app_config={"instance_name": "myapp_0"})
+
+        assert response.json()["hassette_defaults"] == {
+            "log_level": "WARNING",
+            "framework_log_level": framework_level,
+            "blocking_io_behavior": "warn",
+        }
 
     async def test_known_app_returns_config(self, client, mock_hassette) -> None:
         """Returns 200 with AppConfigResponse for a known app key."""

@@ -130,7 +130,7 @@ function oneInstanceActions(instance: InstanceState, { appKey, blocked, removed 
 /** The app's Reload, naming only what it will reload. One instance is asked for by name, as Start does. */
 function reloadAction(reloadable: readonly string[], total: number, whole: string): PlannedAction {
   if (reloadable.length === total) {
-    return { action: "reload", label: `Reload all ${total}`, ariaLabel: `Reload ${whole}` };
+    return { action: "reload", label: "Reload all", ariaLabel: `Reload ${whole}` };
   }
   const [first] = reloadable;
   const only = reloadable.length === 1 ? first : undefined;
@@ -156,7 +156,7 @@ function allInstanceActions({ appKey, instances, status, blocked }: ActionPlanIn
   if (startable.length > 0) {
     const [first] = startable;
     let label = `Start ${startable.length} not running`;
-    if (startable.length === total) label = `Start all ${total}`;
+    if (startable.length === total) label = "Start all";
     else if (startable.length === 1) label = `Start ${first}`;
     // The app's Start leaves running instances alone; one instance is asked for by name.
     const only = startable.length === 1 ? first : undefined;
@@ -175,7 +175,7 @@ function allInstanceActions({ appKey, instances, status, blocked }: ActionPlanIn
     const already = idle.length > 0 ? ` ${nameList(idle)} ${idle.length === 1 ? "isn't" : "aren't"} running.` : "";
     actions.push({
       action: "stop",
-      label: `Stop all ${total}`,
+      label: "Stop all",
       ariaLabel: `Stop ${whole}`,
       confirm: {
         title: `Stop ${whole}?`,

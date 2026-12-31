@@ -21,7 +21,7 @@ from typing import TYPE_CHECKING, Any, NamedTuple
 from hassette_wire import BlockingTier, StackFrame
 
 from hassette.exceptions import HassetteBlockingIOWarning
-from hassette.types.enums import BlockingIOBehavior
+from hassette.types.enums import DEFAULT_BLOCKING_IO_BEHAVIOR, BlockingIOBehavior
 from hassette.types.types import BlockingAttributionReason
 from hassette.utils.source_capture import find_caller_stack_frame
 
@@ -29,9 +29,6 @@ if TYPE_CHECKING:
     from hassette import Hassette
     from hassette.core.command_executor import CommandExecutor
     from hassette.core.execution_context import ExecutionMarker
-
-# Hardcoded fallback when neither per-app nor global config has a value set.
-DEFAULT_BLOCKING_IO_BEHAVIOR = BlockingIOBehavior.WARN
 
 # Saved originals — populated at install, restored at uninstall.
 # Tier 2 patches builtins / socket / os, which are PROCESS-GLOBAL: there is at most one

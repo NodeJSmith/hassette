@@ -20,6 +20,7 @@ function buildQuery(query?: Record<string, QueryValue>): string {
 }
 
 export const DIAGNOSTICS_PATH = "/diagnostics";
+export const LOGS_PATH = "/logs";
 
 export interface NavPage {
   path: string;
@@ -29,7 +30,7 @@ export interface NavPage {
 
 export const NAV_PAGES: readonly NavPage[] = [
   { path: "/apps", label: "Apps", testId: "nav-apps" },
-  { path: "/logs", label: "Logs", testId: "nav-logs" },
+  { path: LOGS_PATH, label: "Logs", testId: "nav-logs" },
   { path: "/config", label: "Config", testId: "nav-config" },
   { path: "/diagnostics", label: "Diagnostics", testId: "nav-diagnostics" },
 ];

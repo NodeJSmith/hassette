@@ -14,7 +14,7 @@ interface PartCopy {
 
 export const PARTS: Record<Part, PartCopy> = {
   "Home Assistant": {
-    does: "Keeps the connection to Home Assistant, and the device states.",
+    does: "Keeps the connection to Home Assistant, and the entity states.",
     ifBroken: "Handlers may not see changes, and calls to Home Assistant may fail.",
   },
   "Events and handlers": {

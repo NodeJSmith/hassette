@@ -1,14 +1,14 @@
 /** App Detail's Activity list: the app's runs, near misses and restarts, newest first, with its filters. */
 
 import { useInfiniteQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { ChevronRight } from "lucide-react";
+import { type ReactNode, useState } from "react";
 
-import { getTimeline, getTimelineCounts, type TimelineEntry, type TimelineShow } from "@/api/endpoints";
+import { type AppRun, getTimeline, getTimelineCounts, type TimelineEntry, type TimelineShow } from "@/api/endpoints";
 import { Dot, type DotTone } from "@/components/new-look/dot";
 import { Dropdown, MultiDropdown } from "@/components/new-look/dropdown";
 import { FilterRow, SearchBox } from "@/components/new-look/filter-row";
 import { DayHeading, SectionHeading } from "@/components/new-look/new-look-page";
-import { NotListed } from "@/components/new-look/not-listed";
 import { OpenRow } from "@/components/new-look/open-row";
 import { NothingMatches, Panel } from "@/components/new-look/panel";
 import { Flag, SentenceText } from "@/components/new-look/run-text";
@@ -20,12 +20,24 @@ import { useTimeScope } from "@/hooks/use-time-scope";
 import { queryKeys } from "@/lib/query-keys";
 import { cn } from "@/lib/utils";
 import { executionPath, urlKindFor } from "@/utils/app-routes";
-import { clockTimeSeconds } from "@/utils/day-time";
+import { clockTimeSeconds, whenWords } from "@/utils/day-time";
 import { lastDotSegment, pluralize } from "@/utils/format";
-import type { HandlerLine } from "@/utils/handler-lines";
-import { type EntityName, isFailedRun, triggerSentence } from "@/utils/run-description";
+import { type HandlerLine, watchedAttributes } from "@/utils/handler-lines";
+import { type EntityName, isFailedRun, type Sentence, triggerSentence } from "@/utils/run-description";
 
-import { type ActivityRow, activityRows, findRun, rowsByDay, type RunEntry, runKey } from "./app-detail-activity-model";
+import {
+  type ActivityRow,
+  activityRows,
+  findOpened,
+  findRun,
+  type Opened,
+  openedRow,
+  type PinnedRun,
+  rowsByDay,
+  type RunEntry,
+  withPinned,
+} from "./app-detail-activity-model";
+import { FailureRepeats, QuickRepeats } from "./app-detail-repeats";
 import { OpenedMiss, OpenedRun } from "./app-detail-run";
 
 const PAGE_SIZE = 100;
@@ -57,108 +69,124 @@ export function isShow(value: string): value is TimelineShow {
   return SHOW_OPTIONS.some((option) => option.value === value);
 }
 
+/** `OPENED_INDENT` lines opened rows up with the text column, so change the two together. */
 const ROW_CLASS =
-  "relative grid-cols-[144px_20px_minmax(0,1fr)_auto] gap-x-3.5 p-2 max-mobile:grid-cols-[20px_minmax(0,1fr)]";
-/** The line that joins the dots, behind them. */
-const RAIL_CLASS =
-  "relative before:absolute before:top-0 before:bottom-0 before:start-[175px] before:w-0.5 before:bg-[var(--look-line)] max-mobile:before:start-[17px]";
+  "grid-cols-[108px_14px_minmax(0,1fr)_auto_16px] items-baseline gap-x-3.5 px-2 py-2.5 max-mobile:grid-cols-[10px_minmax(0,1fr)_16px] max-mobile:gap-x-2.5";
 
-type Mark = "good" | "warn" | "bad" | "miss" | "note" | "idle";
+type Mark = "good" | "warn" | "bad" | "miss" | "note";
 
-/** Each mark's colour and size. A near miss is a ring, and a note is smaller than a run. */
-const MARKS: Record<Mark, { tone: DotTone; className: string }> = {
-  good: { tone: "good", className: "size-3.5 mt-[5px] ms-[3px]" },
-  warn: { tone: "warn", className: "size-3.5 mt-[5px] ms-[3px]" },
-  bad: { tone: "bad", className: "size-3.5 mt-[5px] ms-[3px]" },
-  idle: { tone: "idle", className: "size-3.5 mt-[5px] ms-[3px]" },
-  miss: {
-    tone: "none",
-    className:
-      "size-3.5 mt-[5px] ms-[3px] bg-[var(--look-panel)] shadow-[inset_0_0_0_2px_var(--look-idle-dot),0_0_0_4px_var(--look-panel)]",
-  },
-  note: { tone: "idle", className: "size-2 mt-2 ms-1.5" },
+/** Each mark's colour. A near miss is a ring. */
+const MARKS: Record<Mark, { tone: DotTone; className?: string }> = {
+  good: { tone: "good" },
+  warn: { tone: "warn" },
+  bad: { tone: "bad" },
+  miss: { tone: "none", className: "shadow-[inset_0_0_0_2px_var(--look-idle-dot)]" },
+  note: { tone: "idle" },
 };
 
-function RowSummary({
-  ts,
-  dot,
-  title,
-  line,
-  flag,
-  quiet = false,
-}: {
+interface RowSummaryProps {
   ts: number;
-  dot: Mark;
-  title: React.ReactNode;
-  line?: React.ReactNode;
-  flag?: React.ReactNode;
-  /** A near miss or a note, whose title isn't bold, so runs that did something stand out. */
-  quiet?: boolean;
-}) {
+  mark: Mark;
+  title: ReactNode;
+  line?: ReactNode;
+  flag?: ReactNode;
+  /** `undefined` for a row that doesn't open. */
+  open?: boolean;
+}
+
+function RowSummary({ ts, mark, title, line, flag, open }: RowSummaryProps) {
   return (
     <>
-      <span className="text-end font-semibold max-mobile:col-start-2 max-mobile:row-start-1 max-mobile:text-start max-mobile:text-[15px]">
+      <span className="text-end text-[15px] text-[var(--look-ink-dim)] max-mobile:col-start-2 max-mobile:row-start-2 max-mobile:text-start">
         {clockTimeSeconds(ts)}
       </span>
-      <Dot
-        tone={MARKS[dot].tone}
-        className={cn("relative shadow-[0_0_0_4px_var(--look-panel)] max-mobile:row-start-1", MARKS[dot].className)}
-      />
-      <span className="min-w-0 max-mobile:col-start-2">
-        <span className={cn("block text-[17px]", quiet ? "font-normal" : "font-semibold")}>{title}</span>
+      <Dot tone={MARKS[mark].tone} className={cn("max-mobile:row-start-1", MARKS[mark].className)} />
+      <span className="min-w-0 max-mobile:col-start-2 max-mobile:row-start-1">
+        <span className="block">{title}</span>
         {line && <span className="block text-[var(--look-ink-dim)]">{line}</span>}
       </span>
-      <span className="text-end max-mobile:col-start-2 max-mobile:text-start">{flag}</span>
+      <span className="text-end text-[15px] max-mobile:col-start-2 max-mobile:text-start">{flag}</span>
+      {open !== undefined && (
+        <ChevronRight
+          size={16}
+          className={cn(
+            "self-center text-[var(--look-ink-dim)] max-mobile:col-start-3 max-mobile:row-start-1",
+            open && "rotate-90",
+          )}
+          aria-hidden="true"
+        />
+      )}
     </>
   );
 }
 
-function runSummary(runs: RunEntry[], name: EntityName, instance: string | null) {
-  const [first] = runs;
-  const { execution, handler } = first.run;
-  const handlerName = <code>{lastDotSegment(handler.handler_method)}</code>;
-  let title: React.ReactNode = handlerName;
-  let dot: Mark = "good";
-  let flag: React.ReactNode = null;
-  const refused = runs.reduce((sum, entry) => sum + entry.run.execution.refused_call_count, 0);
-  if (isFailedRun(first.run)) {
-    const timedOut = execution.status === "timed_out";
-    title = (
-      <>
-        {timedOut ? "Timed out" : "Failed"}: {handlerName}
-      </>
-    );
-    dot = "bad";
-    if (execution.error_type && !timedOut) flag = <Flag tone="bad">{execution.error_type}</Flag>;
-  } else {
-    if (execution.status === "cancelled") {
-      title = <>{handlerName} was cancelled</>;
-      dot = "idle";
-    } else if (execution.status === "skipped") {
-      title = <>{handlerName} was skipped</>;
-      dot = "idle";
-    }
-    if (refused > 0) {
-      dot = "warn";
-      flag = <Flag tone="warn">{pluralize(refused, "call")} refused</Flag>;
-    }
+/** The handler as a row's title, which is bold. In a sentence it's `HandlerName`, in code font. */
+const HandlerTitle = ({ method }: { method: string }) => <b className="font-semibold">{lastDotSegment(method)}</b>;
+
+/** What a run's handler did, beyond its name: nothing for one that finished. */
+function resultWords(run: AppRun, count: number): string | null {
+  const times = count > 1 ? ` ${count} times` : "";
+  switch (run.execution.status) {
+    case "error":
+      return `failed${times}`;
+    case "timed_out":
+      return `timed out${times}`;
+    case "cancelled":
+      return "was cancelled";
+    case "skipped":
+      return "was skipped";
+    case "success":
+      return null;
   }
+}
+
+interface RunSummaryProps {
+  runs: RunEntry[];
+  trigger: Sentence;
+  /** Named when the list covers several. */
+  instance: string | null;
+  nowMs: number;
+  open: boolean;
+}
+
+function RunSummary({ runs, trigger, instance, nowMs, open }: RunSummaryProps) {
+  const [{ run, repeats }] = runs;
+  const { execution, handler } = run;
+  const failed = isFailedRun(run);
+  const refused = runs.reduce((sum, entry) => sum + entry.run.execution.refused_call_count, 0);
   const total = runs.reduce((sum, entry) => sum + entry.run.call_count, 0);
-  const made = total === 0 ? "Made no calls" : `Made ${pluralize(total, "call")}`;
+  const count = repeats?.count ?? runs.length;
+  const result = resultWords(run, count);
+  const calls = total === 0 ? "no calls" : pluralize(total, "call");
+
+  let mark: Mark = "good";
+  let flag: ReactNode = null;
+  if (failed) {
+    mark = "bad";
+    if (execution.error_type && execution.status !== "timed_out") flag = <Flag tone="bad">{execution.error_type}</Flag>;
+  } else if (refused > 0) {
+    mark = "warn";
+    flag = <Flag tone="warn">{pluralize(refused, "call")} refused</Flag>;
+  } else if (result) {
+    mark = "note";
+  }
   return (
     <RowSummary
       ts={execution.execution_start_ts}
-      dot={dot}
+      mark={mark}
+      open={open}
       title={
         <>
-          {title}
-          {runs.length > 1 && ` ×${runs.length}`}
+          <HandlerTitle method={handler.handler_method} />
+          {result && <> {failed ? <Flag tone="bad">{result}</Flag> : result}</>}
+          {!failed && count > 1 && ` ×${count}`}
+          {instance && <span className="text-[var(--look-ink-dim)]"> {instance}</span>}
         </>
       }
       line={
         <>
-          {instance && `${instance}. `}
-          <SentenceText sentence={triggerSentence(first.run, name)} />. {made}
+          <SentenceText sentence={trigger} />. {repeats ? "The latest made" : "Made"} {calls}
+          {repeats && `. First ${whenWords(repeats.first_ts, nowMs)}`}
         </>
       }
       flag={flag}
@@ -166,80 +194,129 @@ function runSummary(runs: RunEntry[], name: EntityName, instance: string | null)
   );
 }
 
+interface OpenedRowProps {
+  row: Extract<ActivityRow, { kind: "run" }>;
+  scopeKey: string;
+  nowMs: number;
+  /** What opens for one run. */
+  children: (entry: RunEntry) => ReactNode;
+}
+
+/** What opens under a row of runs: the only one, or a stepper through them. */
+function OpenedRow({ row: { runs }, scopeKey, nowMs, children }: OpenedRowProps) {
+  const [first] = runs;
+  if (first.repeats) {
+    return (
+      <FailureRepeats key={scopeKey} latest={first} nowMs={nowMs}>
+        {children}
+      </FailureRepeats>
+    );
+  }
+  if (runs.length > 1) {
+    return (
+      <QuickRepeats runs={runs} nowMs={nowMs}>
+        {children}
+      </QuickRepeats>
+    );
+  }
+  return children(first);
+}
+
 interface RowsProps {
   rows: ActivityRow[];
-  openKey: string | null;
-  onToggle: (key: string) => void;
+  /** The time range. A new one has other failures to step through, so stepping starts over. */
+  scopeKey: string;
+  openKeys: readonly string[];
+  onToggle: (row: ActivityRow) => void;
   name: EntityName;
+  attributes: ReadonlyMap<number, string>;
+  nowMs: number;
   appKey: string;
   allInstances: boolean;
 }
 
-function Rows({ rows, openKey, onToggle, name, appKey, allInstances }: RowsProps) {
+function Rows({ rows, scopeKey, openKeys, onToggle, name, attributes, nowMs, appKey, allInstances }: RowsProps) {
+  const attributeOf = ({ kind, id }: RunEntry["run"]["handler"]) =>
+    kind === "handler" ? (attributes.get(id) ?? null) : null;
+
+  const openedRun = (entry: RunEntry) => {
+    const { handler, execution } = entry.run;
+    const instance = allInstances ? null : entry.instance_name;
+    const from = executionPath(appKey, urlKindFor(handler.kind), handler.id, execution.execution_id ?? "", {
+      instance,
+    });
+    return <OpenedRun entry={entry} name={name} attribute={attributeOf(handler)} from={from} />;
+  };
+
   return (
     <Panel>
       {rows.map((row) => {
         if (row.kind === "note") {
           return (
-            <div key={row.key} className={RAIL_CLASS}>
-              <div className={cn("grid", ROW_CLASS)} data-testid="activity-note">
-                <RowSummary
-                  quiet
-                  ts={row.ts}
-                  dot="note"
-                  title={allInstances && row.instance ? `${row.text} (${row.instance})` : row.text}
-                  line={row.detail}
-                />
-              </div>
+            <div
+              key={row.key}
+              className={cn("grid border-t border-[var(--look-line)] first:border-t-0", ROW_CLASS)}
+              data-testid="activity-note"
+            >
+              <RowSummary
+                ts={row.ts}
+                mark="note"
+                title={allInstances && row.instance ? `${row.text} (${row.instance})` : row.text}
+                line={row.detail}
+              />
             </div>
           );
         }
-        const open = openKey === row.key;
+        const open = openKeys.includes(row.key);
         if (row.kind === "miss") {
           const { handler, instance_name: instance } = row.entry;
           return (
-            <div key={row.key} className={RAIL_CLASS}>
-              <OpenRow
-                open={open}
-                onToggle={() => onToggle(row.key)}
-                className={ROW_CLASS}
-                testId="activity-miss"
-                summary={
-                  <RowSummary
-                    quiet
-                    ts={row.ts}
-                    dot="miss"
-                    title={
-                      <>
-                        <code>{lastDotSegment(handler.handler_method)}</code> did not pass filter
-                      </>
-                    }
-                    line={allInstances ? instance : undefined}
-                  />
-                }
-              >
-                <OpenedMiss entry={row.entry} name={name} />
-              </OpenRow>
-            </div>
+            <OpenRow
+              key={row.key}
+              open={open}
+              onToggle={() => onToggle(row)}
+              className={ROW_CLASS}
+              testId="activity-miss"
+              summary={
+                <RowSummary
+                  ts={row.ts}
+                  mark="miss"
+                  open={open}
+                  title={
+                    <>
+                      <code>{lastDotSegment(handler.handler_method)}</code> did not pass filter
+                    </>
+                  }
+                  line={allInstances ? instance : undefined}
+                />
+              }
+            >
+              <OpenedMiss entry={row.entry} name={name} attribute={attributeOf(handler)} />
+            </OpenRow>
           );
         }
         const [first] = row.runs;
-        const { kind, id } = first.run.handler;
-        const from = executionPath(appKey, urlKindFor(kind), id, first.run.execution.execution_id ?? "", {
-          instance: allInstances ? null : first.instance_name,
-        });
         return (
-          <div key={row.key} className={RAIL_CLASS}>
-            <OpenRow
-              open={open}
-              onToggle={() => onToggle(row.key)}
-              className={ROW_CLASS}
-              testId="activity-run"
-              summary={runSummary(row.runs, name, allInstances ? first.instance_name : null)}
-            >
-              <OpenedRun runs={row.runs} name={name} from={from} />
-            </OpenRow>
-          </div>
+          <OpenRow
+            key={row.key}
+            open={open}
+            onToggle={() => onToggle(row)}
+            className={ROW_CLASS}
+            testId="activity-run"
+            summary={
+              <RunSummary
+                runs={row.runs}
+                trigger={triggerSentence(first.run, name, attributeOf(first.run.handler))}
+                instance={allInstances ? first.instance_name : null}
+                nowMs={nowMs}
+                open={open}
+              />
+            }
+          >
+            <OpenedRow row={row} scopeKey={scopeKey} nowMs={nowMs}>
+              {openedRun}
+            </OpenedRow>
+          </OpenRow>
         );
       })}
     </Panel>
@@ -254,8 +331,8 @@ interface ActivityProps {
   nowMs: number;
   filters: ActivityFilters;
   onFilter: (filters: Partial<ActivityFilters>) => void;
-  /** A run that's listed whatever the list leaves out: the one a link named, else the one the headline is about. */
-  pinned: RunEntry | null;
+  /** Its row starts open. With no filter picked it's listed even when the list leaves it out, as for an older run. */
+  pinned: PinnedRun | null;
   allInstances: boolean;
 }
 
@@ -287,6 +364,7 @@ export function Activity({
           search: query || undefined,
           routine: handler !== null,
           missReason: "filter",
+          foldFailures: true,
           limit: PAGE_SIZE,
           cursor: pageParam,
         },
@@ -306,20 +384,17 @@ export function Activity({
 
   const unfiltered = handler === null && show.length === 0 && !query;
   const listed: TimelineEntry[] = timeline.data?.pages.flatMap((page) => page.entries) ?? [];
-  if (
-    pinned &&
-    unfiltered &&
-    !listed.some((entry) => entry.type === "run" && runKey(entry.run) === runKey(pinned.run))
-  ) {
-    const after = listed.findIndex((entry) => entry.ts < pinned.ts);
-    listed.splice(after === -1 ? listed.length : after, 0, pinned);
-  }
-  const rows = activityRows(listed, name);
-  const pinnedId = pinned?.run.execution.execution_id;
-  const defaultOpen = pinnedId ? findRun(rows, pinnedId) : null;
+  const { entries, openId } = withPinned(listed, pinned, unfiltered);
+  const rows = activityRows(entries, name);
+  const pinnedRow = openId ? findRun(rows, openId) : null;
   // `undefined` until the reader opens or closes a row; until then the pinned run is the open one.
-  const [toggled, setToggled] = useState<string | null | undefined>(undefined);
-  const openKey = toggled === undefined ? defaultOpen : toggled;
+  const [picks, setPicks] = useState<Opened[] | undefined>(undefined);
+  const opened = picks ?? (pinnedRow ? [openedRow(pinnedRow)] : []);
+  const openKeys = opened.flatMap((pick) => findOpened(rows, pick) ?? []);
+  const toggle = (row: ActivityRow) => {
+    const others = opened.filter((pick) => findOpened(rows, pick) !== row.key);
+    setPicks(openKeys.includes(row.key) ? others : [...opened, openedRow(row)]);
+  };
 
   const handlers = counts.data?.handlers ?? [];
   const picked = handlers.filter((entry) => handler === null || entry.handler_method === handler);
@@ -344,21 +419,12 @@ export function Activity({
   for (const entry of handlers) {
     if (entry.routine > 0) routine.set(entry.handler_method, (routine.get(entry.handler_method) ?? 0) + entry.routine);
   }
-  const notListed = unfiltered
-    ? [...routine].map(([method, count]) => ({
-        key: method,
-        text: (
-          <>
-            {count} of <code>{lastDotSegment(method)}</code>
-          </>
-        ),
-        onSelect: () => onFilter({ handler: method }),
-      }))
-    : [];
   const losses = Object.values(timeline.data?.pages[0]?.live_losses ?? {}).reduce((total, n) => total + n, 0);
   const found = rows.some((row) => row.kind !== "note") || (show.includes("restart") && rows.length > 0);
 
-  let list: React.ReactNode;
+  const attributes = watchedAttributes(lines);
+
+  let list: ReactNode;
   if (timeline.isError) {
     list = <ErrorAlert data-testid="activity-error">Couldn't read the activity: {timeline.error.message}</ErrorAlert>;
   } else if (!timeline.data) {
@@ -366,7 +432,8 @@ export function Activity({
   } else {
     list = (
       <>
-        {!found && (
+        {/* Unfiltered, a list of only starts and restarts speaks for itself. */}
+        {!found && (!unfiltered || rows.length === 0) && (
           <NothingMatches>
             {unfiltered ? "Nothing ran in this time range." : "Nothing matches in this time range."}
           </NothingMatches>
@@ -376,9 +443,12 @@ export function Activity({
             <DayHeading>{day}</DayHeading>
             <Rows
               rows={dayRows}
-              openKey={openKey}
-              onToggle={(key) => setToggled(openKey === key ? null : key)}
+              scopeKey={scope.key.join()}
+              openKeys={openKeys}
+              onToggle={toggle}
               name={name}
+              attributes={attributes}
+              nowMs={nowMs}
               appKey={appKey}
               allInstances={allInstances}
             />
@@ -434,7 +504,23 @@ export function Activity({
           testId="activity-search"
         />
       </FilterRow>
-      <NotListed lead="routine runs with no problems" items={notListed} />
+      {unfiltered && routine.size > 0 && (
+        <p className="mt-0 mb-2.5 text-[15px] text-[var(--look-ink-dim)]" data-testid="hidden-runs">
+          {[...routine].map(([method, count]) => (
+            <span key={method} className="block">
+              {count} successful <code>{lastDotSegment(method)}</code> {count === 1 ? "run" : "runs"} hidden.{" "}
+              <button
+                type="button"
+                className={TEXT_LINK_CLASS}
+                aria-label={`Show ${lastDotSegment(method)} runs`}
+                onClick={() => onFilter({ handler: method })}
+              >
+                Show
+              </button>
+            </span>
+          ))}
+        </p>
+      )}
       {losses > 0 && (
         <p className="mt-0 mb-2.5 text-[15px] text-[var(--look-ink-dim)]">
           Some records have been lost since Hassette started, so rows may be missing.

@@ -6,6 +6,7 @@ import { createDiagnosticsHistory, createServiceInfo, createSystemStatus } from 
 import { createTestQueryClient } from "../test/query-test-utils";
 import { renderWithAppState } from "../test/render-helpers";
 import { server } from "../test/server";
+import { OUTAGE_MIN_SECONDS } from "../utils/outage";
 import { DiagnosticsPage } from "./diagnostics";
 
 const SERVICES = [
@@ -65,6 +66,36 @@ describe("DiagnosticsPage", () => {
     expect(await findByText("Lost the connection for 6 seconds")).toBeDefined();
     expect(getByRole("heading", { level: 1 }).textContent).toBe("Hassette is working normally.");
     expect(getByTestId("diag-part-History").textContent).toContain("Working");
+  });
+
+  const serveOutage = () =>
+    server.use(
+      http.get("/api/diagnostics/history", () =>
+        HttpResponse.json(
+          createDiagnosticsHistory({
+            restarts: [
+              { type: "session_start", ts: Date.now() / 1000, session_id: 2, down_seconds: OUTAGE_MIN_SECONDS },
+            ],
+          }),
+        ),
+      ),
+    );
+
+  it("says the counts couldn't load rather than that Hassette is working after an outage", async () => {
+    serveOutage();
+    server.use(http.get("/api/diagnostics/counters", () => HttpResponse.json({ detail: "boom" }, { status: 500 })));
+    const { findByText, findByRole } = render();
+
+    expect(await findByText(/^Restarted, and was down for/)).toBeDefined();
+    expect(await findByRole("heading", { level: 1, name: "Can’t check Hassette’s history." })).toBeDefined();
+  });
+
+  it("says in the headline that Hassette was down for a while", async () => {
+    serveOutage();
+    const { findByText, getByRole } = render();
+
+    expect(await findByText(/^Restarted, and was down for/)).toBeDefined();
+    expect(getByRole("heading", { level: 1 }).textContent).toMatch(/^Hassette is working, but was down from .+M\.$/);
   });
 
   it.each([
@@ -212,18 +243,29 @@ describe("DiagnosticsPage", () => {
     const part = await findByTestId("diag-part-History");
     expect(queryByText("DatabaseService")).toBeNull();
 
-    fireEvent.click(part.querySelector("button")!);
+    fireEvent.click(part.querySelector("[role=button]")!);
 
     expect(queryByText("DatabaseService")).not.toBeNull();
   });
 
-  it("lists every counter under Details, at zero too, and names the parts without one", async () => {
+  it("lists every counter under Details, at zero too, after saying whether anything was lost", async () => {
     withCounts();
     window.history.replaceState(null, "", "/diagnostics?tab=details");
 
-    const { findByTestId, getByText } = render();
+    const { findByTestId, getByTestId } = render();
 
-    expect((await findByTestId("diag-counter")).textContent).toBe("Log lines not saved0");
-    expect(getByText(/Home Assistant, .* and Web UI and API have no counters\./)).toBeDefined();
+    expect((await findByTestId("diag-counter")).textContent).toMatch(/^Log lines not saved.*0$/);
+    expect(getByTestId("diag-verdict").textContent).toContain("Nothing was lost or failed");
+  });
+
+  it("lights up the part a link went to, then lets it go", async () => {
+    withCounts();
+    window.history.replaceState(null, "", "/diagnostics?tab=details&part=Logs");
+
+    const { findByTestId } = render();
+    const section = (await findByTestId("diag-counter")).closest("section");
+
+    expect(section?.dataset.lit).toBe("true");
+    await waitFor(() => expect(section?.dataset.lit).toBeUndefined(), { timeout: 3000 });
   });
 });

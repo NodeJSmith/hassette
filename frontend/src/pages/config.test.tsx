@@ -16,20 +16,21 @@ type ConfigOverrides = Parameters<typeof createSystemConfig>[0];
 async function renderConfig(overrides: ConfigOverrides = {}) {
   server.use(http.get("/api/config", () => HttpResponse.json(createSystemConfig(overrides))));
   const view = renderWithAppState(<ConfigPage />);
-  await view.findByTestId("headline");
+  await view.findByTestId("config-search");
   return view;
 }
 
 const headline = (view: { getByTestId: (id: string) => HTMLElement }) => view.getByTestId("headline");
 
 const FILE_SOURCE = { kind: "config_file" as const, name: "/config/hassette.toml" };
+const OWN_ADDRESS = { base_url: "http://ha.local:8123" };
 
 describe("ConfigPage headline", () => {
   it("says the latest settings are in use and how many are overridden", async () => {
-    const view = await renderConfig({ config_sources: { base_url: FILE_SOURCE } });
-    expect(headline(view).dataset.tone).toBe("good");
-    expect(headline(view).textContent).toContain("Hassette is using your latest settings.");
-    expect(headline(view).textContent).toContain("1 of its 4 settings are overridden.");
+    const view = await renderConfig({ config_values: OWN_ADDRESS, config_sources: { base_url: FILE_SOURCE } });
+    expect(view.queryByTestId("headline")).toBeNull();
+    expect(view.getByTestId("config-in-use").textContent).toContain("Hassette is using your latest settings");
+    expect(view.getByTestId("config-in-use").textContent).toContain("1 of its 4 settings are overridden.");
   });
 
   it("reports a rejected edit ahead of anything else, with the file and the mistake", async () => {
@@ -95,8 +96,54 @@ describe("ConfigPage lists", () => {
     expect(overrides.getByTestId("setting-token").textContent).toContain("Set, hidden");
   });
 
+  it("lists a setting set to its default with the defaults, and says it's also set", async () => {
+    const view = await renderConfig({ config_sources: { "database.retention_days": FILE_SOURCE } });
+    expect(view.getByTestId("config-overrides").textContent).toContain("No overrides");
+    fireEvent.click(within(view.getByTestId("config-group-History")).getByRole("button"));
+    const row = view.getByTestId("setting-database.retention_days");
+    expect(row.textContent).toContain("30 daysAlso set in /config/hassette.toml");
+  });
+
+  it("shows what a setting that follows another comes to, and which one", async () => {
+    const level = { type: "string", enum: ["DEBUG", "INFO"] };
+    const config = {
+      config_schema: {
+        type: "object",
+        properties: {
+          log_level: { ...level, ui: { group: "Logs", label: "Log level" } },
+          bus: { ...level, ui: { group: "Logs", label: "Bus log level", follows: "log_level" } },
+          api: { ...level, ui: { group: "Logs", label: "API log level", follows: "log_level" } },
+        },
+      },
+      config_values: { log_level: "INFO", bus: "INFO", api: "INFO" },
+      config_defaults: { log_level: "INFO" },
+      config_sources: { api: FILE_SOURCE },
+    };
+    const view = await renderConfig(config);
+    // Set to the same level, it no longer follows, so it's an override.
+    const overrides = within(view.getByTestId("config-overrides"));
+    expect(overrides.getByTestId("setting-api").textContent).toContain("INFODefault: INFO (from Log level)");
+
+    fireEvent.click(within(view.getByTestId("config-group-Logs")).getByRole("button"));
+    const row = view.getByTestId("setting-bus");
+    expect(row.textContent).toContain("INFO (from Log level)");
+    fireEvent.click(within(row).getByRole("button"));
+    expect(row.textContent).toContain("Can be DEBUG or INFO");
+  });
+
+  it("keeps several settings open at once", async () => {
+    const view = await renderConfig({
+      config_values: { ...OWN_ADDRESS, "database.retention_days": 14 },
+      config_sources: { base_url: FILE_SOURCE, "database.retention_days": FILE_SOURCE },
+    });
+    for (const key of ["base_url", "database.retention_days"]) {
+      fireEvent.click(within(view.getByTestId(`setting-${key}`)).getByRole("button"));
+    }
+    expect(within(view.getByTestId("config-overrides")).getAllByRole("button", { expanded: true })).toHaveLength(2);
+  });
+
   it("opens a setting to its description, official name and where it was set", async () => {
-    const view = await renderConfig({ config_sources: { base_url: FILE_SOURCE } });
+    const view = await renderConfig({ config_values: OWN_ADDRESS, config_sources: { base_url: FILE_SOURCE } });
     const row = view.getByTestId("setting-base_url");
     fireEvent.click(within(row).getByRole("button"));
     expect(row.textContent).toContain("Where Hassette finds Home Assistant.");
@@ -113,7 +160,7 @@ describe("ConfigPage lists", () => {
   });
 
   it("searches every setting and shows the official name when only it matched", async () => {
-    const view = await renderConfig({ config_sources: { base_url: FILE_SOURCE } });
+    const view = await renderConfig({ config_values: OWN_ADDRESS, config_sources: { base_url: FILE_SOURCE } });
     fireEvent.input(view.getByTestId("config-search"), { target: { value: "retention_days" } });
     expect(view.queryByTestId("config-overrides")).toBeNull();
     expect(view.getByTestId("setting-database.retention_days").textContent).toContain("database.retention_days");
@@ -123,7 +170,7 @@ describe("ConfigPage lists", () => {
 
   it("says when nothing is overridden", async () => {
     const view = await renderConfig();
-    expect(view.getByTestId("config-overrides").textContent).toContain("Nothing is overridden");
+    expect(view.getByTestId("config-overrides").textContent).toContain("No overrides");
   });
 });
 

@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { describe, expect, it, vi } from "vitest";
@@ -6,6 +6,7 @@ import { Router } from "wouter";
 import { memoryLocation } from "wouter/memory-location";
 
 import type { AppManifest, ListenerData, TimelineEntry } from "../api/endpoints";
+import { useAppStore } from "../state/store";
 import {
   createApiWrite,
   createAppRun,
@@ -18,7 +19,9 @@ import {
 } from "../test/factories";
 import { renderWithAppState } from "../test/render-helpers";
 import { server } from "../test/server";
+import { clockTime } from "../utils/day-time";
 import { AppDetailPage } from "./app-detail";
+import type { RunEntry } from "./app-detail-activity-model";
 
 vi.mock("../components/app-detail/config-tab", () => ({
   ConfigTab: ({ instanceName }: { instanceName?: string }) => <div data-testid="config-tab">{instanceName}</div>,
@@ -40,7 +43,7 @@ const listener = createListener({
   last_invoked_at: NOW - 60,
 });
 
-function run(id: string, ago: number, overrides: Partial<Parameters<typeof createExecution>[1]> = {}): TimelineEntry {
+function run(id: string, ago: number, overrides: Partial<Parameters<typeof createExecution>[1]> = {}): RunEntry {
   return {
     type: "run",
     ts: NOW - ago,
@@ -146,6 +149,31 @@ describe("AppDetailPage", () => {
     expect(screen.queryByTestId("opened-run")).toBeNull();
   });
 
+  it("shows the latest failure's traceback under the headline", async () => {
+    const entry = run("00000000-0000-7000-8000-000000000003", 90, {
+      status: "error",
+      error_type: "KeyError",
+      error_traceback: "Traceback (most recent call last):\nKeyError: 'lamp'",
+    });
+    setup({ entries: [entry] });
+    renderPage();
+    await userEvent.click(await screen.findByRole("button", { name: "Show traceback" }));
+    expect(screen.getByRole("button", { name: "Hide traceback" })).toBeDefined();
+  });
+
+  it("says so when an app has no handlers, and lists what else happened", async () => {
+    setup({
+      listeners: [],
+      entries: [
+        { type: "session_start", ts: NOW - 300, session_id: 2, previous_stopped_at: NOW - 900, down_seconds: 600 },
+      ],
+    });
+    renderPage();
+    expect(await screen.findByText("No handlers or scheduled jobs")).toBeDefined();
+    expect(await screen.findByText("Hassette restarted")).toBeDefined();
+    expect(within(screen.getByTestId("activity")).queryByTestId("nothing-matches")).toBeNull();
+  });
+
   it("opens and closes a run in place", async () => {
     setup({ entries: [goodRun] });
     renderPage();
@@ -161,7 +189,7 @@ describe("AppDetailPage", () => {
     const requests = setup();
     renderPage();
 
-    await userEvent.click(await screen.findByRole("button", { name: /on_motion\s*When/ }));
+    await userEvent.click(await screen.findByRole("button", { name: "on_motion" }));
 
     expect(screen.getByTestId("handler-details")).toBeDefined();
     await waitFor(() =>
@@ -173,10 +201,131 @@ describe("AppDetailPage", () => {
     const requests = setup();
     renderPage();
 
-    await userEvent.click(await screen.findByRole("button", { name: /143 of\s*on_motion/ }));
+    expect((await screen.findByTestId("hidden-runs")).textContent).toBe("143 successful on_motion runs hidden. Show");
+    await userEvent.click(screen.getByRole("button", { name: "Show on_motion runs" }));
 
     await waitFor(() => expect(requests.some((q) => q.get("handler") === "app.App.on_motion")).toBe(true));
     expect(requests.find((q) => q.get("include") === "run" && q.has("cursor"))).toBeUndefined();
+  });
+
+  it("says in the table what each handler's newest run called", async () => {
+    setup({ entries: [goodRun] });
+    server.use(http.get("/api/telemetry/app/:app_key/last-runs", () => HttpResponse.json([goodRun.run])));
+    renderPage();
+
+    const row = await screen.findByTestId("handler-line-on_motion");
+    await waitFor(() => expect(row.textContent).toContain("Called light.turn_on on light.hall"));
+  });
+
+  it("gives the time of the run whose calls it shows, not of a later skipped one", async () => {
+    setup({ entries: [goodRun], listeners: [{ ...listener, last_invoked_at: goodRun.ts + 7200 }] });
+    server.use(http.get("/api/telemetry/app/:app_key/last-runs", () => HttpResponse.json([goodRun.run])));
+    renderPage();
+
+    const row = await screen.findByTestId("handler-line-on_motion");
+    await waitFor(() => expect(row.textContent).toContain(clockTime(goodRun.run.execution.execution_start_ts)));
+  });
+
+  it("says in the table how many runs failed, rather than what they called", async () => {
+    setup({ listeners: [{ ...listener, failed: 2 }] });
+    renderPage();
+
+    const row = await screen.findByTestId("handler-line-on_motion");
+    expect(row.textContent).toContain("2 runs failed");
+    expect(row.textContent).not.toContain("Called");
+    await waitFor(() => expect(screen.getByTestId("headline").textContent).toContain("Both runs failed."));
+  });
+
+  describe("a failure that repeated", () => {
+    const latest = failedRun;
+    const folded = { ...latest, repeats: { count: 77, first_ts: NOW - 3000 } };
+
+    /** Serves the `nth` failure asked for, each with a call of its own, and records what was asked. */
+    function serveRepeats() {
+      const asked: string[] = [];
+      server.use(
+        http.get("/api/executions/:execution_id/repeats", ({ request, params }) => {
+          const nth = Number(new URL(request.url).searchParams.get("nth"));
+          asked.push(`${String(params.execution_id)} ${nth}`);
+          const calls = [createApiWrite({ operation: `light.call_${nth}` })];
+          return HttpResponse.json({ entry: { ...latest, run: { ...latest.run, calls } }, nth, count: 77 });
+        }),
+      );
+      return asked;
+    }
+
+    it("is one row that opens on the latest, and steps to any other", async () => {
+      setup({ entries: [folded] });
+      const asked = serveRepeats();
+      renderPage();
+
+      await waitFor(() => expect(screen.getByTestId("repeat-position").textContent).toContain("Failure 77 of 77"));
+      expect(activityRuns()).toHaveLength(1);
+      expect(activityRuns()[0].textContent).toContain("on_motion failed 77 times");
+
+      await userEvent.click(screen.getByRole("button", { name: "Previous" }));
+      await waitFor(() => expect(screen.getByTestId("opened-run").textContent).toContain("light.call_76"));
+      expect(screen.getByTestId("repeat-position").textContent).toContain("Failure 76 of 77");
+
+      await userEvent.click(screen.getByRole("button", { name: "First" }));
+      await waitFor(() => expect(screen.getByTestId("opened-run").textContent).toContain("light.call_1"));
+      await userEvent.click(screen.getByRole("button", { name: "Latest" }));
+      expect(screen.getByTestId("repeat-position").textContent).toContain("Failure 77 of 77");
+      expect(asked.map((call) => call.split(" ")[1])).toEqual(["76", "1"]);
+    });
+
+    it("goes back to the latest when the time range changes", async () => {
+      setup({ entries: [folded] });
+      serveRepeats();
+      renderPage();
+      await userEvent.click(await screen.findByRole("button", { name: "First" }));
+      await waitFor(() => expect(screen.getByTestId("repeat-position").textContent).toContain("Failure 1 of 77"));
+
+      act(() => useAppStore.setState({ timePreset: "7d" }));
+
+      await waitFor(() => expect(screen.getByTestId("repeat-position").textContent).toContain("Failure 77 of 77"));
+    });
+
+    it("steps from the failure asked for, even before it's loaded", async () => {
+      setup({ entries: [folded] });
+      const asked = serveRepeats();
+      renderPage();
+      const previous = await screen.findByRole("button", { name: "Previous" });
+
+      fireEvent.click(previous);
+      fireEvent.click(previous);
+
+      await waitFor(() => expect(asked.map((call) => call.split(" ")[1])).toContain("75"));
+    });
+
+    it("says its call count is the latest's", async () => {
+      setup({ entries: [folded] });
+      renderPage();
+
+      await waitFor(() => expect(activityRuns()[0].textContent).toContain("The latest made"));
+    });
+
+    it("asks for nothing past either end", async () => {
+      setup({ entries: [folded] });
+      const asked = serveRepeats();
+      renderPage();
+
+      const next = await screen.findByRole("button", { name: "Next" });
+      expect(next.getAttribute("aria-disabled")).toBe("true");
+      await userEvent.click(next);
+      expect(asked).toEqual([]);
+    });
+  });
+
+  it("opens quick repeats one at a time, the latest first", async () => {
+    setup({ entries: [run("newer", 60), run("older", 62)] });
+    renderPage();
+    await userEvent.click(await waitFor(() => within(activityRuns()[0]).getByRole("button", { expanded: false })));
+
+    expect(screen.getByTestId("repeat-position").textContent).toContain("Run 2 of 2");
+    await userEvent.click(screen.getByRole("button", { name: "Previous" }));
+    expect(screen.getByTestId("repeat-position").textContent).toContain("Run 1 of 2");
+    expect(screen.getAllByTestId("opened-run")).toHaveLength(1);
   });
 
   it("rewrites a handler link to the app's page with that handler picked", async () => {
@@ -247,7 +396,7 @@ describe("AppDetailPage", () => {
     renderPage();
 
     expect(await screen.findByTestId("instance-picker")).toBeDefined();
-    await waitFor(() => expect(activityRuns()[0].textContent).toContain("inst_0."));
+    await waitFor(() => expect(activityRuns()[0].textContent).toContain("inst_0"));
   });
 
   describe("a scheduled job's line", () => {
@@ -344,12 +493,8 @@ describe("AppDetailPage", () => {
       await screen.findByTestId("instance-picker");
       expect(status()).toBe("1 of 3 running. kitchen is stopped. porch failed.");
       const buttons = within(screen.getByTestId("action-buttons")).getAllByRole("button");
-      expect(buttons.map((button) => button.textContent)).toEqual([
-        "Start 2 not running",
-        "Reload 2 of 3",
-        "Stop all 3",
-      ]);
-      expect(screen.getByTestId("btn-debug-capture").textContent).toBe("Capture debug logs for all 3");
+      expect(buttons.map((button) => button.textContent)).toEqual(["Start 2 not running", "Reload 2 of 3", "Stop all"]);
+      expect(screen.getByTestId("btn-debug-capture").textContent).toBe("Capture debug logs for all");
       expect(screen.getByTestId("debug-partial").textContent).toBe("Already on for hall.");
     });
 

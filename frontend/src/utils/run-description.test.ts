@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { createApiWrite, createAppRun, createExecution } from "../test/factories";
-import { calledParts, runIcon, scheduleSentence, sentenceText, triggerSentence } from "./run-description";
+import { calledParts, scheduleSentence, sentenceText, startIcon, triggerSentence } from "./run-description";
 
 const NAMES: Record<string, string> = {
   "binary_sensor.stair_motion": "Stair motion",
@@ -34,18 +34,33 @@ describe("triggerSentence", () => {
   it("says a button was used, not its timestamp state", () => {
     const run = stateChange("input_button.doorbell", "2026-01-01T00:00:00", "2026-01-02T00:00:00");
     expect(sentenceText(triggerSentence(run, name))).toBe("Doorbell was used");
-    expect(runIcon(run)).toBe("press");
+    expect(startIcon(run)).toBe("press");
   });
 
-  it("names an event that is about no entity", () => {
-    const run = handlerRun({ trigger: { topic: "hass.event.zha_event" } });
-    expect(sentenceText(triggerSentence(run, name))).toBe("zha_event was sent");
+  it.each([
+    ["hass.event.zha_event", "zha_event was sent"],
+    ["constructor", "constructor was sent"],
+  ])("names an event that is about no entity: %s", (topic, expected) => {
+    const run = handlerRun({ trigger: { topic } });
+    expect(sentenceText(triggerSentence(run, name))).toBe(expected);
+  });
+
+  it("names the attribute the handler watches, since the recorded state may not have changed", () => {
+    const run = stateChange("light.hall", "on", "on");
+    expect(sentenceText(triggerSentence(run, name, "brightness"))).toBe("Hall's brightness attribute changed");
+  });
+
+  it("shows an entity with no name by its id, in code", () => {
+    expect(triggerSentence(stateChange("sensor.attic", null, "20"), name)).toEqual([
+      { code: "sensor.attic" },
+      " is 20",
+    ]);
   });
 
   it("says a manual run was started by hand", () => {
     const run = createAppRun({ execution: createExecution("job", { trigger_mode: "manual" }) });
     expect(sentenceText(triggerSentence(run, name))).toBe("Started by hand");
-    expect(runIcon(run)).toBe("press");
+    expect(startIcon(run)).toBe("press");
   });
 });
 
@@ -54,7 +69,7 @@ describe("scheduleSentence", () => {
     ["every", "300s", "Every 5 minutes"],
     ["every", "60s", "Every minute"],
     ["every", "90s", "Every 90 seconds"],
-    ["after", "7200s", "2 hours after it was scheduled"],
+    ["after", "7200s", "Once, after 2 hours"],
     ["daily", "06:30", "At 6:30 AM every day"],
     ["once", "18:00", "Once at 6:00 PM"],
     ["once", "2026-01-05T00:15:00-06:00[America/Chicago]", "Once at 12:15 AM"],
@@ -65,7 +80,7 @@ describe("scheduleSentence", () => {
     ["entity_time", "light.porch -1800s daily", "30 minutes before the time in Porch"],
     ["entity_time", "light.porch", "At the time in Porch"],
     ["entity_time", "light.porch +1800s", "30 minutes after the time in Porch"],
-    ["entity_time", "light.porch.next_dawn daily", "At the time in Porch"],
+    ["entity_time", "light.porch.next_dawn daily", "At the time in Porch's next_dawn attribute"],
   ])("puts %s %s into words", (label, detail, expected) => {
     expect(sentenceText(scheduleSentence(label, detail, name))).toBe(expected);
   });
@@ -78,15 +93,15 @@ describe("scheduleSentence", () => {
 describe("calledParts", () => {
   const call = (id: string, operation = "light.turn_off") => createApiWrite({ operation, target: { entity_id: [id] } });
 
-  it("names the action and the device", () => {
+  it("names the action and the entity", () => {
     expect(sentenceText(calledParts([call("light.stair_ceiling")], 1, name))).toBe(
       "called light.turn_off on Stair ceiling",
     );
   });
 
-  it("names two devices and counts the rest, once per repeated call", () => {
+  it("names two entities and counts the rest, once per repeated call", () => {
     const calls = ["light.hall", "light.porch", "light.landing", "light.hall"].map((id) => call(id));
-    expect(sentenceText(calledParts(calls, 4, name))).toBe("called light.turn_off on Hall, Porch and 1 other device");
+    expect(sentenceText(calledParts(calls, 4, name))).toBe("called light.turn_off on Hall, Porch and 1 other");
   });
 
   it("counts other actions and the calls the server left out", () => {
@@ -108,17 +123,10 @@ describe("calledParts", () => {
   });
 });
 
-describe("runIcon", () => {
-  it("warns for a failed run, then for a refused call", () => {
-    const calls = [createApiWrite({ outcome: "rejected" })];
-    const failed = createAppRun({ execution: createExecution("handler", { status: "timed_out" }), calls });
-    expect(runIcon(failed)).toBe("bad");
-    expect(runIcon(createAppRun({ calls }))).toBe("warn");
-  });
-
+describe("startIcon", () => {
   it("tells a repeating job from a timed one", () => {
     const execution = createExecution("job");
-    expect(runIcon(createAppRun({ execution, trigger_type: "interval" }))).toBe("timer");
-    expect(runIcon(createAppRun({ execution, trigger_type: "cron" }))).toBe("clock");
+    expect(startIcon(createAppRun({ execution, trigger_type: "interval" }))).toBe("timer");
+    expect(startIcon(createAppRun({ execution, trigger_type: "cron" }))).toBe("clock");
   });
 });

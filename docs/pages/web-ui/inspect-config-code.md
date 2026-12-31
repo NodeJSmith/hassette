@@ -8,18 +8,18 @@ The web UI shows what configuration Hassette is running with and what the app co
 
 ![Global configuration page](../../_static/web_ui_config.png)
 
-The **Config** page, in the sidebar, is read-only. It opens with a headline that says whether Hassette is using your latest edit:
+The **Config** page, in the sidebar, is read-only. The top of the page says whether Hassette is using your latest edit:
 
-| Headline | What it means |
+| It says | What it means |
 |---|---|
 | Hassette is using your latest settings. | It also says when they were last read and how many are overridden. |
 | Your last edit isn't being used. | A reload rejected the edit, so Hassette kept the settings it had. The page shows the file and the mistake. |
 | Your last edit hasn't been read. | A config file was saved or deleted since Hassette last read its settings. Pick [Reload changed](manage-apps.md#reload-changed) on Apps. |
 | 1 change needs a restart. | A setting changed that only takes effect at startup. Its row shows the value in use, with the new one under it. |
 
-Under the headline are two lists. **Overrides** holds every setting that a config file, an environment variable, a command-line flag, or the code that starts Hassette has set, with its default underneath where there is one. **Defaults** holds the rest, in closed groups such as `Home Assistant`, `History`, and `Logs`. Open a group to see its settings.
+Below that are two lists. **Overrides** holds every setting that a config file, an environment variable, a command-line flag, or the code that starts Hassette has set to something other than its default, with the default underneath where there is one. A setting with a change waiting for a restart is listed there too. **Defaults** holds the rest, in closed groups such as `Home Assistant`, `History`, and `Logs`. Open a group to see its settings. A setting that was set to its default value stays in **Defaults**, with a note such as "Also set in hassette.toml".
 
-Each setting goes by a plain name. Open it to see what it does, its name in `hassette.toml`, and, for an override, where it was set. A secret that is set reads `Set, hidden`: the value never reaches the browser.
+Each setting goes by a plain name. Open it to see what it does, its name in `hassette.toml`, and, when something set it, where. A setting that accepts only a few values lists them. One that takes its value from another setting names it, such as `INFO (from Log level)`. A secret that is set reads `Set, hidden`: the value never reaches the browser.
 
 The search box covers every setting by plain name, name in `hassette.toml`, description, and value.
 
@@ -33,7 +33,7 @@ See [Configuration](../core-concepts/configuration/index.md) for the full settin
 
 The **Config** tab on an app's page is read-only. It lists the app's settings by their names in code, each with the description its author wrote on the field, then the settings every app has, such as `log_level` and `autostart`.
 
-**Overrides** holds what someone set, plus what the app requires, since that has no default. Each row shows the value, with the default under it when there is one, and says where it was set when that isn't the config file. `autostart` is listed there only when it's off, and its row doesn't say where it was set. **Defaults** holds the rest. With every instance picked in the page's Instance dropdown, a row lists each instance with its own value where they differ. With one picked, the tab shows only that instance.
+**Overrides** holds what someone set to something other than its default, plus what the app requires, since that has no default. Each row shows the value, with the default under it when there is one, and says where it was set when that isn't the config file. A setting that was set to its default value stays in **Defaults**, with a note that it's also set. A setting that accepts only a few values lists them when you open it. `autostart` is listed there only when it's off, and its row doesn't say where it was set. **Defaults** holds the rest. A level or behavior the app leaves unset shows what Hassette uses, such as `INFO (Hassette default)`. With every instance picked in the page's Instance dropdown, a row lists each instance with its own value where they differ. With one picked, the tab shows only that instance.
 
 A running instance shows every declared field with the value it is using, including values read from environment variables through `env_prefix`. An instance that isn't running shows what its config entry sets, with the rest at their defaults, and the tab says so.
 

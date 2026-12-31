@@ -75,8 +75,8 @@ class UnsavedSlice:
 
 UNRECORDED_ANSWERS = CounterSubject(
     HassettePart.HOME_ASSISTANT,
-    "Calls whose answer wasn't recorded",
-    "The call was sent, but Hassette stopped waiting to record what Home Assistant said.",
+    "Calls with an unknown result",
+    "The call was sent, but the run can't show whether it worked.",
 )
 FAILED_ERROR_HANDLERS = CounterSubject(
     HassettePart.EVENTS_AND_HANDLERS,
@@ -84,12 +84,12 @@ FAILED_ERROR_HANDLERS = CounterSubject(
     "An app's own error handler raised an error or ran out of time.",
 )
 UNSAVED_RUNS = CounterSubject(
-    HassettePart.HISTORY, "Runs not saved", "These runs still happened, but Apps and App Detail don't show them."
+    HassettePart.HISTORY, "Runs not saved", "A handler or job ran, but Apps and the app's page don't show that run."
 )
 UNSAVED_CALLS = CounterSubject(
     HassettePart.HISTORY,
     "Calls to Home Assistant not saved",
-    "These calls were still sent, but the run doesn't list them.",
+    "The call was sent, but the run that made it doesn't list it.",
 )
 UNSAVED_CHANGES = CounterSubject(
     HassettePart.HISTORY,
@@ -98,11 +98,11 @@ UNSAVED_CHANGES = CounterSubject(
 )
 UNSAVED_MISSES = CounterSubject(
     HassettePart.HISTORY,
-    "Events that didn't pass a filter, not saved",
-    "Activity may be missing a \u201cdid not pass filter\u201d row.",
+    "Filtered-out events not saved",
+    "An app's Activity may be missing a \u201cdid not pass filter\u201d row.",
 )
 UNSAVED_FREEZES = CounterSubject(HassettePart.HISTORY, "Freezes not saved", "The number of freezes may be too low.")
-UNSAVED_LOG_LINES = CounterSubject(HassettePart.LOGS, "Log lines not saved", "Logs doesn't show these lines.")
+UNSAVED_LOG_LINES = CounterSubject(HassettePart.LOGS, "Log lines not saved", "Some lines are missing from Logs.")
 
 
 class PipelineCounter(Enum):

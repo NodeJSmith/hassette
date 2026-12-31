@@ -114,6 +114,13 @@ const schema11 = {
         "Server state sent once, as the first message after a WebSocket connection opens.\n\n``version`` is the server's hassette version; a client can compare it with its own to detect an upgrade.",
       properties: {
         uptime_seconds: { title: "Uptime Seconds", type: "number" },
+        started_at: {
+          anyOf: [{ type: "number" }, { type: "null" }],
+          default: null,
+          description:
+            "When Hassette last started (Unix epoch seconds), equal to the restart's time in the recorded history.\n\n``None`` before that's recorded, and from a server released before this field existed.",
+          title: "Started At",
+        },
         entity_count: { title: "Entity Count", type: "integer" },
         app_count: {
           description:
@@ -1429,6 +1436,13 @@ const schema19 = {
     "Server state sent once, as the first message after a WebSocket connection opens.\n\n``version`` is the server's hassette version; a client can compare it with its own to detect an upgrade.",
   properties: {
     uptime_seconds: { title: "Uptime Seconds", type: "number" },
+    started_at: {
+      anyOf: [{ type: "number" }, { type: "null" }],
+      default: null,
+      description:
+        "When Hassette last started (Unix epoch seconds), equal to the restart's time in the recorded history.\n\n``None`` before that's recorded, and from a server released before this field existed.",
+      title: "Started At",
+    },
     entity_count: { title: "Entity Count", type: "integer" },
     app_count: {
       description:
@@ -1538,34 +1552,88 @@ function validate14(data, { instancePath = "", parentData, parentDataProperty, r
                     var valid2 = true;
                   }
                   if (valid2) {
-                    if (data1.entity_count !== undefined) {
-                      let data3 = data1.entity_count;
+                    if (data1.started_at !== undefined) {
+                      let data3 = data1.started_at;
                       const _errs8 = errors;
-                      if (!(typeof data3 == "number" && !(data3 % 1) && !isNaN(data3))) {
-                        validate14.errors = [
-                          {
-                            instancePath: instancePath + "/data/entity_count",
-                            schemaPath: "#/$defs/ConnectedData/properties/entity_count/type",
+                      const _errs9 = errors;
+                      let valid3 = false;
+                      const _errs10 = errors;
+                      if (!(typeof data3 == "number")) {
+                        const err0 = {
+                          instancePath: instancePath + "/data/started_at",
+                          schemaPath: "#/$defs/ConnectedData/properties/started_at/anyOf/0/type",
+                          keyword: "type",
+                          params: { type: "number" },
+                          message: "must be number",
+                        };
+                        if (vErrors === null) {
+                          vErrors = [err0];
+                        } else {
+                          vErrors.push(err0);
+                        }
+                        errors++;
+                      }
+                      var _valid0 = _errs10 === errors;
+                      valid3 = valid3 || _valid0;
+                      if (!valid3) {
+                        const _errs12 = errors;
+                        if (data3 !== null) {
+                          const err1 = {
+                            instancePath: instancePath + "/data/started_at",
+                            schemaPath: "#/$defs/ConnectedData/properties/started_at/anyOf/1/type",
                             keyword: "type",
-                            params: { type: "integer" },
-                            message: "must be integer",
-                          },
-                        ];
+                            params: { type: "null" },
+                            message: "must be null",
+                          };
+                          if (vErrors === null) {
+                            vErrors = [err1];
+                          } else {
+                            vErrors.push(err1);
+                          }
+                          errors++;
+                        }
+                        var _valid0 = _errs12 === errors;
+                        valid3 = valid3 || _valid0;
+                      }
+                      if (!valid3) {
+                        const err2 = {
+                          instancePath: instancePath + "/data/started_at",
+                          schemaPath: "#/$defs/ConnectedData/properties/started_at/anyOf",
+                          keyword: "anyOf",
+                          params: {},
+                          message: "must match a schema in anyOf",
+                        };
+                        if (vErrors === null) {
+                          vErrors = [err2];
+                        } else {
+                          vErrors.push(err2);
+                        }
+                        errors++;
+                        validate14.errors = vErrors;
                         return false;
+                      } else {
+                        errors = _errs9;
+                        if (vErrors !== null) {
+                          if (_errs9) {
+                            vErrors.length = _errs9;
+                          } else {
+                            vErrors = null;
+                          }
+                        }
                       }
                       var valid2 = _errs8 === errors;
                     } else {
                       var valid2 = true;
                     }
                     if (valid2) {
-                      if (data1.app_count !== undefined) {
-                        let data4 = data1.app_count;
-                        const _errs10 = errors;
+                      if (data1.entity_count !== undefined) {
+                        let data4 = data1.entity_count;
+                        const _errs14 = errors;
                         if (!(typeof data4 == "number" && !(data4 % 1) && !isNaN(data4))) {
                           validate14.errors = [
                             {
-                              instancePath: instancePath + "/data/app_count",
-                              schemaPath: "#/$defs/ConnectedData/properties/app_count/type",
+                              instancePath: instancePath + "/data/entity_count",
+                              schemaPath: "#/$defs/ConnectedData/properties/entity_count/type",
                               keyword: "type",
                               params: { type: "integer" },
                               message: "must be integer",
@@ -1573,28 +1641,49 @@ function validate14(data, { instancePath = "", parentData, parentDataProperty, r
                           ];
                           return false;
                         }
-                        var valid2 = _errs10 === errors;
+                        var valid2 = _errs14 === errors;
                       } else {
                         var valid2 = true;
                       }
                       if (valid2) {
-                        if (data1.version !== undefined) {
-                          const _errs12 = errors;
-                          if (typeof data1.version !== "string") {
+                        if (data1.app_count !== undefined) {
+                          let data5 = data1.app_count;
+                          const _errs16 = errors;
+                          if (!(typeof data5 == "number" && !(data5 % 1) && !isNaN(data5))) {
                             validate14.errors = [
                               {
-                                instancePath: instancePath + "/data/version",
-                                schemaPath: "#/$defs/ConnectedData/properties/version/type",
+                                instancePath: instancePath + "/data/app_count",
+                                schemaPath: "#/$defs/ConnectedData/properties/app_count/type",
                                 keyword: "type",
-                                params: { type: "string" },
-                                message: "must be string",
+                                params: { type: "integer" },
+                                message: "must be integer",
                               },
                             ];
                             return false;
                           }
-                          var valid2 = _errs12 === errors;
+                          var valid2 = _errs16 === errors;
                         } else {
                           var valid2 = true;
+                        }
+                        if (valid2) {
+                          if (data1.version !== undefined) {
+                            const _errs18 = errors;
+                            if (typeof data1.version !== "string") {
+                              validate14.errors = [
+                                {
+                                  instancePath: instancePath + "/data/version",
+                                  schemaPath: "#/$defs/ConnectedData/properties/version/type",
+                                  keyword: "type",
+                                  params: { type: "string" },
+                                  message: "must be string",
+                                },
+                              ];
+                              return false;
+                            }
+                            var valid2 = _errs18 === errors;
+                          } else {
+                            var valid2 = true;
+                          }
                         }
                       }
                     }
@@ -1619,7 +1708,7 @@ function validate14(data, { instancePath = "", parentData, parentDataProperty, r
           }
           if (valid0) {
             if (data.timestamp !== undefined) {
-              const _errs14 = errors;
+              const _errs20 = errors;
               if (!(typeof data.timestamp == "number")) {
                 validate14.errors = [
                   {
@@ -1632,7 +1721,7 @@ function validate14(data, { instancePath = "", parentData, parentDataProperty, r
                 ];
                 return false;
               }
-              var valid0 = _errs14 === errors;
+              var valid0 = _errs20 === errors;
             } else {
               var valid0 = true;
             }

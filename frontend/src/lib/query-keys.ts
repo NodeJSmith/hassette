@@ -25,6 +25,13 @@ export const queryKeys = {
     prefix: () => ["device-calls"] as const,
   },
   executionDetail: (executionId: string, author?: "all") => ["execution-detail", executionId, author ?? null] as const,
+  /** `refetchOn` isn't part of the request: a change in it means the answer may have changed. */
+  failureRepeat: (repeat: {
+    from: string;
+    nth: number | null;
+    since: number | null;
+    refetchOn: { latestId: string | null; total: number };
+  }) => ["failure-repeat", repeat] as const,
   timeline: {
     base: (appKey: string, instanceName: string | undefined, filters: readonly unknown[]) =>
       ["timeline", appKey, instanceName ?? null, ...filters] as const,
@@ -45,5 +52,10 @@ export const queryKeys = {
     base: (appKey: string, instanceName: string | undefined) => ["app-jobs", appKey, instanceName ?? null] as const,
     prefix: (appKey: string) => ["app-jobs", appKey] as const,
   },
+  lastRuns: {
+    base: (appKey: string, instanceName: string | undefined) => ["last-runs", appKey, instanceName ?? null] as const,
+    prefix: (appKey: string) => ["last-runs", appKey] as const,
+  },
+  restarts: () => ["restarts"] as const,
   diagnosticsDatabase: () => ["diagnostics-database"] as const,
 };

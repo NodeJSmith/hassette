@@ -219,3 +219,15 @@ class TestOldExecutionPathRemoved:
         assert "/api/logs/by-execution/{execution_id}" not in paths, (
             "old by-execution path must not appear in OpenAPI spec after removal"
         )
+
+
+async def test_repeats_of_a_run_with_no_failure_on_record_is_a_404(
+    client: "AsyncClient", mock_hassette: MagicMock
+) -> None:
+    lookup = AsyncMock(return_value=None)
+    mock_hassette.telemetry_query_service.get_failure_repeat = lookup
+
+    data = await get_json(client, "/api/executions/run-1/repeats?nth=3&since=5", expect_status=404)
+
+    assert data["code"] == "not_found"
+    lookup.assert_awaited_once_with("run-1", nth=3, since=5.0)

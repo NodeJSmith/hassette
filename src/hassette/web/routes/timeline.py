@@ -90,6 +90,13 @@ async def get_timeline(
         ),
     ] = True,
     miss_reason: MissReasonQuery = None,
+    fold_failures: Annotated[
+        bool,
+        Query(
+            description="Of the runs of one handler or job that failed with the same error, list only the newest, "
+            "with how many there are in its repeats. Ignored with search."
+        ),
+    ] = False,
     limit: LimitQuery = TIMELINE_DEFAULT_LIMIT,
     cursor: Annotated[str | None, Query(description="The previous page's next_cursor.")] = None,
 ) -> TimelineResponse:
@@ -109,6 +116,7 @@ async def get_timeline(
         named_entities=entities_named(hassette, search),
         routine=routine,
         miss_reasons=miss_reason or (),
+        fold_failures=fold_failures,
     )
     try:
         entries, next_cursor = await telemetry.get_timeline(filters, limit=limit, cursor=cursor)

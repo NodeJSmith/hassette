@@ -16,12 +16,14 @@ function withHomeAssistant(connected: boolean) {
 }
 
 describe("ConnectionIndicator", () => {
-  it("says Connected when both links are up, and links to Diagnostics", () => {
+  it("is only a dot when both links are up, still says Connected, and links to Diagnostics", () => {
     const { getByTestId, getByRole } = renderWithAppState(<ConnectionIndicator />, {
       storeOverrides: { connection: "connected" },
     });
     expect(getByTestId("ws-indicator").getAttribute("role")).toBe("status");
     expect(getByTestId("ws-indicator").textContent).toBe("Connected");
+    expect(getByTestId("health-label").className).toBe("sr-only");
+    expect(getByTestId("ws-indicator").getAttribute("title")).toBe("Connected");
     expect(getByRole("link").getAttribute("href")).toBe("/diagnostics");
   });
 
@@ -43,6 +45,7 @@ describe("ConnectionIndicator", () => {
     withHomeAssistant(false);
     const { getByTestId } = renderWithAppState(<ConnectionIndicator />, { storeOverrides: { connection } });
     expect(getByTestId("health-label").textContent).toBe(label);
+    expect(getByTestId("health-label").className).not.toContain("sr-only");
   });
 
   it("shows the WebSocket URL being tried only while unreachable", () => {

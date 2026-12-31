@@ -1,11 +1,11 @@
 /** What opens under an Activity row: a run's trigger, what it logged and its calls, or a near miss's filter. */
 
-import { useQueries } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { type ReactNode, useState } from "react";
 
 import { type ApiWrite, getExecutionDetail, type LogEntry } from "@/api/endpoints";
 import { LogsAroundLink } from "@/components/new-look/logs-around-link";
-import { Device, refusalReason, SentenceText } from "@/components/new-look/run-text";
+import { Entity, refusalReason, SentenceText } from "@/components/new-look/run-text";
 import { TEXT_LINK_CLASS } from "@/components/new-look/text-link";
 import { Traceback } from "@/components/new-look/traceback";
 import { queryKeys } from "@/lib/query-keys";
@@ -13,21 +13,24 @@ import { cn } from "@/lib/utils";
 import { clockTimeSeconds } from "@/utils/day-time";
 import { MS_PER_SECOND, pluralize } from "@/utils/format";
 import { LOG_LEVELS } from "@/utils/log-levels";
-import { callDevices, type EntityName, isRefused, type RunCause, triggerSentence } from "@/utils/run-description";
+import { callTargets, type EntityName, isRefused, type RunCause, triggerSentence } from "@/utils/run-description";
 
-import { type MissEntry, type RunEntry, runKey } from "./app-detail-activity-model";
+import type { MissEntry, RunEntry } from "./app-detail-activity-model";
 
-/** How many calls, and devices under one call, an opened run shows before "Show N more". */
+/** How many calls, and entities under one call, an opened run shows before "Show N more". */
 const CALLS_SHOWN = 8;
-const DEVICES_SHOWN = 5;
-/** How many of a group's quick repeats have their logs fetched. */
-const LOGGED_REPEATS = 10;
+const TARGETS_SHOWN = 5;
 /** Log lines are saved in batches, so an opened run this new is asked again until they've had time to land. */
 const SETTLING_SECONDS = 30;
 const SETTLING_REFETCH_MS = 3000;
 
+/**
+ * Lines up what opens under an Activity row with the row's text. It's the row's padding, its columns before the text and
+ * the gaps after them: 8 + 108 + 14 + 14 + 14 px, and on a phone 8 + 10 + 10 px.
+ */
+export const OPENED_INDENT = "ms-[158px] max-mobile:ms-[28px]";
 const OPENED_CLASS =
-  "grid grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)] gap-x-9 gap-y-5 pt-1 pb-[22px] ps-[208px] pe-2 text-sm max-mobile:grid-cols-1 max-mobile:ps-[42px]";
+  "grid grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)] gap-x-9 gap-y-5 pt-1 pb-[22px] pe-2 text-sm max-mobile:grid-cols-1";
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -74,9 +77,9 @@ function outcomeWords(call: ApiWrite): string {
 
 function CallLine({ call, name }: { call: ApiWrite; name: EntityName }) {
   const refused = isRefused(call);
-  const devices = callDevices(call, name).map((device) => (
-    <span key={device} className="block">
-      <Device>{device}</Device>
+  const targets = callTargets(call, name).map((target) => (
+    <span key={target} className="block">
+      <Entity>{target}</Entity>
     </span>
   ));
   return (
@@ -91,18 +94,14 @@ function CallLine({ call, name }: { call: ApiWrite; name: EntityName }) {
       >
         {outcomeWords(call)}
       </span>
-      <span className="col-span-full flex gap-1.5 text-[15px] text-[var(--look-ink-dim)]">
-        {devices.length > 0 ? (
-          <>
-            <span>on</span>
-            <span>
-              <Shortened items={devices} limit={DEVICES_SHOWN} />
-            </span>
-          </>
-        ) : (
-          "No device"
-        )}
-      </span>
+      {targets.length > 0 && (
+        <span className="col-span-full flex gap-1.5 text-[15px] text-[var(--look-ink-dim)]">
+          <span>on</span>
+          <span>
+            <Shortened items={targets} limit={TARGETS_SHOWN} />
+          </span>
+        </span>
+      )}
       {refused && call.outcome === "rejected" && (
         <span className="col-span-full text-[var(--look-warn)]">{refusalReason(call)}</span>
       )}
@@ -146,39 +145,26 @@ function LoggedLine({ entry }: { entry: LogEntry }) {
 }
 
 interface OpenedRunProps {
-  runs: RunEntry[];
+  entry: RunEntry;
   name: EntityName;
+  /** The attribute its handler watches, if it watches one. */
+  attribute: string | null;
   /** The address that reopens this run, for the way back from Logs. */
   from: string;
 }
 
-export function OpenedRun({ runs, name, from }: OpenedRunProps) {
-  const logged = runs.slice(0, LOGGED_REPEATS).filter((entry) => entry.run.execution.execution_id);
-  const details = useQueries({
-    queries: logged.map((entry) => {
-      const id = entry.run.execution.execution_id as string;
-      return {
-        queryKey: queryKeys.executionDetail(id),
-        queryFn: ({ signal }: { signal: AbortSignal }) => getExecutionDetail(id, signal),
-        refetchInterval: () =>
-          // Counted from when the run ended, since its last lines are written then.
-          Date.now() / MS_PER_SECOND -
-            (entry.run.execution.execution_start_ts + entry.run.execution.duration_ms / MS_PER_SECOND) <
-          SETTLING_SECONDS
-            ? SETTLING_REFETCH_MS
-            : false,
-      };
-    }),
+export function OpenedRun({ entry, name, attribute, from }: OpenedRunProps) {
+  const { execution, calls, call_count: total } = entry.run;
+  const id = execution.execution_id;
+  const endedAt = execution.execution_start_ts + execution.duration_ms / MS_PER_SECOND;
+  const detail = useQuery({
+    queryKey: queryKeys.executionDetail(id ?? ""),
+    queryFn: ({ signal }) => getExecutionDetail(id ?? "", signal),
+    enabled: Boolean(id),
+    // Counted from when the run ended, since its last lines are written then.
+    refetchInterval: () => (Date.now() / MS_PER_SECOND - endedAt < SETTLING_SECONDS ? SETTLING_REFETCH_MS : false),
   });
-  const [newest] = runs;
-  const { execution } = newest.run;
-  const calls = runs.flatMap((entry) => entry.run.calls);
-  const total = runs.reduce((sum, entry) => sum + entry.run.call_count, 0);
-  const lines = details.flatMap((query) => query.data?.logs ?? []).sort((a, b) => a.timestamp - b.timestamp);
-  const loading = details.some((query) => query.isPending);
-  const failed = details.some((query) => query.isError);
-  const expired = details.some((query) => query.data?.retention_expired);
-  const truncated = details.some((query) => query.data?.logs_truncated);
+  const lines = [...(detail.data?.logs ?? [])].sort((a, b) => a.timestamp - b.timestamp);
   // A traceback the run recorded but no log line carries, such as one whose lines have aged out.
   const traceback = execution.error_traceback;
   const showTraceback = traceback && !lines.some((line) => line.exc_info);
@@ -189,27 +175,21 @@ export function OpenedRun({ runs, name, from }: OpenedRunProps) {
       : null;
 
   let logs: ReactNode;
-  if (loading) logs = <Nothing>Loading…</Nothing>;
+  if (detail.isLoading) logs = <Nothing>Loading…</Nothing>;
   else if (lines.length > 0) logs = lines.map((line) => <LoggedLine key={line.id} entry={line} />);
-  else if (failed) logs = <Nothing>Couldn't read the logs.</Nothing>;
-  else logs = <Nothing>{expired ? "No longer kept." : "Nothing."}</Nothing>;
+  else if (detail.isError) logs = <Nothing>Couldn't read the logs.</Nothing>;
+  else logs = <Nothing>{detail.data?.retention_expired ? "No longer kept." : "Nothing."}</Nothing>;
 
   // A traceback or stack needs the whole width, so its logs go under both columns.
   const wideLogs = showTraceback || lines.some((line) => line.stack || line.exc_info);
   const logSection = (
     <Section title="Logs">
       {logs}
-      {runs.length > logged.length && (
-        <Nothing>
-          Logs of the newest {logged.length} of {runs.length} runs.
-        </Nothing>
-      )}
-      {truncated && <Nothing>There are more lines than are shown here.</Nothing>}
-      {!loading && failed && lines.length > 0 && <Nothing>Some logs couldn't be read.</Nothing>}
+      {detail.data?.logs_truncated && <Nothing>Some lines aren&rsquo;t shown.</Nothing>}
       {showTraceback && <Traceback text={traceback} />}
       {message && <Line>{message}</Line>}
       <p className="m-0 pt-1">
-        <LogsAroundLink at={execution.execution_start_ts} executionId={execution.execution_id} from={from} />
+        <LogsAroundLink at={execution.execution_start_ts} executionId={id} from={from} />
       </p>
     </Section>
   );
@@ -217,18 +197,10 @@ export function OpenedRun({ runs, name, from }: OpenedRunProps) {
   return (
     <div className={OPENED_CLASS} data-testid="opened-run">
       <div>
-        <Section title={runs.length > 1 ? "Triggers" : "Trigger"}>
-          {runs.map((entry) => (
-            <Line key={runKey(entry.run)}>
-              <SentenceText sentence={triggerSentence(entry.run, name)} />
-              {runs.length > 1 && (
-                <span className="text-[var(--look-ink-dim)]">
-                  {" "}
-                  at {clockTimeSeconds(entry.run.execution.execution_start_ts)}
-                </span>
-              )}
-            </Line>
-          ))}
+        <Section title="Trigger">
+          <Line>
+            <SentenceText sentence={triggerSentence(entry.run, name, attribute)} />
+          </Line>
         </Section>
         {!wideLogs && logSection}
       </div>
@@ -259,7 +231,13 @@ function missReason(filter: string | null | undefined): ReactNode {
   );
 }
 
-export function OpenedMiss({ entry, name }: { entry: MissEntry; name: EntityName }) {
+interface OpenedMissProps {
+  entry: MissEntry;
+  name: EntityName;
+  attribute: string | null;
+}
+
+export function OpenedMiss({ entry, name, attribute }: OpenedMissProps) {
   const { miss } = entry;
   // A near miss has no run, so its event is put into words as a run's trigger would be.
   const cause: RunCause = { execution: { kind: "handler", trigger: miss.trigger } };
@@ -268,7 +246,7 @@ export function OpenedMiss({ entry, name }: { entry: MissEntry; name: EntityName
       <div>
         <Section title="Trigger">
           <Line>
-            <SentenceText sentence={triggerSentence(cause, name)} />
+            <SentenceText sentence={triggerSentence(cause, name, attribute)} />
           </Line>
           {miss.count > 1 && (
             <Nothing>

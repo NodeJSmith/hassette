@@ -3,6 +3,7 @@
 import type { DiagnosticsHistory, Freeze } from "@/api/endpoints";
 import { clockTime } from "@/utils/day-time";
 import { nameList } from "@/utils/format";
+import { fileName } from "@/utils/setting-value";
 
 import { type CounterRow, losses } from "./counters-model";
 import { type Part, PARTS, SERVICE_IF_BROKEN } from "./parts";
@@ -29,9 +30,9 @@ export const LONG_FREEZE_SECONDS = 1;
 const MIN_SPAN_SHOWING_END_SECONDS = 60;
 
 const PREVIOUS_END: Record<string, string> = {
-  clean: "It was stopped normally.",
-  fatal: "It stopped because of a fatal error.",
-  unclean: "It didn’t shut down cleanly.",
+  clean: "Stopped normally.",
+  fatal: "Stopped because of a fatal error.",
+  unclean: "Didn’t shut down cleanly.",
 };
 
 function restartEntries(restarts: DiagnosticsHistory["restarts"]): ActivityEntry[] {
@@ -40,7 +41,7 @@ function restartEntries(restarts: DiagnosticsHistory["restarts"]): ActivityEntry
     const length = down === null || down === undefined ? null : lengthText(down);
     const missed = length
       ? "Handlers and jobs didn’t run during that time."
-      : "Handlers and jobs didn’t run while it was down.";
+      : "Handlers and jobs didn’t run while Hassette was down.";
     return {
       key: `restart-${restart.session_id}`,
       ts: restart.ts,
@@ -59,7 +60,7 @@ function outageEntries(outages: DiagnosticsHistory["outages"]): ActivityEntry[] 
     let text = length ? `Lost the connection for ${length}` : "Lost the connection";
     let meaning = length
       ? "Handlers didn’t see anything that changed in Home Assistant during that time."
-      : "Handlers didn’t see what changed in Home Assistant while it was down. How long that was wasn’t recorded.";
+      : "Handlers didn’t see what changed in Home Assistant during that time. How long that was wasn’t recorded.";
     if (outage.ending === "still_down") {
       text = "Lost the connection, and it isn’t back yet";
       meaning = "Handlers haven’t seen anything that changed in Home Assistant since then.";
@@ -102,6 +103,13 @@ function failureEntries(
 
 export function stackText(freeze: Freeze): string | null {
   return freeze.stack.map((frame) => `${frame.filename}:${frame.lineno} in ${frame.function}`).join("\n") || null;
+}
+
+/** Whose code a freeze was in: the app that caused it, else the file its stack ends in. */
+export function freezeCause(freeze: Freeze, appName: (appKey: string) => string): string | null {
+  if (freeze.app_key) return appName(freeze.app_key);
+  const file = freeze.stack[0]?.filename;
+  return file ? fileName(file) : null;
 }
 
 export function freezeEntry(freeze: Freeze, appName: (appKey: string) => string): ActivityEntry {

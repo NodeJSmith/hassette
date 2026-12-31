@@ -120,7 +120,7 @@ function PhoneHeader({ onOpenJump, mainContentId }: SidebarProps) {
   );
 }
 
-/** The pages, and whether Hassette is connected. A column beside the content, or a header above it on a phone. */
+/** The pages, with Hassette's own trouble counts under them. A column beside the content, or a header above it on a phone. */
 export function Sidebar(props: SidebarProps) {
   const isPhone = useMediaQuery(BREAKPOINT_SIDEBAR);
 
@@ -135,8 +135,9 @@ export function Sidebar(props: SidebarProps) {
         <Brand />
       </div>
       <NavLinks />
-      <ConnectionIndicator className="mt-7" />
-      <TelemetryIndicators />
+      <div className="mt-7">
+        <TelemetryIndicators />
+      </div>
     </aside>
   );
 }

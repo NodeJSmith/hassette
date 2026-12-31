@@ -96,8 +96,8 @@ function partHealth(part: Part, input: HealthInput): PartHealth {
     if (input.starting) return health("bad", "Not connected", "Hassette hasn’t connected yet.", { error: why });
     const since = input.disconnectedSince;
     const text = since
-      ? `Disconnected since ${clockTime(since)}. Device states are from then.`
-      : "Disconnected. Device states are out of date.";
+      ? `Disconnected since ${clockTime(since)}. Entity states are from then.`
+      : "Disconnected. Entity states are out of date.";
     return health("bad", "Not connected", text, { error: why });
   }
   if (part === "History" && input.historyUnreadable) {
@@ -135,7 +135,7 @@ export interface DiagnosticsHeadline {
   detail: string;
 }
 
-/** "It lost Home Assistant twice and restarted once in the last 24 hours." */
+/** "Lost Home Assistant twice and restarted once in the last 24 hours." */
 export function calmDetail(history: DiagnosticsHistory, range: string, sinceRestart: boolean): string {
   const lost = history.outages.length;
   // The restart that began this run of Hassette isn't something that happened since it.
@@ -144,10 +144,8 @@ export function calmDetail(history: DiagnosticsHistory, range: string, sinceRest
   const said = nameList(
     [lost ? `lost Home Assistant ${timesText(lost)}` : "", restarts ? restarted : ""].filter(Boolean),
   );
-  if (said) return `It ${said} ${range}.`;
-  return sinceRestart
-    ? `It hasn’t lost Home Assistant ${range}.`
-    : `It hasn’t restarted or lost Home Assistant ${range}.`;
+  if (said) return `${said[0].toUpperCase()}${said.slice(1)} ${range}.`;
+  return `No ${sinceRestart ? "" : "restarts or "}lost connections ${range}.`;
 }
 
 interface HeadlineInput extends HealthInput {
@@ -156,11 +154,13 @@ interface HeadlineInput extends HealthInput {
   statusError: string | null;
   /** The calm sentence about the range, when the history could be read. */
   calm: string;
+  /** "down from 3:28 AM to 1:59 PM", when Hassette was down for a while in the range. */
+  down: string | null;
 }
 
 /**
- * What's worst, in one short sentence. Red is for a part that isn't working now, amber for one that isn't ready yet
- * and for history that was lost. A counted failure, such as an app's error handler failing, is neither: only lost
+ * What's worst, in one short sentence. Red is for a part that isn't working now, amber for one that isn't ready yet,
+ * for history that was lost, and for a while when Hassette was down. A counted failure, such as an app's error handler failing, is neither: only lost
  * records turn a part amber, and Details shows the rest.
  */
 export function headlineFor(input: HeadlineInput, parts: PartHealth[]): DiagnosticsHeadline {
@@ -216,5 +216,9 @@ export function headlineFor(input: HeadlineInput, parts: PartHealth[]): Diagnost
   }
   const unready = parts.find((part) => part.level === "warn");
   if (unready) return { tone: "warn", title: `${unready.part} isn’t ready.`, detail: input.calm };
+  if (input.down) {
+    const detail = `Handlers and jobs didn’t run during that time. ${input.calm}`.trim();
+    return { tone: "warn", title: `Hassette is working, but was ${input.down}.`, detail };
+  }
   return { tone: "good", title: "Hassette is working normally.", detail: input.calm };
 }

@@ -217,6 +217,19 @@
           "title": "Uptime Seconds",
           "type": "number"
         },
+        "started_at": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "When Hassette last started (Unix epoch seconds), equal to the restart's time in the recorded history.\n\n``None`` before that's recorded, and from a server released before this field existed.",
+          "title": "Started At"
+        },
         "entity_count": {
           "title": "Entity Count",
           "type": "integer"

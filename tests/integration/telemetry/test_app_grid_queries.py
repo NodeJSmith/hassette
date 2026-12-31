@@ -1,4 +1,6 @@
-"""The app grid's per-app queries: newest run, last action, refused calls, and the last error's handler."""
+"""The app grid's per-app queries: newest run, last action, refused calls, and the last error's handler. Also the
+app page's last run per handler.
+"""
 
 from typing import Any
 
@@ -246,6 +248,29 @@ class TestLastAction:
             "app_b": ["app_b-call"],
         }
 
+    async def test_each_instance_gets_its_own_run_and_calls(
+        self, query_service: TelemetryQueryService, db: DbFixture
+    ) -> None:
+        """The app's own run is the latest of them, and a quiet instance isn't hidden behind a busy one."""
+        for name, at in (("front", 1), ("back", 9)):
+            listener_id = await insert_listener(db[0], app_key=APP, instance_name=name)
+            await insert_run(db, listener_id, f"{name}-acted", at=at)
+            await insert_run(db, listener_id, f"{name}-idle", at=at + 20)
+            await insert_call(db[0], f"{name}-call", execution_id=f"{name}-acted", at=at, instance_name=name)
+
+        actions = (await query_service.get_per_app_last_actions())[APP]
+        newest = (await query_service.get_per_app_newest_runs())[APP]
+
+        assert actions.run is not None
+        assert actions.run.execution.execution_id == "back-acted"
+        assert [(r.execution.execution_id, r.handler.instance_name) for r in actions.other_instances] == [
+            ("front-acted", "front")
+        ]
+        assert [call.write_id for call in actions.other_instances[0].calls] == ["front-call"]
+        assert newest.run is not None
+        assert newest.run.execution.execution_id == "back-idle"
+        assert [r.execution.execution_id for r in newest.other_instances] == ["front-idle"]
+
 
 class TestRefusedCalls:
     async def test_counts_every_refused_outcome_and_no_other(
@@ -277,6 +302,8 @@ class TestRefusedCalls:
         assert refused.latest.handler is not None
         assert (refused.latest.handler.kind, refused.latest.handler.id) == ("handler", listener_id)
         assert (refused.latest.handler.name, refused.latest.handler.instance_name) == ("water_if_dry", "back")
+        assert refused.latest.count == 2
+        assert [(entry.call.write_id, entry.count) for entry in refused.other_instances] == [("w1", 1)]
 
     @pytest.mark.parametrize("execution_id", [None, "still-going"])
     async def test_a_call_with_no_recorded_run_counts_with_no_handler(
@@ -338,6 +365,26 @@ class TestLastErrorSource:
         assert result.error.handler is not None
         assert (result.error.handler.kind, result.error.handler.id) == ("job", job_id)
         assert (result.error.handler.name, result.error.handler.instance_name) == ("sweep", "back")
+        assert result.error.failure_count == 1
+
+    async def test_keeps_each_failing_instances_latest_error_and_count(
+        self, query_service: TelemetryQueryService, db: DbFixture
+    ) -> None:
+        front = await insert_listener(db[0], app_key=APP, instance_name="front", name="on_door")
+        back = await insert_listener(db[0], app_key=APP, instance_name="back", name="on_window")
+        for i in range(3):
+            await insert_run(db, front, f"front-{i}", at=i, status="error")
+        await insert_run(db, back, "back", at=9, status="error")
+
+        result = (await query_service.get_per_app_last_errors())[APP]
+
+        assert result.error is not None
+        assert result.error.handler is not None
+        assert (result.error.handler.instance_name, result.error.failure_count) == ("back", 1)
+        (other,) = result.other_instances
+        assert other.handler is not None
+        assert (other.handler.instance_name, other.failure_count) == ("front", 3)
+        assert other.ts == pytest.approx(BASE_TS + 2)
 
     async def test_since_leaves_out_instances_that_failed_earlier(
         self, query_service: TelemetryQueryService, db: DbFixture
@@ -349,3 +396,35 @@ class TestLastErrorSource:
         result = (await query_service.get_per_app_last_errors(since=BASE_TS + 5))[APP]
 
         assert result.failed_instances == ["back"]
+
+
+class TestLastRuns:
+    async def test_one_per_method_and_instance_newest_first(
+        self, query_service: TelemetryQueryService, db: DbFixture
+    ) -> None:
+        """Two listeners sharing a method are one handler; the same method on another instance is another."""
+        db_svc, session_id = db
+        lamp = await insert_listener(db_svc, app_key=APP, name="lamp", handler_method="Porch.on_light")
+        fan = await insert_listener(db_svc, app_key=APP, name="fan", handler_method="Porch.on_light")
+        back = await insert_listener(
+            db_svc, app_key=APP, instance_name="back", name="lamp", handler_method="Porch.on_light"
+        )
+        job = await insert_job(db_svc, app_key=APP, handler_method="Porch.sweep")
+        other = await insert_listener(db_svc, app_key="garage")
+        await insert_run(db, lamp, "lamp-new", at=3)
+        await insert_run(db, fan, "fan-old", at=2)
+        await insert_run(db, fan, "fan-skipped", at=9, status="skipped")
+        await insert_run(db, back, "back", at=4)
+        await insert_run(db, other, "garage", at=5)
+        await insert_execution(db_svc, job, session_id, execution_start_ts=BASE_TS + 1, execution_id="sweep")
+        await insert_call(db_svc, "lamp-call", app_key=APP, execution_id="lamp-new", at=3)
+
+        async def ids(**filters: Any) -> list[str | None]:
+            wanted = {"instance_name": None, "since": None, **filters}
+            return [run.execution.execution_id for run in await query_service.get_last_runs(APP, **wanted)]
+
+        assert await ids() == ["back", "lamp-new", "sweep"]
+        assert await ids(instance_name="back") == ["back"]
+        assert await ids(since=BASE_TS + 2) == ["back", "lamp-new"]
+        runs = await query_service.get_last_runs(APP, instance_name=None, since=None)
+        assert [run.call_count for run in runs] == [0, 1, 0]

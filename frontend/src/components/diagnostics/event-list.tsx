@@ -9,6 +9,7 @@ import { TEXT_LINK_CLASS } from "@/components/new-look/text-link";
 import { CODE_BLOCK_CLASS } from "@/components/new-look/traceback";
 import { cn } from "@/lib/utils";
 import { clockTimeSeconds, dayLabel } from "@/utils/day-time";
+import { toggled } from "@/utils/toggle";
 
 import type { ActivityEntry } from "./activity-model";
 import { CodeText } from "./code-text";
@@ -76,17 +77,17 @@ interface EventRowsProps {
   unnamed?: boolean;
 }
 
-/** Rows that open in place, one open at a time. */
+/** Rows that open in place. */
 export function EventRows({ entries, withDay, unnamed }: EventRowsProps) {
-  const [open, setOpen] = useState<string | null>(null);
+  const [open, setOpen] = useState<string[]>([]);
   return entries.map((entry) => (
     <EventRow
       key={entry.key}
       entry={entry}
       day={withDay?.(entry.ts)}
       unnamed={unnamed}
-      open={open === entry.key}
-      onToggle={() => setOpen(open === entry.key ? null : entry.key)}
+      open={open.includes(entry.key)}
+      onToggle={() => setOpen(toggled(open, entry.key))}
     />
   ));
 }

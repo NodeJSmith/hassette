@@ -15,6 +15,7 @@ import { cn } from "@/lib/utils";
 import { useAppStore } from "@/state/store";
 import { pluralize } from "@/utils/format";
 import { ALL_TIME_TEXT, RANGE_TEXT } from "@/utils/time-window";
+import { toggled } from "@/utils/toggle";
 
 import { LogFilterBar } from "./log-filters";
 import { LatestHeadline, MomentHeadline, type MomentSubject } from "./log-headline";
@@ -186,9 +187,9 @@ function leftOut(
   if (own) {
     items.push({
       key: "hassette",
-      text: `${pluralize(own, "line")} from Hassette itself`,
+      text: `${pluralize(own, "info line")} from Hassette itself`,
       // Under one app, "Hassette" isn't a choice, so this lists the info lines, the app's own among them.
-      onSelect: () => change(app ? { levels: ["info"] } : { app: HASSETTE_APP, handler: "" }),
+      onSelect: () => change(app ? { levels: ["info"] } : { app: HASSETTE_APP, handler: "", levels: ["info"] }),
     });
   }
   if (debug) {
@@ -200,7 +201,7 @@ function leftOut(
 function LogList({ scope, moment }: { scope: LogScope; moment: Moment | null }) {
   const { filters, sort, oneApp, change, setSort } = useLogParams(scope.appKey);
   const { appName, instanceOf } = useApps();
-  const [openId, setOpenId] = useState<number | null>(null);
+  const [openIds, setOpenIds] = useState<number[]>([]);
   const [wider, setWider] = useState({ earlier: 0, later: 0 });
   // Re-renders as time passes, so "Today" turns into "Yesterday" on a page left open.
   useAppStore((s) => s.tick);
@@ -210,7 +211,7 @@ function LogList({ scope, moment }: { scope: LogScope; moment: Moment | null }) 
     since: moment.at - AROUND_SECONDS * (1 + wider.earlier),
     until: moment.at + AROUND_SECONDS * (1 + wider.later),
   };
-  const data = useLogData({ filters, sort, scope, window: stretch, openId });
+  const data = useLogData({ filters, sort, scope, window: stretch, openIds });
   const { list, entries, counts, totals } = data;
 
   const isMarked = (entry: LogEntry) =>
@@ -250,8 +251,8 @@ function LogList({ scope, moment }: { scope: LogScope; moment: Moment | null }) 
         byFunction={byFunction}
         withDay={withDay}
         marked={isMarked(entry)}
-        open={entry.id === openId}
-        onToggle={() => setOpenId(entry.id === openId ? null : entry.id)}
+        open={openIds.includes(entry.id)}
+        onToggle={() => setOpenIds((open) => toggled(open, entry.id))}
         nowMs={nowMs}
       />
     ));

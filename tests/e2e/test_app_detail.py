@@ -34,7 +34,7 @@ def test_each_handler_and_job_has_a_line(page: Page, base_url: str) -> None:
 
 def test_picking_a_line_shows_its_details_and_filters_activity(page: Page, base_url: str) -> None:
     page.goto(base_url + "/apps/my_app")
-    line(page, "on_light_change").locator("button").first.click()
+    line(page, "on_light_change").click()
     details = page.locator("[data-testid='handler-details']")
     expect(details).to_contain_text("Waits for")
     expect(page.locator("[data-testid='activity-handler']")).to_contain_text("on_light_change")
@@ -44,7 +44,7 @@ def test_activity_lists_runs_and_opens_one(page: Page, base_url: str) -> None:
     page.goto(base_url + "/apps/my_app")
     runs = page.locator("[data-testid='activity-run']")
     expect(runs.first).to_be_visible()
-    runs.first.locator("button").first.click()
+    runs.first.get_by_role("button").first.click()
     expect(runs.first.locator("[data-testid='opened-run']")).to_contain_text("Calls to Home Assistant")
 
 
@@ -180,8 +180,8 @@ def test_manual_job_run_now_shows_execution_activity(page: Page, live_server_ws_
 
     job_line = line(page, "send_notification")
     expect(job_line).to_contain_text("by hand")
-    job_line.locator("button").first.click()
-    job_line.locator(f"[data-testid='run-now-{MANUAL_JOB_ID}']").click()
+    job_line.click()
+    page.locator(f"[data-testid='run-now-{MANUAL_JOB_ID}']").click()
 
     # Give the POST /trigger request time to land before injecting the WS event.
     page.wait_for_timeout(500)

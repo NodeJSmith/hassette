@@ -10,7 +10,7 @@
  *   current one, preventing spurious navigation and re-render cascades.
  *
  * Encoding: values are written with encodeURIComponent (%20 for spaces, not +)
- * and read back with decodeURIComponent.
+ * and read back either way, since links built with URLSearchParams write a space as +.
  */
 
 import { useRef } from "react";
@@ -41,6 +41,8 @@ function buildQueryString(entries: Map<string, string>): string {
   return parts.join("&");
 }
 
+const decode = (text: string) => decodeURIComponent(text.replace(/\+/g, " "));
+
 /**
  * Parse a raw query string (without leading ?) into a Map of decoded key→value pairs.
  * Empty values are excluded.
@@ -51,8 +53,8 @@ function parseQueryString(raw: string): Map<string, string> {
   for (const part of raw.split("&")) {
     const eqIdx = part.indexOf("=");
     // A bare key (?foo) and an explicit empty value (?foo=) both mean "absent".
-    const key = decodeURIComponent(eqIdx === -1 ? part : part.slice(0, eqIdx));
-    const value = eqIdx === -1 ? "" : decodeURIComponent(part.slice(eqIdx + 1));
+    const key = decode(eqIdx === -1 ? part : part.slice(0, eqIdx));
+    const value = eqIdx === -1 ? "" : decode(part.slice(eqIdx + 1));
     if (key && value) map.set(key, value);
   }
   return map;

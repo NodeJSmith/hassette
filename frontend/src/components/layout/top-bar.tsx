@@ -1,6 +1,8 @@
 import { useEffect } from "react";
 import { useLocation } from "wouter";
 
+import { ConnectionIndicator } from "@/components/shared/system-health";
+import { BREAKPOINT_SIDEBAR, useMediaQuery } from "@/hooks/use-media-query";
 import { cn } from "@/lib/utils";
 
 import { useQueryParams } from "../../hooks/use-query-params";
@@ -27,10 +29,12 @@ function useWindowParam(): void {
   }, []);
 }
 
-/** The bar above every page: the way back, the time range, and "Jump to". A phone has "Jump to" in its header. */
+/** The bar above every page: the way back, the time range, "Jump to", and whether Hassette is connected. A phone has
+ *  the last two in its header. */
 export function TopBar({ onOpenJump, slotRef }: TopBarProps) {
   const [location] = useLocation();
   const showRange = usesTimeRange(location);
+  const isPhone = useMediaQuery(BREAKPOINT_SIDEBAR);
   useWindowParam();
 
   return (
@@ -54,6 +58,7 @@ export function TopBar({ onOpenJump, slotRef }: TopBarProps) {
           Jump to
           <kbd className="rounded-[5px] border border-[var(--look-edge)] px-1.5 py-px text-xs">{SHORTCUT_HINT}</kbd>
         </button>
+        {!isPhone && <ConnectionIndicator className="-me-2" />}
       </div>
     </div>
   );

@@ -18,11 +18,13 @@ Color and depth go on the things people read, not on the frame around them.
 - One sans family throughout (`--look-font`). No serif titles. The mono family (`--font-mono`) is for names from code: handlers, services, functions, error types, event fields and file locations.
 - Content sits on raised panels over a tinted page. Panels hold rows. Don't put a panel inside a panel. A picture that has to be decoded doesn't belong.
 - The headline sits on a tint for the worst thing it reports: red for a failure or an app that isn't working, amber for a refused call, green when there's neither. Logs opened at a moment is tinted blue, since it reports a time rather than a verdict.
-- Every handler, job and app row has a colored icon for what starts it: something happening, a button press or a start by hand, a clock time or delay, or a repeating interval. A row with a problem gets a warning icon instead, and an app with no runs gets a neutral one. Use `lucide-react` icons.
-- Hassette works the icon out from the registration, so app authors set nothing. The entity domains `event`, `button` and `input_button` count as a button press. With more than one kind of trigger, the first one listed wins. An app's row takes the icon of the run it describes.
-- Inside a sentence, each style means one thing. Bold is a device. Code font on a pale blue tint is a name from code. Values, times, and True or False are plain text. The change that triggered a run ("**Stair motion off → on**") is bold as a whole.
+- Tables of apps and handlers have no icons. Only a recorded call that Apps' search found has one, for what started its run: something happening, a button press or a start by hand, a clock time or delay, or a repeating interval. A refused call gets a warning icon instead. Use `lucide-react` icons.
+- Hassette works the icon out from the trigger, so app authors set nothing. The entity domains `event`, `button` and `input_button` count as a button press.
+- Inside a sentence, each style means one thing. Bold is an entity. Code font on a pale blue tint is a name from code. A handler that titles its own row, in the handler table or on a run in Activity, is bold instead, since the row is about it. Values, times, and True or False are plain text. The change that triggered a run ("**Stair motion off → on**") is bold as a whole.
 - Leave out the tint where nearly everything is a name from code, such as a run's list of calls or the details under a handler. The big headline uses the page's own font throughout.
-- Show a device by its friendly name. Its entity id stands in only when it has none.
+- Show an entity by its friendly name, in bold. Its entity id stands in, in code font, only when Hassette has no name for it. An opened handler gives the id beside the name.
+- Say what kind of thing a name from code is when it isn't an entity: "**Hvac**'s `current_temperature` attribute changes", "any entity matching `sensor.*temperature*`".
+- Say "entity", not "device". Handlers also react to attributes, services and events, and an entity isn't always a device. A trigger is described by what happens ("Home Assistant connects"), so it needs no word for what kind of thing it is.
 - Green marks what worked: finished runs and accepted calls. Blue marks what's selected and the main button.
 - Red is for failures and amber for refused calls, in every place that mentions them.
 - Color comes from the `--look-*` tokens, never a literal value. A new one is added there for both themes.
@@ -37,7 +39,7 @@ People come here because something happened that shouldn't have, or something di
 
 - The page opens with a short headline that answers "what's wrong here?", and one smaller line of detail. Failures come before refused calls. With neither, it says nothing failed in the time range.
 - Failed and timed-out runs are failures. A call that got no answer or was never sent counts with refused calls. Cancelled and skipped runs, and calls still waiting, are neutral.
-- One time range covers the whole page, headline included, except on Apps: there it covers the headline and the apps that need a look, while each app's run shows whatever the range, with its date. The calls a search lists follow the range too, and their heading says which it is. The control sits in a bar above every page, in the same place, and no page adds its own. Config and an app's Config and Code tabs leave it out, since nothing on them depends on it.
+- One time range covers the whole page, headline included, except on Apps: there it covers the problems, while each app's last action shows whatever the range, with its date. The calls a search lists follow the range too, and their heading says which it is. The control sits in a bar above every page, in the same place, and no page adds its own. Config and an app's Config and Code tabs leave it out, since nothing on them depends on it.
 - Say a run "called" something or "made no calls", never that it "did nothing": it may have done something Hassette doesn't record, such as its own web request.
 - Times are 12-hour everywhere, including inside a schedule's text. Letting someone choose is #5255.
 - A list is filtered with a row of dropdowns and a search beside them, not a row of buttons. A dropdown names what it filters and what's picked, and each option shows its count, routine runs included. An option that would show nothing is disabled and clearly fainter than the rest. The search box just says "Search" unless it covers more than the list under it.
@@ -48,36 +50,38 @@ People come here because something happened that shouldn't have, or something di
 - What a list leaves out is counted in a "Not listed" line above it, and each count is a link that lists them.
 - A row's problem comes before its time: "1 call refused", then "Ran today 10:05 AM".
 - A search or filter that finds nothing says so in one panel where the list would be.
-- Labels are plain nouns: Activity, Trigger, Filter, Logs. An event that a filter stopped "did not pass filter", and the reason reads "`is_dark` was False".
-- The headline never claims more than Hassette recorded. A finished run and an accepted call don't prove the device moved.
+- Wording follows `.claude/rules/ui-wording.md`. Labels are plain nouns: Activity, Trigger, Filter, Logs. An event that a filter stopped "did not pass filter", and the reason reads "`is_dark` was False".
+- The headline never claims more than Hassette recorded. A finished run and an accepted call don't prove anything moved.
 
 ## Apps
 
-- The headline counts the apps that need a look: a failure or refused call in the time range, or an app that failed to start or is blocked. What a stopped app or instance did before it stopped doesn't count. Those apps come next, each with what went wrong in words.
-- An app gets one row, however many instances it has. If only one instance has the problem, the row names it. A row also names any instance stopped while the others run.
-- Every other app follows, so someone can work back from when something happened. Each row describes one run: what triggered it, then on its own line the handler, what it called and the device, as in "`darken_the_stairs` called `light.turn_off` on **Stair ceiling**". It names up to two devices and counts the rest. A run with no calls stays on one line: "Every 2 minutes. `ping_router` made no calls". The time and day are when that run started.
-- Opening an app from its row lands on App Detail with that same run already open. Activity lists that run even when it would normally leave it out: a routine interval run, or one from before the time range.
-- A "Run" dropdown picks which run. Rows are newest first by that run, split by day. "Last action", the default, is the app's latest run that made a call or failed. "Most recent" is its latest run of any kind. Nothing about a run's trigger or timing hides it.
-- In the last-action view, apps that acted come first, then apps that ran but made no calls, each group newest first. In both views, apps with no runs recorded come after those, and stopped and disabled apps come last; the headline doesn't count them as running.
-- A "Sort" dropdown picks the order: newest first, the default, or A to Z. A to Z is one list with no groups, under the panel of apps that need a look. It holds every app, stopped ones and the ones that need a look included, so an app is always in the same place. An app that needs a look says what went wrong there too, whichever run is picked.
-- A row whose run failed shows it in red, even when the failure is outside the time range and the headline doesn't count it.
-- Search matches app names and what the app did, and covers every app, including the ones listed as problems. It also lists recorded calls to any device whose name matches, for someone who knows what changed but not which app did it. Those rows take the icon of what triggered the run, or the warning icon if the call was refused.
+- This is where someone starts when something is wrong, and it's the only list of every app. It does both with one flat table: no groups, no app hidden, and no app listed twice.
+- The headline counts the apps with problems and names each one as a link, with what's wrong: a failure or refused call in the time range, or an app that failed to start, is blocked or needs a restart. What a stopped app or instance did before it stopped doesn't count. Past the first few names it links to the Problems filter. The detail line counts what's running and stopped and says when Hassette last restarted.
+- When Hassette was down for a while in the time range, a strip under the headline says from when to when. No app's row can show that. An ordinary restart doesn't get one.
+- Each row says the app's status, its last action and when that was. The last action is the latest run that made a call or failed, whatever the time range, or "No calls" with the time of the latest run. A problem takes the place of the status and the last action. The full error is on the page the row opens.
+- An app with several instances has its own row, which counts how many are running, and a line under it for each instance with its own status and last action. A problem recorded by an instance that no longer exists goes on the app's row.
+- "Status" filters by Problems, Running or Stopped. An app matches when any of its instances does, and only those instances are listed. "Sort" is by name, the default, or by status: problems, then running, then stopped. An app with several instances sorts by its worst one.
+- A row opens App Detail with the run it describes already open. Activity lists that run even when it would normally leave it out: a routine interval run, or one from before the time range.
+- Search matches app and instance names and what they did. It also lists recorded calls to any entity whose name matches, for someone who knows what changed but not which app did it. Those rows take the icon of what triggered the run, or the warning icon if the call was refused.
 
 ## App Detail
 
 - The headline or its detail line names the handler that failed or was refused.
-- An app is a collection of handlers and jobs. Each handler or job method gets one line: its name first, what triggers it in plain words underneath, and its own status on the right. A job also shows its next run.
-- A trigger with many devices or filters is shortened: it names two devices, then counts the rest and the filters. When only some of the devices have filters, it says "some have filters" instead of a count. Picking the handler opens the full list of devices and filters, the file and line, and a link to the code. For a job it opens each scheduled job with its next run and a "Run now" button.
+- For a failure, the headline also says how many of that handler's runs failed ("3 of 120 runs failed"), unless it was the only run, and links to the traceback.
+- When Hassette was down for a while in the time range, the same strip as on Apps follows the headline.
+- An app is a collection of handlers and jobs. A table gives each handler or job method one row: its name, what triggers it in plain words, what its last run did, and when. A job also shows its next run. The last run says what it called, or "No calls". A failure or refused call in the time range takes its place, with a count.
+- A trigger with many entities is shortened: it names two, then counts the rest. The change it waits for is part of the sentence ("changes to on"). Other filters aren't mentioned until the row is opened. The opened row lists every trigger and filter, the file and line, and a link to the code. For a job it lists each scheduled job with its next run and a "Run now" button.
 - Picking a handler also filters Activity to it, the same as choosing it in the Handler dropdown.
 - An event filter names the field it checks ("`command` is tv_popup").
-- "Activity" follows, newest first, filtered by handler, by what happened, and by search. Every run gets a row, with quick repeats grouped, except routine ones. A routine run is an interval job's run that succeeded with no call refused, whether or not it made calls. Those are counted in one line, and the count is a link that picks the handler. They get rows like any other run once someone picks a handler, picks something in Show, or searches. Near misses get rows too, and so does each Hassette restart, since it explains a gap. Restarts stay in the list when a handler is picked.
+- "Activity" follows, newest first, filtered by handler, by what happened, and by search. Every run gets a row, except routine ones and repeats. A routine run is an interval job's run that succeeded with no call refused, whether or not it made calls. Those are counted in one line above the list ("19 successful `x` runs hidden. Show"), and its link picks the handler. They get rows like any other run once someone picks a handler, picks something in Show, or searches. Near misses get rows too, and so does each Hassette restart, since it explains a gap. Restarts stay in the list when a handler is picked.
+- The same failure over and over is one row with a count ("failing_job failed 77 times"), at the time of the latest, and it says when the first was. Quick repeats of any other run share a row marked ×2. Either opens on the latest run, with First, Previous, Next and Latest to step through the rest one at a time. Don't list their times: a long list of times says nothing about which one to open. A run that a link names gets its own row, already open.
 - A near miss is an event whose change matched but which a further condition stopped. It gets one line, "did not pass filter", so runs that did something stand out. Other mismatches aren't shown: they happen all day and there's nothing to do about them.
 - A run's row shows its trigger and how many calls it made. The calls themselves are only in the opened run, so nothing repeats.
 - With no run chosen on the way in, the newest failed or refused run starts open. With neither, none does.
-- Opening a row shows its trigger, what it logged, and its calls to Home Assistant with each answer. A call leads with the action, then "on" and its devices one per line, or "No device". Refused calls come first. A near miss opens to its trigger and the filter that stopped it.
+- Opening a row shows its trigger, what it logged, and its calls to Home Assistant with each answer. A call leads with the action, then "on" and its entities one per line. A call on nothing in particular leaves that out. Refused calls come first. A near miss opens to its trigger and the filter that stopped it.
 - The Code tab shows the app's file with line numbers, its name and a "Copy path" button. A "Go to a handler" dropdown lists the app's handlers and jobs with their lines, and picking one scrolls to where it's registered and marks that line. "View code" in an opened handler goes to the same place.
 - An app with one instance says nothing about instances. With several, the status line says how many are running and what each other one is doing ("2 of 3 running. kitchen is stopped."), and the Instance dropdown marks each one that isn't running. "since" appears under All only when all are running and each start is on record, giving the last one's.
-- Under All, the buttons say their scope ("Reload all 3", "Stop all 3"), and Start is offered for whichever aren't running and can be started, named ("Start kitchen", "Start 2 not running"). Stop asks first and names what it will stop. Reload leaves a stopped instance stopped, so when one is, the button counts or names only the ones it will reload. With one picked, the buttons, their accessible names and the question are about that instance.
+- Under All, the buttons say their scope ("Reload all", "Stop all"), and Start is offered for whichever aren't running and can be started, named ("Start kitchen", "Start 2 not running"). Stop asks first and names what it will stop. Reload leaves a stopped instance stopped, so when one is, the button counts or names only the ones it will reload. With one picked, the buttons, their accessible names and the question are about that instance.
 - A failure on several instances lists each one that failed with its reason, then the ones that succeeded.
 - Debug capture follows the same scope. When only some instances are capturing, the button turns it on for the rest and the page names the ones already on, so one press never turns another instance's capture off.
 - The picked instance stays across tabs. A job that exists on several instances says which one each "Run now" runs.
@@ -98,36 +102,36 @@ People come here because something happened that shouldn't have, or something di
 
 People come here to check what Hassette is running with, usually after changing something. The page is read-only.
 
-- The headline says whether Hassette is using the latest edit. Red is for an edit it rejected: it names the file and the mistake, says Hassette kept the older settings, and says what won't work until it's fixed. Amber is for an edit Hassette hasn't read, since it doesn't watch the file by default in production, and for a change that needs a restart. Otherwise it's green, and says when the settings were last read and how many are overridden.
-- Two lists follow, "Overrides" and "Defaults". Overrides comes first and is always open, because few settings are ever changed. Each row shows the value, with the default under it. A change that needs a restart shows the value in use, with the new one under it in amber.
+- The headline says whether Hassette is using the latest edit. Red is for an edit it rejected: it names the file and the mistake, says Hassette kept the older settings, and says what won't work until it's fixed. Amber is for an edit Hassette hasn't read, since it doesn't watch the file by default in production, and for a change that needs a restart. Otherwise there's no headline, only a quiet line saying when the settings were last read and how many are overridden.
+- Two lists follow, "Overrides" and "Defaults". Overrides comes first and is always open, because few settings are ever changed. A setting that was set to its default goes in Defaults, with a note saying where it's also set. Each row shows the value, with the default under it. A change that needs a restart shows the value in use, with the new one under it in amber.
 - Defaults are in closed groups that share the names of Diagnostics' parts where they cover the same thing (`frontend/src/utils/hassette-parts.ts`). Each group says what it holds and how many settings. A setting's group, plain name and one-sentence description come from the config schema (`hassette/config/setting_ui.py`).
-- A setting goes by a plain name. Opening it shows what it does, its name in the file and, for an override, where it was set. A default doesn't say that it's a default, since the list already does.
+- A setting goes by a plain name. Opening it shows what it does, its name in the file, where it was set if anything set it, and the values it accepts when there are only a few. A default doesn't say that it's a default, since the list already does.
 - One search covers every setting by plain name, official name, description and value, and opens each group with a match. While searching, one "All settings" list replaces the other two. When only the official name matches, the row shows it.
-- A value reads the way a person would say it: "12 hours", "On", "Same as log level". A secret says "Set, hidden".
-- An app's Config tab uses the same two lists, without groups or a headline. Its settings go by their names in code, since the app's author chose those, with the author's description under each. A setting the app requires has no default, and goes in Overrides. An override says where it was set only when that isn't the config file.
+- A value reads the way a person would say it: "12 hours", "On". A value that comes from another setting says which: "INFO (from Log level)". A secret says "Set, hidden".
+- An app's Config tab uses the same two lists, without groups or a headline. Its settings go by their names in code, since the app's author chose those, with the author's description under each. A setting the app requires has no default, and goes in Overrides. An override says where it was set only when that isn't the config file. One set to its default goes in Defaults with a note, and a level the app leaves unset shows what Hassette uses.
 - When an app's instances have different values for a setting, its row lists each instance with its own. Otherwise the value appears once.
 
 ## Diagnostics
 
-This page is about Hassette itself: is it working, and was it working when something went wrong? An app that failed to start belongs to Apps, which leads with it, so it isn't repeated here.
+This page is about Hassette itself: is it working, and was it working when something went wrong? An app that failed to start belongs to Apps, whose headline names it, so it isn't repeated here.
 
 - There are two tabs. Overview says what's wrong and what happened. Details holds the counts behind it.
-- The headline says Hassette is working normally, or names the problem and what it means for apps. Red is for a part that isn't working now, amber for history that was lost. The detail line says how often it lost Home Assistant and restarted in the time range.
+- The headline says Hassette is working normally, or names the problem and what it means for apps. Red is for a part that isn't working now, amber for history that was lost and for a while when Hassette was down, which the headline gives the times of. The detail line says how often it lost Home Assistant and restarted in the time range.
 - The part with a problem comes next, already open. Then "Activity", then every other part.
 - "Activity" lists restarts, lost connections, services that failed, and records that weren't saved, newest first and split by day. Each says how long it lasted. Opening one says what the reader would have missed, and links to the logs around that time.
-- Services are grouped into parts by what they do: Home Assistant, Events and handlers, Scheduler, App loading, History, Logs, Integration, and Web UI and API. Each part has one line saying what it does. Opening it shows the services' code names, any error, and a link to its counters.
+- Services are grouped into parts by what they do: Home Assistant, Events and handlers, Scheduler, App loading, History, Logs, Integration, and Web UI and API. Each part has one line saying what it does. Opening it shows the services' code names, any error, and a "See details" link to its counters.
 - A freeze is one slow piece of code holding everything else up. Say "froze", not "stalled" or "blocked". Freezes are listed in Details only, unless one lasts a second or longer, which also gets a row in Activity.
-- Details lists what Hassette lost or failed to do, under the same parts, including counters at zero. A part with no counters is named at the end. Counters that lose the same thing for different reasons share a row, which opens to the reasons, the times and what it means for the reader. Amber marks a count above zero. A freeze only made things late, so it's never amber.
+- Details lists what Hassette lost or failed to do, under the same parts, including counters at zero. Counters that lose the same thing for different reasons share a row. The row says what its count means for the reader, and one above zero opens to the reasons and the times. Amber marks a count above zero. A freeze only made things late, so it's never amber.
 - Leave out anything Hassette skips on purpose or that fixes itself, such as a browser that fell behind and reconnected.
 - Counters that belong to one handler or job, such as triggers skipped because it was still running, go on App Detail with that handler.
-- When Hassette can't reach Home Assistant, the sidebar says so on every page. That's separate from the browser losing Hassette.
+- When Hassette can't reach Home Assistant, the top bar says so on every page. That's separate from the browser losing Hassette.
 - Status comes from the running process and history from the database, so the page still says what's wrong when the database can't be read. "Working normally" waits for the database to answer.
 
 ## Jump to
 
-- "Jump to" sits at the end of the top bar on every page and opens with Ctrl+K or Cmd+K. On a phone it's a search icon at the far end of the header, after the connection status, with the menu button at the other end.
-- It finds apps, handlers, scheduled jobs, the devices apps called, pages, and actions such as "Reload changed apps". Before anything is typed, it lists the pages and actions. Enter picks the first match and Esc closes it.
-- A device gets one line however many calls it had, with the count: "Stair ceiling, 7 calls in the last 24 hours". The count follows the selected time range, or on Config the one last selected. Picking it opens Apps with that device in the search, which lists the calls. The calls themselves aren't listed in Jump to.
+- "Jump to" sits in the top bar on every page, with only the connection dot after it, and opens with Ctrl+K or Cmd+K. On a phone it's a search icon at the far end of the header, after the connection status, with the menu button at the other end.
+- It finds apps, handlers, scheduled jobs, the entities apps called, pages, and actions such as "Reload changed apps". Before anything is typed, it lists the pages and actions. Enter picks the first match and Esc closes it.
+- An entity gets one line however many calls it had, with the count: "Stair ceiling, 7 calls in the last 24 hours". The count follows the selected time range, or on Config the one last selected. Picking it opens Apps with that entity in the search, which lists the calls. The calls themselves aren't listed in Jump to.
 - A handler or job opens App Detail with that handler picked.
 
 ## Shared Pieces
@@ -139,18 +143,21 @@ Each of these exists once, in `frontend/src/components/new-look/` unless another
 | Page frame and header buttons | `new-look-page.tsx` | Every page |
 | Headline with its tint and detail line | `headline.tsx` | Apps, App Detail, Logs, Config, Diagnostics |
 | Raised panel, and the "nothing matches" panel | `panel.tsx` | Every page |
-| Row with an icon, two lines of text and a status | `row.tsx` | Apps |
-| Icon for what starts something | `trigger-icon.tsx` | Apps, App Detail |
+| Row with an icon, two lines of text and a status, all one link | `row.tsx` | Apps (calls to an entity) |
+| Table whose rows go somewhere or open, and the classes that make a whole row clickable | `clickable-table.tsx` | Apps, App Detail |
+| Whole row as a link, or as a button that opens it, with text that can be selected | `useRowLink` in `row.tsx`, `row-toggle.tsx`, `utils/text-selection.ts` | Apps, App Detail, Logs, Config, Diagnostics |
+| Icon for what starts something | `trigger-icon.tsx` | Apps (calls to an entity) |
+| "Hassette was down" strip | `outage-strip.tsx` | Apps, App Detail |
 | Dropdown for filtering, sorting or going to a handler | `dropdown.tsx` | Apps, App Detail, Logs |
 | Search box and filter row | `filter-row.tsx` | Apps, App Detail, Logs, Config |
 | Row that opens in place | `open-row.tsx` | App Detail, Logs, Config, Diagnostics |
-| "Not listed" line | `not-listed.tsx` | App Detail, Logs |
+| "Not listed" line | `not-listed.tsx` | Logs, and App Detail's Logs tab |
 | Log list | `components/logs/log-view.tsx` | Logs, and App Detail's Logs tab |
 | "Logs around this time" link | `logs-around-link.tsx` | App Detail, Logs, Diagnostics |
 | Setting row | `setting-row.tsx` | Config, and App Detail's Config tab |
-| Devices, names from code and what a run did | `run-text.tsx` | Apps, App Detail |
+| Entities, names from code and what a run did | `run-text.tsx` | Apps, App Detail |
 | A docstring's description | `rst-text.tsx` | Config, and App Detail's Config tab |
-| Status dot | `dot.tsx` | App Detail, Logs, Diagnostics, sidebar |
+| Status dot | `dot.tsx` | Apps, App Detail, Logs, Diagnostics, top bar |
 | Traceback and other preformatted blocks | `traceback.tsx` | App Detail, Logs, Diagnostics |
 | Text link | `text-link.ts` | Every page |
 | Tabs | `tabs.tsx` | App Detail, Diagnostics |
@@ -191,7 +198,7 @@ This trail should be visible in page structure and links, not only available thr
 
 ### Lead With Health
 
-Connection state and app health should be understandable at a glance. The sidebar keeps the connection status visible. Failed apps lead the Apps page. No banner repeats them on other pages.
+Connection state and app health should be understandable at a glance. The far end of the top bar keeps the connection status visible: a dot, with words only when something is wrong. The Apps headline names failed apps. No banner repeats them on other pages.
 
 ### Make Exceptions Louder
 
@@ -255,7 +262,7 @@ Breakpoints are registered in `frontend/src/global.css`'s `@theme inline` block 
 - A page shows `Spinner` until its main query answers. A refetch (a new time range, a filter) keeps what's on screen.
 - A failure shows at the level it affects, as `ErrorAlert` or in the headline, and the rest of the page keeps working.
 - A list with nothing to show says so in `NothingMatches`, in a sentence about what was asked for.
-- Connection state lives in the sidebar (`components/shared/system-health.tsx`), not in per-page errors. Failed apps are status, not loading errors: Apps leads with them. The banners (`components/layout/alert-banner.tsx`) are for a rejected config edit and degraded telemetry.
+- Connection state lives in the top bar, or a phone's header (`components/shared/system-health.tsx`), not in per-page errors. Failed apps are status, not loading errors: the Apps headline names them. The banners (`components/layout/alert-banner.tsx`) are for a rejected config edit and degraded telemetry.
 
 ## Accessibility
 
