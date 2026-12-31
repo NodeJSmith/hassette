@@ -75,41 +75,47 @@ def variable_names(cls: type[AppConfig], source: EnvSettingsSource, name: str) -
     return [*aliases, prefixed] if by_name else aliases
 
 
-def env_layers(cls: type[AppConfig]) -> list[tuple[EnvSettingsSource, Mapping[str, object]]]:
-    """What the environment and ``.env`` sources of ``cls`` provide, highest priority first."""
-    sources: tuple[PydanticBaseSettingsSource, ...] = cls.settings_customise_sources(
+def settings_sources(cls: type[AppConfig], entry: Mapping[str, object]) -> tuple[PydanticBaseSettingsSource, ...]:
+    """The sources pydantic-settings builds ``cls`` from when given ``entry``, highest priority first."""
+    return cls.settings_customise_sources(
         cls,
-        InitSettingsSource(cls, {}),
+        InitSettingsSource(cls, dict(entry)),
         EnvSettingsSource(cls),
         DotEnvSettingsSource(cls),
         SecretsSettingsSource(cls),
     )
-    return [(source, source()) for source in sources if isinstance(source, EnvSettingsSource)]
+
+
+def env_layers(cls: type[AppConfig]) -> list[tuple[EnvSettingsSource, Mapping[str, object]]]:
+    """What the environment and ``.env`` sources of ``cls`` provide, highest priority first."""
+    return [(source, source()) for source in settings_sources(cls, {}) if isinstance(source, EnvSettingsSource)]
 
 
 def env_snapshot(cls: type[AppConfig], entry: Mapping[str, object]) -> dict[str, object] | None:
-    """The raw value ``entry``, the environment and ``.env`` files now give each declared field of ``cls``, by name.
+    """The raw values ``entry``, the environment and ``.env`` files now give each declared field of ``cls``.
 
     Two readings that differ mean an instance built from the first is out of date.
 
     Returns:
-        ``None`` when the values can't be read, as when a variable doesn't hold the JSON its field needs.
+        By field name, the value under every key that is set and that the field can be read from. pydantic decides
+        between them, and can pass over a set one. ``None`` when the values can't be read, as when a variable
+        doesn't hold the JSON its field needs.
     """
+    given: Mapping[str, object] = {}
     try:
-        layers = env_layers(cls)
+        for source in settings_sources(cls, entry):
+            if isinstance(source, InitSettingsSource | EnvSettingsSource):
+                given = overlay(given, source())
     except Exception:
         LOGGER.debug("Can't read the environment values of %s", cls.__name__, exc_info=True)
         return None
-    given: Mapping[str, object] = entry
-    for _, data in layers:
-        given = overlay(given, data)
     values: dict[str, object] = {}
     for name in cls.model_fields:
         keys = accepted_field_keys(cls, name)
         if name in AppConfig.model_fields:
-            keys = [name, *keys]  # AppConfig reads its own fields by name first, whatever the subclass's aliases
-        if (found := next((key for key in keys if key in given), None)) is not None:
-            values[name] = given[found]
+            keys = [*keys, name]  # AppConfig reads its own fields by name too, whatever the subclass's aliases
+        if found := {key: given[key] for key in keys if key in given}:
+            values[name] = found
     return values
 
 

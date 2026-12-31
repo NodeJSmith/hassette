@@ -3,11 +3,12 @@
 import os
 from pathlib import Path
 from types import SimpleNamespace
+from typing import Any
 
 import pytest
 from hassette_wire import SettingSource
 from pydantic import AliasChoices, AliasPath, Field, SecretStr
-from pydantic_settings import SettingsConfigDict
+from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from hassette.app.app_config import AppConfig
 from hassette.app.config_sources import app_setting_sources, env_snapshot
@@ -58,7 +59,7 @@ def test_a_variable_that_is_not_the_field_s_json_reads_as_unknown(
     monkeypatch.setenv("ROOMS", "not json")
     assert env_snapshot(ListConfig, {}) is None
     monkeypatch.setenv("ROOMS", '["porch"]')
-    assert env_snapshot(ListConfig, {}) == {"rooms": ["porch"]}
+    assert env_snapshot(ListConfig, {}) == {"rooms": {"rooms": ["porch"]}}
 
 
 def test_a_field_read_through_an_alias_path_is_compared_too(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -87,6 +88,49 @@ def test_an_aliased_field_is_compared_by_its_alias(tmp_path: Path, monkeypatch: 
     before = snapshot("door_code=unused\nFRONT_DOOR=first\n")
     assert before != snapshot("door_code=unused\nFRONT_DOOR=second\n")
     assert before == snapshot("door_code=changed\nFRONT_DOOR=first\n")
+
+
+def test_an_entry_under_any_alias_overrides_the_environment(monkeypatch: pytest.MonkeyPatch) -> None:
+    class ChoiceConfig(AppConfig):
+        room: str = Field(default="", validation_alias=AliasChoices("main_room", "other_room"))
+
+    monkeypatch.setenv("MAIN_ROOM", "first")
+    before = env_snapshot(ChoiceConfig, {"other_room": "entry"})
+    monkeypatch.setenv("MAIN_ROOM", "second")
+    assert before == env_snapshot(ChoiceConfig, {"other_room": "entry"})
+
+
+def test_a_class_that_ranks_the_environment_first_is_compared_that_way(monkeypatch: pytest.MonkeyPatch) -> None:
+    class EnvFirstConfig(AppConfig):
+        room: str = ""
+
+        @classmethod
+        def settings_customise_sources(cls, settings_cls: type[BaseSettings], *sources: Any, **named: Any) -> Any:
+            init, *rest = super().settings_customise_sources(settings_cls, *sources, **named)
+            return (*rest, init)
+
+    monkeypatch.setenv("ROOM", "first")
+    before = env_snapshot(EnvFirstConfig, {"room": "entry"})
+    monkeypatch.setenv("ROOM", "second")
+    assert before != env_snapshot(EnvFirstConfig, {"room": "entry"})
+
+
+def test_a_path_that_leads_nowhere_does_not_hide_the_field_s_own_name(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Pydantic falls through to the next spelling, so a change there counts."""
+
+    class ServerConfig(AppConfig):
+        model_config = SettingsConfigDict(validate_by_name=True, env_file=".env")
+
+        address: str = Field(default="", validation_alias=AliasPath("server", "host"))
+
+    def snapshot(text: str) -> object:
+        (tmp_path / ".env").write_text(text, encoding="utf-8")
+        return env_snapshot(ServerConfig, {"server": {"port": 1}})
+
+    monkeypatch.chdir(tmp_path)
+    assert snapshot("address=first") != snapshot("address=second")
 
 
 def test_a_table_key_the_entry_sets_is_not_compared(monkeypatch: pytest.MonkeyPatch) -> None:
