@@ -152,6 +152,35 @@ class TestUnreadAppFiles(AppPassTestBase):
         APP_CODE.unread_files()
         assert read == [f"{self.helper}.py"]
 
+    @pytest.mark.parametrize(
+        ("error", "loaded_file_listed"),
+        [
+            pytest.param(PermissionError("denied"), False, id="unreadable"),
+            pytest.param(FileNotFoundError("gone"), True, id="deleted-during-the-look"),
+        ],
+    )
+    async def test_a_file_that_cannot_be_opened_does_not_stop_the_look(
+        self, monkeypatch: pytest.MonkeyPatch, error: OSError, loaded_file_listed: bool
+    ) -> None:
+        self.write_helper("VALUE = 1\n")
+        await self.deploy("unopened")
+        spare = self.app_dir / "spare.py"
+        spare.write_text("X = 1\n")
+        await self.refresh()
+        assert unread() == set()  # so only the two files edited next are opened again
+        spare.write_text("X = 22\n")
+        self.write_helper("VALUE = 22\n")
+
+        def fail(_path: Path) -> str:
+            raise error
+
+        monkeypatch.setattr(loader, "hash_file", fail)
+
+        assert unread() == ({f"{self.helper}.py"} if loaded_file_listed else set())
+
+    def test_nothing_is_listed_before_any_app_code_was_read(self) -> None:
+        assert loader.CodeGeneration().unread_files() == {}
+
     async def test_loading_an_edit_no_app_uses_is_announced(self) -> None:
         """Otherwise a page open on the list would keep showing a file that has been loaded."""
         self.write_helper("VALUE = 1\n")

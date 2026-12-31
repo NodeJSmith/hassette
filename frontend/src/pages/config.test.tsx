@@ -65,6 +65,17 @@ describe("ConfigPage headline", () => {
     expect(view.getByTestId("config-last-read").textContent).toContain("Hassette last read its settings");
   });
 
+  it("says the settings were read at startup when it doesn't know a later time", async () => {
+    server.use(
+      http.get("/api/health", () =>
+        HttpResponse.json(createSystemStatus({ unread_files: [{ file: "/config/hassette.toml", saved_at: null }] })),
+      ),
+    );
+    const view = await renderConfig({ last_read_at: null });
+    const lastRead = await view.findByTestId("config-last-read");
+    expect(lastRead.textContent).toContain("Hassette last read its settings when it started.");
+  });
+
   it("reports a change that needs a restart, and shows the new value under the old", async () => {
     const view = await renderConfig({
       pending_restart: [
