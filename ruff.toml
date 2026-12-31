@@ -102,9 +102,6 @@ ignore = [
     "ANN003", # missing-type-kwargs
     "ANN002", # missing-type-args (ANN002)
     "ARG002", # unused-method-argument (ARG002)
-    "UP040",  # non-pep695-type-alias (UP040): `type X = ...` changes runtime alias semantics (public aliases in hassette.types)
-    "UP046",  # non-pep695-generic-class (UP046)
-    "UP047",  # non-pep695-generic-function (UP047)
     "N801",   # invalid-class-name
     "SIM103", # needless-bool
     "N812",   # lowercase-imported-as-non-lowercase
@@ -142,6 +139,10 @@ dummy-variable-rgx = "^(_+|(_+[a-zA-Z0-9_]*[a-zA-Z0-9]+?))$"
     "D205",   # blank-line-after-summary
     "D417",   # undocumented-param
 ]
+# UP040: `type X = ...` builds a TypeAliasType instead of the value itself. Every alias in these two modules is public,
+# so user code and the DI resolver may read that value at runtime.
+"src/hassette/types/types.py" = ["UP040"]
+"src/hassette/event_handling/dependencies.py" = ["UP040"]
 "wire/tests/**/*.py" = ["S101", "S603", "D102", "D103", "D205", "D417"]
 "client/tests/**/*.py" = ["S101", "D102", "D103", "D205", "D417"]
 "tools/**/*.py" = ["D102", "D103", "D205", "D417"]

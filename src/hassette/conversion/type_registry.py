@@ -6,7 +6,7 @@ from decimal import Decimal, InvalidOperation
 from functools import lru_cache
 from logging import getLogger
 from string import Formatter
-from typing import Any, ClassVar, Generic, TypeVar, overload
+from typing import Any, ClassVar, TypeVar, overload
 
 from pydantic import BaseModel, PydanticSchemaGenerationError, TypeAdapter, ValidationError
 from whenever import Date, Instant, OffsetDateTime, PlainDateTime, Time, ZonedDateTime
@@ -68,7 +68,7 @@ def validate_error_message(error_message: str | None) -> None:
 
 
 @dataclass
-class TypeConverterEntry(Generic[T, R]):
+class TypeConverterEntry[T, R]:
     """Represents a type conversion function and its associated metadata."""
 
     func: Callable[[T], R]
@@ -79,7 +79,7 @@ class TypeConverterEntry(Generic[T, R]):
 
 
 @overload
-def register_type_converter_fn(fn: Callable[[T], R]) -> Callable[[T], R]: ...
+def register_type_converter_fn[T, R](fn: Callable[[T], R]) -> Callable[[T], R]: ...
 
 
 @overload
@@ -91,7 +91,7 @@ def register_type_converter_fn(
 ) -> Callable[[Callable[[T], R]], Callable[[T], R]]: ...
 
 
-def register_type_converter_fn(
+def register_type_converter_fn[T, R](
     fn: Callable[[T], R] | None = None,
     *,
     error_message: str | None = None,
@@ -148,7 +148,7 @@ def register_type_converter_fn(
     return decorator
 
 
-def register_simple_type_converter(
+def register_simple_type_converter[T, R](
     from_type: type[T],
     to_type: type[R],
     fn: Callable[[T], R] | None = None,

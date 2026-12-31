@@ -73,12 +73,10 @@ from hassette.utils.func_utils import callable_stable_name
 
 from . import accessors as A
 
-EventT = TypeVar("EventT")
-ReturnT = TypeVar("ReturnT")
 EventDataT = TypeVar("EventDataT")
 
 
-def ensure_present(accessor: Callable[[EventT], ReturnT]) -> Callable[[EventT], ReturnT]:
+def ensure_present[EventT, ReturnT](accessor: Callable[[EventT], ReturnT]) -> Callable[[EventT], ReturnT]:
     """Wrap an accessor to raise if it returns None or MISSING_VALUE.
 
     Args:

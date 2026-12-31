@@ -37,7 +37,7 @@ CONNECTED_TYPE = "connected"
 MessageT = TypeVar("MessageT", bound=BaseModel)
 
 
-async def listen(
+async def listen[MessageT: BaseModel](
     transport: Transport,
     on_message: Callable[[MessageT], Awaitable[None]],
     types: Collection[type[MessageT]],
@@ -78,7 +78,7 @@ async def listen(
         await ws.close()
 
 
-def message_classes(types: Collection[type[MessageT]]) -> Mapping[str, type[MessageT]]:
+def message_classes[MessageT: BaseModel](types: Collection[type[MessageT]]) -> Mapping[str, type[MessageT]]:
     """Map each requested message class's ``type`` tag to the class.
 
     Raises:

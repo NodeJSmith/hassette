@@ -6,7 +6,6 @@ reads top-to-bottom without jumping across the file.
 """
 
 from collections.abc import Callable, Mapping
-from typing import TypeVar
 from unittest.mock import AsyncMock
 
 from hassette_wire import AppRun, Execution, ExecutionStatus, HandlerRef, JobSummary, ScheduleStatus, TimelineRun
@@ -26,10 +25,8 @@ from tests.e2e.mock_fixtures.constants import (
 )
 from tests.e2e.mock_fixtures.manifests import MY_APP_INSTANCE_NAME
 
-T = TypeVar("T")
 
-
-def by_app_key_or_all(items_by_app: Mapping[str, list[T]]) -> Callable[..., list[T]]:
+def by_app_key_or_all[T](items_by_app: Mapping[str, list[T]]) -> Callable[..., list[T]]:
     """Build a side effect that filters per-app telemetry rows by ``app_key``.
 
     Mirrors what the real query services do: no ``app_key`` means every app's rows, a known

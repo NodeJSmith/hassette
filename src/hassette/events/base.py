@@ -11,7 +11,7 @@ DataT = TypeVar("DataT", covariant=True)
 
 
 @dataclass(frozen=True, slots=True)
-class EventPayload(Generic[DataT]):
+class EventPayload(Generic[DataT]):  # noqa: UP046 - PEP 695 would infer invariance (dataclass __replace__)
     """Base payload with typed data."""
 
     data: DataT
@@ -121,7 +121,7 @@ class HassettePayload(EventPayload[DataT]):
 
 
 @dataclass(frozen=True, slots=True, repr=False)
-class Event(Generic[PayloadT]):
+class Event(Generic[PayloadT]):  # noqa: UP046 - PEP 695 would infer invariance (dataclass __replace__)
     """Base event with strongly typed payload."""
 
     topic: Topic | str
@@ -141,7 +141,7 @@ class Event(Generic[PayloadT]):
         return f"{type(self).__name__}(topic={self.topic!s}, payload={self.payload})"
 
 
-AnyEvent: TypeAlias = Event[EventPayload[Any]]
+AnyEvent: TypeAlias = Event[EventPayload[Any]]  # noqa: UP040 - public: stays usable as a class at runtime
 """An event with any payload type.
 
 Use instead of bare `Event` or `Event[Any]` so `event.payload` is still known to be an `EventPayload`.

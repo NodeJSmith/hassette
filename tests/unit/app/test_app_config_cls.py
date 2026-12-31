@@ -1,10 +1,6 @@
 """`App.app_config_cls` is resolved when the subclass is defined, not only by the app loader (issue #4040)."""
 
-from typing import Generic, TypeVar
-
 from hassette.app import App, AppConfig, AppSync
-
-T = TypeVar("T")
 
 
 class _GreetingConfig(AppConfig):
@@ -27,7 +23,7 @@ class _UnparameterizedApp(App):
     pass
 
 
-class _Mixin(Generic[T]):
+class _Mixin[T]:
     pass
 
 

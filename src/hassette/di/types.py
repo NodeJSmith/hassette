@@ -7,9 +7,7 @@ plan is built (see `di/plan.py`) or how it's dispatched at call time (see `di/in
 import inspect
 from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Any, Generic, Protocol, TypeVar
-
-T = TypeVar("T")
+from typing import Any, Protocol
 
 
 def identity(x: Any) -> Any:
@@ -21,7 +19,7 @@ def identity(x: Any) -> Any:
 
 
 @dataclass(slots=True, frozen=True)
-class AnnotationDetails(Generic[T]):
+class AnnotationDetails[T]:
     """Details about an annotation used for dependency injection."""
 
     extractor: Callable[[T], Any]

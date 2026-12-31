@@ -3,12 +3,9 @@
 import typing
 from collections.abc import Callable
 from logging import Logger
-from typing import Generic, TypeVar
-
-T = TypeVar("T", bound=Callable[..., typing.Awaitable[None]])
 
 
-class ObserverList(Generic[T]):
+class ObserverList[T: Callable[..., typing.Awaitable[None]]]:
     """An ordered, deduplicated list of async callbacks, notified in registration order.
 
     A failing observer is logged and does not prevent the remaining observers from running, so

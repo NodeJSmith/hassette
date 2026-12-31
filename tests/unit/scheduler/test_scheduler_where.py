@@ -6,7 +6,7 @@ all seven convenience methods. Mirrors the pattern in ``test_scheduler_error_han
 for ``on_error=`` forwarding.
 """
 
-from typing import Annotated, TypeAliasType
+from typing import Annotated
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -20,8 +20,7 @@ from tests.support.helpers import noop
 
 from .conftest import make_scheduler
 
-# Equivalent to `type MyJob = Job` (PEP 695, 3.12+).
-MyJob = TypeAliasType("MyJob", Job)
+type MyJob = Job
 
 
 def is_home() -> bool:

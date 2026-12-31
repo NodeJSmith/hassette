@@ -10,7 +10,7 @@ hands the outer root back on exit, and roots that exit out of order still leave 
 from collections.abc import Callable, Generator
 from contextlib import contextmanager
 from contextvars import ContextVar
-from typing import TYPE_CHECKING, Any, TypeVar
+from typing import TYPE_CHECKING, Any
 
 from hassette.exceptions import HassetteNotInitializedError, RootNotCurrentError
 
@@ -22,8 +22,6 @@ CURRENT_EXECUTION_ID: ContextVar[str | None] = ContextVar("CURRENT_EXECUTION_ID"
 """UUIDv7 set for the duration of each handler/job execution. Spawned sub-tasks inherit a snapshot
 of this value at creation time; the snapshot is NOT cleared when the originating execution ends."""
 
-T = TypeVar("T")
-RootT = TypeVar("RootT", bound="Hassette")
 
 _active_roots: "list[Hassette]" = []
 """Every root inside a ``use_hassette()`` block, oldest first; the last is the current root."""
@@ -46,7 +44,7 @@ def try_get_hassette() -> "Hassette | None":
 
 
 @contextmanager
-def use_hassette(build: Callable[[], RootT]) -> Generator[RootT, Any, Any]:
+def use_hassette[RootT: "Hassette"](build: Callable[[], RootT]) -> Generator[RootT, Any, Any]:
     """Run ``build``, make its result the current root for the block, and drop it from the active roots on exit.
 
     ``build`` runs while the previous root is still current, so it should read no global. On exit, from whichever
@@ -83,7 +81,7 @@ def require_current(root: "Hassette") -> None:
 
 
 @contextmanager
-def use(var: ContextVar[T], value: T) -> Generator[None, Any, Any]:
+def use[T](var: ContextVar[T], value: T) -> Generator[None, Any, Any]:
     """Temporarily set a ContextVar to `value` within a block."""
     token = var.set(value)
     try:

@@ -38,7 +38,7 @@ if typing.TYPE_CHECKING:
 
 T = TypeVar("T")
 
-EntityKey: typing.TypeAlias = tuple[str, IntegrationPlatform]
+type EntityKey = tuple[str, IntegrationPlatform]
 """``(key, platform)``, an entity's identity within its instance."""
 
 

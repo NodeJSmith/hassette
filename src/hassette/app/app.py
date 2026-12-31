@@ -1,6 +1,6 @@
 import asyncio
 from logging import Logger, getLogger
-from typing import TYPE_CHECKING, ClassVar, Generic, final, get_origin
+from typing import TYPE_CHECKING, ClassVar, final, get_origin
 
 from hassette_wire import LogAuthor, LogLevel, SourceTier
 from whenever import ZonedDateTime
@@ -18,7 +18,6 @@ from hassette.scheduler import Scheduler
 from hassette.state_manager import StateManager
 from hassette.store import AsyncStore
 from hassette.store.paths import store_path
-from hassette.types import AppConfigT
 from hassette.types.enums import ResourceRole
 from hassette.utils.exception_utils import failure_type_name
 
@@ -111,7 +110,7 @@ def get_app_config_class(cls: type["App"]) -> type[AppConfig]:
     return AppConfig
 
 
-class App(Generic[AppConfigT], Resource, metaclass=FinalMeta):
+class App[AppConfigT: AppConfig](Resource, metaclass=FinalMeta):
     """Base class for applications in the Hassette framework.
 
     This class provides a structure for applications, allowing them to be initialized and managed
@@ -417,7 +416,7 @@ class App(Generic[AppConfigT], Resource, metaclass=FinalMeta):
         super()._force_terminal()
 
 
-class AppSync(App[AppConfigT]):
+class AppSync[AppConfigT: AppConfig](App[AppConfigT]):
     """Synchronous adapter for App."""
 
     def __dir__(self) -> list[str]:

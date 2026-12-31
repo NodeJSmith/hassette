@@ -3,7 +3,7 @@
 """Unit tests for TypeMatcher and AnnotatedMatcher."""
 
 from collections.abc import Callable
-from typing import Annotated, Any, TypeAliasType, TypeVar, TypeVarTuple
+from typing import Annotated, Any, TypeVar, TypeVarTuple
 
 import pytest
 
@@ -11,11 +11,10 @@ from hassette.di import AnnotatedMatcher, AnnotationDetails, InjectionParam, Typ
 from hassette.events import AnyEvent, CallServiceEvent, Event, EventPayload, RawStateChangeEvent
 from hassette.utils.type_utils import get_typed_signature
 
-# Equivalent to `type MyEvent = Event` / `type MyStateEvent = RawStateChangeEvent | None` (PEP 695, 3.12+).
-MyEvent = TypeAliasType("MyEvent", Event)
-MyOptionalStateEvent = TypeAliasType("MyOptionalStateEvent", RawStateChangeEvent | None)
-MyChainedEvent = TypeAliasType("MyChainedEvent", MyEvent)
-MyAnnotatedEvent = TypeAliasType("MyAnnotatedEvent", Annotated[MyEvent, "doc"])
+type MyEvent = Event
+type MyOptionalStateEvent = RawStateChangeEvent | None
+type MyChainedEvent = MyEvent
+type MyAnnotatedEvent = Annotated[MyEvent, "doc"]
 
 T = TypeVar("T")
 U = TypeVar("U")
@@ -26,22 +25,17 @@ def payload_extractor(_source: AnyEvent) -> str:
     return "extracted"
 
 
-# Equivalent to `type Extracted[T] = Annotated[T, AnnotationDetails(...)]` (PEP 695, 3.12+).
-Extracted = TypeAliasType("Extracted", Annotated[T, AnnotationDetails(extractor=payload_extractor)], type_params=(T,))
-# Value's free parameters are in a different order than the alias's: `type Swapped[T, U] = Annotated[dict[U, T], ...]`.
-Swapped = TypeAliasType(
-    "Swapped", Annotated[dict[U, T], AnnotationDetails(extractor=payload_extractor)], type_params=(T, U)
-)
-# A chain of generic aliases: `type ChainB[T] = Extracted[T]`, `type ChainC[T] = ChainB[T]`, ...
-ChainB = TypeAliasType("ChainB", Extracted[T], type_params=(T,))
-ChainC = TypeAliasType("ChainC", ChainB[T], type_params=(T,))
-ChainD = TypeAliasType("ChainD", ChainC[T], type_params=(T,))
-# The value is the bare parameter: `type Identity[T] = T`.
-Identity = TypeAliasType("Identity", T, type_params=(T,))
-# A variadic alias: `type Packed[*Ts] = Annotated[tuple[*Ts], ...]`.
-Packed = TypeAliasType(
-    "Packed", Annotated[tuple[*Ts], AnnotationDetails(extractor=payload_extractor)], type_params=(Ts,)
-)
+type Extracted[T] = Annotated[T, AnnotationDetails(extractor=payload_extractor)]
+# Value's free parameters are in a different order than the alias's.
+type Swapped[T, U] = Annotated[dict[U, T], AnnotationDetails(extractor=payload_extractor)]
+# A chain of generic aliases.
+type ChainB[T] = Extracted[T]
+type ChainC[T] = ChainB[T]
+type ChainD[T] = ChainC[T]
+# The value is the bare parameter.
+type Identity[T] = T
+# A variadic alias.
+type Packed[*Ts] = Annotated[tuple[*Ts], AnnotationDetails(extractor=payload_extractor)]
 
 
 def match_param(

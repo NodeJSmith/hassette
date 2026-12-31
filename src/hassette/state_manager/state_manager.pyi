@@ -14,7 +14,7 @@ As this will ensure proper type annotations of the return type.
 
 import typing
 from collections.abc import Callable, Iterator, Mapping
-from typing import Generic, NamedTuple
+from typing import NamedTuple
 
 from hassette.conversion import StateKey
 from hassette.models import states
@@ -25,7 +25,7 @@ if typing.TYPE_CHECKING:
     from hassette import Hassette
     from hassette.events import HassStateDict
 
-class CacheValue(Generic[StateT], NamedTuple):
+class CacheValue[StateT: states.BaseState](NamedTuple):
     source: HassStateDict
     model: StateT
 

@@ -2,7 +2,7 @@
 """Tests for Maybe/Required annotations and custom dependency injection extractors."""
 
 from collections.abc import Callable
-from typing import Annotated, Any, TypeAliasType
+from typing import Annotated, Any
 
 import pytest
 
@@ -15,8 +15,7 @@ from hassette.models import states
 from hassette.utils.type_utils import get_type_and_details, get_typed_signature
 from tests.support.factories import make_hass_event
 
-# Equivalent to `type MyStateEvent = RawStateChangeEvent` (PEP 695, 3.12+).
-MyStateEvent = TypeAliasType("MyStateEvent", RawStateChangeEvent)
+type MyStateEvent = RawStateChangeEvent
 
 
 def get_extractor(annotation: Any) -> Callable[[Any], Any]:

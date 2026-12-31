@@ -1,7 +1,6 @@
 """Shared helpers for lifecycle propagation tests."""
 
 import asyncio
-from typing import TypeVar
 from unittest.mock import AsyncMock
 
 from hassette.resources.base import Resource
@@ -9,9 +8,6 @@ from hassette.resources.service import Service
 from hassette.resources.shutdown_outcome import ShutdownOutcome, merge_outcomes
 from tests.support.mock_hassette import make_mock_hassette
 from tests.unit.resources.conftest import ConcreteResource, wait_for_running
-
-ResourceT = TypeVar("ResourceT", bound=Resource)
-ParentT = TypeVar("ParentT", bound=Resource)
 
 __all__ = [
     "ConcreteResource",
@@ -96,7 +92,7 @@ class SimpleService(Service):
         await asyncio.Event().wait()  # block forever
 
 
-def make_parent_with_child(
+def make_parent_with_child[ResourceT: Resource](
     order_list: list, child_cls: type[ResourceT], hassette: AsyncMock | None = None
 ) -> tuple[SimpleParent, ResourceT]:
     """Clear `order_list`, build a `SimpleParent`, and attach one `child_cls` child.
@@ -111,7 +107,7 @@ def make_parent_with_child(
     return parent, child
 
 
-async def shut_down_parent_with_child(
+async def shut_down_parent_with_child[ParentT: Resource, ResourceT: Resource](
     parent_cls: type[ParentT], child_cls: type[ResourceT]
 ) -> tuple[ParentT, ResourceT, ShutdownOutcome]:
     """Build `parent_cls` with one `child_cls` child, initialize both, shut the parent down, and return

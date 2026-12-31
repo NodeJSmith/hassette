@@ -14,7 +14,7 @@ EntityT = typing.TypeVar("EntityT", bound="BaseEntity", covariant=True)
 """Represents a specific entity type, e.g., LightEntity, SensorEntity, etc."""
 
 
-class BaseEntity(BaseModel, Generic[StateT, StateValueT]):
+class BaseEntity(BaseModel, Generic[StateT, StateValueT]):  # noqa: UP046 - declared covariant; writable fields would make PEP 695 infer invariance
     """Base class for all entities."""
 
     model_config = ConfigDict(extra="allow", arbitrary_types_allowed=True)
@@ -92,7 +92,7 @@ class BaseEntity(BaseModel, Generic[StateT, StateValueT]):
         return BaseEntitySyncFacade(entity=self)
 
 
-class BaseEntitySyncFacade(Generic[StateT, StateValueT]):
+class BaseEntitySyncFacade(Generic[StateT, StateValueT]):  # noqa: UP046 - declared covariant; writable fields would make PEP 695 infer invariance
     """Base for the synchronous facades returned by an entity's ``sync`` property.
 
     Holds the wrapped ``entity``. Domain facades (e.g. ``LightEntitySyncFacade``) extend it with

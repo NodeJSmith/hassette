@@ -36,8 +36,6 @@ if typing.TYPE_CHECKING:
     from hassette.config.classes import AppManifest
     from hassette.core.app_lifecycle.registry import AppRegistry
 
-T = typing.TypeVar("T")
-
 
 class AppInstanceLifecycleMixin:
     """Per-instance initialization, shutdown, needs-restart flagging, and state events for ``AppLifecycleService``."""
@@ -641,7 +639,7 @@ def describe_left_running(outcome: ShutdownOutcome) -> str:
     return running
 
 
-async def gather_all(coros: Iterable[Coroutine[typing.Any, typing.Any, T]], *, name: str) -> list[T]:
+async def gather_all[T](coros: Iterable[Coroutine[typing.Any, typing.Any, T]], *, name: str) -> list[T]:
     """Run every coroutine to the end, then re-raise the first exception any of them raised.
 
     Unlike a plain ``asyncio.gather``, no coroutine is left running detached after another one raised.

@@ -58,7 +58,6 @@ HttpMethod = Literal["GET", "POST", "PUT"]
 QueryValue = str | int | float | Sequence[str] | None
 
 T = TypeVar("T")
-ErrorT = TypeVar("ErrorT", bound=Exception)
 
 
 class MediaKind(StrEnum):
@@ -375,7 +374,7 @@ def http_error(
     )
 
 
-def log_raising(error: ErrorT, *, cause: BaseException | None = None) -> ErrorT:
+def log_raising[ErrorT: Exception](error: ErrorT, *, cause: BaseException | None = None) -> ErrorT:
     """Log ``error`` at DEBUG where it is raised, and return it so the call site can raise it.
 
     DEBUG only: the caller decides whether a failure is worse than that.

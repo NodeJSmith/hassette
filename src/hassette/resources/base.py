@@ -147,6 +147,7 @@ class Resource(LifecycleMixin, metaclass=FinalMeta):
     """Reference to the Hassette instance."""
 
     def __init_subclass__(cls) -> None:
+        super().__init_subclass__()
         cls.class_name = cls.__name__
         if "depends_on" not in cls.__dict__:
             cls.depends_on = list(cls.depends_on)
