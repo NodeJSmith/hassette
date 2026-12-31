@@ -15,7 +15,7 @@ services:
       - TZ=America/New_York # Fallback timezone; HASSETTE__TIMEZONE in .env is preferred
     healthcheck:
       # Keep this pointed at /api/health/live — it stays healthy during HA outages.
-      # Using /api/health/ready here causes a restart loop whenever HA restarts.
+      # /api/health/ready fails during them, so a tool that restarts unhealthy containers would loop.
       test: ["CMD", "curl", "-sf", "http://127.0.0.1:8126/api/health/live"]
       interval: 30s
       timeout: 5s

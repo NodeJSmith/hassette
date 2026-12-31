@@ -349,7 +349,10 @@ def test_docker_config_error_halts_with_exit_78():
 
 
 def test_docker_file_config_error_gets_the_recreate_remedy(tmp_path: Path):
-    """A config error from a mounted file gets the same recreate remedy as one from the environment."""
+    """A config error from a mounted file gets a remedy that applies the edit.
+
+    A plain ``docker compose up -d`` leaves the container alone when only a mounted file changed.
+    """
     config_dir = tmp_path / "config"
     config_dir.mkdir()
     (config_dir / "hassette.toml").write_text("bogus = 1\n")
@@ -358,7 +361,7 @@ def test_docker_file_config_error_gets_the_recreate_remedy(tmp_path: Path):
 
     assert result.returncode == 78, output
     assert "bogus (from /config/hassette.toml)" in output
-    assert "docker compose up -d" in output
+    assert "docker compose up -d --force-recreate" in output
 
 
 @pytest.mark.parametrize("flag", ["--help", "--version"])

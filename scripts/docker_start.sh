@@ -57,8 +57,8 @@ if [ "${RUNTIME}" = "addon" ]; then
     REMEDY_UNEXPECTED="Check the error above and report it at ${ISSUES_URL}"
 else
     REMEDY_DEPS="Fix the dependency file named above, then run: docker restart <container>"
-    REMEDY_CONFIG="Fix the setting named above (in its file or your compose environment), then run: docker compose up -d
-  (docker restart keeps the old environment)"
+    REMEDY_CONFIG="Fix the setting named above (in its file or your compose environment), then run:
+  docker compose up -d --force-recreate hassette"
     REMEDY_IMAGE="Pull the image again: docker compose pull && docker compose up -d"
     REMEDY_UNEXPECTED="Check the error above: fix the container's command arguments if it names one,
   otherwise report it at ${ISSUES_URL}"
