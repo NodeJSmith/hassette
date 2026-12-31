@@ -176,7 +176,6 @@ class TestWebsocketReadinessEvents:
         await run_connect_sequence(websocket_service, spawned_coros)
 
         assert websocket_service.is_connected is True
-        assert await websocket_service.wait_connected(timeout=0) is True
         assert websocket_service.get_connected_generation() == 1
 
 

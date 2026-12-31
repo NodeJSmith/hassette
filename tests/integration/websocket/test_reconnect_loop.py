@@ -109,8 +109,9 @@ async def wait_for_state(websocket_service: WebsocketService, state: ConnectionS
 
 
 async def wait_connected(websocket_service: WebsocketService) -> int:
-    generation = await websocket_service.wait_connected_generation(timeout=WAIT_SECONDS)
-    assert generation is not None, f"never reached CONNECTED (state {websocket_service.connection_state})"
+    await wait_for_state(websocket_service, ConnectionState.CONNECTED, "connected")
+    generation = websocket_service.get_connected_generation()
+    assert generation is not None
     return generation
 
 

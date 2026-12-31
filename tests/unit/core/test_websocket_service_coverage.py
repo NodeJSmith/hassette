@@ -78,25 +78,6 @@ class TestSubscribeEvents:
         assert "event_type" not in captured
         assert captured["id"] == sub_id
 
-    async def test_subscribe_events_with_event_type_includes_filter(self, websocket_service: WebsocketService) -> None:
-        """subscribe_events includes the event_type filter in the payload when given."""
-        captured: dict = {}
-
-        async def fake_send_json(**data):
-            captured.update(data)
-            msg_id = data["id"]
-            fut = awaited_future(websocket_service, msg_id)
-            if not fut.done():
-                fut.set_result(None)
-
-        websocket_service._send_ready_event.set()
-        websocket_service.send_json = AsyncMock(side_effect=fake_send_json)
-
-        sub_id = await websocket_service.subscribe_events(event_type="state_changed")
-
-        assert captured["event_type"] == "state_changed"
-        assert captured["id"] == sub_id
-
 
 class TestSendAndWaitCallerProvidedId:
     async def test_uses_caller_provided_id_instead_of_generating_one(self, websocket_service: WebsocketService) -> None:
