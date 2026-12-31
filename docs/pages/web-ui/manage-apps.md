@@ -8,9 +8,9 @@ The apps page is the landing page of the web UI. Navigating to `/` redirects to 
 
 ![Apps page](../../_static/web_ui_apps.png)
 
-The headline says how many apps have problems and names each one, with a link to what went wrong. It's red when something failed or didn't start, amber when Home Assistant refused a call, and green when there's neither. Under the names, it counts the apps that are running and stopped, and says when Hassette last restarted.
+The headline says how many apps have problems and names up to five, each with a link to what went wrong. A **Show** button lists the rest. The headline is red when something failed or didn't start, amber when Home Assistant refused a call or an app's activity couldn't be read, and green otherwise. Under the names, it counts the apps that are running and stopped, and says when Hassette last restarted.
 
-An app has a problem when, in the time range picked at the top of the screen, a run failed or timed out, or a call to Home Assistant was refused, got no answer or was never sent. An app that failed to start, is blocked, or [needs a restart](../operating/index.md#instances-that-need-a-restart) has one whatever the range. A failure or refused call from an app or instance that has since been stopped doesn't count, but its row still mentions it.
+An app has a problem when a run failed or timed out, or a call to Home Assistant was refused, got no answer or was never sent. These count over the time range picked at the top of the screen. An app that failed to start, is blocked, or [needs a restart](../operating/index.md#instances-that-need-a-restart) has a problem in any range. A failure or refused call from an app or instance that has since been stopped doesn't count, but its row still mentions it.
 
 If Hassette was down for five minutes or more in the time range, a line under the headline says from when to when. Handlers and jobs didn't run during that time.
 
@@ -19,15 +19,15 @@ If Hassette was down for five minutes or more in the time range, a line under th
 The table has one row for every app, stopped ones included:
 
 - **Status** says whether the app is running, or what's wrong with it.
-- **Last action** is the app's latest run that made a call or failed, so a quiet timer doesn't push aside the run that did something. It names the action and the entity, using Home Assistant's friendly names. An app whose runs made no calls shows when it last ran.
-- **When** is the time that run started. It shows whatever the time range is.
+- **Last action** is the app's latest run that made a call or failed, so a quiet timer doesn't push aside the run that did something. It names the action and the entity, using Home Assistant's friendly names. An app whose runs made no calls shows when it last ran. A row with a problem shows the problem here instead. A stopped app shows only what went wrong earlier in the time range, if anything did.
+- **When** is the time that run started, or the time of the problem. A last action shows whatever the time range is.
 
 Two dropdowns change the list:
 
 - **Status** lists only the apps with problems, the running ones or the stopped ones.
 - **Sort** orders the list by name, or by status with problems first.
 
-Runs are kept for [30 days](../core-concepts/database-telemetry.md), so an app that last ran before that shows **No runs**.
+Runs are kept for [30 days](../core-concepts/database-telemetry.md), so a running app that last ran before that shows **No runs**.
 
 The search box matches app and instance names, and what their last runs did: the handler, the action, the entity and the error.
 
@@ -41,9 +41,9 @@ The top of the page names the app and says since when it has been running. The *
 
 ### Multi-instance apps
 
-On the Apps page, an app with several instances has a row that counts how many are running, and a line under it for each instance. With a status picked, only the instances with that status are listed.
+On the Apps page, an app with several instances has a row that counts how many are running, and a row under it for each instance. With a status picked, only the instances with that status are listed.
 
-The app has one page, which covers all instances together: one line per handler, and each run names its instance. When only one instance has a failure or refused call on a line, the line says which.
+The app has one page, which covers all instances together: one row per handler, and each run names its instance. When only one instance has a failure or refused call in a row, the row says which.
 
 The top of the page says how many instances are running and what each other one is doing. With **All** picked in the **Instance** dropdown, each button says how many instances it covers, and **Start** names the instance it would start, or counts them. **Reload** leaves an instance you stopped [stopped](#how-long-a-stop-lasts), and counts or names only the instances it will reload. When the action fails on some instances, the message lists each one with its reason, then the ones that succeeded.
 
@@ -63,7 +63,7 @@ Action buttons appear at the top of an app's page. Which buttons appear depends 
 
 With several instances and **All** picked, **Start** is also offered while some run and others don't.
 
-**Stop** and **Reload** are both available for `DEGRADED` apps, not just `RUNNING` ones — a degraded app still has at least one instance running, so stopping or restarting it is a meaningful recovery action. A single-instance app is never `DEGRADED`, so it offers **Start** only when nothing is running.
+**Stop** and **Reload** are both available for `DEGRADED` apps, not just `RUNNING` ones — a degraded app still has at least one instance that is running, starting or stopping, so stopping or restarting it is a meaningful recovery action. A single-instance app is never `DEGRADED`, so it offers **Start** only when nothing is running.
 
 **Start**, **Stop** and **Reload** skip an instance flagged as [needing a restart](../operating/index.md#instances-that-need-a-restart). Its siblings still start, stop or reload. The action's error message names the flagged instance and says to restart Hassette.
 

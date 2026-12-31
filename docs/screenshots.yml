@@ -136,7 +136,7 @@
   output: docs/_static/web_ui_config.png
   width: 1400
   height: 1600
-  wait_for: "document.querySelector('[data-testid=headline]')"
+  wait_for: "document.querySelector('[data-testid=\"config-in-use\"]')"
   wait: 2000
 
 - url: "http://localhost:{port}/diagnostics"
@@ -245,7 +245,7 @@
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(input,'malformed humidity');
     input.dispatchEvent(new Event('input',{bubbles:true}));
     }
-    const lines=input?[...document.querySelectorAll('[data-testid="log-line"] button')]:[];
+    const lines=input?[...document.querySelectorAll('[data-testid="log-line"] [role="button"]')]:[];
     if(lines.length&&lines.every(e=>e.textContent.includes('malformed humidity'))){lines[0].click();return}
     await new Promise(r=>setTimeout(r,500));
     }

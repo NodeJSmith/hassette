@@ -30,7 +30,7 @@ Open the app from the Apps page, or press Ctrl+K (Cmd+K on macOS) and type the h
 
 ![An app's page](../../_static/web_ui_app_detail_overview.png)
 
-The headline says what's wrong: an app that didn't start, else the latest failed run, else the latest refused call. When there's none of these in the time range, it says so and names what ran last. For a failure, it also says how many of that handler's runs failed, and **Show traceback** goes to the latest one. If Hassette was down for a while in the time range, a strip under the headline says when.
+The headline says what's wrong: an app that didn't start, else the latest failed run, else the latest refused call. When there's none of these in the time range, it says so and names what ran last. For a failure, it also says how many of that handler's runs failed, and **Show traceback** shows the latest one's traceback there. Timeouts and Hassette's own exceptions, such as `DependencyResolutionError`, have no **Show traceback**. Open the run in Activity to see its error and logs. If Hassette was down for a while in the time range, a strip under the headline says when.
 
 The time range in the top bar covers the headline, the counts and Activity. **Since restart**, the default, covers only the time since Hassette last started. If that was less than a week ago, select **7d** to see further back. A handler that last ran before the range says **No runs**.
 
@@ -59,9 +59,9 @@ Activity lists runs, newest first and split by day, with Hassette restarts in be
 - **Show** picks what happened: failed, timed out, call refused, made calls, made no calls, did not pass filter, cancelled or skipped, or restarts. Pick more than one to see any of them.
 - **Search** matches handler names, errors, triggers, calls and log lines.
 
-The same failure happening again and again takes one row, such as "`check_sensors` failed 77 times", listed at its latest time. [Opening it](execution-detail.md#step-through-repeated-failures) lets you step through each one. Failures are the same when the handler, instance, exception class and message all match. While you search, every match gets its own row.
+A failure that repeats takes one row, such as "`check_sensors` failed 77 times", listed at its latest time. [Opening it](execution-detail.md#step-through-repeated-failures) lets you step through each one. Failures are the same when the handler, instance, exception class and message all match. While you search, each match gets its own row, though identical runs within seconds of each other still share one.
 
-A run of a job that repeats on an interval is routine when it succeeded, had no call refused and wasn't started by hand. Those aren't listed, so a timer that fires every few seconds doesn't bury the rest. A line above the list counts them, and **Show** lists them. Picking a handler, using **Show** or searching lists them too.
+A run of a job that repeats on an interval is routine when it succeeded, had no call refused and wasn't started by hand. Those aren't listed, so a timer that fires every few seconds doesn't bury the rest. A line above the list counts each job's, with a **Show** link that lists them. Picking a handler, using the **Show** dropdown or searching lists them too.
 
 A run's row shows its trigger and how many calls it made. [Opening it](execution-detail.md) shows the calls, the logs and any traceback.
 

@@ -23,13 +23,13 @@ Parts with a problem come right under the headline, broken ones first, and the f
 | Integration | Shows the entities your apps create in Home Assistant |
 | Web UI and API | Serves this site and the command line |
 
-**Activity** lists restarts, lost Home Assistant connections, services that failed, records that weren't saved, and freezes of a second or longer, newest first. Restarts, lost connections, service failures and freezes say how long they lasted, when that's known. Open one to see what your apps missed. Its **Logs around this time** link opens the [Logs page](logs.md#logs-around-a-time) at that moment.
+**Activity** lists restarts, lost Home Assistant connections, services that failed, records that weren't saved, and freezes of a second or longer, newest first. Restarts, lost connections, freezes and services that recovered say how long they lasted, when that's known. Open one to see what your apps missed. Its **Logs around this time** link opens the [Logs page](logs.md#logs-around-a-time) at that moment.
 
 The page reads each part's status from the running process, so it still loads when the database is what failed. Activity and the counts come from the database, and say so when they can't be read.
 
 ## Details
 
-Details lists everything Hassette lost or failed to do in the selected time range, under the same parts, including counts at zero. A count above zero is amber, and an amber dot on the **Details** tab says there is at least one. Open a row to see what it means for you, the reasons, and when it happened.
+Details lists everything Hassette lost or failed to do in the selected time range, under the same parts, including counts at zero. A count above zero is amber, and an amber dot on the **Details** tab says there is at least one. Each row says what its count means for you. Open one with a count above zero to see the reasons and each time it happened.
 
 ![The Details tab](../../_static/web_ui_diagnostics_details.png)
 
