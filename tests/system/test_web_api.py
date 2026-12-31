@@ -67,7 +67,6 @@ async def test_config_endpoint(ha_container: str, tmp_path) -> None:
         config_values = body["config_values"]
         assert "web_api" in config_values
         assert "logging" in config_values
-        assert config_values["web_api"]["run"] is True
         assert config_values["web_api"]["port"] > 0
 
 

@@ -133,11 +133,15 @@ This applies when upgrading from 0.72 or earlier. `ui_hot_reload` under `[hasset
 
 ## The Web API and Web UI Are Always On
 
-This applies when upgrading from 0.72 or earlier. The `run` and `run_ui` settings under `[hassette.web_api]` are gone, so the web API and web UI can't be turned off. A config that still sets either one stops Hassette at startup with the [unknown-key error](#unknown-keys), even when it's `true`. Delete the lines, or the `HASSETTE__WEB_API__RUN` and `HASSETTE__WEB_API__RUN_UI` variables.
+This applies when upgrading from 0.72 or earlier. The `run` and `run_ui` settings under `[hassette.web_api]` are gone, so the web API and web UI can't be turned off. A config that still sets either one stops Hassette at startup with the [unknown-key error](#unknown-keys), even when it's `true`. That includes the add-on's `hassette.toml`, where these lines used to have no effect. Delete the lines, or the `HASSETTE__WEB_API__RUN` and `HASSETTE__WEB_API__RUN_UI` variables.
 
-If you had turned the web API off, Hassette now listens on port 8126 on every network interface and requires a sign-in. To keep it reachable only from the same machine, set `host = "127.0.0.1"` under `[hassette.web_api]`.
+If you had turned only the web UI off, it's now served behind the same sign-in as the web API. If you had turned the web API off, Hassette now opens a port. By default that's 8126 on every network interface, and it needs a sign-in.
 
-In tests, `make_test_config()` no longer sets `web_api`. Remove any `web_api={"run": ...}` you pass to it. `AppTestHarness` still never opens a port.
+- **To reach it only from the same machine,** set `host = "127.0.0.1"` under `[hassette.web_api]`. In Docker, leave `host` alone and publish the port as `"127.0.0.1:8126:8126"`, or don't publish it.
+- **If another Hassette or program already uses 8126,** startup fails. Set a different `port`.
+- **If you set `auth_enabled = false`,** startup fails unless `host` is `127.0.0.1` or another loopback address.
+
+`make_test_config()` no longer turns the web API off in tests. `AppTestHarness` still never opens a port, but a test that runs a real `Hassette` from this config now opens one. Pass `web_api={"host": "127.0.0.1", "port": ...}` with a free port. Remove any `web_api={"run": ...}`, which is now ignored without an error.
 
 ## Time-Only `input_datetime` Helpers Have a `Time` Value
 

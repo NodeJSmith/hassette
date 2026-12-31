@@ -4,13 +4,15 @@ The web UI shows app health, handler invocation history (a handler is a function
 
 ![Apps page](../../_static/web_ui_apps.png)
 
-## Enabling and Accessing
+## Opening the Web UI
 
 The web UI is always on. Open your browser to:
 
 ```
 http://<host>:8126/
 ```
+
+A fresh Hassette install shows empty tables and zero counts until automations run and handlers fire. As your apps react to Home Assistant activity, the tables fill in with timing data, log entries, and run history.
 
 The default bind address is `0.0.0.0:8126`. The `host` and `port` fields under `[hassette.web_api]` in `hassette.toml` control the bind address.
 
@@ -85,11 +87,6 @@ The default bind address is `0.0.0.0:8126`. The `host` and `port` fields under `
     token instead of passing it through — see [CLI Configuration: letting CLI
     traffic through a reverse proxy](../cli/configuration.md#letting-cli-traffic-through-a-reverse-proxy)
     for the additional route that lets both coexist.
-
-!!! note "First run"
-    A fresh Hassette install shows empty tables and zero counts until automations
-    run and handlers fire. As your apps react to Home Assistant activity, the
-    tables fill in with timing data, log entries, and run history.
 
 ## Serving under a sub-path
 

@@ -25,7 +25,10 @@ CONFIG_SCHEMA_DESCRIPTION = "Configuration schema for hassette.toml — the Hass
 
 
 def create_stub_hassette() -> MagicMock:
-    """Build a MagicMock that satisfies ``create_fastapi_app`` without a live Home Assistant connection."""
+    """Build a MagicMock that satisfies ``create_fastapi_app`` without a live Home Assistant connection.
+
+    Without a frontend build, ``create_fastapi_app`` logs that the web UI isn't served. The schemas don't depend on it.
+    """
     stub = MagicMock()
     stub.config.web_api.cors_origins = ()
     return stub

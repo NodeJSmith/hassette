@@ -291,6 +291,8 @@ See also: [Custom States](core-concepts/states/custom-states.md#troubleshooting)
 
 **Running in Docker.** Ensure `docker-compose.yml` includes `ports: ["8126:8126"]`.
 
+**Changed address.** Check `port` and `host` under `[hassette.web_api]` in `hassette.toml`. With another `port`, use that number in the URL. With `host = "127.0.0.1"`, the UI opens only on the machine Hassette runs on, and a port published from Docker doesn't reach it.
+
 See also: [Web UI](web-ui/index.md).
 
 ## Docker-Specific Issues
