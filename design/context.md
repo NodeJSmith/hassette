@@ -18,7 +18,7 @@ Color and depth go on the things people read, not on the frame around them.
 - One sans family throughout (`--look-font`). No serif titles. The mono family (`--font-mono`) is for names from code: handlers, services, functions, error types, event fields and file locations.
 - Content sits on raised panels over a tinted page. Panels hold rows. Don't put a panel inside a panel. A picture that has to be decoded doesn't belong.
 - The headline sits on a tint for the worst thing it reports: red for a failure or an app that isn't working, amber for a refused call, green when there's neither. Logs opened at a moment is tinted blue, since it reports a time rather than a verdict.
-- Rows have no icons for what started a run. The words beside the name say it, and a refused call says so in amber. Use `lucide-react` for the icons that buttons and menus have.
+- Rows have no icons for what started a run. The words under the name say it, and a refused call says so in amber. Use `lucide-react` for new icons.
 - Inside a sentence, each style means one thing. Bold is an entity. Code font on a pale blue tint is a name from code. A handler that titles its own row, in the handler table or on a run in Activity, is bold instead, since the row is about it. Values, times, and True or False are plain text. The change that triggered a run ("**Stair motion off → on**") is bold as a whole.
 - Leave out the tint where nearly everything is a name from code, such as a run's list of calls or the details under a handler. The big headline uses the page's own font throughout.
 - Show an entity by its friendly name, in bold. Its entity id stands in, in code font, only when Hassette has no name for it. An opened handler gives the id beside the name.

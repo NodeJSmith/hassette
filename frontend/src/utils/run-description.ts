@@ -15,7 +15,7 @@ export type Sentence = SentencePiece[];
 export type EntityName = (entityId: string) => string;
 
 /** Entity domains whose change means someone pressed or used something. Their state is only a timestamp. */
-export const PRESS_DOMAINS: ReadonlySet<string> = new Set(["event", "button", "input_button"]);
+const PRESS_DOMAINS: ReadonlySet<string> = new Set(["event", "button", "input_button"]);
 /** Call outcomes that count as refused (mirrors `RefusedCalls` in `hassette_wire.telemetry`). */
 const REFUSED_OUTCOMES: ReadonlySet<ApiWrite["outcome"]> = new Set([
   "rejected",
