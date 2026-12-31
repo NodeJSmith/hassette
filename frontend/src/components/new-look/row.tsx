@@ -24,6 +24,20 @@ const ROW_CLASS =
 export const ROW_STATUS_CLASS =
   "min-w-0 text-end text-[15px] text-[var(--look-ink-dim)] max-mobile:col-start-2 max-mobile:text-start [&>*]:block max-mobile:[&>*]:me-1.5 max-mobile:[&>*]:inline";
 
+/**
+ * For a table whose whole rows are clickable: a link or button that covers its row, under the row's text.
+ *
+ * Safari ignores `position: relative` on a `<tr>`, so the first cell holds the link or button, which is stretched to the
+ * width of the table's wrapper. On a phone the rows are grids, which Safari does position, and the row holds it.
+ */
+export const ROW_COVER = {
+  /** Around the table, exactly as wide as it. */
+  wrapper: "@container",
+  row: "cursor-pointer max-mobile:relative",
+  firstCell: "relative max-mobile:static",
+  cover: "absolute inset-0 w-[100cqw] cursor-pointer max-mobile:w-auto",
+} as const;
+
 /** A row in a `Panel`: an icon, a name with lines under it, and a status. */
 export function Row({ icon, title, children, status, href, testId }: RowProps) {
   const content = (

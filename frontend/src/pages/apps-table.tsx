@@ -4,7 +4,7 @@ import { Link } from "wouter";
 
 import { Dot, type DotTone } from "@/components/new-look/dot";
 import { Panel } from "@/components/new-look/panel";
-import { useRowLink } from "@/components/new-look/row";
+import { ROW_COVER, useRowLink } from "@/components/new-look/row";
 import { Called, Flag, HandlerName } from "@/components/new-look/run-text";
 import { cn } from "@/lib/utils";
 import { clockTime, dayAndTime, dayName, whenInSentence } from "@/utils/day-time";
@@ -128,7 +128,8 @@ function LineRow({ item, line, name, nowMs }: { item: AppItem; line: AppLine; na
   return (
     <tr
       className={cn(
-        "relative cursor-pointer hover:bg-[var(--look-hover)]",
+        ROW_COVER.row,
+        "hover:bg-[var(--look-hover)]",
         "max-mobile:grid max-mobile:grid-cols-[minmax(0,1fr)_auto_18px] max-mobile:gap-x-2.5 max-mobile:gap-y-0.5 max-mobile:px-1.5 max-mobile:py-2",
         !isInstance && "border-t border-[var(--look-line)] first:border-t-0",
       )}
@@ -138,6 +139,7 @@ function LineRow({ item, line, name, nowMs }: { item: AppItem; line: AppLine; na
       <td
         className={cn(
           CELL_CLASS,
+          ROW_COVER.firstCell,
           "w-[26%] [overflow-wrap:anywhere] max-mobile:w-auto",
           isInstance && "ps-7 max-mobile:ps-5",
         )}
@@ -146,7 +148,7 @@ function LineRow({ item, line, name, nowMs }: { item: AppItem; line: AppLine; na
           ref={link}
           href={line.href}
           aria-label={isInstance ? `${item.name}, ${line.instance}` : item.name}
-          className="absolute inset-0"
+          className={ROW_COVER.cover}
         />
         <span data-row-text className={cn(TEXT_CLASS, !isInstance && "font-semibold")}>
           {title}
@@ -210,27 +212,29 @@ export function AppsTable({ items, state, name, nowMs }: AppsTableProps) {
   const HEAD_CLASS = "px-2 py-2.5 text-start text-sm font-semibold text-[var(--look-ink-dim)]";
   return (
     <Panel testId="apps-table">
-      <table className="w-full border-collapse max-mobile:block">
-        <thead className="border-b border-[var(--look-edge)] max-mobile:sr-only">
-          <tr>
-            <th className={HEAD_CLASS}>App</th>
-            <th className={HEAD_CLASS}>Status</th>
-            <th className={HEAD_CLASS}>Last action</th>
-            <th className={cn(HEAD_CLASS, "text-end")}>When</th>
-            <td />
-          </tr>
-        </thead>
-        <tbody className="max-mobile:block">
-          {items.flatMap((item) => [
-            <LineRow key={item.appKey} item={item} line={item.line} name={name} nowMs={nowMs} />,
-            ...item.instances
-              .filter((line) => state === null || line.state === state)
-              .map((line) => (
-                <LineRow key={`${item.appKey} ${line.instance}`} item={item} line={line} name={name} nowMs={nowMs} />
-              )),
-          ])}
-        </tbody>
-      </table>
+      <div className={ROW_COVER.wrapper}>
+        <table className="w-full border-collapse max-mobile:block">
+          <thead className="border-b border-[var(--look-edge)] max-mobile:sr-only">
+            <tr>
+              <th className={HEAD_CLASS}>App</th>
+              <th className={HEAD_CLASS}>Status</th>
+              <th className={HEAD_CLASS}>Last action</th>
+              <th className={cn(HEAD_CLASS, "text-end")}>When</th>
+              <td />
+            </tr>
+          </thead>
+          <tbody className="max-mobile:block">
+            {items.flatMap((item) => [
+              <LineRow key={item.appKey} item={item} line={item.line} name={name} nowMs={nowMs} />,
+              ...item.instances
+                .filter((line) => state === null || line.state === state)
+                .map((line) => (
+                  <LineRow key={`${item.appKey} ${line.instance}`} item={item} line={line} name={name} nowMs={nowMs} />
+                )),
+            ])}
+          </tbody>
+        </table>
+      </div>
     </Panel>
   );
 }

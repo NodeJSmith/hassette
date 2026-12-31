@@ -5,6 +5,7 @@ import { type AppRun, type JobData, triggerJob } from "@/api/endpoints";
 import { Dot } from "@/components/new-look/dot";
 import { PILL_CLASS } from "@/components/new-look/new-look-page";
 import { Panel } from "@/components/new-look/panel";
+import { ROW_COVER } from "@/components/new-look/row";
 import { Called, Flag, SentenceText } from "@/components/new-look/run-text";
 import { TEXT_LINK_CLASS } from "@/components/new-look/text-link";
 import { Button } from "@/components/ui/button";
@@ -266,17 +267,24 @@ function LineRow({
     <>
       <tr
         className={cn(
-          "relative cursor-pointer border-t border-[var(--look-line)] first:border-t-0",
+          ROW_COVER.row,
+          "border-t border-[var(--look-line)] first:border-t-0",
           "max-mobile:grid max-mobile:grid-cols-[minmax(0,1fr)_auto_18px] max-mobile:gap-x-2.5 max-mobile:gap-y-0.5 max-mobile:px-1.5 max-mobile:py-2",
           open ? "bg-[var(--look-accent-bg)]" : "hover:bg-[var(--look-hover)]",
         )}
         data-testid={`handler-line-${line.name}`}
         onClick={onClick}
       >
-        <td className={cn(CELL_CLASS, "w-[24%] [overflow-wrap:anywhere] max-mobile:w-auto max-mobile:col-span-2")}>
+        <td
+          className={cn(
+            CELL_CLASS,
+            ROW_COVER.firstCell,
+            "w-[24%] [overflow-wrap:anywhere] max-mobile:w-auto max-mobile:col-span-2",
+          )}
+        >
           <button
             type="button"
-            className="absolute inset-0 cursor-pointer"
+            className={ROW_COVER.cover}
             aria-label={line.name}
             aria-expanded={open}
             aria-controls={open ? detailsId : undefined}
@@ -340,22 +348,24 @@ function LineRow({
 export function HandlerLines({ lines, ...rest }: HandlerLinesProps) {
   return (
     <Panel testId="handler-lines">
-      <table className="w-full border-collapse max-mobile:block">
-        <thead className="border-b border-[var(--look-edge)] max-mobile:sr-only">
-          <tr>
-            <th className={HEAD_CLASS}>Handler or job</th>
-            <th className={HEAD_CLASS}>Trigger</th>
-            <th className={HEAD_CLASS}>Last run</th>
-            <th className={cn(HEAD_CLASS, "text-end")}>When</th>
-            <td />
-          </tr>
-        </thead>
-        <tbody className="max-mobile:block">
-          {lines.map((line) => (
-            <LineRow key={line.method} line={line} {...rest} />
-          ))}
-        </tbody>
-      </table>
+      <div className={ROW_COVER.wrapper}>
+        <table className="w-full border-collapse max-mobile:block">
+          <thead className="border-b border-[var(--look-edge)] max-mobile:sr-only">
+            <tr>
+              <th className={HEAD_CLASS}>Handler or job</th>
+              <th className={HEAD_CLASS}>Trigger</th>
+              <th className={HEAD_CLASS}>Last run</th>
+              <th className={cn(HEAD_CLASS, "text-end")}>When</th>
+              <td />
+            </tr>
+          </thead>
+          <tbody className="max-mobile:block">
+            {lines.map((line) => (
+              <LineRow key={line.method} line={line} {...rest} />
+            ))}
+          </tbody>
+        </table>
+      </div>
     </Panel>
   );
 }
