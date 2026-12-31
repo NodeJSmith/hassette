@@ -62,6 +62,7 @@ export function Row({ icon, title, children, status, href, testId }: RowProps) {
 /**
  * Makes a whole row one link. The link lies under the text instead of around it, because Chrome doesn't let text
  * inside a link be selected. A click on the text is passed on to the link, unless it only finished selecting text.
+ * Ctrl+click and Cmd+click are passed on too. A middle click opens a new tab only beside the text.
  */
 export function useRowLink() {
   const link = useRef<HTMLAnchorElement>(null);

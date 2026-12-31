@@ -112,18 +112,32 @@ export function activityRows(entries: readonly TimelineEntry[], name: EntityName
     .map((e) => e.ts);
   const rows: ActivityRow[] = [];
   const keys = new Set<string>();
+  const failures = new Map<string, number>();
+  for (const entry of entries) {
+    if (entry.type !== "run" || !isFailedRun(entry.run)) continue;
+    failures.set(failureKey(entry), (failures.get(failureKey(entry)) ?? 0) + 1);
+  }
   for (const entry of entries) {
     if (entry.type === "write") continue;
     if (entry.type === "run") {
       const last = rows[rows.length - 1];
-      if (last?.kind === "run" && last.ts - entry.ts <= REPEAT_SECONDS && sameRun(last.runs[0], entry, name)) {
+      if (
+        last?.kind === "run" &&
+        // A run listed beside the folded row that stands for it is there because a link named it.
+        !last.runs[0].repeats &&
+        last.ts - entry.ts <= REPEAT_SECONDS &&
+        sameRun(last.runs[0], entry, name)
+      ) {
         last.runs.push(entry);
         // Named by its oldest run, so the row stays open when another repeat arrives.
-        if (!last.runs[0].repeats) last.key = runKey(entry.run);
+        last.key = runKey(entry.run);
         continue;
       }
-      // A folded failure's latest run changes each time it fails again, so what it failed with names the row.
-      const key = entry.repeats && !keys.has(failureKey(entry)) ? failureKey(entry) : runKey(entry.run);
+      // A folded failure's latest run changes each time it fails again, so what it failed with names the row. One
+      // that hasn't repeated yet is named the same way, so it stays open when it does.
+      const failure = failureKey(entry);
+      const namesRow = entry.repeats || (isFailedRun(entry.run) && failures.get(failure) === 1);
+      const key = namesRow && !keys.has(failure) ? failure : runKey(entry.run);
       keys.add(key);
       rows.push({ kind: "run", key, ts: entry.ts, runs: [entry] });
       continue;

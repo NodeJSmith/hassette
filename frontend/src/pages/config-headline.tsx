@@ -92,11 +92,11 @@ export function ConfigHeadline({ config, settings, overridden, nowMs }: ConfigHe
   }
 
   return (
-    <p className="mt-1 mb-0 text-[15px] text-[var(--look-ink-dim)]" data-testid="config-in-use">
+    <div className="mt-1 text-[15px] text-[var(--look-ink-dim)]" data-testid="config-in-use">
       <h1 className="m-0 inline font-[family-name:var(--look-font)] text-[length:inherit] font-normal text-inherit">
         Hassette is using your latest settings
       </h1>
       {readAt ? `, last read ${when(readAt)}` : ""}. {overridden}
-    </p>
+    </div>
   );
 }

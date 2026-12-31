@@ -153,6 +153,7 @@ function RunSummary({ runs, trigger, instance, nowMs, open }: RunSummaryProps) {
   const total = runs.reduce((sum, entry) => sum + entry.run.call_count, 0);
   const count = repeats?.count ?? runs.length;
   const result = resultWords(run, count);
+  const called = total === 0 ? "made no calls" : `made ${pluralize(total, "call")}`;
 
   let mark: Mark = "good";
   let flag: ReactNode = null;
@@ -180,7 +181,7 @@ function RunSummary({ runs, trigger, instance, nowMs, open }: RunSummaryProps) {
       }
       line={
         <>
-          <SentenceText sentence={trigger} />. {total === 0 ? "Made no calls" : `Made ${pluralize(total, "call")}`}
+          <SentenceText sentence={trigger} />. {repeats ? `The latest ${called}` : `M${called.slice(1)}`}
           {repeats && `. First ${whenWords(repeats.first_ts, nowMs)}`}
         </>
       }
@@ -191,6 +192,8 @@ function RunSummary({ runs, trigger, instance, nowMs, open }: RunSummaryProps) {
 
 interface RowsProps {
   rows: ActivityRow[];
+  /** The time range. A new one has other failures to step through, so stepping starts over. */
+  scopeKey: string;
   openKeys: readonly string[];
   onToggle: (key: string) => void;
   name: EntityName;
@@ -200,7 +203,7 @@ interface RowsProps {
   allInstances: boolean;
 }
 
-function Rows({ rows, openKeys, onToggle, name, attributes, nowMs, appKey, allInstances }: RowsProps) {
+function Rows({ rows, scopeKey, openKeys, onToggle, name, attributes, nowMs, appKey, allInstances }: RowsProps) {
   const attributeOf = ({ kind, id }: RunEntry["run"]["handler"]) =>
     kind === "handler" ? (attributes.get(id) ?? null) : null;
 
@@ -264,7 +267,7 @@ function Rows({ rows, openKeys, onToggle, name, attributes, nowMs, appKey, allIn
         let opened = openedRun;
         if (first.repeats) {
           opened = (latest) => (
-            <FailureRepeats latest={latest} nowMs={nowMs}>
+            <FailureRepeats key={scopeKey} latest={latest} nowMs={nowMs}>
               {openedRun}
             </FailureRepeats>
           );
@@ -428,6 +431,7 @@ export function Activity({
             <DayHeading>{day}</DayHeading>
             <Rows
               rows={dayRows}
+              scopeKey={scope.key.join()}
               openKeys={openKeys}
               onToggle={(key) => setOpenRows(toggled(openKeys, key))}
               name={name}

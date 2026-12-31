@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { describe, expect, it, vi } from "vitest";
@@ -6,6 +6,7 @@ import { Router } from "wouter";
 import { memoryLocation } from "wouter/memory-location";
 
 import type { AppManifest, ListenerData, TimelineEntry } from "../api/endpoints";
+import { useAppStore } from "../state/store";
 import {
   createApiWrite,
   createAppRun,
@@ -18,6 +19,7 @@ import {
 } from "../test/factories";
 import { renderWithAppState } from "../test/render-helpers";
 import { server } from "../test/server";
+import { clockTime } from "../utils/day-time";
 import { AppDetailPage } from "./app-detail";
 import type { RunEntry } from "./app-detail-activity-model";
 
@@ -215,6 +217,15 @@ describe("AppDetailPage", () => {
     await waitFor(() => expect(row.textContent).toContain("Called light.turn_on on light.hall"));
   });
 
+  it("gives the time of the run whose calls it shows, not of a later skipped one", async () => {
+    setup({ entries: [goodRun], listeners: [{ ...listener, last_invoked_at: goodRun.ts + 7200 }] });
+    server.use(http.get("/api/telemetry/app/:app_key/last-runs", () => HttpResponse.json([goodRun.run])));
+    renderPage();
+
+    const row = await screen.findByTestId("handler-line-on_motion");
+    await waitFor(() => expect(row.textContent).toContain(clockTime(goodRun.run.execution.execution_start_ts)));
+  });
+
   it("says in the table how many runs failed, rather than what they called", async () => {
     setup({ listeners: [{ ...listener, failed: 2 }] });
     renderPage();
@@ -261,6 +272,37 @@ describe("AppDetailPage", () => {
       await userEvent.click(screen.getByRole("button", { name: "Latest" }));
       expect(screen.getByTestId("repeat-position").textContent).toContain("Failure 77 of 77");
       expect(asked.map((call) => call.split(" ")[1])).toEqual(["76", "1"]);
+    });
+
+    it("goes back to the latest when the time range changes", async () => {
+      setup({ entries: [folded] });
+      serveRepeats();
+      renderPage();
+      await userEvent.click(await screen.findByRole("button", { name: "First" }));
+      await waitFor(() => expect(screen.getByTestId("repeat-position").textContent).toContain("Failure 1 of 77"));
+
+      act(() => useAppStore.setState({ timePreset: "7d" }));
+
+      await waitFor(() => expect(screen.getByTestId("repeat-position").textContent).toContain("Failure 77 of 77"));
+    });
+
+    it("steps from the failure asked for, even before it's loaded", async () => {
+      setup({ entries: [folded] });
+      const asked = serveRepeats();
+      renderPage();
+      const previous = await screen.findByRole("button", { name: "Previous" });
+
+      fireEvent.click(previous);
+      fireEvent.click(previous);
+
+      await waitFor(() => expect(asked.map((call) => call.split(" ")[1])).toContain("75"));
+    });
+
+    it("says its call count is the latest's", async () => {
+      setup({ entries: [folded] });
+      renderPage();
+
+      await waitFor(() => expect(activityRuns()[0].textContent).toContain("The latest made"));
     });
 
     it("asks for nothing past either end", async () => {

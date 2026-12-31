@@ -24,13 +24,15 @@ interface StepperProps {
   entry: RunEntry;
   /** Which run is open, counted from the oldest as 1. */
   nth: number;
+  /** The run the buttons step from: the one asked for, while `entry` is still the one before it. */
+  stepFrom?: number;
   count: number;
   nowMs: number;
   /** `null` goes to the latest, and stays on it as more runs arrive. */
   onStep: (nth: number | null) => void;
 }
 
-function Stepper({ entry, nth, count, nowMs, onStep }: StepperProps) {
+function Stepper({ entry, nth, stepFrom = nth, count, nowMs, onStep }: StepperProps) {
   // A button that can't be used stays focusable, so stepping to either end from the keyboard doesn't lose the place.
   const step = (label: string, to: number | null, enabled: boolean) => (
     <Button
@@ -52,10 +54,10 @@ function Stepper({ entry, nth, count, nowMs, onStep }: StepperProps) {
         {whenWords(entry.ts, nowMs)}
       </span>
       <span className="flex gap-1.5">
-        {step("First", 1, nth > 1)}
-        {step("Previous", nth - 1, nth > 1)}
-        {step("Next", nth + 1 < count ? nth + 1 : null, nth < count)}
-        {step("Latest", null, nth < count)}
+        {step("First", 1, stepFrom > 1)}
+        {step("Previous", stepFrom - 1, stepFrom > 1)}
+        {step("Next", stepFrom + 1 < count ? stepFrom + 1 : null, stepFrom < count)}
+        {step("Latest", null, stepFrom < count)}
       </span>
     </div>
   );
@@ -87,14 +89,15 @@ export function FailureRepeats({ latest, nowMs, children }: RepeatsProps & { lat
   // The run to count from and the start of the range are kept from the first step on, so a number keeps meaning the
   // same run while newer failures arrive and a sliding range drops old ones.
   const [picked, setPicked] = useState<{ nth: number; from: string; since: number | null } | null>(null);
+  const total = latest.repeats?.count ?? 1;
   const query = useQuery({
-    queryKey: queryKeys.failureRepeat(picked?.from ?? "", picked?.nth ?? null, picked?.since ?? null),
+    // `total` is there to ask again, for the new count, when the failure repeats.
+    queryKey: queryKeys.failureRepeat(picked?.from ?? "", picked?.nth ?? null, picked?.since ?? null, total),
     queryFn: ({ signal }) => getFailureRepeat(picked?.from ?? "", picked?.nth ?? 1, picked?.since ?? null, signal),
     enabled: picked !== null,
     placeholderData: keepPreviousData,
   });
 
-  const total = latest.repeats?.count ?? 1;
   const shown = picked && query.data ? query.data : { entry: latest, nth: total, count: total };
   function step(nth: number | null) {
     if (nth === null || !executionId) setPicked(null);
@@ -102,7 +105,14 @@ export function FailureRepeats({ latest, nowMs, children }: RepeatsProps & { lat
   }
   return (
     <>
-      <Stepper entry={shown.entry} nth={shown.nth} count={shown.count} nowMs={nowMs} onStep={step} />
+      <Stepper
+        entry={shown.entry}
+        nth={shown.nth}
+        stepFrom={picked?.nth ?? total}
+        count={shown.count}
+        nowMs={nowMs}
+        onStep={step}
+      />
       {picked && query.isError ? (
         <div className="ms-[158px] me-2 mb-3 max-mobile:ms-[28px]">
           <ErrorAlert>Couldn't read that run: {query.error.message}</ErrorAlert>

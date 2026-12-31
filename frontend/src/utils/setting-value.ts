@@ -40,8 +40,12 @@ export function allowedValues(node: SchemaNode | undefined): string[] {
   return listed.filter((value) => value !== null).map(String);
 }
 
-/** Two values from the server that are the same setting, whatever order their keys came in. */
+/**
+ * Two values from the server that are the same setting, whatever order their keys came in. Two hidden secrets never
+ * count as the same, since nothing says whether they are.
+ */
 export function sameValue(a: unknown, b: unknown): boolean {
+  if (a === MASKED_SECRET) return false;
   if (typeof a !== "object" || typeof b !== "object" || a === null || b === null) return a === b;
   if (Array.isArray(a) !== Array.isArray(b)) return false;
   const [left, right] = [a as Record<string, unknown>, b as Record<string, unknown>];

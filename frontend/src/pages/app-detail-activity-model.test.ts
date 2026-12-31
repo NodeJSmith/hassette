@@ -56,6 +56,21 @@ describe("activityRows", () => {
     expect(new Set(rows.map((row) => row.key)).size).toBe(2);
   });
 
+  it("keeps a linked run apart from a folded one that failed seconds after it", () => {
+    const failure = { status: "error" as const, error_message: "Boom" };
+    const rows = activityRows([{ ...run(205, failure), repeats: { count: 8, first_ts: 1 } }, run(200, failure)], name);
+
+    expect(rows.map((row) => (row.kind === "run" ? row.runs.length : 0))).toEqual([1, 1]);
+  });
+
+  it("keeps a failure's key when it happens again", () => {
+    const failure = { status: "error" as const, error_message: "Boom" };
+    const [once] = activityRows([run(200, failure)], name);
+    const [twice] = activityRows([{ ...run(300, failure), repeats: { count: 2, first_ts: 200 } }], name);
+
+    expect(twice.key).toBe(once.key);
+  });
+
   it("says how long Hassette was down and that it crashed", () => {
     const [row] = activityRows([restart], name);
 

@@ -250,6 +250,9 @@ function LineRow({
 }: Omit<HandlerLinesProps, "lines"> & { line: HandlerLine }) {
   const { name, nowMs } = rest;
   const status = lineStatus(line);
+  const run = lastRuns?.find((last) => last.handler.handler_method === line.method);
+  // The counts' last run may be a skipped one, later than the run whose calls are shown.
+  const lastRun = run?.execution.execution_start_ts ?? status.lastRun;
   const open = picked === line.method;
   const detailsId = useId();
   const nextRun = Math.min(...line.jobs.map((job) => job.next_run ?? Infinity));
@@ -299,11 +302,7 @@ function LineRow({
         </td>
         <td className={cn(CELL_CLASS, "text-[var(--look-ink-dim)] max-mobile:row-start-3")}>
           <span className={cn(TEXT_CLASS, "block w-fit")}>
-            <LastRun
-              status={status}
-              run={lastRuns?.find((run) => run.handler.handler_method === line.method)}
-              {...rest}
-            />
+            <LastRun status={status} run={run} {...rest} />
           </span>
         </td>
         <td
@@ -312,11 +311,9 @@ function LineRow({
             "text-end whitespace-nowrap text-[var(--look-ink-dim)] max-mobile:col-span-2 max-mobile:col-start-2 max-mobile:row-start-3",
           )}
         >
-          {status.lastRun !== null && (
+          {status.lastRun !== null && lastRun !== null && (
             <span className={TEXT_CLASS}>
-              {dayName(status.lastRun, nowMs) === "Today"
-                ? clockTime(status.lastRun)
-                : dayAndTime(status.lastRun, nowMs)}
+              {dayName(lastRun, nowMs) === "Today" ? clockTime(lastRun) : dayAndTime(lastRun, nowMs)}
             </span>
           )}
         </td>
