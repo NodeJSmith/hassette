@@ -18,14 +18,14 @@ from hassette.execution_mode import (
 )
 from hassette.scheduler.classes import Job
 from hassette.scheduler.error_context import SchedulerErrorContext
-from hassette.scheduler.triggers import _WaitingSentinel
+from hassette.scheduler.triggers import WaitingSentinel
 from hassette.task_bucket.task_bucket import bucket_owner
 from hassette.types.enums import GuardOutcome
 
 if typing.TYPE_CHECKING:
     from hassette import Hassette
     from hassette.core.command_executor import CommandExecutor
-    from hassette.scheduler.job_queue import _ScheduledJobQueue
+    from hassette.scheduler.job_queue import ScheduledJobQueue
     from hassette.task_bucket.task_bucket import TaskBucket
 
 
@@ -36,7 +36,7 @@ class SchedulerDispatchMixin:
     logger: logging.Logger
     task_bucket: "TaskBucket"
     _executor: "CommandExecutor"
-    _job_queue: "_ScheduledJobQueue"
+    _job_queue: "ScheduledJobQueue"
     _sleep_task: "asyncio.Task[None] | None"
 
     def kick(self) -> None:
@@ -58,7 +58,7 @@ class SchedulerDispatchMixin:
         self._job_queue.add(job)
         self.kick()
 
-    async def reschedule_job(self, job: "Job", result: "ZonedDateTime | _WaitingSentinel") -> None:
+    async def reschedule_job(self, job: "Job", result: "ZonedDateTime | WaitingSentinel") -> None:
         """Move a registered EntityTime job to a new concrete time, or to/from WAITING.
 
         Unlike ``remove_job``/``remove_jobs``, no removal callbacks fire and the job keeps
@@ -100,7 +100,7 @@ class SchedulerDispatchMixin:
                 self.logger.debug("Job %s mid-dispatch; stored pending transition to %s", job, result)
                 return
 
-        if isinstance(result, _WaitingSentinel):
+        if isinstance(result, WaitingSentinel):
             job.transition_to(ScheduleStatus.WAITING)
             await self.persist_schedule_status(job)
             self.logger.debug("Job %s moved to waiting (entity has no usable time)", job)
@@ -205,7 +205,7 @@ class SchedulerDispatchMixin:
                 job.transition_to(ScheduleStatus.COMPLETED, reason=ScheduleStatusReason.TRIGGER_ERROR)
                 await self.persist_schedule_status(job)
             else:
-                if isinstance(next_run, _WaitingSentinel):
+                if isinstance(next_run, WaitingSentinel):
                     # EntityTime's source has no usable time right now, mid-recurrence (the
                     # third WAITING leg — registration-time and reconciliation-time waiting
                     # are handled elsewhere). The job stays registered and watched, off the heap.

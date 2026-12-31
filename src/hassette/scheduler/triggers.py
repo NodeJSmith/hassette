@@ -28,7 +28,7 @@ UNUSABLE_STATE_VALUES = frozenset({"", "unknown", "unavailable", "none", "null"}
 """Entity state strings that carry no time value."""
 
 
-class _WaitingSentinel:
+class WaitingSentinel:
     """Typed sentinel returned by :class:`EntityTime` when it has no occurrence right now.
 
     Distinct from ``None`` (the trigger is permanently exhausted) and from a concrete
@@ -45,7 +45,7 @@ class _WaitingSentinel:
         return "WAITING"
 
 
-WAITING = _WaitingSentinel()
+WAITING = WaitingSentinel()
 """Singleton sentinel: an :class:`EntityTime`-triggered job has no occurrence right now."""
 
 
@@ -584,7 +584,7 @@ class EntityTime:
         """
         self._state_reader = reader
 
-    def resolve(self, current_time: ZonedDateTime) -> "ZonedDateTime | _WaitingSentinel":
+    def resolve(self, current_time: ZonedDateTime) -> "ZonedDateTime | WaitingSentinel":
         """Return the next fire time read from the bound state source.
 
         Returns :data:`WAITING` when the source has no usable time right now.
@@ -634,13 +634,13 @@ class EntityTime:
             return None
         return target.round("second")
 
-    def first_run_time(self, current_time: ZonedDateTime) -> "ZonedDateTime | _WaitingSentinel":
+    def first_run_time(self, current_time: ZonedDateTime) -> "ZonedDateTime | WaitingSentinel":
         """Return the entity's next time, or :data:`WAITING` when it has none right now."""
         return self.resolve(current_time)
 
     def next_run_time(
         self, previous_run: ZonedDateTime, current_time: ZonedDateTime
-    ) -> "ZonedDateTime | _WaitingSentinel":
+    ) -> "ZonedDateTime | WaitingSentinel":
         """Re-read the entity and return its next time, or :data:`WAITING` when it has none right now.
 
         Never returns ``None``: the job outlives any individual fire so the entity can

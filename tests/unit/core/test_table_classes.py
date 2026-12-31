@@ -12,8 +12,8 @@ import pytest
 
 from hassette.core.database.migration_runner import run_migrations
 from hassette.core.database.retention_targets import (
-    _FAILSAFE_TABLES,
-    _RETENTION_TABLES,
+    FAILSAFE_TABLES,
+    RETENTION_TABLES,
     TABLE_CLASSES,
     TELEMETRY_REFERENCES,
     TableClass,
@@ -66,7 +66,7 @@ def test_every_migrated_table_is_classified(tmp_path: Path) -> None:
 
 def test_retention_and_failsafe_targets_are_telemetry() -> None:
     """Age retention and the size failsafe delete rows only from telemetry tables."""
-    targets = {t.table for t in [*_RETENTION_TABLES, *_FAILSAFE_TABLES]}
+    targets = {t.table for t in [*RETENTION_TABLES, *FAILSAFE_TABLES]}
     non_telemetry = {table for table in targets if TABLE_CLASSES.get(table) is not TableClass.TELEMETRY}
     assert non_telemetry == set()
 

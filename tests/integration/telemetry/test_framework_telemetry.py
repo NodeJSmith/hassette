@@ -289,7 +289,7 @@ async def test_drop_counter_overflow_when_queue_full(framework_hassette: MagicMo
         await executor.execute(cmd)
 
     # Queue should be full
-    assert executor._write_queue.full()
+    assert executor.record_queue.full()
 
     # Try to enqueue one more — should be dropped
     cmd = invoke_cmd_with_payload_event(listener, listener_id=999)

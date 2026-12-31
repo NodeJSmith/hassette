@@ -64,7 +64,7 @@ def assert_requeued_as_retryable_batch(
     """Assert the executor's write queue holds exactly one RetryableBatch matching the given
     record and retry count, and return it for any further (e.g. backoff-timing) assertions.
     """
-    queued = executor._write_queue.get_nowait()
+    queued = executor.record_queue.get_nowait()
     assert isinstance(queued, RetryableBatch)
     assert queued.retry_count == expected_retry_count
     assert expected_record in queued.records
@@ -105,14 +105,14 @@ async def test_bounded_queue_drops_on_full():
     for _ in range(3):
         executor.enqueue_record(rec)
 
-    assert executor._write_queue.qsize() == 3
+    assert executor.record_queue.qsize() == 3
     assert executor.hassette.pipeline_counters.get(PipelineCounter.EXECUTION_WRITE_QUEUE_OVERFLOW) == 0
 
     # Queue is full — this record must be dropped rather than raising
     executor.enqueue_record(rec)
 
     assert executor.hassette.pipeline_counters.get(PipelineCounter.EXECUTION_WRITE_QUEUE_OVERFLOW) == 1
-    assert executor._write_queue.qsize() == 3
+    assert executor.record_queue.qsize() == 3
 
 
 async def test_enqueue_record_warns_at_configured_capacity_threshold() -> None:
@@ -131,7 +131,7 @@ async def test_enqueue_record_warns_at_configured_capacity_threshold() -> None:
 
     executor.enqueue_record(rec)  # current_size=2 before put — at threshold
     assert executor.capacity_warn_pacer.last_ts is not None
-    assert executor._write_queue.qsize() == 3
+    assert executor.record_queue.qsize() == 3
 
 
 async def test_enqueue_record_capacity_warning_respects_configured_rate_limit() -> None:
@@ -164,7 +164,7 @@ async def test_retryable_batch_expanded_in_drain(monkeypatch: pytest.MonkeyPatch
     job = make_job_record(job_id=7)
     batch = RetryableBatch(records=[inv, job], retry_count=1)
 
-    executor._write_queue.put_nowait(batch)
+    executor.record_queue.put_nowait(batch)
 
     captured_records: list[ExecutionRecord] = []
     captured_retry_counts: list[int] = []
@@ -218,7 +218,7 @@ async def test_operational_error_triggers_retry():
     await execution_pipeline.persist_batch(executor, records)
 
     # Should have re-enqueued as RetryableBatch
-    assert not executor._write_queue.empty()
+    assert not executor.record_queue.empty()
     assert_requeued_as_retryable_batch(executor, inv)
 
 
@@ -252,7 +252,7 @@ async def test_max_retries_drops_batch():
     await execution_pipeline.persist_batch(executor, exhausted_batch.records, retry_count=_MAX_RETRY_COUNT)
 
     # Should NOT have re-enqueued (retry_count >= _MAX_RETRY_COUNT)
-    assert executor._write_queue.empty()
+    assert executor.record_queue.empty()
     # Should have incremented dropped_exhausted
     assert executor.hassette.pipeline_counters.get(PipelineCounter.EXECUTION_WRITE_RETRIES_EXHAUSTED) == 1
 
@@ -268,7 +268,7 @@ async def test_data_error_drops_immediately():
     await execution_pipeline.persist_batch(executor, [inv])
 
     # No re-enqueue: a DataError is a failed write, counted apart from retries-exhausted and dropped where it is raised.
-    assert executor._write_queue.empty()
+    assert executor.record_queue.empty()
     counters = executor.hassette.pipeline_counters
     assert counters.get(PipelineCounter.EXECUTION_WRITE_NON_RETRYABLE_ERROR) == 1
     assert counters.get(PipelineCounter.EXECUTION_WRITE_RETRIES_EXHAUSTED) == 0
@@ -314,7 +314,7 @@ async def test_retryable_batch_future_not_before_is_requeued(monkeypatch: pytest
         retry_count=1,
         not_before=time.monotonic() + 9999.0,
     )
-    executor._write_queue.put_nowait(batch)
+    executor.record_queue.put_nowait(batch)
 
     persist_called = False
 
@@ -332,8 +332,8 @@ async def test_retryable_batch_future_not_before_is_requeued(monkeypatch: pytest
     # Must NOT have been persisted
     assert not persist_called
     # Must have been put back into the queue
-    assert not executor._write_queue.empty()
-    requeued = executor._write_queue.get_nowait()
+    assert not executor.record_queue.empty()
+    requeued = executor.record_queue.get_nowait()
     assert isinstance(requeued, RetryableBatch)
     assert requeued is batch
 
@@ -348,7 +348,7 @@ async def test_retryable_batch_past_not_before_is_persisted(monkeypatch: pytest.
         retry_count=1,
         not_before=time.monotonic() - 1.0,  # already elapsed
     )
-    executor._write_queue.put_nowait(batch)
+    executor.record_queue.put_nowait(batch)
 
     persist_args: list[tuple[list[ExecutionRecord], int]] = []
 
@@ -363,7 +363,7 @@ async def test_retryable_batch_past_not_before_is_persisted(monkeypatch: pytest.
     persisted_records, persisted_retry = persist_args[0]
     assert inv in persisted_records
     assert persisted_retry == 1
-    assert executor._write_queue.empty()
+    assert executor.record_queue.empty()
 
 
 async def test_retryable_batch_not_before_set_to_backoff_delay():
@@ -379,7 +379,7 @@ async def test_retryable_batch_not_before_set_to_backoff_delay():
     await execution_pipeline.persist_batch(executor, [inv], retry_count=0)
     after = time.monotonic()
 
-    assert not executor._write_queue.empty()
+    assert not executor.record_queue.empty()
     queued = assert_requeued_as_retryable_batch(executor, inv)
     # not_before should be approximately before + 1s (retry_count + 1 = 0 + 1)
     assert queued.not_before >= before + 1.0
@@ -419,7 +419,7 @@ async def test_deferred_batch_dropped_when_queue_full_on_requeue():
     batch1 = RetryableBatch(records=[inv1], retry_count=1, not_before=far_future)
     batch2 = RetryableBatch(records=[inv2], retry_count=1, not_before=far_future)
 
-    executor._write_queue.put_nowait(batch2)  # occupies the only queue slot
+    executor.record_queue.put_nowait(batch2)  # occupies the only queue slot
     executor.shutdown_event.set()  # end the backoff wait at once so the re-enqueue runs now
 
     await execution_pipeline.drain_and_persist(executor, first_item=batch1)
@@ -427,15 +427,15 @@ async def test_deferred_batch_dropped_when_queue_full_on_requeue():
     assert executor.hassette.pipeline_counters.get(PipelineCounter.EXECUTION_WRITE_QUEUE_OVERFLOW) == len(
         batch2.records
     )
-    remaining = executor._write_queue.get_nowait()
+    remaining = executor.record_queue.get_nowait()
     assert remaining is batch1
-    assert executor._write_queue.empty()
+    assert executor.record_queue.empty()
 
 
 async def test_operational_error_retry_dropped_when_queue_full():
     """OperationalError retry re-enqueue is dropped (not raised) when the queue is already full."""
     executor = init_executor(queue_max=1)
-    executor._write_queue.put_nowait(make_invocation(listener_id=1, session_id=1))  # fills the queue
+    executor.record_queue.put_nowait(make_invocation(listener_id=1, session_id=1))  # fills the queue
 
     inv = make_invocation(listener_id=5, session_id=1)
     wire_raising_persist(executor, sqlite3.OperationalError("disk I/O error"))
@@ -540,7 +540,7 @@ async def test_handle_fk_violation_queue_timeout_retries_instead_of_dropping():
 
     await execution_pipeline.handle_fk_violation(executor, [inv], retry_count=1)
 
-    queued = executor._write_queue.get_nowait()
+    queued = executor.record_queue.get_nowait()
     assert isinstance(queued, RetryableBatch)
     assert queued.retry_count == 2
     assert executor.hassette.pipeline_counters.get(PipelineCounter.EXECUTION_WRITE_RETRIES_EXHAUSTED) == 0
@@ -559,7 +559,7 @@ async def test_persist_batch_counts_non_retryable_drops(error: Exception) -> Non
 async def test_drain_and_persist_counts_what_a_raise_loses(monkeypatch: pytest.MonkeyPatch) -> None:
     """A persist_batch() that raises loses its own records and every retry batch drained with it."""
     executor = init_executor()
-    executor._write_queue.put_nowait(RetryableBatch(records=[make_invocation(), make_invocation()], retry_count=1))
+    executor.record_queue.put_nowait(RetryableBatch(records=[make_invocation(), make_invocation()], retry_count=1))
     monkeypatch.setattr(execution_pipeline, "persist_batch", AsyncMock(side_effect=RuntimeError("boom")))
 
     with pytest.raises(RuntimeError):

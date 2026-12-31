@@ -68,7 +68,7 @@ def make_executor(*, error_handler_timeout: float = 5.0) -> CommandExecutor:
     hassette.session_id = TEST_SESSION_ID
     hassette.try_session_id.return_value = TEST_SESSION_ID
     executor = CommandExecutor.__new__(CommandExecutor)
-    executor._write_queue = asyncio.Queue(maxsize=1000)
+    executor.record_queue = asyncio.Queue(maxsize=1000)
     executor.capacity_warn_pacer = WarnPacer()
     executor.unowned_warn_pacer = WarnPacer()
     executor._timeout_warn_timestamps = {}
@@ -114,7 +114,7 @@ def init_executor(queue_max: int = 10) -> CommandExecutor:
     """Create and minimally init a CommandExecutor for write-pipeline tests.
 
     Unlike ``make_executor`` above (error-handler invocation tests), this variant sets up the
-    fields the write-pipeline needs directly: a bounded ``_write_queue``, capacity-warning
+    fields the write-pipeline needs directly: a bounded ``record_queue``, capacity-warning
     config, and a real ``ready_event`` so the module-level ``mark_ready()`` (called by
     ``serve()``) can operate on this bypassed instance. Shared by
     ``test_command_executor_pipeline_queue.py``, ``test_command_executor_pipeline_persist.py``,
@@ -122,7 +122,7 @@ def init_executor(queue_max: int = 10) -> CommandExecutor:
     """
     require_repository_double()
     executor = CommandExecutor.__new__(CommandExecutor)
-    executor._write_queue = asyncio.Queue(maxsize=queue_max)
+    executor.record_queue = asyncio.Queue(maxsize=queue_max)
     executor.capacity_warn_pacer = WarnPacer()
     executor.unowned_warn_pacer = WarnPacer()
     executor._timeout_warn_timestamps = {}
