@@ -1,7 +1,7 @@
 """The framework services' required/optional classification matches spec 134 D17.
 
 ``Service.__init_subclass__`` is what makes every concrete service declare one; this pins the values.
-Required services end the process when they fail; the two file watchers are optional, so losing one
+Required services end the process when they fail; the file watcher is optional, so losing it
 only disables hot reload.
 """
 
@@ -15,7 +15,6 @@ from hassette.core.file_watcher import FileWatcherService
 from hassette.core.scheduler_service import SchedulerService
 from hassette.core.sync_executor_service import SyncExecutorService
 from hassette.core.web_api_service import WebApiService
-from hassette.core.web_ui_watcher import WebUiWatcherService
 from hassette.core.websocket.service import WebsocketService
 from hassette.resources.service import Service
 
@@ -29,7 +28,6 @@ REQUIRED_BY_SERVICE: list[tuple[type[Service], bool]] = [
     (WebApiService, True),
     (AppHandler, True),
     (FileWatcherService, False),
-    (WebUiWatcherService, False),
 ]
 
 

@@ -121,6 +121,10 @@ This applies when upgrading from 0.72 or earlier. An app with `enabled = false` 
 
 This applies when upgrading from 0.72 or earlier. Hassette used to send `hassette.event.app_load_completed` at startup and after a config or code change. It now also sends it after any start, stop or reload that changed an app. A handler you registered on that topic runs more often.
 
+## `ui_hot_reload` Is Gone
+
+This applies when upgrading from 0.72 or earlier. `ui_hot_reload` under `[hassette.web_api]` was for working on the web UI itself, and it no longer did anything. A config that still sets it stops Hassette at startup with the [unknown-key error](#unknown-keys), even when it's `false`. Delete the line, or the `HASSETTE__WEB_API__UI_HOT_RELOAD` variable. Automatic app reloads don't use this setting, so they work as before.
+
 ## Service Call Listeners Match Lists of Entities
 
 This applies when upgrading from 0.72 or earlier, to listeners on service calls. A call can name its entities as a string, a list or a comma-separated string, and an ID passed in `target` always arrives as a list. Entity filters compared the whole value, so they missed lists.

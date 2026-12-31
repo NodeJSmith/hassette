@@ -133,7 +133,7 @@ LAYERS: dict[str, tuple[tuple[str, ...], ...]] = {
         ("state_proxy",),
         ("app_lifecycle",),
         ("runtime_query_service",),
-        ("file_watcher", "hassette_accessors", "startup_tasks", "web_api_service", "web_ui_watcher"),
+        ("file_watcher", "hassette_accessors", "startup_tasks", "web_api_service"),
         ("core",),
         ("__init__",),
     ),
