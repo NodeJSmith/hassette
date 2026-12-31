@@ -210,6 +210,10 @@ class TestClassifySensorShape:
             SensorShape.DATE,
         )
 
+    def test_numeric_device_class_alone_is_numeric(self) -> None:
+        """A recognized numeric device class is enough, with no `state_class` or unit."""
+        assert classify_sensor_shape({"device_class": "temperature"}) is SensorShape.NUMERIC
+
     def test_suggested_display_precision_alone_is_unknown(self) -> None:
         """Home Assistant's `_numeric_state_expected` treats a display precision as numeric; the port drops it."""
         assert classify_sensor_shape({"suggested_display_precision": 2}) is SensorShape.UNKNOWN

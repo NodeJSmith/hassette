@@ -4,9 +4,9 @@ Home Assistant sensors carry four genuinely different value shapes depending on 
 device class: numeric, enum, timestamp, and date. `SensorState.value` stays `str | None`
 because that class corresponds 1:1 with the `sensor` domain and must accept every sensor.
 The four classes below are narrowed *views* of that same domain — each re-declares `value`
-with the shape's real Python type, so an app author who asks for the shape up front (via
-`D.StateNew[NumericSensorState]` or the `self.states.numeric_sensor` accessor) gets a typed
-value with no cast.
+with the shape's real Python type, so an app author who asks for the shape up front (for
+example via `D.StateNew[NumericSensorState]` or the `self.states.numeric_sensor` accessor)
+gets a typed value with no cast.
 
 This module is hand-written, not codegen output. `sensor.py` is generated and would
 overwrite anything placed there; `templates/state_model.py.j2` renders exactly one
