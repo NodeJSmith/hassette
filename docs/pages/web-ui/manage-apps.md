@@ -35,7 +35,7 @@ It also answers "which app did that?" when you know what changed but not which a
 
 ### Drill into an app
 
-Picking a row opens the app's page with the run it describes open. A row for a failed run opens the app with the handler or job picked. [Debug a Failing Handler](debug-handler.md#reading-an-apps-page) covers what the page shows.
+Picking a row opens the app's page with the run it describes open. A row for a run that failed in the time range opens the app with the handler or job picked instead. [Debug a Failing Handler](debug-handler.md#reading-an-apps-page) covers what the page shows.
 
 The top of the page names the app and says since when it has been running. The **Logs**, **Code** and **Config** tabs sit beside **Activity**.
 

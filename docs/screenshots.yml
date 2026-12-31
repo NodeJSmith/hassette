@@ -153,7 +153,7 @@
   wait: 2000
   wait_for: "document.querySelector('[data-testid=\"opened-run\"]')"
 
-# JS picks the line with a failure, so its devices, file and options show
+# JS picks the line with a failure, so its entities, file and options show
 - url: "http://localhost:{port}/apps/demo_stimulator"
   output: docs/_static/web_ui_app_detail_handlers.png
   selector: "[data-testid='handler-lines']"

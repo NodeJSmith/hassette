@@ -20,7 +20,7 @@ Color and depth go on the things people read, not on the frame around them.
 - The headline sits on a tint for the worst thing it reports: red for a failure or an app that isn't working, amber for a refused call, green when there's neither. Logs opened at a moment is tinted blue, since it reports a time rather than a verdict.
 - Tables of apps and handlers have no icons. Only a recorded call that Apps' search found has one, for what started its run: something happening, a button press or a start by hand, a clock time or delay, or a repeating interval. A refused call gets a warning icon instead. Use `lucide-react` icons.
 - Hassette works the icon out from the trigger, so app authors set nothing. The entity domains `event`, `button` and `input_button` count as a button press.
-- Inside a sentence, each style means one thing. Bold is an entity. Code font on a pale blue tint is a name from code. Values, times, and True or False are plain text. The change that triggered a run ("**Stair motion off → on**") is bold as a whole.
+- Inside a sentence, each style means one thing. Bold is an entity. Code font on a pale blue tint is a name from code. A handler that titles its own row, in the handler table or on a run in Activity, is bold instead, since the row is about it. Values, times, and True or False are plain text. The change that triggered a run ("**Stair motion off → on**") is bold as a whole.
 - Leave out the tint where nearly everything is a name from code, such as a run's list of calls or the details under a handler. The big headline uses the page's own font throughout.
 - Show an entity by its friendly name, in bold. Its entity id stands in, in code font, only when Hassette has no name for it. An opened handler gives the id beside the name.
 - Say what kind of thing a name from code is when it isn't an entity: "**Hvac**'s `current_temperature` attribute changes", "any entity matching `sensor.*temperature*`".
@@ -102,13 +102,13 @@ People come here because something happened that shouldn't have, or something di
 
 People come here to check what Hassette is running with, usually after changing something. The page is read-only.
 
-- The headline says whether Hassette is using the latest edit. Red is for an edit it rejected: it names the file and the mistake, says Hassette kept the older settings, and says what won't work until it's fixed. Amber is for an edit Hassette hasn't read, since it doesn't watch the file by default in production, and for a change that needs a restart. Otherwise it's green, and says when the settings were last read and how many are overridden.
-- Two lists follow, "Overrides" and "Defaults". Overrides comes first and is always open, because few settings are ever changed. Each row shows the value, with the default under it. A change that needs a restart shows the value in use, with the new one under it in amber.
+- The headline says whether Hassette is using the latest edit. Red is for an edit it rejected: it names the file and the mistake, says Hassette kept the older settings, and says what won't work until it's fixed. Amber is for an edit Hassette hasn't read, since it doesn't watch the file by default in production, and for a change that needs a restart. Otherwise there's no headline, only a quiet line saying when the settings were last read and how many are overridden.
+- Two lists follow, "Overrides" and "Defaults". Overrides comes first and is always open, because few settings are ever changed. A setting that was set to its default goes in Defaults, with a note saying where it's also set. Each row shows the value, with the default under it. A change that needs a restart shows the value in use, with the new one under it in amber.
 - Defaults are in closed groups that share the names of Diagnostics' parts where they cover the same thing (`frontend/src/utils/hassette-parts.ts`). Each group says what it holds and how many settings. A setting's group, plain name and one-sentence description come from the config schema (`hassette/config/setting_ui.py`).
-- A setting goes by a plain name. Opening it shows what it does, its name in the file and, for an override, where it was set. A default doesn't say that it's a default, since the list already does.
+- A setting goes by a plain name. Opening it shows what it does, its name in the file, where it was set if anything set it, and the values it accepts when there are only a few. A default doesn't say that it's a default, since the list already does.
 - One search covers every setting by plain name, official name, description and value, and opens each group with a match. While searching, one "All settings" list replaces the other two. When only the official name matches, the row shows it.
-- A value reads the way a person would say it: "12 hours", "On", "Same as log level". A secret says "Set, hidden".
-- An app's Config tab uses the same two lists, without groups or a headline. Its settings go by their names in code, since the app's author chose those, with the author's description under each. A setting the app requires has no default, and goes in Overrides. An override says where it was set only when that isn't the config file.
+- A value reads the way a person would say it: "12 hours", "On". A value that comes from another setting says which: "INFO (from Log level)". A secret says "Set, hidden".
+- An app's Config tab uses the same two lists, without groups or a headline. Its settings go by their names in code, since the app's author chose those, with the author's description under each. A setting the app requires has no default, and goes in Overrides. An override says where it was set only when that isn't the config file. One set to its default goes in Defaults with a note, and a level the app leaves unset shows what Hassette uses.
 - When an app's instances have different values for a setting, its row lists each instance with its own. Otherwise the value appears once.
 
 ## Diagnostics
@@ -119,9 +119,9 @@ This page is about Hassette itself: is it working, and was it working when somet
 - The headline says Hassette is working normally, or names the problem and what it means for apps. Red is for a part that isn't working now, amber for history that was lost and for a while when Hassette was down, which the headline gives the times of. The detail line says how often it lost Home Assistant and restarted in the time range.
 - The part with a problem comes next, already open. Then "Activity", then every other part.
 - "Activity" lists restarts, lost connections, services that failed, and records that weren't saved, newest first and split by day. Each says how long it lasted. Opening one says what the reader would have missed, and links to the logs around that time.
-- Services are grouped into parts by what they do: Home Assistant, Events and handlers, Scheduler, App loading, History, Logs, Integration, and Web UI and API. Each part has one line saying what it does. Opening it shows the services' code names, any error, and a link to its counters.
+- Services are grouped into parts by what they do: Home Assistant, Events and handlers, Scheduler, App loading, History, Logs, Integration, and Web UI and API. Each part has one line saying what it does. Opening it shows the services' code names, any error, and a "See details" link to its counters.
 - A freeze is one slow piece of code holding everything else up. Say "froze", not "stalled" or "blocked". Freezes are listed in Details only, unless one lasts a second or longer, which also gets a row in Activity.
-- Details lists what Hassette lost or failed to do, under the same parts, including counters at zero. A part with no counters is named at the end. Counters that lose the same thing for different reasons share a row, which opens to the reasons, the times and what it means for the reader. Amber marks a count above zero. A freeze only made things late, so it's never amber.
+- Details lists what Hassette lost or failed to do, under the same parts, including counters at zero. Counters that lose the same thing for different reasons share a row. The row says what its count means for the reader, and one above zero opens to the reasons and the times. Amber marks a count above zero. A freeze only made things late, so it's never amber.
 - Leave out anything Hassette skips on purpose or that fixes itself, such as a browser that fell behind and reconnected.
 - Counters that belong to one handler or job, such as triggers skipped because it was still running, go on App Detail with that handler.
 - When Hassette can't reach Home Assistant, the top bar says so on every page. That's separate from the browser losing Hassette.
@@ -143,7 +143,9 @@ Each of these exists once, in `frontend/src/components/new-look/` unless another
 | Page frame and header buttons | `new-look-page.tsx` | Every page |
 | Headline with its tint and detail line | `headline.tsx` | Apps, App Detail, Logs, Config, Diagnostics |
 | Raised panel, and the "nothing matches" panel | `panel.tsx` | Every page |
-| Row with an icon, two lines of text and a status | `row.tsx` | Apps (calls to an entity) |
+| Row with an icon, two lines of text and a status, all one link | `row.tsx` | Apps (calls to an entity) |
+| Table whose rows go somewhere or open, and the classes that make a whole row clickable | `clickable-table.tsx` | Apps, App Detail |
+| Whole row as a link, or as a button that opens it, with text that can be selected | `useRowLink` in `row.tsx`, `row-toggle.tsx`, `utils/text-selection.ts` | Apps, App Detail, Logs, Config, Diagnostics |
 | Icon for what starts something | `trigger-icon.tsx` | Apps (calls to an entity) |
 | "Hassette was down" strip | `outage-strip.tsx` | Apps, App Detail |
 | Dropdown for filtering, sorting or going to a handler | `dropdown.tsx` | Apps, App Detail, Logs |
@@ -155,7 +157,7 @@ Each of these exists once, in `frontend/src/components/new-look/` unless another
 | Setting row | `setting-row.tsx` | Config, and App Detail's Config tab |
 | Entities, names from code and what a run did | `run-text.tsx` | Apps, App Detail |
 | A docstring's description | `rst-text.tsx` | Config, and App Detail's Config tab |
-| Status dot | `dot.tsx` | App Detail, Logs, Diagnostics, top bar |
+| Status dot | `dot.tsx` | Apps, App Detail, Logs, Diagnostics, top bar |
 | Traceback and other preformatted blocks | `traceback.tsx` | App Detail, Logs, Diagnostics |
 | Text link | `text-link.ts` | Every page |
 | Tabs | `tabs.tsx` | App Detail, Diagnostics |

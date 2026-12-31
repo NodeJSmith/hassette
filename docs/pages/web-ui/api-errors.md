@@ -134,7 +134,7 @@ These codes come from routing, authentication, request validation, or an unexpec
 | `not_authenticated` | 401 | The request carried no valid credential. See [Web UI](index.md) for how authentication works. |
 | `body_too_large` | 413 | The request body is over the 64 KiB limit. `X-Max-Body-Bytes` carries the limit. |
 | `validation_failed` | 422 | A path, query, or body value failed validation. |
-| `not_found` | 404 | Nothing exists at this path. |
+| `not_found` | 404 | Nothing exists at this path, or no failed run matches the one asked for. |
 | `method_not_allowed` | 405 | The path exists but doesn't accept this method. `Allow` lists the methods it does accept. |
 | `http_error` | varies | Any other HTTP error, such as a `400` for a request body that isn't valid UTF-8. `status` carries the actual status. |
 | `internal_error` | 500 | An unexpected server error. |

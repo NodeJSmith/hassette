@@ -20,7 +20,7 @@ Runs of the same handler for the same reason and with the same result, seconds a
 
 **Logs** lists the lines the app wrote during the run, plus Hassette's warnings and errors, with any traceback. A run that raised an error without logging anything still shows its traceback. A run that timed out has no traceback, so it shows the error message. **Logs around this time** opens the [Logs page](logs.md) at that moment.
 
-**Calls to Home Assistant** lists each call: the service or event, the entities it acted on, and how Home Assistant answered. Refused calls come first, with Home Assistant's reason. A call that was accepted shows how long the answer took. An accepted call doesn't prove the device moved.
+**Calls to Home Assistant** lists each call: the service or event, the entities it acted on, and how Home Assistant answered. Refused calls come first, with Home Assistant's reason. A call that was accepted shows how long the answer took. Home Assistant accepting a call doesn't prove that anything changed.
 
 ## Events That Did Not Pass a Filter
 
@@ -32,7 +32,7 @@ Hassette stores these about 30 seconds after they happen.
 
 The URL `/apps/{appKey}/handlers/{kind}/{id}/exec/{executionId}`, where `kind` is `listener` or `job`, opens the app's page with that run open. The run is listed even when it's older than the time range, or is a routine run that Activity would otherwise only count.
 
-A run opens at its own address, ready to copy from the browser, when you pick **Open this run** on one of its [log lines](logs.md#open-a-line). On the [Apps page](manage-apps.md#read-the-list), so does picking a row that shows an app's last action, or a call that a search found. A row for a failed run opens the app with that handler picked instead, so use one of the run's log lines there. Opening a row in Activity doesn't change the address.
+A run opens at its own address, ready to copy from the browser, when you pick **Open this run** on one of its [log lines](logs.md#open-a-line). On the [Apps page](manage-apps.md#read-the-list), so does picking a row that shows an app's last action, or a call that a search found. A row for a run that failed in the time range opens the app with that handler picked instead, so use one of the run's log lines there. Opening a row in Activity doesn't change the address.
 
 Runs are kept for [30 days](../core-concepts/database-telemetry.md) by default. After that, the page says the run is no longer recorded.
 
