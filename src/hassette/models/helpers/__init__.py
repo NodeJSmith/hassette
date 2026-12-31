@@ -6,8 +6,9 @@ Each helper domain exposes three models:
 - ``Create{Domain}Params`` — parameters accepted by ``{domain}/create``.
 - ``Update{Domain}Params`` — parameters accepted by ``{domain}/update``
   (``extra="ignore"`` to permit round-tripping Records that carry fields
-  Hassette does not yet model). An omitted field keeps its stored value. An explicit
-  ``None`` clears the field to HA's default, or is rejected if the field is required.
+  Hassette does not yet model). With ``HelperClient.update``, an omitted field
+  keeps its stored value. An explicit ``None`` clears the field to HA's default, or is
+  rejected if the field is required.
 """
 
 from .counter import CounterRecord, CreateCounterParams, UpdateCounterParams
