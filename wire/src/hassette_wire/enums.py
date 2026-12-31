@@ -57,18 +57,18 @@ OpenBackpressurePolicy = Annotated[BackpressurePolicy | UnknownValue, LenientVal
 
 
 class HassettePart(StrEnum):
-    """One of Hassette's parts, by the name the web UI shows. Its services and its settings are grouped by them."""
+    """One of Hassette's parts. Its services, counters and settings are grouped by them."""
 
-    HOME_ASSISTANT = "Home Assistant"
-    EVENTS = "Events and handlers"
-    SCHEDULER = "Scheduler"
-    APPS = "App loading"
-    HISTORY = "History"
-    LOGS = "Logs"
-    INTEGRATION = "Integration"
-    WEB = "Web UI and API"
-    CLI = "Command line"
-    HASSETTE = "Hassette itself"
+    HOME_ASSISTANT = "home_assistant"
+    EVENTS = "events"
+    SCHEDULER = "scheduler"
+    APPS = "apps"
+    HISTORY = "history"
+    LOGS = "logs"
+    INTEGRATION = "integration"
+    WEB = "web"
+    CLI = "cli"
+    HASSETTE = "hassette"
 
 
 OpenHassettePart = Annotated[HassettePart | UnknownValue, LenientValue("HassettePart")]

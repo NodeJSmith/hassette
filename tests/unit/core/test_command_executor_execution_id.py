@@ -22,7 +22,7 @@ pytestmark = pytest.mark.usefixtures("patch_command_executor_repository")
 
 def pop_enqueued_record(executor: CommandExecutor) -> ExecutionRecord:
     """Pop the next queued write and narrow it to the ExecutionRecord a fresh execution enqueues."""
-    record = executor.record_queue.get_nowait()
+    record = executor.execution_queue.get_nowait()
     assert isinstance(record, ExecutionRecord)
     return record
 

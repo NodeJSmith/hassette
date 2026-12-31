@@ -6,7 +6,7 @@ import { bursts, counterRows, losses } from "./counters-model";
 
 const total = (counter: string, name: string, count: number, overrides: Partial<CounterTotal> = {}): CounterTotal => ({
   counter,
-  part: "History",
+  part: "history",
   name,
   meaning: `${name} meaning`,
   reason: `${counter} reason`,
@@ -57,7 +57,7 @@ describe("counters", () => {
     const rows = counterRows(
       [
         total("runs", "Runs not saved", 12),
-        total("lines", "Log lines not saved", 40, { part: "Logs" }),
+        total("lines", "Log lines not saved", 40, { part: "logs" }),
         total("errors", "Error handlers that failed", 1, { kind: "failure" }),
       ],
       [slice("runs", 100, 200, 12), slice("lines", 110, 260, 40), slice("errors", 120, 120, 1)],

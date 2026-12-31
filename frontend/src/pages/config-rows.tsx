@@ -4,7 +4,7 @@ import { OpenRow } from "../components/new-look/open-row";
 import { Panel } from "../components/new-look/panel";
 import { RstText } from "../components/new-look/rst-text";
 import { AllowedValues, SettingNote, SettingRow, SettingText } from "../components/new-look/setting-row";
-import { HASSETTE_PARTS, type HassettePart } from "../utils/hassette-parts";
+import { HASSETTE_PARTS, type PartName } from "../utils/hassette-parts";
 import { isOverride, type Setting, type SettingSource } from "./config-model";
 
 /** A long name from code wraps after a dot or an underscore rather than mid-word. */
@@ -102,7 +102,7 @@ export function SettingList({ settings, find, openKeys, onToggle }: RowsProps & 
 interface ConfigGroupsProps extends RowsProps {
   settings: Setting[];
   openGroups: string[];
-  onToggleGroup: (group: HassettePart) => void;
+  onToggleGroup: (group: PartName) => void;
 }
 
 /** The settings by part. Closed, a group says how many it has; a search opens every group with a match. */

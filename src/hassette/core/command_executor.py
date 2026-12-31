@@ -71,7 +71,7 @@ class CommandExecutor(Service):
     registration_ids: RegistrationIds
     """Ids of listener and job rows, known before their rows are written (loaded in ``on_initialize``)."""
 
-    record_queue: asyncio.Queue[ExecutionRecord | RetryableBatch]
+    execution_queue: asyncio.Queue[ExecutionRecord | RetryableBatch]
     """Bounded queue of execution records pending DB persistence."""
 
     capacity_warn_pacer: WarnPacer
@@ -104,7 +104,7 @@ class CommandExecutor(Service):
 
     def __init__(self, hassette: "Hassette", *, parent: "Resource | None" = None) -> None:
         super().__init__(hassette, parent=parent)
-        self.record_queue = asyncio.Queue(maxsize=hassette.config.database.record_queue_max)
+        self.execution_queue = asyncio.Queue(maxsize=hassette.config.database.execution_queue_max)
         self.registration_ids = RegistrationIds(hassette.pipeline_counters)
         self.capacity_warn_pacer = WarnPacer()
         self.unowned_warn_pacer = WarnPacer()
@@ -148,7 +148,7 @@ class CommandExecutor(Service):
         flush_interval = self.hassette.config.database.max_flush_interval_seconds
 
         while True:
-            get_fut = asyncio.create_task(self.record_queue.get())
+            get_fut = asyncio.create_task(self.execution_queue.get())
             shutdown_fut = asyncio.create_task(self.shutdown_event.wait())
 
             done, pending = await asyncio.wait(
@@ -168,7 +168,7 @@ class CommandExecutor(Service):
                 if get_fut in done and not get_fut.cancelled() and get_fut.exception() is None:
                     result = get_fut.result()
                     try:
-                        self.record_queue.put_nowait(result)
+                        self.execution_queue.put_nowait(result)
                     except asyncio.QueueFull:
                         total = execution_pipeline.count_drop(self, PipelineCounter.EXECUTION_WRITE_QUEUE_OVERFLOW)
                         self.logger.error(
@@ -187,7 +187,7 @@ class CommandExecutor(Service):
                     )
             elif not done:
                 # Timeout — timer fired; drain whatever accumulated without a triggering item
-                if not self.record_queue.empty():
+                if not self.execution_queue.empty():
                     try:
                         await execution_pipeline.drain_and_persist(self)
                     except Exception:  # broad: same as above — log, drop the batch, keep the writer loop alive
@@ -210,7 +210,7 @@ class CommandExecutor(Service):
         left = 0
         while True:
             try:
-                item = self.record_queue.get_nowait()
+                item = self.execution_queue.get_nowait()
             except asyncio.QueueEmpty:
                 break
             left += len(item.records) if isinstance(item, RetryableBatch) else 1

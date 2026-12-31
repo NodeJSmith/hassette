@@ -32,7 +32,7 @@ from tests.support.mock_hassette import make_mock_hassette
 def harness_config(tmp_path: Path) -> HassetteConfig:
     """Create a test config pointing to a temporary database."""
     # A small queue, for testing overflow
-    return HassetteConfig(data_dir=tmp_path, token=TEST_TOKEN, database={"record_queue_max": 10})
+    return HassetteConfig(data_dir=tmp_path, token=TEST_TOKEN, database={"execution_queue_max": 10})
 
 
 @pytest.fixture
@@ -275,7 +275,7 @@ async def test_database_query_service_exists(harness_config: HassetteConfig) -> 
 async def test_drop_counter_overflow_when_queue_full(framework_hassette: MagicMock) -> None:
     """Write queue full → dropped records incremented (AC-13)."""
     hassette = framework_hassette
-    hassette.config.database.record_queue_max = 2
+    hassette.config.database.execution_queue_max = 2
     executor = CommandExecutor(hassette, parent=hassette)
     await executor.on_initialize()
 
@@ -284,12 +284,12 @@ async def test_drop_counter_overflow_when_queue_full(framework_hassette: MagicMo
     listener.invoker.invoke = AsyncMock()
     listener.invoker.error_handler = None
 
-    for i in range(hassette.config.database.record_queue_max):
+    for i in range(hassette.config.database.execution_queue_max):
         cmd = invoke_cmd_with_payload_event(listener, listener_id=i + 1)
         await executor.execute(cmd)
 
     # Queue should be full
-    assert executor.record_queue.full()
+    assert executor.execution_queue.full()
 
     # Try to enqueue one more — should be dropped
     cmd = invoke_cmd_with_payload_event(listener, listener_id=999)

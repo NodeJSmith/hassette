@@ -11,7 +11,7 @@ import { TEXT_LINK_CLASS } from "@/components/new-look/text-link";
 import { cn } from "@/lib/utils";
 import { HOME_PATH, LOGS_PATH } from "@/utils/app-routes";
 import { clockTime, dayAndTime, dayLabel, momentText } from "@/utils/day-time";
-import { DIAGNOSTICS_PARTS, findDiagnosticsPart, FREEZES, type HassettePart } from "@/utils/hassette-parts";
+import { DIAGNOSTICS_PARTS, findDiagnosticsPartByName, FREEZES, type PartName } from "@/utils/hassette-parts";
 import { toggled } from "@/utils/toggle";
 
 import { type ActivityEntry, freezeCause, freezeEntry } from "./activity-model";
@@ -211,7 +211,7 @@ interface DetailsTabProps {
   nowMs: number;
 }
 
-function sectionId(part: HassettePart): string {
+function sectionId(part: PartName): string {
   return `counters-${part.replace(/ /g, "-")}`;
 }
 
@@ -241,11 +241,11 @@ function Verdict({
 export function DetailsTab(props: DetailsTabProps) {
   const { rows, history, range, error, appName, freezesError, focusPart, startedAt, nowMs } = props;
   const [open, setOpen] = useState<string[]>([]);
-  const [lit, setLit] = useState<HassettePart | null>(null);
+  const [lit, setLit] = useState<PartName | null>(null);
   const scrolled = useRef(false);
   const ready = rows !== undefined;
   useEffect(() => {
-    const part = findDiagnosticsPart(focusPart)?.name;
+    const part = findDiagnosticsPartByName(focusPart)?.name;
     if (!ready || !part || scrolled.current) return;
     scrolled.current = true;
     document.getElementById(sectionId(part))?.scrollIntoView({ block: "center" });
