@@ -57,9 +57,12 @@ def outcome(
     result: OutcomeResult = OutcomeResult.SUCCEEDED,
     reason: str | None = None,
     needs_restart: bool = False,
+    unchanged: bool = False,
 ) -> InstanceOutcome:
     """One instance's outcome, as a mocked ``AppHandler`` action returns it."""
-    return InstanceOutcome(instance_name=name, result=result, needs_restart=needs_restart, reason=reason)
+    return InstanceOutcome(
+        instance_name=name, result=result, needs_restart=needs_restart, reason=reason, unchanged=unchanged
+    )
 
 
 class TestHealthEndpoints:
@@ -281,7 +284,9 @@ class TestAppEndpoints:
     async def test_success_body_lists_outcomes_with_reasons(
         self, client: "AsyncClient", mock_hassette: MagicMock
     ) -> None:
-        mock_hassette.app_handler.start_app = AsyncMock(return_value=(outcome("kitchen", reason="already running"),))
+        mock_hassette.app_handler.start_app = AsyncMock(
+            return_value=(outcome("kitchen", reason="already running", unchanged=True), outcome("den"))
+        )
 
         response = await client.post(APP_START_PATH)
 
@@ -296,8 +301,16 @@ class TestAppEndpoints:
                 "needs_restart": False,
                 "reason": "already running",
                 "left_stopped": False,
+                "unchanged": True,
+            },
+            {
+                "instance_name": "den",
+                "result": "succeeded",
+                "needs_restart": False,
+                "reason": None,
+                "left_stopped": False,
                 "unchanged": False,
-            }
+            },
         ]
 
     async def test_blocked_reload_carries_its_stop_outcomes(

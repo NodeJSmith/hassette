@@ -94,7 +94,7 @@ async def test_unavailable_database_is_a_503(client: "AsyncClient", telemetry: M
     assert data["code"] == "telemetry_unavailable"
 
 
-@pytest.mark.parametrize("path", [PATH, COUNTS_PATH])
+@pytest.mark.parametrize("path", [PATH, COUNTS_PATH, "/api/bus/listeners"])
 async def test_instance_name_requires_an_app(client: "AsyncClient", telemetry: MagicMock, path: str) -> None:
     data = await get_json(client, f"{path}?instance_name=main", expect_status=422)
 
