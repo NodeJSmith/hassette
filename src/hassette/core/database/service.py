@@ -30,6 +30,7 @@ from hassette.utils.aiosqlite_utils import (
     connect_daemon,
     delete_db_files,
     execute_pragma_waiting,
+    read_only_uri,
     stop_connection_sync,
 )
 
@@ -172,6 +173,25 @@ class DatabaseService(DatabaseRetentionMixin, DatabaseSizeFailsafeMixin, Service
             raise RuntimeError("Read database connection is not initialized")
         return self._read_db
 
+    async def check_readable(self) -> None:
+        """Read a row of history from the file, on a connection opened for the purpose.
+
+        ``read_db`` can't answer this: it may be busy with a long query, and it can answer from pages it already
+        holds after the file itself has gone bad.
+
+        Raises:
+            sqlite3.Error: The file is missing, unreadable or not a database.
+        """
+        conn = await connect_daemon(read_only_uri(self._db_path), uri=True)
+        try:
+            async with conn.execute("SELECT 1 FROM executions LIMIT 1") as cursor:
+                await cursor.fetchone()
+        except BaseException:
+            # Unlike close(), doesn't wait for a read that may be stuck.
+            conn.stop()
+            raise
+        await conn.close()
+
     async def submit(self, coro: Coroutine[Any, Any, Any]) -> Any:
         """Run ``coro`` as one write to ``hassette.db`` and return its result; see ``WriteQueue.submit()``.
 
@@ -242,8 +262,11 @@ class DatabaseService(DatabaseRetentionMixin, DatabaseSizeFailsafeMixin, Service
         # This ensures read queries never block the write worker.
         self._read_db = await connect_daemon(self._db_path, isolation_level=None)
         self._read_db.row_factory = aiosqlite.Row
-        await self._read_db.execute("PRAGMA query_only = ON")
-        await self._read_db.execute(f"PRAGMA busy_timeout = {SQLITE_BUSY_TIMEOUT_MS}")
+        for pragma in ("query_only = ON", f"busy_timeout = {SQLITE_BUSY_TIMEOUT_MS}"):
+            # Closed because a statement left open keeps SQLite's interrupt in force: once one read was
+            # interrupted, every later one would fail too.
+            async with self._read_db.execute(f"PRAGMA {pragma}"):
+                pass
 
         await self.set_pragmas()
         await self.catch_up_cleanup_at_startup()
