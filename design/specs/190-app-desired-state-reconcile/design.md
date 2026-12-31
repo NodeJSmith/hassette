@@ -498,3 +498,7 @@ The same call from a handler or job is accepted, because no pass waits on those.
 - Two exceptions are new: `AppActionFromHookError` (D15) and `AppActionsClosedError` (D8, a request at or after shutdown).
 
 ## Addendum
+
+**2026-12-30:**
+- **D13, `APP_LOAD_COMPLETED`:** a pass that only served start, stop or reload requests now sends it too, when it changed an app. The dashboard refetches on it, and without it an app's page kept showing the handlers and jobs from before the action.
+- **D2, reloads:** a reload no longer starts an instance that isn't tracked, whether or not it was stopped by hand. Only a start does. The Reload button already left such an instance out of its count, so starting it was a surprise. A tracked failed instance is still tried again.

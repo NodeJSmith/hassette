@@ -116,7 +116,7 @@ This automation turns `switch.motion_lights` off at 23:00. Paste it into **Setti
 | `degraded` | Some instances run and at least one has failed. |
 | `failed` | The app failed. |
 | `stopped` | The app is stopped. |
-| `disabled` | The app has `enabled = false` in its config. |
+| `disabled` | The app has `enabled = false` in its config and none of its instances run. |
 | `blocked` | Hassette was started with `--app` and this app isn't in the list. |
 | `unknown` | Hassette reports a status newer than your installed integration understands. Update the integration. |
 
