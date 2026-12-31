@@ -6,7 +6,7 @@ import { useScopedQuery } from "@/hooks/use-scoped-query";
 import { queryKeys } from "@/lib/query-keys";
 import { useAppStore } from "@/state/store";
 import { DIAGNOSTICS_PATH } from "@/utils/app-routes";
-import { latestOutage, MISSED, outageText } from "@/utils/outage";
+import { latestOutage, MISSED, outageText, STILL_LOST_REFETCH_MS } from "@/utils/outage";
 
 import { TEXT_LINK_CLASS } from "./text-link";
 
@@ -17,7 +17,11 @@ export function OutageStrip({ nowMs }: { nowMs: number }) {
   const { data: history } = useScopedQuery(
     queryKeys.outages(),
     (since, signal) => getDiagnosticsHistory(since, signal),
-    { placeholderData: keepPreviousData },
+    {
+      placeholderData: keepPreviousData,
+      refetchInterval: ({ state }) =>
+        state.data?.outages.some(({ ending }) => ending === "still_down") ? STILL_LOST_REFETCH_MS : false,
+    },
   );
   const outage = history && latestOutage(history);
   if (!outage) return null;

@@ -1,7 +1,7 @@
 import { act, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
 import { queryKeys } from "../lib/query-keys";
 import { useAppStore } from "../state/store";
@@ -21,7 +21,7 @@ import { createWouterMock } from "../test/mock-wouter";
 import { createTestQueryClient } from "../test/query-test-utils";
 import { renderWithAppState } from "../test/render-helpers";
 import { server } from "../test/server";
-import { OUTAGE_MIN_SECONDS } from "../utils/outage";
+import { OUTAGE_MIN_SECONDS, STILL_LOST_REFETCH_MS } from "../utils/outage";
 import { AppsPage, FAILED_PART_RETRY_MS, NAMED_PROBLEMS } from "./apps";
 
 // Mutable search string for tests that need to control query params
@@ -248,6 +248,31 @@ describe("AppsPage", () => {
       expect((await findByTestId("outage")).textContent).toMatch(
         /^Hassette lost Home Assistant from .+ to .+M\. Handlers didn’t see what changed in Home Assistant\./,
       );
+    });
+
+    it("asks again until the history knows Home Assistant is back", async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      onTestFinished(() => void vi.useRealTimers());
+      const back = createConnectionOutage(Date.now() / 1000, OUTAGE_MIN_SECONDS);
+      let asked = 0;
+      server.use(
+        http.get("/api/diagnostics/history", () => {
+          asked += 1;
+          const outage: typeof back = asked === 1 ? { ...back, ending: "still_down", ended_ts: null } : back;
+          return HttpResponse.json(createDiagnosticsHistory({ outages: [outage] }));
+        }),
+      );
+      serveApps(createGridEntryFor("a"));
+      const { findByTestId, queryByTestId } = renderPage();
+      await findByTestId("app-row-a");
+      await vi.waitFor(() => expect(asked).toBe(1));
+      expect(queryByTestId("outage")).toBeNull();
+
+      await vi.advanceTimersByTimeAsync(STILL_LOST_REFETCH_MS);
+      expect((await findByTestId("outage")).textContent).toContain("lost Home Assistant");
+
+      await vi.advanceTimersByTimeAsync(3 * STILL_LOST_REFETCH_MS);
+      expect(asked).toBe(2);
     });
 
     it("leaves out an ordinary restart", async () => {
