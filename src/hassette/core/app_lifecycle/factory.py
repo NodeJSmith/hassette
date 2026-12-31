@@ -6,14 +6,12 @@ from logging import getLogger
 from typing import TYPE_CHECKING
 from warnings import warn
 
-from pydantic import AliasChoices, AliasPath
-from pydantic.fields import FieldInfo
-
 from hassette.app.app_config import AppConfig
 from hassette.app.config_sources import app_setting_sources
 from hassette.app.loader import cached_load_error, load_app_class_from_manifest
 from hassette.core.app_lifecycle.common import CLASS_LOAD_FAILED_PREFIX, failure_reason
 from hassette.schemas.app_config_shape import INSTANCE_NAME_KEY, configs_by_name
+from hassette.utils.alias_utils import field_alias_keys
 from hassette.utils.exception_utils import get_short_traceback
 
 SUGGESTION_CUTOFF = 0.5
@@ -247,17 +245,4 @@ def accepted_config_keys(config_cls: type[AppConfig]) -> list[str]:
         keys.extend(aliases)
         if by_name:
             keys.append(name)
-    return keys
-
-
-def field_alias_keys(field: FieldInfo) -> list[str]:
-    """Top-level config keys a field's validation alias (or plain alias) accepts."""
-    alias = field.validation_alias if field.validation_alias is not None else field.alias
-    choices = alias.choices if isinstance(alias, AliasChoices) else [alias]
-    keys: list[str] = []
-    for choice in choices:
-        if isinstance(choice, str):
-            keys.append(choice)
-        elif isinstance(choice, AliasPath) and isinstance(choice.path[0], str):
-            keys.append(choice.path[0])
     return keys

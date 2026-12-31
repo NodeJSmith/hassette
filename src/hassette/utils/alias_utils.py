@@ -2,7 +2,7 @@ from collections.abc import Sequence
 from functools import cache
 from typing import Any
 
-from pydantic import AliasChoices, BaseModel
+from pydantic import AliasChoices, AliasPath, BaseModel
 from pydantic.fields import FieldInfo
 
 
@@ -42,3 +42,16 @@ def canonicalize_aliases(data: dict[str, Any], groups: Sequence[tuple[str, ...]]
                 del out[key]
             out[group[0]] = value
     return out
+
+
+def field_alias_keys(field: FieldInfo) -> list[str]:
+    """Top-level config keys a field's validation alias (or plain alias) accepts."""
+    alias = field.validation_alias if field.validation_alias is not None else field.alias
+    choices = alias.choices if isinstance(alias, AliasChoices) else [alias]
+    keys: list[str] = []
+    for choice in choices:
+        if isinstance(choice, str):
+            keys.append(choice)
+        elif isinstance(choice, AliasPath) and isinstance(choice.path[0], str):
+            keys.append(choice.path[0])
+    return keys

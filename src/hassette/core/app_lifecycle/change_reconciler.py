@@ -72,9 +72,9 @@ class AppPlan:
     outcomes: ActionOutcomes
     inputs: dict[str, InstanceInputs]
     """The current inputs of each configured instance."""
-    env_values: Mapping[str, EnvValues | None]
+    env_values: Mapping[str, EnvValues | None] = field(repr=False)
     """What the environment gives each instance's settings now. Empty when this pass doesn't refresh, or the app's class
-    isn't loaded: nothing is compared then."""
+    isn't loaded: nothing is compared then. Kept out of repr: the values can be secrets."""
     request: ActionRequest | None = None
     stop: list[str] = field(default_factory=list)
     create: list[str] = field(default_factory=list)

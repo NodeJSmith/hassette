@@ -21,7 +21,7 @@ from pydantic_settings import (
 from hassette.app.app_config import AppConfig, AppEnvSettingsSource
 from hassette.config.dotenv_import import environ_without_copies
 from hassette.config.provenance import DEFAULT_SOURCE, find_variable
-from hassette.utils.alias_utils import str_aliases
+from hassette.utils.alias_utils import field_alias_keys, str_aliases
 
 LOGGER = getLogger(__name__)
 
@@ -103,7 +103,7 @@ def env_setting_values(cls: type[AppConfig], entry: Mapping[str, object]) -> dic
         return None
     values: dict[str, object] = {}
     for name, field in cls.model_fields.items():
-        keys = (name, *str_aliases(field))
+        keys = (name, *field_alias_keys(field))
         if any(key in entry and not isinstance(entry[key], Mapping) for key in keys):
             continue
         given: list[object] = []

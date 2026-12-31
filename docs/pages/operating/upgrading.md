@@ -85,7 +85,7 @@ The few settings that did take effect on a reload, such as `scheduler.job_timeou
 
 ## Apps Read `.env` Again When They Start
 
-This applies when upgrading from 0.72 or earlier. An app's settings used to keep the `.env` values Hassette read at startup until Hassette restarted. Now an app reads the files again each time it starts, and a reload that finds a changed value restarts the apps that use it. If two `.env` files set the same variable, apps now use the value from the later file, as Hassette does. Before, it could be either one.
+This applies when upgrading from 0.72 or earlier. With `import_dot_env_files` on, which is the default, an app's settings used to keep the `.env` values Hassette read at startup until Hassette restarted. Now an app reads the files again each time it starts, and a reload that finds a changed value restarts the apps that use it. If two `.env` files set the same variable, apps now use the value from the later file, as Hassette does. Before, it could be either one.
 
 ## Reloads Load Helper Edits and Restart Every App That Uses Them
 

@@ -26,7 +26,10 @@ When the same setting appears in multiple sources, the higher-precedence source 
 
 An app's own settings follow the file. Each time an app starts, its `AppConfig` reads the environment Hassette was started with, then the `.env` files as they are now. After you edit an app's value in `.env`, [**Reload changed**](../../web-ui/manage-apps.md#reload-changed) restarts the apps whose settings it changes.
 
-The copy in `os.environ` is made once, at startup. Code that reads `os.environ` itself, such as another library, sees an edited value only after Hassette restarts. So does an app whose `AppConfig` sets its own `env_file`, for the values in Hassette's `.env`.
+The copy in `os.environ` is made once, at startup. Code that reads `os.environ` itself, such as another library, sees an edited value only after Hassette restarts. So do, for the values in Hassette's `.env`:
+
+- an app whose `AppConfig` sets its own `env_file`, or replaces `settings_customise_sources`
+- a value written as `${NAME}` where `NAME` is set in a different `.env` file
 
 ## File Locations
 

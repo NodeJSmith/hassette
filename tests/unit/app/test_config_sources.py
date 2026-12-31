@@ -6,7 +6,7 @@ from types import SimpleNamespace
 
 import pytest
 from hassette_wire import SettingSource
-from pydantic import AliasChoices, Field, SecretStr
+from pydantic import AliasChoices, AliasPath, Field, SecretStr
 from pydantic_settings import SettingsConfigDict
 
 from hassette.app.app_config import AppConfig
@@ -59,6 +59,16 @@ def test_a_variable_that_is_not_the_field_s_json_reads_as_unknown(
     assert env_setting_values(ListConfig, {}) is None
     monkeypatch.setenv("ROOMS", '["porch"]')
     assert env_setting_values(ListConfig, {}) == {"rooms": [["porch"]]}
+
+
+def test_a_field_read_through_an_alias_path_is_compared_too(monkeypatch: pytest.MonkeyPatch) -> None:
+    class HostConfig(AppConfig):
+        host: str = Field(default="", validation_alias=AliasPath("probe_hosts", 0))
+
+    monkeypatch.setenv("PROBE_HOSTS", '["h1"]')
+    before = env_setting_values(HostConfig, {})
+    monkeypatch.setenv("PROBE_HOSTS", '["h2"]')
+    assert before != env_setting_values(HostConfig, {})
 
 
 def test_a_dotenv_value_copied_into_the_environment_is_named_by_its_file(
