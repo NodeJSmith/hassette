@@ -289,7 +289,7 @@ class HandlerInvoker:
     def release_guard(self) -> None:
         """Release the execution-mode guard: cancel the in-flight task and drop queued triggers.
 
-        Called when a listener is cancelled so no event/listener/app references leak. Queued triggers'
+        Called when a listener is cancelled so no event/listener/app references leak. Waiting triggers'
         dispatch tasks end at once and the cancelled run's ends once it has unwound, so the bus's
         ``DispatchTracker`` settles.
         """

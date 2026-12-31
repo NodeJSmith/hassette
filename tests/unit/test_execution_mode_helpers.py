@@ -605,9 +605,10 @@ class TestSelfRelease:
         await asyncio.wait_for(own_dispatch, timeout=HANG_GUARD_TIMEOUT_SECONDS)
         assert not pending_done
 
-    async def test_release_ends_queued_dispatches_while_the_cancelled_run_unwinds(self) -> None:
-        """A slow cleanup in the cancelled run doesn't hold back the triggers queued behind it."""
-        guard = ExecutionModeGuard(ExecutionMode.QUEUED)
+    @pytest.mark.parametrize("mode", [ExecutionMode.QUEUED, ExecutionMode.RESTART])
+    async def test_release_ends_waiting_dispatches_while_the_cancelled_run_unwinds(self, mode: ExecutionMode) -> None:
+        """A slow cleanup in the cancelled run doesn't hold back the trigger waiting behind it."""
+        guard = ExecutionModeGuard(mode)
         pending_done: set[asyncio.Future[None]] = set()
         spawn, tasks = make_spawn()
 
@@ -628,15 +629,18 @@ class TestSelfRelease:
             )
         )
         await asyncio.wait_for(probe.started.wait(), timeout=HANG_GUARD_TIMEOUT_SECONDS)
-        queued = asyncio.create_task(
+        waiting = asyncio.create_task(
             run_through_guard(
                 guard, spawn, pending_done, never_runs, MagicMock(), "q", no_timeout, owner_running=lambda: True
             )
         )
-        await wait_for(lambda: len(guard.pending) == 1, timeout=HANG_GUARD_TIMEOUT_SECONDS)
+        # The waiting trigger is queued, or (restart) has cancelled the first run and is waiting on its cleanup.
+        await wait_for(
+            lambda: len(guard.pending) == 1 or probe.cleanup_started.is_set(), timeout=HANG_GUARD_TIMEOUT_SECONDS
+        )
 
         guard.release(pending_done)
-        await asyncio.wait_for(queued, timeout=HANG_GUARD_TIMEOUT_SECONDS)
+        await asyncio.wait_for(waiting, timeout=HANG_GUARD_TIMEOUT_SECONDS)
         assert not own_dispatch.done(), "the cancelled run's own dispatch must wait for it to unwind"
 
         probe.cleanup_gate.set()

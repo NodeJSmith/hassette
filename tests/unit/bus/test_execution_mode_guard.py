@@ -199,28 +199,35 @@ async def restart_into_slow_unwind(runs: SlowUnwind) -> tuple[ExecutionModeGuard
 class TestRestartUnwind:
     """Restart mode waits for the previous run's unwind before starting the next one."""
 
-    async def test_release_during_the_unwind_wait_starts_no_new_run(self) -> None:
-        """A guard released while a restart waits for the previous run's unwind starts nothing."""
+    async def test_release_ends_waiting_triggers_during_the_unwind(self) -> None:
+        """A release ends the restart waiting on the unwind, and the trigger behind it, before the unwind finishes."""
         runs = SlowUnwind()
-        guard, restart = await restart_into_slow_unwind(runs)
+        guard, second = await restart_into_slow_unwind(runs)
+        third = asyncio.create_task(guard.run(runs.make_run_and_track(label=3)))
+        await settle()
         guard.release(set())
-        runs.finish_unwind.set()
 
-        with pytest.raises(InvocationSkipped):
-            await asyncio.wait_for(restart, timeout=HANG_GUARD_TIMEOUT_SECONDS)
-        assert runs.started == [1]
+        for waiting in (second, third):
+            with pytest.raises(InvocationSkipped):
+                await asyncio.wait_for(waiting, timeout=HANG_GUARD_TIMEOUT_SECONDS)
+        assert runs.live == 1, "the triggers must end while the first run is still unwinding"
         assert guard.current_task is None
+
+        runs.finish_unwind.set()
+        await settle()
+        assert runs.live == 0
+        assert runs.started == [1]
 
     async def test_release_during_the_unwind_wait_lets_the_cleanup_finish(self) -> None:
         """A release while a restart waits on the old run's unwind doesn't cancel that unwind a second time."""
         runs = SlowUnwind()
         guard, restart = await restart_into_slow_unwind(runs)
         guard.release(set())
-        await settle()
-        runs.finish_unwind.set()
-
         with pytest.raises(InvocationSkipped):
             await asyncio.wait_for(restart, timeout=HANG_GUARD_TIMEOUT_SECONDS)
+
+        runs.finish_unwind.set()
+        await settle()
         assert runs.live == 0, "a second cancel cut the run's awaited cleanup short"
 
     async def test_two_triggers_during_one_unwind_leave_one_live_run(self) -> None:
