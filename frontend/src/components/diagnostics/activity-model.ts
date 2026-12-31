@@ -116,7 +116,7 @@ export function freezeCause(freeze: Freeze, appName: (appKey: string) => string)
 }
 
 export function freezeEntry(freeze: Freeze, appName: (appKey: string) => string): ActivityEntry {
-  let cause = "No app was running then.";
+  let cause = "No app was found to have caused it.";
   if (freeze.app_key) {
     const handler = freeze.handler ? ` in \`${freeze.handler.handler_method}\`` : "";
     cause = `${appName(freeze.app_key)} caused it${handler}.`;
