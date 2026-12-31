@@ -36,7 +36,8 @@ RUNS_AND_CALLS_PRIORITY = 4
 """The tier holding app runs and their calls to Home Assistant.
 
 The size failsafe deletes a run and its calls together (``delete_runs_and_calls`` in ``failsafe.py``), since a run kept
-without them would read as having made none. Runs come first for the same reason: the age pass deletes them apart."""
+without them would read as having made none. The age pass deletes each table in a step of its own, in list order, so
+``executions`` is listed first: stopping between the two leaves calls without a run, never a run without its calls."""
 
 
 class TableClass(StrEnum):

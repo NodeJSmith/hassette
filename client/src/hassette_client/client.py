@@ -537,8 +537,6 @@ class HassetteClient:
     ) -> CounterHistoryResponse:
         """Get what Hassette counted about itself: records it lost and error handlers that failed, over time.
 
-        Counts are saved in the background, so the newest can take half a minute to show.
-
         Args:
             since: Only slices last counted at or after this Unix timestamp.
             until: Only slices first counted at or before this Unix timestamp.

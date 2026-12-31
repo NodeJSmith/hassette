@@ -35,7 +35,7 @@ const headline = (input: Partial<HeadlineInput>) =>
       stopped: null,
       range: "in the last 24 hours",
       removedBefore: null,
-      lossesUnknown: false,
+      mayBeMissing: false,
       ...input,
     },
     name,
@@ -124,11 +124,9 @@ describe("headlineFor with history removed", () => {
   });
 });
 
-describe("headlineFor when what was lost can't be read", () => {
+describe("headlineFor when runs may be missing", () => {
   it("doesn't say that nothing ran", () => {
-    expect(headline({ lossesUnknown: true }).detail).toEqual([
-      "No runs found, but Hassette couldn’t check whether any were lost or removed.",
-    ]);
+    expect(headline({ mayBeMissing: true }).detail).toEqual(["No runs found, but some may be missing."]);
   });
 });
 

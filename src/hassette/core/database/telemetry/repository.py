@@ -81,6 +81,7 @@ _LISTENER_MISS_UPSERT_SQL = f"""
         {_LISTENER_MISS_LAST_SET}
 """
 
+# merge_slices() in counter_queries.py combines saved and unsaved slices the same way.
 _COUNTER_SLICE_UPSERT_SQL = """
     INSERT INTO counter_slices (session_id, counter, slice_start, count, first_ts, last_ts)
     VALUES (:session_id, :counter, :slice_start, :count, :first_ts, :last_ts)

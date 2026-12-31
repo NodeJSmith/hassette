@@ -189,7 +189,7 @@ class PipelineCounter(Enum):
         "blocking_event_write",
         "dropped",
         CounterKind.LOSS,
-        CounterDescription(UNSAVED_FREEZES, TOO_MANY_WAITING),
+        CounterDescription(UNSAVED_FREEZES, DROPPED_BEFORE_SAVE),
     )
     API_WRITE_RECORD_DROPPED = (
         "api_write_record",

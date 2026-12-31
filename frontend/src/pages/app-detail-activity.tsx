@@ -38,7 +38,7 @@ import {
   type RunEntry,
   withPinned,
 } from "./app-detail-activity-model";
-import { removedHistoryText } from "./app-detail-model";
+import { hasLosses, removedHistoryText } from "./app-detail-model";
 import { FailureRepeats, QuickRepeats } from "./app-detail-repeats";
 import { OpenedMiss, OpenedRun } from "./app-detail-run";
 
@@ -426,7 +426,8 @@ export function Activity({
   const losses = timeline.data?.pages[0]?.losses;
   const removedBefore = timeline.data?.pages[0]?.removed_before ?? null;
   const removed = removedBefore === null ? null : removedHistoryText(removedBefore, nowMs);
-  const nothingRan = losses === null ? "No runs found in this time range." : "Nothing ran in this time range.";
+  const mayBeMissing = hasLosses(losses);
+  const nothingRan = mayBeMissing ? "No runs found in this time range." : "Nothing ran in this time range.";
   const found = rows.some((row) => row.kind !== "note") || (show.includes("restart") && rows.length > 0);
 
   const attributes = watchedAttributes(lines);
@@ -534,7 +535,7 @@ export function Activity({
           ))}
         </p>
       )}
-      {(losses === null || (losses && losses.length > 0)) && (
+      {mayBeMissing && (
         <p className="mt-0 mb-2.5 text-[15px] text-[var(--look-ink-dim)]" data-testid="activity-losses">
           {losses === null
             ? "Hassette couldn’t check whether any history was lost in this time range, so rows may be missing."

@@ -231,6 +231,6 @@ class ApiWriteRecorder:
         ):
             return
         self.logger.warning(
-            "Database write queue is full; dropping API write records (counted under %s)",
+            "Database write queue is full; dropping API writes or their answers (counted under %s)",
             lost.name,
         )

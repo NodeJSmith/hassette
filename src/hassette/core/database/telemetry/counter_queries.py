@@ -1,6 +1,7 @@
 """Reads of the history Hassette lost or removed, mixed into ``TelemetryQueryService``.
 
-What was lost is in the pipeline counter slices, saved or not. What the size limit removed is in the cleanup rows.
+What was lost is in the pipeline counter slices, saved or not. The app runs and calls the size limit removed are in the
+cleanup rows; it keeps no record of the other rows it removes.
 """
 
 from collections import Counter
@@ -21,7 +22,7 @@ if TYPE_CHECKING:
 
 
 class CounterQueriesMixin:
-    """Counter slice query methods."""
+    """Queries for what was lost (counter slices) and what the size limit removed (cleanup rows)."""
 
     if TYPE_CHECKING:
         # Provided by TelemetryQueryService; declared for type narrowing within the mixin.
@@ -57,7 +58,8 @@ class CounterQueriesMixin:
         """
         async with self.execute(sql, params) as cursor:
             saved = [CounterSlice.model_validate(row) for row in await fetch_all_as_dicts(cursor)]
-        # A save landing between the two reads can throw off this answer. The next one is right again.
+        # A save landing between the two reads can count a slice twice (saved, not yet marked so) or miss it. The next
+        # read is right again.
         unsaved = [
             item
             for item in self.unsaved_counter_slices()
@@ -98,6 +100,7 @@ class CounterQueriesMixin:
 
     async def get_removed_before(self, *, since: float | None = None) -> float | None:
         """The time up to which the size limit removed app runs and calls, or ``None`` if it didn't reach ``since``."""
+        # Literals, so SQLite can use idx_le_cleanup: CLEANUP_KIND, and CleanupDetails.runs_before.
         sql = "SELECT MAX(json_extract(details, '$.runs_before')) FROM lifecycle_events WHERE kind = 'cleanup'"
         async with self.execute(sql, {}) as cursor:
             row = await cursor.fetchone()
@@ -106,7 +109,10 @@ class CounterQueriesMixin:
 
 
 def merge_slices(saved: list[CounterSlice], unsaved: list[CounterSlice]) -> list[CounterSlice]:
-    """Add each unsaved slice to the saved one it continues, if any, most recently counted first."""
+    """Add each unsaved slice to the saved one it continues, if any, most recently counted first.
+
+    Combines them as saving does (``_COUNTER_SLICE_UPSERT_SQL`` in ``repository.py``).
+    """
     merged = {(item.counter, item.session_id, item.slice_start): item for item in saved}
     for item in unsaved:
         key = (item.counter, item.session_id, item.slice_start)

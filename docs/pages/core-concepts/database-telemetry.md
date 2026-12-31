@@ -161,7 +161,7 @@ Activity counts stay accurate after a restart because of this persistence. Retir
 
 Two commands check health, each with an API equivalent: `hassette telemetry` and `hassette status`. The commands under **Execution history** below drill into individual runs.
 
-**Telemetry pipeline health.** `hassette telemetry` queries `/api/telemetry/status` and reports whether the database's read connection answers a trivial query. Failed writes and some corruption don't set `degraded`. Records lost to failed writes raise `dropped_exhausted`, and the logs report the errors (see [Degraded Mode](#degraded-mode)).
+**Telemetry pipeline health.** `hassette telemetry` queries `/api/telemetry/status` and reports whether the database's read connection answers a trivial query. Failed writes and some corruption don't set `degraded`. Runs lost to failed writes raise `dropped_exhausted`, and the logs report the errors (see [Degraded Mode](#degraded-mode)). Diagnostics counts every kind of lost record.
 
 **What was lost, and when.** Hassette counts the records and log lines it couldn't save, and error handlers of yours that failed. It saves those counts every 30 seconds in 5-minute slices, and once more while stopping. `GET /api/diagnostics/counters` returns them for a time range (`since`, `until`) or since the last start (`current_session=true`). Counts made while the database can't be written are kept and saved when it can. They're lost if Hassette stops first.
 
@@ -200,7 +200,7 @@ Failed reads change the web UI until the database recovers:
 
 - The Apps page says it couldn't check every app, or fails to load. [Registration data](#registration-persistence) lives in the same SQLite file.
 - An app's page shows an error message.
-- When the status endpoint reports `degraded`, "Can't read history" appears in the sidebar, or in the header menu on a phone. A banner on each page says some of it may be missing or old.
+- When the status endpoint reports `degraded`, "Can't read history" appears in the sidebar, or in the header menu on a phone. A banner on every page but Diagnostics says some of it may be missing or old.
 
 ### Recovery
 

@@ -10,8 +10,9 @@ Writing is best-effort and never raises into the owner (design/specs/152-lifecyc
 that can't be built or queued is counted under ``PipelineCounter.LIFECYCLE_ROWS_DROPPED`` and logged, and the
 owner's transition goes ahead regardless.
 
-The size failsafe writes the ``cleanup`` rows itself, in the transaction that deletes what they describe, so history
-is never removed without a record of it. It also runs at startup, before there is a session or a write queue.
+The size failsafe writes the ``cleanup`` rows itself, in the transaction that deletes what they describe, so app runs
+and their calls are never removed without a record of it. The other rows it removes, near misses among them, leave none.
+It also runs at startup, before there is a session or a write queue.
 
 The details models are the only place the ``details`` JSON keys are defined. They change only by adding optional
 fields, so readers tolerate a missing key and rows carry no version.

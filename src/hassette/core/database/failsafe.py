@@ -97,9 +97,9 @@ async def delete_runs_and_calls(
     runs = await db.execute(f"DELETE FROM executions WHERE {old_runs}", (cutoff,))
     # Made outside any run, or by one that was never saved. A recent one's run may still be going.
     of_no_run = await db.execute(
-        "DELETE FROM api_writes WHERE sent_ts <= ? AND (execution_id IS NULL OR sent_ts <= ?) AND NOT EXISTS "
-        "(SELECT 1 FROM executions e WHERE e.execution_id = api_writes.execution_id)",
-        (cutoff, time.time() - UNSAVED_RUN_GRACE_SECONDS),
+        "DELETE FROM api_writes WHERE sent_ts <= :cutoff AND (execution_id IS NULL OR sent_ts <= :grace_cutoff) "
+        "AND NOT EXISTS (SELECT 1 FROM executions e WHERE e.execution_id = api_writes.execution_id)",
+        {"cutoff": cutoff, "grace_cutoff": time.time() - UNSAVED_RUN_GRACE_SECONDS},
     )
     calls = of_old_runs.rowcount + of_no_run.rowcount
     if runs.rowcount or calls:
@@ -238,7 +238,7 @@ class DatabaseSizeFailsafeMixin:
             return {target.failsafe_label: await _execute_failsafe_delete(self.db, target, batch_limit=batch_limit)}, (
                 cleanup_row_id
             )
-        runs_target, calls_target = group
+        labels = {target.table: target.failsafe_label for target in group}
         try:
             await self.db.execute(SQL_BEGIN)
             batch = await delete_runs_and_calls(self.db, batch_limit=batch_limit, cleanup_row_id=cleanup_row_id)
@@ -246,7 +246,7 @@ class DatabaseSizeFailsafeMixin:
         except Exception:
             await safe_rollback(self.db, self, "the size failsafe")
             raise
-        return {runs_target.failsafe_label: batch.runs, calls_target.failsafe_label: batch.calls}, batch.cleanup_row_id
+        return {labels["executions"]: batch.runs, labels["api_writes"]: batch.calls}, batch.cleanup_row_id
 
     async def _check_size_failsafe(self) -> None:
         """Delete oldest records while live data exceeds the configured size limit.

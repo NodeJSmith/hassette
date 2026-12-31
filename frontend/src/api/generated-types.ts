@@ -4185,8 +4185,9 @@ export interface components {
             losses: components["schemas"]["TimelineLoss"][] | null;
             /**
              * Removed Before
-             * @description Hassette removed runs and calls up to this time, for every app, to stay under ``database.max_size_mb``. ``None``
-             *     when none were removed from the requested range, or when ``losses`` is ``None`` and this couldn't be read either.
+             * @description Hassette removed app runs and their calls up to this time, for every app, to stay under
+             *     ``database.max_size_mb``. It removes near misses and its own runs too, which this doesn't say. ``None`` when no app
+             *     runs or calls were removed from the requested range. Not known when ``losses`` is ``None``.
              */
             removed_before?: number | null;
             /**

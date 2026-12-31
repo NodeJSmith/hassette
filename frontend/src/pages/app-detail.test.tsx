@@ -76,8 +76,8 @@ interface Setup {
   entries?: TimelineEntry[];
   /** How far back the size limit removed history, in Unix seconds. */
   removedBefore?: number;
-  /** The server couldn't read what was lost or removed. */
-  lossesUnknown?: boolean;
+  /** What the server says was lost, or null when it couldn't be read. */
+  losses?: { name: string; count: number }[] | null;
 }
 
 /** Serves the app and its timeline, and records the query of every timeline request. */
@@ -86,7 +86,7 @@ function setup({
   listeners = [listener],
   entries = [goodRun, failedRun],
   removedBefore,
-  lossesUnknown = false,
+  losses = [],
 }: Setup = {}) {
   const requests: URLSearchParams[] = [];
   server.use(
@@ -104,7 +104,7 @@ function setup({
       return HttpResponse.json({
         entries: found,
         next_cursor: null,
-        losses: lossesUnknown ? null : [],
+        losses,
         removed_before: removedBefore ?? null,
         heartbeat_interval_seconds: 30,
       });
@@ -204,12 +204,15 @@ describe("AppDetailPage", () => {
     expect(screen.getByTestId("headline").textContent).toContain("No failures since ");
   });
 
-  it("doesn't say nothing ran when it can't tell whether history was lost", async () => {
-    setup({ entries: [], lossesUnknown: true });
+  it.each([
+    { case: "can't be read", losses: null, note: "couldn’t check" },
+    { case: "were lost", losses: [{ name: "Runs not saved", count: 3 }], note: "Some history was lost" },
+  ])("doesn't say nothing ran when records $case", async ({ losses, note }) => {
+    setup({ entries: [], losses });
     renderPage();
     const activity = await screen.findByTestId("activity");
     expect(await within(activity).findByText("No runs found in this time range.")).toBeTruthy();
-    expect(within(activity).getByTestId("activity-losses").textContent).toContain("couldn’t check");
+    expect(within(activity).getByTestId("activity-losses").textContent).toContain(note);
     expect(screen.queryByText(/Nothing ran/)).toBeNull();
   });
 

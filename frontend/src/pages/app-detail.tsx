@@ -46,7 +46,7 @@ import { Activity, type ActivityFilters, isShow } from "./app-detail-activity";
 import type { RunEntry } from "./app-detail-activity-model";
 import { HandlerLines } from "./app-detail-handlers";
 import { AppDetailHeader } from "./app-detail-header";
-import { headlineFor, problemFrom } from "./app-detail-model";
+import { hasLosses, headlineFor, problemFrom } from "./app-detail-model";
 import { appState, notWorkingOf, statusText, stoppedReason } from "./app-detail-status";
 
 /** How Activity and the handler lines follow finished runs: once they pause, and at least this often. */
@@ -261,7 +261,7 @@ export function AppDetailPage({ params }: Props) {
       stopped: stoppedReason(manifest, state),
       range,
       removedBefore: failed.data?.removed_before ?? null,
-      lossesUnknown: failed.data?.losses === null,
+      mayBeMissing: hasLosses(failed.data?.losses),
     },
     name,
     nowMs,
