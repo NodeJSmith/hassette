@@ -37,7 +37,7 @@ DEFAULT_REQUEST_TIMEOUT = 10.0
 """Seconds allowed for one request, from connecting to reading the whole body."""
 
 BULK_RELOAD_TIMEOUT = 300.0
-"""The same for a reload of several apps, which is answered only once every one has restarted."""
+"""Seconds allowed for a reload of several apps, which is answered only once every one has restarted."""
 
 MAX_ERROR_BODY_BYTES = 4096
 """How much of an error body that isn't a hassette problem the client reads, such as a proxy's HTML page."""
@@ -221,7 +221,8 @@ class Transport:
                 params=query,
                 json=body.model_dump(mode="json") if body is not None else None,
                 headers=self.headers,
-                timeout=aiohttp.ClientTimeout(total=timeout),
+                # However long the answer may take, an unreachable server is noticed as fast as on any other request.
+                timeout=aiohttp.ClientTimeout(total=timeout, sock_connect=self.request_timeout),
                 # Following a redirect would hide the forward-auth login page a proxy sent it to.
                 allow_redirects=False,
             ) as response:
@@ -244,11 +245,17 @@ class Transport:
         except (TimeoutError, aiohttp.ClientError) as exc:
             raise log_raising(self.failure(exc, endpoint, timeout), cause=exc) from exc
 
+    def bulk_timeout(self, timeout: float | None) -> float:
+        """Seconds to wait for a reload of several apps: ``timeout`` if given, else no less than any other request."""
+        return max(BULK_RELOAD_TIMEOUT, self.request_timeout) if timeout is None else timeout
+
     def failure(self, exc: TimeoutError | aiohttp.ClientError, endpoint: str, seconds: float) -> HassetteClientError:
         """The client exception for a request to ``endpoint`` that failed below HTTP with ``exc``.
 
         ``seconds`` is how long the request was allowed.
         """
+        if isinstance(exc, aiohttp.ConnectionTimeoutError):
+            return HassetteTimeoutError(f"{endpoint} to {self.display_url} timed out while connecting")
         if isinstance(exc, TimeoutError):
             return HassetteTimeoutError(f"{endpoint} to {self.display_url} timed out after {seconds}s")
         if isinstance(exc, aiohttp.InvalidURL):

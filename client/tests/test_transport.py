@@ -114,6 +114,27 @@ async def test_a_bulk_reload_outlasts_the_clients_own_timeout(
     assert (await reload).apps == []
 
 
+@pytest.mark.parametrize(("request_timeout", "expected"), [(10.0, 300.0), (600.0, 600.0)])
+async def test_a_bulk_reload_waits_long_for_the_answer_but_not_to_connect(
+    session: aiohttp.ClientSession, monkeypatch: pytest.MonkeyPatch, request_timeout: float, expected: float
+) -> None:
+    allowed: list[aiohttp.ClientTimeout] = []
+
+    def unreachable(*_args: object, timeout: aiohttp.ClientTimeout, **_kwargs: object) -> None:
+        allowed.append(timeout)
+        raise aiohttp.ConnectionTimeoutError
+
+    monkeypatch.setattr(aiohttp.ClientSession, "request", unreachable)
+    client = HassetteClient(session, "http://hassette.local", request_timeout=request_timeout)
+
+    with pytest.raises(HassetteTimeoutError, match="timed out while connecting"):
+        await client.reload_all()
+    with pytest.raises(HassetteTimeoutError, match="timed out while connecting"):
+        await client.reload_changed()
+
+    assert [(timeout.total, timeout.sock_connect) for timeout in allowed] == [(expected, request_timeout)] * 2
+
+
 async def test_refused_connection_raises_connection_error(session: aiohttp.ClientSession) -> None:
     # Port 1 on loopback is reserved and closed, so the connect is refused at once.
     client = HassetteClient(session, "http://user:secret@127.0.0.1:1")

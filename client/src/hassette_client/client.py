@@ -51,7 +51,7 @@ from hassette_wire import (
 
 from hassette_client import stream
 from hassette_client.stream import MessageT
-from hassette_client.transport import BULK_RELOAD_TIMEOUT, DEFAULT_REQUEST_TIMEOUT, Transport, path_segment
+from hassette_client.transport import DEFAULT_REQUEST_TIMEOUT, Transport, path_segment
 
 
 class HassetteClient:
@@ -79,7 +79,8 @@ class HassetteClient:
             server that trusts the caller's address as a proxy accepts. Any string, including an empty
             one, is sent as a bearer token, so an empty token is rejected rather than falling back to that.
         request_timeout: Seconds allowed for each request, including reading the body. Must be
-            positive and finite. ``action``, ``reload_all`` and ``reload_changed`` take their own ``timeout``.
+            positive and finite. ``reload_all`` and ``reload_changed`` wait at least five minutes by default, and
+            they and ``action`` take their own ``timeout``.
 
     Raises:
         ValueError: A timeout isn't positive and finite. A path argument is empty, ``.`` or ``..``, or contains ``/``.
@@ -221,12 +222,12 @@ class HassetteClient:
         path = app_target_path(app_key, instance)
         return await self._transport.request("POST", f"{path}/{path_segment(action)}", ActionResponse, timeout=timeout)
 
-    async def reload_all(self, *, timeout: float = BULK_RELOAD_TIMEOUT) -> ReloadResponse:
+    async def reload_all(self, *, timeout: float | None = None) -> ReloadResponse:
         """Load edited app code and config, and restart every running or failed app.
 
         The server reads its config again, imports all app code again, helpers included, and restarts the apps even
         when no file changed. An app stopped by hand stays stopped. It answers once every app has restarted, so it
-        waits ``timeout`` seconds (five minutes by default) instead of the client's ``request_timeout``.
+        waits ``timeout`` seconds: by default five minutes, or the client's ``request_timeout`` if that's longer.
 
         It answers normally even when some apps failed, so check that every entry in ``apps`` has the
         result ``succeeded``.
@@ -239,9 +240,10 @@ class HassetteClient:
             ReloadConfigInvalidError: The server's config on disk is invalid. No app was reloaded.
             HassetteTimeoutError: No answer in time. The reload may still be waiting, still be running, or have run.
         """
-        return await self._transport.request("POST", "/api/apps/reload", ReloadResponse, timeout=timeout)
+        seconds = self._transport.bulk_timeout(timeout)
+        return await self._transport.request("POST", "/api/apps/reload", ReloadResponse, timeout=seconds)
 
-    async def reload_changed(self, *, timeout: float = BULK_RELOAD_TIMEOUT) -> ReloadResponse:
+    async def reload_changed(self, *, timeout: float | None = None) -> ReloadResponse:
         """Load edited app code and config, and restart only the apps an edit affects.
 
         The server reads its config and app files again. An app is affected when its file, a file it imports, or its
@@ -249,8 +251,8 @@ class HassetteClient:
         everything instead, which also loads an edit the server can't tie to an app, such as one to a file imported by
         a computed name.
 
-        It answers once every affected app has restarted, so it waits ``timeout`` seconds (five minutes by default)
-        instead of the client's ``request_timeout``.
+        It answers once every affected app has restarted, so it waits ``timeout`` seconds: by default five
+        minutes, or the client's ``request_timeout`` if that's longer.
 
         It answers normally even when some apps failed, so check that every entry in ``apps`` has the
         result ``succeeded``. ``apps`` is empty when nothing had changed.
@@ -264,7 +266,8 @@ class HassetteClient:
             HassetteTimeoutError: No answer in time. The reload may still be waiting, still be running, or have run.
         """
         body = ReloadRequest(changed_only=True)
-        return await self._transport.request("POST", "/api/apps/reload", ReloadResponse, body=body, timeout=timeout)
+        seconds = self._transport.bulk_timeout(timeout)
+        return await self._transport.request("POST", "/api/apps/reload", ReloadResponse, body=body, timeout=seconds)
 
     async def set_debug_capture(
         self, app_key: str, enabled: bool, *, instance: str | None = None

@@ -47,7 +47,7 @@ class FakeServer:
     response: CannedResponse = field(default_factory=CannedResponse)
     requests: list[RecordedRequest] = field(default_factory=list)
     released: asyncio.Event = field(default_factory=asyncio.Event)
-    """Set at teardown, so a hanging response finishes instead of stalling the server's shutdown."""
+    """Lets hanging responses through. Set at teardown too, so none of them stalls the server's shutdown."""
 
     def respond(
         self,
@@ -62,7 +62,7 @@ class FakeServer:
         """Answer every later request with this response: ``body`` is JSON-encoded, ``raw`` is sent as-is.
 
         ``content_type=None`` sends no ``Content-Type`` header at all. ``hang`` holds every response until
-        teardown, for timeout tests.
+        ``released`` is set, for timeout tests.
         """
         payload = raw if raw is not None else json.dumps({} if body is None else body).encode()
         self.response = CannedResponse(status, payload, content_type, headers or {}, hang)
