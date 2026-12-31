@@ -115,14 +115,6 @@ The runtime query service and the scheduler service, for example, register
 listeners that default to `parallel`. The tier split mirrors Home Assistant,
 where automation modes apply to user automations only.
 
-??? note "Migrating from pre-1.0 concurrent behavior"
-    Before execution modes were introduced, all handlers ran concurrently. An
-    app handler that relied on that behavior can restore it explicitly:
-
-    ```python
-    --8<-- "pages/core-concepts/bus/snippets/execution_modes.py:migrating_parallel"
-    ```
-
 ## Observability
 
 ### Suppressed and dropped counts
