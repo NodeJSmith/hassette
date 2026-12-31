@@ -105,18 +105,13 @@ class TestDateTimeValueTypeFamily:
         # The UTC offset is converted to system tz; verify the instant is correct.
         assert state.value.to_instant() == ZonedDateTime.parse_iso("2024-01-15T10:30:00+00:00[UTC]").to_instant()
 
-    def test_input_datetime_iso_datetime_yields_zoned_datetime(self) -> None:
-        raw = make_state_dict(
-            "input_datetime.wake_up",
-            "2024-06-01T08:00:00+00:00",
-            attributes={"has_date": True, "has_time": True},
-        )
-        state = make_typed_state(InputDatetimeState, raw)
-        assert isinstance(state.value, ZonedDateTime)
-
     def test_value_type_declares_only_zoned_datetime_and_none(self) -> None:
         assert DateTimeBaseState.value_type == (ZonedDateTime, type(None))
 
+    @pytest.mark.parametrize(
+        ("entity_id", "state_class"),
+        [("input_button.test", InputButtonState), ("input_datetime.wake_up", InputDatetimeState)],
+    )
     @pytest.mark.parametrize(
         ("raw_value", "expected_wall_clock"),
         [
@@ -125,10 +120,14 @@ class TestDateTimeValueTypeFamily:
         ],
     )
     def test_string_without_offset_assumes_the_local_timezone(
-        self, raw_value: str, expected_wall_clock: PlainDateTime
+        self,
+        entity_id: str,
+        state_class: type[InputButtonState | InputDatetimeState],
+        raw_value: str,
+        expected_wall_clock: PlainDateTime,
     ) -> None:
-        raw = make_state_dict("input_datetime.wake_up", raw_value)
-        state = make_typed_state(InputDatetimeState, raw)
+        raw = make_state_dict(entity_id, raw_value)
+        state = make_typed_state(state_class, raw)
         assert isinstance(state.value, ZonedDateTime)
         assert state.value.to_plain() == expected_wall_clock
         assert state.value.tz_id == Clock().now().tz_id

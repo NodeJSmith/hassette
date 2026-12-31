@@ -3,7 +3,7 @@ from typing import Any, ClassVar, Literal
 from pydantic import Field
 from whenever import Instant, Time, ZonedDateTime
 
-from hassette.utils.date_utils import convert_utc_timestamp_to_tz
+from hassette.utils.date_utils import active_tz
 
 from .base import AttributesBase, BaseState, BoolBaseState, DateTimeBaseState, NumericBaseState, StringBaseState
 
@@ -61,9 +61,8 @@ class InputDatetimeAttributes(InputAttributesBase):
     @property
     def timestamp_as_datetime(self) -> ZonedDateTime | None:
         """``timestamp_as_instant`` as a ``ZonedDateTime`` in the active timezone, or ``None`` when that is ``None``."""
-        if self.timestamp is None or self.has_date is False:
-            return None
-        return convert_utc_timestamp_to_tz(self.timestamp)
+        instant = self.timestamp_as_instant
+        return None if instant is None else instant.to_tz(active_tz())
 
 
 class InputDatetimeState(BaseState[ZonedDateTime | Time | None]):
