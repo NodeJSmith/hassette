@@ -16,7 +16,7 @@ from pydantic_settings import (
 from pydantic_settings.sources.utils import parse_env_vars
 
 from hassette import context
-from hassette.config.dotenv_import import environ_without_copies
+from hassette.config.dotenv_copy import environ_without_copies
 from hassette.config.locations import resolve_locations
 from hassette.exceptions import HassetteNotInitializedError
 from hassette.types.enums import BlockingIOBehavior

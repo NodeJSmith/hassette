@@ -5,7 +5,7 @@ import logging
 from hassette.app.discovery import app_startup_warnings
 from hassette.app.precheck import import_enabled_apps
 from hassette.config import HassetteConfig
-from hassette.config.dotenv_import import copy_env_file
+from hassette.config.dotenv_copy import copy_env_file
 
 
 def run_startup_tasks(config: HassetteConfig, logger: logging.Logger) -> None:

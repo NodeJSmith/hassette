@@ -45,7 +45,10 @@ def canonicalize_aliases(data: dict[str, Any], groups: Sequence[tuple[str, ...]]
 
 
 def field_alias_keys(field: FieldInfo) -> list[str]:
-    """Top-level config keys a field's validation alias (or plain alias) accepts."""
+    """Top-level config keys a field's validation alias (or plain alias) accepts.
+
+    Unlike ``str_aliases``, includes the key an ``AliasPath`` starts at, which holds more than the field's own value.
+    """
     alias = field.validation_alias if field.validation_alias is not None else field.alias
     choices = alias.choices if isinstance(alias, AliasChoices) else [alias]
     keys: list[str] = []

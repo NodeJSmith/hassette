@@ -46,7 +46,7 @@ class AppStartStopMixin:
     initialize_instances: Callable[..., Awaitable[None]]
     shutdown_instances: "Callable[..., Awaitable[ShutdownOutcome]]"
     set_app_status: Callable[..., Awaitable[None]]
-    env_values: "Callable[[str], dict[str, EnvValues | None]]"
+    current_env_values: "Callable[[str], dict[str, EnvValues | None]]"
 
     async def start_app(self, app_key: str) -> "tuple[InstanceOutcome, ...]":
         """Start every instance of an app that isn't running, and keep it running until it is stopped by hand.
@@ -282,16 +282,16 @@ class AppStartStopMixin:
                 continue
             outcomes.refused(name, refusal)
             # What it was refused for, so the next pass doesn't refuse the same change again.
-            self.registry.set_inputs(app_key, name, inputs[name], self.env_values(app_key).get(name))
+            self.registry.set_inputs(app_key, name, inputs[name], self.current_env_values(app_key).get(name))
         if not to_create:
             return
 
         try:
             self.logger.debug("Creating instances %s of app %s", to_create, app_key)
-            # The values depend on the app's class, and are read before the configs are built: an edit saved in between
-            # then shows as a change at the next refresh, instead of being missed.
+            # Loaded first because current_env_values() finds nothing for a class that isn't. Reading the values before
+            # the configs are built means an edit saved in between shows as a change at the next refresh.
             self.factory.load_class(app_key, app_manifest)
-            env_values = self.env_values(app_key)
+            env_values = self.current_env_values(app_key)
             results = self.factory.create_instances(app_key, app_manifest, to_create, outcomes=outcomes)
             created = await self._record_created(
                 app_key, results, inputs=inputs, env_values=env_values, outcomes=outcomes

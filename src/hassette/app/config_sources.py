@@ -19,7 +19,7 @@ from pydantic_settings import (
 )
 
 from hassette.app.app_config import AppConfig, AppEnvSettingsSource
-from hassette.config.dotenv_import import environ_without_copies
+from hassette.config.dotenv_copy import environ_without_copies
 from hassette.config.provenance import DEFAULT_SOURCE, find_variable
 from hassette.utils.alias_utils import field_alias_keys, str_aliases
 
@@ -87,14 +87,15 @@ def env_layers(cls: type[AppConfig]) -> list[tuple[EnvSettingsSource, Mapping[st
     return [(source, source()) for source in sources if isinstance(source, EnvSettingsSource)]
 
 
-def env_setting_values(cls: type[AppConfig], entry: Mapping[str, object]) -> dict[str, object] | None:
+def env_snapshot(cls: type[AppConfig], entry: Mapping[str, object]) -> dict[str, object] | None:
     """What the environment and ``.env`` files now give the declared fields of ``cls``, by field name.
 
     Two readings that differ mean an instance built from the first is out of date. Leaves out a field that ``entry``
     sets, unless to a table, which the environment can add to.
 
     Returns:
-        The values, or ``None`` when they can't be read, as when a variable doesn't hold the JSON its field needs.
+        For each field, the raw value of every layer that counts toward it, highest priority first. ``None`` when they
+        can't be read, as when a variable doesn't hold the JSON its field needs.
     """
     try:
         layers = env_layers(cls)
@@ -105,13 +106,13 @@ def env_setting_values(cls: type[AppConfig], entry: Mapping[str, object]) -> dic
     for name, field in cls.model_fields.items():
         keys = (name, *field_alias_keys(field))
         if any(key in entry and not isinstance(entry[key], Mapping) for key in keys):
-            continue
+            continue  # the entry outranks the environment
         given: list[object] = []
         for _, data in layers:
-            if (key := next((key for key in keys if key in data), None)) is None:
+            if (found := next((key for key in keys if key in data), None)) is None:
                 continue
-            given.append(data[key])
-            if not isinstance(data[key], Mapping):
+            given.append(data[found])
+            if not isinstance(data[found], Mapping):
                 break  # only tables are merged; any other value hides the lower layers
         if given:
             values[name] = given

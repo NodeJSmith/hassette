@@ -8,7 +8,7 @@ from logging import Logger
 from pathlib import Path
 
 import hassette.event_handling.accessors as A
-from hassette.app.config_sources import env_setting_values
+from hassette.app.config_sources import env_snapshot
 from hassette.app.loader import APP_CODE, CodeChange, cached_class, forget_failed_import
 from hassette.config.state import describe_rejection
 from hassette.core.app_lifecycle.common import (
@@ -96,7 +96,10 @@ class AppPlan:
         return Action.START if self.create else Action.STOP
 
     def is_out_of_date(self, name: str, entry: "InstanceEntry") -> bool:
-        """Whether a wanted instance was built from something other than what it should be built from now."""
+        """Whether a wanted instance was built from something other than what it should be built from now.
+
+        Environment values that can no longer be read count as a change, so the restart fails and shows the error.
+        """
         env_changed = name in self.env_values and self.env_values[name] != entry.env_values
         return entry.inputs != self.inputs[name] or env_changed
 
@@ -348,7 +351,7 @@ class AppChangeReconcilerMixin:
             for name, config in configs_by_name(manifest.app_config).items()
         }
 
-    def env_values(self, app_key: str) -> dict[str, EnvValues | None]:
+    def current_env_values(self, app_key: str) -> dict[str, EnvValues | None]:
         """What the environment and ``.env`` files give each configured instance now.
 
         Empty when the app's class isn't loaded.
@@ -358,7 +361,7 @@ class AppChangeReconcilerMixin:
         if manifest is None or app_class is None:
             return {}
         return {
-            name: env_setting_values(app_class.app_config_cls, config)
+            name: env_snapshot(app_class.app_config_cls, config)
             for name, config in configs_by_name(manifest.app_config).items()
         }
 
@@ -403,14 +406,15 @@ class AppChangeReconcilerMixin:
     ) -> AppPlan:
         """Compare one app's tracked instances with what should run, and plan the difference.
 
-        A failed instance is retried only when its inputs changed or a request asks for it. A change that a hand stop or
-        a needs-restart flag holds back is reported here, and recorded so the next pass doesn't report it again.
+        A failed instance is retried only when its inputs or environment values changed, or a request asks for it. A
+        change that a hand stop or a needs-restart flag holds back is reported here, and recorded so the next pass
+        doesn't report it again.
         """
         names = self.registry.display_names(app_key)
         if request is not None and request.instance_name is not None and request.instance_name not in names:
             names.append(request.instance_name)
         inputs = self._current_inputs(app_key, swapping=swapping)
-        env_values = self.env_values(app_key) if refreshing else {}
+        env_values = self.current_env_values(app_key) if refreshing else {}
         plan = AppPlan(app_key, ActionOutcomes(names), inputs, env_values, request)
         for name in names:
             self._plan_instance(plan, name, may_start=may_start, reloading_all=reloading_all)
@@ -437,9 +441,8 @@ class AppChangeReconcilerMixin:
             no_longer_run = reloading_all and not wanted and not self._stopped_by_hand(plan.app_key, name)
             if action is not None or out_of_date or no_longer_run:
                 plan.outcomes.refused(name, refusal)
-            if (
-                entry is not None and out_of_date
-            ):  # recorded so the refusal is logged once per change, not on every pass
+            # Recorded so the refusal is logged once per change, not on every pass.
+            if entry is not None and out_of_date:
                 env_values = plan.env_values.get(name, entry.env_values)
                 self.registry.set_inputs(plan.app_key, name, plan.inputs[name], env_values)
             return

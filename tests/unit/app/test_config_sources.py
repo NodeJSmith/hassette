@@ -10,7 +10,7 @@ from pydantic import AliasChoices, AliasPath, Field, SecretStr
 from pydantic_settings import SettingsConfigDict
 
 from hassette.app.app_config import AppConfig
-from hassette.app.config_sources import app_setting_sources, env_setting_values
+from hassette.app.config_sources import app_setting_sources, env_snapshot
 from hassette.web.config_view import MASK_SENTINEL, app_instance_settings, mask_setting_values
 
 ENTRY_SOURCE = SettingSource(kind="config_file", name="/config/hassette.toml")
@@ -56,9 +56,9 @@ def test_a_variable_that_is_not_the_field_s_json_reads_as_unknown(
 
     monkeypatch.chdir(tmp_path)
     monkeypatch.setenv("ROOMS", "not json")
-    assert env_setting_values(ListConfig, {}) is None
+    assert env_snapshot(ListConfig, {}) is None
     monkeypatch.setenv("ROOMS", '["porch"]')
-    assert env_setting_values(ListConfig, {}) == {"rooms": [["porch"]]}
+    assert env_snapshot(ListConfig, {}) == {"rooms": [["porch"]]}
 
 
 def test_a_field_read_through_an_alias_path_is_compared_too(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -66,9 +66,9 @@ def test_a_field_read_through_an_alias_path_is_compared_too(monkeypatch: pytest.
         host: str = Field(default="", validation_alias=AliasPath("probe_hosts", 0))
 
     monkeypatch.setenv("PROBE_HOSTS", '["h1"]')
-    before = env_setting_values(HostConfig, {})
+    before = env_snapshot(HostConfig, {})
     monkeypatch.setenv("PROBE_HOSTS", '["h2"]')
-    assert before != env_setting_values(HostConfig, {})
+    assert before != env_snapshot(HostConfig, {})
 
 
 def test_a_dotenv_value_copied_into_the_environment_is_named_by_its_file(
