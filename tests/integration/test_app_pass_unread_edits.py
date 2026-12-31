@@ -76,6 +76,29 @@ class TestUnreadAppFiles(AppPassTestBase):
 
         assert {path.name: saved for path, saved in APP_CODE.unread_files().items()} == {f"{self.helper}.py": None}
 
+    async def test_a_file_deleted_from_under_its_link_is_listed(self) -> None:
+        (self.app_dir / "target.py").write_text("VALUE = 1\n")
+        (self.app_dir / f"{self.helper}.py").symlink_to("target.py")
+        await self.deploy("unbroken")
+
+        (self.app_dir / "target.py").unlink()
+
+        assert {path.name: saved for path, saved in APP_CODE.unread_files().items()} == {"target.py": None}
+
+    async def test_a_link_that_leads_back_to_itself_does_not_stop_other_edits(self) -> None:
+        self.write_helper("VALUE = 1\n")
+        (manifest,) = await self.deploy("unloop")
+        looped = self.app_dir / "looped.py"
+        looped.write_text("X = 1\n")
+        await self.refresh()
+
+        looped.unlink()
+        looped.symlink_to(looped.name)
+        self.write_helper("VALUE = 2\n")
+        await self.refresh()
+
+        assert self.running(manifest).value() == 2
+
     async def test_a_link_pointed_at_another_file_is_listed(self) -> None:
         """Neither file changed, but the name an app imports now leads to the other one."""
         for value in (1, 2):

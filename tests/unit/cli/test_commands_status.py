@@ -131,6 +131,16 @@ class TestCmdStatus:
         assert "/apps/old.py (deleted)" in output
         assert "Settings that need a Hassette restart: web_api.port" in output
 
+    @pytest.mark.parametrize(("unread_files", "warns"), [(None, True), ([], False)])
+    def test_says_when_edits_could_not_be_looked_for(
+        self, cli_client_factory: CLIClientFactory, unread_files: list[UnreadFile] | None, warns: bool
+    ) -> None:
+        status_data = make_system_status_response().model_copy(update={"unread_files": unread_files})
+        client = cli_client_factory.build_with_routes(
+            [("GET", "/api/health", 200, status_data.model_dump(mode="json"))]
+        )
+        assert ("could not check for edits" in runner.stderr(client, cmd_status)) is warns
+
     def test_lists_instances_that_need_a_restart(self, cli_client_factory: CLIClientFactory) -> None:
         """A flagged instance appears below the panel with its reason and pending tasks; a healthy one doesn't."""
         status_data = make_system_status_response()

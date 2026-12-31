@@ -133,7 +133,10 @@ Saving `hassette.toml` restarts only the instances whose settings changed, on th
 
 #### Edits That Aren't in Use {#edits-that-arent-in-use}
 
-The apps page, each app's page and **Config** name the files you saved since Hassette loaded them, with a **Reload changed** button. Python files under your [apps directory](../core-concepts/configuration/index.md#apps-directory) are compared by content, so a save that changes nothing isn't listed. Config and `.env` files are compared by save time. Switching a link that `apps.directory` goes through isn't noticed, but **Reload changed** still loads the new files.
+The apps page, each app's page and **Config** name the files you saved since Hassette loaded them, with a **Reload changed** button. Python files under your [apps directory](../core-concepts/configuration/index.md#apps-directory) are compared by content, so a save that changes nothing isn't listed. Config and `.env` files are compared by save time.
+
+!!! warning "Switching a link that `apps.directory` goes through isn't noticed"
+    No file is listed, and apps keep running the old code. Use **Reload changed** after switching one.
 
 The list covers every app, because Hassette can't tell which app a config edit is for until it reads the file. It includes a Python file that no app imports, until the next **Reload changed**. The pages check when you open them or come back to the browser tab.
 

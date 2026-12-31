@@ -394,6 +394,10 @@ class CodeGeneration:
             try:
                 stat = path.stat()
                 content_hash = self.current_hash(path, FileStamp(stat.st_mtime_ns, stat.st_ctime_ns, stat.st_size))
+            except FileNotFoundError:  # a link still leads to it
+                if path in loaded:
+                    unread[path] = None
+                continue
             except OSError as exc:
                 LOGGER.debug("Skipping %s while looking for unread edits: %s", path, exc)
                 continue

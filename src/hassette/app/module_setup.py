@@ -5,6 +5,7 @@ The import itself happens in ``hassette.app.loader``.
 
 import importlib.machinery
 import importlib.util
+import os
 import sys
 from collections.abc import Collection
 from logging import getLogger
@@ -22,7 +23,8 @@ def remove_cached_bytecode(module_path: Path) -> None:
     same-size edit saved within a second of the last compile would otherwise import the old code. A module imported
     through a link has its file beside the link, so both places are cleared.
     """
-    for path in {module_path, module_path.resolve()}:
+    # Not `resolve()`, which raises for a link that leads back to itself.
+    for path in {module_path, Path(os.path.realpath(module_path))}:
         pyc = Path(importlib.util.cache_from_source(str(path)))
         try:
             pyc.unlink(missing_ok=True)

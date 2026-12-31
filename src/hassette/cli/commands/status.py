@@ -108,7 +108,11 @@ def cmd_status(*, ctx: CLIContextParam = DEFAULT_CLI_CONTEXT) -> None:
 
     if result.config_reload_error is not None:
         print_reload_error(result.config_reload_error)
-    if result.unread_files:
+    if result.unread_files is None:
+        cli_output.stderr_console.print(
+            "[yellow]Warning:[/yellow] Hassette could not check for edits that aren't in use", highlight=False
+        )
+    elif result.unread_files:
         print_unread_files(result.unread_files, rejected=result.config_reload_error is not None)
     if result.settings_needing_restart:
         waiting = ", ".join(result.settings_needing_restart)
