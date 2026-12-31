@@ -34,9 +34,7 @@ export const fileName = (path: string): string => path.split(/[\\/]/).pop() ?? p
 
 /** The only values a setting takes, as they're written in the config, or [] when it isn't limited to a few. */
 export function allowedValues(node: SchemaNode | undefined): string[] {
-  const listed = [node, ...((node?.anyOf as SchemaNode[] | undefined) ?? [])].flatMap(
-    (each) => (each?.enum as unknown[] | undefined) ?? [],
-  );
+  const listed = [node, ...(node?.anyOf ?? [])].flatMap((each) => each?.enum ?? []);
   return listed.filter((value) => value !== null).map(String);
 }
 

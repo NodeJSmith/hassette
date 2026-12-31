@@ -89,13 +89,15 @@ export function DiagnosticsPage() {
     range,
   };
   const parts = partsHealth(healthInput);
+  // A past outage doesn't hide that the database couldn't be read, which `topLine` says.
+  const readable = !data.historyPending && !data.historyError && !data.countersError;
   const headline = headlineFor(
     {
       ...healthInput,
       connection,
       statusError: data.statusError,
       calm: history ? calmDetail(history, range, data.sinceRestart) : "",
-      down: hassetteOutage && outageText(hassetteOutage, nowMs),
+      down: readable && hassetteOutage ? outageText(hassetteOutage, nowMs) : null,
     },
     parts,
   );

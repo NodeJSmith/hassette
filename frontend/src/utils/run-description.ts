@@ -29,22 +29,24 @@ const MAX_NAMED_TARGETS = 2;
 const MAX_VALUE_LENGTH = 40;
 
 /** Events with words of their own: `happens` for what a handler waits for, `happened` for what started a run. */
-export const KNOWN_EVENTS: Record<string, { happens: string; happened: string }> = {
-  "hass.event.homeassistant_started": { happens: "Home Assistant starts", happened: "Home Assistant started" },
-  "hassette.event.websocket_connected": { happens: "Home Assistant connects", happened: "Home Assistant connected" },
-  "hassette.event.websocket_disconnected": {
-    happens: "Home Assistant disconnects",
-    happened: "Home Assistant disconnected",
-  },
-  "hassette.event.integration_command": {
-    happens: "a button or switch is used in Home Assistant",
-    happened: "A button or switch was used in Home Assistant",
-  },
-  "hassette.event.app_state_changed": { happens: "an app changes status", happened: "An app changed status" },
-  "hassette.event.service_status": { happens: "a service changes status", happened: "A service changed status" },
-  "hassette.event.file_watcher": { happens: "files change", happened: "Files changed" },
-  "hassette.event.app_load_completed": { happens: "apps finish loading", happened: "Apps finished loading" },
-};
+export const KNOWN_EVENTS: ReadonlyMap<string, { happens: string; happened: string }> = new Map(
+  Object.entries({
+    "hass.event.homeassistant_started": { happens: "Home Assistant starts", happened: "Home Assistant started" },
+    "hassette.event.websocket_connected": { happens: "Home Assistant connects", happened: "Home Assistant connected" },
+    "hassette.event.websocket_disconnected": {
+      happens: "Home Assistant disconnects",
+      happened: "Home Assistant disconnected",
+    },
+    "hassette.event.integration_command": {
+      happens: "a button or switch is used in Home Assistant",
+      happened: "A button or switch was used in Home Assistant",
+    },
+    "hassette.event.app_state_changed": { happens: "an app changes status", happened: "An app changed status" },
+    "hassette.event.service_status": { happens: "a service changes status", happened: "A service changed status" },
+    "hassette.event.file_watcher": { happens: "files change", happened: "Files changed" },
+    "hassette.event.app_load_completed": { happens: "apps finish loading", happened: "Apps finished loading" },
+  }),
+);
 
 /** An entity by its friendly name, or by its id in code when it has none. */
 export function entityPiece(entityId: string, name: EntityName): SentencePiece {
@@ -105,7 +107,8 @@ export function triggerSentence(run: RunCause, name: EntityName, attribute: stri
   }
   const topic = trigger?.topic;
   if (!topic) return ["An event arrived"];
-  if (topic in KNOWN_EVENTS) return [KNOWN_EVENTS[topic].happened];
+  const known = KNOWN_EVENTS.get(topic);
+  if (known) return [known.happened];
   return [{ code: topic.replace(/^hass\.event\./, "") }, " was sent"];
 }
 

@@ -112,6 +112,13 @@ describe("ConfigTab", () => {
     expect(within(row("off_after")).queryByRole("button")).toBeNull();
   });
 
+  it("says a default was also set in code, when it was", async () => {
+    const same = instance("hall", { off_after: 10 }, { off_after: { kind: "argument" } });
+    renderTab({ instances: [same] });
+    await screen.findByTestId("config-tab-content");
+    expect(row("off_after").textContent).toContain("Also set in the code that starts Hassette");
+  });
+
   it("lists a setting set to its default under Defaults, and says it's also set", async () => {
     const same = instance("hall", { lamp: "light.hall", off_after: 10 }, { lamp: FILE, off_after: FILE });
     renderTab({ instances: [same] });

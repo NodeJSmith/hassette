@@ -119,6 +119,7 @@ export function activityRows(entries: readonly TimelineEntry[], name: EntityName
         last?.kind === "run" &&
         // A run listed beside the folded row that stands for it is there because a link named it, or for a refused call.
         !last.runs[0].repeats &&
+        !entry.repeats &&
         last.ts - entry.ts <= REPEAT_SECONDS &&
         sameRun(last.runs[0], entry, name)
       ) {
@@ -200,14 +201,15 @@ export function openedRow(row: ActivityRow): Opened {
 }
 
 /**
- * The key of the row that now shows what the reader opened: the same row, else the one its run is in, else the folded
- * row that stands for its failure.
+ * The key of the row that now shows what the reader opened: the folded row, if that's what it was, else the one its run
+ * is in, else the folded row that stands for its failure. A group of quick repeats can keep its key and lose the run.
  */
 export function findOpened(rows: readonly ActivityRow[], { key, run, failure }: Opened): string | null {
   const runRows = rows.filter((row) => row.kind === "run");
   const row =
-    rows.find((candidate) => candidate.key === key) ??
+    (key === failure ? rows.find((candidate) => candidate.key === key) : undefined) ??
     runRows.find(({ runs }) => runs.some((entry) => runKey(entry.run) === run)) ??
+    rows.find((candidate) => candidate.key === key) ??
     runRows.find(({ runs: [latest] }) => latest.repeats && failureKey(latest) === failure);
   return row?.key ?? null;
 }

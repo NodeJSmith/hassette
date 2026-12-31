@@ -150,7 +150,7 @@ function FreezeRow({ history, appName, open, onToggle, nowMs }: FreezeRowProps) 
   const when = freezes.length
     ? `${longestOf} ${freezeText(longest)}, last at ${clockTime(freezes[0].ts)}${lastDay === "Today" ? "" : `, ${lastDay}`}`
     : "";
-  const cause = topCause(freezes, appName);
+  const cause = topCause(freezes, count, appName);
 
   return (
     <OpenRow
@@ -183,8 +183,8 @@ function FreezeRow({ history, appName, open, onToggle, nowMs }: FreezeRowProps) 
   );
 }
 
-/** Whose code most of the listed freezes were in, as "Most were in Porch Lights (12 of 15 listed)". */
-function topCause(freezes: DiagnosticsHistory["freezes"], appName: (appKey: string) => string): string {
+/** Whose code most of the listed freezes were in, out of `count` in all, as "Most were in Porch Lights (12 of 15 listed)". */
+function topCause(freezes: DiagnosticsHistory["freezes"], count: number, appName: (appKey: string) => string): string {
   const counts = new Map<string, number>();
   for (const freeze of freezes) {
     const cause = freezeCause(freeze, appName);
@@ -192,9 +192,7 @@ function topCause(freezes: DiagnosticsHistory["freezes"], appName: (appKey: stri
   }
   const [top] = [...counts].sort((a, b) => b[1] - a[1]);
   if (!top || top[1] * 2 <= freezes.length) return "";
-  return top[1] === freezes.length
-    ? `All in ${top[0]}`
-    : `Most were in ${top[0]} (${top[1]} of ${freezes.length} listed)`;
+  return top[1] === count ? `All in ${top[0]}` : `Most were in ${top[0]} (${top[1]} of ${freezes.length} listed)`;
 }
 
 interface DetailsTabProps {

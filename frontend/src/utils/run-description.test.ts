@@ -37,9 +37,12 @@ describe("triggerSentence", () => {
     expect(startIcon(run)).toBe("press");
   });
 
-  it("names an event that is about no entity", () => {
-    const run = handlerRun({ trigger: { topic: "hass.event.zha_event" } });
-    expect(sentenceText(triggerSentence(run, name))).toBe("zha_event was sent");
+  it.each([
+    ["hass.event.zha_event", "zha_event was sent"],
+    ["constructor", "constructor was sent"],
+  ])("names an event that is about no entity: %s", (topic, expected) => {
+    const run = handlerRun({ trigger: { topic } });
+    expect(sentenceText(triggerSentence(run, name))).toBe(expected);
   });
 
   it("names the attribute the handler watches, since the recorded state may not have changed", () => {

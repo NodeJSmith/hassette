@@ -78,6 +78,7 @@ describe("lineSentence", () => {
 
   it.each([
     [["hass.event.guest_mode"], "When guest_mode is sent"],
+    [["constructor"], "When constructor is sent"],
     [["hass.event.homeassistant_started"], "When Home Assistant starts"],
     [
       ["hassette.event.websocket_connected", "hassette.event.websocket_disconnected"],

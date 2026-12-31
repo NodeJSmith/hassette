@@ -56,6 +56,13 @@ describe("activityRows", () => {
     expect(new Set(rows.map((row) => row.key)).size).toBe(2);
   });
 
+  it("keeps a linked run apart from a folded one that failed seconds before it", () => {
+    const failure = { status: "error" as const, error_message: "Boom" };
+    const rows = activityRows([run(205, failure), { ...run(200, failure), repeats: { count: 8, first_ts: 1 } }], name);
+
+    expect(rows.map((row) => (row.kind === "run" ? row.runs.length : 0))).toEqual([1, 1]);
+  });
+
   it("keeps a linked run apart from a folded one that failed seconds after it", () => {
     const failure = { status: "error" as const, error_message: "Boom" };
     const rows = activityRows([{ ...run(205, failure), repeats: { count: 8, first_ts: 1 } }, run(200, failure)], name);
@@ -141,6 +148,7 @@ describe("findOpened", () => {
       [folded(400, 3), run(200, failure)],
       [200],
     ],
+    ["its group of quick repeats splits", [run(100), run(96)], 0, [run(108), run(100), run(96)], [108, 100]],
     ["its run isn't listed any more", [run(200)], 0, [run(300)], []],
   ])("keeps the opened run's row open when %s", (_, before, at, after, expected) => {
     expect(reopened(before, at, after)).toEqual(expected);

@@ -92,8 +92,8 @@ function problemSearchText({ detail, flags }: Problem, name: EntityName): string
   }
 }
 
-function lineSearchText({ instance, problem, run }: AppLine, name: EntityName): string {
-  const parts = [instance ?? "", problem ? problemSearchText(problem, name) : ""];
+function lineSearchText({ problem, run }: AppLine, name: EntityName): string {
+  const parts = [problem ? problemSearchText(problem, name) : ""];
   if (run) {
     parts.push(
       run.handler.handler_method,
@@ -108,7 +108,7 @@ function lineSearchText({ instance, problem, run }: AppLine, name: EntityName): 
 /** Everything a search matches against: the app's names, its instances, what went wrong and what they did last. */
 export function searchText(item: AppItem, name: EntityName): string {
   const lines = [item.line, ...item.instances].map((line) => lineSearchText(line, name));
-  return [item.name, item.appKey, item.className, ...lines].join(" ").toLowerCase();
+  return [item.name, item.appKey, item.className, ...item.instanceNames, ...lines].join(" ").toLowerCase();
 }
 
 const STATE_TONES: Record<AppState, DotTone> = { problems: "bad", running: "good", stopped: "idle" };

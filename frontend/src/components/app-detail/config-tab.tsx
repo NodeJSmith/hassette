@@ -22,6 +22,13 @@ interface Props {
   instanceName?: string;
 }
 
+/** "Also set in hassette.toml", for a setting that was set to its default. */
+function alsoSetNote({ kind, name }: NonNullable<AppSetting["alsoSet"]>): string {
+  if (name) return `Also set in ${fileName(name)}`;
+  if (kind === "argument") return "Also set in the code that starts Hassette";
+  return kind === "config_file" ? "Also set in the config" : "Also set outside the config files";
+}
+
 /** Where a setting was set, for one that wasn't set in the config file. */
 function sourceNote({ kind, name }: NonNullable<InstanceValue["elsewhere"]>): string {
   if (!name) return kind === "argument" ? "Set in the code that starts Hassette" : "Set outside the config files";
@@ -43,9 +50,7 @@ function Values({ setting }: { setting: AppSetting }) {
       {!listed && !setting.alsoSet && setting.values[0]?.elsewhere && (
         <SettingNote>{sourceNote(setting.values[0].elsewhere)}</SettingNote>
       )}
-      {setting.alsoSet && (
-        <SettingNote>Also set in {setting.alsoSet.name ? fileName(setting.alsoSet.name) : "the config"}</SettingNote>
-      )}
+      {setting.alsoSet && <SettingNote>{alsoSetNote(setting.alsoSet)}</SettingNote>}
     </>
   );
 }

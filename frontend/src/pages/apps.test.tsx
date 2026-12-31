@@ -16,6 +16,7 @@ import {
   restartEpochFor,
 } from "../test/factories";
 import { createWouterMock } from "../test/mock-wouter";
+import { createTestQueryClient } from "../test/query-test-utils";
 import { renderWithAppState } from "../test/render-helpers";
 import { server } from "../test/server";
 import { OUTAGE_MIN_SECONDS } from "../utils/outage";
@@ -227,9 +228,19 @@ describe("AppsPage", () => {
     it("leaves out an ordinary restart", async () => {
       serveRestart(OUTAGE_MIN_SECONDS - 1);
       serveApps(createGridEntryFor("a"));
-      const { findByTestId, queryByTestId } = renderPage();
+      const queryClient = createTestQueryClient();
+      const { findByTestId, queryByTestId } = renderWithAppState(<AppsPage />, {
+        ...STATE_WITH_RESTART_EPOCH,
+        queryClient,
+      });
       await findByTestId("app-row-a");
-      await new Promise((resolve) => setTimeout(resolve, 50));
+      await vi.waitFor(() => expect(queryClient.isFetching()).toBe(0));
+      expect(
+        queryClient
+          .getQueryCache()
+          .getAll()
+          .every((query) => query.state.status !== "error"),
+      ).toBe(true);
       expect(queryByTestId("outage")).toBeNull();
     });
   });
@@ -263,6 +274,15 @@ describe("AppsPage", () => {
     serveApps(entry);
     const { findByTestId } = renderPage();
     expect((await findByTestId("app-row-a")).textContent).toContain("TimeoutError while starting");
+  });
+
+  it("finds an app by the name of its only instance", async () => {
+    mockSearch = "search=kitchen";
+    const app = { app_key: "lights", instances: [createInstance({ instance_name: "kitchen" })] };
+    serveApps(createAppGridEntry({ app }), createGridEntryFor("alarm_app"));
+    const { findByTestId, queryByTestId } = renderPage();
+    expect(await findByTestId("app-row-lights")).toBeDefined();
+    expect(queryByTestId("app-row-alarm_app")).toBeNull();
   });
 
   it("searches what an app did, and says when nothing matches", async () => {

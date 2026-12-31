@@ -111,6 +111,7 @@ export function FailureRepeats({ latest, nowMs, children }: RepeatsProps & { lat
     placeholderData: keepPreviousData,
   });
 
+  const waiting = picked !== null && (query.data === undefined || query.isPlaceholderData);
   const shown = picked && query.data ? query.data : { entry: latest, nth: total, count: total };
   function step(nth: number | null) {
     if (nth === null || !executionId) setPicked(null);
@@ -121,7 +122,8 @@ export function FailureRepeats({ latest, nowMs, children }: RepeatsProps & { lat
       <Stepper
         entry={shown.entry}
         nth={shown.nth}
-        stepFrom={picked?.nth ?? total}
+        // The server gives the newest when there aren't that many any more, so once it answers its number counts.
+        stepFrom={waiting ? picked.nth : shown.nth}
         count={shown.count}
         nowMs={nowMs}
         onStep={step}

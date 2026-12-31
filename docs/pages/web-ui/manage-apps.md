@@ -27,7 +27,7 @@ Two dropdowns change the list:
 - **Status** lists only the apps with problems, the running ones or the stopped ones.
 - **Sort** orders the list by name, or by status with problems first.
 
-Runs are kept for [30 days](../core-concepts/database-telemetry.md), so a running app that last ran before that shows **No runs**.
+Runs are kept for [30 days](../core-concepts/database-telemetry.md) by default. A running app whose last run is older than that shows **No runs**.
 
 The search box matches app and instance names, and what their last runs did: the handler, the action, the entity and the error.
 

@@ -234,9 +234,10 @@ function watched(listener: ListenerData, name: EntityName): Watched {
     return { ...base, kind: "service", subject, verbs: ["is called", "are called"], key };
   }
   const key = listener.topic;
-  if (key in KNOWN_EVENTS) {
+  const known = KNOWN_EVENTS.get(key);
+  if (known) {
     // The words are already a whole sentence: "Home Assistant connects".
-    return { ...base, kind: "known event", subject: [KNOWN_EVENTS[key].happens], verbs: ["", ""], key };
+    return { ...base, kind: "known event", subject: [known.happens], verbs: ["", ""], key };
   }
   const event = key.replace(/^hass\.event\./, "");
   return { ...base, kind: "event", subject: [{ code: event }], verbs: ["is sent", "are sent"], key };

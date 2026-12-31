@@ -68,7 +68,7 @@ describe("DiagnosticsPage", () => {
     expect(getByTestId("diag-part-History").textContent).toContain("Working");
   });
 
-  it("says in the headline that Hassette was down for a while", async () => {
+  const serveOutage = () =>
     server.use(
       http.get("/api/diagnostics/history", () =>
         HttpResponse.json(
@@ -80,6 +80,18 @@ describe("DiagnosticsPage", () => {
         ),
       ),
     );
+
+  it("says the counts couldn't load rather than that Hassette is working after an outage", async () => {
+    serveOutage();
+    server.use(http.get("/api/diagnostics/counters", () => HttpResponse.json({ detail: "boom" }, { status: 500 })));
+    const { findByText, findByRole } = render();
+
+    expect(await findByText(/^Restarted, and was down for/)).toBeDefined();
+    expect(await findByRole("heading", { level: 1, name: "Can’t check Hassette’s history." })).toBeDefined();
+  });
+
+  it("says in the headline that Hassette was down for a while", async () => {
+    serveOutage();
     const { findByText, getByRole } = render();
 
     expect(await findByText(/^Restarted, and was down for/)).toBeDefined();

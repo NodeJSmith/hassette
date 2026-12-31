@@ -65,6 +65,8 @@ export interface AppItem {
   appKey: string;
   name: string;
   className: string;
+  /** Every instance's name, for the search: an app with just one doesn't show it. */
+  instanceNames: string[];
   line: AppLine;
   /** A line for each instance, when the app has several. */
   instances: AppLine[];
@@ -249,6 +251,7 @@ export function toAppItem({ app, activity }: AppGridEntry, live: LiveAppStatus):
     appKey: app.app_key,
     name: app.display_name,
     className: app.class_name,
+    instanceNames: instances.map((instance) => instance.instance_name),
     unchecked: activity.stats === null || activity.refused_calls === null,
   };
 

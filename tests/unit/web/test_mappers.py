@@ -217,7 +217,7 @@ def test_connected_data_from_uptime_seconds_from_status():
     assert result.uptime_seconds == 42.5
 
 
-def test_connected_data_from_carries_the_session_start():
+def test_connected_data_from_carries_the_session_start() -> None:
     """started_at is the caller's session start, unchanged."""
     result = connected_data_from(make_system_status(), started_at=1700000000.25)
 

@@ -29,6 +29,31 @@ function failure(id: string, ago: number): RunEntry {
   };
 }
 
+it("steps on from the run it was given when there aren't as many as asked for any more", async () => {
+  const asked: number[] = [];
+  server.use(
+    http.get("/api/executions/:execution_id/repeats", ({ request }) => {
+      const nth = Math.min(Number(new URL(request.url).searchParams.get("nth")), 57);
+      asked.push(nth);
+      return HttpResponse.json({ entry: failure(`run-${nth}`, 60), nth, count: 57 });
+    }),
+  );
+  render(
+    <QueryClientProvider client={createTestQueryClient()}>
+      <FailureRepeats latest={failure("latest", 60)} nowMs={NOW * 1000}>
+        {() => null}
+      </FailureRepeats>
+    </QueryClientProvider>,
+  );
+  await userEvent.click(screen.getByRole("button", { name: "Previous" }));
+  await waitFor(() => expect(screen.getByTestId("repeat-position").textContent).toContain("Failure 57 of 57"));
+
+  await userEvent.click(screen.getByRole("button", { name: "Previous" }));
+
+  await waitFor(() => expect(screen.getByTestId("repeat-position").textContent).toContain("Failure 56 of 57"));
+  expect(asked).toEqual([57, 56]);
+});
+
 it("counts a new failure even when an old one leaves the time range as it arrives", async () => {
   let count = 60;
   server.use(
