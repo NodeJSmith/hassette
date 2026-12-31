@@ -175,6 +175,14 @@ class TestAcrossAClockChange:
             "09 02:00-0500",
         ]
 
+    def test_a_skipped_time_moved_past_a_later_one_runs_after_it(self) -> None:
+        """Lord Howe Island skips 02:00 to 02:30 on 2026-10-04, so the 02:20 run moves to 02:50, after the 02:40 one."""
+        assert runs_from("20,40 2 * * *", ZonedDateTime(2026, 10, 4, 1, 59, tz="Australia/Lord_Howe"), 3) == [
+            "04 02:40+1100",
+            "04 02:50+1100",
+            "05 02:20+1100",
+        ]
+
     def test_a_time_in_the_second_pass_is_still_to_come_during_the_first(self) -> None:
         first_pass = zdt(2026, 11, 1, 0, 50).add(minutes=20)
         assert runs_from("5 1 * * *", first_pass, 1) == ["01 01:05-0600"]

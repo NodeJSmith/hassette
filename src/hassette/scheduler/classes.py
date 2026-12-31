@@ -88,8 +88,12 @@ class CronTrigger:
         croniter is only given wall-clock times without a zone, because its zone-aware arithmetic lands an hour off
         when a clock change falls between the start and the result.
         """
-        wall = moment.to_plain()
-        first, last = first_and_last_reading(next(self._ticks(wall)), moment)
+        ticks = self._ticks(moment.to_plain())
+        tick = next(ticks)
+        first, last = first_and_last_reading(tick, moment)
+        # A skipped time moves later, and a skip of under an hour can move it past ticks that weren't skipped.
+        while last.to_plain() > tick and (tick := next(ticks)) < last.to_plain():
+            first = last = min(last, first_and_last_reading(tick, moment)[1])
         repeated = first < last
         if repeated and self.runs_through_repeated_hour and first > moment:
             return first
