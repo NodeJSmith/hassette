@@ -1,6 +1,7 @@
 """Unit tests for hassette log and execution commands."""
 
 from io import StringIO
+from typing import Any
 from unittest.mock import patch
 
 import pytest
@@ -19,8 +20,9 @@ from hassette.cli.commands.log import (
     cmd_log,
     execution_summary,
 )
-from hassette.cli.formatters import EMPTY_VALUE, fmt_log_location, fmt_log_message
+from hassette.cli.formatters import EMPTY_VALUE, fmt_date_clock, fmt_log_location, fmt_log_message
 from hassette.cli.output import Column, render_table
+from hassette.schemas.query_constants import MAX_LOG_LIMIT
 from hassette.utils.exception_utils import get_traceback_string
 from tests.support.web_telemetry_helpers import (
     make_api_write,
@@ -59,8 +61,8 @@ def _detail_client(factory: CLIClientFactory, execution_id: str, detail: Executi
 class TestCmdLog:
     @pytest.fixture
     def logs_client(self, cli_client_factory: CLIClientFactory) -> HassetteCLIClient:
-        """A client serving one default log entry from /api/logs/recent."""
-        entry = make_log_entry()
+        """A client serving one log entry from /api/logs/recent, older than any window these tests ask for."""
+        entry = make_log_entry(timestamp=1.0)
         return cli_client_factory.build_with_routes([("GET", "/api/logs/recent", 200, [entry.model_dump()])])
 
     def test_calls_logs_recent_endpoint(self, logs_client: HassetteCLIClient) -> None:
@@ -125,14 +127,61 @@ class TestCmdLog:
         assert code == 1
         assert "Invalid level 'loud'" in stderr
 
-    def test_instance_flag_exits_with_usage_error(self, cli_client_factory: CLIClientFactory) -> None:
-        """Log --instance 0 exits non-zero with a usage error (not supported on log)."""
+    @pytest.mark.parametrize(
+        ("flags", "message"),
+        [
+            ({"instance": "main"}, "--instance requires --app"),
+            ({"since": 1.0, "around": 2.0}, "--since can't be combined with --around or --window"),
+            ({"since": 1.0, "window": 60}, "--since can't be combined with --around or --window"),
+        ],
+    )
+    def test_flags_that_dont_go_together(
+        self, cli_client_factory: CLIClientFactory, flags: dict[str, Any], message: str
+    ) -> None:
         client = cli_client_factory.build_with_routes([])
 
-        code, stderr = runner.usage_error(client, cmd_log, instance="0")
+        code, stderr = runner.usage_error(client, cmd_log, **flags)
 
         assert code != 0
-        assert "instance" in stderr.lower()
+        assert message in stderr
+
+    def test_instance_narrows_the_app(self, cli_client_factory: CLIClientFactory) -> None:
+        client = cli_client_factory.build_with_routes([("GET", "/api/logs/recent", 200, [])])
+
+        params = runner.spy(client, cmd_log, app="porch", instance="main").params_for("logs/recent")
+
+        assert (params["app_key"], params["instance_name"]) == ("porch", "main")
+
+    def test_around_asks_for_every_line_in_the_window(self, logs_client: HassetteCLIClient) -> None:
+        spy = runner.spy(logs_client, cmd_log, around=1000.0, window=60)
+
+        assert spy.params_for("logs/recent") == {"since": 940.0, "until": 1060.0, "limit": MAX_LOG_LIMIT}
+
+    def test_around_stops_when_an_older_server_ignores_the_end(self, cli_client_factory: CLIClientFactory) -> None:
+        entry = make_log_entry(timestamp=SINCE_EPOCH)
+        client = cli_client_factory.build_with_routes([("GET", "/api/logs/recent", 200, [entry.model_dump()])])
+
+        code, stderr = runner.usage_error(client, cmd_log, around=SINCE_EPOCH - 3600, window=60)
+
+        assert code != 0
+        assert "too old for --around" in stderr
+
+    def test_around_shows_the_time_of_each_line(self, cli_client_factory: CLIClientFactory) -> None:
+        entry = make_log_entry(timestamp=SINCE_EPOCH)
+        client = cli_client_factory.build_with_routes([("GET", "/api/logs/recent", 200, [entry.model_dump()])])
+
+        assert fmt_date_clock(SINCE_EPOCH) in runner.stdout(client, cmd_log, around=SINCE_EPOCH)
+        assert fmt_date_clock(SINCE_EPOCH) not in runner.stdout(client, cmd_log)
+
+    def test_around_says_when_the_limit_may_have_cut_lines_off(self, cli_client_factory: CLIClientFactory) -> None:
+        entry = make_log_entry(timestamp=SINCE_EPOCH)
+        client = cli_client_factory.build_with_routes([("GET", "/api/logs/recent", 200, [entry.model_dump()])])
+
+        cut = " ".join(runner.stderr(client, cmd_log, around=SINCE_EPOCH, limit=1).split())
+        whole = runner.stderr(client, cmd_log, around=SINCE_EPOCH, limit=2)
+
+        assert f"Lines before {fmt_date_clock(SINCE_EPOCH)} may have been left out. Raise --limit" in cut
+        assert "left out" not in whole
 
     def test_human_mode_renders_table(self, cli_client_factory: CLIClientFactory) -> None:
         """Log renders a table with timestamp, level, and message."""

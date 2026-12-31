@@ -369,6 +369,7 @@ class HassetteClient:
         instance_name: str | None = None,
         level: LogLevel | None = None,
         since: float | None = None,
+        until: float | None = None,
         execution_id: str | None = None,
         author: QueryAuthor | None = None,
     ) -> list[LogEntry]:
@@ -377,11 +378,10 @@ class HassetteClient:
         Args:
             limit: The most records to return.
             app_key: Only records emitted by this app. ``"__hassette__"`` selects the records no app owns.
-            instance_name: Only records emitted by this app instance; requires ``app_key``. ``None`` covers every
-                instance.
-            level: Only records at this level. Without ``author``, framework lines below WARNING stay excluded
-                whatever level this asks for; pass ``author="all"`` to see them.
+            instance_name: Only records emitted by this app instance; requires ``app_key``.
+            level: Only records at this level. Framework lines below WARNING also need ``author``.
             since: Only records at or after this Unix timestamp.
+            until: Only records at or before this Unix timestamp.
             execution_id: Only records emitted during this handler or job execution.
             author: ``"app"`` or ``"framework"`` lines only, or ``"all"``. ``None`` returns the server's default
                 view: app-authored lines plus framework lines at WARNING and above.
@@ -395,6 +395,7 @@ class HassetteClient:
             "instance_name": instance_name,
             "level": level,
             "since": since,
+            "until": until,
             "execution_id": execution_id,
             "author": author,
         }

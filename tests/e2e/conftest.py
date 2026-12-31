@@ -248,6 +248,7 @@ def make_log_records_from_buffer(handler: RecordingLogCaptureHandler):
         *,
         limit: int = RECENT_LOGS_DEFAULT_LIMIT,
         since: float | None = None,
+        until: float | None = None,
         app_key: str | None = None,
         level: str | None = None,
         execution_id: str | None = None,
@@ -261,6 +262,8 @@ def make_log_records_from_buffer(handler: RecordingLogCaptureHandler):
         result = [{**e.to_dict(), "id": e.seq} for e in entries]
         if since is not None:
             result = [r for r in result if r["timestamp"] >= since]
+        if until is not None:
+            result = [r for r in result if r["timestamp"] <= until]
         if app_key == FRAMEWORK_APP_KEY:
             result = [r for r in result if r.get("app_key") is None or is_framework_key(r["app_key"])]
         elif app_key is not None:

@@ -9,6 +9,7 @@ from hassette.cli.client import execution_path, make_client, parse_wire_list, qu
 from hassette.cli.context import DEFAULT_CLI_CONTEXT, CLIContextParam
 from hassette.cli.formatters import (
     EMPTY_VALUE,
+    fmt_date_clock,
     fmt_duration_ms,
     fmt_log_author,
     fmt_log_location,
@@ -16,7 +17,19 @@ from hassette.cli.formatters import (
     fmt_relative_time,
     fmt_value_change,
 )
-from hassette.cli.types import AppKeyArg, AuthorArg, LevelArg, LimitArg, LogInstanceArg, SinceArg
+from hassette.cli.types import (
+    AppKeyArg,
+    AroundArg,
+    AuthorArg,
+    InstanceArg,
+    LevelArg,
+    LimitArg,
+    SinceArg,
+    WindowArg,
+    left_out_hint,
+    window_bounds,
+)
+from hassette.schemas.query_constants import MAX_LOG_LIMIT
 
 API_WRITES_TRUNCATED_MESSAGE = "{shown} API writes shown; more were omitted. Raise --limit to see them."
 
@@ -34,6 +47,12 @@ LOG_COLUMNS: list[cli_output.Column] = [
     cli_output.Column("func_name", "Function"),
     cli_output.Column("message", "Message", wrap=True, overflow="fold", row_formatter=fmt_log_message),
 ]
+
+WINDOW_LOG_COLUMNS: list[cli_output.Column] = [
+    cli_output.Column("timestamp", "When", formatter=fmt_date_clock),
+    *LOG_COLUMNS[1:],
+]
+"""``LOG_COLUMNS`` with the time of each line, for a listing of a window rather than of what just happened."""
 
 EXECUTION_LOG_COLUMNS: list[cli_output.Column] = [
     cli_output.Column("timestamp", "When", formatter=fmt_relative_time),
@@ -68,27 +87,52 @@ API_WRITE_COLUMNS: list[cli_output.Column] = [
 
 def cmd_log(
     app: AppKeyArg = None,
-    instance: LogInstanceArg = None,
+    instance: InstanceArg = None,
     since: SinceArg = None,
+    around: AroundArg = None,
+    window: WindowArg = None,
     limit: LimitArg = None,
     author: AuthorArg = None,
     level: LevelArg = None,
     *,
     ctx: CLIContextParam = DEFAULT_CLI_CONTEXT,
 ) -> None:
-    """Show recent log entries (GET /api/logs/recent)."""
+    """Show recent log entries, or those around a moment, newest first (GET /api/logs/recent)."""
     client = make_client(ctx)
+    if instance is not None and app is None:
+        client.error_usage("--instance requires --app")
+    in_window = around is not None or window is not None
+    if in_window and since is not None:
+        client.error_usage("--since can't be combined with --around or --window")
 
-    if instance is not None:
-        client.error_usage("--instance is not supported on the log command")
-
+    until: float | None = None
+    if in_window:
+        since, until = window_bounds(around, window)
+        # The newest lines fill the limit first, so a low one would leave out the start of the window.
+        limit = MAX_LOG_LIMIT if limit is None else limit
     raw: list[Any] = client.get(
         "/api/logs/recent",
         list,
-        params=query_params(app_key=app, since=since, limit=limit, author=author, level=level),
+        params=query_params(
+            app_key=app,
+            instance_name=None if app is None else client.known_instance_or_none(app, instance),
+            since=since,
+            until=until,
+            limit=limit,
+            author=author,
+            level=level,
+        ),
     )
     entries = parse_wire_list(LogEntry, raw)
-    cli_output.render_table(entries, LOG_COLUMNS, json_mode=ctx.json_mode)
+    if until is not None and entries and entries[0].timestamp > until:
+        client.error_usage("This server is too old for --around. Upgrade Hassette there, or use --since")
+    cli_output.render_table(entries, WINDOW_LOG_COLUMNS if in_window else LOG_COLUMNS, json_mode=ctx.json_mode)
+    if in_window and entries and len(entries) == limit:
+        start = fmt_date_clock(entries[-1].timestamp)
+        fix = left_out_hint(can_raise_limit=len(entries) < MAX_LOG_LIMIT, app=app)
+        cli_output.stderr_console.print(
+            f"Lines before {start} may have been left out. {fix}", highlight=False, markup=False
+        )
 
 
 def cmd_execution(
