@@ -112,11 +112,10 @@ _NOT_WAIT_FOR = counts_as_run("e")
 _NOT_WAIT_FOR_MISS = f"l.handler_method IS NOT '{WAIT_FOR_HANDLER_METHOD}'"
 
 
-def timeline_run_from_row(row: dict[str, Any], calls: dict[str, RunCalls]) -> TimelineRun:
-    """Build a run's entry from its ``RUN_REGISTRATION_COLUMNS`` and ``app_key``, plus ``repeat_count`` if folded."""
-    repeats = None
-    if row.get("repeat_count", 1) > 1:
-        repeats = RepeatedFailure(count=row["repeat_count"], first_ts=row["first_repeat_ts"])
+def timeline_run_from_row(
+    row: dict[str, Any], calls: dict[str, RunCalls], repeats: RepeatedFailure | None = None
+) -> TimelineRun:
+    """Build a run's entry from its ``RUN_REGISTRATION_COLUMNS`` and ``app_key``."""
     return TimelineRun(
         ts=row["execution_start_ts"],
         app_key=row["app_key"],
@@ -198,7 +197,7 @@ def run_scope(filters: TimelineFilters, after: tuple[float, int, int] | None) ->
 def folded_statuses(filters: TimelineFilters) -> list[str]:
     """The run statuses to fold, as SQL literals. With ``show``, only the ones it picks.
 
-    A failed run that ``show`` lists for its refused calls isn't folded: it may be the only one that had any.
+    A failed run that only its refused calls got listed isn't folded: it may be the only one that had any.
     """
     if not filters.fold_failures or filters.needle is not None:
         return []
@@ -345,32 +344,49 @@ class TimelineQueriesMixin:
             SELECT {RUN_REGISTRATION_COLUMNS}, {_RUN_APP_KEY} AS app_key, e.id AS entry_id
             {_RUNS_FROM}
         """
+        newest: dict[int, RepeatedFailure] = {}
         folded = folded_statuses(filters)
         if folded:
-            # Counted over the whole range, so a row's count is the same on whichever page it lands.
-            failures = run_scope(filters, None)
-            failures.add(f"e.status IN ({', '.join(folded)})")
-            group = f"PARTITION BY {', '.join(_FAILURE_GROUP)}"
-            select = f"""
-                WITH failures AS (
-                    SELECT e.id,
-                           ROW_NUMBER() OVER ({group} ORDER BY e.execution_start_ts DESC, e.id DESC) AS from_newest,
-                           COUNT(*) OVER ({group}) AS repeat_count,
-                           MIN(e.execution_start_ts) OVER ({group}) AS first_repeat_ts
-                    {_FAILURES_FROM}
-                    WHERE {failures.sql()}
-                )
-                SELECT {RUN_REGISTRATION_COLUMNS}, {_RUN_APP_KEY} AS app_key, e.id AS entry_id,
-                       COALESCE(failures.repeat_count, 1) AS repeat_count, failures.first_repeat_ts
-                {_RUNS_FROM}
-                LEFT JOIN failures ON failures.id = e.id
-            """
-            where.add("COALESCE(failures.from_newest, 1) = 1")
+            newest = await self.newest_failures(filters, folded)
+            unfolded = [f"e.status NOT IN ({', '.join(folded)})", "e.id IN (SELECT value FROM json_each(:newest))"]
+            if "refused" in filters.show:
+                # Its calls are listed only through its own row, so it can't be left to the newest one's.
+                unfolded.append(_HAS_REFUSED_CALL)
+            where.add(f"({' OR '.join(unfolded)})", newest=json.dumps(list(newest)))
         rows = await self.timeline_rows(select, where, "e.execution_start_ts", "e.id", limit)
         calls: dict[str, RunCalls] = await self.fetch_run_calls(
             [row["execution_id"] for row in rows if row["execution_id"] is not None]
         )
-        return [(row["entry_id"], timeline_run_from_row(row, calls)) for row in rows]
+        entries: list[tuple[int, TimelineRun]] = []
+        for row in rows:
+            repeats = newest.get(row["entry_id"])
+            if repeats is not None and repeats.count == 1:
+                repeats = None
+            entries.append((row["entry_id"], timeline_run_from_row(row, calls, repeats)))
+        return entries
+
+    async def newest_failures(self, filters: TimelineFilters, statuses: Sequence[str]) -> dict[int, RepeatedFailure]:
+        """The newest of each group of identical failures, by row id, with how many there were.
+
+        Counted over the whole range, so a row's count is the same on whichever page it lands. It's a query of its
+        own because SQLite doesn't index a CTE: joined to the listing, every run would scan every failure.
+        """
+        where = run_scope(filters, None)
+        where.add(f"e.status IN ({', '.join(statuses)})")
+        group = f"PARTITION BY {', '.join(_FAILURE_GROUP)}"
+        query = f"""
+            WITH failures AS (
+                SELECT e.id,
+                       ROW_NUMBER() OVER ({group} ORDER BY e.execution_start_ts DESC, e.id DESC) AS from_newest,
+                       COUNT(*) OVER ({group}) AS count,
+                       MIN(e.execution_start_ts) OVER ({group}) AS first_ts
+                {_FAILURES_FROM}
+                WHERE {where.sql()}
+            )
+            SELECT id, count, first_ts FROM failures WHERE from_newest = 1
+        """
+        rows = await fetch_all_as_dicts(self.execute(query, where.params))
+        return {row["id"]: RepeatedFailure(count=row["count"], first_ts=row["first_ts"]) for row in rows}
 
     async def get_failure_repeat(
         self, execution_id: str, *, nth: int | None, since: float | None

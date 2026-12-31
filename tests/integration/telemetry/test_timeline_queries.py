@@ -448,6 +448,18 @@ class TestFoldedFailures:
             "Boom-101"
         ]
 
+    async def test_an_older_failure_with_a_refused_call_is_listed_beside_the_newest(
+        self, query_service: TelemetryQueryService, db: DbFixture
+    ) -> None:
+        await insert_write(db[0], 101.5, "Boom-101", outcome="rejected")
+        filters = TimelineFilters(app_key=APP, include=["run", "write"], show=["failed", "refused"], fold_failures=True)
+
+        entries, _ = await query_service.get_timeline(filters, limit=10)
+
+        assert labels(entries) == ["Boom-104", "Other-103", "Boom-101"]
+        repeats = [entry.repeats.count if entry.type == "run" and entry.repeats else None for entry in entries]
+        assert repeats == [3, None, None]
+
     @pytest.mark.parametrize(
         ("nth", "since", "found"),
         [
