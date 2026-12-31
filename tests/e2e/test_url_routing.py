@@ -80,11 +80,12 @@ def test_picked_handler_persists_on_refresh(page: Page, base_url: str) -> None:
 
 
 def test_apps_dropdown_and_search_persist_on_refresh(page: Page, base_url: str) -> None:
-    """The picked run, order and search on /apps are restored from the URL."""
-    page.goto(base_url + "/apps?run=recent&search=Other")
+    """The picked status, order and search on /apps are restored from the URL."""
+    page.goto(base_url + "/apps?status=stopped&sort=status&search=Other")
     page.wait_for_load_state("networkidle")
     page.reload()
-    expect(page.locator("[data-testid='apps-run']")).to_contain_text("Most recent")
+    expect(page.locator("[data-testid='apps-status']")).to_contain_text("Stopped")
+    expect(page.locator("[data-testid='apps-sort']")).to_contain_text("Status")
     expect(page.locator("[data-testid='apps-search']")).to_have_value("Other")
     expect(page.locator("[data-testid='apps-list'] [data-testid='app-row-my_app']")).to_have_count(0)
 
@@ -138,9 +139,9 @@ def test_apps_page_default_state_has_no_query_params(page: Page, base_url: str) 
 
 def test_apps_page_default_choice_leaves_no_query_param(page: Page, base_url: str) -> None:
     """Picking a dropdown's default removes its query param."""
-    page.goto(base_url + "/apps?sort=name")
+    page.goto(base_url + "/apps?sort=status")
     page.locator("[data-testid='apps-sort']").click()
-    page.get_by_role("menuitemradio", name="Newest first").click()
+    page.get_by_role("menuitemradio", name="Name").click()
     expect(page).not_to_have_url(re.compile(r"sort="))
 
 
@@ -280,7 +281,7 @@ def test_view_code_from_handler_sets_line_param(page: Page, base_url: str) -> No
 def test_picking_a_handler_line_is_in_the_url(page: Page, base_url: str) -> None:
     """Picking a handler line puts it in the URL."""
     page.goto(base_url + "/apps/my_app")
-    page.get_by_test_id("handler-line-on_light_change").get_by_role("button").first.click()
+    page.get_by_test_id("handler-line-on_light_change").click()
     expect(page).to_have_url(re.compile(r"/apps/my_app\?handler=on_light_change"))
 
 

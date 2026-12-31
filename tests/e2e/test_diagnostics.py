@@ -26,7 +26,7 @@ def test_details_tab_has_its_own_address(page: Page, live_server_ws: str) -> Non
     page.get_by_role("tab", name="Details").click()
 
     expect(page).to_have_url(live_server_ws + "/diagnostics?tab=details")
-    expect(page.get_by_text("Amber means something was lost or failed.")).to_be_visible()
+    expect(page.get_by_test_id("diag-verdict")).to_be_visible()
 
 
 def test_says_what_is_wrong_when_the_database_cannot_be_read(

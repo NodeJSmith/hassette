@@ -8,7 +8,7 @@ pytestmark = pytest.mark.e2e
 
 def open_config(page: Page, base_url: str) -> None:
     page.goto(base_url + "/config")
-    expect(page.get_by_test_id("headline")).to_be_visible()
+    expect(page.get_by_test_id("config-in-use")).to_be_visible()
 
 
 def test_config_page_title(page: Page, base_url: str) -> None:
@@ -16,9 +16,9 @@ def test_config_page_title(page: Page, base_url: str) -> None:
     expect(page).to_have_title("Config - Hassette")
 
 
-def test_headline_and_both_lists(page: Page, base_url: str) -> None:
+def test_says_the_latest_settings_are_in_use_above_both_lists(page: Page, base_url: str) -> None:
     open_config(page, base_url)
-    expect(page.get_by_test_id("headline")).to_contain_text("settings are overridden")
+    expect(page.get_by_test_id("config-in-use")).to_contain_text("settings are overridden")
     expect(page.get_by_test_id("config-overrides")).to_be_visible()
     expect(page.get_by_test_id("config-groups")).to_contain_text("Web UI and API")
 
