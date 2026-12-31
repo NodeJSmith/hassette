@@ -88,7 +88,7 @@ async def test_summary_snapshot_times_out_without_waiting_for_its_cursor_close(
     release_stall: threading.Event,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """A stall that begins after a snapshot cursor opens is bounded, as a sibling read on the connection can cause."""
+    """A stall that begins after a snapshot cursor opens is bounded too, not only one before it."""
     db_svc, _ = db
     stalls: list[asyncio.Task[None]] = []
     fetchall = aiosqlite.Cursor.fetchall

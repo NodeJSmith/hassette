@@ -21,7 +21,8 @@ import {
 export const PAGE_SIZE = 200;
 /** How often the list asks whether anything new was logged, besides when the server says so. */
 export const NEW_LINES_CHECK_MS = 5000;
-/** How often a followed list and its counts are read again with nothing new, so old lines leave a range such as "the last hour". */
+/** How often a followed list, its counts and the handlers' names are read again with nothing new, so old lines leave a
+ * range such as "the last hour" and a handler's first lines are found. */
 export const ROLL_RANGE_MS = 60_000;
 /** The closest together the list reads itself again, however fast lines arrive. */
 export const FOLLOW_MIN_GAP_MS = 2000;

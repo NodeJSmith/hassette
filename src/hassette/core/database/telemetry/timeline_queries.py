@@ -310,6 +310,7 @@ class TimelineQueriesMixin:
     ) -> list[tuple[int, TimelineRun]]:
         """The newest matching runs, each with its row id."""
         where = run_scope(filters, after)
+        # Picked by the FROM (_REFUSED_RUNS_FROM), so it adds no condition here.
         only_refused = set(filters.show) == {"refused"}
         if filters.show and not only_refused:
             picked = [sql for show, sql in _RUN_SHOW_SQL.items() if show in filters.show]

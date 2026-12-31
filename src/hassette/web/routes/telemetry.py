@@ -409,7 +409,8 @@ async def app_grid(
     db_rows = await telemetry.get_all_app_manifests()
     manifest_infos = runtime.overlay_listed_manifest_rows(db_rows)
 
-    # Concurrent so the read timeouts overlap, bounding a DB stall to about one timeout, not one per query.
+    # Concurrent so they all wait their turn at once: during a stall each gives up after the same wait, rather than
+    # after a wait of its own.
     summaries = asyncio.create_task(
         query_or_none("app summaries", telemetry.get_all_app_summaries(since=since, source_tier=APP_SOURCE_TIER))
     )

@@ -134,6 +134,7 @@ function JumpSearch({ onClose, onAsk }: { onClose: () => void; onAsk: (item: Jum
     appStatuses,
     listeners: listeners.data ?? [],
     jobs: jobs.data ?? [],
+    // Until the search settles, the targets in hand answer an earlier one.
     targets: settled === search ? (targets.data ?? []) : [],
     range: RANGE_TEXT[preset],
     navigate,

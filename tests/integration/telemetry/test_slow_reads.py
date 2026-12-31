@@ -1,6 +1,7 @@
 """One slow read must not hold up the others, nor make a healthy database look broken."""
 
 import asyncio
+import time
 from unittest.mock import MagicMock
 
 import pytest
@@ -37,7 +38,7 @@ async def start_slow_read(service: TelemetryQueryService) -> asyncio.Task[object
 
 
 async def test_a_read_that_waited_out_a_slow_one_still_answers(query_service: TelemetryQueryService) -> None:
-    """The slow one stops at its limit, and the wait for it isn't taken from the next one's."""
+    """The slow one stops at its limit, and the time spent waiting for it doesn't count against the next read's."""
     slow = await start_slow_read(query_service)
 
     assert await read(query_service, "SELECT 1") == 1
@@ -59,6 +60,22 @@ async def test_a_cancelled_read_stops_its_query(query_service: TelemetryQuerySer
     slow.cancel()
     with pytest.raises(asyncio.CancelledError):
         await slow
+    assert await read(query_service, "SELECT 1") == 1
+
+
+@pytest.mark.parametrize("steps", range(1, 6))
+async def test_a_read_cancelled_as_its_row_arrives_does_not_break_later_reads(
+    query_service: TelemetryQueryService, steps: int
+) -> None:
+    """Its statement is open with nobody holding the cursor, and an open statement keeps SQLite's interrupt in force."""
+    cancelled = asyncio.create_task(read(query_service, "SELECT 1"))
+    # Each step lets it queue one call, then keeps the event loop from hearing that the call is done.
+    for _ in range(steps):
+        await asyncio.sleep(0)
+        time.sleep(0.05)  # noqa: ASYNC251 - blocking the loop is the point
+    cancelled.cancel()
+    await asyncio.gather(cancelled, return_exceptions=True)
+
     assert await read(query_service, "SELECT 1") == 1
 
 

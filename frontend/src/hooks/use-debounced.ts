@@ -7,6 +7,10 @@ export const SEARCH_DEBOUNCE_MS = 250;
 export function useDebounced(value: string, delayMs: number = SEARCH_DEBOUNCE_MS): string {
   const [settled, setSettled] = useState(value);
   useEffect(() => {
+    if (value === "") {
+      setSettled(value);
+      return;
+    }
     const timer = setTimeout(() => setSettled(value), delayMs);
     return () => clearTimeout(timer);
   }, [value, delayMs]);

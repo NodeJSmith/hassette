@@ -164,7 +164,9 @@ class DatabaseService(DatabaseRetentionMixin, DatabaseSizeFailsafeMixin, Service
     def read_db(self) -> aiosqlite.Connection:
         """Return the dedicated read-only database connection.
 
-        Uses a separate WAL snapshot so reads never block the write worker.
+        Uses a separate WAL snapshot so reads never block the write worker. Once pages are being served, read
+        through ``TelemetryQueryService.execute()``: a read there that gives up interrupts whatever this connection
+        is running.
 
         Raises:
             RuntimeError: If the read connection is not initialized.
@@ -182,7 +184,7 @@ class DatabaseService(DatabaseRetentionMixin, DatabaseSizeFailsafeMixin, Service
         Raises:
             sqlite3.Error: The file is missing, unreadable or not a database.
         """
-        conn = await connect_daemon(read_only_uri(self._db_path), uri=True)
+        conn = await connect_daemon(read_only_uri(self._db_path), uri=True, timeout=SQLITE_BUSY_TIMEOUT_MS / 1000)
         try:
             async with conn.execute("SELECT 1 FROM executions LIMIT 1") as cursor:
                 await cursor.fetchone()

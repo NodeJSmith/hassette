@@ -80,4 +80,5 @@ class TestReadTimeout:
         self, short_timeout_query_service: TelemetryQueryService, short_timeout_db: DbFixture
     ) -> None:
         """A fast query completes within even a short timeout."""
-        await short_timeout_query_service.check_health()
+        async with short_timeout_query_service.execute("SELECT 1") as cursor:
+            assert await cursor.fetchone() is not None

@@ -24,7 +24,10 @@ describe("useDebounced", () => {
     const { result, rerender } = renderHook(({ value }) => useDebounced(value), { initialProps: { value: "light" } });
 
     rerender({ value: "" });
+    expect(result.current).toBe("");
 
+    // Typing again doesn't bring back what was cleared.
+    rerender({ value: "x" });
     expect(result.current).toBe("");
   });
 });

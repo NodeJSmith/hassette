@@ -26,7 +26,7 @@ from hassette.resources.lifecycle import mark_ready
 if TYPE_CHECKING:
     from hassette import Hassette
 
-MAX_WAIT_IN_READ_LIMITS = 3
+TURN_WAIT_MULTIPLIER = 3
 """How long a read waits its turn before giving up, as a multiple of ``read_timeout_seconds``: long enough to outlast a
 couple of reads that each hit their limit, and short enough that a page behind a pile-up gets an error."""
 
@@ -106,7 +106,7 @@ class TelemetryQueryService(
         limit = self.hassette.config.database.read_timeout_seconds
         try:
             try:
-                async with asyncio.timeout(limit * MAX_WAIT_IN_READ_LIMITS):
+                async with asyncio.timeout(limit * TURN_WAIT_MULTIPLIER):
                     await self._read_lock.acquire()
             except TimeoutError as exc:
                 raise TimeoutError("other reads kept the database busy") from exc
@@ -125,7 +125,10 @@ class TelemetryQueryService(
         """Run one statement of the read whose turn it is, stopping it if the read is cancelled or times out."""
         cursor: aiosqlite.Cursor | None = None
         try:
-            cursor = await self._db.execute(query, params)
+            # Opened before the statement runs, so there's always a cursor to close: cancelling as the first row arrives
+            # would otherwise leave it open, and an open statement keeps an interrupt in force for every later read.
+            cursor = await self._db.cursor()
+            await cursor.execute(query, params)
             yield cursor
         except asyncio.CancelledError:
             # Cancelling the await doesn't stop a statement already running on the connection's thread.
@@ -140,7 +143,7 @@ class TelemetryQueryService(
     async def execute(self, query: str, params: dict[str, Any] | None = None) -> AsyncIterator[aiosqlite.Cursor]:
         """Execute a query in a turn of its own, translating storage errors to TelemetryUnavailableError.
 
-        The translation wraps the `yield`, so a storage-tuple exception raised by the
+        `read_turn`'s translation wraps this `yield`, so a storage-tuple exception raised by the
         caller's `async with self.execute(...) as cursor:` body (e.g. from `cursor.fetchall()`) is
         also translated — which is exactly what the degradation contract needs for the fetch path.
         Invariant: keep the caller block to DB I/O only (fetch into a local, then transform/validate
