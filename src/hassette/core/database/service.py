@@ -16,8 +16,7 @@ from hassette.config.models import SHUTDOWN_DRAIN_TIMEOUT_SECONDS
 from hassette.core.database.failsafe import DatabaseSizeFailsafeMixin
 from hassette.core.database.migration_runner import collect_migrations, read_user_version, run_migrations
 from hassette.core.database.retention import DatabaseRetentionMixin
-from hassette.core.database.sql import SQL_BEGIN, safe_rollback
-from hassette.core.database.telemetry.helpers import STORAGE_ERRORS
+from hassette.core.database.sql import SQL_BEGIN, STORAGE_ERRORS, safe_rollback
 from hassette.core.database.write_queue import WriteQueue
 from hassette.exceptions import SchemaVersionError, WriteQueueUnavailableError
 from hassette.pipeline_counters import PipelineCounter

@@ -14,8 +14,13 @@ from hassette.core.database.retention_targets import (
     build_age_where,
     session_unreferenced_sql,
 )
-from hassette.core.database.sql import CLEANUP_PROGRESS_LOG_INTERVAL, SQL_BEGIN, reclaim_free_pages, safe_rollback
-from hassette.core.database.telemetry.helpers import STORAGE_ERRORS
+from hassette.core.database.sql import (
+    CLEANUP_PROGRESS_LOG_INTERVAL,
+    SQL_BEGIN,
+    STORAGE_ERRORS,
+    reclaim_free_pages,
+    safe_rollback,
+)
 from hassette.core.database.telemetry.reconcile_sql import (
     build_prune_removed_app_manifests_query,
     build_retire_unconfigured_instances_query,

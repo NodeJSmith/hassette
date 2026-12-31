@@ -9,10 +9,10 @@ import aiosqlite
 from hassette.core.database.retention_targets import _FAILSAFE_TABLES, RetentionTarget, build_filter_where
 from hassette.core.database.sql import (
     CLEANUP_PROGRESS_LOG_INTERVAL,
+    STORAGE_ERRORS,
     get_live_data_mb,
     reclaim_free_pages,
 )
-from hassette.core.database.telemetry.helpers import STORAGE_ERRORS
 from hassette.utils.aiosqlite_utils import CHECKPOINT_TRUNCATE_SQL, checkpoint_blocked
 
 if typing.TYPE_CHECKING:

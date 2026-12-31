@@ -6,8 +6,8 @@ from typing import TYPE_CHECKING, Any
 
 from hassette_wire import JobSummary, ListenerMiss, QuerySourceTier
 
-from hassette.core.database.telemetry.execution_queries import CAUSED_BY_SUBQUERY, TRIGGER_COLUMNS, trigger_from_row
 from hassette.core.database.telemetry.helpers import (
+    CAUSED_BY_SUBQUERY,
     LISTENER_MISS_NO_FILTER,
     SQL_FAILED_STATUSES,
     SQL_KIND_HANDLER,
@@ -25,7 +25,9 @@ from hassette.core.database.telemetry.helpers import (
     ran_duration_sql,
     since_clause,
     source_tier_clause,
+    trigger_from_row,
 )
+from hassette.core.database.telemetry.insert_params import TRIGGER_COLUMNS
 from hassette.schemas.listener_models import ListenerSummaryRow, SlowHandlerRecord
 from hassette.schemas.query_constants import DEFAULT_QUERY_LIMIT
 from hassette.types.types import APP_SOURCE_TIER
