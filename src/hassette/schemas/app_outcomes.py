@@ -39,7 +39,7 @@ class InstanceOutcome:
     """The failure or refusal, or a note on a success that wasn't plain (``already running``, a reload's
     failed stop)."""
     left_stopped: bool = False
-    """Whether a reload left the instance stopped, because it was stopped on purpose or wasn't running.
+    """Whether a reload left the instance stopped, because it was stopped on purpose or never started.
     ``result`` is ``SUCCEEDED``."""
     unchanged: bool = False
     """Whether the instance was already in the action's target state, so nothing was done. ``result`` is

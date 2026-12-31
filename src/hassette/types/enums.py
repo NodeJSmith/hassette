@@ -109,7 +109,7 @@ class Topic(StrEnum):
     """The config was read again after startup, and either applied or rejected"""
 
     HASSETTE_EVENT_APP_LOAD_COMPLETED = "hassette.event.app_load_completed"
-    """Apps finished their first start, or a config change, file change, start, stop or reload changed one"""
+    """Apps finished starting with Hassette, their config changed, or one was started, stopped or reloaded"""
 
     HASSETTE_EVENT_APP_STATE_CHANGED = "hassette.event.app_state_changed"
     """An app instance changed status, such as starting, running, stopping, or failing"""

@@ -361,9 +361,7 @@ class AppChangeReconcilerMixin:
         ``autostart = false`` never stops anything. It only keeps an instance that isn't tracked from starting.
         """
         manifest = self.registry.get_manifest(app_key)
-        if manifest is None or self.registry.is_blocked(app_key):
-            return False
-        if instance_name not in self.registry.configured_names(app_key):
+        if manifest is None or not self._may_run(app_key, instance_name):
             return False
         if (intent := self.registry.intents.get(app_key, instance_name)) is not None:
             return intent is Intent.RUN

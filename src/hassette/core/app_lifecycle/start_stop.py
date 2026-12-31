@@ -84,8 +84,8 @@ class AppStartStopMixin:
     async def reload_app(self, app_key: str) -> "tuple[InstanceOutcome, ...]":
         """Stop an app's instances and start them again, on the code already loaded.
 
-        An instance that isn't running, stopped by hand or never started, is left stopped (``succeeded``, saying so):
-        only a start runs it. A failed one is tried again.
+        A stopped instance, whether by hand or because it never started, is left stopped (``succeeded``, saying so):
+        only a start runs it. A failed one is tried again, unless the failure is of a stop by hand.
 
         Only an import that failed is read from disk again. When a loaded file that the app uses has changed on disk
         since, each outcome that isn't refused says so in its ``reason``.

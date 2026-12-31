@@ -208,7 +208,7 @@ class InstanceOutcome(BaseModel):
     ``already stopped``, why a reload left it stopped, or the failed stop a reload recovered from); ``None`` for
     a plain success."""
     left_stopped: bool = False
-    """Whether a reload left the instance stopped, because it was stopped on purpose or wasn't running.
+    """Whether a reload left the instance stopped, because it was stopped on purpose or never started.
     Its ``result`` is ``succeeded``, and nothing was started."""
     unchanged: bool = False
     """Whether the instance was already where the action would put it, so nothing was done: a start of one already

@@ -91,8 +91,8 @@ class SchedulerService(SchedulerDispatchMixin, Service):
         """Clear ``next_run``/``fire_at``/``jitter`` on every job row outside the live registry.
 
         ``_jobs_by_id`` holds every job registered this session, framework jobs included, so the
-        rows outside it belong to removed apps or jobs not re-registered. A job registered between
-        the snapshot and the UPDATE can lose its timing until its next transition rewrites it.
+        rows outside it belong to removed or stopped apps, or to jobs not re-registered. A job registered
+        after the snapshot queues its row write behind this UPDATE, so it keeps its timing.
         """
         await self._executor.clear_stale_job_timing(list(self._jobs_by_id))
 

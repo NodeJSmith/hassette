@@ -244,11 +244,11 @@ class AppRegistry:
     def app_status(self, app_key: str, manifest: "AppManifest | None" = None) -> AppStatus:
         """The app-level rollup of ``app_key``'s status, the one rule every snapshot and ``StatusChange`` uses.
 
-        The first match wins: DISABLED (nothing tracked), BLOCKED, DEGRADED (a failed instance and any live one),
-        FAILED (failed, none live), STARTING (any NOT_STARTED or STARTING), STOPPING (any STOPPING), RUNNING, then
-        STOPPED (nothing tracked). A flagged instance is stored as FAILED, so it counts as failed. Without a manifest
-        (an app removed from config) only the DISABLED and BLOCKED checks are skipped, so a removed app still
-        stopping reads STOPPING.
+        The first match wins: DISABLED (off in the config, nothing tracked), BLOCKED, DEGRADED (a failed instance and
+        any live one), FAILED (failed, none live), STARTING (any NOT_STARTED or STARTING), STOPPING (any STOPPING),
+        RUNNING, then STOPPED (nothing tracked). A flagged instance is stored as FAILED, so it counts as failed.
+        Without a manifest (an app removed from config) only the DISABLED and BLOCKED checks are skipped, so a removed
+        app still stopping reads STOPPING.
 
         ``manifest`` defaults to the loaded manifest for ``app_key``.
         """

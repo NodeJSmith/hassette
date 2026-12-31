@@ -9,6 +9,7 @@ import { instanceStates, stateSentence } from "@/utils/instances";
 import { DOWN_STATUSES, STATUS_WORDS } from "@/utils/status";
 
 import type { NotWorking } from "./app-detail-model";
+import { NOT_RUNNING } from "./apps-model";
 
 /** The header's words, which say where a disabled app was turned off. */
 const HEADER_WORDS: Record<string, string> = { ...STATUS_WORDS, disabled: "Turned off in the config" };
@@ -50,8 +51,8 @@ export function notWorkingOf(manifest: AppManifest, state: AppState, live: LiveA
 
 /** Why an app that isn't broken isn't running. */
 export function stoppedReason(manifest: AppManifest, state: AppState): string | null {
+  if (!NOT_RUNNING.has(state.status)) return null;
   if (!manifest.enabled) return "Turned off in the config.";
-  if (state.status !== "stopped" && state.status !== "not_started") return null;
   return manifest.autostart === false ? "Not running: autostart is off." : "Stopped.";
 }
 

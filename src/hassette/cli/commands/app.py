@@ -305,8 +305,8 @@ def cmd_app_reload(
 ) -> None:
     """Reload an app or app instance (POST /api/apps/{key}/reload), or several apps (POST /api/apps/reload).
 
-    Naming an app restarts it on the code already loaded. No reload starts an app or instance that was stopped on
-    purpose; ``start`` does. ``--changed`` loads edited code and config from disk, and
+    Naming an app restarts it on the code already loaded. No reload starts an app or instance that is
+    stopped or never started; ``start`` does. ``--changed`` loads edited code and config from disk, and
     restarts only the apps an edit affects, without asking first. ``--all`` reads the config and all app code again,
     then restarts every running or failed app. Both exit 1 when an app they acted on failed, or was refused because it
     needs a hassette restart. ``--changed`` leaves an app that had already failed alone, unless an edit

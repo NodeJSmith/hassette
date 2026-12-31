@@ -74,7 +74,7 @@ export interface AppItem {
   unchecked: boolean;
 }
 
-const NOT_RUNNING: ReadonlySet<Status> = new Set(["stopped", "disabled", "not_started"]);
+export const NOT_RUNNING: ReadonlySet<Status> = new Set(["stopped", "disabled", "not_started"]);
 
 /** One thing wrong: how it's flagged, what to say about it, and where to read more. */
 interface Cause {

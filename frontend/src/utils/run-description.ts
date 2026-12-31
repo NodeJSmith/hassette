@@ -44,7 +44,10 @@ export const KNOWN_EVENTS: ReadonlyMap<string, { happens: string; happened: stri
     "hassette.event.app_state_changed": { happens: "an app changes status", happened: "An app changed status" },
     "hassette.event.service_status": { happens: "a service changes status", happened: "A service changed status" },
     "hassette.event.file_watcher": { happens: "files change", happened: "Files changed" },
-    "hassette.event.app_load_completed": { happens: "apps finish loading", happened: "Apps finished loading" },
+    "hassette.event.app_load_completed": {
+      happens: "apps are loaded, started or stopped",
+      happened: "Apps were loaded, started or stopped",
+    },
   }),
 );
 

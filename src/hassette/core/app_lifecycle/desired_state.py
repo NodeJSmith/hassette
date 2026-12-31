@@ -43,7 +43,7 @@ class Intent(StrEnum):
 class IntentRecord:
     """A start, reload or stop made by hand, on a whole app or on one instance.
 
-    Kept until the next hand action on the same target (a reload never replaces a stop), a change to the app's
+    Kept until the next start or stop by hand on the same target, a reload of a tracked instance, a change to the app's
     ``enabled`` setting, or the target leaving the config. In memory only, so a Hassette restart clears it.
     """
 
