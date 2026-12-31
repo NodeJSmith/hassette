@@ -4,8 +4,8 @@ Home Assistant sensors carry four genuinely different value shapes depending on 
 device class: numeric, enum, timestamp, and date. `SensorState.value` stays `str | None`
 because that class corresponds 1:1 with the `sensor` domain and must accept every sensor.
 The four classes below are narrowed *views* of that same domain — each re-declares `value`
-with the shape's real Python type, so an app author who names the class up front (via
-`D.StateNew[NumericSensorState]`, a `self.states[...]` construction, etc.) gets a typed
+with the shape's real Python type, so an app author who asks for the shape up front (via
+`D.StateNew[NumericSensorState]` or the `self.states.numeric_sensor` accessor) gets a typed
 value with no cast.
 
 This module is hand-written, not codegen output. `sensor.py` is generated and would
@@ -206,7 +206,7 @@ def _numeric_state_expected(
        state attributes, so it can never change the result in practice.
 
     Both divergences, and the numeric branch's overall behavior, are pinned by the
-    fixture test in `tests/unit/models/test_sensor_shapes.py`.
+    tests in `tests/unit/models/test_sensor_shapes.py`.
 
     Args:
         device_class: The entity's `device_class`, already normalized to `None` for any

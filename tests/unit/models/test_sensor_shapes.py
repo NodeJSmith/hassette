@@ -210,6 +210,10 @@ class TestClassifySensorShape:
             SensorShape.DATE,
         )
 
+    def test_suggested_display_precision_alone_is_unknown(self) -> None:
+        """Home Assistant's `_numeric_state_expected` treats a display precision as numeric; the port drops it."""
+        assert classify_sensor_shape({"suggested_display_precision": 2}) is SensorShape.UNKNOWN
+
 
 def test_uptime_device_class_classifies_as_timestamp_shape() -> None:
     """Device class `uptime` maps to the timestamp shape; no separate uptime class exists."""
