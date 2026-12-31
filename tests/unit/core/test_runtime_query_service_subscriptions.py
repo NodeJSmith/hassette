@@ -46,8 +46,7 @@ async def initialized_runtime(
 
     Lets a test exercise the bus subscriptions on_initialize() registers (topic and ``where=``
     filter), which calling a handler directly cannot detect. Broadcasts are captured through a
-    real WS client queue, so the real ``put_to_clients()`` path runs. The harness config needs
-    ``web_api.run=True``: on_initialize() returns early without subscribing otherwise.
+    real WS client queue, so the real ``put_to_clients()`` path runs.
     """
     svc = RuntimeQueryService(harness.hassette)
     queue = await svc.register_ws_client()
@@ -78,8 +77,7 @@ class TestSubscriptionWiring:
     async def test_on_initialize_wires_refetch_signals_to_broadcast(
         self,
         hassette_harness: "Callable[[HassetteConfig], HassetteHarness]",
-        test_config_class: "type[HassetteConfig]",
-        unused_tcp_port_factory: "Callable[[], int]",
+        test_config: "HassetteConfig",
         topic: Topic,
         listener: str,
         message_type: str,
@@ -89,16 +87,10 @@ class TestSubscriptionWiring:
         Unlike the direct-call test in test_runtime_query_service.py, this exercises the real
         registration on a real Bus -- it would catch a wrong topic constant or a dropped
         registration in on_initialize(), neither of which invoking on_apps_changed() directly
-        can detect. Builds its own config (rather than the shared session-scoped `test_config`
-        fixture) with `web_api.run=True`, since `on_initialize()` returns early without
-        registering anything when the web API is disabled -- `TestConfig`'s default -- and
-        mutating the shared fixture's config in place would leak into every other test in the
-        session.
+        can detect.
         """
-        config = test_config_class(web_api={"port": unused_tcp_port_factory(), "run": True})
-
         async with (
-            hassette_harness(config) as harness,
+            hassette_harness(test_config) as harness,
             initialized_runtime(harness) as (svc, broadcast_calls),
         ):
             listener_names = {sub.listener.identity.name for sub in svc._subscriptions}
@@ -116,18 +108,15 @@ class TestSubscriptionWiring:
     async def test_service_status_covers_only_the_roots_own_services(
         self,
         hassette_harness: "Callable[[HassetteConfig], HassetteHarness]",
-        test_config_class: "type[HassetteConfig]",
-        unused_tcp_port_factory: "Callable[[], int]",
+        test_config: "HassetteConfig",
     ) -> None:
         """Regression test for #1666 and #2938: only the services the Diagnostics page lists reach it.
 
         Every resource emits service_status, and the page matches them to its services by class name. An app
         or a service has a ``Bus`` of its own, whose transitions would overwrite the framework ``Bus``.
         """
-        config = test_config_class(web_api={"port": unused_tcp_port_factory(), "run": True})
-
         async with (
-            hassette_harness(config) as harness,
+            hassette_harness(test_config) as harness,
             initialized_runtime(harness) as (svc, broadcast_calls),
         ):
             hassette = harness.hassette

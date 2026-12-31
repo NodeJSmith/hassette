@@ -11,16 +11,7 @@ from hassette.config.setting_ui import setting_ui
 
 
 class WebApiConfig(ExcludeExtrasMixin, BaseModel):
-    """Web API and UI server host, port, buffer, and feature-flag settings."""
-
-    run: bool = Field(default=True, json_schema_extra=setting_ui(HassettePart.WEB, "Run the web server"))
-    """Whether Hassette serves its web API, which the health check and web UI need."""
-
-    run_ui: bool = Field(default=True, json_schema_extra=setting_ui(HassettePart.WEB, "Serve the web UI"))
-    """Whether the web server also serves the web UI.
-
-    Only used when run is True.
-    """
+    """Settings for the web server behind the web API and web UI, which always runs."""
 
     host: str = Field(default="0.0.0.0", json_schema_extra=setting_ui(HassettePart.WEB, "Listen address"))
     """The network address the web server listens on."""

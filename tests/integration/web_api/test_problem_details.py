@@ -653,13 +653,10 @@ class TestMiddlewareErrors:
         assert "x-max-body-bytes" in response.headers
 
 
-@pytest.fixture(params=[False, True], ids=["run_ui-off", "run_ui-on"])
-async def routing_client(
-    request: pytest.FixtureRequest, mock_hassette: MagicMock, stub_spa: Path
-) -> AsyncIterator[AsyncClient]:
-    """A client for an app with the SPA catch-all registered (run_ui on) or absent (run_ui off)."""
-    del stub_spa  # only needed for its side effect: a served SPA when run_ui is on
-    mock_hassette.config.web_api.run_ui = request.param
+@pytest.fixture
+async def routing_client(mock_hassette: MagicMock, stub_spa: Path) -> AsyncIterator[AsyncClient]:
+    """A client for an app with the SPA catch-all registered, whether or not this checkout has a frontend build."""
+    del stub_spa  # only needed for its side effect: SPA files for the catch-all to serve
     transport = ASGITransport(app=create_fastapi_app(mock_hassette))
     async with AsyncClient(transport=transport, base_url="http://test") as ac:
         yield ac
@@ -668,7 +665,7 @@ async def routing_client(
 class TestRoutingErrors:
     @pytest.mark.parametrize("method", ["GET", "POST"])
     async def test_unknown_api_path_is_not_found(self, routing_client: AsyncClient, method: str) -> None:
-        """The SPA catch-all never claims an /api path, so run_ui doesn't change the answer."""
+        """The SPA catch-all never claims an /api path."""
         response = await routing_client.request(method, "/api/nonexistent")
 
         assert_problem(response, status=404, code="not_found", detail="Not Found")
@@ -679,12 +676,8 @@ class TestRoutingErrors:
         assert_problem(response, status=405, code="method_not_allowed", detail="Method Not Allowed")
         assert response.headers["allow"] == "GET"
 
-    async def test_missing_static_file_is_not_found(self, mock_hassette: MagicMock, stub_spa: Path) -> None:
-        del stub_spa
-        mock_hassette.config.web_api.run_ui = True
-        transport = ASGITransport(app=create_fastapi_app(mock_hassette))
-        async with AsyncClient(transport=transport, base_url="http://test") as ac:
-            response = await ac.get("/missing.js")
+    async def test_missing_static_file_is_not_found(self, routing_client: AsyncClient) -> None:
+        response = await routing_client.get("/missing.js")
 
         assert_problem(response, status=404, code="not_found", detail="/missing.js not found")
 

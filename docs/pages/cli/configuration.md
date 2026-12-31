@@ -42,7 +42,7 @@ An explicit `server_url` must include a scheme (`http://` or `https://`). It mus
 
     `cli.token_file` expands `~`. A relative path resolves against the directory of the file that sets it, or the working directory for an environment variable.
 
-    A remote instance that trusts the proxy in front of it needs no token. Its `trusted_proxies` entry skips the credential check (see [Web UI](../web-ui/index.md#enabling-and-accessing)).
+    A remote instance that trusts the proxy in front of it needs no token. Its `trusted_proxies` entry skips the credential check (see [Web UI](../web-ui/index.md#opening-the-web-ui)).
 
     `web_api.host` and `web_api.port` still supply a target when no `server_url` is set: `HASSETTE__WEB_API__HOST=192.0.2.1 hassette status` connects to `192.0.2.1`. That target needs a `cli.*` credential like any other. Use `--server-url` for remote instances; `web_api.*` describes where the local server binds.
 
@@ -78,7 +78,7 @@ No CLI flag accepts a literal token value as a bare argument. `--token-file` tak
 
 ## Letting CLI Traffic Through a Reverse Proxy
 
-A forward-auth gateway in front of Hassette authenticates browser traffic with its own login — see [Web UI: reverse proxy](../web-ui/index.md#enabling-and-accessing) for that setup. The same gateway usually rejects the CLI's bearer token, since it expects its own login flow instead. That mismatch is what produces the [redirect error](#common-errors) below.
+A forward-auth gateway in front of Hassette authenticates browser traffic with its own login — see [Web UI: reverse proxy](../web-ui/index.md#opening-the-web-ui) for that setup. The same gateway usually rejects the CLI's bearer token, since it expects its own login flow instead. That mismatch is what produces the [redirect error](#common-errors) below.
 
 The fix is a second route: one that matches `/api/*` on the same subdomain, skips the gateway's login middleware, and forwards straight to Hassette. Hassette's own bearer token — resolved the same way as any other `cli.*` credential — authenticates those requests once they arrive, so the gateway's login and Hassette's token check never both apply to the same request.
 
@@ -92,7 +92,7 @@ With the bypass in place, `hassette --server-url https://hassette.example.com st
 
 This works for subdomain routing, where `cli.server_url` points at a dedicated hostname (`https://hassette.example.com`) that proxies entirely to Hassette. Path-prefix routing — one hostname serving Hassette under a subpath like `/hassette` — is supported by `server_url` (the path prefix survives through to every request, see [Discovery Order](#discovery-order)), but no worked example ships here: it has not been verified end-to-end against a path-stripping proxy.
 
-Add `trusted_proxies` (see [Web UI](../web-ui/index.md#enabling-and-accessing)) when the gateway's own login should stand in for Hassette's — the same trust relationship the web UI section documents, extended to the `/api/*` route. It composes with a bearer token rather than replacing it: peer trust admits requests that send no `Authorization` header, and any request carrying that header is still validated against Hassette's token. Keep the bypass limited to requests that carry a bearer token, as the example above does: once Caddy is trusted, an `/api/*` request that skips the gateway with no `Authorization` header would be admitted as Caddy, unauthenticated.
+Add `trusted_proxies` (see [Web UI](../web-ui/index.md#opening-the-web-ui)) when the gateway's own login should stand in for Hassette's — the same trust relationship the web UI section documents, extended to the `/api/*` route. It composes with a bearer token rather than replacing it: peer trust admits requests that send no `Authorization` header, and any request carrying that header is still validated against Hassette's token. Keep the bypass limited to requests that carry a bearer token, as the example above does: once Caddy is trusted, an `/api/*` request that skips the gateway with no `Authorization` header would be admitted as Caddy, unauthenticated.
 
 ## Output Modes
 

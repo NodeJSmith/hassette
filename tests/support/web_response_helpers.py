@@ -139,8 +139,6 @@ def make_config_schema_response() -> ConfigSchemaResponse:
             "data_dir": "/home/user/.local/share/hassette",
             "config_dir": "/home/user/.config/hassette",
             "web_api": {
-                "run": True,
-                "run_ui": True,
                 "host": "0.0.0.0",
                 "port": DEFAULT_WEB_API_PORT,
                 "cors_origins": [],

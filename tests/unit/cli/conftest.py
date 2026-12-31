@@ -63,15 +63,12 @@ def make_cli_config(
     Thin wrapper around the shared ``make_test_config`` factory (see
     ``.claude/rules/test-conventions.md``) that maps this module's cli/web_api-focused keyword
     shape onto ``make_test_config``'s nested-dict overrides, rather than constructing
-    ``HassetteConfig`` from scratch. Only the ``web_api`` and ``cli`` groups are overridden
-    here. ``web_api.run=False`` is passed explicitly below
-    because supplying a ``web_api=`` override replaces (not merges with) ``make_test_config``'s
-    own ``web_api={"run": False}`` default.
+    ``HassetteConfig`` from scratch. Only the ``web_api`` and ``cli`` groups are overridden here.
 
     Shared by ``test_target.py`` (resolver/credential precedence tests) and ``test_client.py``
     (HTTP client credential-attachment tests) — both need the same cli/web_api override shape.
     """
-    web_api_kwargs: dict[str, Any] = {"host": host, "port": port, "run": False}
+    web_api_kwargs: dict[str, Any] = {"host": host, "port": port}
     if web_api_auth_token is not None:
         web_api_kwargs["auth_token"] = web_api_auth_token
     if web_api_token_file is not None:

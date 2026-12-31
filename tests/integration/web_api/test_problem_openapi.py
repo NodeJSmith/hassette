@@ -8,6 +8,7 @@ from unittest.mock import MagicMock
 import pytest
 from fastapi import FastAPI
 
+import hassette.web.app as web_app  # module alias so a test can monkeypatch `_SPA_DIR`
 from hassette.web.app import create_fastapi_app
 from hassette.web.errors import GLOBAL_CODES, PROBLEM_CODES_KEY
 
@@ -74,13 +75,17 @@ def test_problem_code_lists_name_only_operation_specific_codes(document: dict[st
     assert not set(listed) & {str(code) for code in GLOBAL_CODES}
 
 
-def test_document_does_not_depend_on_run_ui(mock_hassette: MagicMock, stub_spa: Path) -> None:
-    """The SPA catch-all is excluded from the schema, so the served document is the same either way."""
-    del stub_spa  # only needed for its side effect: the SPA routes register when run_ui is on
-    mock_hassette.config.web_api.run_ui = False
-    without_ui = create_fastapi_app(mock_hassette).openapi()
-    mock_hassette.config.web_api.run_ui = True
-    with_ui_app = create_fastapi_app(mock_hassette)
+def test_document_does_not_depend_on_the_spa_build(
+    mock_hassette: MagicMock, stub_spa: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The SPA catch-all is excluded from the schema, so a checkout with no frontend build exports the same one."""
+    with_spa = create_fastapi_app(mock_hassette)
+    monkeypatch.setattr(web_app, "_SPA_DIR", stub_spa / "missing")
+    without_spa = create_fastapi_app(mock_hassette)
 
-    assert any(getattr(route, "name", None) == "spa_catch_all" for route in with_ui_app.routes)
-    assert with_ui_app.openapi() == without_ui
+    assert [has_spa_catch_all(app) for app in (with_spa, without_spa)] == [True, False]
+    assert with_spa.openapi() == without_spa.openapi()
+
+
+def has_spa_catch_all(app: FastAPI) -> bool:
+    return any(getattr(route, "name", None) == "spa_catch_all" for route in app.routes)

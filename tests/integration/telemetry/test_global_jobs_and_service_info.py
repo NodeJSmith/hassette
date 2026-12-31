@@ -185,7 +185,7 @@ class TestGetJobSummaryGlobal:
 @pytest.fixture
 def mock_hassette_scheduler():
     """Create a mock Hassette stub for global scheduler tests."""
-    return create_hassette_stub(run_web_ui=False)
+    return create_hassette_stub()
 
 
 @pytest.fixture

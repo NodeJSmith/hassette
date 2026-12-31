@@ -74,7 +74,6 @@ def make_test_config(*, data_dir: Path | str, **overrides: Any) -> HassetteConfi
         - ``token``: ``"test-token"`` (stored as ``SecretStr``; read via
           ``config.token.get_secret_value()``)
         - ``base_url``: ``"http://test.invalid:8123"`` (unreachable by design)
-        - ``web_api``: ``{"run": False}``
 
     Overrides are merged on top of these defaults before validation. Nested
     group overrides can be passed as dicts or model instances::
@@ -105,7 +104,6 @@ def make_test_config(*, data_dir: Path | str, **overrides: Any) -> HassetteConfi
         "token": TEST_TOKEN,
         "base_url": TEST_BASE_URL,
         "data_dir": data_dir,
-        "web_api": {"run": False},
     }
     merged = {**defaults, **overrides}
 

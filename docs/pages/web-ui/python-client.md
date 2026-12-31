@@ -37,7 +37,7 @@ Most examples further down are fragments: they run inside `main()` and use its `
 `HassetteClient(session, base_url, *, token=None, request_timeout=10.0)` takes:
 
 - `base_url`: the server's root URL. A path prefix is kept, so `https://example.com/hassette` works behind a reverse proxy that serves Hassette under a sub-path. Leave out any `user:password@`: `aiohttp` turns it into Basic authentication, and combined with a token every request raises `ValueError`.
-- `token`: the web API token. With `None` (the default), requests carry no `Authorization` header. A server that lists your machine in `web_api.trusted_proxies` admits those requests anyway (see [Enabling and accessing the web UI](index.md#enabling-and-accessing)). Any string is sent as given, including an empty one (such as from an unset environment variable), which the server rejects with a 401 instead of falling back to that trust.
+- `token`: the web API token. With `None` (the default), requests carry no `Authorization` header. A server that lists your machine in `web_api.trusted_proxies` admits those requests anyway (see [Opening the Web UI](index.md#opening-the-web-ui)). Any string is sent as given, including an empty one (such as from an unset environment variable), which the server rejects with a 401 instead of falling back to that trust.
 - `request_timeout`: seconds allowed for each request, including reading the whole response. It must be a positive, finite number. `reload_all()` and `reload_changed()` wait at least five minutes by default, though they still give up on connecting after `request_timeout`.
 
 `token` and `request_timeout` are keyword-only.

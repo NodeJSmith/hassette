@@ -46,4 +46,4 @@ Invariants of the shared services behind the per-app handles. Startup order and 
 
 - `RuntimeQueryService` sends every WebSocket message through one synchronous `put_to_clients()`. Each client has a bounded queue (`WS_CLIENT_QUEUE_MAX`); a full queue or a send that stalls unregisters the client and closes its socket, and the client refetches on reconnect. Never block a broadcast on a slow client.
 - App status and declared-entity state skip the bus: their writers call `publish_app_status()` / `publish_entity_state()` directly so clients receive them in write order.
-- `WebApiService` runs uvicorn with `lifespan="off"` and shields `server.shutdown()` on cancellation. With `web_api.run` false, `serve()` waits on `shutdown_event` without binding a port, so services that depend on it still start.
+- `WebApiService` runs uvicorn with `lifespan="off"` and shields `server.shutdown()` on cancellation.

@@ -7,7 +7,6 @@ paths:
 
 ## Available fixtures (this directory's conftest.py)
 
-- `db_hassette` — override of `integration/conftest.py::db_hassette` with `web_api={"run": True}` so telemetry endpoints are reachable
 - `db` — initialized `DatabaseService` + seeded session row, from `tests/integration/conftest.py`
 - `query_service` — `TelemetryQueryService` wired to `db_hassette.database_service` (built by `make_query_service` in `tests/support/factories.py`; use that directly over a database you opened yourself)
 
@@ -28,5 +27,4 @@ Everything else lives in this directory's `helpers.py`. Check it before writing 
 
 ## Key conventions
 
-- Always override `db_hassette` locally when a test needs the web API reachable — don't set `web_api.run` on the shared `integration/conftest.py` version.
 - The duplicate-code gate (house-lint `HSL104`) covers this directory. Where repetition is genuinely parallel test structure — the same setup varying only the data each case probes — put `# house-lint: ignore-next[HSL104] - <specific reason>` above each reported copy (placement: `.claude/reference/github-workflow.md`, "PR checks").

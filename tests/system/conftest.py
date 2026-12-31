@@ -331,7 +331,7 @@ def make_system_config(ha_url: str, tmp_path: Path) -> HassetteConfig:
         token=SecretStr(HA_TOKEN),
         data_dir=tmp_path / "data",
         apps=AppsConfig(directory=app_dir),
-        web_api=WebApiConfig(run=False),
+        web_api=WebApiConfig(host="127.0.0.1", port=free_port()),
         lifecycle=LifecycleConfig(startup_timeout_seconds=30),
     )
 
@@ -445,7 +445,6 @@ def hassette_run_env(data_dir: Path, port: int, **settings: str) -> dict[str, st
     return {
         **os.environ,
         "HASSETTE__DATA_DIR": str(data_dir),
-        "HASSETTE__WEB_API__RUN": "true",
         "HASSETTE__WEB_API__PORT": str(port),
         "HASSETTE__WEB_API__HOST": "127.0.0.1",
         "HASSETTE__WEB_API__AUTH_ENABLED": "false",
@@ -491,7 +490,6 @@ def make_web_system_config(
         data_dir=tmp_path / "data",
         apps=AppsConfig(directory=app_dir),
         web_api=WebApiConfig(
-            run=True,
             port=port,
             host=host,
             auth_enabled=auth_token is not None,

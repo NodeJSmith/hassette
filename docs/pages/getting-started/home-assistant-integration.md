@@ -183,7 +183,7 @@ The address to list is the part before the port, `172.17.0.1` here. Remove the `
 
 Container addresses can change. If both run in one Docker Compose project, list Home Assistant's service name instead, such as `homeassistant`. That name doesn't resolve when Home Assistant uses `network_mode: host`, so list the address from the log there.
 
-Add `trusted_proxies` to `hassette.toml`, restart Hassette, then submit the form with **API token** left blank. Hassette then admits requests from that address that send no `Authorization` header. A request that sends a token is still checked against `auth_token`. See [Web UI](../web-ui/index.md#enabling-and-accessing) for how `trusted_proxies` matches addresses.
+Add `trusted_proxies` to `hassette.toml`, restart Hassette, then submit the form with **API token** left blank. Hassette then admits requests from that address that send no `Authorization` header. A request that sends a token is still checked against `auth_token`. See [Web UI](../web-ui/index.md#opening-the-web-ui) for how `trusted_proxies` matches addresses.
 
 !!! warning "Trusting an address trusts everything behind it"
     Every process that reaches Hassette from that address gets full access to its API. On Home Assistant OS, add-ons usually reach other machines from Home Assistant's address too. Use a token unless you control everything on that address.

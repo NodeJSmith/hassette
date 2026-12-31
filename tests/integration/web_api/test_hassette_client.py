@@ -52,7 +52,6 @@ def auth_server_url(auth_app) -> Iterator[str]:
 def spa_server_url(mock_hassette: MagicMock, stub_spa: Path) -> Iterator[str]:
     """A server whose SPA catch-all answers every path outside ``/api`` with the web UI's HTML."""
     del stub_spa  # only needed for its side effect: SPA files for the catch-all to serve
-    mock_hassette.config.web_api.run_ui = True
     server, thread, port = start_uvicorn_server(create_fastapi_app(mock_hassette))
     try:
         yield f"http://127.0.0.1:{port}"

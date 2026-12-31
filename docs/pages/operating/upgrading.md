@@ -131,6 +131,18 @@ This applies when upgrading from 0.72 or earlier. Hassette used to send `hassett
 
 This applies when upgrading from 0.72 or earlier. `ui_hot_reload` under `[hassette.web_api]` was meant for working on the web UI itself and had stopped doing anything. A config that still sets it stops Hassette at startup with the [unknown-key error](#unknown-keys), even when it's `false`. Delete the line, or the `HASSETTE__WEB_API__UI_HOT_RELOAD` variable. Automatic app reloads don't use this setting, so they work as before.
 
+## The Web API and Web UI Are Always On
+
+This applies when upgrading from 0.72 or earlier. The `run` and `run_ui` settings under `[hassette.web_api]` are gone, so the web API and web UI can't be turned off. A config that still sets either one stops Hassette at startup with the [unknown-key error](#unknown-keys), even when it's `true`. That includes the add-on's `hassette.toml`, where these lines used to have no effect. Delete the lines, or the `HASSETTE__WEB_API__RUN` and `HASSETTE__WEB_API__RUN_UI` variables.
+
+If you had turned only the web UI off, it's now served behind the same sign-in as the web API. If you had turned the web API off, Hassette now opens a port. By default that's 8126 on every network interface, and it needs a sign-in.
+
+- **To reach it only from the same machine,** set `host = "127.0.0.1"` under `[hassette.web_api]`. In Docker, leave `host` alone and publish the port as `"127.0.0.1:8126:8126"`, or don't publish it.
+- **If another Hassette or program already uses 8126,** startup fails. Set a different `port`.
+- **If you set `auth_enabled = false`,** startup fails unless `host` is `127.0.0.1` or another loopback address.
+
+`make_test_config()` no longer turns the web API off in tests. `AppTestHarness` still never opens a port, but a test that runs a real `Hassette` from this config now opens one. Pass `web_api={"host": "127.0.0.1", "port": ...}` with a free port. Remove any `web_api={"run": ...}`, which is now ignored without an error.
+
 ## Time-Only `input_datetime` Helpers Have a `Time` Value
 
 This applies when upgrading from 0.72 or earlier. An `input_datetime` helper that holds only a time, such as an alarm set to 07:30, used to fail to convert. `self.states.input_datetime` raised an error when you asked for one and left it out of loops, and `self.states.get()` returned a plain `BaseState` with the text `"07:30:00"`. Now its `value` is a `Time` from the [`whenever`](https://whenever.readthedocs.io/) library. Helpers with a date still give a `ZonedDateTime`.

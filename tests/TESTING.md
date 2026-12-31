@@ -592,7 +592,7 @@ One file per user-visible subsystem:
 - `system_app_dir` — returns `Path` to `tests/system/apps/`.
 
 **Config factories:**
-- `make_system_config(ha_url, tmp_path)` — returns a `HassetteConfig` pointing at the system test HA instance with `run_web_api=False`.
+- `make_system_config(ha_url, tmp_path)` — returns a `HassetteConfig` pointing at the system test HA instance, with the web API on a free loopback port and auth on.
 - `make_web_system_config(ha_url, tmp_path, *, host="127.0.0.1", auth_token=None)` — returns `(config, base_url)` with the web API running on a dynamically assigned port. Auth is off unless `auth_token` is given; a non-loopback `host` needs one. `base_url` is always the loopback address.
 
 **Context manager:**

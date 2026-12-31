@@ -78,7 +78,7 @@ The telemetry status endpoint reports whether the telemetry database answers que
 --8<-- "pages/web-ui/snippets/telemetry-status.sh"
 ```
 
-[Enabling and Accessing](index.md#enabling-and-accessing) covers where the token comes from.
+[Opening the Web UI](index.md#opening-the-web-ui) covers where the token comes from.
 
 | `degraded` body field | HTTP | Meaning |
 |---|---|---|

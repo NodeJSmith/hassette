@@ -40,7 +40,7 @@ Readiness is what `depends_on` auto-wait and the startup waves block on, so mark
 Resources that deviate from these rules, and why:
 
 - **`TaskBucket`** — `__init__()`. It defines no `on_initialize()` and has no setup work, so it is usable as soon as it is constructed. Marking ready at construction means nothing that waits on it blocks on a hook it never runs.
-- **`WebApiService`** — `on_initialize()`, after auth and trusted proxies resolve. Readiness does not wait for uvicorn to bind the port in `serve()`. When the web API is disabled it marks ready early and parks `serve()`.
+- **`WebApiService`** — `on_initialize()`, after auth and trusted proxies resolve. Readiness does not wait for uvicorn to bind the port in `serve()`.
 - **`WebsocketService`** — `on_initialize()` marks lifecycle-ready unconditionally so an unreachable HA doesn't time out its startup wave and fatally block later waves. Readiness then stays set until shutdown: the HA connection never clears it. The connection's status is shown only through the ready reason, which `report_connection_status()` replaces via `set_ready_reason()`. Use the connected signal, not `is_ready()`, to mean "HA connected".
 - **`AppHandler`** — `after_initialize()`. Its `serve()` runs app bootstrap, which waits on Home Assistant, and no boot wave may; readiness means "wired", not "apps started".
 - **`FileWatcherService`** — `on_initialize()` when `watch_files` is disabled (then parks `serve()` on `shutdown_event`), `serve()` when enabled.
