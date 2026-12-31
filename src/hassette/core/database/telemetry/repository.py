@@ -78,6 +78,7 @@ _LISTENER_MISS_UPSERT_SQL = f"""
         {_LISTENER_MISS_LAST_SET}
 """
 
+# merge_slices() in counter_queries.py combines saved and unsaved slices the same way.
 _COUNTER_SLICE_UPSERT_SQL = """
     INSERT INTO counter_slices (session_id, counter, slice_start, count, first_ts, last_ts)
     VALUES (:session_id, :counter, :slice_start, :count, :first_ts, :last_ts)
@@ -330,8 +331,10 @@ class TelemetryRepository:
             )
             await db.execute(sql, params)
 
-    async def best_effort_write(self, sql: str, params: dict[str, Any], drop_message: str, *log_args: object) -> None:
-        """Execute and commit one write; a storage failure is logged at WARNING with a traceback and the write dropped.
+    async def best_effort_write(
+        self, sql: str, params: dict[str, Any], lost: PipelineCounter, drop_message: str, *log_args: object
+    ) -> None:
+        """Execute and commit one write; a storage failure is logged at WARNING, counted under ``lost``, and dropped.
 
         The single drop policy for telemetry rows that are not worth failing the caller over. ``drop_message`` and
         ``log_args`` are passed to the logger as a %-format string and its arguments.
@@ -341,6 +344,7 @@ class TelemetryRepository:
             await db.execute(sql, params)
             await db.commit()
         except STORAGE_ERRORS:
+            self._db_service.hassette.pipeline_counters.increment(lost)
             LOGGER.warning(drop_message, *log_args, exc_info=True)
 
     async def insert_blocking_event(self, event: BlockingEvent) -> None:
@@ -359,6 +363,7 @@ class TelemetryRepository:
         await self.best_effort_write(
             build_insert_sql("blocking_events", params),
             params,
+            PipelineCounter.BLOCKING_EVENT_WRITE_DROPPED,
             "Dropped blocking_events row (DB write failed) — tier=%s app=%s primitive=%s",
             event.tier,
             event.app_key,
@@ -375,6 +380,7 @@ class TelemetryRepository:
         await self.best_effort_write(
             build_insert_sql("api_writes", params),
             params,
+            PipelineCounter.API_WRITE_RECORD_DROPPED,
             "Dropped api_writes row (DB write failed) — app=%s kind=%s write=%s",
             row.app_key,
             row.kind,
@@ -410,6 +416,7 @@ class TelemetryRepository:
                 "error_message": error_message,
                 "resolved_ts": resolved_ts,
             },
+            PipelineCounter.API_WRITE_ANSWER_DROPPED,
             "Dropped api_writes outcome update (DB write failed) — write=%s outcome=%s",
             write_id,
             outcome,
@@ -511,6 +518,7 @@ class TelemetryRepository:
         await self.best_effort_write(
             build_insert_sql("lifecycle_events", params),
             params,
+            PipelineCounter.LIFECYCLE_ROWS_DROPPED,
             "Dropped lifecycle_events row (DB write failed) — kind=%s app=%s %s -> %s",
             change.kind,
             change.app_key,

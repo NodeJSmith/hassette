@@ -66,7 +66,7 @@ def mock_hassette_for_db(tmp_path: Path) -> MagicMock:
 @pytest.fixture
 async def db() -> AsyncIterator[aiosqlite.Connection]:
     """In-memory aiosqlite connection with log_records schema."""
-    conn = await connect_daemon(":memory:")
+    conn = await connect_daemon(":memory:", isolation_level=None)  # as DatabaseService opens it
     conn.row_factory = aiosqlite.Row
     await conn.executescript(DDL)
     try:

@@ -27,10 +27,7 @@ async def get_counter_history(
     until: UntilQuery = None,
     current_session: Annotated[bool, Query(description="Only what was counted since Hassette last started.")] = False,
 ) -> CounterHistoryResponse:
-    """Return every loss and failure counter with its count and saved time slices for the range.
-
-    Counts are saved in the background, so the newest can take half a minute to show.
-    """
+    """Return every loss and failure counter with its count and time slices for the range."""
     session_id = hassette.try_session_id() if current_session else None
     no_session_yet = current_session and session_id is None
     slices: list[CounterSlice] = []

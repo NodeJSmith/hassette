@@ -34,9 +34,6 @@ async function fetchTelemetryHealth({ signal }: { signal: AbortSignal }): Promis
     if (signal.aborted) return status;
     setTelemetryHealth({
       telemetryDegraded: status.degraded,
-      droppedOverflow: status.dropped_overflow ?? 0,
-      droppedExhausted: status.dropped_exhausted ?? 0,
-      droppedShutdown: status.dropped_shutdown ?? 0,
       errorHandlerFailures: status.error_handler_failures ?? 0,
     });
     return status;

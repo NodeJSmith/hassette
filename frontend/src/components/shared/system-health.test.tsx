@@ -72,20 +72,13 @@ describe("TelemetryIndicators", () => {
     const { getByText, unmount } = renderWithAppState(<TelemetryIndicators />, {
       storeOverrides: { connection: "connected", telemetryDegraded: true },
     });
-    expect(getByText("database degraded")).toBeDefined();
+    expect(getByText("Can’t read history")).toBeDefined();
     unmount();
 
     const { queryByText } = renderWithAppState(<TelemetryIndicators />, {
       storeOverrides: { connection: "disconnected", telemetryDegraded: true },
     });
-    expect(queryByText("database degraded")).toBeNull();
-  });
-
-  it("sums the drop counters", () => {
-    const { getByTestId } = renderWithAppState(<TelemetryIndicators />, {
-      storeOverrides: { droppedOverflow: 1, droppedExhausted: 2, droppedShutdown: 1 },
-    });
-    expect(getByTestId("dropped-events-indicator").textContent).toBe("4 dropped");
+    expect(queryByText("Can’t read history")).toBeNull();
   });
 
   it("counts error handler failures", () => {

@@ -49,7 +49,7 @@ async def test_fresh_db_creates_all_tables(initialized_fresh_service: DatabaseSe
         # 022.sql adds idx_lr_debug_time; 024.sql adds 7 on api_writes (idx_aw_*); 025.sql adds 3 on
         # listener_misses (idx_lm_*); 026.sql adds 3 on lifecycle_events (idx_le_*); 035.sql adds
         # idx_aw_refused; 037.sql adds 2 on counter_slices (idx_cs_*) → 34 total.
-        assert len(indexes) == 34
+        assert len(indexes) == 35
         assert "idx_listeners_app" in indexes
         assert "idx_listeners_natural" in indexes
         assert "idx_scheduled_jobs_app" in indexes

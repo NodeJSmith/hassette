@@ -30,7 +30,7 @@ __all__ = ["db", "db_service_writer", "mock_hassette_for_db", "retention_service
 
 class TestSizeFailsafePriority:
     """Priority ordering per ``_FAILSAFE_TABLES``: debug log records (0) < listener misses (1)
-    < framework executions (2) < blocking events (3) < api writes (4) < app executions (5).
+    < framework executions (2) < blocking events (3) < app executions with their api writes (4).
     Only DEBUG ``log_records`` rows are in this chain;
     the ``log records`` target covering INFO and above is ``failsafe_exempt`` and expires only
     through age-based retention.
@@ -64,11 +64,11 @@ class TestSizeFailsafePriority:
         """The failsafe stops mid-drain as soon as the database is back under the limit.
 
         ``seed_both_tables`` inserts executions without an explicit ``source_tier``, so they
-        fall in the default 'app' tier (priority 5) — the DEBUG log tier (priority 0, its log rows
-        are INFO), listener_misses (priority 1), the framework tier (priority 2), blocking_events
-        (priority 3) and api_writes (priority 4) are empty and each consume one end-of-priority size
-        check before priority 5 is even reached: entry check plus the five empty-tier checks (6 checks)
-        precede the priority-5 batch that deletes rows.
+        fall in the default 'app' tier (priority 4) — the DEBUG log tier (priority 0, its log rows
+        are INFO), listener_misses (priority 1), the framework tier (priority 2) and
+        blocking_events (priority 3) are empty and each consume one end-of-priority size
+        check before priority 4 is even reached: entry check plus the four empty-tier checks (5 checks)
+        precede the priority-4 batch that deletes rows.
         """
         await self.seed_both_tables(db, db_service_writer, log_count=10, exec_count=5)
 
@@ -79,7 +79,7 @@ class TestSizeFailsafePriority:
         async def mock_size() -> float:
             nonlocal calls
             calls += 1
-            if calls <= 6:
+            if calls <= 5:
                 return 10.0
             return 0.0
 
@@ -207,7 +207,7 @@ class TestSizeFailsafePriority:
         monkeypatch: pytest.MonkeyPatch,
     ) -> None:
         """When the DB stays over limit through every tier, deletion proceeds debug log records
-        -> listener misses -> framework executions -> blocking events -> api writes -> app executions,
+        -> listener misses -> framework executions -> blocking events -> app executions with their api writes,
         in that order, and stops there — INFO-and-above log records are never deleted however far over
         the limit the DB stays.
         """
@@ -235,7 +235,7 @@ class TestSizeFailsafePriority:
             stripped = sql.strip()
             if stripped.startswith("DELETE FROM executions") and args and args[0] and SOURCE_TIER_FRAMEWORK in args[0]:
                 delete_order.append("framework executions")
-            elif stripped.startswith("DELETE FROM executions") and args and args[0] and SOURCE_TIER_APP in args[0]:
+            elif stripped.startswith("DELETE FROM executions") and "'app'" in stripped:
                 delete_order.append("app executions")
             elif stripped.startswith("DELETE FROM blocking_events"):
                 delete_order.append("blocking events")
@@ -265,7 +265,7 @@ class TestSizeFailsafePriority:
             "listener misses",
             "framework executions",
             "blocking events",
-            "api writes",
+            "api writes",  # of the runs deleted next, in one transaction
             "app executions",
         ]
 
@@ -279,7 +279,7 @@ class TestSizeFailsafePriority:
         retention_service: DatabaseService,
     ) -> None:
         """blocking_events (priority 3) drains after listener misses (1) and framework executions (2)
-        and before api writes (4) and app executions (5).
+        and before app executions and their api writes (4).
         """
         now = time.time()
         for i in range(3):
@@ -302,4 +302,4 @@ class TestSizeFailsafePriority:
 
         assert await count_rows(db, "blocking_events") == 0  # drained at priority 3
 
-        assert await count_rows(db, "executions", source_tier="app") == 1  # priority 5 never reached
+        assert await count_rows(db, "executions", source_tier="app") == 1  # priority 4 never reached

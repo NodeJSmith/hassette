@@ -25,7 +25,7 @@ def fixed_now(monkeypatch: pytest.MonkeyPatch) -> None:
 
 def response(**overrides: object) -> dict:
     model = TimelineResponse.model_validate(
-        {"entries": [], "live_losses": {}, "heartbeat_interval_seconds": 30.0, **overrides}
+        {"entries": [], "losses": [], "heartbeat_interval_seconds": 30.0, **overrides}
     )
     return model.model_dump(mode="json")
 
@@ -57,7 +57,7 @@ def test_prints_oldest_first_with_notes(cli_client_factory: CLIClientFactory) ->
         ),
         TimelineSessionEnd(ts=100.0, session_id=1, end="unclean"),
     ]
-    body = response(entries=entries, live_losses={"api_write_record.dropped": 2})
+    body = response(entries=entries, losses=[{"name": "Runs not saved", "count": 2}])
     client = client_answering(cli_client_factory, body)
 
     stdout, stderr = (runner.stdout(client, cmd_timeline), runner.stderr(client, cmd_timeline))
@@ -65,7 +65,17 @@ def test_prints_oldest_first_with_notes(cli_client_factory: CLIClientFactory) ->
     assert stdout.index("session_end") < stdout.index("session_start")
     notes = " ".join(stderr.split())
     assert "The crash came up to 30s later" in notes
-    assert "dropped 2 records" in notes
+    assert "Runs not saved: 2" in notes
+
+
+def test_says_when_losses_could_not_be_checked(cli_client_factory: CLIClientFactory) -> None:
+    client = client_answering(cli_client_factory, response(losses=None))
+    assert "couldn't check whether any history was lost" in " ".join(runner.stderr(client, cmd_timeline).split())
+
+
+def test_says_when_the_size_limit_removed_history(cli_client_factory: CLIClientFactory) -> None:
+    client = client_answering(cli_client_factory, response(removed_before=100.0))
+    assert "was removed to stay under the size limit" in " ".join(runner.stderr(client, cmd_timeline).split())
 
 
 def test_instance_without_app_is_a_usage_error(cli_client_factory: CLIClientFactory) -> None:
