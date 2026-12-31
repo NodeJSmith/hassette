@@ -1,4 +1,4 @@
-"""Value comparison, ``where=`` clause normalization, and the check that rejects async callables in predicates."""
+"""Value comparison, ``where=`` normalization, and the checks that reject unusable conditions and async predicates."""
 
 import typing
 from inspect import isawaitable
