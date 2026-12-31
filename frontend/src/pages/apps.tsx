@@ -7,6 +7,7 @@ import { Dropdown, type DropdownOption } from "@/components/new-look/dropdown";
 import { FilterRow, SearchBox } from "@/components/new-look/filter-row";
 import { Headline } from "@/components/new-look/headline";
 import { MAIN_PILL_CLASS, NewLookPage, PageTitle, PILL_CLASS } from "@/components/new-look/new-look-page";
+import { OutageStrip } from "@/components/new-look/outage-strip";
 import { NothingMatches } from "@/components/new-look/panel";
 import { ErrorAlert } from "@/components/shared/error-alert";
 import { ReloadAllButton } from "@/components/shared/reload-all-button";
@@ -24,7 +25,6 @@ import { clockTime, dayName, momentText } from "@/utils/day-time";
 
 import { DeviceCallList } from "./apps-calls";
 import { APP_STATES, type AppsSort, type AppState, compareApps, hasState, headlineFor, toAppItem } from "./apps-model";
-import { AppsOutage } from "./apps-outage";
 import { AppsTable, searchText } from "./apps-table";
 
 /** How often the grid re-asks while an enrichment failure is on screen; a healthy grid doesn't poll. */
@@ -158,7 +158,7 @@ export function AppsPage() {
           </ul>
         )}
       </Headline>
-      <AppsOutage nowMs={nowMs} />
+      <OutageStrip nowMs={nowMs} />
       {items.length > 0 && (
         <>
           <FilterRow>
@@ -181,8 +181,8 @@ export function AppsPage() {
             <SearchBox
               value={search}
               onChange={(value) => qp.set({ search: value || null })}
-              placeholder="Search apps or devices"
-              label="Search apps, activity and devices"
+              placeholder="Search apps or entities"
+              label="Search apps, activity and entities"
               testId="apps-search"
             />
           </FilterRow>

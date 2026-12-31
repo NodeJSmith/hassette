@@ -33,7 +33,7 @@ interface JumpToProps {
   mainContentId: string;
 }
 
-/** "Jump to": apps, handlers, jobs, called devices, pages and actions, from one search. */
+/** "Jump to": apps, handlers, jobs, called entities, pages and actions, from one search. */
 export function JumpTo({ open, onClose, mainContentId }: JumpToProps) {
   // Nothing triggers this dialog as far as Radix knows, so where focus goes back to is kept here.
   const opener = useRef<Element | null>(null);
@@ -70,7 +70,7 @@ export function JumpTo({ open, onClose, mainContentId }: JumpToProps) {
           onCloseAutoFocus={returnFocus}
         >
           <DialogTitle className="sr-only">Jump to</DialogTitle>
-          <DialogDescription className="sr-only">Find an app, handler, job, device, page or action</DialogDescription>
+          <DialogDescription className="sr-only">Find an app, handler, job, entity, page or action</DialogDescription>
           {/* Mounted only while open, so it starts blank and fetches nothing until then. */}
           <JumpSearch onClose={onClose} onAsk={setAsking} />
         </DialogContent>
@@ -149,23 +149,23 @@ function JumpSearch({ onClose, onAsk }: { onClose: () => void; onAsk: (item: Jum
     return () => cancelAnimationFrame(frame);
   }, [first, search]);
 
-  // Only a search looks through handlers, jobs and devices.
+  // Only a search looks through handlers, jobs and entities.
   const loading = search !== "" && (devices.isFetching || listeners.isPending || jobs.isPending);
   const failed = [
     ...(search !== "" && (listeners.isError || jobs.isError) ? ["handlers and jobs"] : []),
-    ...(search !== "" && devices.isError ? ["devices"] : []),
+    ...(search !== "" && devices.isError ? ["entities"] : []),
   ];
 
   return (
     <Command
-      label="Jump to an app, handler, job, device or page"
+      label="Jump to an app, handler, job, entity or page"
       shouldFilter={false}
       value={picked}
       onValueChange={setPicked}
       className="bg-transparent text-[var(--look-ink)]"
     >
       <CommandInput
-        placeholder="Jump to an app, handler or device"
+        placeholder="Jump to an app, handler or entity"
         value={query}
         onValueChange={setQuery}
         data-testid="jump-input"

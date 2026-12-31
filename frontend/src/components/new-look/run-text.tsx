@@ -2,10 +2,10 @@ import type { ReactNode } from "react";
 
 import type { ApiWrite } from "@/api/endpoints";
 import { lastDotSegment } from "@/utils/format";
-import { calledParts, type EntityName, type Sentence } from "@/utils/run-description";
+import { calledParts, capitalized, type EntityName, type Sentence } from "@/utils/run-description";
 
-/** A device or value inside a sentence. */
-export function Device({ children }: { children: ReactNode }) {
+/** An entity's name inside a sentence. */
+export function Entity({ children }: { children: ReactNode }) {
   return <b className="font-semibold text-[var(--look-ink)]">{children}</b>;
 }
 
@@ -18,7 +18,7 @@ export function Flag({ tone, children }: { tone: "bad" | "warn"; children: React
   );
 }
 
-/** A sentence's plain, code, device and change pieces, each in its own style. */
+/** A sentence's plain, code, entity and change pieces, each in its own style. */
 export function SentenceText({ sentence }: { sentence: Sentence }) {
   return (
     <>
@@ -27,7 +27,7 @@ export function SentenceText({ sentence }: { sentence: Sentence }) {
         const key = index;
         if (typeof piece === "string") return <span key={key}>{piece}</span>;
         if ("code" in piece) return <code key={key}>{piece.code}</code>;
-        if ("device" in piece) return <Device key={key}>{piece.device}</Device>;
+        if ("entity" in piece) return <Entity key={key}>{piece.entity}</Entity>;
         return (
           <b key={key} className="font-medium text-[var(--look-ink)]">
             {piece.change}
@@ -47,14 +47,10 @@ interface CalledProps {
   startsLine?: boolean;
 }
 
-/** What calls did, naming up to two devices: "called `light.turn_off` on **Stair ceiling**". */
+/** What calls did, naming up to two entities: "called `light.turn_off` on **Stair ceiling**". */
 export function Called({ calls, callCount, name, startsLine = false }: CalledProps) {
   const sentence = calledParts(calls, callCount ?? calls.length, name);
   return <SentenceText sentence={startsLine ? capitalized(sentence) : sentence} />;
-}
-
-function capitalized([first, ...rest]: Sentence): Sentence {
-  return typeof first === "string" ? [first.charAt(0).toUpperCase() + first.slice(1), ...rest] : [first, ...rest];
 }
 
 /** The handler or job method that ran, as code. */

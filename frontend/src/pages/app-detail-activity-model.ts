@@ -2,14 +2,14 @@
 
 import type { AppRun, TimelineEntry } from "@/api/endpoints";
 import { dayLabel } from "@/utils/day-time";
-import { type EntityName, sentenceText, triggerSentence } from "@/utils/run-description";
+import { type EntityName, isFailedRun, sentenceText, triggerSentence } from "@/utils/run-description";
 import { DOWN_STATUSES } from "@/utils/status";
 
 export type RunEntry = Extract<TimelineEntry, { type: "run" }>;
 export type MissEntry = Extract<TimelineEntry, { type: "near_miss" }>;
 
 export type ActivityRow =
-  /** One run, or quick repeats of the same one, newest first. */
+  /** One run, or quick repeats of the same one, newest first. A folded failure is the latest run, with `repeats`. */
   | { kind: "run"; key: string; ts: number; runs: RunEntry[] }
   | { kind: "miss"; key: string; ts: number; entry: MissEntry }
   /** Something that happened to the app or to Hassette, which has nothing to open. */
@@ -23,6 +23,16 @@ const RESTART_SECONDS = 120;
 export function runKey(run: AppRun): string {
   const { execution } = run;
   return execution.execution_id ?? `${execution.listener_id}-${execution.job_id}-${execution.execution_start_ts}`;
+}
+
+/** Whether two runs failed the same way, as the server's `fold_failures` decides it. */
+export function sameFailure(a: RunEntry, b: RunEntry): boolean {
+  return isFailedRun(a.run) && failureKey(a) === failureKey(b);
+}
+
+function failureKey({ instance_name: instance, run: { handler, execution } }: RunEntry): string {
+  const { status, error_type: type, error_message: message } = execution;
+  return JSON.stringify(["failure", instance, handler.kind, handler.handler_method, status, type, message]);
 }
 
 function sameRun(a: RunEntry, b: RunEntry, name: EntityName): boolean {
@@ -101,15 +111,21 @@ export function activityRows(entries: readonly TimelineEntry[], name: EntityName
     .filter((e) => e.type === "session_start" && typeof e.previous_stopped_at === "number")
     .map((e) => e.ts);
   const rows: ActivityRow[] = [];
+  const keys = new Set<string>();
   for (const entry of entries) {
     if (entry.type === "write") continue;
     if (entry.type === "run") {
       const last = rows[rows.length - 1];
       if (last?.kind === "run" && last.ts - entry.ts <= REPEAT_SECONDS && sameRun(last.runs[0], entry, name)) {
         last.runs.push(entry);
+        // Named by its oldest run, so the row stays open when another repeat arrives.
+        if (!last.runs[0].repeats) last.key = runKey(entry.run);
         continue;
       }
-      rows.push({ kind: "run", key: runKey(entry.run), ts: entry.ts, runs: [entry] });
+      // A folded failure's latest run changes each time it fails again, so what it failed with names the row.
+      const key = entry.repeats && !keys.has(failureKey(entry)) ? failureKey(entry) : runKey(entry.run);
+      keys.add(key);
+      rows.push({ kind: "run", key, ts: entry.ts, runs: [entry] });
       continue;
     }
     if (entry.type === "near_miss") {

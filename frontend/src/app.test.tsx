@@ -408,7 +408,7 @@ describe("App — Jump to", () => {
     expect(await screen.findByText("Nothing matches “zzz”.")).toBeDefined();
   });
 
-  it("says so when the device search fails", { timeout: 15_000 }, async () => {
+  it("says so when the entity search fails", { timeout: 15_000 }, async () => {
     const user = userEvent.setup();
     server.use(http.get("/api/calls/devices", () => new HttpResponse(null, { status: 503 })));
     render(<App />);
@@ -417,7 +417,7 @@ describe("App — Jump to", () => {
     await user.type(await screen.findByTestId("jump-input"), "zzz");
 
     // The query retries a server error twice before giving up.
-    expect(await screen.findByText("Couldn't search devices.", {}, { timeout: 8000 })).toBeDefined();
+    expect(await screen.findByText("Couldn't search entities.", {}, { timeout: 8000 })).toBeDefined();
   });
 
   it("does not fetch registrations until it opens", async () => {

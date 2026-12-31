@@ -19,6 +19,7 @@ export type TimelineEntry = TimelineResponse["entries"][number];
 export type TimelineEntryType = TimelineEntry["type"];
 export type TimelineCounts = components["schemas"]["TimelineCountsResponse"];
 export type TimelineHandlerCounts = components["schemas"]["TimelineHandlerCounts"];
+export type FailureRepeat = components["schemas"]["FailureRepeatResponse"];
 export type ExecutionDetail = components["schemas"]["ExecutionDetailResponse"];
 export type ApiWrite = components["schemas"]["ApiWrite"];
 export type EntityNames = components["schemas"]["EntityNamesResponse"];
@@ -111,6 +112,12 @@ export const getAppJobs = (appKey: string, instanceName?: string, since?: number
     signal,
   });
 
+/** The newest run of each handler and job, newest first, with the calls it made. */
+export const getLastRuns = (appKey: string, instanceName?: string, since?: number | null, signal?: AbortSignal) =>
+  apiFetch<AppRun[]>(buildUrl(`${telemetryAppPath(appKey)}/last-runs`, { instance_name: instanceName, since }), {
+    signal,
+  });
+
 export const getDiagnosticsHistory = (since?: number | null, signal?: AbortSignal) =>
   apiFetch<DiagnosticsHistory>(buildUrl("/diagnostics/history", { since }), { signal });
 
@@ -173,6 +180,8 @@ export interface TimelineQuery {
   /** False leaves out an interval job's successful runs with no refused call. */
   routine?: boolean;
   missReason?: "filter";
+  /** List only the newest of identical failures, with how many there are in its `repeats`. */
+  foldFailures?: boolean;
   limit?: number;
   cursor?: string | null;
 }
@@ -187,6 +196,7 @@ export const getTimeline = (query: TimelineQuery, signal?: AbortSignal) => {
   if (query.search) params.set("search", query.search);
   if (query.routine !== undefined) params.set("routine", String(query.routine));
   if (query.missReason) params.set("miss_reason", query.missReason);
+  if (query.foldFailures) params.set("fold_failures", "true");
   if (query.limit !== undefined) params.set("limit", String(query.limit));
   if (query.cursor) params.set("cursor", query.cursor);
   return apiFetch<TimelineResponse>(`/timeline?${params.toString()}`, { signal });
@@ -212,6 +222,12 @@ export const getExecutionDetail = (executionId: string, signal?: AbortSignal, au
     buildUrl(`/executions/${encodeURIComponent(executionId)}`, { limit: EXECUTION_DETAIL_MAX, author }),
     { signal },
   );
+
+/** One of the failures identical to a run's, the `nth` counted from the oldest as 1. */
+export const getFailureRepeat = (executionId: string, nth: number, since: number | null, signal?: AbortSignal) =>
+  apiFetch<FailureRepeat>(buildUrl(`/executions/${encodeURIComponent(executionId)}/repeats`, { nth, since }), {
+    signal,
+  });
 
 /** Debug logging for every instance of an app, or for one. */
 export const setDebugCapture = (appKey: string, instanceName: string | undefined, enabled: boolean) => {

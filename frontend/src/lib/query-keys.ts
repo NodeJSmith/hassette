@@ -25,6 +25,8 @@ export const queryKeys = {
     prefix: () => ["device-calls"] as const,
   },
   executionDetail: (executionId: string, author?: "all") => ["execution-detail", executionId, author ?? null] as const,
+  failureRepeat: (executionId: string, nth: number | null, since: number | null) =>
+    ["failure-repeat", executionId, nth, since] as const,
   timeline: {
     base: (appKey: string, instanceName: string | undefined, filters: readonly unknown[]) =>
       ["timeline", appKey, instanceName ?? null, ...filters] as const,
@@ -44,6 +46,10 @@ export const queryKeys = {
   appJobs: {
     base: (appKey: string, instanceName: string | undefined) => ["app-jobs", appKey, instanceName ?? null] as const,
     prefix: (appKey: string) => ["app-jobs", appKey] as const,
+  },
+  lastRuns: {
+    base: (appKey: string, instanceName: string | undefined) => ["last-runs", appKey, instanceName ?? null] as const,
+    prefix: (appKey: string) => ["last-runs", appKey] as const,
   },
   restarts: () => ["restarts"] as const,
   diagnosticsDatabase: () => ["diagnostics-database"] as const,

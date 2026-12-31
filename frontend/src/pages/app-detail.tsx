@@ -7,6 +7,7 @@ import {
   getAppJobs,
   getAppListeners,
   getExecutionDetail,
+  getLastRuns,
   getTimeline,
   type JobData,
   type ListenerData,
@@ -17,6 +18,7 @@ import { BackLink } from "@/components/layout/back-link";
 import { LazyLogView } from "@/components/logs/lazy-log-view";
 import { Headline } from "@/components/new-look/headline";
 import { NewLookPage } from "@/components/new-look/new-look-page";
+import { OutageStrip } from "@/components/new-look/outage-strip";
 import { NothingMatches } from "@/components/new-look/panel";
 import { SentenceText } from "@/components/new-look/run-text";
 import { Tabs } from "@/components/new-look/tabs";
@@ -142,6 +144,11 @@ export function AppDetailPage({ params }: Props) {
     (since, signal) => getAppJobs(appKey, instanceName, since, signal),
     { placeholderData: keepPreviousData },
   );
+  const lastRuns = useScopedQuery(
+    queryKeys.lastRuns.base(appKey, instanceName),
+    (since, signal) => getLastRuns(appKey, instanceName, since, signal),
+    { placeholderData: keepPreviousData },
+  );
   const failed = useScopedQuery(
     queryKeys.timeline.base(appKey, instanceName, ["failed"]),
     (since, signal) =>
@@ -175,6 +182,7 @@ export function AppDetailPage({ params }: Props) {
     useQueryInvalidator(execution, isExecutionDefined, queryKey, REFRESH_DEBOUNCE_MS, REFRESH_MAX_WAIT_MS);
   useRefreshOnRun(queryKeys.appListeners.prefix(appKey));
   useRefreshOnRun(queryKeys.appJobs.prefix(appKey));
+  useRefreshOnRun(queryKeys.lastRuns.prefix(appKey));
   useRefreshOnRun(queryKeys.timeline.prefix(appKey));
   useRefreshOnRun(queryKeys.timelineCounts.prefix(appKey));
 
@@ -235,7 +243,7 @@ export function AppDetailPage({ params }: Props) {
     queryParams.set({ handler: merged.handler, show: merged.show.join(","), search: merged.search });
   };
 
-  const statuses = lines.map((line) => ({ name: line.name, ...lineStatus(line) }));
+  const statuses = lines.map((line) => ({ name: line.name, method: line.method, ...lineStatus(line) }));
   const lastRun = statuses
     .flatMap((status) => (status.lastRun === null ? [] : [{ name: status.name, ts: status.lastRun }]))
     .sort((a, b) => b.ts - a.ts)[0];
@@ -248,7 +256,7 @@ export function AppDetailPage({ params }: Props) {
     {
       notWorking,
       problem,
-      failedRuns: statuses.reduce((sum, status) => sum + status.failed, 0),
+      runs: statuses.find(({ method }) => method === problem?.entry?.run.handler.handler_method) ?? null,
       lastRun: lastRun ?? null,
       stopped: stoppedReason(manifest, state),
       range,
@@ -299,25 +307,37 @@ export function AppDetailPage({ params }: Props) {
               <Headline
                 tone={headline.tone}
                 title={headline.title}
-                detail={headline.detail.length > 0 && <SentenceText sentence={headline.detail} />}
+                detail={
+                  (headline.detail.length > 0 || headline.count) && (
+                    <>
+                      <SentenceText sentence={headline.detail} />
+                      {headline.count && <span className="block">{headline.count}</span>}
+                    </>
+                  )
+                }
+                footer={
+                  traceback && (
+                    <>
+                      <button
+                        type="button"
+                        className={TEXT_LINK_CLASS}
+                        aria-expanded={showTraceback}
+                        onClick={() => setShowTraceback(!showTraceback)}
+                      >
+                        {showTraceback ? "Hide traceback" : "Show traceback"}
+                      </button>
+                      {showTraceback && <Traceback text={traceback} className="mt-2 bg-[var(--look-panel)]" />}
+                    </>
+                  )
+                }
               />
             )}
-            {traceback && (
-              <div className="-mt-3 mb-4">
-                <button
-                  type="button"
-                  className={TEXT_LINK_CLASS}
-                  aria-expanded={showTraceback}
-                  onClick={() => setShowTraceback(!showTraceback)}
-                >
-                  {showTraceback ? "Hide traceback" : "Show traceback"}
-                </button>
-                {showTraceback && <Traceback text={traceback} className="mt-2 bg-[var(--look-panel)]" />}
-              </div>
-            )}
+            <OutageStrip nowMs={nowMs} />
             {lines.length > 0 ? (
               <HandlerLines
                 lines={lines}
+                lastRuns={lastRuns.data}
+                lastRunsFailed={lastRuns.isError}
                 name={name}
                 nowMs={nowMs}
                 picked={filters.handler}
@@ -350,6 +370,7 @@ export function AppDetailPage({ params }: Props) {
               filters={filters}
               onFilter={setFilters}
               pinned={pinned}
+              pinnedByLink={execId !== undefined}
               allInstances={allInstances}
             />
           </>

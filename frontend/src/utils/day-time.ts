@@ -66,3 +66,9 @@ export function nextRunAt(ts: number, nowMs: number): string {
 export function dayAtTime(ts: number, nowMs: number, time: string): string {
   return `${dayLabel(ts, nowMs).replace(/^(Today|Yesterday)$/, (day) => day.toLowerCase())} at ${time}`;
 }
+
+/** "at 3:22:09 PM" today, else "yesterday at 3:22:09 PM" or "on Dec 24 at 3:22:09 PM". */
+export function whenWords(ts: number, nowMs: number): string {
+  const time = clockTimeSeconds(ts);
+  return dayName(ts, nowMs) === "Today" ? `at ${time}` : momentText(ts, nowMs, time);
+}

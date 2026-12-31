@@ -42,6 +42,18 @@ describe("triggerSentence", () => {
     expect(sentenceText(triggerSentence(run, name))).toBe("zha_event was sent");
   });
 
+  it("names the attribute the handler watches, since the recorded state may not have changed", () => {
+    const run = stateChange("light.hall", "on", "on");
+    expect(sentenceText(triggerSentence(run, name, "brightness"))).toBe("Hall's brightness attribute changed");
+  });
+
+  it("shows an entity with no name by its id, in code", () => {
+    expect(triggerSentence(stateChange("sensor.attic", null, "20"), name)).toEqual([
+      { code: "sensor.attic" },
+      " is 20",
+    ]);
+  });
+
   it("says a manual run was started by hand", () => {
     const run = createAppRun({ execution: createExecution("job", { trigger_mode: "manual" }) });
     expect(sentenceText(triggerSentence(run, name))).toBe("Started by hand");
@@ -54,7 +66,7 @@ describe("scheduleSentence", () => {
     ["every", "300s", "Every 5 minutes"],
     ["every", "60s", "Every minute"],
     ["every", "90s", "Every 90 seconds"],
-    ["after", "7200s", "2 hours after it was scheduled"],
+    ["after", "7200s", "Once, after 2 hours"],
     ["daily", "06:30", "At 6:30 AM every day"],
     ["once", "18:00", "Once at 6:00 PM"],
     ["once", "2026-01-05T00:15:00-06:00[America/Chicago]", "Once at 12:15 AM"],
@@ -65,7 +77,7 @@ describe("scheduleSentence", () => {
     ["entity_time", "light.porch -1800s daily", "30 minutes before the time in Porch"],
     ["entity_time", "light.porch", "At the time in Porch"],
     ["entity_time", "light.porch +1800s", "30 minutes after the time in Porch"],
-    ["entity_time", "light.porch.next_dawn daily", "At the time in Porch"],
+    ["entity_time", "light.porch.next_dawn daily", "At the time in Porch's next_dawn attribute"],
   ])("puts %s %s into words", (label, detail, expected) => {
     expect(sentenceText(scheduleSentence(label, detail, name))).toBe(expected);
   });
@@ -78,15 +90,15 @@ describe("scheduleSentence", () => {
 describe("calledParts", () => {
   const call = (id: string, operation = "light.turn_off") => createApiWrite({ operation, target: { entity_id: [id] } });
 
-  it("names the action and the device", () => {
+  it("names the action and the entity", () => {
     expect(sentenceText(calledParts([call("light.stair_ceiling")], 1, name))).toBe(
       "called light.turn_off on Stair ceiling",
     );
   });
 
-  it("names two devices and counts the rest, once per repeated call", () => {
+  it("names two entities and counts the rest, once per repeated call", () => {
     const calls = ["light.hall", "light.porch", "light.landing", "light.hall"].map((id) => call(id));
-    expect(sentenceText(calledParts(calls, 4, name))).toBe("called light.turn_off on Hall, Porch and 1 other device");
+    expect(sentenceText(calledParts(calls, 4, name))).toBe("called light.turn_off on Hall, Porch and 1 other");
   });
 
   it("counts other actions and the calls the server left out", () => {

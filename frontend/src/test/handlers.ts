@@ -118,6 +118,8 @@ export const handlers = [
     return HttpResponse.json<JobSummary[]>([]);
   }),
 
+  http.get("/api/telemetry/app/:app_key/last-runs", () => HttpResponse.json<components["schemas"]["AppRun"][]>([])),
+
   // GET /api/telemetry/app/:app_key/health
   http.get("/api/telemetry/app/:app_key/health", () => {
     return HttpResponse.json<AppHealth>(createAppHealth());

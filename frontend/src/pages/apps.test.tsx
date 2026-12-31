@@ -221,7 +221,7 @@ describe("AppsPage", () => {
       serveRestart(OUTAGE_MIN_SECONDS);
       serveApps(createGridEntryFor("a"));
       const { findByTestId } = renderPage();
-      expect((await findByTestId("apps-outage")).textContent).toMatch(/^Hassette was down from .+ to .+M\. Handlers/);
+      expect((await findByTestId("outage")).textContent).toMatch(/^Hassette was down from .+ to .+M\. Handlers/);
     });
 
     it("leaves out an ordinary restart", async () => {
@@ -230,7 +230,7 @@ describe("AppsPage", () => {
       const { findByTestId, queryByTestId } = renderPage();
       await findByTestId("app-row-a");
       await new Promise((resolve) => setTimeout(resolve, 50));
-      expect(queryByTestId("apps-outage")).toBeNull();
+      expect(queryByTestId("outage")).toBeNull();
     });
   });
 

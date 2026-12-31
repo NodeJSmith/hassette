@@ -3,8 +3,8 @@
 import type { ApiWrite, TimelineEntry } from "@/api/endpoints";
 import type { HeadlineTone } from "@/components/new-look/headline";
 import { refusalReason, unnamedCaller } from "@/components/new-look/run-text";
-import { clockTimeSeconds, dayName, momentText } from "@/utils/day-time";
-import { lastDotSegment, pluralize, sentenceEnd } from "@/utils/format";
+import { whenWords } from "@/utils/day-time";
+import { lastDotSegment, sentenceEnd } from "@/utils/format";
 import { calledParts, type EntityName, isRefused, type Sentence } from "@/utils/run-description";
 
 import type { RunEntry } from "./app-detail-activity-model";
@@ -21,8 +21,8 @@ export interface HeadlineInput {
   /** The app, or the picked instance, isn't up. */
   notWorking: NotWorking | null;
   problem: Problem | null;
-  /** Failed and timed-out runs in the range. */
-  failedRuns: number;
+  /** Every run in the range of the handler or job `problem` is about, and how many failed or timed out. */
+  runs: { total: number; failed: number } | null;
   /** The handler or job that ran last in the range. */
   lastRun: { name: string; ts: number } | null;
   /** Why it isn't running, when it was stopped or turned off rather than broke. */
@@ -35,12 +35,8 @@ export interface HeadlineText {
   tone: HeadlineTone;
   title: string;
   detail: Sentence;
-}
-
-/** "at 3:22:09 PM" today, else "yesterday at 3:22:09 PM" or "on Dec 24 at 3:22:09 PM". */
-export function whenWords(ts: number, nowMs: number): string {
-  const time = clockTimeSeconds(ts);
-  return dayName(ts, nowMs) === "Today" ? `at ${time}` : momentText(ts, nowMs, time);
+  /** How many runs failed, when the title's isn't the only one. */
+  count?: string;
 }
 
 /** The latest failed run, else the latest refused call, from the two lookups the page makes for them. */
@@ -79,8 +75,14 @@ function errorSentence(type: string | null | undefined, message: string | null |
   return detail;
 }
 
+function failedCount({ total, failed }: { total: number; failed: number }): string | undefined {
+  if (total < 2 || failed === 0) return undefined;
+  if (failed === total) return failed === 2 ? "Both runs failed." : `All ${failed} runs failed.`;
+  return `${failed} of ${total} runs failed.`;
+}
+
 export function headlineFor(input: HeadlineInput, name: EntityName, nowMs: number): HeadlineText {
-  const { notWorking, problem, failedRuns, lastRun, stopped, range } = input;
+  const { notWorking, problem, runs, lastRun, stopped, range } = input;
   if (notWorking) {
     const { title, message, errorType } = notWorking;
     return { tone: "bad", title, detail: errorSentence(errorType, message && sentenceEnd(message)) };
@@ -88,13 +90,12 @@ export function headlineFor(input: HeadlineInput, name: EntityName, nowMs: numbe
   if (problem?.kind === "failed") {
     const { execution, handler } = problem.entry.run;
     const verb = execution.status === "timed_out" ? "timed out" : "failed";
-    const detail = errorSentence(execution.error_type, execution.error_message);
-    if (failedRuns > 1)
-      detail.push(`${detail.length > 0 ? ". " : ""}The latest of ${pluralize(failedRuns, "failed run")}.`);
+    const { error_type: errorType, error_message: message } = execution;
     return {
       tone: "bad",
       title: `${lastDotSegment(handler.handler_method)} ${verb} ${whenWords(execution.execution_start_ts, nowMs)}.`,
-      detail,
+      detail: errorSentence(errorType, message && sentenceEnd(message)),
+      count: runs ? failedCount(runs) : undefined,
     };
   }
   if (problem?.kind === "refused") {

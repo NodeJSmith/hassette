@@ -4,7 +4,7 @@ import { TEXT_LINK_CLASS } from "./text-link";
 
 export interface NotListedItem {
   key: string;
-  /** The count and what it counts: "57 lines from Hassette itself", or "12 of `handler_a`". */
+  /** The count and what it counts: "57 lines from Hassette itself". */
   text: ReactNode;
   /** Lists what was counted. */
   onSelect: () => void;
@@ -12,16 +12,14 @@ export interface NotListedItem {
 
 interface NotListedProps {
   items: readonly NotListedItem[];
-  /** Words about the whole line, before the first count: "routine runs with no problems". */
-  lead?: string;
 }
 
 /** The line above a list that counts what it leaves out. Nothing left out, nothing shown. */
-export function NotListed({ items, lead }: NotListedProps) {
+export function NotListed({ items }: NotListedProps) {
   if (items.length === 0) return null;
   return (
     <p className="mt-0 mb-2.5 text-[15px] text-[var(--look-ink-dim)]" data-testid="not-listed">
-      Not listed: {lead && `${lead}, `}
+      Not listed:{" "}
       {items.map((item, index) => (
         <Fragment key={item.key}>
           {index > 0 && (index === items.length - 1 ? " and " : ", ")}

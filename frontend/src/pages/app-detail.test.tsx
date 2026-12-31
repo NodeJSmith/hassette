@@ -19,6 +19,7 @@ import {
 import { renderWithAppState } from "../test/render-helpers";
 import { server } from "../test/server";
 import { AppDetailPage } from "./app-detail";
+import type { RunEntry } from "./app-detail-activity-model";
 
 vi.mock("../components/app-detail/config-tab", () => ({
   ConfigTab: ({ instanceName }: { instanceName?: string }) => <div data-testid="config-tab">{instanceName}</div>,
@@ -40,7 +41,7 @@ const listener = createListener({
   last_invoked_at: NOW - 60,
 });
 
-function run(id: string, ago: number, overrides: Partial<Parameters<typeof createExecution>[1]> = {}): TimelineEntry {
+function run(id: string, ago: number, overrides: Partial<Parameters<typeof createExecution>[1]> = {}): RunEntry {
   return {
     type: "run",
     ts: NOW - ago,
@@ -186,7 +187,7 @@ describe("AppDetailPage", () => {
     const requests = setup();
     renderPage();
 
-    await userEvent.click(await screen.findByRole("button", { name: /on_motion\s*When/ }));
+    await userEvent.click(await screen.findByRole("button", { name: "on_motion" }));
 
     expect(screen.getByTestId("handler-details")).toBeDefined();
     await waitFor(() =>
@@ -198,10 +199,91 @@ describe("AppDetailPage", () => {
     const requests = setup();
     renderPage();
 
-    await userEvent.click(await screen.findByRole("button", { name: /143 of\s*on_motion/ }));
+    expect((await screen.findByTestId("hidden-runs")).textContent).toBe("143 successful on_motion runs hidden. Show");
+    await userEvent.click(screen.getByRole("button", { name: "Show on_motion runs" }));
 
     await waitFor(() => expect(requests.some((q) => q.get("handler") === "app.App.on_motion")).toBe(true));
     expect(requests.find((q) => q.get("include") === "run" && q.has("cursor"))).toBeUndefined();
+  });
+
+  it("says in the table what each handler's newest run called", async () => {
+    setup({ entries: [goodRun] });
+    server.use(http.get("/api/telemetry/app/:app_key/last-runs", () => HttpResponse.json([goodRun.run])));
+    renderPage();
+
+    const row = await screen.findByTestId("handler-line-on_motion");
+    await waitFor(() => expect(row.textContent).toContain("Called light.turn_on on light.hall"));
+  });
+
+  it("says in the table how many runs failed, rather than what they called", async () => {
+    setup({ listeners: [{ ...listener, failed: 2 }] });
+    renderPage();
+
+    const row = await screen.findByTestId("handler-line-on_motion");
+    expect(row.textContent).toContain("2 runs failed");
+    expect(row.textContent).not.toContain("Called");
+    await waitFor(() => expect(screen.getByTestId("headline").textContent).toContain("Both runs failed."));
+  });
+
+  describe("a failure that repeated", () => {
+    const latest = failedRun;
+    const folded = { ...latest, repeats: { count: 77, first_ts: NOW - 3000 } };
+
+    /** Serves the `nth` failure asked for, each with a call of its own, and records what was asked. */
+    function serveRepeats() {
+      const asked: string[] = [];
+      server.use(
+        http.get("/api/executions/:execution_id/repeats", ({ request, params }) => {
+          const nth = Number(new URL(request.url).searchParams.get("nth"));
+          asked.push(`${String(params.execution_id)} ${nth}`);
+          const calls = [createApiWrite({ operation: `light.call_${nth}` })];
+          return HttpResponse.json({ entry: { ...latest, run: { ...latest.run, calls } }, nth, count: 77 });
+        }),
+      );
+      return asked;
+    }
+
+    it("is one row that opens on the latest, and steps to any other", async () => {
+      setup({ entries: [folded] });
+      const asked = serveRepeats();
+      renderPage();
+
+      await waitFor(() => expect(screen.getByTestId("repeat-position").textContent).toContain("Failure 77 of 77"));
+      expect(activityRuns()).toHaveLength(1);
+      expect(activityRuns()[0].textContent).toContain("on_motion failed 77 times");
+
+      await userEvent.click(screen.getByRole("button", { name: "Previous" }));
+      await waitFor(() => expect(screen.getByTestId("opened-run").textContent).toContain("light.call_76"));
+      expect(screen.getByTestId("repeat-position").textContent).toContain("Failure 76 of 77");
+
+      await userEvent.click(screen.getByRole("button", { name: "First" }));
+      await waitFor(() => expect(screen.getByTestId("opened-run").textContent).toContain("light.call_1"));
+      await userEvent.click(screen.getByRole("button", { name: "Latest" }));
+      expect(screen.getByTestId("repeat-position").textContent).toContain("Failure 77 of 77");
+      expect(asked.map((call) => call.split(" ")[1])).toEqual(["76", "1"]);
+    });
+
+    it("asks for nothing past either end", async () => {
+      setup({ entries: [folded] });
+      const asked = serveRepeats();
+      renderPage();
+
+      const next = await screen.findByRole("button", { name: "Next" });
+      expect(next.getAttribute("aria-disabled")).toBe("true");
+      await userEvent.click(next);
+      expect(asked).toEqual([]);
+    });
+  });
+
+  it("opens quick repeats one at a time, the latest first", async () => {
+    setup({ entries: [run("newer", 60), run("older", 62)] });
+    renderPage();
+    await userEvent.click(await waitFor(() => within(activityRuns()[0]).getByRole("button", { expanded: false })));
+
+    expect(screen.getByTestId("repeat-position").textContent).toContain("Run 2 of 2");
+    await userEvent.click(screen.getByRole("button", { name: "Previous" }));
+    expect(screen.getByTestId("repeat-position").textContent).toContain("Run 1 of 2");
+    expect(screen.getAllByTestId("opened-run")).toHaveLength(1);
   });
 
   it("rewrites a handler link to the app's page with that handler picked", async () => {
@@ -272,7 +354,7 @@ describe("AppDetailPage", () => {
     renderPage();
 
     expect(await screen.findByTestId("instance-picker")).toBeDefined();
-    await waitFor(() => expect(activityRuns()[0].textContent).toContain("inst_0."));
+    await waitFor(() => expect(activityRuns()[0].textContent).toContain("inst_0"));
   });
 
   describe("a scheduled job's line", () => {

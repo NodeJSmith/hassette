@@ -1,14 +1,14 @@
 /**
  * Puts a recorded run into words: what triggered it, what it called, and which icon stands for it. Sentences are
- * returned as pieces, because a device, a name from code and plain words are each styled differently.
+ * returned as pieces, because an entity, a name from code and plain words are each styled differently.
  */
 
 import type { ApiWrite, AppRun } from "@/api/endpoints";
 
 import { durationWords, pluralize, wholeUnit } from "./format";
 
-/** A piece of a sentence: plain words, a name from code, a device, or the state change that triggered a run. */
-export type SentencePiece = string | { code: string } | { device: string } | { change: string };
+/** A piece of a sentence: plain words, a name from code, an entity's name, or the state change that triggered a run. */
+export type SentencePiece = string | { code: string } | { entity: string } | { change: string };
 export type Sentence = SentencePiece[];
 
 /** An entity's friendly name, or its id when it has none. */
@@ -25,18 +25,32 @@ const REFUSED_OUTCOMES: ReadonlySet<ApiWrite["outcome"]> = new Set([
   "unresolved",
   "not_sent",
 ]);
-const MAX_NAMED_DEVICES = 2;
+const MAX_NAMED_TARGETS = 2;
 const MAX_VALUE_LENGTH = 40;
 
-export const HASSETTE_EVENTS: Record<string, string> = {
-  "hassette.event.websocket_connected": "Home Assistant connected",
-  "hassette.event.websocket_disconnected": "Home Assistant disconnected",
-  "hassette.event.integration_command": "A button or switch was used in Home Assistant",
-  "hassette.event.app_state_changed": "An app changed status",
-  "hassette.event.service_status": "A service changed status",
-  "hassette.event.file_watcher": "Files changed",
-  "hassette.event.app_load_completed": "Apps finished loading",
+/** Events with words of their own: `happens` for what a handler waits for, `happened` for what started a run. */
+export const KNOWN_EVENTS: Record<string, { happens: string; happened: string }> = {
+  "hass.event.homeassistant_started": { happens: "Home Assistant starts", happened: "Home Assistant started" },
+  "hassette.event.websocket_connected": { happens: "Home Assistant connects", happened: "Home Assistant connected" },
+  "hassette.event.websocket_disconnected": {
+    happens: "Home Assistant disconnects",
+    happened: "Home Assistant disconnected",
+  },
+  "hassette.event.integration_command": {
+    happens: "a button or switch is used in Home Assistant",
+    happened: "A button or switch was used in Home Assistant",
+  },
+  "hassette.event.app_state_changed": { happens: "an app changes status", happened: "An app changed status" },
+  "hassette.event.service_status": { happens: "a service changes status", happened: "A service changed status" },
+  "hassette.event.file_watcher": { happens: "files change", happened: "Files changed" },
+  "hassette.event.app_load_completed": { happens: "apps finish loading", happened: "Apps finished loading" },
 };
+
+/** An entity by its friendly name, or by its id in code when it has none. */
+export function entityPiece(entityId: string, name: EntityName): SentencePiece {
+  const entity = name(entityId);
+  return entity === entityId ? { code: entityId } : { entity };
+}
 
 export function isRefused(call: ApiWrite): boolean {
   return REFUSED_OUTCOMES.has(call.outcome);
@@ -65,8 +79,13 @@ export function startIcon(run: RunCause): IconKind {
   return trigger?.entity_id && PRESS_DOMAINS.has(domainOf(trigger.entity_id)) ? "press" : "event";
 }
 
-/** What set a run off. */
-export function triggerSentence(run: RunCause, name: EntityName): Sentence {
+/**
+ * What set a run off.
+ *
+ * @param attribute The attribute its handler watches, if it watches one. A run records only the entity's state, which
+ *   may not have changed, so the sentence names the attribute instead.
+ */
+export function triggerSentence(run: RunCause, name: EntityName, attribute: string | null = null): Sentence {
   const { execution } = run;
   if (execution.trigger_mode === "manual") return ["Started by hand"];
   if (execution.kind === "job") return scheduleSentence(run.trigger_label, run.trigger_detail, name);
@@ -74,17 +93,19 @@ export function triggerSentence(run: RunCause, name: EntityName): Sentence {
   const trigger = execution.trigger;
   const entityId = trigger?.entity_id;
   if (entityId) {
-    const device = name(entityId);
-    if (PRESS_DOMAINS.has(domainOf(entityId))) return [{ device }, " was used"];
+    const entity = entityPiece(entityId, name);
+    if (attribute) return [entity, "'s ", { code: attribute }, " attribute changed"];
+    if (PRESS_DOMAINS.has(domainOf(entityId))) return [entity, " was used"];
     const before = shorten(trigger.old_value);
     const after = shorten(trigger.new_value);
-    if (before !== null && after !== null && before !== after) return [{ change: `${device} ${before} → ${after}` }];
-    if (after !== null) return [{ device }, ` is ${after}`];
-    return [{ device }, before === null ? " changed" : " was removed"];
+    if (before !== null && after !== null && before !== after)
+      return [{ change: `${name(entityId)} ${before} → ${after}` }];
+    if (after !== null) return [entity, ` is ${after}`];
+    return [entity, before === null ? " changed" : " was removed"];
   }
   const topic = trigger?.topic;
   if (!topic) return ["An event arrived"];
-  if (topic in HASSETTE_EVENTS) return [HASSETTE_EVENTS[topic]];
+  if (topic in KNOWN_EVENTS) return [KNOWN_EVENTS[topic].happened];
   return [{ code: topic.replace(/^hass\.event\./, "") }, " was sent"];
 }
 
@@ -102,7 +123,7 @@ export function scheduleSentence(
   if (!detail) return ["On a schedule"];
   const seconds = /^(\d+)s$/.exec(detail);
   if (label === "every" && seconds) return [`Every ${intervalWords(Number(seconds[1]))}`];
-  if (label === "after" && seconds) return [`${durationWords(Number(seconds[1]))} after it was scheduled`];
+  if (label === "after" && seconds) return [`Once, after ${durationWords(Number(seconds[1]))}`];
   if (label === "daily") return [`At ${twelveHour(detail)} every day`];
   if (label === "once") {
     const time = /(?:^|T)(\d{1,2}:\d{2})/.exec(detail);
@@ -112,10 +133,11 @@ export function scheduleSentence(
   if (label === "entity_time") {
     // `EntityTime.trigger_detail` (scheduler/triggers.py): "<entity id>[.<attribute>] [<signed offset>s] [daily]".
     const [source, ...rest] = detail.split(" ");
-    const entityId = source.split(".").slice(0, 2).join(".");
+    const [domain, object, attribute] = source.split(".");
     const offset = rest.map((part) => /^([+-])(\d+)s$/.exec(part)).find((match) => match !== null);
     const lead = offset ? `${durationWords(Number(offset[2]))} ${offset[1] === "-" ? "before" : "after"}` : "At";
-    return [`${lead} the time in `, { device: name(entityId) }];
+    const sentence: Sentence = [`${lead} the time in `, entityPiece(`${domain}.${object}`, name)];
+    return attribute ? [...sentence, "'s ", { code: attribute }, " attribute"] : sentence;
   }
   return ["On the schedule ", { code: detail }];
 }
@@ -153,8 +175,8 @@ function cronSentence(expression: string): Sentence {
   return ["On the schedule ", { code: expression }];
 }
 
-/** The devices a call acted on. A target by area, device or label is named with its kind. */
-export function callDevices(call: ApiWrite, name: EntityName): string[] {
+/** What a call acted on. A target by area, device or label is named with its kind. */
+export function callTargets(call: ApiWrite, name: EntityName): string[] {
   return Object.entries(call.target ?? {}).flatMap(([key, ids]) => {
     if (key === "entity_id") return ids.map(name);
     if (key === "helper_id") return ids;
@@ -184,11 +206,11 @@ function callVerb(call: ApiWrite): Sentence {
   }
 }
 
-/** Kinds whose verb runs straight into the device's name, with no "on". */
-const VERB_TAKES_DEVICE: ReadonlySet<string> = new Set(["set_state", "delete_entity"]);
+/** Kinds whose verb runs straight into the entity's name, with no "on". */
+const VERB_TAKES_TARGET: ReadonlySet<string> = new Set(["set_state", "delete_entity"]);
 
 /**
- * What calls did, naming up to two devices and counting the rest. Repeats of the same call count once. `total` is
+ * What calls did, naming up to two entities and counting the rest. Repeats of the same call count once. `total` is
  * how many calls there were, which can exceed the calls listed; the unlisted ones count as "other calls" one each,
  * repeats included, since nothing is known about them.
  */
@@ -199,21 +221,26 @@ export function calledParts(calls: readonly ApiWrite[], total: number, name: Ent
   ];
   const [first] = distinct;
   const same = distinct.filter((call) => call.kind === first.kind && call.operation === first.operation);
-  const devices = [...new Set(same.flatMap((call) => callDevices(call, name)))];
+  const targets = [...new Set(same.flatMap((call) => callTargets(call, name)))];
   const sentence = callVerb(first);
-  if (devices.length > 0) {
-    sentence.push(VERB_TAKES_DEVICE.has(first.kind) ? " " : " on ");
-    const named = devices.slice(0, MAX_NAMED_DEVICES);
-    const unnamed = devices.length - named.length;
-    named.forEach((device, index) => {
+  if (targets.length > 0) {
+    sentence.push(VERB_TAKES_TARGET.has(first.kind) ? " " : " on ");
+    const named = targets.slice(0, MAX_NAMED_TARGETS);
+    const unnamed = targets.length - named.length;
+    named.forEach((entity, index) => {
       if (index > 0) sentence.push(unnamed > 0 ? ", " : " and ");
-      sentence.push({ device });
+      sentence.push({ entity });
     });
-    if (unnamed > 0) sentence.push(` and ${pluralize(unnamed, "other device")}`);
+    if (unnamed > 0) sentence.push(` and ${pluralize(unnamed, "other")}`);
   }
   const others = distinct.length - same.length + Math.max(0, total - calls.length);
   if (others > 0) sentence.push(`, plus ${pluralize(others, "other call")}`);
   return sentence;
+}
+
+/** The sentence with its first word capitalized, unless it starts with a name. */
+export function capitalized([first, ...rest]: Sentence): Sentence {
+  return typeof first === "string" ? [first.charAt(0).toUpperCase() + first.slice(1), ...rest] : [first, ...rest];
 }
 
 /** The sentence as one plain string, for searching. */
@@ -222,7 +249,7 @@ export function sentenceText(sentence: Sentence): string {
     .map((piece) => {
       if (typeof piece === "string") return piece;
       if ("code" in piece) return piece.code;
-      return "device" in piece ? piece.device : piece.change;
+      return "entity" in piece ? piece.entity : piece.change;
     })
     .join("");
 }

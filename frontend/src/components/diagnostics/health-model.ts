@@ -96,8 +96,8 @@ function partHealth(part: Part, input: HealthInput): PartHealth {
     if (input.starting) return health("bad", "Not connected", "Hassette hasn’t connected yet.", { error: why });
     const since = input.disconnectedSince;
     const text = since
-      ? `Disconnected since ${clockTime(since)}. Device states are from then.`
-      : "Disconnected. Device states are out of date.";
+      ? `Disconnected since ${clockTime(since)}. Entity states are from then.`
+      : "Disconnected. Entity states are out of date.";
     return health("bad", "Not connected", text, { error: why });
   }
   if (part === "History" && input.historyUnreadable) {

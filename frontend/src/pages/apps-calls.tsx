@@ -30,7 +30,7 @@ const REFUSED_FLAGS: Partial<Record<DeviceCall["call"]["outcome"], string>> = {
 };
 
 interface DeviceCallListProps {
-  /** Part of a device's friendly name or entity id. */
+  /** Part of an entity's friendly name or entity id. */
   search: string;
   /** App display names by app key. */
   appNames: ReadonlyMap<string, string>;
@@ -42,11 +42,11 @@ interface DeviceCallListProps {
 
 function heading({ devices }: DeviceCalls, search: string, range: string): string {
   const [device] = devices;
-  const what = devices.length === 1 ? (device.name ?? device.id) : `devices matching “${search}”`;
+  const what = devices.length === 1 ? (device.name ?? device.id) : `entities matching “${search}”`;
   return `Calls to ${what}, ${range}`;
 }
 
-/** The call with the devices the search matched first, since a row names only the first two. */
+/** The call with the entities the search matched first, since a row names only the first two. */
 function matchedFirst(call: DeviceCall["call"], devices: DeviceCalls["devices"]): DeviceCall["call"] {
   const matched = new Set(devices.map((device) => `${device.kind}_id:${device.id}`));
   const isMatched = (key: string, id: string) => matched.has(`${key}:${id}`);
@@ -66,7 +66,7 @@ function CallRow({
 }: {
   entry: DeviceCall;
   appName: string;
-  /** The devices the search matched. With several, the heading leaves open which, so each row has to say. */
+  /** The entities the search matched. With several, the heading leaves open which, so each row has to say. */
   devices: DeviceCalls["devices"];
   name: EntityName;
   nowMs: number;
@@ -114,7 +114,7 @@ function CallRow({
   );
 }
 
-/** Calls to devices whose name matches, for someone who knows what changed but not which app did it. */
+/** Calls to entities whose name matches, for someone who knows what changed but not which app did it. */
 export function DeviceCallList({ search, appNames, name, nowMs, refresh }: DeviceCallListProps) {
   // The search that "Show all" was pressed for, so a new search starts cut short again.
   const [expandedSearch, setExpandedSearch] = useState<string | null>(null);
@@ -144,7 +144,7 @@ export function DeviceCallList({ search, appNames, name, nowMs, refresh }: Devic
   if (error) {
     return (
       <div className="mt-[22px]">
-        <ErrorAlert>Calls to devices couldn't be read.</ErrorAlert>
+        <ErrorAlert>Calls to entities couldn't be read.</ErrorAlert>
       </div>
     );
   }

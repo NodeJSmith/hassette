@@ -20,9 +20,11 @@ interface HeadlineProps {
   children?: ReactNode;
   /** The smaller line under both. */
   detail?: ReactNode;
+  /** What the headline can show on request, such as a traceback. */
+  footer?: ReactNode;
 }
 
-export function Headline({ tone, title, children, detail }: HeadlineProps) {
+export function Headline({ tone, title, children, detail, footer }: HeadlineProps) {
   return (
     <div
       className={cn(
@@ -41,6 +43,7 @@ export function Headline({ tone, title, children, detail }: HeadlineProps) {
           {detail}
         </p>
       )}
+      {footer && <div className="mt-2.5">{footer}</div>}
     </div>
   );
 }
