@@ -47,6 +47,8 @@ jobs:
                         - 'noxfile.py'
                         - 'scripts/**'
                         - 'docker/**'
+                        # tests/unit/test_parts.py compares its table with the server's list
+                        - 'docs/pages/web-ui/diagnostics.md'
                         - '.github/workflows/docker-drift-check.yml'
                         - '.github/workflows/docs-inventory-drift.yml'
                         - '.github/workflows/ha-dev-canary.yml'
