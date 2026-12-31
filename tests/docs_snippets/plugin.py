@@ -119,7 +119,7 @@ def pytest_make_collect_report(
     """Undo the state classes a snippet registers when it is imported.
 
     A snippet can define its own class for a domain such as ``light``. Left registered, it would replace Hassette's
-    class in every other snippet's test.
+    class in every other snippet's test. The snippet's own tests run without its classes too.
     """
     if not isinstance(collector, pytest.Module):
         return (yield)
@@ -141,7 +141,9 @@ def pytest_pycollect_makemodule(module_path: Path) -> None:
     """Give a snippet that imports ``.my_states`` that module, in the package pytest imports the snippet into."""
     if "from .my_states import" in module_path.read_text(encoding="utf-8"):
         package = ".".join(module_path.parent.relative_to(DOCS_PAGES.parents[1]).parts)
+        catalog = snapshot_catalog()
         load_module(f"{package}.my_states", MY_STATES)
+        restore_catalog(catalog)
 
 
 @pytest.fixture(autouse=True)
