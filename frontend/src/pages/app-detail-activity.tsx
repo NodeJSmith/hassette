@@ -24,12 +24,14 @@ import { clockTimeSeconds, whenWords } from "@/utils/day-time";
 import { lastDotSegment, pluralize } from "@/utils/format";
 import { type HandlerLine, watchedAttributes } from "@/utils/handler-lines";
 import { type EntityName, isFailedRun, type Sentence, triggerSentence } from "@/utils/run-description";
-import { toggled } from "@/utils/toggle";
 
 import {
   type ActivityRow,
   activityRows,
+  findOpened,
   findRun,
+  type Opened,
+  openedRow,
   type PinnedRun,
   rowsByDay,
   type RunEntry,
@@ -225,7 +227,7 @@ interface RowsProps {
   /** The time range. A new one has other failures to step through, so stepping starts over. */
   scopeKey: string;
   openKeys: readonly string[];
-  onToggle: (key: string) => void;
+  onToggle: (row: ActivityRow) => void;
   name: EntityName;
   attributes: ReadonlyMap<number, string>;
   nowMs: number;
@@ -272,7 +274,7 @@ function Rows({ rows, scopeKey, openKeys, onToggle, name, attributes, nowMs, app
             <OpenRow
               key={row.key}
               open={open}
-              onToggle={() => onToggle(row.key)}
+              onToggle={() => onToggle(row)}
               className={ROW_CLASS}
               testId="activity-miss"
               summary={
@@ -298,7 +300,7 @@ function Rows({ rows, scopeKey, openKeys, onToggle, name, attributes, nowMs, app
           <OpenRow
             key={row.key}
             open={open}
-            onToggle={() => onToggle(row.key)}
+            onToggle={() => onToggle(row)}
             className={ROW_CLASS}
             testId="activity-run"
             summary={
@@ -384,10 +386,15 @@ export function Activity({
   const listed: TimelineEntry[] = timeline.data?.pages.flatMap((page) => page.entries) ?? [];
   const { entries, openId } = withPinned(listed, pinned, unfiltered);
   const rows = activityRows(entries, name);
-  const defaultOpen = openId ? findRun(rows, openId) : null;
+  const pinnedRow = openId ? findRun(rows, openId) : null;
   // `undefined` until the reader opens or closes a row; until then the pinned run is the open one.
-  const [openRows, setOpenRows] = useState<string[] | undefined>(undefined);
-  const openKeys = openRows ?? (defaultOpen ? [defaultOpen] : []);
+  const [picks, setPicks] = useState<Opened[] | undefined>(undefined);
+  const opened = picks ?? (pinnedRow ? [openedRow(pinnedRow)] : []);
+  const openKeys = opened.flatMap((pick) => findOpened(rows, pick) ?? []);
+  const toggle = (row: ActivityRow) => {
+    const others = opened.filter((pick) => findOpened(rows, pick) !== row.key);
+    setPicks(openKeys.includes(row.key) ? others : [...opened, openedRow(row)]);
+  };
 
   const handlers = counts.data?.handlers ?? [];
   const picked = handlers.filter((entry) => handler === null || entry.handler_method === handler);
@@ -438,7 +445,7 @@ export function Activity({
               rows={dayRows}
               scopeKey={scope.key.join()}
               openKeys={openKeys}
-              onToggle={(key) => setOpenRows(toggled(openKeys, key))}
+              onToggle={toggle}
               name={name}
               attributes={attributes}
               nowMs={nowMs}

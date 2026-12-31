@@ -111,18 +111,6 @@ export function activityRows(entries: readonly TimelineEntry[], name: EntityName
     .filter((e) => e.type === "session_start" && typeof e.previous_stopped_at === "number")
     .map((e) => e.ts);
   const rows: ActivityRow[] = [];
-  const keys = new Set<string>();
-  // Newest first, so what's left at the end is the oldest listed run of each failure.
-  const oldest = new Map<string, RunEntry>();
-  for (const entry of entries) {
-    if (entry.type === "run" && isFailedRun(entry.run)) oldest.set(failureKey(entry), entry);
-  }
-  // One row of each failure is named by what it failed with, so it stays open when it fails again and when a search or
-  // filter changes whether the server folds it: the folded row, or else the one with the oldest listed run.
-  const rowKey = (entry: RunEntry): string => {
-    const failure = failureKey(entry);
-    return (entry.repeats || oldest.get(failure) === entry) && !keys.has(failure) ? failure : runKey(entry.run);
-  };
   for (const entry of entries) {
     if (entry.type === "write") continue;
     if (entry.type === "run") {
@@ -136,12 +124,11 @@ export function activityRows(entries: readonly TimelineEntry[], name: EntityName
       ) {
         last.runs.push(entry);
         // Keyed by its oldest run, so the row stays open when another repeat arrives.
-        last.key = rowKey(entry);
-        keys.add(last.key);
+        last.key = runKey(entry.run);
         continue;
       }
-      const key = rowKey(entry);
-      keys.add(key);
+      // A folded failure's latest run changes each time it fails again, so what it failed with names the row.
+      const key = entry.repeats ? failureKey(entry) : runKey(entry.run);
       rows.push({ kind: "run", key, ts: entry.ts, runs: [entry] });
       continue;
     }
@@ -198,7 +185,33 @@ export function rowsByDay(rows: readonly ActivityRow[], nowMs: number): [string,
   return [...days];
 }
 
-export function findRun(rows: readonly ActivityRow[], executionId: string): string | null {
-  const row = rows.find((r) => r.kind === "run" && r.runs.some((e) => e.run.execution.execution_id === executionId));
+/** A row the reader opened. Later lists can group its runs differently, so it's remembered by more than its key. */
+export interface Opened {
+  key: string;
+  /** For a run row: its latest run when it was opened, and what that failed with. */
+  run: string | null;
+  failure: string | null;
+}
+
+export function openedRow(row: ActivityRow): Opened {
+  if (row.kind !== "run") return { key: row.key, run: null, failure: null };
+  const [latest] = row.runs;
+  return { key: row.key, run: runKey(latest.run), failure: isFailedRun(latest.run) ? failureKey(latest) : null };
+}
+
+/**
+ * The key of the row that now shows what the reader opened: the same row, else the one its run is in, else the folded
+ * row that stands for its failure.
+ */
+export function findOpened(rows: readonly ActivityRow[], { key, run, failure }: Opened): string | null {
+  const runRows = rows.filter((row) => row.kind === "run");
+  const row =
+    rows.find((candidate) => candidate.key === key) ??
+    runRows.find(({ runs }) => runs.some((entry) => runKey(entry.run) === run)) ??
+    runRows.find(({ runs: [latest] }) => latest.repeats && failureKey(latest) === failure);
   return row?.key ?? null;
+}
+
+export function findRun(rows: readonly ActivityRow[], executionId: string): ActivityRow | null {
+  return rows.find((r) => r.kind === "run" && r.runs.some((e) => e.run.execution.execution_id === executionId)) ?? null;
 }

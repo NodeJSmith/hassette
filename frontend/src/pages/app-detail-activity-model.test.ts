@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import type { TimelineEntry } from "../api/endpoints";
 import { createAppRun, createExecution } from "../test/factories";
-import { activityRows, type RunEntry } from "./app-detail-activity-model";
+import { activityRows, findOpened, openedRow, type RunEntry } from "./app-detail-activity-model";
 
 const name = (id: string) => id;
 
@@ -63,26 +63,6 @@ describe("activityRows", () => {
     expect(rows.map((row) => (row.kind === "run" ? row.runs.length : 0))).toEqual([1, 1]);
   });
 
-  it("keeps a failure's key when it happens again", () => {
-    const failure = { status: "error" as const, error_message: "Boom" };
-    const [once] = activityRows([run(200, failure)], name);
-    const [twice] = activityRows([{ ...run(300, failure), repeats: { count: 2, first_ts: 200 } }], name);
-
-    expect(twice.key).toBe(once.key);
-  });
-
-  it.each([
-    ["later", 300],
-    ["seconds later", 205],
-  ])("keeps a failure's key when it happens again %s in a list that isn't folded", (_, again) => {
-    const failure = { status: "error" as const, error_message: "Boom" };
-    const [once] = activityRows([run(200, failure)], name);
-    const rows = activityRows([run(again, failure), run(200, failure)], name);
-
-    expect(rows[rows.length - 1].key).toBe(once.key);
-    expect(new Set(rows.map((row) => row.key)).size).toBe(rows.length);
-  });
-
   it("says how long Hassette was down and that it crashed", () => {
     const [row] = activityRows([restart], name);
 
@@ -120,5 +100,49 @@ describe("activityRows", () => {
       "Reconnected to Home Assistant",
       "Lost the connection to Home Assistant",
     ]);
+  });
+});
+
+describe("findOpened", () => {
+  const failure = { status: "error" as const, error_message: "Boom" };
+  const folded = (ts: number, count: number) => ({ ...run(ts, failure), repeats: { count, first_ts: 1 } });
+  /** Opens the row at `at` in one list, and returns the run times of the row that's open in the next. */
+  function reopened(before: TimelineEntry[], at: number, after: TimelineEntry[]): number[] {
+    const opened = openedRow(activityRows(before, name)[at]);
+    const rows = activityRows(after, name);
+    const key = findOpened(rows, opened);
+    return rows.flatMap((row) => (row.key === key && row.kind === "run" ? row.runs.map((entry) => entry.ts) : []));
+  }
+
+  it.each<[string, TimelineEntry[], number, TimelineEntry[], number[]]>([
+    ["a failure happens again and is folded", [run(200, failure)], 0, [folded(300, 2)], [300]],
+    ["a folded failure happens again", [folded(300, 2)], 0, [folded(400, 3)], [400]],
+    [
+      "a failure happens again in a list that isn't folded",
+      [run(200, failure)],
+      0,
+      [run(300, failure), run(200, failure)],
+      [200],
+    ],
+    ["a failure repeats within seconds", [run(200, failure)], 0, [run(205, failure), run(200, failure)], [205, 200]],
+    [
+      "older failures load",
+      [run(300, failure), run(200, failure)],
+      1,
+      [run(300, failure), run(200, failure), run(100, failure)],
+      [200],
+    ],
+    ["a search lists the folded ones", [folded(300, 2)], 0, [run(300, failure), run(200, failure)], [300]],
+    ["clearing a search folds them", [run(300, failure), run(200, failure)], 1, [folded(300, 2)], [300]],
+    [
+      "a linked run stays beside the folded one",
+      [folded(300, 2), run(200, failure)],
+      1,
+      [folded(400, 3), run(200, failure)],
+      [200],
+    ],
+    ["its run isn't listed any more", [run(200)], 0, [run(300)], []],
+  ])("keeps the opened run's row open when %s", (_, before, at, after, expected) => {
+    expect(reopened(before, at, after)).toEqual(expected);
   });
 });
