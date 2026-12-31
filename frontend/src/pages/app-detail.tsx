@@ -24,6 +24,7 @@ import { SentenceText } from "@/components/new-look/run-text";
 import { Tabs } from "@/components/new-look/tabs";
 import { TEXT_LINK_CLASS } from "@/components/new-look/text-link";
 import { Traceback } from "@/components/new-look/traceback";
+import { UnreadEditsStrip } from "@/components/new-look/unread-edits-strip";
 import { ErrorAlert } from "@/components/shared/error-alert";
 import { Spinner } from "@/components/shared/spinner";
 import { useCorrectUrl } from "@/hooks/use-correct-url";
@@ -47,6 +48,7 @@ import type { RunEntry } from "./app-detail-activity-model";
 import { HandlerLines } from "./app-detail-handlers";
 import { AppDetailHeader } from "./app-detail-header";
 import { hasLosses, headlineFor, problemFrom } from "./app-detail-model";
+import { isSettled } from "./app-detail-opened-rows";
 import { appState, notWorkingOf, statusText, stoppedReason } from "./app-detail-status";
 
 /** How Activity and the handler lines follow finished runs: once they pause, and at least this often. */
@@ -115,7 +117,12 @@ function runEntry(appKey: string, detail: ExecutionDetail, registrations: Regist
   };
 }
 
+/** Another app starts over, so nothing opened, loaded or shown for the last one carries over. */
 export function AppDetailPage({ params }: Props) {
+  return <AppDetail key={params.key} params={params} />;
+}
+
+function AppDetail({ params }: Props) {
   const appKey = params.key;
   const tab: AppDetailTab = params.tab ?? "activity";
   const [location, navigate] = useLocation();
@@ -229,8 +236,7 @@ export function AppDetailPage({ params }: Props) {
   const [showTraceback, setShowTraceback] = useState(false);
 
   const error = manifestQuery.error ?? listeners.error ?? jobs.error;
-  if (error) return <ErrorAlert>{error.message}</ErrorAlert>;
-  if (!manifest || !state || !loaded) return <Spinner />;
+  if (!manifest || !state || !loaded) return error ? <ErrorAlert>{error.message}</ErrorAlert> : <Spinner />;
 
   const nowMs = Date.now();
   const allInstances = manifest.instance_count > 1 && instanceName === undefined;
@@ -267,7 +273,10 @@ export function AppDetailPage({ params }: Props) {
     name,
     nowMs,
   );
-  if (lookupError && !notWorking) {
+  // What loaded before a lookup broke still happened. "No failures" would no longer be known, and neither would "a
+  // refused call" when it's the failures that never loaded.
+  const headlineKnown = notWorking !== null || problem?.kind === "failed" || (problem !== null && !checking);
+  if (lookupError && !headlineKnown) {
     headline = {
       tone: "warn",
       title: "Couldn't check for failures.",
@@ -275,9 +284,14 @@ export function AppDetailPage({ params }: Props) {
     };
   }
 
+  // Without a known headline, the headline itself reports the lookup.
+  const refreshError = error ?? (headlineKnown ? lookupError : null);
+
   const linkedRun = linked.data ? runEntry(appKey, linked.data, registrations) : null;
   const pinnedEntry = execId ? linkedRun : (problem?.entry ?? null);
   const pinned = pinnedEntry && { entry: pinnedEntry, byLink: execId !== undefined };
+  // Which run is the newest problem isn't known until both lookups answer for this range.
+  const pinnedSettled = execId !== undefined || [failed, refused].every(isSettled);
   const linkedGone = execId !== undefined && !linked.isPending && !linked.isError && !linkedRun;
 
   const tabs = [
@@ -293,6 +307,12 @@ export function AppDetailPage({ params }: Props) {
   return (
     <NewLookPage testId="app-detail-page">
       <BackLink href={appsReturnPath(appsQuery)}>Apps</BackLink>
+      {/* What's below is what loaded before the request that failed. */}
+      {refreshError && (
+        <div className="mb-3">
+          <ErrorAlert data-testid="app-refresh-error">Couldn’t refresh this page: {refreshError.message}</ErrorAlert>
+        </div>
+      )}
       <AppDetailHeader
         manifest={manifest}
         instanceName={instanceName}
@@ -301,6 +321,7 @@ export function AppDetailPage({ params }: Props) {
         statusText={statusText(manifest, state, changes.data?.entries ?? [], nowMs)}
         onDebugChanged={() => queryClient.invalidateQueries({ queryKey: queryKeys.manifest.base(appKey) })}
       />
+      <UnreadEditsStrip />
       <Tabs label="App sections" tabs={tabs} active={tab} />
       <div role="tabpanel" id={`tabpanel-${tab}`} aria-labelledby={`tab-${tab}`}>
         {tab === "activity" && (
@@ -374,6 +395,7 @@ export function AppDetailPage({ params }: Props) {
               filters={filters}
               onFilter={setFilters}
               pinned={pinned}
+              pinnedSettled={pinnedSettled}
               allInstances={allInstances}
             />
           </>

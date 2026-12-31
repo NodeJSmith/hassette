@@ -10,6 +10,7 @@ import { Headline } from "@/components/new-look/headline";
 import { MAIN_PILL_CLASS, NewLookPage, PageTitle, PILL_CLASS } from "@/components/new-look/new-look-page";
 import { OutageStrip } from "@/components/new-look/outage-strip";
 import { NothingMatches } from "@/components/new-look/panel";
+import { UnreadEditsStrip, useUnreadFiles } from "@/components/new-look/unread-edits-strip";
 import { ErrorAlert } from "@/components/shared/error-alert";
 import { ReloadAllButton } from "@/components/shared/reload-all-button";
 import { ReloadChangedButton } from "@/components/shared/reload-changed-button";
@@ -90,6 +91,7 @@ export function AppsPage() {
     GRID_REFRESH_MAX_WAIT_MS,
   );
 
+  const unread = useUnreadFiles().length > 0;
   const name = useEntityNames();
   const qp = useQueryParams();
   const state = APP_STATES.find((candidate) => candidate === qp.get("status")) ?? null;
@@ -104,14 +106,9 @@ export function AppsPage() {
 
   if (gridLoading) return <Spinner />;
 
-  if (gridError) {
-    const isUnavailable = gridError instanceof ApiError && gridError.status === 503;
-    return (
-      <ErrorAlert data-testid="apps-load-error">
-        {isUnavailable ? "Telemetry unavailable — the database is unreachable." : gridError.message}
-      </ErrorAlert>
-    );
-  }
+  const unavailable = gridError instanceof ApiError && gridError.status === 503;
+  const errorText = unavailable ? "Telemetry unavailable — the database is unreachable." : gridError?.message;
+  if (gridError && !data) return <ErrorAlert data-testid="apps-load-error">{errorText}</ErrorAlert>;
 
   const nowMs = Date.now();
   const items = (data?.apps ?? []).map((entry) => toAppItem(entry, appStatus));
@@ -145,9 +142,15 @@ export function AppsPage() {
   return (
     <NewLookPage testId="apps-page">
       <PageTitle title="Apps">
-        <ReloadChangedButton className={MAIN_PILL_CLASS} />
+        {/* The strip has its own while it shows. */}
+        {!unread && <ReloadChangedButton className={MAIN_PILL_CLASS} />}
         <ReloadAllButton className={PILL_CLASS} />
       </PageTitle>
+      {gridError && (
+        <div className="mb-3">
+          <ErrorAlert data-testid="apps-refresh-error">Couldn’t refresh the apps. {errorText}</ErrorAlert>
+        </div>
+      )}
       <Headline tone={headline.tone} title={headline.title} detail={detail}>
         {headline.problems.length > 0 && (
           <ul className="mt-3 mb-0 grid list-none gap-1 p-0 text-[17px]" data-testid="apps-problems">
@@ -173,6 +176,7 @@ export function AppsPage() {
           </ul>
         )}
       </Headline>
+      <UnreadEditsStrip />
       <OutageStrip nowMs={nowMs} />
       {items.length > 0 && (
         <>

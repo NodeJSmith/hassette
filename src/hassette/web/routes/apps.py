@@ -476,7 +476,7 @@ async def reload_apps(hassette: HassetteDep, request: Request, body: ReloadReque
             reloads = await (handler.reload_changed() if changed_only else handler.reload_all())
     except ReloadConfigInvalidError as exc:
         raise WebApiError(ProblemCode.RELOAD_CONFIG_INVALID, str(exc)) from exc
-    response = reload_response_from(reloads)
+    response = reload_response_from(reloads, hassette.config.state)
     LOGGER.info(
         "Reloaded %s apps: %d succeeded, %d failed, %d refused (source=%s)",
         "changed" if changed_only else "all",

@@ -106,7 +106,7 @@ PARTS: Mapping[HassettePart, Part] = {
     ),
     HassettePart.WEB: Part(
         services=PartServices(
-            names=("WebApiService", "RuntimeQueryService", "WebUiWatcherService"),
+            names=("WebApiService", "RuntimeQueryService"),
             does="Serves this site and the command line.",
             if_broken="Parts of this site or the command line may not work.",
         ),

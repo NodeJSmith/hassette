@@ -26,7 +26,7 @@ if typing.TYPE_CHECKING:
 
     from hassette.di import CallableInvoker
     from hassette.scheduler.scheduler import Scheduler
-    from hassette.scheduler.triggers import _WaitingSentinel
+    from hassette.scheduler.triggers import WaitingSentinel
     from hassette.types import JobCallable, SchedulerServiceProtocol, TriggerProtocol
     from hassette.types.types import SchedulerErrorHandlerType, SchedulerPredicate
 
@@ -175,7 +175,7 @@ class Job:
     the jitter offset at the same moment it sets ``next_run``, so the value is final before
     the job is enqueued or persisted. The one later change is ``_move_by()``, which moves a queued
     job that counts elapsed time when the system clock changes.
-    The pop loop in ``_ScheduledJobQueue.pop_due_and_peek_next`` compares against
+    The pop loop in ``ScheduledJobQueue.pop_due_and_peek_next`` compares against
     ``fire_at`` (not ``next_run``) to decide when to dispatch. ``None`` for every status
     other than ``SCHEDULED``.
     """
@@ -183,7 +183,7 @@ class Job:
     _elapsed_due: TimeDelta | None = field(default=None, init=False, compare=False, repr=False)
     """When this occurrence is due on the clock's elapsed-time reading (``Clock.monotonic``), jitter included.
 
-    Set by ``_ScheduledJobQueue.add()`` for a job whose trigger counts elapsed time; ``None`` for any other. After a
+    Set by ``ScheduledJobQueue.add()`` for a job whose trigger counts elapsed time; ``None`` for any other. After a
     system clock change this stays right, and ``next_run`` and ``fire_at`` are moved to match it."""
 
     job: "JobCallable" = field(compare=False)
@@ -311,7 +311,7 @@ class Job:
     _dequeued: bool = field(default=False, repr=False, compare=False)
     """True after ``SchedulerService.remove_job()`` has taken the job off the heap."""
 
-    _pending_entity_time_transition: "ZonedDateTime | _WaitingSentinel | None" = field(
+    _pending_entity_time_transition: "ZonedDateTime | WaitingSentinel | None" = field(
         default=None, repr=False, compare=False
     )
     """Event-derived EntityTime transition to apply once the job's own due fire (which popped

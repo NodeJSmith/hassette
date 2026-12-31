@@ -1,4 +1,4 @@
-import { act, within } from "@testing-library/react";
+import { act, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
@@ -15,6 +15,7 @@ import {
   createExecution,
   createGridEntryFor,
   createInstance,
+  createSystemStatus,
   restartEpochFor,
 } from "../test/factories";
 import { createWouterMock } from "../test/mock-wouter";
@@ -100,6 +101,21 @@ describe("AppsPage", () => {
     expect(within(row).getByRole("link", { name: "Stair lights" }).getAttribute("href")).toBe(
       "/apps/stair_lights/handlers/listener/1/exec/run-1",
     );
+  });
+
+  it("offers one Reload changed button, beside the unread edits while there are any", async () => {
+    let unread = [{ file: "/apps/motion.py", saved_at: 1_800_000_000 }];
+    server.use(http.get("/api/health", () => HttpResponse.json(createSystemStatus({ unread_files: unread }))));
+    const queryClient = createTestQueryClient();
+    const view = renderWithAppState(<AppsPage />, { ...STATE_WITH_RESTART_EPOCH, queryClient });
+    const strip = await view.findByTestId("unread-edits");
+    expect(within(strip).getByRole("button", { name: "Reload changed" })).toBeDefined();
+    expect(view.getAllByRole("button", { name: "Reload changed" })).toHaveLength(1);
+
+    unread = [];
+    await act(() => queryClient.invalidateQueries({ queryKey: queryKeys.systemStatus() }));
+    await waitFor(() => expect(view.queryByTestId("unread-edits")).toBeNull());
+    expect(view.getByTestId("btn-reload-changed")).toBeDefined();
   });
 
   describe("with one failing, one running and one stopped app", () => {
@@ -643,5 +659,21 @@ describe("AppsPage", () => {
     server.use(http.get(APP_GRID_URL, () => HttpResponse.json({ detail: "db down" }, { status: 503 })));
     const { findByTestId } = renderPage();
     expect((await findByTestId("apps-load-error")).textContent).toMatch(/telemetry unavailable/i);
+  });
+
+  it("keeps the apps it has when a refresh fails, and says so", async () => {
+    serveApps(actingEntry);
+    const queryClient = createTestQueryClient();
+    const { findByTestId, getByTestId } = renderWithAppState(<AppsPage />, {
+      ...STATE_WITH_RESTART_EPOCH,
+      queryClient,
+    });
+    await findByTestId("apps-list");
+
+    server.use(http.get(APP_GRID_URL, () => HttpResponse.json({ detail: "db down" }, { status: 503 })));
+    await act(() => queryClient.invalidateQueries());
+
+    expect((await findByTestId("apps-refresh-error")).textContent).toMatch(/refresh the apps. Telemetry unavailable/);
+    expect(getByTestId("apps-list").textContent).toContain("Stair lights");
   });
 });

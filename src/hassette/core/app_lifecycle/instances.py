@@ -121,7 +121,10 @@ class AppInstanceLifecycleMixin:
         if not self.admits_init(inst, class_name, STARTING, outcomes=outcomes):
             return
         try:
-            with running_hooks(inst.instance_name), anyio.fail_after(self.startup_timeout) as startup_scope:
+            with (
+                running_hooks(inst.app_key, inst.instance_name),
+                anyio.fail_after(self.startup_timeout) as startup_scope,
+            ):
                 await run_startup(inst)
         except Exception as exc:
             # This site absorbs the failure, so it hands it to the channel. A failure initialize() raised is a
@@ -298,7 +301,7 @@ class AppInstanceLifecycleMixin:
                 entry_deadline = deadline_in(self.entry_deadline_seconds)
                 stop_deadline = entry_deadline if deadline is None else min(entry_deadline, deadline)
                 tighten_shutdown_deadline(inst, stop_deadline)
-                with running_hooks(inst.instance_name):
+                with running_hooks(inst.app_key, inst.instance_name):
                     task = create_lifecycle_task(inst.shutdown(), name=f"app:shutdown:{inst.unique_name}")
                     timeout = max(0.0, stop_deadline - asyncio.get_running_loop().time())
                     done, _pending = await asyncio.wait([task], timeout=timeout)

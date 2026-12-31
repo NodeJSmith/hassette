@@ -19,7 +19,7 @@ from hassette.exceptions import JobRemovedError, SchedulerStoppedError
 from hassette.resources.base import Resource
 from hassette.resources.lifecycle import mark_not_ready, mark_ready
 from hassette.resources.service import Service
-from hassette.scheduler.job_queue import _ScheduledJobQueue
+from hassette.scheduler.job_queue import ScheduledJobQueue
 from hassette.types.enums import Topic
 from hassette.utils.func_utils import callable_stable_name, describe_predicate
 from hassette.utils.serialization import safe_json_serialize
@@ -40,7 +40,7 @@ class SchedulerService(SchedulerDispatchMixin, Service):
     bus: Bus
     """Event bus for the ``APP_LOAD_COMPLETED`` listener that clears stale job timing."""
 
-    _job_queue: "_ScheduledJobQueue"
+    _job_queue: "ScheduledJobQueue"
     """Queue of scheduled jobs."""
 
     _sleep_task: "asyncio.Task[None] | None"
@@ -70,7 +70,7 @@ class SchedulerService(SchedulerDispatchMixin, Service):
         super().__init__(hassette, parent=parent)
         self._executor = executor
         self.bus = self.add_child(Bus)
-        self._job_queue = self.add_child(_ScheduledJobQueue)
+        self._job_queue = self.add_child(ScheduledJobQueue)
         self._sleep_task = None
         self._dispatches_started = 0
         self._jobs_by_id = {}
@@ -196,7 +196,7 @@ class SchedulerService(SchedulerDispatchMixin, Service):
            heap membership.
         3. Enqueue only when ``job.schedule_status is ScheduleStatus.SCHEDULED``. A waiting,
            completed, or manual-only job is registered and addressable but never touches the
-           heap — ``_ScheduledJobQueue.add()`` rejects any other status. Neither does a job
+           heap — ``ScheduledJobQueue.add()`` rejects any other status. Neither does a job
            whose owner is stopping (``enqueue_job``).
         """
         db_id = self._executor.register_job(registration)
@@ -301,7 +301,7 @@ class SchedulerService(SchedulerDispatchMixin, Service):
         Removes ``job`` from the live registry (``_jobs_by_id``, identity-checked via
         ``deregister_job``) first, so no concurrent ``submit_job()`` call can be accepted
         once this returns. Then marks the private ``_dequeued`` flag, removes any heap
-        occurrence via ``_ScheduledJobQueue.remove_job``, kicks the
+        occurrence via ``ScheduledJobQueue.remove_job``, kicks the
         scheduler when the job was actually heap-resident, and notifies the job's owning
         ``Scheduler`` (``Job.notify_removed``) whether or not the job was on the heap
         (waiting, completed, manual, or already popped by the serve loop) — to prevent dict
@@ -336,7 +336,7 @@ class SchedulerService(SchedulerDispatchMixin, Service):
         parked dispatch tasks unwind (a no-op for ``parallel``, whose guard tracks no invocation). Then queues the
         row's ``removed_at`` write in issue order when the job has a ``db_id``.
 
-        Not to be confused with ``_ScheduledJobQueue.remove_job``, which only touches the heap.
+        Not to be confused with ``ScheduledJobQueue.remove_job``, which only touches the heap.
 
         Args:
             job: The job to remove.

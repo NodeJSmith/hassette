@@ -101,7 +101,7 @@ def telemetry_writer(run_async: RunAsync, tmp_path: Path) -> Iterator[TelemetryW
         return db_service, executor, listener_id
 
     db_service, executor, listener_id = run_async(build())
-    assert executor._write_queue.maxsize == PRODUCTION_DATABASE_CONFIG.telemetry_write_queue_max
+    assert executor.record_queue.maxsize == PRODUCTION_DATABASE_CONFIG.telemetry_write_queue_max
     try:
         yield TelemetryWriter(executor=executor, session_id=executor.hassette.try_session_id(), listener_id=listener_id)
     finally:
@@ -127,7 +127,7 @@ def test_telemetry_write_throughput(
     async def write_round(records: list[ExecutionRecord]) -> None:
         for record in records:
             execution_pipeline.enqueue_record(executor, record)
-        while not executor._write_queue.empty():
+        while not executor.record_queue.empty():
             await execution_pipeline.drain_and_persist(executor)
 
     benchmark.pedantic(lambda records: run_async(write_round(records)), setup=setup, rounds=ROUNDS, iterations=1)

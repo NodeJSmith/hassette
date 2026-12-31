@@ -9,7 +9,7 @@ import pytest
 from hassette_wire import AppReloadResult, InstanceOutcome, ReloadCounts, ReloadResponse
 
 from hassette.cli.client import HassetteCLIClient
-from hassette.cli.commands.app import cmd_app_reload
+from hassette.cli.commands.app import cmd_app_reload, reload_message
 from tests.unit.cli.conftest import CLIClientFactory, CommandRunner, MockTransportBuilder, capture_stdout
 
 RELOAD_PATH = "/api/apps/reload"
@@ -158,6 +158,12 @@ def test_changed_asks_the_server_for_changed_apps_without_a_prompt(cli_client_fa
 
 
 def test_changed_says_when_no_app_was_affected(cli_client_factory: CLIClientFactory) -> None:
-    assert "No app is affected by a change" in runner.stdout(
-        reload_client(cli_client_factory), cmd_app_reload, changed=True
+    assert "No app needed to restart" in runner.stdout(reload_client(cli_client_factory), cmd_app_reload, changed=True)
+
+
+def test_settings_that_wait_for_a_restart_are_named_instead_of_saying_nothing_happened() -> None:
+    result = ReloadResponse(
+        apps=[], counts=ReloadCounts(succeeded=0, failed=0, refused=0), settings_needing_restart=["web_api.port"]
     )
+
+    assert reload_message(result, "No app needed to restart") == "Needs a Hassette restart: web_api.port"

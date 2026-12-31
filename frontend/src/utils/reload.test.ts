@@ -54,6 +54,13 @@ beforeEach(() => {
 });
 
 describe("reloadSummary", () => {
+  it("says which settings wait for a restart when no app was touched", () => {
+    const waiting = (...keys: string[]) => ({ ...response(), settings_needing_restart: keys });
+    expect(reloadSummary(waiting("web_api.port"), "Nothing")).toBe("web_api.port needs a Hassette restart");
+    expect(reloadSummary(waiting("a", "b"), "Nothing")).toBe("a, b need a Hassette restart");
+    expect(reloadSummary(waiting("a", "b", "c", "d"), "Nothing")).toBe("4 settings need a Hassette restart");
+  });
+
   it("counts apps by what happened to them", () => {
     expect(reloadSummary(response(DOOR, LIGHTS, NEW, OLD), "Nothing")).toBe(
       "1 app failed, 1 app reloaded, 1 app started, 1 app stopped",
@@ -109,12 +116,22 @@ describe("reloadChangedWithToast", () => {
     reloadChangedApps.mockResolvedValue(response());
     await reloadChangedWithToast();
     expect(reloadAllApps).not.toHaveBeenCalled();
-    expect(toast.success).toHaveBeenCalledWith("No app is affected by a change");
+    expect(toast.success).toHaveBeenCalledWith("No app needed to restart");
   });
 
   it("names itself when the connection drops", async () => {
     reloadChangedApps.mockRejectedValue(new TypeError("Failed to fetch"));
     await reloadChangedWithToast();
     expect(toast.error).toHaveBeenCalledWith("Reload changed may still be running: Failed to fetch");
+  });
+});
+
+it("adds the settings that wait for a restart under what happened to the apps", async () => {
+  reloadChangedApps.mockResolvedValue({ ...response(LIGHTS), settings_needing_restart: ["web_api.port"] });
+
+  await reloadChangedWithToast();
+
+  expect(toast.success).toHaveBeenCalledWith("1 app reloaded", {
+    description: "web_api.port needs a Hassette restart",
   });
 });

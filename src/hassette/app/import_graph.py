@@ -97,11 +97,16 @@ def dotted_name(relative: Path) -> str:
     return ".".join(parts[:-1] if parts[-1] == "__init__" else parts)
 
 
+def hash_source(content: bytes) -> str:
+    """The hash a file's content is compared by."""
+    return hashlib.sha256(content).hexdigest()
+
+
 def read_source(
     content: bytes, *, path: Path, locations: Iterable[Path], previous: SourceFile | None = None
 ) -> SourceFile:
     """Describe a file's content, reusing the imports of ``previous`` when it holds the same content."""
-    content_hash = hashlib.sha256(content).hexdigest()
+    content_hash = hash_source(content)
     if previous is not None and previous.content_hash == content_hash:
         return SourceFile(content_hash, previous.imports, frozenset(locations))
     return SourceFile(content_hash, parse_imports(content, path), frozenset(locations))

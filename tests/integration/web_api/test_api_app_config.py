@@ -13,6 +13,7 @@ from pydantic import BaseModel, Field, SecretStr
 from whenever import Instant
 
 from hassette.app.app_config import AppConfig
+from hassette.app.loader import APP_CODE
 from hassette.config import HassetteConfig
 from hassette.config.models import BlockingIODetectionConfig, LoggingConfig
 from hassette.config.state import PendingRestart, RejectedLoad
@@ -546,6 +547,31 @@ async def test_a_rejected_reload_is_reported(client, mock_hassette, path: str) -
         "file": "/config/hassette.toml",
         "file_saved_at": 1_800_000_000,
     }
+
+
+async def test_health_lists_config_and_app_files_that_are_not_in_use(client, mock_hassette) -> None:
+    toml, app, gone = Path("/config/hassette.toml"), Path("/apps/motion.py"), Path("/apps/old.py")
+    saved = Instant.from_timestamp(1_800_000_000)
+
+    with (
+        patch.object(mock_hassette.config.state, "unread_files", return_value={toml: saved}),
+        patch.object(APP_CODE, "unread_files", return_value={app: saved, gone: None}),
+    ):
+        body = (await client.get("/api/health")).json()
+
+    assert body["unread_files"] == [
+        {"file": str(toml), "saved_at": 1_800_000_000},
+        {"file": str(app), "saved_at": 1_800_000_000},
+        {"file": str(gone), "saved_at": None},
+    ]
+
+
+async def test_health_still_answers_when_the_files_cannot_be_looked_up(client) -> None:
+    with patch.object(APP_CODE, "unread_files", side_effect=OSError("disk gone")):
+        response = await client.get("/api/health")
+
+    assert response.status_code == 200
+    assert response.json()["unread_files"] is None
 
 
 async def test_an_app_that_is_not_running_lists_only_what_its_entry_sets(client, mock_hassette) -> None:

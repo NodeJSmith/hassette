@@ -6573,15 +6573,7 @@
               }
             ],
             "title": "Last Read At",
-            "description": "When Hassette last read its config successfully, in epoch seconds."
-          },
-          "unread_files": {
-            "items": {
-              "$ref": "#/components/schemas/UnreadFile"
-            },
-            "type": "array",
-            "title": "Unread Files",
-            "description": "Config files saved, added or deleted since then, whether or not automatic reloads are on."
+            "description": "When Hassette last read its config successfully, in epoch seconds. ``SystemStatusResponse.unread_files`` lists\nwhat was saved since."
           }
         },
         "type": "object",
@@ -7594,7 +7586,7 @@
               }
             ],
             "title": "Reason",
-            "description": "Why no app is named: ``displaced``, an app was running but something else held the loop, or ``framework``,\nno app was running. ``None`` when ``app_key`` is set."
+            "description": "Why no app is named: ``displaced``, code belonging to no app held the loop while a handler or job was running,\nor ``framework``, no app's handler, job or hook was found to be the cause. ``None`` when ``app_key`` is set."
           },
           "app_frame": {
             "anyOf": [
@@ -9342,6 +9334,14 @@
           },
           "counts": {
             "$ref": "#/components/schemas/ReloadCounts"
+          },
+          "settings_needing_restart": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Settings Needing Restart",
+            "description": "Settings with a new value that only a Hassette restart puts in use, by dotted name, so that a reload that\nrestarts no app can say why. Includes ones an earlier reload read."
           }
         },
         "type": "object",
@@ -9745,6 +9745,29 @@
               }
             ],
             "description": "Set while the last config reload was rejected."
+          },
+          "unread_files": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/UnreadFile"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unread Files",
+            "description": "Config files and app files with edits that aren't in use, whether or not automatic reloads are on. A reload of\nall or changed apps loads them, unless ``config_reload_error`` still stands; starting or reloading one app\ndoesn't. ``None`` when they couldn't be looked up,\nand from a server released before this existed."
+          },
+          "settings_needing_restart": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Settings Needing Restart",
+            "description": "Settings Hassette has read a new value for but uses only after a restart, by dotted name. ``GET /api/config``\ngives their old and new values in ``pending_restart``."
           },
           "pending_wait_for_count": {
             "type": "integer",
@@ -10793,7 +10816,7 @@
           "file"
         ],
         "title": "UnreadFile",
-        "description": "A config file that changed after Hassette last read its settings."
+        "description": "A config or app file saved, added or deleted since Hassette loaded it."
       }
     }
   }

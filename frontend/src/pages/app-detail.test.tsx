@@ -2,10 +2,11 @@ import { act, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { describe, expect, it, vi } from "vitest";
-import { Router } from "wouter";
+import { Router, useRoute } from "wouter";
 import { memoryLocation } from "wouter/memory-location";
 
 import type { AppManifest, ListenerData, TimelineEntry } from "../api/endpoints";
+import { createQueryClient } from "../lib/query-client";
 import { useAppStore } from "../state/store";
 import {
   createApiWrite,
@@ -17,6 +18,7 @@ import {
   createListener,
   createLogEntry,
 } from "../test/factories";
+import { createTestQueryClient } from "../test/query-test-utils";
 import { renderWithAppState } from "../test/render-helpers";
 import { server } from "../test/server";
 import { clockTime } from "../utils/day-time";
@@ -134,15 +136,19 @@ function setup({
   return requests;
 }
 
-function renderPage(path = "/apps/test_app", params: Partial<Parameters<typeof AppDetailPage>[0]["params"]> = {}) {
+function renderPage(
+  path = "/apps/test_app",
+  params: Partial<Parameters<typeof AppDetailPage>[0]["params"]> = {},
+  queryClient = createTestQueryClient(),
+) {
   const location = memoryLocation({ path, record: true });
-  renderWithAppState(
+  const view = renderWithAppState(
     <Router hook={location.hook} searchHook={location.searchHook}>
       <AppDetailPage params={{ key: "test_app", ...params }} />
     </Router>,
-    { storeOverrides: { restartEpochSeconds: NOW - 3600 } },
+    { queryClient, storeOverrides: { restartEpochSeconds: NOW - 3600 } },
   );
-  return location;
+  return { ...location, view };
 }
 
 const activityRuns = () => screen.getAllByTestId("activity-run");
@@ -384,6 +390,212 @@ describe("AppDetailPage", () => {
     });
   });
 
+  describe("while someone reads the failure that opened by itself", () => {
+    const other = run("00000000-0000-7000-8000-000000000003", 5, { status: "error", error_message: "Boom" });
+    const openRun = () => activityRuns().filter((row) => within(row).queryByTestId("opened-run"));
+
+    async function openPage() {
+      const client = createTestQueryClient();
+      setup();
+      renderPage(undefined, undefined, client);
+      await waitFor(() => expect(openRun()).toHaveLength(1));
+      return client;
+    }
+
+    it("keeps it open when another failure takes over the headline", async () => {
+      const client = await openPage();
+
+      setup({ entries: [other, goodRun, failedRun] });
+      await act(() => client.invalidateQueries());
+
+      await waitFor(() => expect(screen.getByTestId("headline").textContent).toContain("Boom"));
+      expect(activityRuns()).toHaveLength(3);
+      expect(openRun()).toEqual([activityRuns()[2]]);
+    });
+
+    it("keeps listing it when newer runs push it off the list", async () => {
+      const client = await openPage();
+
+      setup({ entries: [other, goodRun] });
+      await act(() => client.invalidateQueries());
+
+      await waitFor(() => expect(screen.getByTestId("headline").textContent).toContain("Boom"));
+      expect(openRun()).toEqual([activityRuns()[2]]);
+    });
+
+    it("keeps showing that run when it's the one that fails again", async () => {
+      const client = await openPage();
+      const again = {
+        ...run("00000000-0000-7000-8000-000000000004", 5, {
+          status: "error",
+          error_type: "KeyError",
+          error_message: "lamp",
+        }),
+        repeats: { count: 2, first_ts: NOW - 120 },
+      };
+
+      setup({ entries: [again, goodRun] });
+      server.use(
+        http.get("/api/executions/:execution_id/repeats", () =>
+          HttpResponse.json({ entry: failedRun, nth: 1, count: 2 }),
+        ),
+      );
+      await act(() => client.invalidateQueries());
+
+      await waitFor(() => expect(screen.getByTestId("repeat-position").textContent).toContain("Failure 1 of 2"));
+      expect(openRun()).toHaveLength(1);
+    });
+
+    it("keeps the run they stepped to when its row moves to another day", async () => {
+      const yesterday = run("00000000-0000-7000-8000-000000000005", 86_400, { status: "error", error_message: "Boom" });
+      const folded = (entry: RunEntry, count: number) => ({ ...entry, repeats: { count, first_ts: NOW - 90_000 } });
+      const client = createTestQueryClient();
+      setup({ entries: [folded(yesterday, 2)] });
+      const older = { ...yesterday, ts: NOW - 90_000 };
+      server.use(
+        http.get("/api/executions/:execution_id/repeats", () => HttpResponse.json({ entry: older, nth: 1, count: 3 })),
+      );
+      renderPage(undefined, undefined, client);
+      await userEvent.click(await screen.findByRole("button", { name: "Previous" }));
+      await waitFor(() => expect(screen.getByTestId("repeat-position").textContent).toContain("Failure 1 of 3"));
+
+      setup({ entries: [folded(other, 3)] });
+      await act(() => client.invalidateQueries());
+
+      await waitFor(() => expect(activityRuns()[0].textContent).toContain("failed 3 times"));
+      expect(screen.getByTestId("repeat-position").textContent).toContain("Failure 1 of 3");
+    });
+
+    it("opens on the newest one after coming back to the page", async () => {
+      const client = createQueryClient();
+      setup();
+      const first = renderPage(undefined, undefined, client);
+      await waitFor(() => expect(openRun()).toHaveLength(1));
+      first.view.unmount();
+
+      const again = run("00000000-0000-7000-8000-000000000004", 5, {
+        status: "error",
+        error_type: "KeyError",
+        error_message: "lamp",
+      });
+      setup({ entries: [{ ...again, repeats: { count: 2, first_ts: NOW - 120 } }, goodRun] });
+      await client.invalidateQueries();
+      renderPage(undefined, undefined, client);
+
+      await waitFor(() => expect(screen.getByTestId("repeat-position").textContent).toContain("Failure 2 of 2"));
+    });
+
+    it("opens the newest one when the time range changes", async () => {
+      await openPage();
+
+      setup({ entries: [other, goodRun, failedRun] });
+      act(() => useAppStore.setState({ timePreset: "7d" }));
+
+      await waitFor(() => expect(openRun()).toEqual([activityRuns()[0]]));
+    });
+  });
+
+  it("starts over on another app, rather than keeping the run open from the last one", async () => {
+    const boom = run("00000000-0000-7000-8000-000000000009", 30, { status: "error", error_message: "Boom" });
+    const others = { ...boom, app_key: "other_app" };
+    setup();
+    server.use(
+      http.get("/api/timeline", ({ request }) => {
+        const entries = new URL(request.url).searchParams.get("app_key") === "other_app" ? [others] : [failedRun];
+        return HttpResponse.json({ entries, next_cursor: null, live_losses: {}, heartbeat_interval_seconds: 30 });
+      }),
+    );
+    function AnyApp() {
+      const [, params] = useRoute("/apps/:key");
+      return <AppDetailPage params={{ key: params?.key ?? "" }} />;
+    }
+    const location = memoryLocation({ path: "/apps/other_app" });
+    renderWithAppState(
+      <Router hook={location.hook} searchHook={location.searchHook}>
+        <AnyApp />
+      </Router>,
+      { queryClient: createQueryClient(), storeOverrides: { restartEpochSeconds: NOW - 3600 } },
+    );
+    const onlyRun = async (error: string) => {
+      await waitFor(() => expect(screen.getByTestId("opened-run").textContent).toContain(error));
+      expect(activityRuns()).toHaveLength(1);
+    };
+    await onlyRun("Boom");
+    act(() => location.navigate("/apps/test_app"));
+    expect(screen.queryByText(/Boom/)).toBeNull();
+    await onlyRun("lamp");
+
+    // Both are loaded by now, so nothing but the app changes.
+    act(() => location.navigate("/apps/other_app"));
+
+    await onlyRun("Boom");
+  });
+
+  describe("rows the reader opened", () => {
+    const openRows = () => activityRuns().map((row) => within(row).queryByTestId("opened-run") !== null);
+
+    async function openBoth() {
+      const client = createTestQueryClient();
+      setup();
+      renderPage(undefined, undefined, client);
+      await waitFor(() => expect(openRows()).toEqual([false, true]));
+      await userEvent.click(within(activityRuns()[0]).getByRole("button", { expanded: false }));
+      expect(openRows()).toEqual([true, true]);
+      return client;
+    }
+
+    it("stay open in another time range, and no other one opens", async () => {
+      await openBoth();
+      const newest = run("00000000-0000-7000-8000-000000000003", 5, { status: "error", error_message: "Boom" });
+
+      setup({ entries: [newest, goodRun, failedRun] });
+      act(() => useAppStore.setState({ timePreset: "7d" }));
+
+      await waitFor(() => expect(openRows()).toEqual([false, true, true]));
+    });
+
+    it("step through their own runs, not each other's", async () => {
+      setup({ entries: [run("newer", 60), run("older", 62), failedRun] });
+      renderPage();
+      await waitFor(() => expect(openRows()).toEqual([false, true]));
+      const [quick, failure] = activityRuns();
+      await userEvent.click(within(quick).getByRole("button", { expanded: false }));
+
+      await userEvent.click(within(quick).getByRole("button", { name: "Previous" }));
+
+      expect(within(quick).getByTestId("repeat-position").textContent).toContain("Run 1 of 2");
+      expect(within(failure).getByTestId("opened-run").textContent).toContain("lamp");
+    });
+
+    it("leave the rest alone when one is no longer listed", async () => {
+      const client = await openBoth();
+
+      setup({ entries: [failedRun] });
+      await act(() => client.invalidateQueries());
+
+      await waitFor(() => expect(openRows()).toEqual([true]));
+    });
+  });
+
+  it("says so when the app can't be read", async () => {
+    setup();
+    server.use(http.get("/api/apps/:app_key", () => HttpResponse.json({ detail: "no such app" }, { status: 404 })));
+    renderPage();
+
+    expect((await screen.findByRole("alert")).textContent).toContain("no such app");
+  });
+
+  it("says in the table when what each handler called can't be read", async () => {
+    setup({ entries: [goodRun] });
+    server.use(
+      http.get("/api/telemetry/app/:app_key/last-runs", () => HttpResponse.json({ detail: "locked" }, { status: 503 })),
+    );
+    renderPage();
+
+    const row = await screen.findByTestId("handler-line-on_motion");
+    await waitFor(() => expect(row.textContent).toContain("Couldn't read the runs"));
+  });
+
   it("opens quick repeats one at a time, the latest first", async () => {
     setup({ entries: [run("newer", 60), run("older", 62)] });
     renderPage();
@@ -449,6 +661,26 @@ describe("AppDetailPage", () => {
     await waitFor(() =>
       expect(screen.getByTestId("opened-run").querySelector("pre")?.textContent).toBe("the call stack"),
     );
+  });
+
+  it("opens a linked run rather than the quick repeat after it", async () => {
+    const linked = run("older", 62);
+    setup({ entries: [run("newer", 60), linked] });
+    server.use(
+      http.get("/api/executions/:execution_id", () =>
+        HttpResponse.json({
+          execution: linked.run.execution,
+          api_writes: linked.run.calls,
+          api_writes_truncated: false,
+          logs: [],
+          logs_truncated: false,
+          retention_expired: false,
+        }),
+      ),
+    );
+    renderPage("/apps/test_app/handlers/listener/7/exec/older", { handler: "listener/7", execId: "older" });
+
+    await waitFor(() => expect(screen.getByTestId("repeat-position").textContent).toContain("Run 1 of 2"));
   });
 
   it("says when a linked run is no longer recorded", async () => {
@@ -610,6 +842,34 @@ describe("AppDetailPage", () => {
     expect(await screen.findByTestId("activity-error")).toBeDefined();
     expect(screen.getByTestId("headline").textContent).toContain("Couldn't check for failures.");
     expect(screen.getByTestId("handler-lines")).toBeDefined();
+  });
+
+  it("keeps what's loaded when a refresh fails", async () => {
+    const client = createTestQueryClient();
+    setup();
+    renderPage(undefined, undefined, client);
+    await waitFor(() => expect(screen.getAllByTestId("opened-run")).toHaveLength(1));
+
+    const broken = () => HttpResponse.json({ detail: "database is locked" }, { status: 503 });
+    server.use(http.get("/api/telemetry/app/:app_key/listeners", broken), http.get("/api/timeline", broken));
+    await act(() => client.invalidateQueries());
+
+    expect((await screen.findByTestId("app-refresh-error")).textContent).toContain("database is locked");
+    expect(await screen.findByTestId("activity-error")).toBeDefined();
+    expect(screen.getAllByTestId("opened-run")).toHaveLength(1);
+    expect(screen.getByTestId("headline").textContent).toContain("on_motion failed");
+  });
+
+  it("no longer says nothing failed once it can't check", async () => {
+    const client = createTestQueryClient();
+    setup({ entries: [goodRun] });
+    renderPage(undefined, undefined, client);
+    await waitFor(() => expect(screen.getByTestId("headline").textContent).toContain("No failures"));
+
+    server.use(http.get("/api/timeline", () => HttpResponse.json({ detail: "locked" }, { status: 503 })));
+    await act(() => client.invalidateQueries());
+
+    await waitFor(() => expect(screen.getByTestId("headline").textContent).toContain("Couldn't check for failures."));
   });
 
   it.each([

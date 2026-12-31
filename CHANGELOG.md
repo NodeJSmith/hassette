@@ -2584,7 +2584,7 @@ The `dropped_no_session` counter is removed from the API response, the dashboard
   - Fixed some references.
 - Reorganized most of the core code into `resources` and `services`
 - Use `contextvars` instead of class variables to track global instance of `Hassette` and `HassetteConfig`
-- `SchedulerService` now delegates scheduling to `_ScheduledJobQueue`, which uses a fair async lock to coordinate concurrent writers before dispatching due jobs.
+- `SchedulerService` now delegates scheduling to `ScheduledJobQueue`, which uses a fair async lock to coordinate concurrent writers before dispatching due jobs.
 - `Hassette.run_sync`/`run_on_loop_thread` now route through the global task bucket.
 - **Breaking:** The `run_forever` method of the `Service` class has been replaced with `serve`. The new lifecycle hooks are valid for `Service` as well.
 

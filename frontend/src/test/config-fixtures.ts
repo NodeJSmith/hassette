@@ -54,7 +54,6 @@ export function createSystemConfig({ config_values = {}, ...overrides }: Overrid
     pending_restart: [],
     reload_error: null,
     last_read_at: 1_800_000_000,
-    unread_files: [],
     ...overrides,
   } satisfies ConfigSchemaResponse;
 }

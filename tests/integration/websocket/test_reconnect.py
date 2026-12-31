@@ -15,9 +15,10 @@ import hassette.resources.lifecycle as lifecycle_module
 from hassette.core.websocket.service import WebsocketService
 from hassette.exceptions import WebsocketClosedError
 from hassette.testing import EventCapture
-from hassette.testing._ws_mocks import build_fake_ws, mark_websocket_service_connected
+from hassette.testing._ws_mocks import mark_websocket_service_connected
 from hassette.types import Topic
 from hassette.types.enums import ConnectionState
+from tests.support.websocket_mocks import build_fake_ws
 
 
 async def test_partial_cleanup_cancels_recv_and_closes_ws(websocket_service: WebsocketService) -> None:

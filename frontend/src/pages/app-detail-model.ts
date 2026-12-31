@@ -1,11 +1,14 @@
-/** What App Detail's headline says: the app not working, else its latest failed run, else its latest refused call. */
+/**
+ * What App Detail's headline says: the app not working, else its latest failed run, else its latest refused call. For a
+ * stopped app, it leads with why the app isn't running and the detail line has the rest.
+ */
 
 import type { ApiWrite, TimelineEntry, TimelineResponse } from "@/api/endpoints";
 import type { HeadlineTone } from "@/components/new-look/headline";
 import { refusalReason, unnamedCaller } from "@/components/new-look/run-text";
 import { whenInSentence, whenWords } from "@/utils/day-time";
 import { lastDotSegment, sentenceEnd } from "@/utils/format";
-import { calledParts, type EntityName, isRefused, type Sentence } from "@/utils/run-description";
+import { calledParts, type EntityName, isRefused, type Sentence, sentenceText } from "@/utils/run-description";
 
 import type { RunEntry } from "./app-detail-activity-model";
 
@@ -79,6 +82,15 @@ function errorSentence(type: string | null | undefined, message: string | null |
   return detail;
 }
 
+/** "`water` failed at 9:24:10 PM." */
+function failedSentence({ run: { execution, handler } }: RunEntry, nowMs: number): Sentence {
+  const verb = execution.status === "timed_out" ? "timed out" : "failed";
+  return [
+    { code: lastDotSegment(handler.handler_method) },
+    ` ${verb} ${whenWords(execution.execution_start_ts, nowMs)}.`,
+  ];
+}
+
 function failedCount({ total, failed }: { total: number; failed: number }): string | undefined {
   if (total < 2 || failed === 0) return undefined;
   if (failed === total) return failed === 2 ? "Both runs failed." : `All ${failed} runs failed.`;
@@ -96,18 +108,27 @@ export function removedHistoryText(removedBefore: number, nowMs: number): string
 }
 
 export function headlineFor(input: HeadlineInput, name: EntityName, nowMs: number): HeadlineText {
-  const { notWorking, problem, runs, lastRun, stopped, range, removedBefore, mayBeMissing } = input;
+  const text = worstFirst(input, name, nowMs);
+  const { notWorking, problem, stopped } = input;
+  if (notWorking || !stopped) return text;
+  // Not green, since it isn't working, and not red, since nothing needs doing about a problem now, as on Apps.
+  // The same words as the title, but keeping the handler's name in code font.
+  const happened: Sentence = problem?.kind === "failed" ? failedSentence(problem.entry, nowMs) : [text.title];
+  return { ...text, tone: "neutral", title: stopped, detail: [...happened, " ", ...text.detail] };
+}
+
+/** The headline before a stopped app is taken into account. */
+function worstFirst(input: HeadlineInput, name: EntityName, nowMs: number): HeadlineText {
+  const { notWorking, problem, runs, lastRun, range, removedBefore, mayBeMissing } = input;
   if (notWorking) {
     const { title, message, errorType } = notWorking;
     return { tone: "bad", title, detail: errorSentence(errorType, message && sentenceEnd(message)) };
   }
   if (problem?.kind === "failed") {
-    const { execution, handler } = problem.entry.run;
-    const verb = execution.status === "timed_out" ? "timed out" : "failed";
-    const { error_type: errorType, error_message: message } = execution;
+    const { error_type: errorType, error_message: message } = problem.entry.run.execution;
     return {
       tone: "bad",
-      title: `${lastDotSegment(handler.handler_method)} ${verb} ${whenWords(execution.execution_start_ts, nowMs)}.`,
+      title: sentenceText(failedSentence(problem.entry, nowMs)),
       detail: errorSentence(errorType, message && sentenceEnd(message)),
       count: runs ? failedCount(runs) : undefined,
     };
@@ -123,7 +144,7 @@ export function headlineFor(input: HeadlineInput, name: EntityName, nowMs: numbe
       detail: [...caller, ...calledParts([call], 1, name), `. ${sentenceEnd(refusalReason(call))}`],
     };
   }
-  const detail: Sentence = stopped ? [`${stopped} `] : [];
+  const detail: Sentence = [];
   if (lastRun) detail.push({ code: lastRun.name }, ` was the last to run, ${whenWords(lastRun.ts, nowMs)}.`);
   else if (mayBeMissing) detail.push("No runs found, but some may be missing.");
   else if (removedBefore === null) detail.push("Nothing ran in this time range.");

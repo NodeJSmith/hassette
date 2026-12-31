@@ -10,6 +10,9 @@ from dataclasses import dataclass, field
 from importlib.machinery import NamespaceLoader
 from logging import getLogger
 from pathlib import Path
+from typing import NamedTuple
+
+from whenever import Instant
 
 from hassette.app.app import App, AppSync
 from hassette.app.app_config import AppConfig
@@ -20,6 +23,7 @@ from hassette.app.import_graph import (
     SourceFiles,
     affected_by,
     find_importers,
+    hash_source,
     read_source,
     with_parents,
 )
@@ -160,11 +164,11 @@ def is_app_code(resolved: Path, roots: Iterable[Path]) -> bool:
     return False
 
 
-def read_app_files(roots: Iterable[Path], known: SourceFiles) -> SourceFiles:
-    """Every app-code ``.py`` file under ``roots``. Reads disk, so call it off the event loop.
+def find_app_files(roots: Iterable[Path]) -> tuple[Mapping[Path, set[Path]], set[tuple[Path, Path]]]:
+    """Find every app-code ``.py`` file under ``roots``, without opening any. Walks the disk.
 
-    A file that can't be read is left out, the same as one that doesn't exist. One whose content matches ``known``
-    isn't parsed again.
+    Returns:
+        By resolved file, the paths it was found at, and each linked directory with what it resolves to.
     """
     roots = tuple(roots)
     locations: defaultdict[Path, set[Path]] = defaultdict(set)
@@ -186,7 +190,16 @@ def read_app_files(roots: Iterable[Path], known: SourceFiles) -> SourceFiles:
                     continue
                 if is_app_code(path, roots):
                     locations[path].add(location)
+    return locations, linked_dirs
 
+
+def read_app_files(roots: Iterable[Path], known: SourceFiles) -> SourceFiles:
+    """Every app-code ``.py`` file under ``roots``. Reads disk, so call it off the event loop.
+
+    A file that can't be read is left out, the same as one that doesn't exist. One whose content matches ``known``
+    isn't parsed again.
+    """
+    locations, linked_dirs = find_app_files(roots)
     files: dict[Path, SourceFile] = {}
     for path, found_at in locations.items():
         try:
@@ -198,6 +211,11 @@ def read_app_files(roots: Iterable[Path], known: SourceFiles) -> SourceFiles:
             content, path=path, locations=with_linked_paths({path, *found_at}, linked_dirs), previous=known.get(path)
         )
     return files
+
+
+def hash_file(path: Path) -> str:
+    """The hash of what a file holds now, comparable with ``SourceFile.content_hash``."""
+    return hash_source(path.read_bytes())
 
 
 def with_linked_paths(places: Iterable[Path], linked_dirs: Collection[tuple[Path, Path]]) -> set[Path]:
@@ -253,6 +271,15 @@ class CodeChange:
     """By changed file, the part of ``affected`` it accounts for. Empty for a reload of everything."""
 
 
+class FileStamp(NamedTuple):
+    """What says whether a file may have changed since it was last read, without opening it."""
+
+    mtime_ns: int
+    ctime_ns: int
+    """Moves even when a tool sets the modification time back, as a copy that keeps times does."""
+    size: int
+
+
 class CodeGeneration:
     """The app code this process has imported, what each file held when it was, and a version for each file.
 
@@ -281,6 +308,8 @@ class CodeGeneration:
         ``files`` moves on whenever the disk is looked at, so by itself it would forget a fix that a start of another
         app saw first, or one saved while a refresh was stopping apps.
         """
+        self.hash_cache: dict[Path, tuple[FileStamp, str]] = {}
+        """What ``unread_files`` last found in each file, and the stamp the file had then."""
 
     def track(self, config: "HassetteConfig") -> None:
         """Follow the app code ``config`` names, forgetting the files of an earlier Hassette with other roots."""
@@ -342,6 +371,54 @@ class CodeGeneration:
         changed = {path for path in loaded if path in known and disk.get(path) != known[path]}
         return affected_by(changed, self.importers(disk)) if changed else frozenset()
 
+    def unread_files(self) -> dict[Path, Instant | None]:
+        """The app-code files edited since they were loaded, with when each was saved. Call it off the event loop.
+
+        A loaded file is compared with what it was imported from, and any other with what the last refresh saw, so one
+        that no app imports is listed too until a refresh. A deleted file is listed only while it is loaded, and has
+        no save time.
+
+        Cheap enough to ask for on every page load: it opens only the files whose stamp changed since the last call.
+        """
+        # Looked up first: a file is recorded before it is imported, so one that is loaded here has its content below.
+        loaded = self.loaded_files()
+        known, applied = self.files, self.applied
+        if known is None or applied is None:
+            return {}  # nothing has been read, so nothing was imported from an older version
+        found, linked_dirs = find_app_files(self.current_roots)
+        unread: dict[Path, Instant | None] = {}
+        for path, found_at in found.items():
+            if path in loaded and path not in known:
+                continue  # imported before it was first read, so there is nothing to compare it with
+            before = (known if path in loaded else applied).get(path)
+            try:
+                stat = path.stat()
+                content_hash = self.current_hash(path, FileStamp(stat.st_mtime_ns, stat.st_ctime_ns, stat.st_size))
+            except FileNotFoundError:  # a link still leads to it
+                if path in loaded:
+                    unread[path] = None
+                continue
+            except OSError as exc:
+                LOGGER.debug("Skipping %s while looking for unread edits: %s", path, exc)
+                continue
+            locations = frozenset(
+                with_linked_paths({path, *found_at}, linked_dirs)
+            )  # these change when a link is moved
+            if before is None or before.content_hash != content_hash or before.locations != locations:
+                unread[path] = Instant.from_timestamp(stat.st_mtime)
+        unread |= {path: None for path in loaded if path in known and path not in found and not path.exists()}
+        return dict(sorted(unread.items()))
+
+    def current_hash(self, path: Path, stamp: "FileStamp") -> str:
+        """The hash of what ``path`` holds, read again only if ``stamp`` differs from the last time."""
+        seen = self.hash_cache.get(path)
+        if seen is not None and seen[0] == stamp:
+            return seen[1]
+        content_hash = hash_file(path)
+        # The stamp was taken before the read, so a save in between shows as a new stamp next time.
+        self.hash_cache[path] = (stamp, content_hash)
+        return content_hash
+
     def importers(self, disk: SourceFiles) -> dict[Path, set[Path]]:
         """Which files on disk import each file directly."""
         # Loading an app adds its app_dir and the directory above to sys.path. One that hasn't loaded yet counts too.
@@ -392,14 +469,16 @@ class CodeGeneration:
         for name in evicted:
             evict_module(name)
         import_paths = self.paths_leading_to(affected)
+        for path in import_paths:  # a file whose import failed has bytecode but no module to find it by
+            remove_cached_bytecode(Path(path))
         for name, (module, file) in app_code_modules(self.roots, sys.modules.copy()).items():
             # A module imported through a link that has since moved or gone no longer resolves to the affected file.
             if file not in affected and module.__file__ not in import_paths:
                 continue
             evict_module(name)
             evicted.add(name)
-            if file.suffix == ".py":
-                remove_cached_bytecode(file)
+            if file.suffix == ".py" and module.__file__ is not None:
+                remove_cached_bytecode(Path(module.__file__))  # it sits beside the path imported, which can be a link
         # A nested namespace finds its files through its parent package, so it can't outlive it.
         for name, module in sys.modules.copy().items():
             if getattr(module, "__file__", None) is None and not evicted.isdisjoint(with_parents(name)):

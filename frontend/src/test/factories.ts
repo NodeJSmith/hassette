@@ -364,6 +364,8 @@ export function createSystemStatus(overrides: Partial<SystemStatusResponse> = {}
     db_write_queue_drops: 0,
     log_persistence_active: true,
     pending_wait_for_count: 0,
+    unread_files: [],
+    settings_needing_restart: [],
     ...overrides,
   } satisfies SystemStatusResponse;
 }

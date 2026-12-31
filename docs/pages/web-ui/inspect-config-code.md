@@ -14,7 +14,7 @@ The **Config** page, in the sidebar, is read-only. The top of the page says whet
 |---|---|
 | Hassette is using your latest settings. | It also says when they were last read and how many are overridden. |
 | Your last edit isn't being used. | A reload rejected the edit, so Hassette kept the settings it had. The page shows the file and the mistake. |
-| Your last edit hasn't been read. | A config file was saved or deleted since Hassette last read its settings. Pick [Reload changed](manage-apps.md#reload-changed) on Apps. |
+| hassette.toml has edits that aren't in use. | You saved the file since Hassette loaded it. Pick **Reload changed** beside it. The same line names [app files](manage-apps.md#edits-that-arent-in-use) you edited. |
 | 1 change needs a restart. | A setting changed that only takes effect at startup. Its row shows the value in use, with the new one under it. |
 
 Below that are two lists. **Overrides** holds every setting that a config file, an environment variable, a command-line flag, or the code that starts Hassette has set to something other than its default, with the default underneath where there is one. A setting with a change waiting for a restart is listed there too. **Defaults** holds the rest, in closed groups such as `Home Assistant`, `History`, and `Logs`. Open a group to see its settings. A setting that was set to its default value stays in **Defaults**, with a note such as "Also set in hassette.toml".

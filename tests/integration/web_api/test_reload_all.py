@@ -1,7 +1,7 @@
 """POST /api/apps/reload: the status, body and error codes of a reload of all or changed apps."""
 
 from typing import TYPE_CHECKING
-from unittest.mock import AsyncMock, MagicMock
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
@@ -47,7 +47,21 @@ async def test_no_apps_is_an_empty_result(client: "AsyncClient", mock_hassette: 
 
     response = await client.post(RELOAD_PATH)
 
-    assert response.json() == {"apps": [], "counts": {"succeeded": 0, "failed": 0, "refused": 0}}
+    assert response.json() == {
+        "apps": [],
+        "counts": {"succeeded": 0, "failed": 0, "refused": 0},
+        "settings_needing_restart": [],
+    }
+
+
+async def test_it_names_the_settings_that_wait_for_a_restart(client: "AsyncClient", mock_hassette: MagicMock) -> None:
+    mock_hassette.app_handler.reload_all = AsyncMock(return_value=())
+    pending = {"web_api.port": MagicMock(), "logging.log_level": MagicMock()}
+
+    with patch.object(mock_hassette.config.state, "pending", pending):
+        response = await client.post(RELOAD_PATH)
+
+    assert response.json()["settings_needing_restart"] == ["logging.log_level", "web_api.port"]
 
 
 @pytest.mark.parametrize(

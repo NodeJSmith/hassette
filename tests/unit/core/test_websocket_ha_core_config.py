@@ -8,8 +8,8 @@ import pytest
 from hassette.core.ha_core_config import HaCoreConfig
 from hassette.core.websocket.service import WebsocketService
 from hassette.exceptions import ResponseTimeoutError
-from hassette.testing._ws_mocks import make_task_bucket_spawn_stub
 from hassette.types.enums import ConnectionState
+from tests.support.websocket_mocks import make_task_bucket_spawn_stub
 
 from .conftest import HA_CONFIG, run_core_running_gate
 

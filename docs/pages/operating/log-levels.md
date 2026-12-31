@@ -186,11 +186,11 @@ A `[hassette.logging]` field can set the level of several loggers. Each Hassette
 |-------|---------|
 | `database_service` | `hassette.DatabaseService`, `hassette.SessionManager` |
 | `bus_service` | `hassette.BusService`, `hassette.EventStreamService`, `hassette.Bus` |
-| `scheduler_service` | `hassette.SchedulerService`, `hassette.SchedulerService._ScheduledJobQueue`, `hassette.Scheduler` |
+| `scheduler_service` | `hassette.SchedulerService`, `hassette.SchedulerService.ScheduledJobQueue`, `hassette.Scheduler` |
 | `app_handler` | `hassette.AppHandler`, `hassette.AppHandler.AppLifecycleService`, `hassette.AppBootstrapCoordinator`, `hassette.IntegrationService` |
 | `web_api` | `hassette.WebApiService`, `hassette.RuntimeQueryService`, `hassette.TelemetryQueryService` |
 | `websocket` | `hassette.WebsocketService` |
-| `file_watcher` | `hassette.FileWatcherService`, `hassette.WebUiWatcherService` |
+| `file_watcher` | `hassette.FileWatcherService` |
 | `command_executor` | `hassette.CommandExecutor` |
 | `state_proxy` | `hassette.StateProxy`, `hassette.StateManager` |
 | `api` | `hassette.ApiResource`, `hassette.Api`, `hassette.Api.HelperClient` |

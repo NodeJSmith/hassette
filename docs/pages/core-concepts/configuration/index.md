@@ -157,8 +157,6 @@ A running handler holds its slot until it returns or reaches `lifecycle.event_ha
 
 `asyncio_debug_mode` enables the asyncio event loop's own debug mode, which logs slow callbacks and unawaited coroutines. It runs independently of `dev_mode`.
 
-`web_api.ui_hot_reload` pushes live reloads to the browser when web UI static files change. It serves framework contributors working on the UI itself, not app authors.
-
 `allow_reload_in_prod` enables the file watcher's automatic app reloads outside `dev_mode`. Starting, stopping and reloading apps by hand works regardless of this setting, and [Reload changed](../../web-ui/manage-apps.md#reload-changed) loads edits without it.
 
 ### File Watcher
@@ -175,7 +173,8 @@ When one of those other settings changed on disk, Hassette logs a WARNING naming
 
 The web API says where each value was set, so a surprising one can be traced:
 
-- `GET /api/config` lists a source for each Hassette setting in `config_sources`: a default, a TOML file, a `.env` file, an environment variable, or a `hassette run` flag. It also gives `last_read_at`, when Hassette last read its settings, and `unread_files`, the config files saved since then, whether or not automatic reloads are on.
+- `GET /api/config` lists a source for each Hassette setting in `config_sources`: a default, a TOML file, a `.env` file, an environment variable, or a `hassette run` flag. It also gives `last_read_at`, when Hassette last read its settings.
+- `GET /api/health` lists the config and app files with [edits that aren't in use](../../web-ui/manage-apps.md#edits-that-arent-in-use) in `unread_files`, and the settings that wait for a restart in `settings_needing_restart`.
 - `GET /api/apps/{key}/config` lists each instance's settings under `instances`, with their sources. A running instance lists every setting, including defaults and values read through its `env_prefix`. A stopped one has `complete: false` and lists only what its config entry sets.
 
 `SecretStr` values are masked. Their source is still reported.

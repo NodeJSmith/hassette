@@ -150,7 +150,7 @@ async def test_dequeued_race_in_lock_prevents_spurious_repush() -> None:
 
     Exercises the race window: job passes dispatch entry check (not yet dequeued),
     but _dequeued is set by the time enqueue_job calls _job_queue.add. The in-lock
-    _dequeued re-check inside _ScheduledJobQueue.add must reject the push.
+    _dequeued re-check inside ScheduledJobQueue.add must reject the push.
 
     Technique: patch enqueue_job to set job._dequeued=True mid-flight (atomically
     between the entry check and the lock acquisition), simulating a cancel_job call

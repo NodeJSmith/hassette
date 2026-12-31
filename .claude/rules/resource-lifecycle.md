@@ -43,7 +43,6 @@ Resources that deviate from these rules, and why:
 - **`WebApiService`** — `on_initialize()`, after auth and trusted proxies resolve. Readiness does not wait for uvicorn to bind the port in `serve()`. When the web API is disabled it marks ready early and parks `serve()`.
 - **`WebsocketService`** — `on_initialize()` marks lifecycle-ready unconditionally so an unreachable HA doesn't time out its startup wave and fatally block later waves. Readiness then stays set until shutdown: the HA connection never clears it. The connection's status is shown only through the ready reason, which `report_connection_status()` replaces via `set_ready_reason()`. Use the connected signal, not `is_ready()`, to mean "HA connected".
 - **`AppHandler`** — `after_initialize()`. Its `serve()` runs app bootstrap, which waits on Home Assistant, and no boot wave may; readiness means "wired", not "apps started".
-- **`WebUiWatcherService`** — `on_initialize()` when hot reload is disabled (then parks `serve()`), `serve()` when enabled.
 - **`FileWatcherService`** — `on_initialize()` when `watch_files` is disabled (then parks `serve()` on `shutdown_event`), `serve()` when enabled.
 
 ## Start order and who owns a start failure

@@ -285,9 +285,9 @@
 # Blocking calls: Diagnostics' Details tab
 # blocking_demo has autostart=false and two instances (office, kitchen). Two jobs
 # (every 5s / 7s) call one helper that blocks the loop with time.sleep; a third
-# (every 11s) hands it to a loop callback and a separate task, which records
-# framework and displaced stalls no app is credited with. The JS starts the app
-# through the API, waits for both stall reasons, then for the page's own refetch
+# (every 11s) hands it to a loop callback, which records framework stalls no app
+# is credited with. The JS starts the app through the API, waits for one of those
+# stalls, then for the page's own refetch
 # (DIAGNOSTICS_REFETCH_MS). Started apps persist for the rest of the run, so this
 # sits after every entry whose shot would show the stalls.
 # ===========================================================================
@@ -301,7 +301,7 @@
     (async()=>{
     const until=(label,check,ms=60000)=>new Promise((res,rej)=>{const t=setTimeout(()=>rej(new Error('timeout: '+label)),ms);(async function c(){let v;try{v=await check()}catch(e){v=null}if(v){clearTimeout(t);res(v)}else{setTimeout(c,250)}})()});
     await fetch('/api/apps/blocking_demo/start',{method:'POST'});
-    await until('both stall reasons',async()=>{const r=await (await fetch('/api/telemetry/blocking/unattributed')).json();return r.displaced_count>0&&r.framework_count>0});
+    await until('an uncredited stall',async()=>{const r=await (await fetch('/api/telemetry/blocking/unattributed')).json();return r.framework_count>0});
     await new Promise(r=>setTimeout(r,11000));
     })()
 

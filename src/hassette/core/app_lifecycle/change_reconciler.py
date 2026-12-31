@@ -18,6 +18,8 @@ from hassette.core.app_lifecycle.common import (
     NEWER_CODE_NOTE,
     NOT_IN_CONFIG_REASON,
     NOT_RUNNING_REASON,
+    REJECTED_CONFIG_NOTE,
+    UNREAD_CONFIG_NOTE,
     ActionOutcomes,
     log_refusals,
 )
@@ -272,13 +274,15 @@ class AppChangeReconcilerMixin:
         self._log_pass(plans.values(), work, refresh, code, bootstrap=bootstrap)
         changed = any(plan.changes_anything for plan in plans.values())
         config_differs = refresh is not None and refresh.differs
-        if starts_afresh or config_differs or changed:
+        # Code no app uses is announced too: the edit is loaded now, and a dashboard may be listing it as unread.
+        if starts_afresh or config_differs or changed or code.affected:
             await self.hassette.send_event(
                 HassetteSimpleEvent.from_topic(topic=Topic.HASSETTE_EVENT_APP_LOAD_COMPLETED)
             )
 
+        config_note = self._unread_config_note() if work.requests else None
         for app_key, request in work.requests.items():
-            self._answer(request, plans[app_key], outdated=outdated)
+            self._answer(request, plans[app_key], outdated=outdated, config_note=config_note)
         if work.reload is not None and not work.reload.done():
             work.reload.set_result(self._reload_result(plans.values()))
         for future in (work.refresh, work.rebootstrap):
@@ -548,7 +552,20 @@ class AppChangeReconcilerMixin:
             name="app:start",
         )
 
-    def _answer(self, request: ActionRequest, plan: AppPlan, *, outdated: Collection[Path]) -> None:
+    def _unread_config_note(self) -> str | None:
+        """What to tell someone who starts or reloads an app while the config has an edit that isn't in use.
+
+        A ``.env`` file isn't mentioned: an app reads its own values from there each time it starts.
+        """
+        config = self.hassette.config
+        if config.state.rejected is not None:
+            return REJECTED_CONFIG_NOTE
+        unread = [path.name for path in config.state.unread_files() if path not in config.locations.env_files]
+        return UNREAD_CONFIG_NOTE.format(files=" and ".join(unread)) if unread else None
+
+    def _answer(
+        self, request: ActionRequest, plan: AppPlan, *, outdated: Collection[Path], config_note: str | None
+    ) -> None:
         """Resolve a request with what the pass did to its targets, or why it couldn't be served."""
         app_key = request.app_key
         outcomes = plan.outcomes
@@ -581,6 +598,9 @@ class AppChangeReconcilerMixin:
         if manifest.full_path.resolve() in outdated:
             for name in names:
                 outcomes.add_note(name, NEWER_CODE_NOTE)
+        if config_note is not None:
+            for name in names:
+                outcomes.add_note(name, config_note)
         request.result.set_result(outcomes.finish(names))
 
     def _reload_result(self, plans: Iterable[AppPlan]) -> tuple[AppReload, ...]:
