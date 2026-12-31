@@ -454,10 +454,11 @@ describe("AppDetailPage", () => {
       expect(activityRuns()).toHaveLength(1);
     };
     await onlyRun("Boom");
-    // Both are loaded from here on, so nothing but the app changes.
     act(() => location.navigate("/apps/test_app"));
+    expect(screen.queryByText(/Boom/)).toBeNull();
     await onlyRun("lamp");
 
+    // Both are loaded by now, so nothing but the app changes.
     act(() => location.navigate("/apps/other_app"));
 
     await onlyRun("Boom");

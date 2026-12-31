@@ -116,7 +116,12 @@ function runEntry(appKey: string, detail: ExecutionDetail, registrations: Regist
   };
 }
 
+/** Another app starts over, so nothing opened, loaded or shown for the last one carries over. */
 export function AppDetailPage({ params }: Props) {
+  return <AppDetail key={params.key} params={params} />;
+}
+
+function AppDetail({ params }: Props) {
   const appKey = params.key;
   const tab: AppDetailTab = params.tab ?? "activity";
   const [location, navigate] = useLocation();
@@ -375,8 +380,8 @@ export function AppDetailPage({ params }: Props) {
               </p>
             )}
             <Activity
-              // Another app starts over, and so does a new link, so its run is the open one.
-              key={`${appKey} ${instanceName ?? ""} ${execId ?? ""}`}
+              // A new link starts over, so its run is the open one.
+              key={`${instanceName ?? ""} ${execId ?? ""}`}
               appKey={appKey}
               instanceName={instanceName}
               lines={lines}
