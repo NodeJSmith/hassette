@@ -305,7 +305,7 @@ def wire_bus_and_scheduler(hassette: MagicMock, *, scheduler_jobs: list[Any] | N
     hassette._bus_service.pending_wait_for_count = 0
 
     hassette.scheduler_service = hassette._scheduler_service
-    hassette._scheduler_service.get_all_jobs = AsyncMock(return_value=scheduler_jobs or [])
+    hassette._scheduler_service.get_all_jobs = MagicMock(return_value=scheduler_jobs or [])
 
 
 def wire_integration_service(

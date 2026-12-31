@@ -47,7 +47,7 @@ async def test_start_is_in_effect_before_on_initialize():
     async with AppTestHarness(
         SimTestApp, config={"instance_name": "sim"}, start_time=START, timezone=CHICAGO
     ) as harness:
-        jobs = await harness.require_harness().scheduler_service.get_all_jobs()
+        jobs = harness.require_harness().scheduler_service.get_all_jobs()
         daily = next(j for j in jobs if j.name == "daily")
 
         assert date_utils.now() == START.to_tz(CHICAGO)
@@ -311,7 +311,7 @@ async def test_set_time_past_the_spring_forward_gap_fires_a_due_gap_time_job_onc
     ) as harness:
         count = await harness.set_time(ZonedDateTime(2026, 3, 8, 4, 0, tz=CHICAGO))
 
-        jobs = await harness.require_harness().scheduler_service.get_all_jobs()
+        jobs = harness.require_harness().scheduler_service.get_all_jobs()
         gap = next(j for j in jobs if j.name == "gap")
 
         assert count == 1
