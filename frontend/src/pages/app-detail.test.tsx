@@ -76,10 +76,18 @@ interface Setup {
   entries?: TimelineEntry[];
   /** How far back the size limit removed history, in Unix seconds. */
   removedBefore?: number;
+  /** The server couldn't read what was lost or removed. */
+  lossesUnknown?: boolean;
 }
 
 /** Serves the app and its timeline, and records the query of every timeline request. */
-function setup({ manifest, listeners = [listener], entries = [goodRun, failedRun], removedBefore }: Setup = {}) {
+function setup({
+  manifest,
+  listeners = [listener],
+  entries = [goodRun, failedRun],
+  removedBefore,
+  lossesUnknown = false,
+}: Setup = {}) {
   const requests: URLSearchParams[] = [];
   server.use(
     http.get("/api/apps/:app_key", () => HttpResponse.json(manifest ?? createAppSummary({ instance_count: 1 }))),
@@ -96,7 +104,7 @@ function setup({ manifest, listeners = [listener], entries = [goodRun, failedRun
       return HttpResponse.json({
         entries: found,
         next_cursor: null,
-        losses: [],
+        losses: lossesUnknown ? null : [],
         removed_before: removedBefore ?? null,
         heartbeat_interval_seconds: 30,
       });
@@ -194,6 +202,15 @@ describe("AppDetailPage", () => {
     );
     expect(screen.queryByText(/Nothing ran/)).toBeNull();
     expect(screen.getByTestId("headline").textContent).toContain("No failures since ");
+  });
+
+  it("doesn't say nothing ran when it can't tell whether history was lost", async () => {
+    setup({ entries: [], lossesUnknown: true });
+    renderPage();
+    const activity = await screen.findByTestId("activity");
+    expect(await within(activity).findByText("No runs found in this time range.")).toBeTruthy();
+    expect(within(activity).getByTestId("activity-losses").textContent).toContain("couldn’t check");
+    expect(screen.queryByText(/Nothing ran/)).toBeNull();
   });
 
   it("opens and closes a run in place", async () => {

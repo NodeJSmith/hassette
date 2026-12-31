@@ -426,6 +426,7 @@ export function Activity({
   const losses = timeline.data?.pages[0]?.losses;
   const removedBefore = timeline.data?.pages[0]?.removed_before ?? null;
   const removed = removedBefore === null ? null : removedHistoryText(removedBefore, nowMs);
+  const nothingRan = losses === null ? "No runs found in this time range." : "Nothing ran in this time range.";
   const found = rows.some((row) => row.kind !== "note") || (show.includes("restart") && rows.length > 0);
 
   const attributes = watchedAttributes(lines);
@@ -441,7 +442,7 @@ export function Activity({
         {/* Unfiltered, a list of only starts and restarts speaks for itself. */}
         {!found && (!unfiltered || rows.length === 0) && (
           <NothingMatches>
-            {unfiltered ? (removed ?? "Nothing ran in this time range.") : "Nothing matches in this time range."}
+            {unfiltered ? (removed ?? nothingRan) : "Nothing matches in this time range."}
           </NothingMatches>
         )}
         {rowsByDay(rows, nowMs).map(([day, dayRows]) => (

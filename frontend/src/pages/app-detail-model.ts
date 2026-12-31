@@ -31,6 +31,8 @@ export interface HeadlineInput {
   range: string;
   /** History up to this time was removed from the range, so nothing can be said about what ran before it. */
   removedBefore: number | null;
+  /** Whether history was lost or removed couldn't be read. */
+  lossesUnknown: boolean;
 }
 
 export interface HeadlineText {
@@ -89,7 +91,7 @@ export function removedHistoryText(removedBefore: number, nowMs: number): string
 }
 
 export function headlineFor(input: HeadlineInput, name: EntityName, nowMs: number): HeadlineText {
-  const { notWorking, problem, runs, lastRun, stopped, range, removedBefore } = input;
+  const { notWorking, problem, runs, lastRun, stopped, range, removedBefore, lossesUnknown } = input;
   if (notWorking) {
     const { title, message, errorType } = notWorking;
     return { tone: "bad", title, detail: errorSentence(errorType, message && sentenceEnd(message)) };
@@ -118,6 +120,7 @@ export function headlineFor(input: HeadlineInput, name: EntityName, nowMs: numbe
   }
   const detail: Sentence = stopped ? [`${stopped} `] : [];
   if (lastRun) detail.push({ code: lastRun.name }, ` was the last to run, ${whenWords(lastRun.ts, nowMs)}.`);
+  else if (lossesUnknown) detail.push("No runs found, but Hassette couldn’t check whether any were lost or removed.");
   else if (removedBefore === null) detail.push("Nothing ran in this time range.");
   if (removedBefore === null) return { tone: "good", title: `No failures ${range}.`, detail };
   detail.push(`${lastRun ? " " : ""}${removedHistoryText(removedBefore, nowMs)}`);

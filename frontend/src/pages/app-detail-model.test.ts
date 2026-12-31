@@ -35,6 +35,7 @@ const headline = (input: Partial<HeadlineInput>) =>
       stopped: null,
       range: "in the last 24 hours",
       removedBefore: null,
+      lossesUnknown: false,
       ...input,
     },
     name,
@@ -120,6 +121,14 @@ describe("headlineFor with history removed", () => {
     const text = headline({ removedBefore, lastRun: { name: "water", ts: TS } });
     expect(text.detail[text.detail.length - 1]).toMatch(/^ History before /);
     expect(text.detail[0]).toEqual({ code: "water" });
+  });
+});
+
+describe("headlineFor when what was lost can't be read", () => {
+  it("doesn't say that nothing ran", () => {
+    expect(headline({ lossesUnknown: true }).detail).toEqual([
+      "No runs found, but Hassette couldn’t check whether any were lost or removed.",
+    ]);
   });
 });
 

@@ -143,6 +143,32 @@ async def test_a_cleanup_that_reached_no_runs_records_nothing(
     assert await cleanups(db) == []
 
 
+async def test_the_calls_of_a_run_that_is_not_saved_yet_are_kept(
+    db: aiosqlite.Connection, mock_hassette_for_db: MagicMock, retention_service: DatabaseService
+) -> None:
+    """A run is saved when it ends, after its calls. One that never was saved doesn't keep its calls for good."""
+    now = time.time()
+    await insert_call(db, 100.0, "never-saved")
+    await insert_call(db, now - 60, "still-running")
+    await insert_call(db, now - 30)
+    await db.commit()
+
+    await run_size_failsafe(retention_service, mock_hassette_for_db)
+
+    assert await kept(db) == ([], [f"still-running@{now - 60}"])
+
+
+async def test_a_batch_that_deletes_nothing_records_nothing(
+    db: aiosqlite.Connection, mock_hassette_for_db: MagicMock, retention_service: DatabaseService
+) -> None:
+    await insert_call(db, time.time(), "still-running")
+    await db.commit()
+
+    await run_size_failsafe(retention_service, mock_hassette_for_db)
+
+    assert await cleanups(db) == []
+
+
 @pytest.mark.parametrize("fail_on", ["DELETE FROM api_writes", "INSERT INTO lifecycle_events"])
 async def test_a_failed_batch_leaves_runs_calls_and_record_as_they_were(
     db: aiosqlite.Connection,

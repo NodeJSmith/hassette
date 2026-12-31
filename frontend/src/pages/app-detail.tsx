@@ -261,6 +261,7 @@ export function AppDetailPage({ params }: Props) {
       stopped: stoppedReason(manifest, state),
       range,
       removedBefore: failed.data?.removed_before ?? null,
+      lossesUnknown: failed.data?.losses === null,
     },
     name,
     nowMs,

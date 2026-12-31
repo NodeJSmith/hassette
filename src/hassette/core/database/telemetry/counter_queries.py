@@ -57,7 +57,7 @@ class CounterQueriesMixin:
         """
         async with self.execute(sql, params) as cursor:
             saved = [CounterSlice.model_validate(row) for row in await fetch_all_as_dicts(cursor)]
-        # Read after the table: a save in between then leaves a count out until the next read, and never doubles it.
+        # A save landing between the two reads can throw off this answer. The next one is right again.
         unsaved = [
             item
             for item in self.unsaved_counter_slices()

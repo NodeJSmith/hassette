@@ -34,6 +34,10 @@ if typing.TYPE_CHECKING:
     from hassette.core.database.write_queue import WriteQueue
 
 
+UNSAVED_RUN_GRACE_SECONDS = 3600.0
+"""How long a call is kept for a run that isn't saved. A run is saved when it ends, after the calls it made."""
+
+
 async def _execute_failsafe_delete(
     db: aiosqlite.Connection,
     target: RetentionTarget,
@@ -63,7 +67,7 @@ class RunsAndCallsBatch:
     runs: int = 0
     calls: int = 0
     cleanup_row_id: int | None = None
-    """The cleanup row that records it; pass it to the next batch. ``None`` when nothing was left to delete, or
+    """The cleanup row that records it; pass it to the next batch. ``None`` when nothing has been deleted yet, or
     there has never been a session for the row to belong to."""
 
 
@@ -91,17 +95,16 @@ async def delete_runs_and_calls(
         (cutoff,),
     )
     runs = await db.execute(f"DELETE FROM executions WHERE {old_runs}", (cutoff,))
-    # Made outside any run, or by one that was never saved.
+    # Made outside any run, or by one that was never saved. A recent one's run may still be going.
     of_no_run = await db.execute(
-        "DELETE FROM api_writes WHERE sent_ts <= ? AND NOT EXISTS "
+        "DELETE FROM api_writes WHERE sent_ts <= ? AND (execution_id IS NULL OR sent_ts <= ?) AND NOT EXISTS "
         "(SELECT 1 FROM executions e WHERE e.execution_id = api_writes.execution_id)",
-        (cutoff,),
+        (cutoff, time.time() - UNSAVED_RUN_GRACE_SECONDS),
     )
-    return RunsAndCallsBatch(
-        runs=runs.rowcount,
-        calls=of_old_runs.rowcount + of_no_run.rowcount,
-        cleanup_row_id=await record_cleanup(db, CleanupDetails(runs_before=cutoff), cleanup_row_id),
-    )
+    calls = of_old_runs.rowcount + of_no_run.rowcount
+    if runs.rowcount or calls:
+        cleanup_row_id = await record_cleanup(db, CleanupDetails(runs_before=cutoff), cleanup_row_id)
+    return RunsAndCallsBatch(runs=runs.rowcount, calls=calls, cleanup_row_id=cleanup_row_id)
 
 
 async def runs_and_calls_cutoff(db: aiosqlite.Connection, batch_limit: int) -> float | None:
