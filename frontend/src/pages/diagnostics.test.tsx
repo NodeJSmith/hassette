@@ -98,6 +98,29 @@ describe("DiagnosticsPage", () => {
     expect(getByRole("heading", { level: 1 }).textContent).toMatch(/^Hassette is working, but was down from .+M\.$/);
   });
 
+  it("says in the headline that Home Assistant was lost for a while", async () => {
+    const ended_ts = Date.now() / 1000;
+    const outage = {
+      started_ts: ended_ts - OUTAGE_MIN_SECONDS,
+      ended_ts,
+      duration_seconds: OUTAGE_MIN_SECONDS,
+      ending: "reconnected" as const,
+      rows_missing: false,
+    };
+    server.use(
+      http.get("/api/diagnostics/history", () => HttpResponse.json(createDiagnosticsHistory({ outages: [outage] }))),
+    );
+    const { findByText, getByRole, getByTestId } = render();
+
+    expect(await findByText(/^Lost the connection for/)).toBeDefined();
+    expect(getByRole("heading", { level: 1 }).textContent).toMatch(
+      /^Hassette is working, but lost Home Assistant from .+M\.$/,
+    );
+    expect(getByTestId("headline").textContent).toContain(
+      "Handlers didn’t see what changed in Home Assistant during that time.",
+    );
+  });
+
   it.each([
     [0, "Details"],
     [3, "Details, something was lost or failed"],

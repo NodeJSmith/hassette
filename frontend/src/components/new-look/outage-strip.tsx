@@ -6,20 +6,20 @@ import { useScopedQuery } from "@/hooks/use-scoped-query";
 import { queryKeys } from "@/lib/query-keys";
 import { useAppStore } from "@/state/store";
 import { DIAGNOSTICS_PATH } from "@/utils/app-routes";
-import { latestOutage, outageText } from "@/utils/outage";
+import { latestOutage, missedText, outageText } from "@/utils/outage";
 
 import { TEXT_LINK_CLASS } from "./text-link";
 
-/** The latest time in the range that Hassette was down, since no app could run then. */
+/** The latest time in the range that Hassette was down or had lost Home Assistant, which no app's row can show. */
 export function OutageStrip({ nowMs }: { nowMs: number }) {
   const urlWindowParam = useAppStore((s) => s.urlWindowParam);
   // An error is left to Diagnostics, which reads the same history and says what couldn't be read.
   const { data: history } = useScopedQuery(
-    queryKeys.restarts(),
+    queryKeys.outages(),
     (since, signal) => getDiagnosticsHistory(since, signal),
     { placeholderData: keepPreviousData },
   );
-  const outage = latestOutage(history?.restarts ?? []);
+  const outage = history && latestOutage(history);
   if (!outage) return null;
 
   const href = urlWindowParam ? `${DIAGNOSTICS_PATH}?window=${urlWindowParam}` : DIAGNOSTICS_PATH;
@@ -29,7 +29,7 @@ export function OutageStrip({ nowMs }: { nowMs: number }) {
       data-testid="outage"
     >
       <p className="m-0">
-        <b className="font-semibold">Hassette was {outageText(outage, nowMs)}.</b> Handlers and jobs didn’t run.
+        <b className="font-semibold">Hassette {outageText(outage, nowMs)}.</b> {missedText(outage)}.
       </p>
       <Link href={href} className={TEXT_LINK_CLASS}>
         See details

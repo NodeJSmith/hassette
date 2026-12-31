@@ -8,7 +8,7 @@ Under the page's name is the Hassette version and when this run started. Two tab
 
 ## Overview
 
-The headline says that Hassette is working normally, or names the problem and what it means for your apps. Red is for a part that isn't working now, such as a missing Home Assistant connection, a failed service, or a database that can't be read. Amber is for a part that isn't ready yet (apps waiting while Hassette reads Home Assistant's states, for example), for history that can't be loaded, and for history that was lost, such as runs that weren't saved in the selected time range. It's also amber when Hassette was down for five minutes or longer in that range, and says from when to when.
+The headline says that Hassette is working normally, or names the problem and what it means for your apps. Red is for a part that isn't working now, such as a missing Home Assistant connection, a failed service, or a database that can't be read. Amber is for a part that isn't ready yet (apps waiting while Hassette reads Home Assistant's states, for example), for history that can't be loaded, and for history that was lost, such as runs that weren't saved in the selected time range. It's also amber when Hassette was down, or had lost Home Assistant, for five minutes or longer in that range, and says from when to when.
 
 Parts with a problem come right under the headline, broken ones first, and the first is already open. An open part shows any error and the services in it.
 

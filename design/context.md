@@ -57,7 +57,7 @@ People come here because something happened that shouldn't have, or something di
 
 - This is where someone starts when something is wrong, and it's the only list of every app. It does both with one flat table: no groups, no app hidden, and no app listed twice.
 - The headline counts the apps with problems and names each one as a link, with what's wrong: a failure or refused call in the time range, or an app that failed to start, is blocked or needs a restart. What a stopped app or instance did before it stopped doesn't count. Past the first few names it links to the Problems filter. The detail line counts what's running and stopped and says when Hassette last restarted.
-- When Hassette was down for a while in the time range, a strip under the headline says from when to when. No app's row can show that. An ordinary restart doesn't get one.
+- When Hassette was down for a while in the time range, or lost Home Assistant for as long, a strip under the headline says from when to when. Either way apps missed what happened, and no app's row can show that. Only the latest one gets a strip, and an ordinary restart or a brief drop doesn't. While Home Assistant is still gone, the top bar says so instead.
 - Each row says the app's status, its last action and when that was. The last action is the latest run that made a call or failed, whatever the time range, or "No calls" with the time of the latest run. A problem takes the place of the status and the last action. The full error is on the page the row opens.
 - An app with several instances has its own row, which counts how many are running, and a line under it for each instance with its own status and last action. A problem recorded by an instance that no longer exists goes on the app's row.
 - "Status" filters by Problems, Running or Stopped. An app matches when any of its instances does, and only those instances are listed. "Sort" is by name, the default, or by status: problems, then running, then stopped. An app with several instances sorts by its worst one.
@@ -68,7 +68,7 @@ People come here because something happened that shouldn't have, or something di
 
 - The headline or its detail line names the handler that failed or was refused.
 - For a failure, the headline also says how many of that handler's runs failed ("3 of 120 runs failed"), unless it was the only run, and links to the traceback.
-- When Hassette was down for a while in the time range, the same strip as on Apps follows the headline.
+- When Hassette was down or had lost Home Assistant for a while in the time range, the same strip as on Apps follows the headline.
 - An app is a collection of handlers and jobs. A table gives each handler or job method one row: its name, what triggers it in plain words, what its last run did, and when. A job also shows its next run. The last run says what it called, or "No calls". A failure or refused call in the time range takes its place, with a count.
 - A trigger with many entities is shortened: it names two, then counts the rest. The change it waits for is part of the sentence ("changes to on"). Other filters aren't mentioned until the row is opened. The opened row lists every trigger and filter, the file and line, and a link to the code. For a job it lists each scheduled job with its next run and a "Run now" button.
 - Picking a handler also filters Activity to it, the same as choosing it in the Handler dropdown.
@@ -116,7 +116,7 @@ People come here to check what Hassette is running with, usually after changing 
 This page is about Hassette itself: is it working, and was it working when something went wrong? An app that failed to start belongs to Apps, whose headline names it, so it isn't repeated here.
 
 - There are two tabs. Overview says what's wrong and what happened. Details holds the counts behind it.
-- The headline says Hassette is working normally, or names the problem and what it means for apps. Red is for a part that isn't working now, amber for history that was lost and for a while when Hassette was down, which the headline gives the times of. The detail line says how often it lost Home Assistant and restarted in the time range.
+- The headline says Hassette is working normally, or names the problem and what it means for apps. Red is for a part that isn't working now, amber for history that was lost and for a while when Hassette was down or had lost Home Assistant, which the headline gives the times of. Both count alike, from the same length, because apps miss what happened either way. The detail line says how often it lost Home Assistant and restarted in the time range.
 - The part with a problem comes next, already open. Then "Activity", then every other part.
 - "Activity" lists restarts, lost connections, services that failed, and records that weren't saved, newest first and split by day. Each says how long it lasted. Opening one says what the reader would have missed, and links to the logs around that time.
 - Services are grouped into parts by what they do (`src/hassette/parts.py`). Each part has one line saying what it does. Opening it shows the services' code names, any error, and a "See details" link to its counters.
@@ -147,7 +147,7 @@ Each of these exists once, in `frontend/src/components/new-look/` unless another
 | Table whose rows go somewhere or open, and the classes that make a whole row clickable | `clickable-table.tsx` | Apps, App Detail |
 | Whole row as a link, or as a button that opens it, with text that can be selected | `useRowLink` in `row.tsx`, `row-toggle.tsx`, `utils/text-selection.ts` | Apps, App Detail, Logs, Config, Diagnostics |
 | Icon for what starts something | `trigger-icon.tsx` | Apps (calls to an entity) |
-| "Hassette was down" strip | `outage-strip.tsx` | Apps, App Detail |
+| Strip for a while when Hassette was down or had lost Home Assistant | `outage-strip.tsx` | Apps, App Detail |
 | Dropdown for filtering, sorting or going to a handler | `dropdown.tsx` | Apps, App Detail, Logs |
 | Search box and filter row | `filter-row.tsx` | Apps, App Detail, Logs, Config |
 | Row that opens in place | `open-row.tsx` | App Detail, Logs, Config, Diagnostics |

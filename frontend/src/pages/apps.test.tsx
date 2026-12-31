@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { queryKeys } from "../lib/query-keys";
 import { useAppStore } from "../state/store";
 import {
   createApiWrite,
@@ -223,6 +224,43 @@ describe("AppsPage", () => {
       serveApps(createGridEntryFor("a"));
       const { findByTestId } = renderPage();
       expect((await findByTestId("outage")).textContent).toMatch(/^Hassette was down from .+ to .+M\. Handlers/);
+    });
+
+    it("says how long Home Assistant was lost, once it's back", async () => {
+      let ending: "still_down" | "reconnected" = "still_down";
+      const now = Date.now() / 1000;
+      server.use(
+        http.get("/api/diagnostics/history", () =>
+          HttpResponse.json(
+            createDiagnosticsHistory({
+              outages: [
+                {
+                  started_ts: now - OUTAGE_MIN_SECONDS,
+                  ended_ts: ending === "reconnected" ? now : null,
+                  duration_seconds: OUTAGE_MIN_SECONDS,
+                  ending,
+                  rows_missing: false,
+                },
+              ],
+            }),
+          ),
+        ),
+      );
+      serveApps(createGridEntryFor("a"));
+      const queryClient = createTestQueryClient();
+      const { findByTestId, queryByTestId } = renderWithAppState(<AppsPage />, {
+        ...STATE_WITH_RESTART_EPOCH,
+        queryClient,
+      });
+      await findByTestId("app-row-a");
+      await vi.waitFor(() => expect(queryClient.isFetching()).toBe(0));
+      expect(queryByTestId("outage")).toBeNull();
+
+      ending = "reconnected";
+      await act(() => queryClient.invalidateQueries({ queryKey: queryKeys.outages() }));
+      expect((await findByTestId("outage")).textContent).toMatch(
+        /^Hassette lost Home Assistant from .+ to .+M\. Handlers didn’t see what changed in Home Assistant\./,
+      );
     });
 
     it("leaves out an ordinary restart", async () => {
