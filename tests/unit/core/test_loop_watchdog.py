@@ -29,13 +29,14 @@ from hassette_wire import StackFrame
 
 from hassette.context import CURRENT_EXECUTION, use
 from hassette.core import loop_watchdog as loop_watchdog_module
-from hassette.core.execution_context import ExecutionMarker
+from hassette.core.command_executor import CommandExecutor
+from hassette.core.execution_context import ExecutionContext, ExecutionMarker
 from hassette.core.loop_watchdog import WATCHDOG_INTERVAL_SECONDS, LoopWatchdog, StallEpisode, WatchdogEvent
 from hassette.exceptions import HassetteBlockingIOWarning
 from hassette.types.enums import BlockingIOBehavior
 from hassette.types.types import BlockingAttributionReason
 
-from .conftest import make_blocking_io_hassette, make_marker_executor
+from .conftest import make_blocking_io_hassette, make_executor, make_marker_executor
 
 pytestmark = pytest.mark.usefixtures("restore_current_execution")
 
@@ -46,7 +47,7 @@ _BLOCK = 0.55  # sync-sleep duration > threshold — reliably triggers detection
 
 def make_watchdog(
     loop: asyncio.AbstractEventLoop,
-    executor: MagicMock,
+    executor: MagicMock | CommandExecutor,
     *,
     hassette: MagicMock | None = None,
     on_stall: Callable[[WatchdogEvent], object] | None = None,
@@ -82,7 +83,7 @@ def make_idle_watchdog() -> LoopWatchdog:
     """
     loop = asyncio.get_running_loop()
     executor = MagicMock()
-    executor.execution_bound = False
+    executor.bound_executions = 0
     return make_watchdog(loop, executor)
 
 
@@ -104,7 +105,7 @@ async def freeze_loop_and_recover(
     """
     time.sleep(block_seconds)  # noqa: ASYNC251 — intentional loop freeze; this is what we detect
     if clear_marker_before_recovery:
-        executor.execution_bound = False
+        executor.bound_executions = 0
         CURRENT_EXECUTION.set(None)
     await asyncio.sleep(_INTERVAL * 2)
 
@@ -413,10 +414,46 @@ async def test_unreadable_task_is_a_displaced_stall() -> None:
 
 
 @pytest.mark.asyncio(loop_scope="function")
-async def test_stall_with_no_execution_bound_is_not_recorded() -> None:
+async def test_uncredited_stall_with_nothing_running_is_not_recorded() -> None:
     watchdog = make_idle_watchdog()
 
     assert watchdog._capture_episode() is None
+
+
+@pytest.mark.asyncio(loop_scope="function")
+@pytest.mark.usefixtures("patch_command_executor_repository")
+async def test_uncredited_stall_is_recorded_while_another_execution_still_runs() -> None:
+    """One execution ending doesn't hide a freeze from the ones still running."""
+    executor = make_executor()
+    watchdog = make_watchdog(asyncio.get_running_loop(), executor)
+    context = ExecutionContext(app_key="kitchen_lights", instance_name=None)
+
+    _, still_running = executor.bind_execution_context(context)
+    _, ended = executor.bind_execution_context(context)
+    executor.unbind_execution_context(ended)
+    with use(CURRENT_EXECUTION, None):
+        assert watchdog._capture_episode() is not None
+
+    executor.unbind_execution_context(still_running)
+    assert watchdog._capture_episode() is None
+
+
+@pytest.mark.asyncio(loop_scope="function")
+async def test_ignore_holds_for_an_app_removed_before_the_stall_is_reported() -> None:
+    """An app frozen in ``on_shutdown`` can be gone by the time the loop recovers; its setting still applies."""
+    executor = make_marker_executor(app_key="leaving_app")
+    hassette = make_blocking_io_hassette(behavior=BlockingIOBehavior.WARN)
+    hassette.app_handler.get.return_value = MagicMock()
+    hassette.app_handler.get.return_value.app_config.blocking_io_behavior = BlockingIOBehavior.IGNORE
+    on_stall = MagicMock()
+    watchdog = make_watchdog(asyncio.get_running_loop(), executor, hassette=hassette, on_stall=on_stall)
+
+    episode = watchdog._capture_episode()
+    assert episode is not None
+    hassette.app_handler.get.return_value = None
+    watchdog._emit_stall(episode, 0.5)
+
+    on_stall.assert_not_called()
 
 
 @pytest.mark.asyncio(loop_scope="function")
@@ -493,9 +530,12 @@ def emit_stall(
     marker: ExecutionMarker | None,
     frames: tuple[StackFrame, ...],
     reason: BlockingAttributionReason = "attributed",
+    *,
+    behavior: BlockingIOBehavior = BlockingIOBehavior.WARN,
 ) -> None:
     """Report a half-second stall credited to ``marker``."""
-    watchdog._emit_stall(StallEpisode(marker=marker, reason=reason, frozen_since=0.0, frames=frames), 0.5)
+    episode = StallEpisode(marker=marker, reason=reason, frozen_since=0.0, frames=frames, behavior=behavior)
+    watchdog._emit_stall(episode, 0.5)
 
 
 def make_attributed_marker(app_key: str = "kitchen_lights", *, listener_id: int | None = 7) -> ExecutionMarker:
@@ -598,10 +638,8 @@ def test_attributed_stall_without_app_key_warns_on_first_sight() -> None:
 def test_ignore_behavior_skips_first_seen_tracking() -> None:
     """IGNORE returns before persistence and before the key is recorded."""
     on_stall = MagicMock()
-    watchdog = make_key_watchdog(
-        hassette=make_blocking_io_hassette(behavior=BlockingIOBehavior.IGNORE), on_stall=on_stall
-    )
-    emit_stall(watchdog, make_attributed_marker(), (app_frame(10),))
+    watchdog = make_key_watchdog(on_stall=on_stall)
+    emit_stall(watchdog, make_attributed_marker(), (app_frame(10),), behavior=BlockingIOBehavior.IGNORE)
     on_stall.assert_not_called()
     assert not watchdog._seen_stall_keys
 

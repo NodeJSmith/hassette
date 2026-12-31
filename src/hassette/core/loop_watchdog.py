@@ -15,9 +15,9 @@ Two cooperating parts:
 2. **Daemon thread** — wakes on a sub-threshold interval and checks ``now - last_tick``. When
    that exceeds ``lag_threshold_seconds``, the loop is frozen inside its current task, so the
    daemon reads whose code it is from that task's context and credits the stall to that app. A
-   stall in anything else is recorded, without an app, only while ``execution_bound``. The daemon
-   reads *during* the freeze (the handler's ``finally`` has not run yet), which is why an
-   off-loop thread is required.
+   stall in anything else is recorded, without an app, only while a handler or job is running
+   (``bound_executions``). The daemon reads *during* the freeze (the handler's ``finally`` has not
+   run yet), which is why an off-loop thread is required.
 
 Detection is gated on **tick staleness**, never on marker age. A handler doing
 ``await asyncio.sleep(30)`` keeps the loop free, so the in-loop tick keeps advancing → no
@@ -147,6 +147,9 @@ class StallEpisode:
 
     frames: tuple[StackFrame, ...]
 
+    behavior: BlockingIOBehavior
+    """The setting that applies, read during the freeze: an app frozen in ``on_shutdown`` may be gone afterwards."""
+
 
 class LoopWatchdog:
     """Always-on Tier 1 loop-responsiveness watchdog.
@@ -178,7 +181,7 @@ class LoopWatchdog:
             hassette: The running Hassette instance (used for config and app resolution).
             loop: The event loop to watch.
             loop_thread_id: ``threading.get_ident()`` of the loop thread.
-            executor: The ``CommandExecutor`` whose ``execution_bound`` decides whether a stall no app
+            executor: The ``CommandExecutor`` whose ``bound_executions`` decides whether a stall no app
                 caused is recorded.
             on_stall: Optional callback invoked once per stall episode for persistence.
 
@@ -337,15 +340,18 @@ class LoopWatchdog:
         reason: BlockingAttributionReason
         if marker is not None:
             reason = "attributed"
-        elif not self._executor.execution_bound:
+        elif not self._executor.bound_executions:
             return None
         else:
             reason = "framework" if readable and frozen is None else "displaced"
+        app_key = marker.app_key if marker is not None else None
+        instance_name = marker.instance_name if marker is not None else None
         return StallEpisode(
             marker=marker,
             reason=reason,
             frozen_since=frozen_since,
             frames=self._capture_loop_stack() if self._capture_stack else (),
+            behavior=resolve_blocking_io_behavior(resolve_owner(self._hassette, app_key, instance_name)),
         )
 
     def _capture_loop_stack(self) -> tuple[StackFrame, ...]:
@@ -380,7 +386,7 @@ class LoopWatchdog:
         stall_key = None
         if marker is not None and marker.app_key is not None:
             stall_key = self._stall_key(marker.app_key, marker, episode.frames)
-        self._emit(event, stall_key)
+        self._emit(event, stall_key, episode.behavior)
 
     def _stall_key(self, app_key: str, marker: "ExecutionMarker", frames: tuple[StackFrame, ...]) -> StallKey:
         """Key an attributed stall by its innermost app-code frame, falling back to its handler or job."""
@@ -401,10 +407,10 @@ class LoopWatchdog:
         self._seen_stall_keys.add(key)
         return True
 
-    def _emit(self, event: WatchdogEvent, stall_key: StallKey | None) -> None:
-        """Resolve behavior and emit the warning for a detected stall.
+    def _emit(self, event: WatchdogEvent, stall_key: StallKey | None, behavior: BlockingIOBehavior) -> None:
+        """Record a detected stall and warn about it, unless ``behavior`` says to ignore it.
 
-        Resolution: per-app ``AppConfig.blocking_io_behavior`` → global
+        ``behavior`` was resolved during the freeze: per-app ``AppConfig.blocking_io_behavior`` → global
         ``HassetteConfig.blocking_io.behavior`` → WARN (hardcoded default).
 
         WARN and ERROR both call ``warnings.warn``. ERROR escalates only via the user's
@@ -418,8 +424,6 @@ class LoopWatchdog:
         ``stall_key`` is ``None`` for stalls with no ``app_key``, which always warn. An attributed stall
         whose key is seen for the first time is persisted and logged at DEBUG without a warning.
         """
-        owner = resolve_owner(self._hassette, event.app_key, event.instance_name)
-        behavior = resolve_blocking_io_behavior(owner)
         if behavior is BlockingIOBehavior.IGNORE:
             # IGNORE returns BEFORE persistence: an ignored stall leaves no audit trail by design.
             # The persist-before-warn rule below applies only to WARN/ERROR.

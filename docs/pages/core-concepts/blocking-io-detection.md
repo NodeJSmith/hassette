@@ -10,7 +10,9 @@ Detection runs on two independent tiers.
 
 **Tier 2 — call-site interception.** Hassette patches the known blocking I/O primitives — `time.sleep`, `builtins.open`, `os.listdir`, `os.scandir`, `os.walk`, `glob.glob`, and blocking socket methods — to fire a warning and DB row at the exact call site. Tier 2 is on by default in [`dev_mode`](configuration/index.md#development-and-debugging) and off by default in production. To enable it in production, set `allow_deep_detection_in_prod = true` (or `deep_detection_enabled = true`) under `[hassette.blocking_io]` in `hassette.toml`. An explicit `deep_detection_enabled = false` there keeps it off in any mode.
 
-Both tiers credit a call to the app whose handler, job or lifecycle hook made it, however many others ran in between. Tasks that code starts count too, such as a polling loop started in `on_initialize`. The app's [`blocking_io_behavior`](#suppressing-detection-for-a-specific-app) applies to all of them. The exception is a function passed to `loop.call_soon` or `loop.call_later`: Tier 2 credits the app for calls inside it, but Tier 1 credits a freeze there to no app, so the global `blocking_io.behavior` applies.
+Both tiers credit a call to the app whose handler, job or lifecycle hook made it. The credit holds however many others ran in between. Tasks that code starts count too, such as a polling loop started in `on_initialize`. The app's [`blocking_io_behavior`](#suppressing-detection-for-a-specific-app) applies to all of them.
+
+The exception is a function passed to `loop.call_soon` or `loop.call_later`. Tier 2 credits the app for calls inside it. Tier 1 credits a freeze there to no app, and the global `blocking_io.behavior` applies.
 
 Worker-thread calls (via `asyncio.to_thread` or `run_in_executor`) never trigger detection. Tier 2's wrappers pass through any call not made on the loop thread. Tier 1 measures only the loop's own responsiveness, which a worker thread can't stall. Only calls on the event loop thread itself are flagged.
 

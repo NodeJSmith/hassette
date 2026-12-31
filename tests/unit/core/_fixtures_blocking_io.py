@@ -48,7 +48,7 @@ def make_marker_executor(*, app_key: str | None = "test_app", execution_id: str 
     marker = ExecutionMarker(app_key=app_key, instance_name=None, execution_id=execution_id)
     CURRENT_EXECUTION.set(marker)
     executor = MagicMock()
-    executor.execution_bound = True
+    executor.bound_executions = 1
     return executor
 
 
