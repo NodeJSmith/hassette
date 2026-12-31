@@ -1,6 +1,7 @@
 """The framework timeline: which rows each filter selects, their order, and paging across sources."""
 
 import json
+import time
 from typing import Any
 from unittest.mock import MagicMock
 
@@ -10,6 +11,7 @@ from hassette_wire import TimelineEntry, TimelineSessionStart
 from hassette.bus.bus import WAIT_FOR_HANDLER_METHOD
 from hassette.core.database.service import DatabaseService
 from hassette.core.database.telemetry.query_service import TelemetryQueryService
+from hassette.core.database.telemetry.repository import TelemetryRepository
 from hassette.exceptions import InvalidTimelineCursorError
 from hassette.pipeline_counters import PipelineCounter, PipelineCounters
 from hassette.schemas.timeline_filters import TimelineFilters
@@ -312,16 +314,26 @@ class TestTimeline:
         with pytest.raises(InvalidTimelineCursorError):
             await query_service.get_timeline(TimelineFilters(), limit=1, cursor="nonsense")
 
-    async def test_live_losses_count_only_dropped_records(
-        self, query_service: TelemetryQueryService, db_hassette: MagicMock
+    async def test_losses_cover_saved_and_unsaved_counts_in_the_range(
+        self, query_service: TelemetryQueryService, db: DbFixture, db_hassette: MagicMock
     ) -> None:
+        db_svc, session_id = db
+        db_hassette.try_session_id.return_value = session_id
         counters = PipelineCounters()
         counters.increment(PipelineCounter.API_WRITE_RECORD_DROPPED, 2)
+        counters.increment(PipelineCounter.LOG_QUEUE_OVERFLOW)
         counters.increment(PipelineCounter.WS_CLIENT_CLOSED_TOO_SLOW)
-        counters.increment(PipelineCounter.EXECUTION_FILTER_FRAMEWORK_SAMPLED)
+        await TelemetryRepository(db_svc).upsert_counter_slices(session_id, counters.unsaved())
+        counters.mark_saved(counters.unsaved())
+        counters.increment(PipelineCounter.API_WRITE_RECORD_DROPPED)
         db_hassette.pipeline_counters = counters
 
-        assert query_service.live_losses() == {"api_write_record.dropped": 2}
+        now = time.time()
+        (loss,) = await query_service.get_timeline_losses(since=now - 60)
+        assert (loss.name, loss.count) == ("Calls to Home Assistant not saved", 3)
+        slices = await query_service.get_counter_slices(since=now - 60)
+        assert sum(item.count for item in slices if item.counter == "api_write_record_dropped") == 3
+        assert await query_service.get_timeline_losses(until=now - 3600) == []
 
     @pytest.mark.parametrize("filters", [{"show": ("near_miss",)}, {"include": ("near_miss",)}])
     async def test_near_misses_without_an_app(

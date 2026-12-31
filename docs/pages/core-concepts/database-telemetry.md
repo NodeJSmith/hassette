@@ -198,7 +198,7 @@ Failed reads change the web UI until the database recovers:
 
 - The Apps page says it couldn't check every app, or fails to load. [Registration data](#registration-persistence) lives in the same SQLite file.
 - An app's page shows an error message.
-- When the status endpoint reports `degraded`, an indicator appears in the sidebar, or in the header menu on a phone. A "Telemetry is degraded" banner appears with it.
+- When the status endpoint reports `degraded`, "Can't read history" appears in the sidebar, or in the header menu on a phone. A banner on each page says some of it may be missing or old.
 
 ### Recovery
 

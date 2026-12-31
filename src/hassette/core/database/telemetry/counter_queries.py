@@ -1,16 +1,20 @@
-"""Reads of the saved pipeline counter slices, mixed into ``TelemetryQueryService``."""
+"""Reads of the pipeline counter slices, saved or not, mixed into ``TelemetryQueryService``."""
 
+from collections import Counter
 from typing import TYPE_CHECKING
 
-from hassette_wire import CounterSlice
+from hassette_wire import CounterSlice, TimelineLoss
 
 from hassette.core.database.telemetry.helpers import fetch_all_as_dicts, since_clause
+from hassette.pipeline_counters import TIMELINE_SUBJECTS, CounterSubject, PipelineCounter
 
 if TYPE_CHECKING:
     from collections.abc import Callable
     from contextlib import AbstractAsyncContextManager
 
     import aiosqlite
+
+    from hassette import Hassette
 
 
 class CounterQueriesMixin:
@@ -19,11 +23,15 @@ class CounterQueriesMixin:
     if TYPE_CHECKING:
         # Provided by TelemetryQueryService; declared for type narrowing within the mixin.
         execute: "Callable[..., AbstractAsyncContextManager[aiosqlite.Cursor]]"
+        hassette: "Hassette"
 
     async def get_counter_slices(
         self, *, since: float | None = None, until: float | None = None, session_id: int | None = None
     ) -> list[CounterSlice]:
-        """Return the saved counter slices that overlap a time range, most recently counted first.
+        """Return the counter slices that overlap a time range, most recently counted first.
+
+        Includes what this process has counted and not saved yet, which is all there is while saving fails. Before it
+        has a session, those counts have none to belong to and are left out.
 
         Args:
             since: Keep slices last counted at or after this time (Unix epoch float).
@@ -45,5 +53,53 @@ class CounterQueriesMixin:
             ORDER BY last_ts DESC, id DESC
         """
         async with self.execute(sql, params) as cursor:
-            rows = await fetch_all_as_dicts(cursor)
-        return [CounterSlice.model_validate(row) for row in rows]
+            saved = [CounterSlice.model_validate(row) for row in await fetch_all_as_dicts(cursor)]
+        # Read after the table: a save in between then leaves a count out until the next read, and never doubles it.
+        unsaved = [
+            item
+            for item in self.unsaved_counter_slices()
+            if (since is None or item.last_ts >= since)
+            and (until is None or item.first_ts <= until)
+            and (session_id is None or item.session_id == session_id)
+        ]
+        return merge_slices(saved, unsaved) if unsaved else saved
+
+    def unsaved_counter_slices(self) -> list[CounterSlice]:
+        """What this process has counted and not saved yet."""
+        session_id = self.hassette.try_session_id()
+        if session_id is None:
+            return []
+        return [
+            CounterSlice(
+                counter=item.counter.id,
+                session_id=session_id,
+                slice_start=item.slice_start,
+                count=item.count,
+                first_ts=item.first_ts,
+                last_ts=item.last_ts,
+            )
+            for item in self.hassette.pipeline_counters.unsaved()
+        ]
+
+    async def get_timeline_losses(
+        self, *, since: float | None = None, until: float | None = None
+    ) -> list[TimelineLoss]:
+        """What was lost in a time range that the timeline would have listed, for all apps together."""
+        subjects = {counter.id: counter.description.subject for counter in PipelineCounter if counter.description}
+        totals: Counter[CounterSubject] = Counter()
+        for item in await self.get_counter_slices(since=since, until=until):
+            subject = subjects.get(item.counter)
+            if subject in TIMELINE_SUBJECTS:
+                totals[subject] += item.count
+        return [TimelineLoss(name=subject.name, count=count) for subject, count in totals.items()]
+
+
+def merge_slices(saved: list[CounterSlice], unsaved: list[CounterSlice]) -> list[CounterSlice]:
+    """Add each unsaved slice to the saved one it continues, if any, most recently counted first."""
+    merged = {(item.counter, item.session_id, item.slice_start): item for item in saved}
+    for item in unsaved:
+        key = (item.counter, item.session_id, item.slice_start)
+        if (known := merged.get(key)) is not None:
+            item = known.model_copy(update={"count": known.count + item.count, "last_ts": item.last_ts})
+        merged[key] = item
+    return sorted(merged.values(), key=lambda item: item.last_ts, reverse=True)

@@ -24,11 +24,11 @@ describe("TelemetryDegradedBanner", () => {
     expect(getByTestId("telemetry-degraded-banner")).toBeDefined();
   });
 
-  it("shows drop count when non-zero", () => {
-    const { getByText } = renderWithAppState(<TelemetryDegradedBanner />, {
-      storeOverrides: { telemetryDegraded: true, droppedOverflow: 10, droppedExhausted: 5 },
+  it("links to Diagnostics", () => {
+    const { getByRole } = renderWithAppState(<TelemetryDegradedBanner />, {
+      storeOverrides: { telemetryDegraded: true },
     });
-    expect(getByText(/15 events dropped/)).toBeDefined();
+    expect(getByRole("link", { name: "See Diagnostics" }).getAttribute("href")).toBe("/diagnostics");
   });
 
   it("has role=alert for screen reader announcement", () => {

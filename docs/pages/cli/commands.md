@@ -533,7 +533,7 @@ A process that ended without stopping (a crash, a kill or a power loss) is shown
 | `--app <key>`         | Only this app, with its near misses and writes. |
 | `--instance <name>`   | With `--app`, only this instance. |
 | `--limit <n>`         | The most rows to list, newest kept. Defaults to 500, the most the server returns. |
-| `--json`              | Outputs the response as JSON: `entries` (newest first), `next_cursor`, `live_losses` and `heartbeat_interval_seconds`. |
+| `--json`              | Outputs the response as JSON: `entries` (newest first), `next_cursor`, `losses` (what was lost in the range, or `null` when that couldn't be read) and `heartbeat_interval_seconds`. |
 
 **API endpoint:** `GET /api/timeline`. It also filters by entry type, handler, result and search text, and pages with `cursor`; `GET /api/timeline/counts` totals each handler's runs by result.
 

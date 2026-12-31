@@ -91,7 +91,7 @@ function setup({ manifest, listeners = [listener], entries = [goodRun, failedRun
       if (show.includes("failed"))
         found = entries.filter((e) => e.type === "run" && e.run.execution.status === "error");
       else if (show.includes("refused")) found = [];
-      return HttpResponse.json({ entries: found, next_cursor: null, live_losses: {}, heartbeat_interval_seconds: 30 });
+      return HttpResponse.json({ entries: found, next_cursor: null, losses: [], heartbeat_interval_seconds: 30 });
     }),
     http.get("/api/timeline/counts", () =>
       HttpResponse.json({

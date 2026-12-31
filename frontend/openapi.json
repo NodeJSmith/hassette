@@ -3285,7 +3285,7 @@
           "diagnostics"
         ],
         "summary": "Get Counter History",
-        "description": "Return every loss and failure counter with its count and saved time slices for the range.\n\nCounts are saved in the background, so the newest can take half a minute to show.",
+        "description": "Return every loss and failure counter with its count and time slices for the range.",
         "operationId": "get_counter_history_api_diagnostics_counters_get",
         "parameters": [
           {
@@ -6656,7 +6656,7 @@
             },
             "type": "array",
             "title": "Slices",
-            "description": "The saved slices behind the counts, most recent first."
+            "description": "The slices behind the counts, most recent first."
           }
         },
         "type": "object",
@@ -10209,6 +10209,26 @@
         "title": "TimelineHandlerCounts",
         "description": "What one handler or job method has on the timeline in the requested range, by result."
       },
+      "TimelineLoss": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name",
+            "description": "What was lost, as shown to users, such as ``Runs not saved``."
+          },
+          "count": {
+            "type": "integer",
+            "title": "Count"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "count"
+        ],
+        "title": "TimelineLoss",
+        "description": "Records of one sort that Hassette lost, so the timeline may be missing them."
+      },
       "TimelineNearMiss": {
         "properties": {
           "type": {
@@ -10312,13 +10332,20 @@
             "title": "Next Cursor",
             "description": "Pass as ``cursor``, with the same filters, for the next older page. ``None`` on the last page."
           },
-          "live_losses": {
-            "additionalProperties": {
-              "type": "integer"
-            },
-            "type": "object",
-            "title": "Live Losses",
-            "description": "Records the running process dropped since it started, by ``stage.reason``, nonzero ones only. Any of them\nmay be a row the timeline is missing."
+          "losses": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/TimelineLoss"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Losses",
+            "description": "Records Hassette lost in the requested range that the timeline would have listed. Losses aren't counted per\napp, so with an ``app_key`` they may be another app's. ``None`` when they couldn't be read."
           },
           "heartbeat_interval_seconds": {
             "type": "number",
@@ -10329,7 +10356,7 @@
         "type": "object",
         "required": [
           "entries",
-          "live_losses",
+          "losses",
           "heartbeat_interval_seconds"
         ],
         "title": "TimelineResponse",

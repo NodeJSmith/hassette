@@ -190,12 +190,11 @@ def timeline_notes(response: TimelineResponse, *, until: float | None, with_near
             "A run that ended without stopping is timed at its last heartbeat. The crash came up to "
             f"{response.heartbeat_interval_seconds:g}s later (the current database.heartbeat_interval_seconds)."
         )
-    if response.live_losses:
-        counted = ", ".join(f"{name} {count}" for name, count in sorted(response.live_losses.items()))
-        notes.append(
-            f"The running Hassette has dropped {sum(response.live_losses.values())} records since it started "
-            f"({counted}), so rows may be missing."
-        )
+    if response.losses is None:
+        notes.append("Hassette couldn't check whether any history was lost in this range, so rows may be missing.")
+    elif response.losses:
+        counted = ", ".join(f"{loss.name}: {loss.count}" for loss in response.losses)
+        notes.append(f"Some history was lost in this range, from any app, so rows may be missing. {counted}.")
     if with_near_misses and (until is None or until > now_epoch() - MISS_FLUSH_SECONDS):
         notes.append(UNFLUSHED_NOTE)
     return notes

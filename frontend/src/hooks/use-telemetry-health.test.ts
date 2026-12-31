@@ -188,7 +188,7 @@ describe("useTelemetryHealth", () => {
     expect(mockedGetTelemetryStatus).toHaveBeenCalledTimes(1);
   });
 
-  it("propagates dropped_overflow, dropped_exhausted, dropped_shutdown to app state", async () => {
+  it("propagates error_handler_failures to app state", async () => {
     mockedGetTelemetryStatus.mockResolvedValue({
       degraded: false,
       dropped_overflow: 5,
@@ -199,9 +199,6 @@ describe("useTelemetryHealth", () => {
     });
 
     await renderAndWaitForFirstPoll(mockedGetTelemetryStatus);
-    expect(useAppStore.getState().droppedOverflow).toBe(5);
-    expect(useAppStore.getState().droppedExhausted).toBe(3);
-    expect(useAppStore.getState().droppedShutdown).toBe(1);
     expect(useAppStore.getState().errorHandlerFailures).toBe(7);
   });
 });

@@ -211,6 +211,16 @@ TimelineEntry = Annotated[
 """One timeline row, told apart by ``type``."""
 
 
+class TimelineLoss(BaseModel):
+    """Records of one sort that Hassette lost, so the timeline may be missing them."""
+
+    model_config = ConfigDict(use_attribute_docstrings=True)
+
+    name: str
+    """What was lost, as shown to users, such as ``Runs not saved``."""
+    count: int
+
+
 class TimelineResponse(BaseModel):
     """One page of the framework timeline."""
 
@@ -220,9 +230,9 @@ class TimelineResponse(BaseModel):
     """Newest first. A lenient parse leaves out rows of a ``type`` this version doesn't know."""
     next_cursor: str | None = None
     """Pass as ``cursor``, with the same filters, for the next older page. ``None`` on the last page."""
-    live_losses: dict[str, int]
-    """Records the running process dropped since it started, by ``stage.reason``, nonzero ones only. Any of them
-    may be a row the timeline is missing."""
+    losses: list[TimelineLoss] | None
+    """Records Hassette lost in the requested range that the timeline would have listed. Losses aren't counted per
+    app, so with an ``app_key`` they may be another app's. ``None`` when they couldn't be read."""
     heartbeat_interval_seconds: float
     """The configured ``database.heartbeat_interval_seconds``. An earlier process may have run with another."""
 

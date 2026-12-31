@@ -739,9 +739,7 @@ export interface paths {
         };
         /**
          * Get Counter History
-         * @description Return every loss and failure counter with its count and saved time slices for the range.
-         *
-         *     Counts are saved in the background, so the newest can take half a minute to show.
+         * @description Return every loss and failure counter with its count and time slices for the range.
          */
         get: operations["get_counter_history_api_diagnostics_counters_get"];
         put?: never;
@@ -2171,7 +2169,7 @@ export interface components {
             counters: components["schemas"]["CounterTotal"][];
             /**
              * Slices
-             * @description The saved slices behind the counts, most recent first.
+             * @description The slices behind the counts, most recent first.
              */
             slices: components["schemas"]["CounterSlice"][];
         };
@@ -4129,6 +4127,19 @@ export interface components {
             near_misses: number;
         };
         /**
+         * TimelineLoss
+         * @description Records of one sort that Hassette lost, so the timeline may be missing them.
+         */
+        TimelineLoss: {
+            /**
+             * Name
+             * @description What was lost, as shown to users, such as ``Runs not saved``.
+             */
+            name: string;
+            /** Count */
+            count: number;
+        };
+        /**
          * TimelineNearMiss
          * @description One hour of one reason a listener dropped events (see ``ListenerMiss``).
          */
@@ -4167,13 +4178,11 @@ export interface components {
              */
             next_cursor?: string | null;
             /**
-             * Live Losses
-             * @description Records the running process dropped since it started, by ``stage.reason``, nonzero ones only. Any of them
-             *     may be a row the timeline is missing.
+             * Losses
+             * @description Records Hassette lost in the requested range that the timeline would have listed. Losses aren't counted per
+             *     app, so with an ``app_key`` they may be another app's. ``None`` when they couldn't be read.
              */
-            live_losses: {
-                [key: string]: number;
-            };
+            losses: components["schemas"]["TimelineLoss"][] | null;
             /**
              * Heartbeat Interval Seconds
              * @description The configured ``database.heartbeat_interval_seconds``. An earlier process may have run with another.

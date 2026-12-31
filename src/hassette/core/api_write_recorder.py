@@ -109,7 +109,8 @@ class ApiWriteHandle:
                 error_code=error_code,
                 error_message=error_message,
                 resolved_ts=resolved_ts,
-            )
+            ),
+            lost=PipelineCounter.API_WRITE_ANSWER_DROPPED,
         )
         if outcome == "rejected" and self.fire_and_forget:
             self.warn_rejected(error_code, error_message)
@@ -207,23 +208,23 @@ class ApiWriteRecorder:
             data=None if data is None else format_display_value(data, API_WRITE_DATA_MAX_CHARS),
             sent_ts=time.time(),
         )
-        self.enqueue(self.repository.insert_api_write(row))
+        self.enqueue(self.repository.insert_api_write(row), lost=PipelineCounter.API_WRITE_RECORD_DROPPED)
         return handle
 
-    def enqueue(self, coro: "Coroutine[Any, Any, None]") -> None:
-        """Queue a row write fire-and-forget; count and warn on a drop, never raise."""
+    def enqueue(self, coro: "Coroutine[Any, Any, None]", *, lost: PipelineCounter) -> None:
+        """Queue a row write fire-and-forget; count a drop under ``lost`` and warn, never raise."""
         try:
             queued = self.hassette.database_service.enqueue(coro)
         except WriteQueueUnavailableError:
-            self.hassette.pipeline_counters.increment(PipelineCounter.API_WRITE_RECORD_DROPPED)
+            self.hassette.pipeline_counters.increment(lost)
             self.logger.debug("Database service not ready — dropping api_writes row write")
             return
         if queued:
             return
-        self.hassette.pipeline_counters.increment(PipelineCounter.API_WRITE_RECORD_DROPPED)
-        self.warn_drop()
+        self.hassette.pipeline_counters.increment(lost)
+        self.warn_drop(lost)
 
-    def warn_drop(self) -> None:
+    def warn_drop(self, lost: PipelineCounter) -> None:
         """Log one WARNING per drop episode, paced by its own ``WarnPacer``."""
         if not self.drop_warn_pacer.allow(
             self.hassette.config.lifecycle.command_executor_capacity_warn_rate_limit_seconds
@@ -231,5 +232,5 @@ class ApiWriteRecorder:
             return
         self.logger.warning(
             "Database write queue is full; dropping API write records (counted under %s)",
-            PipelineCounter.API_WRITE_RECORD_DROPPED.name,
+            lost.name,
         )

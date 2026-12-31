@@ -1,5 +1,6 @@
 """The framework timeline: what Hassette recorded happening, newest first."""
 
+from logging import getLogger
 from typing import TYPE_CHECKING, Annotated
 
 from fastapi import APIRouter, Query
@@ -12,7 +13,7 @@ from hassette_wire import (
     TimelineShow,
 )
 
-from hassette.exceptions import InvalidTimelineCursorError
+from hassette.exceptions import InvalidTimelineCursorError, TelemetryUnavailableError
 from hassette.schemas.query_constants import TIMELINE_DEFAULT_LIMIT
 from hassette.schemas.timeline_filters import TimelineFilters
 from hassette.web.dependencies import (
@@ -28,6 +29,8 @@ from hassette.web.utils import friendly_name
 
 if TYPE_CHECKING:
     from hassette import Hassette
+
+LOGGER = getLogger(__name__)
 
 router = APIRouter(prefix="/timeline", tags=["timeline"])
 
@@ -124,10 +127,15 @@ async def get_timeline(
         entries, next_cursor = await telemetry.get_timeline(filters, limit=limit, cursor=cursor)
     except InvalidTimelineCursorError as exc:
         raise WebApiError(ProblemCode.VALIDATION_FAILED, str(exc)) from exc
+    try:
+        losses = await telemetry.get_timeline_losses(since=since, until=until)
+    except TelemetryUnavailableError:
+        LOGGER.warning("Can't read what was lost in the timeline's range", exc_info=True)
+        losses = None
     return TimelineResponse(
         entries=entries,
         next_cursor=next_cursor,
-        live_losses=telemetry.live_losses(),
+        losses=losses,
         heartbeat_interval_seconds=hassette.config.database.heartbeat_interval_seconds,
     )
 
