@@ -73,8 +73,8 @@ BROWSER_ONLY_OPERATIONS: dict[tuple[str, str], str] = {
 }
 """Routes with no client method on purpose, each with the reason."""
 
-PATH_KEYWORDS = frozenset({"instance"})
-"""Keyword-only method parameters that go into the path rather than the query string."""
+UNSENT_KEYWORDS = frozenset({"instance", "timeout"})
+"""Keyword-only method parameters that aren't query parameters: one goes into the path, one stays in the client."""
 
 CALLS: dict[str, list[Callable[[HassetteClient], Awaitable[Any]]]] = {
     "get_health": [lambda c: c.get_health()],
@@ -254,7 +254,7 @@ async def test_every_keyword_filter_is_sent_under_its_own_name(client: HassetteC
             name
             for name, parameter in inspect.signature(getattr(HassetteClient, method_name)).parameters.items()
             if parameter.kind is inspect.Parameter.KEYWORD_ONLY
-        } - PATH_KEYWORDS
+        } - UNSENT_KEYWORDS
         sent = {key for _, _, query in requests[method_name] for key in query}
         if filters - sent:
             unsent[method_name] = sorted(filters - sent)

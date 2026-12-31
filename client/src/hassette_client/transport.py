@@ -5,6 +5,7 @@ body is: a model to parse, a hassette problem, or something that didn't come fro
 """
 
 import logging
+import math
 import re
 import time
 from collections.abc import Mapping, Sequence
@@ -34,6 +35,9 @@ LOGGER = logging.getLogger(__name__)
 
 DEFAULT_REQUEST_TIMEOUT = 10.0
 """Seconds allowed for one request, from connecting to reading the whole body."""
+
+BULK_RELOAD_TIMEOUT = 300.0
+"""The same for a reload of several apps, which is answered only once every one has restarted."""
 
 MAX_ERROR_BODY_BYTES = 4096
 """How much of an error body that isn't a hassette problem the client reads, such as a proxy's HTML page."""
@@ -99,7 +103,7 @@ class Transport:
         self.session = session
         self.base_url = base_url.rstrip("/")
         self.display_url = redact_userinfo(self.base_url)
-        self.request_timeout = request_timeout
+        self.request_timeout = checked_timeout("request_timeout", request_timeout)
         # None sends no header, so the server's trusted-proxy peer check may admit the request. Any string,
         # including an empty one, is sent as given and the server decides: an empty bearer fails closed
         # with 401 instead of silently falling back to peer trust (e.g. from an unset environment variable).
@@ -116,6 +120,7 @@ class Transport:
         params: Mapping[str, QueryValue] | None = None,
         body: BaseModel | None = None,
         status_model_on_503: bool = False,
+        timeout: float | None = None,
     ) -> T: ...
 
     # house-lint: ignore-next[HSL104] - overloads restate the implementation's signature
@@ -129,6 +134,7 @@ class Transport:
         params: Mapping[str, QueryValue] | None = None,
         body: BaseModel | None = None,
         status_model_on_503: bool = False,
+        timeout: float | None = None,
     ) -> Any: ...
 
     # house-lint: ignore-next[HSL104] - overloads restate the implementation's signature
@@ -141,6 +147,7 @@ class Transport:
         params: Mapping[str, QueryValue] | None = None,
         body: BaseModel | None = None,
         status_model_on_503: bool = False,
+        timeout: float | None = None,
     ) -> Any:
         """Send one request and parse a successful body into ``response_type``.
 
@@ -152,8 +159,10 @@ class Transport:
             body: A request model, sent as JSON.
             status_model_on_503: Parse a JSON or untyped 503 body into ``response_type`` too, for the probe
                 endpoints whose 503 answer is a status model rather than an error.
+            timeout: Seconds allowed for this request instead of ``request_timeout``.
 
         Raises:
+            ValueError: ``timeout`` isn't positive and finite.
             HassetteTimeoutError: The request didn't complete in time.
             HassetteConnectionError: The request failed below HTTP.
             HassetteHTTPError: The status isn't a success for this request; the subclass is picked by
@@ -162,6 +171,7 @@ class Transport:
             ResponseValidationError: A 2xx JSON body didn't parse as ``response_type``.
         """
         endpoint = f"{method} {path}"
+        seconds = self.request_timeout if timeout is None else checked_timeout("timeout", timeout)
         # A sequence is sent as one parameter per item, under the same name.
         query = [
             (key, item)
@@ -173,10 +183,10 @@ class Transport:
             "Sending %s (query parameters: %s, timeout %ss)",
             endpoint,
             ", ".join(sorted({key for key, _ in query})) or "none",
-            self.request_timeout,
+            seconds,
         )
         started = time.perf_counter()
-        response = await self.send(method, path, endpoint, query, body, status_model_on_503)
+        response = await self.send(method, path, endpoint, query, body, status_model_on_503, seconds)
         LOGGER.debug(
             "%s returned %s (%s, %s%d bytes) in %.0f ms",
             endpoint,
@@ -196,6 +206,7 @@ class Transport:
         query: list[tuple[str, str | int | float]],
         body: BaseModel | None,
         status_model_on_503: bool,
+        timeout: float,
     ) -> RawResponse:
         """Send one request and read its response, capping an error body only kept for its excerpt.
 
@@ -210,7 +221,7 @@ class Transport:
                 params=query,
                 json=body.model_dump(mode="json") if body is not None else None,
                 headers=self.headers,
-                timeout=aiohttp.ClientTimeout(total=self.request_timeout),
+                timeout=aiohttp.ClientTimeout(total=timeout),
                 # Following a redirect would hide the forward-auth login page a proxy sent it to.
                 allow_redirects=False,
             ) as response:
@@ -231,12 +242,15 @@ class Transport:
                     response.status, media_type, kind, payload, truncated, response.headers.get("Location")
                 )
         except (TimeoutError, aiohttp.ClientError) as exc:
-            raise log_raising(self.failure(exc, endpoint), cause=exc) from exc
+            raise log_raising(self.failure(exc, endpoint, timeout), cause=exc) from exc
 
-    def failure(self, exc: TimeoutError | aiohttp.ClientError, endpoint: str) -> HassetteClientError:
-        """The client exception for a request to ``endpoint`` that failed below HTTP with ``exc``."""
+    def failure(self, exc: TimeoutError | aiohttp.ClientError, endpoint: str, seconds: float) -> HassetteClientError:
+        """The client exception for a request to ``endpoint`` that failed below HTTP with ``exc``.
+
+        ``seconds`` is how long the request was allowed.
+        """
         if isinstance(exc, TimeoutError):
-            return HassetteTimeoutError(f"{endpoint} to {self.display_url} timed out after {self.request_timeout}s")
+            return HassetteTimeoutError(f"{endpoint} to {self.display_url} timed out after {seconds}s")
         if isinstance(exc, aiohttp.InvalidURL):
             # Before ClientError, its base class. InvalidURL's own message is the URL, which can carry userinfo.
             return HassetteConnectionError(f"{endpoint} to {self.display_url} failed: the URL is invalid")
@@ -251,6 +265,20 @@ class Transport:
                 f"{endpoint} to {self.display_url} failed: {type(exc).__name__} ({exc.status})"
             )
         return HassetteConnectionError(f"{endpoint} to {self.display_url} failed: {exc}")
+
+
+def checked_timeout(name: str, seconds: float) -> float:
+    """``seconds``, unless aiohttp wouldn't enforce it.
+
+    It reads a total of 0 or less, or NaN, as "no timeout", which would leave a request unbounded, and infinity
+    overflows on the first request instead of raising a client error.
+
+    Raises:
+        ValueError: ``seconds`` isn't positive and finite.
+    """
+    if not (math.isfinite(seconds) and seconds > 0):
+        raise ValueError(f"{name} must be a positive finite number, got {seconds!r}")
+    return seconds
 
 
 def interpret_response(response: RawResponse, response_type: Any, endpoint: str, *, status_model_on_503: bool) -> Any:

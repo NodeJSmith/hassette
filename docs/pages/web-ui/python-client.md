@@ -42,7 +42,7 @@ Most examples further down are fragments: they run inside `main()` and use its `
 
 `token` and `request_timeout` are keyword-only.
 
-`action()` waits for the action to finish, and a reload or start includes the app's `on_initialize()`. It first waits for the actions or automatic reload already running, and for earlier actions on the same app. Actions queued together, on any app, finish together. For an app that takes longer than 10 seconds to start, create a second client with a longer `request_timeout` on the same session. A client holds no state of its own, so a second one costs nothing, and your other calls keep the short timeout that notices quickly when the server is down:
+`action()` waits for the action to finish, and a reload or start includes the app's `on_initialize()`. It first waits for the actions or automatic reload already running, and for earlier actions on the same app. Actions queued together, on any app, finish together. For an app that takes longer than 10 seconds to start, pass that call a longer `timeout`. Your other calls keep the short one, which notices quickly when the server is down:
 
 ```python
 --8<-- "pages/web-ui/snippets/python_client_timeout.py:slow"
@@ -97,7 +97,7 @@ Each API route a program needs has one method; the ones left out are listed belo
 
 `app_key` is the app's key from `hassette.toml`. `action` is `"start"`, `"stop"` or `"reload"`. An app configured with several instances acts on all of them unless you pass `instance=` with one instance's name.
 
-`reload_changed()` loads edited code and config and restarts only the apps those edits affect, as [Reload changed](manage-apps.md#reload-changed) does. `reload_all()` restarts every running or failed app, as [Reload all](manage-apps.md#reload-all) does. Both return normally even when some apps failed. Every app came back only if each entry in `apps` has the result `succeeded`. `apps` is empty when `reload_changed()` found nothing to do. Each call answers once every restart has finished, so the client's `request_timeout` must cover all of them.
+`reload_changed()` loads edited code and config and restarts only the apps those edits affect, as [Reload changed](manage-apps.md#reload-changed) does. `reload_all()` restarts every running or failed app, as [Reload all](manage-apps.md#reload-all) does. Both return normally even when some apps failed. Every app came back only if each entry in `apps` has the result `succeeded`. `apps` is empty when `reload_changed()` found nothing to do. Each call answers once every restart has finished, so both wait five minutes instead of `request_timeout`. Pass `timeout` to change that.
 
 `press_button()` and `set_switch()` send a command to a button or switch an app instance declares through `self.integration`, and return as soon as Hassette has published the command, not once the handler has run. Commands are accepted while the instance is running, and may be accepted briefly around its start and stop.
 
@@ -131,11 +131,11 @@ This table lists every failure. The last two rows are bugs in the calling code r
 |---|---|---|
 | `HassetteHTTPError` and its subclasses | An error status from Hassette or a proxy in front of it (table below) | Yes |
 | `HassetteConnectionError` | No response at all: connection refused or reset, a DNS or TLS failure, or a malformed `base_url` | Yes |
-| `HassetteTimeoutError` | No complete response within `request_timeout` | Yes |
+| `HassetteTimeoutError` | No complete response within `request_timeout`, or the call's own `timeout` | Yes |
 | `ResponseValidationError` | A response that doesn't match its model: a renamed or removed field | Yes |
 | `UnexpectedResponseError` | A success response that isn't JSON, such as a proxy's login page or the web UI's HTML. A subclass of `ResponseValidationError` | Yes |
 | `UnsupportedServerVersionError` | A server older than this client supports. Only `check_server_version()` raises it | Yes |
-| `ValueError` | A `request_timeout` that isn't a positive, finite number, raised by the constructor. A path argument that is empty, `.` or `..`, or contains `/`, raised before any request. Also a token containing a control character such as a newline, or a token combined with `user:password@` in `base_url` or a session created with `auth=`, raised by `aiohttp` on the first request. A class in `listen()`'s `types` that isn't a stream message, or is `ConnectedWsMessage`, raised before connecting | No |
+| `ValueError` | A `request_timeout` or `timeout` that isn't a positive, finite number. A path argument that is empty, `.` or `..`, or contains `/`, raised before any request. Also a token containing a control character such as a newline, or a token combined with `user:password@` in `base_url` or a session created with `auth=`, raised by `aiohttp` on the first request. A class in `listen()`'s `types` that isn't a stream message, or is `ConnectedWsMessage`, raised before connecting | No |
 | `RuntimeError` | A session that's already closed, raised by `aiohttp` itself. The client never closes the session you pass in | No |
 
 A malformed `base_url` raises `HassetteConnectionError` rather than `ValueError`, so a Home Assistant config flow can show the same "cannot connect" error for a bad URL as for an unreachable one.
