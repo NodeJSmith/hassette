@@ -65,10 +65,10 @@ describe("outageText", () => {
     const stopped = (from: number, to: number) =>
       latest({ outages: [lost(to, to - from, { ending: "hassette_stopped" })] })!;
     expect(outageText(stopped(at(30, 1, 10), at(30, 7, 20)), nowMs)).toBe(
-      "lost Home Assistant from 1:10 AM until it stopped at 7:20 AM",
+      "lost Home Assistant from 1:10 AM until Hassette stopped at 7:20 AM",
     );
     expect(outageText(stopped(at(29, 22), at(30, 7)), nowMs)).toBe(
-      "lost Home Assistant from yesterday 10:00 PM until it stopped today 7:00 AM",
+      "lost Home Assistant from yesterday 10:00 PM until Hassette stopped today 7:00 AM",
     );
   });
 

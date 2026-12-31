@@ -52,6 +52,6 @@ export function outageText({ what, from, to, untilStopped }: Outage, nowMs: numb
   const today = dayName(from, nowMs) === "Today";
   const time = (ts: number) => (today ? clockTime(ts) : whenInSentence(ts, nowMs));
   const happened = what === "hassetteDown" ? "was down" : "lost Home Assistant";
-  const end = untilStopped ? `until it stopped ${today ? "at " : ""}${time(to)}` : `to ${time(to)}`;
+  const end = untilStopped ? `until Hassette stopped ${today ? "at " : ""}${time(to)}` : `to ${time(to)}`;
   return `${happened} from ${time(from)} ${end}`;
 }
