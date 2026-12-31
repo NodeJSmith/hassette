@@ -397,7 +397,9 @@ class CodeGeneration:
             except OSError as exc:
                 LOGGER.debug("Skipping %s while looking for unread edits: %s", path, exc)
                 continue
-            locations = with_linked_paths({path, *found_at}, linked_dirs)  # these change when a link is moved
+            locations = frozenset(
+                with_linked_paths({path, *found_at}, linked_dirs)
+            )  # these change when a link is moved
             if before is None or before.content_hash != content_hash or before.locations != locations:
                 unread[path] = Instant.from_timestamp(stat.st_mtime)
         unread |= {path: None for path in loaded if path in known and path not in found and not path.exists()}
