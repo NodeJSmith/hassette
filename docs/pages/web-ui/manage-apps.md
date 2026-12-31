@@ -99,7 +99,7 @@ An app with `enabled = false` that you start by hand also keeps running through 
 
 An app is affected when its own file changed, when a file it imports changed, directly or through other files, or when its config changed. A value in a [`.env` file](../core-concepts/configuration/index.md) counts as config when one of the fields its `AppConfig` declares reads it. See [When Code Edits Take Effect](#when-code-edits-take-effect).
 
-A message then shows how it ended: how many apps were reloaded, started or stopped, and each app that failed with its reason. One broken app doesn't hold back the others. It also names each setting that now [needs a Hassette restart](../core-concepts/configuration/index.md#what-a-reload-applies).
+A message then shows how it ended: how many apps were reloaded, started or stopped, and each app that failed with its reason. One broken app doesn't hold back the others. It also says which settings now [need a Hassette restart](../core-concepts/configuration/index.md#what-a-reload-applies).
 
 - **Apps you stopped stay stopped.** They run the new code once you start them.
 - **Config edits apply too.** An app you added starts, and one you removed or disabled stops.
@@ -133,11 +133,11 @@ Saving `hassette.toml` restarts only the instances whose settings changed, on th
 
 #### Edits That Aren't in Use {#edits-that-arent-in-use}
 
-The apps page, each app's page and **Config** name the files you saved since Hassette loaded them, with a **Reload changed** button. Python files under your [apps directory](../core-concepts/configuration/index.md#apps-directory) are compared by content, so a save that changes nothing isn't listed. Config and `.env` files are compared by save time.
+The apps page, each app's page and **Config** name the files you saved since Hassette loaded them, with a **Reload changed** button. Python files under your [apps directory](../core-concepts/configuration/index.md#apps-directory) are compared by content, so a save that changes nothing isn't listed. Config and `.env` files are compared by save time. Switching a link that `apps.directory` goes through isn't noticed, but **Reload changed** still loads the new files.
 
 The list covers every app, because Hassette can't tell which app a config edit is for until it reads the file. It includes a Python file that no app imports, until the next **Reload changed**. The pages check when you open them or come back to the browser tab.
 
-[`hassette status`](../cli/commands.md#hassette-status) prints the same list. From a script, read `unread_files` on `GET /api/health`.
+[`hassette status`](../cli/commands.md#hassette-status) lists the files too. While a [rejected config](../core-concepts/configuration/index.md#rejected-reload) keeps every edit from loading, the pages show that instead. From a script, read `unread_files` on `GET /api/health`.
 
 **To see what an edit restarted,** check the log. It names the changed files and the apps that restarted. A changed file that restarted no app gets its own line.
 

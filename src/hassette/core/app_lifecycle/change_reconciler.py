@@ -18,6 +18,7 @@ from hassette.core.app_lifecycle.common import (
     NEWER_CODE_NOTE,
     NOT_IN_CONFIG_REASON,
     NOT_RUNNING_REASON,
+    REJECTED_CONFIG_NOTE,
     UNREAD_CONFIG_NOTE,
     ActionOutcomes,
     log_refusals,
@@ -552,11 +553,13 @@ class AppChangeReconcilerMixin:
         )
 
     def _unread_config_note(self) -> str | None:
-        """What to tell someone who starts or reloads an app while a TOML file has an edit Hassette hasn't read.
+        """What to tell someone who starts or reloads an app while the config has an edit that isn't in use.
 
         A ``.env`` file isn't mentioned: an app reads its own values from there each time it starts.
         """
         config = self.hassette.config
+        if config.state.rejected is not None:
+            return REJECTED_CONFIG_NOTE
         unread = [path.name for path in config.state.unread_files() if path not in config.locations.env_files]
         return UNREAD_CONFIG_NOTE.format(files=" and ".join(unread)) if unread else None
 

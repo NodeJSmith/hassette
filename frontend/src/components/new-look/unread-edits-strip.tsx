@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { getSystemStatus, type SystemStatus } from "@/api/endpoints";
 import { ReloadChangedButton } from "@/components/shared/reload-changed-button";
 import { queryKeys } from "@/lib/query-keys";
+import { nameList } from "@/utils/format";
 import { fileName } from "@/utils/setting-value";
 
 import { MAIN_PILL_CLASS } from "./new-look-page";
@@ -13,8 +14,8 @@ type UnreadFile = NonNullable<SystemStatus["unread_files"]>[number];
 const NAMED_FILES = 3;
 
 /**
- * The files with edits that aren't in use. While an edit stands rejected, only those saved after it was: the banner on
- * every page already says the rejected one isn't used, and loading it again would fail the same way.
+ * The files with edits that aren't in use. None while the config stands rejected and nothing was saved since: no edit
+ * loads until the mistake is fixed, and the banner on every page says so.
  */
 export function useUnreadFiles(): UnreadFile[] {
   const { data } = useQuery({
@@ -26,14 +27,15 @@ export function useUnreadFiles(): UnreadFile[] {
   });
   const files = data?.unread_files ?? [];
   const rejectedAt = data?.config_reload_error?.rejected_at;
-  return rejectedAt === undefined ? files : files.filter((file) => (file.saved_at ?? 0) > rejectedAt);
+  const stuck = rejectedAt !== undefined && !files.some((file) => (file.saved_at ?? 0) > rejectedAt);
+  return stuck ? [] : files;
 }
 
 function listed(files: UnreadFile[]): string {
   const names = files.slice(0, NAMED_FILES).map((file) => fileName(file.file));
   const more = files.length - names.length;
   const parts = more > 0 ? [...names, `${more} other ${more === 1 ? "file" : "files"}`] : names;
-  return parts.length === 1 ? parts[0] : `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}`;
+  return nameList(parts);
 }
 
 /** What the strip says: which files were edited, and which deleted ones Hassette still uses. */
@@ -42,7 +44,8 @@ export function unreadText(files: UnreadFile[]): string {
   const edited = files.filter((file) => !deleted.includes(file));
   return [
     edited.length > 0 && `${listed(edited)} ${edited.length === 1 ? "has" : "have"} edits that aren’t in use.`,
-    deleted.length > 0 && `${listed(deleted)} ${deleted.length === 1 ? "was" : "were"} deleted but still in use.`,
+    deleted.length > 0 &&
+      `${listed(deleted)} ${deleted.length === 1 ? "was deleted but is" : "were deleted but are"} still in use.`,
   ]
     .filter(Boolean)
     .join(" ");

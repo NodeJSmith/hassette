@@ -9,7 +9,7 @@ from hassette_wire import ResourceStatus
 
 import hassette.app.loader as loader
 from hassette.app.loader import APP_CODE
-from hassette.core.app_lifecycle.common import NEWER_CODE_NOTE
+from hassette.core.app_lifecycle.common import NEWER_CODE_NOTE, REJECTED_CONFIG_NOTE
 from tests.support.app_pass import AppPassTestBase
 from tests.support.helpers import HANG_GUARD_TIMEOUT_SECONDS
 
@@ -76,6 +76,23 @@ class TestUnreadAppFiles(AppPassTestBase):
 
         assert {path.name: saved for path, saved in APP_CODE.unread_files().items()} == {f"{self.helper}.py": None}
 
+    async def test_a_link_pointed_at_another_file_is_listed(self) -> None:
+        """Neither file changed, but the name an app imports now leads to the other one."""
+        for value in (1, 2):
+            (self.app_dir / f"v{value}.py").write_text(f"VALUE = {value}\n")
+        link = self.app_dir / f"{self.helper}.py"
+        link.symlink_to("v1.py")
+        (manifest,) = await self.deploy("unlink")
+        assert unread() == set()
+
+        link.unlink()
+        link.symlink_to("v2.py")
+        assert unread() == {"v1.py", "v2.py"}
+
+        await self.refresh()
+        assert unread() == set()
+        assert self.running(manifest).value() == 2
+
     async def test_only_a_file_whose_time_changed_is_read_again(self, monkeypatch: pytest.MonkeyPatch) -> None:
         self.write_helper("VALUE = 1\n")
         await self.deploy("unstat")
@@ -125,6 +142,18 @@ class TestUnreadConfigNote(AppPassTestBase):
         await self.refresh()
         (outcome,) = await self.handler.reload_app(manifest.app_key)
         assert outcome.reason is None
+
+    async def test_a_rejected_edit_is_reported_as_one(self) -> None:
+        """Reload changed would only reject it again, so the note doesn't suggest that."""
+        self.write_helper("VALUE = 1\n")
+        (manifest,) = await self.deploy("unrejected")
+        self.toml_file.write_text("not toml")
+        bump(self.toml_file)
+        await self.refresh()
+
+        (outcome,) = await self.handler.reload_app(manifest.app_key)
+
+        assert outcome.reason == REJECTED_CONFIG_NOTE
 
     async def test_it_comes_with_the_note_about_newer_code(self) -> None:
         self.write_helper("VALUE = 1\n")

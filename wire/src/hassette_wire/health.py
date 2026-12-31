@@ -77,7 +77,8 @@ class SystemStatusResponse(BaseModel):
 
     unread_files: list[UnreadFile] | None = None
     """Config files and app files with edits that aren't in use, whether or not automatic reloads are on. A reload of
-    all or changed apps loads them; starting or reloading one app doesn't. ``None`` when they couldn't be looked up,
+    all or changed apps loads them, unless ``config_reload_error`` still stands; starting or reloading one app
+    doesn't. ``None`` when they couldn't be looked up,
     and from a server released before this existed."""
 
     settings_needing_restart: list[str] = Field(default_factory=list)

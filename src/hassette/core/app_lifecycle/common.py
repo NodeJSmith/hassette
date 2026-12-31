@@ -48,6 +48,9 @@ NEWER_CODE_NOTE = "newer app code is on disk but not loaded; use Reload changed 
 UNREAD_CONFIG_NOTE = "{files} changed since Hassette last read its config; use Reload changed to load the edit"
 """Added to a start's or reload's outcome when a TOML file changed on disk since the config was read."""
 
+REJECTED_CONFIG_NOTE = "the last config edit was rejected, so this used the config from before it"
+"""Added to a start's or reload's outcome while a rejected config edit stands."""
+
 STOPPED_BEFORE_INIT_REASON = "stopped before it was initialized"
 """An instance process exit reached between its registration and its initialization."""
 

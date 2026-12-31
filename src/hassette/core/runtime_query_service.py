@@ -471,7 +471,7 @@ class RuntimeQueryService(Resource):
         )
 
     async def get_unread_files(self) -> list[UnreadFile] | None:
-        """The config files, then the app files, with edits that aren't in use. The one answer every surface gives.
+        """The config files, then the app files, with edits that aren't in use.
 
         Returns:
             The files, or ``None`` if they couldn't be looked up.

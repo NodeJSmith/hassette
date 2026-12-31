@@ -358,7 +358,11 @@ def reload_message(result: ReloadResponse, nothing: str) -> str:
     )
     parts = [f"{count} {word}" for word, count in tally.items()]
     waiting = result.settings_needing_restart
-    lines = [f"Apps: {', '.join(parts)}"] if parts else [] if waiting else [nothing]
+    lines: list[str] = []
+    if parts:
+        lines.append(f"Apps: {', '.join(parts)}")
+    elif not waiting:
+        lines.append(nothing)
     for app in result.apps:
         if app.result != "succeeded":
             reasons = "; ".join(

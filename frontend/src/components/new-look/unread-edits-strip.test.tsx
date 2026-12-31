@@ -21,10 +21,10 @@ describe("unreadText", () => {
       edited("a.py", "b.py", "c.py", "d.py", "e.py"),
       "a.py, b.py, c.py and 2 other files have edits that aren’t in use.",
     ],
-    [deleted("old.py"), "old.py was deleted but still in use."],
+    [deleted("old.py"), "old.py was deleted but is still in use."],
     [
       [...edited("a.py"), ...deleted("old.py", "older.py")],
-      "a.py has edits that aren’t in use. old.py and older.py were deleted but still in use.",
+      "a.py has edits that aren’t in use. old.py and older.py were deleted but are still in use.",
     ],
   ])("names the files", (files, text) => {
     expect(unreadText(files)).toBe(text);
@@ -52,17 +52,22 @@ describe("UnreadEditsStrip", () => {
     expect(view.queryByTestId("unread-edits")).toBeNull();
   });
 
-  it("leaves a rejected edit to the banner, and lists what was saved after it", async () => {
-    const rejected = {
-      message: "bad port",
-      rejected_at: SAVED + 1,
-      file: "/config/hassette.toml",
-      file_saved_at: SAVED,
-    };
+  const rejected = { message: "bad port", rejected_at: SAVED + 1, file: "/config/hassette.toml", file_saved_at: SAVED };
+
+  it("leaves it to the banner while a rejected config keeps any edit from loading", async () => {
+    const { view, wasAsked } = show({
+      config_reload_error: rejected,
+      unread_files: edited("hassette.toml", "motion.py"),
+    });
+    await wasAsked();
+    expect(view.queryByTestId("unread-edits")).toBeNull();
+  });
+
+  it("offers the reload again once something was saved after the rejection", async () => {
     const { view } = show({
       config_reload_error: rejected,
-      unread_files: [...edited("hassette.toml"), { file: "/apps/fixed.py", saved_at: SAVED + 60 }],
+      unread_files: [{ file: "/config/hassette.toml", saved_at: SAVED + 60 }, ...edited("motion.py")],
     });
-    expect((await view.findByTestId("unread-edits")).textContent).toContain("fixed.py has edits that aren’t in use.");
+    expect((await view.findByTestId("unread-edits")).textContent).toContain("hassette.toml and motion.py have edits");
   });
 });

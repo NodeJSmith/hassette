@@ -308,7 +308,7 @@ class CodeGeneration:
         ``files`` moves on whenever the disk is looked at, so by itself it would forget a fix that a start of another
         app saw first, or one saved while a refresh was stopping apps.
         """
-        self.hashes: dict[Path, tuple[FileStamp, str]] = {}
+        self.hash_cache: dict[Path, tuple[FileStamp, str]] = {}
         """What ``unread_files`` last found in each file, and the stamp the file had then."""
 
     def track(self, config: "HassetteConfig") -> None:
@@ -385,11 +385,11 @@ class CodeGeneration:
         known, applied = self.files, self.applied
         if known is None or applied is None:
             return {}  # nothing has been read, so nothing was imported from an older version
-        found, _ = find_app_files(self.current_roots)
+        found, linked_dirs = find_app_files(self.current_roots)
         unread: dict[Path, Instant | None] = {}
-        for path in found:
+        for path, found_at in found.items():
             if path in loaded and path not in known:
-                continue
+                continue  # imported before it was first read, so there is nothing to compare it with
             before = (known if path in loaded else applied).get(path)
             try:
                 stat = path.stat()
@@ -397,19 +397,20 @@ class CodeGeneration:
             except OSError as exc:
                 LOGGER.debug("Skipping %s while looking for unread edits: %s", path, exc)
                 continue
-            if before is None or before.content_hash != content_hash:
+            locations = with_linked_paths({path, *found_at}, linked_dirs)  # these change when a link is moved
+            if before is None or before.content_hash != content_hash or before.locations != locations:
                 unread[path] = Instant.from_timestamp(stat.st_mtime)
         unread |= {path: None for path in loaded if path in known and path not in found and not path.exists()}
         return dict(sorted(unread.items()))
 
     def current_hash(self, path: Path, stamp: "FileStamp") -> str:
         """The hash of what ``path`` holds, read again only if ``stamp`` differs from the last time."""
-        seen = self.hashes.get(path)
+        seen = self.hash_cache.get(path)
         if seen is not None and seen[0] == stamp:
             return seen[1]
         content_hash = hash_file(path)
         # The stamp was taken before the read, so a save in between shows as a new stamp next time.
-        self.hashes[path] = (stamp, content_hash)
+        self.hash_cache[path] = (stamp, content_hash)
         return content_hash
 
     def importers(self, disk: SourceFiles) -> dict[Path, set[Path]]:
@@ -468,8 +469,8 @@ class CodeGeneration:
                 continue
             evict_module(name)
             evicted.add(name)
-            if file.suffix == ".py":
-                remove_cached_bytecode(file)
+            if file.suffix == ".py" and module.__file__ is not None:
+                remove_cached_bytecode(Path(module.__file__))  # it sits beside the path imported, which can be a link
         # A nested namespace finds its files through its parent package, so it can't outlive it.
         for name, module in sys.modules.copy().items():
             if getattr(module, "__file__", None) is None and not evicted.isdisjoint(with_parents(name)):

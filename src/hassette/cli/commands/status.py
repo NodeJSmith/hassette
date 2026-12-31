@@ -76,9 +76,10 @@ def print_reload_error(error: ConfigReloadError) -> None:
     cli_output.stdout_console.print(Text("\n".join(lines), style="red"))
 
 
-def print_unread_files(files: Sequence[UnreadFile]) -> None:
-    """List the files with edits that aren't in use, and the command that loads them."""
-    lines = ["Edits that aren't in use. To load them, run: hassette app reload --changed"]
+def print_unread_files(files: Sequence[UnreadFile], *, rejected: bool) -> None:
+    """List the files with edits that aren't in use, and how to load them. A ``rejected`` config must be fixed first."""
+    how = "Fix the config, then run" if rejected else "To load them, run"
+    lines = [f"Edits that aren't in use. {how}: hassette app reload --changed"]
     for unread in files:
         saved = (
             f"saved {cli_formatters.fmt_relative_time(unread.saved_at)}" if unread.saved_at is not None else "deleted"
@@ -108,7 +109,7 @@ def cmd_status(*, ctx: CLIContextParam = DEFAULT_CLI_CONTEXT) -> None:
     if result.config_reload_error is not None:
         print_reload_error(result.config_reload_error)
     if result.unread_files:
-        print_unread_files(result.unread_files)
+        print_unread_files(result.unread_files, rejected=result.config_reload_error is not None)
     if result.settings_needing_restart:
         waiting = ", ".join(result.settings_needing_restart)
         cli_output.stdout_console.print(Text(f"Settings that need a Hassette restart: {waiting}", style="yellow"))
