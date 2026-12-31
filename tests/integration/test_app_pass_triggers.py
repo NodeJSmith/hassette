@@ -9,7 +9,6 @@ from hassette_wire import ResourceStatus
 
 from hassette.config.classes import AppManifest
 from hassette.core.app_lifecycle.bootstrap_coordinator import AppBootstrapCoordinator
-from hassette.core.file_watcher import DEBOUNCE_MILLISECONDS
 from hassette.exceptions import AppBootstrapNotReleasedError
 from hassette.testing import HassetteHarness
 from hassette.testing._harness_support import wait_for
@@ -42,20 +41,16 @@ class TestRealWatcher(AppPassTestBase):
 
         await wait_for(runs_value, timeout=HANG_GUARD_TIMEOUT_SECONDS, desc=f"{manifest.app_key} at {value}")
 
-    async def deploy_and_settle(self, *suffixes: str) -> list[AppManifest]:
-        """Deploy, and return once the watcher has stopped grouping the files just written."""
+    async def deploy_and_run(self, *suffixes: str) -> list[AppManifest]:
+        """Deploy, and return once each app runs."""
         self.write_helper("VALUE = 1\n")
-        written_at = asyncio.get_running_loop().time()
         manifests = await self.deploy(*suffixes)
         for manifest in manifests:
             await self.wait_for_value(manifest, 1)
-        # timing: a save inside the watcher's grouping window joins that event and causes none of its own, and
-        # nothing observable says the window has closed (#4526)
-        await asyncio.sleep(max(0.0, written_at + DEBOUNCE_MILLISECONDS / 1000 - asyncio.get_running_loop().time()))
         return manifests
 
     async def test_a_burst_of_saves_ends_on_the_final_files(self) -> None:
-        manifests = await self.deploy_and_settle("pwfirst", "pwsecond")
+        manifests = await self.deploy_and_run("pwfirst", "pwsecond")
 
         for revision in range(2, 8):
             self.write_helper(f"VALUE = {revision}\n")
@@ -65,7 +60,7 @@ class TestRealWatcher(AppPassTestBase):
 
     async def test_a_helper_replaced_by_a_rename_is_a_change(self) -> None:
         """Many editors save by writing another file and renaming it over the original."""
-        (manifest,) = await self.deploy_and_settle("pwrename")
+        (manifest,) = await self.deploy_and_run("pwrename")
 
         replacement = self.app_dir / f"{self.helper}.tmp"
         replacement.write_text("VALUE = 2\n")

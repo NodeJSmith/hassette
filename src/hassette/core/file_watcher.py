@@ -1,5 +1,6 @@
 import asyncio
 from collections.abc import Iterable
+from contextlib import suppress
 from pathlib import Path
 from typing import ClassVar
 
@@ -15,6 +16,13 @@ DEBOUNCE_MILLISECONDS = 3000
 STEP_MILLISECONDS = 500
 """Poll period. The watcher emits once a poll finds no newly changed path, which doesn't require quiet:
 repeated writes to one already-seen file count as no new change."""
+RESAVE_CHECK_SECONDS = 1.0
+"""How long after an event to look at its files again. watchfiles' polling (its default on WSL) compares
+modification times in whole seconds, so it never reports a save made in the same second as the one it last saw
+(https://github.com/samuelcolvin/watchfiles/issues/319). By then that second has passed."""
+
+type FileStamp = tuple[int, int, int]
+"""A file's modification time in nanoseconds, size and inode."""
 
 
 class FileWatcherService(Service):
@@ -60,18 +68,41 @@ class FileWatcherService(Service):
             if self.shutdown_event.is_set():
                 break
 
-            all_changed_paths = await asyncio.to_thread(collapse_changed_paths, changes)
+            # Stamped before the event goes out, so a save made while apps are reading the files counts as a new one.
+            stamps = await asyncio.to_thread(stamp_files, {path for _, path in changes})
+            await self.report(stamps)
 
-            if all_changed_paths:
-                self.logger.debug("Detected changes in %s", all_changed_paths)
-                event = HassetteFileWatcherEvent.from_paths(changed_file_paths=all_changed_paths)
-                await self.hassette.send_event(event)
+            with suppress(TimeoutError):
+                await asyncio.wait_for(self.shutdown_event.wait(), timeout=RESAVE_CHECK_SECONDS)
+                break
+            current = await asyncio.to_thread(stamp_files, stamps)
+            await self.report(path for path in stamps if current[path] != stamps[path])
+
+    async def report(self, raw_paths: Iterable[str]) -> None:
+        """Send one event for the changed files, or nothing when there are none."""
+        all_changed_paths = await asyncio.to_thread(collapse_changed_paths, raw_paths)
+        if all_changed_paths:
+            self.logger.debug("Detected changes in %s", all_changed_paths)
+            await self.hassette.send_event(HassetteFileWatcherEvent.from_paths(changed_file_paths=all_changed_paths))
 
 
-def collapse_changed_paths(changes: Iterable[tuple[object, str]]) -> set[Path]:
+def stamp_files(raw_paths: Iterable[str]) -> dict[str, FileStamp | None]:
+    """Return what identifies each file's current contents, or ``None`` for one that can't be read."""
+    stamps: dict[str, FileStamp | None] = {}
+    for raw_path in raw_paths:
+        try:
+            stat = Path(raw_path).stat()
+        except OSError:
+            stamps[raw_path] = None
+        else:
+            stamps[raw_path] = (stat.st_mtime_ns, stat.st_size, stat.st_ino)
+    return stamps
+
+
+def collapse_changed_paths(raw_paths: Iterable[str]) -> set[Path]:
     """Resolve each changed path, skipping one already seen or whose parent directory was already seen."""
     all_changed_paths: set[Path] = set()
-    for _, raw_path in changes:
+    for raw_path in raw_paths:
         changed_path = Path(raw_path).resolve()
         if changed_path in all_changed_paths:
             continue
