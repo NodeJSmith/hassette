@@ -40,7 +40,7 @@ function DebugButton({ manifest, instanceName, onDebugChanged }: HeaderProps) {
   const shown = configured.filter((instance) => instanceName === undefined || instance.instance_name === instanceName);
   const on = shown.filter((instance) => instance.debug_capture).map((instance) => instance.instance_name);
   const capturing = shown.length > 0 && on.length === shown.length;
-  const all = instanceName === undefined && configured.length > 1 ? ` for all ${configured.length}` : "";
+  const all = instanceName === undefined && configured.length > 1 ? " for all" : "";
   return (
     <>
       <Button

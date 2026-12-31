@@ -22,14 +22,11 @@ const MIXED = [instance("kitchen", "stopped"), instance("hall"), instance("porch
 
 describe("planActions with every instance shown", () => {
   it("says the scope on Reload and Stop", () => {
-    expect(labels({ instances: [instance("a"), instance("b"), instance("c")] })).toEqual([
-      "Reload all 3",
-      "Stop all 3",
-    ]);
+    expect(labels({ instances: [instance("a"), instance("b"), instance("c")] })).toEqual(["Reload all", "Stop all"]);
   });
 
   it("offers Start for the ones not running, and only those", () => {
-    expect(labels({ instances: MIXED })).toEqual(["Start 2 not running", "Reload 2 of 3", "Stop all 3"]);
+    expect(labels({ instances: MIXED })).toEqual(["Start 2 not running", "Reload 2 of 3", "Stop all"]);
     const [start] = planActions({ ...APP, status: "degraded", instances: MIXED });
     expect(start.ariaLabel).toBe("Start kitchen and porch");
     expect(start.instance).toBeUndefined();
@@ -45,13 +42,13 @@ describe("planActions with every instance shown", () => {
   });
 
   it("starts them all when none is running", () => {
-    expect(labels({ instances: [instance("a", "stopped"), instance("b", "stopped")] })).toEqual(["Start all 2"]);
+    expect(labels({ instances: [instance("a", "stopped"), instance("b", "stopped")] })).toEqual(["Start all"]);
   });
 
   it("offers no Start for an instance that needs a restart, or a blocked app", () => {
     const stuck = [instance("a", "stopped", { needsRestart: true }), instance("b")];
-    expect(labels({ instances: stuck })).toEqual(["Reload b", "Stop all 2"]);
-    expect(labels({ instances: MIXED, blocked: true })).toEqual(["Stop all 3"]);
+    expect(labels({ instances: stuck })).toEqual(["Reload b", "Stop all"]);
+    expect(labels({ instances: MIXED, blocked: true })).toEqual(["Stop all"]);
   });
 
   it("reloads without asking, counting only the instances it will reload", () => {
@@ -79,7 +76,7 @@ describe("planActions with every instance shown", () => {
 
   it("keeps Stop and Reload for a degraded app whose live instance is still starting", () => {
     const instances = [instance("a", "failed"), instance("b", "starting")];
-    expect(labels({ instances, status: "degraded" })).toEqual(["Start a", "Reload all 2", "Stop all 2"]);
+    expect(labels({ instances, status: "degraded" })).toEqual(["Start a", "Reload all", "Stop all"]);
   });
 
   it("offers nothing for a removed app", () => {
