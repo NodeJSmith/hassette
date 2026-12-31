@@ -11,21 +11,20 @@ Tracked resource types:
 - aiohttp.ClientSession (HTTP sessions for REST API and WebSocket)
 - ThreadPoolExecutor (sync executor thread pools)
 
-Quiet on clean runs — only prints when leaks are detected.
+Quiet on clean runs. A leak prints a report and fails the session, even when every test passed.
 
-xdist-aware: each worker writes its results to a JSON file; the controller
-aggregates all workers in pytest_sessionfinish.
+xdist-aware: each worker sends its results to the controller through ``config.workeroutput``, and
+the controller merges and reports them in pytest_sessionfinish. A worker that crashes sends
+nothing, but the crash already fails the run.
 
-Disable by setting HASSETTE_DISABLE_RESOURCE_TRACKER=1.
+For local debugging, HASSETTE_RESOURCE_TRACKER_REPORT_ONLY=1 prints the report without failing the
+session, and HASSETTE_DISABLE_RESOURCE_TRACKER=1 turns tracking off.
 """
 
-import contextlib
-import json
 import os
 import traceback
 import typing
 from concurrent.futures import ThreadPoolExecutor
-from pathlib import Path
 
 import aiohttp
 import aiosqlite
@@ -36,6 +35,12 @@ from hassette.core.event_stream_service import EventStreamService
 
 # Frames of caller context to capture in creation stacks.
 _STACK_CONTEXT_FRAMES = 6
+
+DISABLE_ENV_VAR = "HASSETTE_DISABLE_RESOURCE_TRACKER"
+REPORT_ONLY_ENV_VAR = "HASSETTE_RESOURCE_TRACKER_REPORT_ONLY"
+
+# Key holding a worker's results in its config.workeroutput.
+WORKER_OUTPUT_KEY = "hassette_resource_tracker"
 
 
 class _TrackedResource:
@@ -256,29 +261,21 @@ class ResourceTracker:
     def unclosed(self) -> list[_TrackedResource]:
         return [r for r in self.resources.values() if not r.closed]
 
-    def save_results(self, path: str) -> None:
+    def results(self) -> dict[str, typing.Any]:
+        """The counts and unclosed resources, in the plain types xdist can send between processes."""
         unclosed = self.unclosed()
-        data = {
+        return {
             "total": len(self.resources),
             "closed": len(self.resources) - len(unclosed),
             "unclosed": [r.to_dict() for r in unclosed],
         }
-        with open(path, "w") as f:
-            json.dump(data, f, indent=2)
 
 
 # The session's tracker, alive between pytest_sessionstart and pytest_sessionfinish.
 _tracker: ResourceTracker | None = None
 
-
-def _results_dir(config: pytest.Config) -> Path:
-    base = config.rootpath / ".resource-tracker"
-    base.mkdir(exist_ok=True)
-    return base
-
-
-def _worker_id() -> str:
-    return os.environ.get("PYTEST_XDIST_WORKER", "main")
+# Results received from finished xdist workers. Only the controller fills this.
+_worker_results: list[dict[str, typing.Any]] = []
 
 
 def format_report(results: list[dict[str, typing.Any]]) -> str:
@@ -317,43 +314,45 @@ def format_report(results: list[dict[str, typing.Any]]) -> str:
 
 def pytest_sessionstart(session: pytest.Session) -> None:  # noqa: ARG001
     global _tracker
-    if os.environ.get("HASSETTE_DISABLE_RESOURCE_TRACKER"):
+    if os.environ.get(DISABLE_ENV_VAR):
         return
+    _worker_results.clear()
     _tracker = ResourceTracker()
     _tracker.install_patches()
 
 
-def pytest_sessionfinish(session: pytest.Session, exitstatus: int) -> None:  # noqa: ARG001
-    # Saved here rather than in a session fixture's teardown: fixtures other plugins pull in ahead
-    # of the tracker (e.g. the e2e live_server) tear down later, so a fixture would save too early
+@pytest.hookimpl(optionalhook=True)
+def pytest_testnodedown(node: typing.Any, error: object | None) -> None:  # noqa: ARG001
+    """Collect a finished worker's results on the xdist controller."""
+    # pop, not get: xdist calls this hook twice for a worker whose session was interrupted.
+    results = getattr(node, "workeroutput", {}).pop(WORKER_OUTPUT_KEY, None)
+    if results is not None:
+        _worker_results.append(results)
+
+
+def pytest_sessionfinish(session: pytest.Session, exitstatus: int) -> None:
+    # Read here rather than in a session fixture's teardown: fixtures other plugins pull in ahead
+    # of the tracker (e.g. the e2e live_server) tear down later, so a fixture would look too early
     # and report their resources as unclosed. sessionfinish runs after all fixture teardown.
     global _tracker
-    if _tracker is not None:
-        _tracker.remove_patches()
-        _tracker.save_results(str(_results_dir(session.config) / f"{_worker_id()}.json"))
-        _tracker = None
-
-    if os.environ.get("HASSETTE_DISABLE_RESOURCE_TRACKER"):
+    if _tracker is None:
         return
-    if _worker_id() != "main":
-        return
+    _tracker.remove_patches()
+    results = _tracker.results()
+    _tracker = None
 
-    results_dir = _results_dir(session.config)
-    results: list[dict[str, typing.Any]] = []
-
-    for child in sorted(results_dir.iterdir()):
-        if child.suffix != ".json":
-            continue
-        with child.open() as fh:
-            results.append(json.load(fh))
-        child.unlink()
-
-    with contextlib.suppress(OSError):
-        results_dir.rmdir()
-
-    if not results:
+    worker_output = getattr(session.config, "workeroutput", None)
+    if worker_output is not None:
+        worker_output[WORKER_OUTPUT_KEY] = results
         return
 
-    report = format_report(results)
-    if report:
-        print(report)
+    report = format_report([results, *_worker_results])
+    if not report:
+        return
+    print(report)
+    if os.environ.get(REPORT_ONLY_ENV_VAR):
+        return
+    print(f"Unclosed resources fail the session. Set {REPORT_ONLY_ENV_VAR}=1 to only report them.")
+    # pytest exits with session.exitstatus, read after this hook. A run that already failed keeps its own status.
+    if exitstatus == pytest.ExitCode.OK:
+        session.exitstatus = pytest.ExitCode.TESTS_FAILED

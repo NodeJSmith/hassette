@@ -342,6 +342,12 @@ Both sessions pass `--max-worker-restart 0`, which ends the run when a worker di
 
 The `e2e` and `system` sessions run without xdist and get pytest-timeout's own report. `dev` has no timeout.
 
+## When the Run Fails With a Resource Leak Report
+
+Every run of the `tests/` suite tracks the closeable resources tests create (`tests/support/resource_tracker.py` lists them). If any is still open at the end, pytest prints a `RESOURCE LEAK REPORT` naming the test and stack that created it, and exits non-zero even when every test passed. Close the resource in the test or its fixture.
+
+While debugging, `HASSETTE_RESOURCE_TRACKER_REPORT_ONLY=1` prints the report without failing the run, and `HASSETTE_DISABLE_RESOURCE_TRACKER=1` turns tracking off. Don't set either in CI.
+
 ## Coverage Measurement
 
 ### Why local `pytest --cov` reports lower numbers than CI
