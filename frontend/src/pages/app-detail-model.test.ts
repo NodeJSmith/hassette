@@ -130,6 +130,12 @@ describe("headlineFor when runs may be missing", () => {
     expect(text.title).toBe("No failures found in the last 24 hours.");
     expect(text.detail).toEqual(["No runs found, but some may be missing."]);
   });
+
+  it("still says so when older history was removed too", () => {
+    const text = headline({ mayBeMissing: true, removedBefore: TS - 3600 });
+    expect(text.title).toMatch(/^No failures found since .+\.$/);
+    expect(text.detail.join("")).toMatch(/^No runs found, but some may be missing\. History before /);
+  });
 });
 
 describe("problemFrom", () => {

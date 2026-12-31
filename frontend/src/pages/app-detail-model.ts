@@ -125,11 +125,10 @@ export function headlineFor(input: HeadlineInput, name: EntityName, nowMs: numbe
   }
   const detail: Sentence = stopped ? [`${stopped} `] : [];
   if (lastRun) detail.push({ code: lastRun.name }, ` was the last to run, ${whenWords(lastRun.ts, nowMs)}.`);
-  else if (removedBefore === null && mayBeMissing) detail.push("No runs found, but some may be missing.");
+  else if (mayBeMissing) detail.push("No runs found, but some may be missing.");
   else if (removedBefore === null) detail.push("Nothing ran in this time range.");
-  if (removedBefore === null) {
-    return { tone: "good", title: `No failures ${mayBeMissing ? "found " : ""}${range}.`, detail };
-  }
-  detail.push(`${lastRun ? " " : ""}${removedHistoryText(removedBefore, nowMs)}`);
-  return { tone: "good", title: `No failures since ${whenInSentence(removedBefore, nowMs)}.`, detail };
+  const none = mayBeMissing ? "No failures found" : "No failures";
+  if (removedBefore === null) return { tone: "good", title: `${none} ${range}.`, detail };
+  detail.push(`${lastRun || mayBeMissing ? " " : ""}${removedHistoryText(removedBefore, nowMs)}`);
+  return { tone: "good", title: `${none} since ${whenInSentence(removedBefore, nowMs)}.`, detail };
 }
