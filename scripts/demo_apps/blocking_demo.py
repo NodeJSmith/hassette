@@ -54,4 +54,4 @@ class BlockingDemo(App[BlockingDemoConfig]):
         """Block the loop from a callback, which runs with no task for the watchdog to credit (a framework stall)."""
         loop = asyncio.get_running_loop()
         loop.call_soon(load_report, self.app_config.block_seconds)
-        await asyncio.sleep(0.5)  # a stall outside every task is recorded only while a job or handler is running
+        await asyncio.sleep(0.5)  # keep this job running while the callback blocks, or the stall isn't recorded

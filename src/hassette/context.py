@@ -24,11 +24,11 @@ CURRENT_EXECUTION_ID: ContextVar[str | None] = ContextVar("CURRENT_EXECUTION_ID"
 of this value at creation time; the snapshot is NOT cleared when the originating execution ends."""
 
 CURRENT_EXECUTION: ContextVar["ExecutionMarker | None"] = ContextVar("CURRENT_EXECUTION", default=None)
-"""The handler or job execution the current code belongs to, which is what blocking calls are credited to.
+"""Whose code is running: the handler or job execution, or the app lifecycle hook, that blocking calls are credited to.
 
-Set and reset with ``CURRENT_EXECUTION_ID``, and inherited the same way: a task an app starts keeps naming that app
-after the execution ends. ``running_hooks()`` clears it, so an app's hooks aren't credited to the handler that
-started or reloaded that app."""
+Inherited like ``CURRENT_EXECUTION_ID``, so a task an app starts keeps naming that app after the execution or hook
+ends. The two differ inside a hook: ``running_hooks()`` replaces this with the hook's own app, while the ID, if a
+handler asked for the start or stop, stays that handler's so its log lines correlate."""
 
 T = TypeVar("T")
 RootT = TypeVar("RootT", bound="Hassette")

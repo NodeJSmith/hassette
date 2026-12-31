@@ -23,7 +23,7 @@ class BlockingEvent(BaseModel):
     instance_name: str | None
 
     execution_id: str | None
-    """UUIDv7 execution that froze the loop. None when no marker was live (Tier 2 off-handler)."""
+    """UUIDv7 execution that made the call. None when no app is credited, or when a lifecycle hook made it."""
 
     tier: BlockingTier
     """``'watchdog'`` for Tier 1 events; ``'monkeypatch'`` for Tier 2 events."""

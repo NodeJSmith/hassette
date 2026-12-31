@@ -30,7 +30,7 @@ from hassette_wire import StackFrame
 from hassette.context import CURRENT_EXECUTION, use
 from hassette.core import loop_watchdog as loop_watchdog_module
 from hassette.core.execution_context import ExecutionMarker
-from hassette.core.loop_watchdog import WATCHDOG_INTERVAL_SECONDS, LoopWatchdog, WatchdogEvent
+from hassette.core.loop_watchdog import WATCHDOG_INTERVAL_SECONDS, LoopWatchdog, StallEpisode, WatchdogEvent
 from hassette.exceptions import HassetteBlockingIOWarning
 from hassette.types.enums import BlockingIOBehavior
 from hassette.types.types import BlockingAttributionReason
@@ -67,20 +67,22 @@ def make_watchdog(
         on_stall=on_stall,
     )
     if seen_before:
-        marker = executor.current_execution
+        marker = CURRENT_EXECUTION.get()
+        assert marker is not None
+        assert marker.app_key is not None
         watchdog._seen_stall_keys.add((marker.app_key, marker.listener_id, marker.job_id))
     return watchdog
 
 
 def make_idle_watchdog() -> LoopWatchdog:
-    """Build a watchdog whose executor has no execution bound (current_execution=None).
+    """Build a watchdog whose executor has no execution bound.
 
     Used by lifecycle tests (start/stop/restart) that only care that the daemon thread starts
     and stops cleanly, not about stall attribution.
     """
     loop = asyncio.get_running_loop()
     executor = MagicMock()
-    executor.current_execution = None
+    executor.execution_bound = False
     return make_watchdog(loop, executor)
 
 
@@ -102,7 +104,7 @@ async def freeze_loop_and_recover(
     """
     time.sleep(block_seconds)  # noqa: ASYNC251 — intentional loop freeze; this is what we detect
     if clear_marker_before_recovery:
-        executor.current_execution = None
+        executor.execution_bound = False
         CURRENT_EXECUTION.set(None)
     await asyncio.sleep(_INTERVAL * 2)
 
@@ -393,7 +395,9 @@ def test_no_task_on_the_loop_is_a_framework_stall() -> None:
     # A loop that never ran has no current task, and any object can stand in for one.
     watchdog = make_watchdog(cast("asyncio.AbstractEventLoop", object()), executor)
 
-    assert watchdog._find_offender() == (executor.current_execution, "framework")
+    episode = watchdog._capture_episode()
+    assert episode is not None
+    assert (episode.marker, episode.reason) == (None, "framework")
 
 
 @pytest.mark.asyncio(loop_scope="function")
@@ -403,14 +407,16 @@ async def test_unreadable_task_is_a_displaced_stall() -> None:
     watchdog = make_watchdog(asyncio.get_running_loop(), executor)
 
     with patch("hassette.core.loop_watchdog.asyncio.current_task", side_effect=RuntimeError("unreadable")):
-        assert watchdog._find_offender() == (executor.current_execution, "displaced")
+        episode = watchdog._capture_episode()
+    assert episode is not None
+    assert (episode.marker, episode.reason) == (None, "displaced")
 
 
 @pytest.mark.asyncio(loop_scope="function")
 async def test_stall_with_no_execution_bound_is_not_recorded() -> None:
     watchdog = make_idle_watchdog()
 
-    assert watchdog._find_offender() is None
+    assert watchdog._capture_episode() is None
 
 
 @pytest.mark.asyncio(loop_scope="function")
@@ -482,8 +488,18 @@ def make_key_watchdog(
     return make_watchdog(cast("asyncio.AbstractEventLoop", object()), MagicMock(), hassette=hassette, on_stall=on_stall)
 
 
+def emit_stall(
+    watchdog: LoopWatchdog,
+    marker: ExecutionMarker | None,
+    frames: tuple[StackFrame, ...],
+    reason: BlockingAttributionReason = "attributed",
+) -> None:
+    """Report a half-second stall credited to ``marker``."""
+    watchdog._emit_stall(StallEpisode(marker=marker, reason=reason, frozen_since=0.0, frames=frames), 0.5)
+
+
 def make_attributed_marker(app_key: str = "kitchen_lights", *, listener_id: int | None = 7) -> ExecutionMarker:
-    return ExecutionMarker(app_key, None, "exec-test", time.monotonic(), listener_id=listener_id)
+    return ExecutionMarker(app_key, None, "exec-test", listener_id=listener_id)
 
 
 def app_frame(lineno: int, function: str = "on_motion") -> StackFrame:
@@ -497,9 +513,9 @@ def test_stall_warning_and_debug_line_carry_the_stack_apart(caplog: pytest.LogCa
     frames = (app_frame(10),)
 
     with caplog.at_level(logging.DEBUG, logger=loop_watchdog_module.__name__):
-        watchdog._emit_stall(marker, 0.5, frames, "attributed")
+        emit_stall(watchdog, marker, frames)
     with pytest.warns(HassetteBlockingIOWarning) as record:
-        watchdog._emit_stall(marker, 0.5, frames, "attributed")
+        emit_stall(watchdog, marker, frames)
 
     [debug] = [r for r in caplog.records if "Event loop stalled" in r.getMessage()]
     warning = record[0].message
@@ -521,30 +537,30 @@ def test_first_seen_stall_logs_debug_and_repeat_warns(caplog: pytest.LogCaptureF
     frames = (app_frame(10),)
 
     with caplog.at_level(logging.DEBUG, logger=loop_watchdog_module.__name__):
-        watchdog._emit_stall(marker, 0.5, frames, "attributed")
+        emit_stall(watchdog, marker, frames)
     assert on_stall.call_count == 1
     debug = [r for r in caplog.records if r.levelno == logging.DEBUG and "Event loop stalled" in r.getMessage()]
     assert len(debug) == 1
     assert "kitchen_lights" in debug[0].getMessage()
 
     with pytest.warns(HassetteBlockingIOWarning, match="kitchen_lights"):
-        watchdog._emit_stall(marker, 0.5, frames, "attributed")
+        emit_stall(watchdog, marker, frames)
     assert on_stall.call_count == 2
 
 
 def test_stall_keys_are_independent() -> None:
     """A different app-code line, app, or handler is its own key and starts at DEBUG again."""
     watchdog = make_key_watchdog()
-    watchdog._emit_stall(make_attributed_marker(), 0.5, (app_frame(10),), "attributed")
+    emit_stall(watchdog, make_attributed_marker(), (app_frame(10),))
 
     # None of these repeats an earlier key, so none warns.
-    watchdog._emit_stall(make_attributed_marker(), 0.5, (app_frame(20),), "attributed")
-    watchdog._emit_stall(make_attributed_marker("other_app"), 0.5, (app_frame(10),), "attributed")
-    watchdog._emit_stall(make_attributed_marker(listener_id=7), 0.5, (), "attributed")
-    watchdog._emit_stall(make_attributed_marker(listener_id=8), 0.5, (), "attributed")
+    emit_stall(watchdog, make_attributed_marker(), (app_frame(20),))
+    emit_stall(watchdog, make_attributed_marker("other_app"), (app_frame(10),))
+    emit_stall(watchdog, make_attributed_marker(listener_id=7), ())
+    emit_stall(watchdog, make_attributed_marker(listener_id=8), ())
 
     with pytest.warns(HassetteBlockingIOWarning):
-        watchdog._emit_stall(make_attributed_marker(listener_id=8), 0.5, (), "attributed")
+        emit_stall(watchdog, make_attributed_marker(listener_id=8), ())
 
 
 def test_stall_key_uses_innermost_app_code_frame() -> None:
@@ -566,16 +582,16 @@ def test_unattributed_stall_warns_on_first_sight(reason: BlockingAttributionReas
     """Displaced and framework stalls skip the first-seen demotion and warn every time."""
     watchdog = make_key_watchdog()
     with pytest.warns(HassetteBlockingIOWarning, match="<framework>"):
-        watchdog._emit_stall(make_attributed_marker(), 0.5, (app_frame(10),), reason)
+        emit_stall(watchdog, None, (app_frame(10),), reason)
     assert not watchdog._seen_stall_keys
 
 
 def test_attributed_stall_without_app_key_warns_on_first_sight() -> None:
     """A confirmed task with no app_key (framework-owned execution) is unattributed and always warns."""
     watchdog = make_key_watchdog()
-    marker = ExecutionMarker(None, None, "exec-test", time.monotonic(), listener_id=7)
+    marker = ExecutionMarker(None, None, "exec-test", listener_id=7)
     with pytest.warns(HassetteBlockingIOWarning, match="<framework>"):
-        watchdog._emit_stall(marker, 0.5, (app_frame(10),), "attributed")
+        emit_stall(watchdog, marker, (app_frame(10),))
     assert not watchdog._seen_stall_keys
 
 
@@ -585,7 +601,7 @@ def test_ignore_behavior_skips_first_seen_tracking() -> None:
     watchdog = make_key_watchdog(
         hassette=make_blocking_io_hassette(behavior=BlockingIOBehavior.IGNORE), on_stall=on_stall
     )
-    watchdog._emit_stall(make_attributed_marker(), 0.5, (app_frame(10),), "attributed")
+    emit_stall(watchdog, make_attributed_marker(), (app_frame(10),))
     on_stall.assert_not_called()
     assert not watchdog._seen_stall_keys
 

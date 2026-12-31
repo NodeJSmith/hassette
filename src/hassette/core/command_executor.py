@@ -110,11 +110,11 @@ class CommandExecutor(Service):
         self.unowned_warn_pacer = WarnPacer()
         self._timeout_warn_timestamps = {}
         self.clock = time.monotonic
-        self.current_execution: ExecutionMarker | None = None
-        """The most recently bound execution, or None once any execution unbinds.
+        self.execution_bound = False
+        """True from each bind until the next unbind, whichever execution that is.
 
-        The blocking-IO watchdog reads it from its own thread to tell whether an execution was bound when
-        something else froze the loop. It never names the app at fault: see ``ExecutionMarker``.
+        The blocking-IO watchdog reads it from its own thread, to report a freeze no app caused only when a handler
+        or job was probably waiting on it. It's an approximation: with several running, the first to end clears it.
         """
 
     @property
@@ -361,7 +361,6 @@ class CommandExecutor(Service):
             app_key=context.app_key,
             instance_name=context.instance_name,
             execution_id=execution_id,
-            started_at=time.monotonic(),
             listener_id=context.listener_id,
             job_id=context.job_id,
         )
@@ -369,12 +368,12 @@ class CommandExecutor(Service):
             execution_id=CURRENT_EXECUTION_ID.set(execution_id), marker=CURRENT_EXECUTION.set(marker)
         )
         structlog.contextvars.bind_contextvars(**asdict(context))
-        self.current_execution = marker
+        self.execution_bound = True
         return execution_id, tokens
 
     def unbind_execution_context(self, tokens: ExecutionTokens) -> None:
         """Undo ``bind_execution_context`` when the execution ends."""
-        self.current_execution = None
+        self.execution_bound = False
         CURRENT_EXECUTION.reset(tokens.marker)
         CURRENT_EXECUTION_ID.reset(tokens.execution_id)
         structlog.contextvars.unbind_contextvars(*(field.name for field in fields(ExecutionContext)))

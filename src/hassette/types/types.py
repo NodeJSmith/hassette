@@ -82,10 +82,10 @@ IfExistsPolicy: TypeAlias = Literal["error", "skip", "replace"]
 BlockingAttributionReason: TypeAlias = Literal["attributed", "framework", "displaced"]
 """Why a blocking event's ``app_key`` is what it is. Every other reason leaves ``app_key`` NULL.
 
-- ``"attributed"``: a handler or job execution, or a task it started, made the call or froze the loop.
-- ``"framework"``: none did. Tier 2 intercepted a call outside every execution, or Tier 1 found the loop frozen
-  with no task running (e.g. in a callback).
-- ``"displaced"``: Tier 1 only. Another task froze the loop while an execution was waiting."""
+- ``"attributed"``: a handler, a job or a lifecycle hook made the call or froze the loop, or a task it started did.
+- ``"framework"``: Tier 2 intercepted a call outside all of those, or Tier 1 found the loop frozen with no task
+  running. A callback runs in no task, so Tier 1 says this even when an app scheduled the callback.
+- ``"displaced"``: Tier 1 only. A task belonging to no app froze the loop while a handler or job was running."""
 
 
 def is_framework_key(app_key: str | None) -> bool:

@@ -131,7 +131,7 @@ class MonkeypatchEvent:
     """Human-readable instance name, or ``None``."""
 
     execution_id: str | None
-    """UUIDv7 string of the execution that made the call, or ``None`` when none did."""
+    """UUIDv7 string of the execution that made the call, or ``None`` when no execution did."""
 
     tier: BlockingTier
     """Always ``"monkeypatch"`` for Tier 2 events."""
@@ -140,8 +140,7 @@ class MonkeypatchEvent:
     """``time.time()`` wall-clock timestamp when the call was intercepted."""
 
     reason: BlockingAttributionReason
-    """``"attributed"`` when a handler or job execution made the call, or a task it started did; ``"framework"``
-    when no execution did. Tier 2 never records ``"displaced"``."""
+    """``"attributed"`` or ``"framework"``; see ``BlockingAttributionReason``."""
 
     @property
     def source_location(self) -> str:
@@ -176,7 +175,7 @@ def _detect(primitive_name: str, hassette: "Hassette", executor: "CommandExecuto
     this BEFORE invoking the original primitive, so a raised warning intercepts the call —
     the original never runs. ``IGNORE`` returns without emitting (the original then runs).
     """
-    # The wrapper runs in the blocking call's own context, so this is the execution that made the call.
+    # The wrapper runs in the blocking call's own context, so this names whose code made the call.
     marker = CURRENT_EXECUTION.get()
     app_key = marker.app_key if marker is not None else None
     instance_name = marker.instance_name if marker is not None else None

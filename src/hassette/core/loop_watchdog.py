@@ -14,8 +14,8 @@ Two cooperating parts:
 
 2. **Daemon thread** — wakes on a sub-threshold interval and checks ``now - last_tick``. When
    that exceeds ``lag_threshold_seconds``, the loop is frozen inside its current task, so the
-   daemon reads the execution from that task's context and credits the stall to it. A stall in
-   anything else is recorded, without an app, only while some execution is bound. The daemon
+   daemon reads whose code it is from that task's context and credits the stall to that app. A
+   stall in anything else is recorded, without an app, only while ``execution_bound``. The daemon
    reads *during* the freeze (the handler's ``finally`` has not run yet), which is why an
    off-loop thread is required.
 
@@ -55,6 +55,7 @@ from hassette_wire import BlockingTier, StackFrame
 
 from hassette.context import CURRENT_EXECUTION
 from hassette.core.block_io_guard import format_attribution_label, resolve_blocking_io_behavior, resolve_owner
+from hassette.core.execution_context import ExecutionMarker
 from hassette.exceptions import HassetteBlockingIOWarning
 from hassette.logging_processors import log_with_stack
 from hassette.types.enums import BlockingIOBehavior
@@ -68,7 +69,6 @@ if TYPE_CHECKING:
 
     from hassette import Hassette
     from hassette.core.command_executor import CommandExecutor
-    from hassette.core.execution_context import ExecutionMarker
 
 # Base period of the in-loop tick and daemon poll, which each run every interval / _POLL_SUBDIVISIONS.
 # Must keep that period below lag_threshold_seconds, or a responsive loop can look stalled. A smaller
@@ -97,9 +97,8 @@ class WatchdogEvent:
     """Detected stall event — structured for DB persistence.
 
     Carries enough attribution that the persistence layer can write a
-    ``blocking_events`` row without re-reading any live state. The watchdog
-    clears ``current_execution`` on the loop thread after the block, so the
-    persistence layer must consume this snapshot, not re-read the executor.
+    ``blocking_events`` row without re-reading any live state, which has moved on by the time the
+    loop recovers.
     """
 
     app_key: str | None
@@ -109,8 +108,8 @@ class WatchdogEvent:
     """Human-readable instance name, or ``None``."""
 
     execution_id: str | None
-    """UUIDv7 of the execution that froze the loop, or ``None`` when attribution was withheld
-    (``reason`` is ``"displaced"``/``"framework"``) so no execution is named."""
+    """UUIDv7 of the execution that froze the loop, or ``None`` when no app is credited or a lifecycle hook
+    froze it."""
 
     stall_duration_ms: float
     """Stall duration in milliseconds — the span the in-loop tick was starved (≈ the block length)."""
@@ -126,12 +125,27 @@ class WatchdogEvent:
     """``time.time()`` wall-clock timestamp when the stall was detected."""
 
     reason: BlockingAttributionReason
-    """Why ``app_key`` is set or withheld; see ``LoopWatchdog._find_offender``."""
+    """Why ``app_key`` is set or withheld; see ``BlockingAttributionReason``."""
 
     @property
     def stack_text(self) -> str | None:
         """``frames`` rendered as text for the warning message and the ``source_location`` column."""
         return format_stack_text(self.frames)
+
+
+@dataclass(frozen=True)
+class StallEpisode:
+    """One freeze, captured while it is happening."""
+
+    marker: ExecutionMarker | None
+    """Whose code froze the loop, or ``None`` when no app's did."""
+
+    reason: BlockingAttributionReason
+
+    frozen_since: float
+    """The last tick before the freeze (``time.monotonic()``)."""
+
+    frames: tuple[StackFrame, ...]
 
 
 class LoopWatchdog:
@@ -164,8 +178,8 @@ class LoopWatchdog:
             hassette: The running Hassette instance (used for config and app resolution).
             loop: The event loop to watch.
             loop_thread_id: ``threading.get_ident()`` of the loop thread.
-            executor: The ``CommandExecutor`` whose ``current_execution`` says whether any execution is
-                bound when something outside one freezes the loop.
+            executor: The ``CommandExecutor`` whose ``execution_bound`` decides whether a stall no app
+                caused is recorded.
             on_stall: Optional callback invoked once per stall episode for persistence.
 
                 Threading contract: ``on_stall`` is called **from the off-loop daemon thread**,
@@ -200,15 +214,8 @@ class LoopWatchdog:
         # In-loop handle — stored so stop() can cancel whatever tick is currently pending.
         self._tick_handle: asyncio.TimerHandle | None = None
 
-        # Open-episode state: set when a freeze is first detected (marker + stack captured
-        # live during the freeze, frozen_since = last good tick), cleared when it recovers
-        # and the single warning is emitted.
-        self._stall_marker: ExecutionMarker | None = None
-        self._stall_frozen_since: float = 0.0
-        self._stall_frames: tuple[StackFrame, ...] = ()
-        # Attribution outcome for the open episode, decided when the freeze is first captured.
-        # Default to "displaced" so a half-set episode never blames an app.
-        self._stall_reason: BlockingAttributionReason = "displaced"
+        # The freeze in progress, captured when first detected and reported once the loop recovers.
+        self._episode: StallEpisode | None = None
 
         # Attributed stall keys already reported once; a key's first stall logs at DEBUG, a repeat
         # warns. Touched only by whichever thread emits (the daemon, or stop() after the daemon exited).
@@ -257,21 +264,16 @@ class LoopWatchdog:
         # Flush a still-open episode: a block that never recovered before shutdown is still
         # reported once, rather than silently dropped. Guarded on daemon_done so we never race
         # the still-running daemon over the same episode (see above).
-        if daemon_done and self._stall_marker is not None:
+        if daemon_done and self._episode is not None:
             # Runs on the loop thread during teardown; an escalated warning or a closing-loop
             # persist error must not derail shutdown — but a drop should be visible, not silent.
             try:
-                self._emit_stall(
-                    self._stall_marker,
-                    time.monotonic() - self._stall_frozen_since,
-                    self._stall_frames,
-                    self._stall_reason,
-                )
+                self._emit_stall(self._episode, time.monotonic() - self._episode.frozen_since)
             except Exception as exc:
                 LOGGER.debug("Failed to flush open stall episode at shutdown: %s", exc)
-        # Release the episode refs even when daemon_done is False (flush skipped above): the
+        # Release the episode even when daemon_done is False (flush skipped above): the
         # daemon is daemonic and dies at process exit, so no surviving reader can race the clear.
-        self._close_episode()
+        self._episode = None
 
     def _tick(self) -> None:
         """Advance the heartbeat timestamp and reschedule."""
@@ -297,62 +299,54 @@ class LoopWatchdog:
             try:
                 lag = time.monotonic() - self._last_tick
                 if lag >= self._lag_threshold:
-                    # Tick is stale — the loop is frozen. Capture the offender once, on the first
-                    # poll that sees the freeze, while its marker and stack are still live.
-                    if self._stall_marker is None and (found := self._find_offender()) is not None:
-                        self._stall_marker, self._stall_reason = found
-                        self._stall_frozen_since = self._last_tick
-                        self._stall_frames = self._capture_loop_stack() if self._capture_stack else ()
+                    # Tick is stale — the loop is frozen. Capture the episode once, on the first
+                    # poll that sees it, while the frozen task and its stack are still live.
+                    if self._episode is None:
+                        self._episode = self._capture_episode()
                     continue
                 # Loop is responsive. If an episode is open, it just recovered — report it now
                 # with the full stall duration (the span the tick was starved), then close it.
-                if self._stall_marker is not None:
-                    duration = self._last_tick - self._stall_frozen_since
-                    self._emit_stall(self._stall_marker, duration, self._stall_frames, self._stall_reason)
-                    self._close_episode()
+                if self._episode is not None:
+                    self._emit_stall(self._episode, self._last_tick - self._episode.frozen_since)
+                    self._episode = None
             except Exception:
-                # Defensive: drop the open episode so a poisoned marker can't wedge detection.
-                # Log first so the discarded stall marker and stack leave a diagnostic trail.
-                LOGGER.debug(
-                    "Loop watchdog poll iteration failed — dropping open stall episode (marker and stack cleared)",
-                    exc_info=True,
-                )
-                self._close_episode()
+                # Defensive: drop the open episode so a poisoned one can't wedge detection.
+                # Log first so the discarded episode leaves a diagnostic trail.
+                LOGGER.debug("Loop watchdog poll iteration failed — dropping open stall episode", exc_info=True)
+                self._episode = None
 
-    def _close_episode(self) -> None:
-        """Clear open-episode state after it is reported or dropped.
-
-        Reason resets to ``"displaced"`` (not ``None``) so that if the next episode is captured but
-        the process dies before classification runs, the half-set episode withholds attribution
-        rather than blaming an app — the same defensive default as ``__init__``.
-        """
-        self._stall_marker = None
-        self._stall_frames = ()
-        self._stall_reason = "displaced"
-
-    def _find_offender(self) -> "tuple[ExecutionMarker, BlockingAttributionReason] | None":
-        """The execution bound during the freeze and whether it caused it, or None to leave the stall unrecorded.
+    def _capture_episode(self) -> "StallEpisode | None":
+        """Snapshot the freeze in progress, or None to leave it unrecorded.
 
         Runs on the daemon thread. The frozen task is still the loop's current task, and a task's context can be
-        read from any thread, so ``CURRENT_EXECUTION`` there names the execution whose code holds the loop.
-
-        A freeze outside every execution is recorded only while some execution is bound: ``"framework"`` when
-        the loop wasn't running a task, ``"displaced"`` when it was running some other task or can't be read. The
-        marker returned with those is only the one bound at the time, so it must not be credited.
+        read from any thread, so ``CURRENT_EXECUTION`` there names the app whose code holds the loop. A callback
+        runs in no task, so one an app scheduled can't be credited here, though Tier 2 credits calls inside it.
         """
+        frozen_since = self._last_tick
+        frozen: asyncio.Task[object] | None = None
+        marker: ExecutionMarker | None = None
+        readable = True
         try:
             frozen = asyncio.current_task(self._loop)
-            marker = frozen.get_context().get(CURRENT_EXECUTION) if frozen is not None else None
+            if frozen is not None:
+                marker = frozen.get_context().get(CURRENT_EXECUTION)
         except Exception:
             LOGGER.debug("Could not read the task holding the loop; crediting the stall to no app", exc_info=True)
-            bound = self._executor.current_execution
-            return (bound, "displaced") if bound is not None else None
+            readable = False
+
+        reason: BlockingAttributionReason
         if marker is not None:
-            return marker, "attributed"
-        bound = self._executor.current_execution
-        if bound is None:
+            reason = "attributed"
+        elif not self._executor.execution_bound:
             return None
-        return bound, "framework" if frozen is None else "displaced"
+        else:
+            reason = "framework" if readable and frozen is None else "displaced"
+        return StallEpisode(
+            marker=marker,
+            reason=reason,
+            frozen_since=frozen_since,
+            frames=self._capture_loop_stack() if self._capture_stack else (),
+        )
 
     def _capture_loop_stack(self) -> tuple[StackFrame, ...]:
         """Capture the loop thread's current non-internal stack frames, innermost first.
@@ -370,31 +364,23 @@ class LoopWatchdog:
             return ()
         return capture_frames(frame, max_frames=_MAX_STACK_FRAMES)
 
-    def _emit_stall(
-        self,
-        marker: "ExecutionMarker",
-        stall_seconds: float,
-        frames: tuple[StackFrame, ...],
-        reason: BlockingAttributionReason,
-    ) -> None:
-        """Build a WatchdogEvent for a recovered stall and emit the warning.
-
-        ``reason`` decides attribution: only ``"attributed"`` carries the marker's owner into the
-        event; ``"displaced"``/``"framework"`` withhold app_key/instance/execution so a freeze that
-        the marker's task did not cause is recorded honestly as unattributed rather than blamed.
-        """
-        is_attributed = reason == "attributed"
+    def _emit_stall(self, episode: "StallEpisode", stall_seconds: float) -> None:
+        """Build a WatchdogEvent for a recovered stall and emit the warning."""
+        marker = episode.marker
         event = WatchdogEvent(
-            app_key=marker.app_key if is_attributed else None,
-            instance_name=marker.instance_name if is_attributed else None,
-            execution_id=marker.execution_id if is_attributed else None,
+            app_key=marker.app_key if marker is not None else None,
+            instance_name=marker.instance_name if marker is not None else None,
+            execution_id=marker.execution_id if marker is not None else None,
             stall_duration_ms=stall_seconds * 1000.0,
             tier="watchdog",
-            frames=frames,
+            frames=episode.frames,
             detected_at=time.time(),
-            reason=reason,
+            reason=episode.reason,
         )
-        self._emit(event, self._stall_key(event.app_key, marker, frames) if event.app_key else None)
+        stall_key = None
+        if marker is not None and marker.app_key is not None:
+            stall_key = self._stall_key(marker.app_key, marker, episode.frames)
+        self._emit(event, stall_key)
 
     def _stall_key(self, app_key: str, marker: "ExecutionMarker", frames: tuple[StackFrame, ...]) -> StallKey:
         """Key an attributed stall by its innermost app-code frame, falling back to its handler or job."""
@@ -427,8 +413,7 @@ class LoopWatchdog:
         ``IGNORE`` suppresses both the warning AND persistence — no ``blocking_events`` row is
         written. This is the deliberate exception to persist-before-warn (see below).
 
-        A displaced/framework stall has no ``app_key``, so behavior resolves from global config
-        rather than the (innocent) most-recently-bound app's per-app setting.
+        A displaced/framework stall has no ``app_key``, so behavior resolves from global config.
 
         ``stall_key`` is ``None`` for stalls with no ``app_key``, which always warn. An attributed stall
         whose key is seen for the first time is persisted and logged at DEBUG without a warning.

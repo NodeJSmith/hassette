@@ -138,10 +138,11 @@ A function you pass for `entity_id`, or any other condition such as `C.IsOrConta
 
 ## Blocking Calls Are Credited to the App That Made Them
 
-This applies when upgrading from 0.72 or earlier. When another handler ran while yours was waiting, a blocking call your handler made afterwards was often recorded against no app, and a freeze it caused might not be recorded at all. A blocking call in a task your handler started was never credited to the app. All of these now name the app.
+This applies when upgrading from 0.72 or earlier. A blocking call was credited to an app only while its handler or job was the last one to have started. If another ran while yours was waiting, a later blocking call was often recorded against no app, and a freeze it caused might not be recorded at all. Calls in lifecycle hooks such as `on_initialize`, and in tasks your code started, were never credited. All of these now name the app.
 
-- **More findings per app:** `hassette blocking` and the Diagnostics page may show an app causing freezes that were there before without a name.
+- **More findings per app:** `hassette blocking` and the Diagnostics page may show more freezes for an app, including some that weren't recorded before.
 - **`blocking_io_behavior`** now covers those calls too. An app set to `"ignore"` no longer gets warnings or records for them. If the global `blocking_io.behavior` is `"ignore"` and an app sets `"warn"` or `"error"`, that app now gets warnings it used to miss.
+- **Fewer warnings for a one-off freeze:** the first freeze from a line of an app's code logs at DEBUG, and a repeat warns. A freeze with no app warned every time.
 
 See [Blocking-Call Detection](../core-concepts/blocking-io-detection.md).
 

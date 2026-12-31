@@ -1,6 +1,5 @@
 """Blocking-IO watchdog and monkeypatch-guard mock factories for tests/unit/core/."""
 
-import time
 from collections.abc import Iterator
 from unittest.mock import MagicMock
 
@@ -46,12 +45,10 @@ def make_marker_executor(*, app_key: str | None = "test_app", execution_id: str 
 
     Modules that call this use the ``restore_current_execution`` fixture.
     """
-    marker = ExecutionMarker(
-        app_key=app_key, instance_name=None, execution_id=execution_id, started_at=time.monotonic()
-    )
+    marker = ExecutionMarker(app_key=app_key, instance_name=None, execution_id=execution_id)
     CURRENT_EXECUTION.set(marker)
     executor = MagicMock()
-    executor.current_execution = marker
+    executor.execution_bound = True
     return executor
 
 

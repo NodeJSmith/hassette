@@ -69,8 +69,8 @@ class Freeze(BaseModel):
     handler: HandlerRef | None = None
     """The handler or job that was running, when ``app_key`` is set and its run was recorded."""
     reason: OpenUnattributedReason | None = None
-    """Why no app is named: ``displaced``, an app was running but something else held the loop, or ``framework``,
-    no app was running. ``None`` when ``app_key`` is set."""
+    """Why no app is named: ``displaced``, code belonging to no app held the loop while a handler or job was running,
+    or ``framework``, no app's handler, job or hook was found to be the cause. ``None`` when ``app_key`` is set."""
     app_frame: BlockingFrameRef | None = None
     """Innermost app-code frame in the stack, if any."""
     stack: list[StackFrame]

@@ -131,23 +131,27 @@ class TestInterceptedCalls:
         [event] = events
         assert (event.app_key, event.execution_id, event.reason) == (None, None, "framework")
 
-    async def test_hooks_of_an_app_another_handler_reloads_are_not_credited_to_that_handler(
+    async def test_calls_in_lifecycle_hooks_are_credited_to_the_app_whose_hooks_they_are(
         self, intercepted: tuple[CommandExecutor, list[MonkeypatchEvent]]
     ) -> None:
-        """What the hooks leave running isn't either, and the handler gets its own calls back afterwards."""
+        """Even when another app's handler asked for the reload, and for a task the hook leaves running."""
         executor, events = intercepted
 
         async def left_running() -> None:
             blocking_call()
 
         with running_as(executor, "caller"):
-            with running_hooks("reloaded.0"):
+            with running_hooks("reloaded", "reloaded.0"):
                 blocking_call()
                 task = asyncio.create_task(left_running())
             await task
             blocking_call()
 
-        assert [event.app_key for event in events] == [None, None, "caller"]
+        assert [(event.app_key, event.execution_id is None) for event in events] == [
+            ("reloaded", True),
+            ("reloaded", True),
+            ("caller", False),
+        ]
 
 
 async def freeze_events(

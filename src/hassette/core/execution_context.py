@@ -31,23 +31,17 @@ class ExecutionContext:
 
 @dataclass(frozen=True)
 class ExecutionMarker:
-    """Immutable snapshot of one handler or job execution, for crediting blocking calls to its app.
+    """Whose code is running, for crediting blocking calls to an app.
 
-    ``CommandExecutor.bind_execution_context`` publishes it in two places:
-
-    - ``CURRENT_EXECUTION``, in the execution's own context, says whose code is running. Both blocking-call tiers
-      credit from it: Tier 2 reads it inline, and the Tier 1 watchdog reads it from the frozen task's context.
-    - ``CommandExecutor.current_execution`` is one slot shared by every execution, so it can name one that has
-      since yielded, or be empty while others still run. Nothing is credited from it; it tells the watchdog only
-      whether an execution was bound when something else froze the loop.
-
-    ``started_at`` is ``time.monotonic()``, readable across threads.
+    ``CommandExecutor.bind_execution_context`` puts one in ``CURRENT_EXECUTION`` for a handler or job, and
+    ``running_hooks()`` for an app's lifecycle hooks. Both blocking-call tiers credit from there: Tier 2 reads it
+    inline, and the Tier 1 watchdog reads it from the frozen task's context.
     """
 
     app_key: str | None
     instance_name: str | None
-    execution_id: str
-    started_at: float
+    execution_id: str | None = None
+    """``None`` for a lifecycle hook, which isn't an execution."""
     listener_id: int | None = None
     """Listener row id when the execution is a bus handler, else ``None``."""
     job_id: int | None = None
