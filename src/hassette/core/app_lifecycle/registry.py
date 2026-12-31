@@ -3,13 +3,13 @@
 import time
 from collections import defaultdict
 from collections.abc import Iterable
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from logging import getLogger
 from typing import TYPE_CHECKING, Any
 
 from hassette_wire import AppStatus, ResourceStatus
 
-from hassette.core.app_lifecycle.desired_state import HandIntents, InstanceInputs
+from hassette.core.app_lifecycle.desired_state import EnvValues, HandIntents, InstanceInputs
 from hassette.schemas.app_config_shape import configured_instance_names
 from hassette.schemas.app_snapshots import (
     AppFullSnapshot,
@@ -66,6 +66,9 @@ class InstanceEntry:
     inputs: InstanceInputs | None = None
     """What it was built from, or what the failed attempt used. On an instance flagged needs-restart, the inputs its
     refusal was last logged for. ``None`` when no pass created it, as for the app under test in ``AppTestHarness``."""
+    env_values: EnvValues | None = field(default=None, repr=False)
+    """What the environment and ``.env`` files gave its settings, noted with ``inputs``. ``None`` when its class
+    couldn't be loaded or the values couldn't be read. Kept out of repr: they can be secrets."""
 
     @property
     def holds_app(self) -> bool:
@@ -183,6 +186,7 @@ class AppRegistry:
         is_change = previous is not to or new_failure
         live_app = app if to is ResourceStatus.NOT_STARTED else previous_app
         inputs = current.inputs if current is not None else None
+        env_values = current.env_values if current is not None else None
 
         # The write happens even when it isn't a change: a re-registration replaces the App, and a repeat
         # FAILED write can add the needs-restart flag.
@@ -200,9 +204,12 @@ class AppRegistry:
                 error_traceback=get_traceback_string(root) if root.__traceback__ else None,
                 needs_restart=flag,
                 inputs=inputs,
+                env_values=env_values,
             )
         else:
-            self._instances[app_key][instance_name] = InstanceEntry(app=live_app, status=to, inputs=inputs)
+            self._instances[app_key][instance_name] = InstanceEntry(
+                app=live_app, status=to, inputs=inputs, env_values=env_values
+            )
 
         if not is_change:
             if current is None:
@@ -230,11 +237,13 @@ class AppRegistry:
             needs_restart=flag if to is ResourceStatus.FAILED else None,
         )
 
-    def set_inputs(self, app_key: str, instance_name: str, inputs: InstanceInputs) -> None:
+    def set_inputs(
+        self, app_key: str, instance_name: str, inputs: InstanceInputs, env_values: EnvValues | None
+    ) -> None:
         """Record what a tracked instance was built from; every later status write keeps it. A no-op when untracked."""
         entry = self._instances.get(app_key, {}).get(instance_name)
         if entry is not None:
-            self._instances[app_key][instance_name] = replace(entry, inputs=inputs)
+            self._instances[app_key][instance_name] = replace(entry, inputs=inputs, env_values=env_values)
 
     @property
     def status_revision(self) -> int:

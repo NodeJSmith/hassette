@@ -2,11 +2,10 @@
 
 import logging
 
-from dotenv import load_dotenv
-
 from hassette.app.discovery import app_startup_warnings
 from hassette.app.precheck import import_enabled_apps
 from hassette.config import HassetteConfig
+from hassette.config.dotenv_import import copy_env_file
 
 
 def run_startup_tasks(config: HassetteConfig, logger: logging.Logger) -> None:
@@ -18,7 +17,7 @@ def run_startup_tasks(config: HassetteConfig, logger: logging.Logger) -> None:
         for env_file in config.env_files:
             if env_file.exists():
                 logger.debug("Loading environment variables from %s", env_file)
-                load_dotenv(env_file)
+                copy_env_file(env_file)
 
     config.set_validated_app_manifests()
 

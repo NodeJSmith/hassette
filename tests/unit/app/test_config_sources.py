@@ -10,7 +10,7 @@ from pydantic import AliasChoices, Field, SecretStr
 from pydantic_settings import SettingsConfigDict
 
 from hassette.app.app_config import AppConfig
-from hassette.app.config_sources import app_setting_sources
+from hassette.app.config_sources import app_setting_sources, env_setting_values
 from hassette.web.config_view import MASK_SENTINEL, app_instance_settings, mask_setting_values
 
 ENTRY_SOURCE = SettingSource(kind="config_file", name="/config/hassette.toml")
@@ -44,6 +44,21 @@ def test_each_setting_names_its_source(tmp_path: Path, monkeypatch: pytest.Monke
     assert (sources["brightness"].kind, sources["brightness"].name) == ("env_var", "LIGHT_BRIGHTNESS")
     assert (sources["room"].kind, sources["room"].name) == ("env_file", str(tmp_path / ".env"))
     assert sources["log_level"].kind == "default"
+
+
+def test_a_variable_that_is_not_the_field_s_json_reads_as_unknown(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The pass compares these values on every refresh, so one app's bad variable must not end it for the others."""
+
+    class ListConfig(AppConfig):
+        rooms: list[str] = Field(default_factory=list)
+
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("ROOMS", "not json")
+    assert env_setting_values(ListConfig, {}) is None
+    monkeypatch.setenv("ROOMS", '["porch"]')
+    assert env_setting_values(ListConfig, {}) == {"rooms": [["porch"]]}
 
 
 def test_a_dotenv_value_copied_into_the_environment_is_named_by_its_file(

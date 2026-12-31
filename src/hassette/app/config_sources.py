@@ -5,6 +5,7 @@ Worked out when the instance is created, from the same sources pydantic-settings
 
 import os
 from collections.abc import Callable, Mapping, Sequence
+from logging import getLogger
 from pathlib import Path
 
 from dotenv import dotenv_values
@@ -17,9 +18,12 @@ from pydantic_settings import (
     SecretsSettingsSource,
 )
 
-from hassette.app.app_config import AppConfig
+from hassette.app.app_config import AppConfig, AppEnvSettingsSource
+from hassette.config.dotenv_import import environ_without_copies
 from hassette.config.provenance import DEFAULT_SOURCE, find_variable
 from hassette.utils.alias_utils import str_aliases
+
+LOGGER = getLogger(__name__)
 
 
 def app_setting_sources(
@@ -83,6 +87,37 @@ def env_layers(cls: type[AppConfig]) -> list[tuple[EnvSettingsSource, Mapping[st
     return [(source, source()) for source in sources if isinstance(source, EnvSettingsSource)]
 
 
+def env_setting_values(cls: type[AppConfig], entry: Mapping[str, object]) -> dict[str, object] | None:
+    """What the environment and ``.env`` files now give the declared fields of ``cls``, by field name.
+
+    Two readings that differ mean an instance built from the first is out of date. Leaves out a field that ``entry``
+    sets, unless to a table, which the environment can add to.
+
+    Returns:
+        The values, or ``None`` when they can't be read, as when a variable doesn't hold the JSON its field needs.
+    """
+    try:
+        layers = env_layers(cls)
+    except Exception:
+        LOGGER.debug("Can't read the environment values of %s", cls.__name__, exc_info=True)
+        return None
+    values: dict[str, object] = {}
+    for name, field in cls.model_fields.items():
+        keys = (name, *str_aliases(field))
+        if any(key in entry and not isinstance(entry[key], Mapping) for key in keys):
+            continue
+        given: list[object] = []
+        for _, data in layers:
+            if (key := next((key for key in keys if key in data), None)) is None:
+                continue
+            given.append(data[key])
+            if not isinstance(data[key], Mapping):
+                break  # only tables are merged; any other value hides the lower layers
+        if given:
+            values[name] = given
+    return values
+
+
 def name_source(
     source: EnvSettingsSource, names: Sequence[str], environ: Mapping[str, str], env_files: Sequence[Path]
 ) -> SettingSource:
@@ -91,10 +126,11 @@ def name_source(
     if isinstance(source, DotEnvSettingsSource):
         return env_file_holding(env_files, names, delimiter) or SettingSource(kind="env_file")
     # the app reads the live environment, so that decides which variable won
-    variable = find_variable(os.environ, names, delimiter)
+    live = environ_without_copies() if isinstance(source, AppEnvSettingsSource) else os.environ
+    variable = find_variable(live, names, delimiter)
     # Hassette copies .env files into os.environ at startup, so a variable it didn't start with may have come from one
     if variable is not None and find_variable(environ, [variable]) is None:
-        if (in_file := env_file_holding(env_files, [variable], delimiter, value=os.environ[variable])) is not None:
+        if (in_file := env_file_holding(env_files, [variable], delimiter, value=live[variable])) is not None:
             return in_file
     return SettingSource(kind="env_var", name=variable)
 

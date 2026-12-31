@@ -83,6 +83,10 @@ A config reload used to swap in every setting, although most services had alread
 
 The few settings that did take effect on a reload, such as `scheduler.job_timeout_seconds` and `database.write_submit_timeout_seconds`, now need a Hassette restart. Hassette logs a WARNING naming each change that's waiting for one.
 
+## Apps Read `.env` Again When They Start
+
+This applies when upgrading from 0.72 or earlier. An app's settings used to keep the `.env` values Hassette read at startup until Hassette restarted. Now an app reads the files again each time it starts, and a reload that finds a changed value restarts the apps that use it. If two `.env` files set the same variable, apps now use the value from the later file, as Hassette does. Before, it could be either one.
+
 ## Reloads Load Helper Edits and Restart Every App That Uses Them
 
 This applies when upgrading from 0.72 or earlier. An edited file is now loaded again together with every file that imports it, so apps that share a helper run the same version of it.

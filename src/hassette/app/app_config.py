@@ -1,13 +1,22 @@
 import os
+from collections.abc import Mapping
 from contextlib import suppress
 from pathlib import Path
 from typing import Any
 
 from hassette_wire import LogLevel, SettingSource
 from pydantic import PrivateAttr, model_validator
-from pydantic_settings import BaseSettings, DotEnvSettingsSource, PydanticBaseSettingsSource, SettingsConfigDict
+from pydantic_settings import (
+    BaseSettings,
+    DotEnvSettingsSource,
+    EnvSettingsSource,
+    PydanticBaseSettingsSource,
+    SettingsConfigDict,
+)
+from pydantic_settings.sources.utils import parse_env_vars
 
 from hassette import context
+from hassette.config.dotenv_import import environ_without_copies
 from hassette.config.locations import resolve_locations
 from hassette.exceptions import HassetteNotInitializedError
 from hassette.types.enums import BlockingIOBehavior
@@ -20,6 +29,20 @@ It is never read as a path: `AppConfig.settings_customise_sources` replaces the 
 the marker and gets pydantic-settings' own meaning (``None`` reads no ``.env`` file). pydantic-settings'
 default is already ``None``, which is why ``None`` can't be the marker.
 """
+
+
+class AppEnvSettingsSource(EnvSettingsSource):
+    """The process environment without the values Hassette copied there from ``.env`` files.
+
+    Those files are a source of their own, read again for each new instance. The copies would outrank them.
+    """
+
+    # overrides a private pydantic-settings hook: the env mapping every env source reads.
+    # test_app_pass_env.py fails if pydantic-settings stops calling it.
+    def _load_env_vars(self) -> Mapping[str, str | None]:
+        return parse_env_vars(
+            environ_without_copies(), self.case_sensitive, self.env_ignore_empty, self.env_parse_none_str
+        )
 
 
 class AppConfig(BaseSettings):
@@ -51,11 +74,14 @@ class AppConfig(BaseSettings):
         dotenv_settings: PydanticBaseSettingsSource,
         file_secret_settings: PydanticBaseSettingsSource,
     ) -> tuple[PydanticBaseSettingsSource, ...]:
-        """Read the same ``.env`` files as the running Hassette config, unless the subclass sets ``env_file``."""
+        """Read the same ``.env`` files as the running Hassette config, unless the subclass sets ``env_file``.
+
+        A subclass that does set it still sees Hassette's ``.env`` values as startup copied them into ``os.environ``.
+        """
         if cls.model_config.get("env_file") == INHERIT_HASSETTE_ENV_FILES:
             return (
                 init_settings,
-                env_settings,
+                AppEnvSettingsSource(settings_cls),
                 DotEnvSettingsSource(settings_cls, env_file=list(hassette_env_files())),
                 file_secret_settings,
             )

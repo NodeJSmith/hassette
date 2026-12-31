@@ -2,13 +2,14 @@
 
 import asyncio
 import typing
-from collections.abc import Awaitable, Callable, Collection, Coroutine, Iterable
+from collections.abc import Awaitable, Callable, Collection, Coroutine, Iterable, Mapping
 from dataclasses import dataclass, field
 from logging import Logger
 from pathlib import Path
 
 import hassette.event_handling.accessors as A
-from hassette.app.loader import APP_CODE, CodeChange, forget_failed_import
+from hassette.app.config_sources import env_setting_values
+from hassette.app.loader import APP_CODE, CodeChange, cached_class, forget_failed_import
 from hassette.config.state import describe_rejection
 from hassette.core.app_lifecycle.common import (
     ALREADY_RUNNING_REASON,
@@ -20,7 +21,7 @@ from hassette.core.app_lifecycle.common import (
     ActionOutcomes,
     log_refusals,
 )
-from hassette.core.app_lifecycle.desired_state import InstanceInputs, Intent, IntentRecord
+from hassette.core.app_lifecycle.desired_state import EnvValues, InstanceInputs, Intent, IntentRecord
 from hassette.core.app_lifecycle.instances import gather_all
 from hassette.core.app_lifecycle.pass_queue import Action, ActionRequest, PassQueue, PassWork, fail_future
 from hassette.events.hassette import HassetteSimpleEvent
@@ -40,7 +41,7 @@ if typing.TYPE_CHECKING:
     from hassette import Hassette
     from hassette.app.import_graph import SourceFiles
     from hassette.core.app_lifecycle.bootstrap_coordinator import AppBootstrapCoordinator
-    from hassette.core.app_lifecycle.registry import AppRegistry
+    from hassette.core.app_lifecycle.registry import AppRegistry, InstanceEntry
     from hassette.task_bucket import TaskBucket
 
 
@@ -71,6 +72,9 @@ class AppPlan:
     outcomes: ActionOutcomes
     inputs: dict[str, InstanceInputs]
     """The current inputs of each configured instance."""
+    env_values: Mapping[str, EnvValues | None]
+    """What the environment gives each instance's settings now. Empty when this pass doesn't refresh, or the app's class
+    isn't loaded: nothing is compared then."""
     request: ActionRequest | None = None
     stop: list[str] = field(default_factory=list)
     create: list[str] = field(default_factory=list)
@@ -90,6 +94,11 @@ class AppPlan:
         if bool(self.stop) == bool(self.create):
             return Action.RELOAD
         return Action.START if self.create else Action.STOP
+
+    def is_out_of_date(self, name: str, entry: "InstanceEntry") -> bool:
+        """Whether a wanted instance was built from something other than what it should be built from now."""
+        env_changed = name in self.env_values and self.env_values[name] != entry.env_values
+        return entry.inputs != self.inputs[name] or env_changed
 
     def is_requested(self, name: str) -> bool:
         """Whether a request in this pass targets the instance ``name``."""
@@ -240,6 +249,7 @@ class AppChangeReconcilerMixin:
                 swapping=code.affected,
                 may_start=may_start,
                 reloading_all=reloading_all,
+                refreshing=refresh is not None,
             )
             for app_key in app_keys
         }
@@ -338,6 +348,20 @@ class AppChangeReconcilerMixin:
             for name, config in configs_by_name(manifest.app_config).items()
         }
 
+    def env_values(self, app_key: str) -> dict[str, EnvValues | None]:
+        """What the environment and ``.env`` files give each configured instance now.
+
+        Empty when the app's class isn't loaded.
+        """
+        manifest = self.registry.get_manifest(app_key)
+        app_class = cached_class(manifest.full_path, manifest.class_name) if manifest is not None else None
+        if manifest is None or app_class is None:
+            return {}
+        return {
+            name: env_setting_values(app_class.app_config_cls, config)
+            for name, config in configs_by_name(manifest.app_config).items()
+        }
+
     def _record_intent(self, request: ActionRequest, *, swapping: Collection[Path]) -> None:
         """Store what a request says the user wants, unless it can't be served (``_answer`` says why)."""
         app_key = request.app_key
@@ -375,6 +399,7 @@ class AppChangeReconcilerMixin:
         swapping: Collection[Path],
         may_start: bool,
         reloading_all: bool,
+        refreshing: bool,
     ) -> AppPlan:
         """Compare one app's tracked instances with what should run, and plan the difference.
 
@@ -385,7 +410,8 @@ class AppChangeReconcilerMixin:
         if request is not None and request.instance_name is not None and request.instance_name not in names:
             names.append(request.instance_name)
         inputs = self._current_inputs(app_key, swapping=swapping)
-        plan = AppPlan(app_key, ActionOutcomes(names), inputs, request)
+        env_values = self.env_values(app_key) if refreshing else {}
+        plan = AppPlan(app_key, ActionOutcomes(names), inputs, env_values, request)
         for name in names:
             self._plan_instance(plan, name, may_start=may_start, reloading_all=reloading_all)
         if held_back := self.registry.intents.take_unreported_changes(app_key, inputs):
@@ -406,13 +432,16 @@ class AppChangeReconcilerMixin:
 
         if (refusal := self.registry.refusal_reason(plan.app_key, name)) is not None:
             # Its old instance may still be running work, so nothing replaces it until Hassette restarts.
-            out_of_date = wanted and entry is not None and entry.inputs != plan.inputs[name]
+            out_of_date = wanted and entry is not None and plan.is_out_of_date(name, entry)
             # A reload of every app also reports one the config no longer runs, whose old work may still be running.
             no_longer_run = reloading_all and not wanted and not self._stopped_by_hand(plan.app_key, name)
             if action is not None or out_of_date or no_longer_run:
                 plan.outcomes.refused(name, refusal)
-            if out_of_date:  # recorded so the refusal is logged once per change, not on every pass
-                self.registry.set_inputs(plan.app_key, name, plan.inputs[name])
+            if (
+                entry is not None and out_of_date
+            ):  # recorded so the refusal is logged once per change, not on every pass
+                env_values = plan.env_values.get(name, entry.env_values)
+                self.registry.set_inputs(plan.app_key, name, plan.inputs[name], env_values)
             return
 
         if not wanted:
@@ -438,7 +467,7 @@ class AppChangeReconcilerMixin:
             plan.create.append(name)
         elif (
             action is Action.RELOAD
-            or (entry.inputs is not None and entry.inputs != plan.inputs[name])
+            or (entry.inputs is not None and plan.is_out_of_date(name, entry))
             or (action is Action.START and not entry.holds_app)
         ):
             plan.stop.append(name)
