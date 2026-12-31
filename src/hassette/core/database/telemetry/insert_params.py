@@ -27,10 +27,10 @@ TRIGGER_COLUMNS: dict[str, str] = {
     "trigger_parent_id": "parent_id",
     "trigger_origin": "origin",
 }
-"""``executions`` column → ``ExecutionTrigger`` field: the columns that describe the event a handler ran for.
+"""Column → ``ExecutionTrigger`` field: the columns of ``executions`` and ``listener_misses`` that describe an event.
 
-The execution INSERT, the ``listener_misses`` upsert and the SELECT lists that read them back are built from it, so a
-column added here is always written and read. ``trigger_mode`` isn't one of them: job rows have it too.
+Every INSERT, upsert and SELECT list that touches them is built from it, so none can miss a column. ``trigger_mode``
+isn't one of them: it says how a job run was started.
 """
 
 

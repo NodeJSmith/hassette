@@ -1,6 +1,5 @@
 import asyncio
 import contextlib
-import sqlite3
 import time
 import typing
 from collections.abc import Callable, Coroutine
@@ -16,7 +15,8 @@ from hassette.config.models import SHUTDOWN_DRAIN_TIMEOUT_SECONDS
 from hassette.core.database.failsafe import DatabaseSizeFailsafeMixin
 from hassette.core.database.migration_runner import collect_migrations, read_user_version, run_migrations
 from hassette.core.database.retention import DatabaseRetentionMixin
-from hassette.core.database.sql import SQL_BEGIN, STORAGE_ERRORS, safe_rollback
+from hassette.core.database.sql import STORAGE_ERRORS, safe_rollback, write_transaction
+from hassette.core.database.telemetry.insert_params import build_insert_sql
 from hassette.core.database.write_queue import WriteQueue
 from hassette.exceptions import SchemaVersionError, WriteQueueUnavailableError
 from hassette.pipeline_counters import PipelineCounter
@@ -69,10 +69,7 @@ LOG_RECORD_COLUMNS = (
 """log_records table columns (excluding the autoincrement id). Public so `scripts/seed_db.py`
 can import the single source of truth instead of hand-keeping a duplicate tuple."""
 
-_LOG_INSERT_SQL = (
-    f"INSERT INTO log_records ({', '.join(LOG_RECORD_COLUMNS)}) "
-    f"VALUES ({', '.join(':' + c for c in LOG_RECORD_COLUMNS)})"
-)
+_LOG_INSERT_SQL = build_insert_sql("log_records", LOG_RECORD_COLUMNS)
 
 
 class DatabaseService(DatabaseRetentionMixin, DatabaseSizeFailsafeMixin, Service):
@@ -495,9 +492,6 @@ class DatabaseService(DatabaseRetentionMixin, DatabaseSizeFailsafeMixin, Service
                 budget,
             )
         except STORAGE_ERRORS:
-            # A failure can leave a retention batch between its BEGIN and commit; roll back so the
-            # write worker doesn't inherit an open transaction. Earlier batches stay committed.
-            await safe_rollback(self.db, self, "startup cleanup catch-up")
             self.logger.exception("Startup cleanup catch-up failed; continuing without cleanup")
 
     async def set_pragmas(self) -> None:
@@ -540,9 +534,7 @@ class DatabaseService(DatabaseRetentionMixin, DatabaseSizeFailsafeMixin, Service
             return
         if not self.write_queue.is_open:
             return
-        try:
-            _ = self.hassette.session_id
-        except RuntimeError:
+        if self.hassette.try_session_id() is None:
             return
         progress_baseline = self._progress_at_last_heartbeat
         if progress_baseline is None:
@@ -554,7 +546,7 @@ class DatabaseService(DatabaseRetentionMixin, DatabaseSizeFailsafeMixin, Service
             self.record_heartbeat_failure(
                 "Heartbeat write timed out — write queue backed up or worker wedged", exc, progress_baseline
             )
-        except (sqlite3.Error, OSError, ValueError, WriteQueueUnavailableError) as exc:
+        except (*STORAGE_ERRORS, WriteQueueUnavailableError) as exc:
             self.record_heartbeat_failure("Failed to update heartbeat", exc, progress_baseline)
         else:
             if self._consecutive_heartbeat_failures > 0:
@@ -611,14 +603,11 @@ class DatabaseService(DatabaseRetentionMixin, DatabaseSizeFailsafeMixin, Service
         """
         if not records:
             return
-        db = self.db
         try:
-            await db.execute(SQL_BEGIN)
-            await db.executemany(_LOG_INSERT_SQL, records)
-            await db.commit()
-        except Exception:  # broad on purpose: counts, rolls back, then re-raises whatever failed
+            async with write_transaction(self.db, self, "log record insert"):
+                await self.db.executemany(_LOG_INSERT_SQL, records)
+        except Exception:  # broad on purpose: counts, then re-raises whatever failed
             self.hassette.pipeline_counters.increment(PipelineCounter.LOG_DB_WRITE_FAILED, len(records))
-            await safe_rollback(db, self, "log record insert")
             raise
 
 

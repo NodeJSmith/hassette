@@ -1,9 +1,7 @@
 """TelemetryRepository: write SQL for registration, execution and other telemetry rows."""
 
-import contextlib
 import sqlite3
 import time
-from collections.abc import AsyncIterator
 from logging import getLogger
 from typing import TYPE_CHECKING, Any
 
@@ -11,7 +9,7 @@ import aiosqlite
 from hassette_wire import ScheduleStatus, ScheduleStatusReason
 
 from hassette.config.classes import AppManifest
-from hassette.core.database.sql import SQL_BEGIN, STORAGE_ERRORS, LoggerOwner, safe_rollback
+from hassette.core.database.sql import STORAGE_ERRORS, write_transaction
 from hassette.core.database.telemetry.insert_params import (
     EXECUTION_INSERT_SQL,
     JOB_UPSERT_SQL,
@@ -524,23 +522,6 @@ class TelemetryRepository:
 def listener_miss_params(row: "ListenerMissRow") -> dict[str, object]:
     """The named SQL parameters of one ``listener_misses`` upsert row."""
     return {column: getattr(row, column) for column in _LISTENER_MISS_COLUMNS}
-
-
-@contextlib.asynccontextmanager
-async def write_transaction(db: aiosqlite.Connection, owner: LoggerOwner, context: str) -> AsyncIterator[None]:
-    """Run the body in one explicit transaction: commit on success, roll back and re-raise on any failure.
-
-    The explicit ``BEGIN`` is required because aiosqlite opens connections with ``isolation_level=None``
-    (autocommit): without it each ``execute()`` in the body commits on its own and the rollback is a no-op.
-    A failed rollback is logged through ``safe_rollback`` rather than replacing the original exception.
-    """
-    try:
-        await db.execute(SQL_BEGIN)
-        yield
-        await db.commit()
-    except Exception:  # any failure rolls back, then re-raises to the caller
-        await safe_rollback(db, owner, context)
-        raise
 
 
 def is_fk_violation(exc: sqlite3.IntegrityError) -> bool:
