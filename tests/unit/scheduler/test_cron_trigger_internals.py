@@ -1,12 +1,7 @@
 """Tests for CronTrigger — the internal cron-expression engine backing Daily and Cron.
 
-Covers __eq__, __hash__, __str__, first_run_time/next_run_time delegation, and the
-MAX_CRON_ITERATIONS skip-ahead fallback in _next_after. DST disambiguation paths are
-already covered by tests/unit/test_triggers.py via Daily(); this file focuses on
-CronTrigger's own dunder/identity behavior and the iteration-bound fallback.
+Covers __eq__, __hash__, __str__, first_run_time/next_run_time, and runs around clock changes.
 """
-
-from unittest.mock import patch
 
 import pytest
 from whenever import ZonedDateTime
@@ -86,33 +81,12 @@ class TestCronTriggerRunTimes:
         assert result == zdt(2025, 8, 18, 9, 15, 0)
 
 
-class TestCronTriggerMaxIterationsFallback:
-    def test_exceeding_max_iterations_skips_ahead_from_current_time(self) -> None:
-        """When catching up would take more than MAX_CRON_ITERATIONS ticks, the loop
-        gives up and re-anchors from current_time instead of iterating forever.
-
-        Patches MAX_CRON_ITERATIONS to 5 so the test doesn't spin through 10k iterations.
-        """
-        anchor = zdt(2025, 8, 18, 0, 0, 0)
-        current_time = anchor.add(minutes=10)
-
-        with patch("hassette.scheduler.classes.MAX_CRON_ITERATIONS", 5):
-            trigger = CronTrigger("* * * * *", start=anchor)
-            result = trigger.first_run_time(current_time)
-
-        assert result > current_time
-        assert (result - current_time).total("seconds") <= 60
-
-    def test_exceeding_max_iterations_result_is_timezone_correct(self) -> None:
-        """The skip-ahead result still carries the trigger's original timezone."""
-        anchor = zdt(2025, 8, 18, 0, 0, 0)
-        current_time = anchor.add(minutes=10)
-
-        with patch("hassette.scheduler.classes.MAX_CRON_ITERATIONS", 5):
-            trigger = CronTrigger("* * * * *", start=anchor)
-            result = trigger.first_run_time(current_time)
-
-        assert result.tz_id == TZ
+class TestCronTriggerCatchUp:
+    def test_a_long_gap_since_the_previous_run_lands_on_the_next_tick(self) -> None:
+        """Missed runs are not replayed: a year of missed minutes takes one step."""
+        run = CronTrigger("* * * * *").next_run_time(zdt(2024, 8, 18), zdt(2025, 8, 18, 9, 0, 30))
+        assert run == zdt(2025, 8, 18, 9, 1)
+        assert run.tz_id == TZ
 
 
 def runs_from(expression: str, start: ZonedDateTime, count: int) -> list[str]:
@@ -193,6 +167,13 @@ class TestAcrossAClockChange:
     def test_a_skipped_time_runs_after_the_gap_even_when_asked_from_after_it(self) -> None:
         """02:30 doesn't exist on 2026-03-08, so that run moves to 03:30; at 03:10 it is still to come."""
         assert runs_from("30 2 * * *", zdt(2026, 3, 8, 3, 10), 2) == ["08 03:30-0500", "09 02:30-0500"]
+
+    def test_a_frequent_job_limited_to_the_skipped_hour_runs_after_the_gap(self) -> None:
+        assert runs_from("*/30 2 * * *", zdt(2026, 3, 8, 0, 50), 3) == [
+            "08 03:00-0500",
+            "08 03:30-0500",
+            "09 02:00-0500",
+        ]
 
     def test_a_time_in_the_second_pass_is_still_to_come_during_the_first(self) -> None:
         first_pass = zdt(2026, 11, 1, 0, 50).add(minutes=20)

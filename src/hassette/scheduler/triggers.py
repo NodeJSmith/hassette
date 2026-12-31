@@ -488,6 +488,9 @@ class Cron(_CronBacked):
     and 6-field expressions (seconds appended as a 6th field per croniter
     convention: ``minute hour dom month dow second``).
 
+    In the hour that repeats when clocks go back, an expression with a ``*`` in its minute or hour
+    field runs in both passes. Any other runs once, in the second pass.
+
     Args:
         expression: A valid 5- or 6-field cron expression.
 

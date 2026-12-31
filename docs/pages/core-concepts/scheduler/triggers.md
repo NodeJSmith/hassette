@@ -38,6 +38,13 @@ Triggers are passed to `schedule()` when the convenience methods do not fit. See
 
 `EntityTime` has no convenience method — it is only available through `schedule()`.
 
+### When daylight saving starts or ends
+
+`Daily` and `Cron` jobs keep their wall-clock time on both sides of the change. Two hours of the year are special:
+
+- **The repeated hour in autumn.** `Daily`, and a `Cron` job that names its times (`30 1 * * *`), run once, in the second pass. A `Cron` job with a `*` in its minute or hour field (`*/15 * * * *`, `0 * * * *`) runs in both passes, so its runs stay evenly spaced. Linux cron uses the same rule.
+- **The skipped hour in spring.** A run set for a time that doesn't exist that day moves an hour later: 02:30 runs at 03:30.
+
 ### When the system clock changes
 
 A computer's clock is sometimes corrected while Hassette runs. A Raspberry Pi without a clock battery, for example, can start with the wrong time and jump once it reaches a time server.

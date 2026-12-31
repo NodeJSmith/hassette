@@ -244,7 +244,7 @@ def test_cron_trigger_dst_spring_forward_no_raise() -> None:
     """CronTrigger for Daily(02:30) resolves to a valid ZonedDateTime on spring-forward day.
 
     America/Chicago springs forward on 2025-03-09 02:00 -> 03:00 (CST -> CDT).
-    02:30 is in the gap. croniter advances past the gap to 03:30 CDT on the same day.
+    02:30 is in the gap, so the run moves past it to 03:30 CDT on the same day.
     """
     # Anchor is just before DST transition
     anchor = zdt(2025, 3, 9, 1, 0, 0)
@@ -319,17 +319,14 @@ def test_once_zoned_datetime_past_ignores_if_past() -> None:
 
 
 def test_cron_trigger_dst_fall_back_logs_info() -> None:
-    """CronTrigger._next_after logs a single INFO summary when traversing ambiguous fall-back ticks.
+    """A run at a time that happens twice says once which of the two it uses.
 
-    America/Chicago falls back on 2025-11-02 02:00 -> 01:00 (CDT -> CST).
-    01:30 is ambiguous (occurs twice). The code uses fold=1 (post-transition) and
-    emits a single INFO summary after the loop — not per-tick — to avoid log storms.
+    America/Chicago falls back on 2025-11-02 02:00 -> 01:00 (CDT -> CST), so 01:30 happens twice.
     """
-    anchor = zdt(2025, 11, 2, 0, 30, 0)
     trigger = Daily(at="01:30")
 
     with patch.object(classes_module.LOGGER, "info") as mock_info:
-        trigger.first_run_time(anchor)
+        trigger.first_run_time(zdt(2025, 11, 2, 0, 30, 0))
 
     mock_info.assert_called_once()
     assert "DST fall-back" in mock_info.call_args.args[0]
