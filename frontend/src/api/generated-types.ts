@@ -806,7 +806,7 @@ export interface paths {
          * Telemetry Status
          * @description Health check for the telemetry database.
          *
-         *     Runs a representative query against the unified ``executions`` table.
+         *     Reads a row of history from the database file, without waiting for reads in progress.
          *     Returns 503 with ``degraded: true`` when the database is
          *     unavailable; 200 with ``degraded: false`` when healthy.
          *

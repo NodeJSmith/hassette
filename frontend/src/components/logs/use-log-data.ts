@@ -1,8 +1,9 @@
 import { type InfiniteData, keepPreviousData, useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 
 import { getLogCounts, getLogs, type LogCountsQuery, type LogPage, type LogsQuery } from "@/api/endpoints";
-import { useQueryInvalidator, WS_DEBOUNCE_DELAY_MS, WS_DEBOUNCE_MAX_WAIT_MS } from "@/hooks/use-query-invalidator";
+import { useDebounced } from "@/hooks/use-debounced";
+import { useQueryInvalidator } from "@/hooks/use-query-invalidator";
 import { queryKeys } from "@/lib/query-keys";
 import { type TimePreset, useAppStore } from "@/state/store";
 import { resolveSince } from "@/utils/time-window";
@@ -20,11 +21,11 @@ import {
 export const PAGE_SIZE = 200;
 /** How often the list asks whether anything new was logged, besides when the server says so. */
 export const NEW_LINES_CHECK_MS = 5000;
-/** How often a followed list and its counts are read again with nothing new, so old lines leave a range such as "the last hour". */
+/** How often a followed list, its counts and the handlers' names are read again with nothing new, so old lines leave a
+ * range such as "the last hour" and a handler's first lines are found. */
 export const ROLL_RANGE_MS = 60_000;
 /** The closest together the list reads itself again, however fast lines arrive. */
 export const FOLLOW_MIN_GAP_MS = 2000;
-const SEARCH_DEBOUNCE_MS = 250;
 
 /** Both ends of the stretch a "Logs around this time" view covers, in epoch seconds. */
 export interface LogWindow {
@@ -73,18 +74,9 @@ function useLogCounts(query: LogCountsQuery, enabled: boolean) {
   });
 }
 
-function useDebounced(value: string, delayMs: number): string {
-  const [settled, setSettled] = useState(value);
-  useEffect(() => {
-    const timer = setTimeout(() => setSettled(value), delayMs);
-    return () => clearTimeout(timer);
-  }, [value, delayMs]);
-  return value === "" ? value : settled;
-}
-
 export function useLogData({ filters: typed, sort, scope, window: stretch, openIds }: UseLogDataParams) {
   const queryClient = useQueryClient();
-  const search = useDebounced(typed.search, SEARCH_DEBOUNCE_MS);
+  const search = useDebounced(typed.search);
   const filters = { ...typed, search };
 
   const preset = useAppStore((s) => s.urlWindowParam ?? s.timePreset);
@@ -107,7 +99,7 @@ export function useLogData({ filters: typed, sort, scope, window: stretch, openI
     enabled: !waiting && typed.handler !== "",
     placeholderData: keepPreviousData,
     // A job and a handler can share a name, and the second may not have logged yet.
-    refetchInterval: NEW_LINES_CHECK_MS,
+    refetchInterval: ROLL_RANGE_MS,
   });
   const methods = handlerNames.data ? handlerMethodsFor(handlerNames.data.groups, filters.handler) : [];
   // A name nothing in the range goes by would otherwise drop the filter; send it as it is, which lists nothing.
@@ -165,15 +157,7 @@ export function useLogData({ filters: typed, sort, scope, window: stretch, openI
   // search the two are one query.
   const arrived = useArrivals(arrivalsQuery, canCount);
   const matched = useArrivals({ ...arrivalsQuery, search: filters.search || undefined }, canCount);
-  useQueryInvalidator(
-    logHintVersion,
-    (version) => version > 0,
-    queryKeys.newLogCounts.prefix,
-    WS_DEBOUNCE_DELAY_MS,
-    WS_DEBOUNCE_MAX_WAIT_MS,
-    // Under steady logging, hints come faster than a slow count is answered.
-    { cancelRefetch: false },
-  );
+  useQueryInvalidator(logHintVersion, (version) => version > 0, queryKeys.newLogCounts.prefix);
 
   // Rows left over from before a handler was picked aren't that handler's.
   const unfiltered = handlerNames.isError && list.isPlaceholderData;

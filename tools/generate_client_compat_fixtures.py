@@ -36,6 +36,7 @@ import sys
 import tempfile
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
+from functools import partial
 from pathlib import Path
 from typing import Any
 from unittest.mock import MagicMock
@@ -268,6 +269,8 @@ def build_app(read_db: aiosqlite.Connection, tweak: StubTweak | None = None) -> 
     wire_config_state(hassette)
     wire_scheduler_trigger(hassette, {MANUAL_JOB_ID: "send_notification"})
     hassette.database_service.read_db = read_db
+    # The real one opens the database file. Reading read_db instead means closing it fails the health check too.
+    hassette.database_service.check_readable = partial(read_db.execute, "SELECT 1")
     hassette.config.database.read_timeout_seconds = READ_TIMEOUT_SECONDS
     hassette.telemetry_query_service = TelemetryQueryService(hassette)
     if tweak is not None:

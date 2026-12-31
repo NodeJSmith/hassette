@@ -26,6 +26,10 @@ from hassette.resources.lifecycle import mark_ready
 if TYPE_CHECKING:
     from hassette import Hassette
 
+TURN_WAIT_MULTIPLIER = 3
+"""How long a read waits its turn before giving up, as a multiple of ``read_timeout_seconds``: long enough to outlast a
+couple of reads that each hit their limit, and short enough that a page behind a pile-up gets an error."""
+
 
 class TelemetryQueryService(
     BlockingQueriesMixin,
@@ -49,9 +53,8 @@ class TelemetryQueryService(
 
     def __init__(self, hassette: "Hassette", *, parent: Resource | None = None) -> None:
         super().__init__(hassette, parent=parent)
-        # Keeps two _read_summary_snapshot calls from opening BEGIN DEFERRED on the shared read connection at
-        # once, since SQLite can't nest transactions. Single-query reads through execute() don't take it.
-        self._snapshot_lock = asyncio.Lock()
+        self._read_lock = asyncio.Lock()
+        """Held for one read at a time; see ``read_turn``."""
 
     @property
     def config_log_level(self) -> LogLevel:
@@ -90,30 +93,77 @@ class TelemetryQueryService(
         return self.hassette.database_service.read_db
 
     @contextlib.asynccontextmanager
-    async def execute(self, query: str, params: dict[str, Any] | None = None) -> AsyncIterator[aiosqlite.Cursor]:
-        """Execute a query with a read timeout, translating storage errors to TelemetryUnavailableError.
+    async def read_turn(self) -> AsyncIterator[asyncio.Timeout]:
+        """Wait for the read connection, then hold it for one read, yielding the read's deadline.
 
-        The translation `except` wraps the `yield`, so a storage-tuple exception raised by the
+        The connection runs one statement at a time anyway. Taking turns means a read's time limit starts when it
+        does, and that the statement running when it gives up is its own, which ``open_cursor`` interrupts.
+        Not reentrant: a read that starts another inside its turn waits for itself.
+
+        Raises:
+            TelemetryUnavailableError: The wait or the read took too long, or storage failed.
+        """
+        limit = self.hassette.config.database.read_timeout_seconds
+        try:
+            try:
+                async with asyncio.timeout(limit * TURN_WAIT_MULTIPLIER):
+                    await self._read_lock.acquire()
+            except TimeoutError as exc:
+                raise TimeoutError("other reads kept the database busy") from exc
+            try:
+                async with asyncio.timeout(limit) as deadline:
+                    yield deadline
+            finally:
+                self._read_lock.release()
+        except STORAGE_ERRORS as exc:
+            raise TelemetryUnavailableError(str(exc)) from exc
+
+    @contextlib.asynccontextmanager
+    async def open_cursor(
+        self, query: str, params: dict[str, Any] | None, deadline: asyncio.Timeout
+    ) -> AsyncIterator[aiosqlite.Cursor]:
+        """Run one statement of the read whose turn it is, stopping it if the read is cancelled or times out."""
+        cursor: aiosqlite.Cursor | None = None
+        try:
+            # Opened before the statement runs, so there's always a cursor to close: cancelling as the first row arrives
+            # would otherwise leave it open, and an open statement keeps an interrupt in force for every later read.
+            cursor = await self._db.cursor()
+            await cursor.execute(query, params)
+            yield cursor
+        except asyncio.CancelledError:
+            # Cancelling the await doesn't stop a statement already running on the connection's thread.
+            with contextlib.suppress(*STORAGE_ERRORS):
+                await self._db.interrupt()
+            raise
+        finally:
+            if cursor is not None:
+                await run_read_cleanup(cursor.close(), deadline)
+
+    @contextlib.asynccontextmanager
+    async def execute(self, query: str, params: dict[str, Any] | None = None) -> AsyncIterator[aiosqlite.Cursor]:
+        """Execute a query in a turn of its own, translating storage errors to TelemetryUnavailableError.
+
+        `read_turn`'s translation wraps this `yield`, so a storage-tuple exception raised by the
         caller's `async with self.execute(...) as cursor:` body (e.g. from `cursor.fetchall()`) is
         also translated — which is exactly what the degradation contract needs for the fetch path.
         Invariant: keep the caller block to DB I/O only (fetch into a local, then transform/validate
         *outside* the block). Application logic that may raise a non-DB `ValueError` belongs outside,
         so it surfaces as a 500 rather than being mistaken for a closed-connection storage error.
         """
-        try:
-            async with asyncio.timeout(self.hassette.config.database.read_timeout_seconds) as deadline:
-                cursor = await self._db.execute(query, params)
-                try:
-                    yield cursor
-                finally:
-                    await run_read_cleanup(cursor.close(), deadline)
-        except STORAGE_ERRORS as exc:
-            raise TelemetryUnavailableError(str(exc)) from exc
+        async with self.read_turn() as deadline, self.open_cursor(query, params, deadline) as cursor:
+            yield cursor
 
     async def check_health(self) -> None:
-        """Verify the database connection is alive."""
-        async with self.execute("SELECT 1") as cursor:
-            await cursor.fetchone()
+        """Verify the database file can be read, without waiting for the reads in progress.
+
+        Raises:
+            TelemetryUnavailableError: The file couldn't be read, or not within the read time limit.
+        """
+        try:
+            async with asyncio.timeout(self.hassette.config.database.read_timeout_seconds):
+                await self.hassette.database_service.check_readable()
+        except STORAGE_ERRORS as exc:
+            raise TelemetryUnavailableError(str(exc)) from exc
 
     async def get_all_app_manifests(self) -> list[dict[str, Any]]:
         """Return every persisted app manifest row.

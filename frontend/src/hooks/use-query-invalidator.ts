@@ -1,6 +1,8 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef } from "react";
 
+import { refreshAfterCurrent } from "@/lib/refresh-after-current";
+
 /**
  * Debounce delay for WebSocket-triggered cache invalidations.
  * Trailing edge: invalidation fires 500ms after the last matching WS event.
@@ -16,18 +18,15 @@ export const WS_DEBOUNCE_DELAY_MS = 500;
 export const WS_DEBOUNCE_MAX_WAIT_MS = 1500;
 
 /**
- * Watches a value (typically a Zustand-selected field), applies a filter function, and calls
- * `queryClient.invalidateQueries({ queryKey })` after a debounce.
+ * Watches a value (typically a Zustand-selected field), applies a filter function, and refreshes the queries
+ * under `queryKey` after a debounce.
  *
  * Debounce algorithm:
  * - Trailing timer: resets on each matching event; fires `delayMs` after the last event.
  * - Max-wait timer: starts on the first matching event; fires after `maxWaitMs` regardless
  *   of subsequent events. Does NOT reset on subsequent matching events.
  *
- * A request already in flight is cancelled and sent again, since it may predate the event. With
- * `cancelRefetch: false` it finishes instead, for a request that can take longer than `maxWaitMs`
- * and would otherwise never finish under sustained events. Such a query needs its own
- * `refetchInterval` to pick up what the request in flight missed.
+ * A request already in flight finishes first, and is then sent once more; see `refreshAfterCurrent`.
  */
 export function useQueryInvalidator<T>(
   value: T,
@@ -35,7 +34,6 @@ export function useQueryInvalidator<T>(
   queryKey: readonly unknown[],
   delayMs: number = WS_DEBOUNCE_DELAY_MS,
   maxWaitMs: number = WS_DEBOUNCE_MAX_WAIT_MS,
-  options?: { cancelRefetch: boolean },
 ): void {
   const queryClient = useQueryClient();
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -49,9 +47,6 @@ export function useQueryInvalidator<T>(
   delayMsRef.current = delayMs;
   const maxWaitMsRef = useRef(maxWaitMs);
   maxWaitMsRef.current = maxWaitMs;
-
-  const optionsRef = useRef(options);
-  optionsRef.current = options;
 
   const filterFnRef = useRef(filterFn);
   filterFnRef.current = filterFn;
@@ -71,7 +66,7 @@ export function useQueryInvalidator<T>(
       clearTimeout(maxTimerRef.current);
       maxTimerRef.current = null;
     }
-    void queryClientRef.current.invalidateQueries({ queryKey: queryKeyRef.current }, optionsRef.current);
+    refreshAfterCurrent(queryClientRef.current, queryKeyRef.current);
   };
 
   useEffect(() => {

@@ -95,7 +95,7 @@ async def telemetry_status(
 ) -> TelemetryStatusResponse:
     """Health check for the telemetry database.
 
-    Runs a representative query against the unified ``executions`` table.
+    Reads a row of history from the database file, without waiting for reads in progress.
     Returns 503 with ``degraded: true`` when the database is
     unavailable; 200 with ``degraded: false`` when healthy.
 
@@ -409,7 +409,8 @@ async def app_grid(
     db_rows = await telemetry.get_all_app_manifests()
     manifest_infos = runtime.overlay_listed_manifest_rows(db_rows)
 
-    # Concurrent so the read timeouts overlap, bounding a DB stall to about one timeout, not one per query.
+    # Concurrent so their waits for a turn overlap: in a stall the grid gives up within about four read limits, however
+    # many queries it makes.
     summaries = asyncio.create_task(
         query_or_none("app summaries", telemetry.get_all_app_summaries(since=since, source_tier=APP_SOURCE_TIER))
     )

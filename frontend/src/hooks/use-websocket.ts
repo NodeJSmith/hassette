@@ -8,6 +8,7 @@ import type { WsServerMessage } from "../api/ws-types";
 import { validateWsMessage, WsValidationError } from "../api/ws-validator";
 import { resolveWsUrl } from "../lib/base-path";
 import { queryKeys } from "../lib/query-keys";
+import { refreshAfterCurrent } from "../lib/refresh-after-current";
 import { type ConnectionStatus, useAppStore } from "../state/store";
 
 export const MAX_BACKOFF_MS = 30_000;
@@ -160,31 +161,31 @@ export function useWebSocket(): void {
             // The hassette-to-HA link changed. The payload only carries `connected`; the
             // aggregated system status (overall status, websocket_connected, boot_issues) lives
             // behind /health, so refetch it rather than patching a partial copy here.
-            void queryClient.invalidateQueries({ queryKey: queryKeys.systemStatus() });
+            refreshAfterCurrent(queryClient, queryKeys.systemStatus());
             break;
 
           case "apps_changed":
             // Signal-only message (no payload): the apps config changed, or an app was started, stopped or reloaded.
             // Refetch every manifest-backed query instead of trusting whatever's cached.
-            void queryClient.invalidateQueries({ queryKey: queryKeys.manifests() });
-            void queryClient.invalidateQueries({ queryKey: queryKeys.manifest.prefix() });
-            void queryClient.invalidateQueries({ queryKey: queryKeys.appGrid() });
+            refreshAfterCurrent(queryClient, queryKeys.manifests());
+            refreshAfterCurrent(queryClient, queryKeys.manifest.prefix());
+            refreshAfterCurrent(queryClient, queryKeys.appGrid());
             // An instance that started or stopped changes which of its settings are known.
-            void queryClient.invalidateQueries({ queryKey: queryKeys.appConfigs() });
-            void queryClient.invalidateQueries({ queryKey: queryKeys.systemStatus() });
+            refreshAfterCurrent(queryClient, queryKeys.appConfigs());
+            refreshAfterCurrent(queryClient, queryKeys.systemStatus());
             // A reloaded app can register different handlers and jobs.
-            void queryClient.invalidateQueries({ queryKey: queryKeys.listenersForJump() });
-            void queryClient.invalidateQueries({ queryKey: queryKeys.jobsForJump() });
-            void queryClient.invalidateQueries({ queryKey: queryKeys.appListeners.all() });
-            void queryClient.invalidateQueries({ queryKey: queryKeys.appJobs.all() });
-            void queryClient.invalidateQueries({ queryKey: queryKeys.lastRuns.all() });
+            refreshAfterCurrent(queryClient, queryKeys.listenersForJump());
+            refreshAfterCurrent(queryClient, queryKeys.jobsForJump());
+            refreshAfterCurrent(queryClient, queryKeys.appListeners.all());
+            refreshAfterCurrent(queryClient, queryKeys.appJobs.all());
+            refreshAfterCurrent(queryClient, queryKeys.lastRuns.all());
             break;
 
           case "config_read":
             // Signal-only: the config was read again, and applied or rejected.
-            void queryClient.invalidateQueries({ queryKey: queryKeys.systemStatus() });
-            void queryClient.invalidateQueries({ queryKey: queryKeys.config() });
-            void queryClient.invalidateQueries({ queryKey: queryKeys.appConfigs() });
+            refreshAfterCurrent(queryClient, queryKeys.systemStatus());
+            refreshAfterCurrent(queryClient, queryKeys.config());
+            refreshAfterCurrent(queryClient, queryKeys.appConfigs());
             break;
 
           case "entity_state_changed":

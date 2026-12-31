@@ -1,11 +1,13 @@
 """The framework timeline: which rows each filter selects, their order, and paging across sources."""
 
 import json
+from contextlib import AbstractAsyncContextManager
 from typing import Any
 from unittest.mock import MagicMock
 
+import aiosqlite
 import pytest
-from hassette_wire import TimelineEntry, TimelineSessionStart
+from hassette_wire import TimelineEntry, TimelineSessionStart, TimelineShow
 
 from hassette.bus.bus import WAIT_FOR_HANDLER_METHOD
 from hassette.core.database.service import DatabaseService
@@ -487,3 +489,31 @@ class TestFoldedFailures:
         self, query_service: TelemetryQueryService, execution_id: str
     ) -> None:
         assert await query_service.get_failure_repeat(execution_id, nth=None, since=None) is None
+
+
+@pytest.mark.parametrize(
+    ("show", "index"),
+    [(["failed", "timed_out"], "idx_exec_status_time"), (["refused"], "idx_aw_refused")],
+)
+async def test_looking_for_problems_does_not_read_every_run(
+    query_service: TelemetryQueryService,
+    db: DbFixture,
+    show: list[TimelineShow],
+    index: str,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A healthy app has nothing to find, so a lookup that starts from the runs reads all of them."""
+    queries: list[tuple[str, dict[str, Any]]] = []
+    execute = query_service.execute
+
+    def record(query: str, params: dict[str, Any] | None = None) -> AbstractAsyncContextManager[aiosqlite.Cursor]:
+        queries.append((query, params or {}))
+        return execute(query, params)
+
+    monkeypatch.setattr(query_service, "execute", record)
+    await query_service.timeline_runs(TimelineFilters(app_key=APP, since=1.0, show=show), None, 2)
+
+    cursor = await db[0].db.execute(f"EXPLAIN QUERY PLAN {queries[0][0]}", queries[0][1])
+    plan = [row["detail"] for row in await cursor.fetchall()]
+    assert any(index in step for step in plan), plan
+    assert not any(step.startswith("SCAN e") for step in plan), plan
