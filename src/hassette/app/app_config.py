@@ -45,6 +45,22 @@ class AppEnvSettingsSource(EnvSettingsSource):
         )
 
 
+def env_options(source: PydanticBaseSettingsSource) -> dict[str, Any]:
+    """The options ``source`` reads variables with, which can come from the config's constructor (``_env_prefix``)."""
+    if not isinstance(source, EnvSettingsSource):
+        return {}
+    options = (
+        "case_sensitive",
+        "env_prefix",
+        "env_nested_delimiter",
+        "env_nested_max_split",
+        "env_ignore_empty",
+        "env_parse_none_str",
+        "env_parse_enums",
+    )
+    return {option: getattr(source, option) for option in options}
+
+
 class AppConfig(BaseSettings):
     """Base configuration class for applications in the Hassette framework.
 
@@ -81,8 +97,8 @@ class AppConfig(BaseSettings):
         if cls.model_config.get("env_file") == INHERIT_HASSETTE_ENV_FILES:
             return (
                 init_settings,
-                AppEnvSettingsSource(settings_cls),
-                DotEnvSettingsSource(settings_cls, env_file=list(hassette_env_files())),
+                AppEnvSettingsSource(settings_cls, **env_options(env_settings)),
+                DotEnvSettingsSource(settings_cls, env_file=list(hassette_env_files()), **env_options(dotenv_settings)),
                 file_secret_settings,
             )
         # the subclass set env_file itself: pydantic-settings reads it as usual
