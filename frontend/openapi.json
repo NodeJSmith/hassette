@@ -9586,7 +9586,7 @@
         },
         "type": "object",
         "title": "SessionResponse",
-        "description": "Response for ``POST /api/auth/session`` when the token is accepted.\n\nThe session cookie arrives in the ``Set-Cookie`` response header; this body only confirms\nsuccess. Exists only for the web UI and may change with it."
+        "description": "Response for ``POST /api/auth/session`` when the token is accepted.\n\nThe session cookie arrives in the ``Set-Cookie`` response header; this body only confirms\nsuccess.\n\nExists only for the web UI and may change with it."
       },
       "SettingSource": {
         "properties": {

@@ -38,6 +38,8 @@ OPENAPI_ENV_VAR = "HASSETTE_CLIENT_OPENAPI"
 
 HEAD_OPENAPI_PATH = Path(__file__).resolve().parents[2] / "frontend" / "openapi.json"
 
+CLIENT_DOCS_PATH = Path(__file__).resolve().parents[2] / "docs" / "pages" / "web-ui" / "python-client.md"
+
 OTHER_OPENAPI = os.environ.get(OPENAPI_ENV_VAR)
 
 OPENAPI_PATH = Path(OTHER_OPENAPI) if OTHER_OPENAPI else HEAD_OPENAPI_PATH
@@ -69,7 +71,9 @@ BROWSER_ONLY_OPERATIONS: dict[tuple[str, str], str] = {
         "steps through a folded failure in the web UI; get_timeline without fold_failures lists every one"
     ),
     ("GET", "/api/telemetry/app/{app_key}/last-runs"): "the last run column of the web UI's handler table",
-    ("GET", "/api/diagnostics/history"): "the web UI's Diagnostics page; get_timeline is how code reads history",
+    ("GET", "/api/diagnostics/history"): (
+        "the web UI's Diagnostics page; get_timeline is how code reads history, and the blocking findings cover freezes"
+    ),
 }
 """Routes with no client method on purpose, each with the reason."""
 
@@ -292,6 +296,14 @@ async def test_every_operation_has_a_client_method(client: HassetteClient, serve
     assert expected - requested - set(BROWSER_ONLY_OPERATIONS) == set(), "routes with no client method"
     assert set(BROWSER_ONLY_OPERATIONS) <= expected, "a browser-only exemption names a route that no longer exists"
     assert set(BROWSER_ONLY_OPERATIONS).isdisjoint(requested), "a browser-only route has a client method"
+
+
+@current_api_only
+def test_docs_list_every_browser_only_operation() -> None:
+    section = CLIENT_DOCS_PATH.read_text().split("### Routes without a method\n", 1)[1].split("\n## ", 1)[0]
+    documented = set(re.findall(r"^\| `([A-Z]+) (/api/[^`]+)` \|", section, re.MULTILINE))
+
+    assert documented == set(BROWSER_ONLY_OPERATIONS)
 
 
 @current_api_only

@@ -114,18 +114,18 @@ A method returning a list fails as a whole when any one item doesn't match its m
 
 ### Routes without a method
 
-An API route with no client method exists only for the web UI, and may change whenever the web UI does. `hassette-wire` still exports the models for these routes, because it defines the whole API. Each of those models says in its docstring that it exists only for the web UI.
+An API route with no client method exists only for the web UI, and may change whenever the web UI does. `hassette-wire` still exports the models for these routes, because it defines the whole API. A request or response model that only these routes use says so in its docstring, which also covers the models nested inside it.
 
-`GET /api/logs` and `GET /api/logs/counts` are on this list, so they aren't meant for other programs. `get_recent_logs()` is the supported way to read the log.
+`GET /api/logs` and `GET /api/logs/counts` are on this list, so they aren't meant for other programs. `get_recent_logs()` is the supported way to read the log. It returns the newest matching lines, up to `limit`, and has no paging or totals. `since` and `until` narrow the range.
 
-| Route | What the web UI uses it for | What a program uses instead |
+| Route | What it's for | What a program uses instead |
 |---|---|---|
 | `GET /api/logs` | Paging through the log | `get_recent_logs()` |
-| `GET /api/logs/counts` | Filter counts on the Logs page | `get_recent_logs()`, counting the lines it returns |
-| `GET /api/timeline/counts` | Totals in the timeline's filter menus | `get_timeline()`, counting the entries it returns |
+| `GET /api/logs/counts` | Filter counts on the Logs page | No total; `get_recent_logs()` returns the lines, up to `limit` |
+| `GET /api/timeline/counts` | Totals in the timeline's filter menus | No totals; `get_timeline()` returns the entries a page at a time, and `cursor` gets the next page |
 | `GET /api/executions/{execution_id}/repeats` | Stepping through a repeated failure | `get_timeline()` without `fold_failures`, which lists every failure |
-| `GET /api/telemetry/app/{app_key}/last-runs` | The last run of each handler and job | `get_app_activity()`, which lists recent runs newest first |
-| `GET /api/diagnostics/history` | The Diagnostics page | `get_timeline()` |
+| `GET /api/telemetry/app/{app_key}/last-runs` | The last run of each handler and job | `last_invoked_at` from `get_app_listeners()` and `last_executed_at` from `get_app_jobs()` |
+| `GET /api/diagnostics/history` | Restarts, lost connections, service failures and freezes in a time range | `get_timeline()`, plus `get_blocking_findings()` and `get_unattributed_blocking()` for freezes |
 | `GET /api/entities/names` | Showing entity names | `friendly_name` in Home Assistant's states |
 | `GET /api/entities/{entity_id}/history` | An entity's states around a moment | Home Assistant's own history API |
 | `POST /api/auth/session` | Trading a token for a session cookie | The client's `token`, sent on every request |
