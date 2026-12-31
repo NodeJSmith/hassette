@@ -335,6 +335,22 @@ class TestBindExecutionContextPrecomputedInstanceName:
         finally:
             executor.unbind_execution_context(token)
 
+    def test_bind_execution_context_does_not_copy_its_values(self) -> None:
+        """Binding runs on every execution, and copying a mock walks live objects that other threads may be changing."""
+
+        class UncopyableStr(str):
+            def __deepcopy__(self, memo: dict[int, Any]) -> "UncopyableStr":
+                raise AssertionError("bind_execution_context copied a value")
+
+        executor = make_executor()
+        name = UncopyableStr("my_app.0")
+
+        _, tokens = executor.bind_execution_context(ExecutionContext(app_key="my_app", instance_name=name))
+        try:
+            assert structlog.contextvars.get_contextvars()["instance_name"] is name
+        finally:
+            executor.unbind_execution_context(tokens)
+
     async def test_execute_handler_passes_precomputed_instance_name(self) -> None:
         """execute_handler reads instance_name from listener.identity and forwards it to bind."""
         executor = make_executor()
