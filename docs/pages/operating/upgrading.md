@@ -127,6 +127,10 @@ This applies when upgrading from 0.72 or earlier. An app with `enabled = false` 
 
 This applies when upgrading from 0.72 or earlier. Hassette used to send `hassette.event.app_load_completed` at startup and after a config or code change. It now also sends it after any start, stop or reload that changed an app. A handler you registered on that topic runs more often.
 
+## `ui_hot_reload` Is Gone
+
+This applies when upgrading from 0.72 or earlier. `ui_hot_reload` under `[hassette.web_api]` was meant for working on the web UI itself and had stopped doing anything. A config that still sets it stops Hassette at startup with the [unknown-key error](#unknown-keys), even when it's `false`. Delete the line, or the `HASSETTE__WEB_API__UI_HOT_RELOAD` variable. Automatic app reloads don't use this setting, so they work as before.
+
 ## Time-Only `input_datetime` Helpers Have a `Time` Value
 
 This applies when upgrading from 0.72 or earlier. An `input_datetime` helper that holds only a time, such as an alarm set to 07:30, used to fail to convert. `self.states.input_datetime` raised an error when you asked for one and left it out of loops, and `self.states.get()` returned a plain `BaseState` with the text `"07:30:00"`. Now its `value` is a `Time` from the [`whenever`](https://whenever.readthedocs.io/) library. Helpers with a date still give a `ZonedDateTime`.
@@ -151,6 +155,16 @@ This applies when upgrading from 0.72 or earlier, to listeners on service calls.
 A function you pass for `entity_id`, or any other condition such as `C.IsOrContains`, still gets the value as the caller sent it.
 
 [Identity Extractors](../core-concepts/bus/dependency-injection.md#identity-extractors) covers the three annotations.
+
+## Blocking Calls Are Credited to the App That Made Them
+
+This applies when upgrading from 0.72 or earlier. A blocking call was credited to an app only while its handler or job was the last one to have started. If another ran while yours was waiting, a later blocking call was often recorded against no app, and a freeze it caused might not be recorded at all. Calls in lifecycle hooks such as `on_initialize`, and in tasks your code started, were never credited. All of these now name the app.
+
+- **More findings per app:** `hassette blocking` and the Diagnostics page may show more freezes for an app, including some that weren't recorded before.
+- **`blocking_io_behavior`** now covers those calls too. An app set to `"ignore"` no longer gets warnings or records for them. If the global `blocking_io.behavior` is `"ignore"` and an app sets `"warn"` or `"error"`, that app now gets warnings it used to miss.
+- **Fewer warnings for a one-off freeze:** the first freeze from a line of an app's code logs at DEBUG, and a repeat warns. A freeze with no app warned every time.
+
+See [Blocking-Call Detection](../core-concepts/blocking-io-detection.md).
 
 ## Blocking Findings Say "handler", Not "listener"
 

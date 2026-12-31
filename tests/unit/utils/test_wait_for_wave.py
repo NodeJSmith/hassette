@@ -263,7 +263,7 @@ def test_describe_wave_failure_names_each_unfinished_member_and_the_timeout():
 
 
 class OptionalWatcher(Service):
-    """Optional service that, like the file watchers, would mark ready inside serve()."""
+    """Optional service that, like the file watcher, would mark ready inside serve()."""
 
     required: ClassVar[bool] = False
 

@@ -2703,8 +2703,8 @@ export interface components {
             handler?: components["schemas"]["HandlerRef"] | null;
             /**
              * Reason
-             * @description Why no app is named: ``displaced``, an app was running but something else held the loop, or ``framework``,
-             *     no app was running. ``None`` when ``app_key`` is set.
+             * @description Why no app is named: ``displaced``, code belonging to no app held the loop while a handler or job was running,
+             *     or ``framework``, no app's handler, job or hook was found to be the cause. ``None`` when ``app_key`` is set.
              */
             reason?: ("displaced" | "framework") | null;
             /** @description Innermost app-code frame in the stack, if any. */

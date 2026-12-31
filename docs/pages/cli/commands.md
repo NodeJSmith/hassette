@@ -481,7 +481,7 @@ With `--json`, the output is the server's response as served: `{"execution": {..
 
 ## `hassette blocking`
 
-Blocking calls that stalled the event loop, grouped by the line of app code to fix. Without `--app`, it lists findings for every app, then the recent stalls that no app is credited with. Those are split by reason: `displaced` means an app execution was in flight but another task held the loop, and `framework` means no app execution was running. [Blocking-Call Detection](../core-concepts/blocking-io-detection.md#finding-blocking-calls) explains what each column means.
+Blocking calls that stalled the event loop, grouped by the line of app code to fix. Without `--app`, it lists findings for every app, then the recent stalls that no app is credited with. Those are split by reason: `displaced` means a task belonging to no app held the loop while a handler or job was waiting. `framework` covers a Tier 2 call made outside every app's handlers, jobs and lifecycle hooks (a `where=` filter counts as outside), and a Tier 1 stall while the loop was running no task. [Blocking-Call Detection](../core-concepts/blocking-io-detection.md#finding-blocking-calls) explains what each column means.
 
 ```console
 $ hassette blocking --since 7d

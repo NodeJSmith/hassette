@@ -1295,16 +1295,6 @@
             "label": "Serve the web UI"
           }
         },
-        "ui_hot_reload": {
-          "default": false,
-          "description": "Whether open pages reload when the web UI's files change, for people working on Hassette itself.",
-          "title": "Ui Hot Reload",
-          "type": "boolean",
-          "ui": {
-            "group": "Web UI and API",
-            "label": "Reload the UI when its files change"
-          }
-        },
         "host": {
           "default": "0.0.0.0",
           "description": "The network address the web server listens on.",

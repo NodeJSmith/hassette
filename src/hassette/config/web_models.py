@@ -22,11 +22,6 @@ class WebApiConfig(ExcludeExtrasMixin, BaseModel):
     Only used when run is True.
     """
 
-    ui_hot_reload: bool = Field(
-        default=False, json_schema_extra=setting_ui(HassettePart.WEB, "Reload the UI when its files change")
-    )
-    """Whether open pages reload when the web UI's files change, for people working on Hassette itself."""
-
     host: str = Field(default="0.0.0.0", json_schema_extra=setting_ui(HassettePart.WEB, "Listen address"))
     """The network address the web server listens on."""
 
