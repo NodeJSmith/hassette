@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { useLocation } from "wouter";
 
-import { getAllJobs, getAllListeners, getCalledDevices } from "@/api/endpoints";
+import { getAllJobs, getAllListeners, getCalledTargets } from "@/api/endpoints";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -120,9 +120,9 @@ function JumpSearch({ onClose, onAsk }: { onClose: () => void; onAsk: (item: Jum
     queryFn: ({ signal }) => getAllJobs(undefined, signal),
     staleTime: REGISTRATIONS_STALE_TIME_MS,
   });
-  const devices = useScopedQuery(
-    queryKeys.calledDevices(search),
-    (since, signal) => getCalledDevices(search, since, signal),
+  const targets = useScopedQuery(
+    queryKeys.calledTargets(search),
+    (since, signal) => getCalledTargets(search, since, signal),
     { enabled: search !== "", waitForRestartEpoch: false },
   );
 
@@ -132,7 +132,7 @@ function JumpSearch({ onClose, onAsk }: { onClose: () => void; onAsk: (item: Jum
     appStatuses,
     listeners: listeners.data ?? [],
     jobs: jobs.data ?? [],
-    devices: search ? (devices.data ?? []) : [],
+    targets: search ? (targets.data ?? []) : [],
     range: RANGE_TEXT[preset],
     navigate,
   });
@@ -150,10 +150,10 @@ function JumpSearch({ onClose, onAsk }: { onClose: () => void; onAsk: (item: Jum
   }, [first, search]);
 
   // Only a search looks through handlers, jobs and entities.
-  const loading = search !== "" && (devices.isFetching || listeners.isPending || jobs.isPending);
+  const loading = search !== "" && (targets.isFetching || listeners.isPending || jobs.isPending);
   const failed = [
     ...(search !== "" && (listeners.isError || jobs.isError) ? ["handlers and jobs"] : []),
-    ...(search !== "" && devices.isError ? ["entities"] : []),
+    ...(search !== "" && targets.isError ? ["entities"] : []),
   ];
 
   return (

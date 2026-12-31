@@ -180,7 +180,7 @@ export const handlers = [
 
   // GET /api/calls
   http.get("/api/calls", () => {
-    return HttpResponse.json({ devices: [], calls: [], total: 0 });
+    return HttpResponse.json({ targets: [], calls: [], total: 0 });
   }),
 
   // GET /api/telemetry/status
@@ -232,8 +232,8 @@ export const handlers = [
     });
   }),
 
-  // GET /api/calls/devices
-  http.get("/api/calls/devices", () => {
+  // GET /api/calls/targets
+  http.get("/api/calls/targets", () => {
     return HttpResponse.json([]);
   }),
 

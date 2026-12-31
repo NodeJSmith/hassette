@@ -15,7 +15,7 @@ function actions(manifests: JumpSources["manifests"]) {
     appStatuses: LIVE,
     listeners: [],
     jobs: [],
-    devices: [],
+    targets: [],
     range: "in the last 24 hours",
     navigate: vi.fn(),
   });
@@ -85,7 +85,7 @@ describe("Jump to actions", () => {
       appStatuses: LIVE,
       listeners: [],
       jobs: [],
-      devices: [],
+      targets: [],
       range: "",
       navigate: vi.fn(),
     });

@@ -7,8 +7,6 @@ import { allowedValues, NOT_SET_TEXT, sameValue, valueText } from "../../utils/s
 type Instance = AppConfigData["instances"][number];
 type Source = Instance["sources"][string];
 
-/** Every app has these, whatever its author declared. They're listed after the app's own. */
-const EVERY_APP = ["log_level", "framework_log_level", "blocking_io_behavior", "autostart"];
 /** Names the instance, so it isn't a setting to list. */
 const NOT_LISTED = ["instance_name"];
 
@@ -49,10 +47,10 @@ const unwrapped = (text: string) =>
     .map((paragraph) => paragraph.replace(/\s+/g, " ").trim())
     .join("\n\n");
 
-function describe(name: string, node: SchemaNode | undefined): string {
+function describe(node: SchemaNode | undefined, everyApp: boolean): string {
   const text = unwrapped(node?.description ?? "");
   // Hassette's own fields go on about internals after the first paragraph.
-  return EVERY_APP.includes(name) ? text.split("\n\n")[0] : text;
+  return everyApp ? text.split("\n\n")[0] : text;
 }
 
 /** What an unset level or behavior comes to, for a setting that follows Hassette's own. */
@@ -96,7 +94,7 @@ function settingFrom(name: string, data: AppConfigData): AppSetting {
 
   return {
     name,
-    about: describe(name, node),
+    about: describe(node, data.framework_fields.includes(name)),
     values: values.every((value) => same(value, values[0])) ? values.slice(0, 1) : values,
     set: name === "autostart" ? !data.autostart : sources.length > 0 && !atDefault,
     alsoSet: atDefault ? (sources[0] ?? null) : null,
@@ -110,10 +108,12 @@ function settingFrom(name: string, data: AppConfigData): AppSetting {
 export function appSettings(data: AppConfigData): AppSetting[] {
   const declared = Object.keys(data.config_schema?.properties ?? {});
   const written = data.instances.flatMap((instance) => Object.keys(instance.values));
-  const names = [...new Set([...declared, ...written, ...EVERY_APP])].filter((name) => !NOT_LISTED.includes(name));
+  const listed = (name: string) => !NOT_LISTED.includes(name);
+  const everyApp = data.framework_fields.filter(listed);
+  const names = [...new Set([...declared, ...written])].filter(listed);
   // A field's `ui.order` moves it ahead of the ones declared without it.
   const order = (name: string) => data.config_schema?.properties?.[name]?.ui?.order ?? Number.MAX_SAFE_INTEGER;
-  const own = names.filter((name) => !EVERY_APP.includes(name)).sort((a, b) => order(a) - order(b));
+  const own = names.filter((name) => !everyApp.includes(name)).sort((a, b) => order(a) - order(b));
 
-  return [...own, ...EVERY_APP].map((name) => settingFrom(name, data));
+  return [...own, ...everyApp].map((name) => settingFrom(name, data));
 }

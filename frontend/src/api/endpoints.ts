@@ -23,9 +23,9 @@ export type FailureRepeat = components["schemas"]["FailureRepeatResponse"];
 export type ExecutionDetail = components["schemas"]["ExecutionDetailResponse"];
 export type ApiWrite = components["schemas"]["ApiWrite"];
 export type EntityNames = components["schemas"]["EntityNamesResponse"];
-export type DeviceCall = components["schemas"]["DeviceCall"];
-export type DeviceCalls = components["schemas"]["DeviceCallsResponse"];
-export type CalledDevice = components["schemas"]["CalledDevice"];
+export type TargetCall = components["schemas"]["TargetCall"];
+export type TargetCalls = components["schemas"]["TargetCallsResponse"];
+export type CalledTarget = components["schemas"]["CalledTarget"];
 export type AppGridResponse = components["schemas"]["AppGridResponse"];
 export type JobData = components["schemas"]["JobSummary"];
 export type TelemetryStatus = components["schemas"]["TelemetryStatusResponse"];
@@ -133,11 +133,11 @@ export const getAppGrid = (since?: number | null, signal?: AbortSignal) =>
 
 export const getEntityNames = (signal?: AbortSignal) => apiFetch<EntityNames>("/entities/names", { signal });
 
-export const getDeviceCalls = (search: string, since: number | null, limit: number, signal?: AbortSignal) =>
-  apiFetch<DeviceCalls>(buildUrl("/calls", { search, since, limit }), { signal });
+export const getTargetCalls = (search: string, since: number | null, limit: number, signal?: AbortSignal) =>
+  apiFetch<TargetCalls>(buildUrl("/calls", { search, since, limit }), { signal });
 
-export const getCalledDevices = (search: string, since: number | null, signal?: AbortSignal) =>
-  apiFetch<CalledDevice[]>(buildUrl("/calls/devices", { search, since }), { signal });
+export const getCalledTargets = (search: string, since: number | null, signal?: AbortSignal) =>
+  apiFetch<CalledTarget[]>(buildUrl("/calls/targets", { search, since }), { signal });
 
 export const getTelemetryStatus = (signal?: AbortSignal) => apiFetch<TelemetryStatus>("/telemetry/status", { signal });
 

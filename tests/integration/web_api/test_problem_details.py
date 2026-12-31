@@ -207,6 +207,7 @@ def wire_outcome(result: str, reason: str, *, needs_restart: bool = False) -> li
             "needs_restart": needs_restart,
             "reason": reason,
             "left_stopped": False,
+            "unchanged": False,
         }
     ]
 

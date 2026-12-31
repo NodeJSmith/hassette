@@ -210,6 +210,9 @@ class InstanceOutcome(BaseModel):
     left_stopped: bool = False
     """Whether a reload left the instance stopped because it was stopped on purpose. Its ``result`` is
     ``succeeded``, and nothing was started."""
+    unchanged: bool = False
+    """Whether the instance was already where the action would put it, so nothing was done: a start of one already
+    running, or a stop of one already stopped. Its ``result`` is ``succeeded``."""
 
 
 class ActionResponse(BaseModel):
@@ -313,6 +316,7 @@ class AppConfigResponse(BaseModel):
     autostart: bool
     config_schema: dict[str, Any] | None = None
     framework_fields: list[str]
+    """The settings Hassette gives every app, in the order to list them. A setting not named here is the app's own."""
     instances: list[AppInstanceSettings] = Field(default_factory=list)
     """Each configured instance's settings, in config order."""
     hassette_defaults: dict[str, str | None] = Field(default_factory=dict)

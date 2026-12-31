@@ -80,6 +80,10 @@ class ActionOutcomes:
         """Record that the instance is in the action's target state; ``reason`` notes a success that wasn't plain."""
         self._write(name, OutcomeResult.SUCCEEDED, reason, needs_restart=False)
 
+    def already_there(self, name: str, reason: str) -> None:
+        """Record that the instance was already in the action's target state, so nothing was done to it."""
+        self._write(name, OutcomeResult.SUCCEEDED, reason, needs_restart=False, unchanged=True)
+
     def left_stopped(self, name: str, reason: str) -> None:
         """Record that a reload left the instance stopped, as the user had asked."""
         self._write(name, OutcomeResult.SUCCEEDED, reason, needs_restart=False, left_stopped=True)
@@ -121,7 +125,14 @@ class ActionOutcomes:
         return self.snapshot(names)
 
     def _write(
-        self, name: str, result: OutcomeResult, reason: str | None, *, needs_restart: bool, left_stopped: bool = False
+        self,
+        name: str,
+        result: OutcomeResult,
+        reason: str | None,
+        *,
+        needs_restart: bool,
+        left_stopped: bool = False,
+        unchanged: bool = False,
     ) -> None:
         """Record ``name``'s outcome. A later write replaces an earlier one, unless the earlier one newly flagged it.
 
@@ -147,6 +158,7 @@ class ActionOutcomes:
             needs_restart=needs_restart,
             reason=reason,
             left_stopped=left_stopped,
+            unchanged=unchanged,
         )
 
 

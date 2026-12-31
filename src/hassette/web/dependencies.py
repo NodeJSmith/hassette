@@ -84,6 +84,12 @@ def require_valid_app_key(app_key: str) -> None:
         raise WebApiError(ProblemCode.INVALID_APP_KEY, f"Invalid app_key: {app_key!r}")
 
 
+def require_app_key_for_instance(app_key: str | None, instance_name: str | None) -> None:
+    """Raise 422 for an ``instance_name`` with no ``app_key``: instance names are only unique within an app."""
+    if instance_name is not None and app_key is None:
+        raise WebApiError(ProblemCode.VALIDATION_FAILED, "instance_name requires app_key")
+
+
 def get_hassette(request: Request) -> "Hassette":
     """Return the Hassette instance attached to the app at construction."""
     return request.app.state.hassette

@@ -1,4 +1,4 @@
-"""Integration tests for GET /api/calls and /api/calls/devices: naming and matching the called targets."""
+"""Integration tests for GET /api/calls and /api/calls/targets: naming and matching the called targets."""
 
 from typing import TYPE_CHECKING
 from unittest.mock import AsyncMock, MagicMock
@@ -11,7 +11,7 @@ if TYPE_CHECKING:
     from httpx2 import AsyncClient
 
 CALLS_PATH = "/api/calls"
-DEVICES_PATH = "/api/calls/devices"
+TARGETS_PATH = "/api/calls/targets"
 
 
 def target_row(kind: str, target_id: str, *, call_count: int = 1) -> dict:
@@ -50,13 +50,13 @@ def telemetry(mock_hassette: MagicMock) -> MagicMock:
 )
 @pytest.mark.usefixtures("telemetry")
 async def test_search_matches_name_or_id(client: "AsyncClient", search: str, expected: list[str]) -> None:
-    data = await get_json(client, f"{DEVICES_PATH}?search={search}")
+    data = await get_json(client, f"{TARGETS_PATH}?search={search}")
 
-    assert [device["id"] for device in data] == expected
+    assert [target["id"] for target in data] == expected
 
 
 async def test_devices_carry_names_and_counts(client: "AsyncClient", telemetry: MagicMock) -> None:
-    data = await get_json(client, f"{DEVICES_PATH}?since=50")
+    data = await get_json(client, f"{TARGETS_PATH}?since=50")
 
     assert data[0] == {
         "kind": "entity",
@@ -65,27 +65,40 @@ async def test_devices_carry_names_and_counts(client: "AsyncClient", telemetry: 
         "call_count": 7,
         "last_called_ts": 100.0,
     }
-    assert [device["name"] for device in data[1:]] == [None, None]
+    assert [target["name"] for target in data[1:]] == [None, None]
     telemetry.get_called_targets.assert_awaited_once_with(since=50.0)
 
 
-async def test_calls_are_fetched_for_the_matching_devices(client: "AsyncClient", telemetry: MagicMock) -> None:
+async def test_calls_are_fetched_for_the_matching_targets(client: "AsyncClient", telemetry: MagicMock) -> None:
     data = await get_json(client, f"{CALLS_PATH}?search=ceiling&since=50&limit=5")
 
     assert data["total"] == 8
-    assert [device["id"] for device in data["devices"]] == ["light.kitchen", "light.stair_ceiling"]
+    assert [target["id"] for target in data["targets"]] == ["light.kitchen", "light.stair_ceiling"]
     telemetry.get_calls_by_target.assert_awaited_once_with(
         [("entity", "light.kitchen"), ("entity", "light.stair_ceiling")], since=50.0, limit=5
     )
 
 
-async def test_entity_id_is_exact(client: "AsyncClient", telemetry: MagicMock) -> None:
-    await get_json(client, f"{CALLS_PATH}?entity_id=light.kitchen")
+async def test_target_id_is_exact(client: "AsyncClient", telemetry: MagicMock) -> None:
+    await get_json(client, f"{CALLS_PATH}?target_kind=entity&target_id=light.kitchen")
 
     assert telemetry.get_calls_by_target.await_args.args == ([("entity", "light.kitchen")],)
 
 
-@pytest.mark.parametrize("path", [CALLS_PATH, DEVICES_PATH])
+async def test_target_of_another_kind_does_not_match(client: "AsyncClient", telemetry: MagicMock) -> None:
+    await get_json(client, f"{CALLS_PATH}?target_kind=area&target_id=light.kitchen")
+
+    assert telemetry.get_calls_by_target.await_args.args == ([],)
+
+
+async def test_target_id_requires_its_kind(client: "AsyncClient", telemetry: MagicMock) -> None:
+    data = await get_json(client, f"{CALLS_PATH}?target_id=light.kitchen", expect_status=422)
+
+    assert (data["code"], data["detail"]) == ("validation_failed", "target_id requires target_kind")
+    telemetry.get_called_targets.assert_not_awaited()
+
+
+@pytest.mark.parametrize("path", [CALLS_PATH, TARGETS_PATH])
 async def test_unavailable_database_is_a_503(client: "AsyncClient", telemetry: MagicMock, path: str) -> None:
     telemetry.get_called_targets = telemetry_error()
 

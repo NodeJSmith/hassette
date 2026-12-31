@@ -256,7 +256,7 @@ describe("App — Jump to", () => {
     expect(mockNavigate).toHaveBeenCalledWith("/apps");
   });
 
-  it("finds apps, handlers, jobs and called devices", async () => {
+  it("finds apps, handlers, jobs and called entities", async () => {
     const user = userEvent.setup();
     seedManifests([createAppSummary({ app_key: "stair_lights", display_name: "Stair lights" })]);
     server.use(
@@ -268,7 +268,7 @@ describe("App — Jump to", () => {
       http.get("/api/scheduler/jobs", () =>
         HttpResponse.json([createJob({ job_id: 7, app_key: "stair_lights", job_name: "check_stairs" })]),
       ),
-      http.get("/api/calls/devices", () =>
+      http.get("/api/calls/targets", () =>
         HttpResponse.json([
           { kind: "entity", id: "light.stair_ceiling", name: "Stair ceiling", call_count: 7, last_called_ts: 1 },
         ]),
@@ -282,11 +282,11 @@ describe("App — Jump to", () => {
     expect(await screen.findByTestId("jump-result-app-stair_lights")).toBeDefined();
     expect(await screen.findByTestId("jump-result-handler-42")).toBeDefined();
     expect(await screen.findByTestId("jump-result-job-7")).toBeDefined();
-    const device = await screen.findByTestId("jump-result-device-entity-light.stair_ceiling");
-    expect(device.textContent).toContain("Stair ceiling");
-    expect(device.textContent).toContain("7 calls");
+    const target = await screen.findByTestId("jump-result-target-entity-light.stair_ceiling");
+    expect(target.textContent).toContain("Stair ceiling");
+    expect(target.textContent).toContain("7 calls");
 
-    await user.click(device);
+    await user.click(target);
     expect(mockNavigate).toHaveBeenCalledWith("/apps?search=Stair%20ceiling");
     expect(screen.queryByRole("dialog", { name: JUMP_DIALOG_NAME })).toBeNull();
   });
@@ -410,7 +410,7 @@ describe("App — Jump to", () => {
 
   it("says so when the entity search fails", { timeout: 15_000 }, async () => {
     const user = userEvent.setup();
-    server.use(http.get("/api/calls/devices", () => new HttpResponse(null, { status: 503 })));
+    server.use(http.get("/api/calls/targets", () => new HttpResponse(null, { status: 503 })));
     render(<App />);
 
     await pressShortcut(user);

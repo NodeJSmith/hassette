@@ -21,6 +21,7 @@ from hassette.web.dependencies import (
     LimitQuery,
     SinceQuery,
     TelemetryDep,
+    require_app_key_for_instance,
 )
 from hassette.web.errors import WebApiError, problem_responses
 from hassette.web.utils import friendly_name
@@ -62,7 +63,7 @@ async def get_timeline(
         list[TimelineEntryType] | None,
         Query(
             description="Entry types to list. Omit for runs and framework rows, plus near misses and writes when "
-            "app_key is given. handler, miss_reason and show=filtered also list near misses."
+            "app_key is given. handler, miss_reason and show=near_miss also list near misses."
         ),
     ] = None,
     handler: Annotated[
@@ -104,6 +105,7 @@ async def get_timeline(
 
     It reports what was recorded and draws no conclusions. Near misses are stored about 30 seconds after the drop.
     """
+    require_app_key_for_instance(app_key, instance_name)
     filters = TimelineFilters(
         since=since,
         until=until,
@@ -144,6 +146,7 @@ async def get_timeline_counts(
     miss_reason: MissReasonQuery = None,
 ) -> TimelineCountsResponse:
     """Return each handler's and job's totals by result, and the restarts, for the timeline's filter menus."""
+    require_app_key_for_instance(app_key, instance_name)
     filters = TimelineFilters(
         since=since,
         until=until,

@@ -4,7 +4,7 @@ import json
 from collections.abc import Sequence
 from typing import TYPE_CHECKING, Any
 
-from hassette_wire import DeviceCall
+from hassette_wire import TargetCall
 
 from hassette.core.database.telemetry.execution_queries import (
     API_WRITE_COLUMNS,
@@ -91,7 +91,7 @@ class CallQueriesMixin:
 
     async def get_calls_by_target(
         self, targets: Sequence[tuple[str, str]], *, since: float | None, limit: int
-    ) -> tuple[list[DeviceCall], int]:
+    ) -> tuple[list[TargetCall], int]:
         """Return the newest calls that named any of ``targets``, and how many such calls there are.
 
         Args:
@@ -107,7 +107,7 @@ class CallQueriesMixin:
         # No rows means no match: with a limit of at least 1, any match returns a row.
         total = rows[0]["total"] if rows else 0
         runs = await self.fetch_calling_runs([row["execution_id"] for row in rows if row["execution_id"] is not None])
-        return [device_call_from_row(row, runs) for row in rows], total
+        return [target_call_from_row(row, runs) for row in rows], total
 
     async def fetch_calling_runs(self, execution_ids: list[str]) -> dict[str, dict[str, Any]]:
         """Return each run's row with its app, handler or job, keyed by execution id. Unrecorded runs are absent."""
@@ -122,7 +122,7 @@ class CallQueriesMixin:
         return {row["execution_id"]: row for row in rows}
 
 
-def device_call_from_row(row: dict[str, Any], runs: dict[str, dict[str, Any]]) -> DeviceCall:
+def target_call_from_row(row: dict[str, Any], runs: dict[str, dict[str, Any]]) -> TargetCall:
     """Pair an ``api_writes`` row with its run from ``fetch_calling_runs``.
 
     A run that called through another app's ``Api`` is left off: the call is stored under that other app, whose
@@ -131,8 +131,8 @@ def device_call_from_row(row: dict[str, Any], runs: dict[str, dict[str, Any]]) -
     call = api_write_from_row(row)
     run = runs.get(call.execution_id) if call.execution_id is not None else None
     if run is None or run["app_key"] != call.app_key:
-        return DeviceCall(call=call, execution=None, handler=None)
-    return DeviceCall(
+        return TargetCall(call=call, execution=None, handler=None)
+    return TargetCall(
         call=call,
         execution=execution_from_row(run),
         handler=handler_ref(run),

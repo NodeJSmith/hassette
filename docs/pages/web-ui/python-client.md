@@ -90,8 +90,8 @@ Each API route a program needs has one method; the ones left out are listed belo
 | `trigger_job(job_id)` | `POST /api/scheduler/jobs/{job_id}/trigger` |
 | `get_recent_logs()` | `GET /api/logs/recent` |
 | `get_execution_detail(execution_id)` | `GET /api/executions/{execution_id}` |
-| `get_device_calls()` | `GET /api/calls` |
-| `get_called_devices()` | `GET /api/calls/devices` |
+| `get_target_calls()` | `GET /api/calls` |
+| `get_called_targets()` | `GET /api/calls/targets` |
 | `set_log_level(logger, level)` | `PUT /api/logs/level` |
 | `get_config()` | `GET /api/config` |
 

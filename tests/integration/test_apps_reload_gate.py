@@ -250,6 +250,16 @@ class TestActionOutcomes:
             ("beta", OutcomeResult.SUCCEEDED, False, "already stopped"),
         ]
 
+    async def test_an_instance_nothing_was_done_to_is_flagged_unchanged(self, running: AppLifecycleService) -> None:
+        await running.stop_instance(MULTI_INSTANCE_APP_KEY, "beta")
+
+        started = await running.start_app(MULTI_INSTANCE_APP_KEY)
+        await running.stop_instance(MULTI_INSTANCE_APP_KEY, "alpha")
+        stopped = await running.stop_app(MULTI_INSTANCE_APP_KEY)
+
+        assert {o.instance_name: o.unchanged for o in started} == {"alpha": True, "beta": False}
+        assert {o.instance_name: o.unchanged for o in stopped} == {"alpha": True, "beta": False}
+
     async def test_stop_also_targets_a_tracked_instance_outside_the_config(self, running: AppLifecycleService) -> None:
         running.registry.manifests[MULTI_INSTANCE_APP_KEY].app_config = [{"value": "a", "instance_name": "alpha"}]
 

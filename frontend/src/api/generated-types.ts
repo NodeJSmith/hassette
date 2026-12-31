@@ -537,12 +537,12 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Get Device Calls
-         * @description Return the newest recorded calls to matching devices, how many there are, and the devices.
+         * Get Target Calls
+         * @description Return the newest recorded calls to matching targets, how many there are, and the targets.
          *
-         *     With neither ``search`` nor ``entity_id``, every call that targeted something matches.
+         *     With no filter, every call that targeted something matches.
          */
-        get: operations["get_device_calls_api_calls_get"];
+        get: operations["get_target_calls_api_calls_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -551,7 +551,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/calls/devices": {
+    "/api/calls/targets": {
         parameters: {
             query?: never;
             header?: never;
@@ -559,10 +559,10 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Get Called Devices
-         * @description Return each matching device that had a call, with its call count, most recently called first.
+         * Get Called Targets
+         * @description Return each matching target that had a call, with its call count, most recently called first.
          */
-        get: operations["get_called_devices_api_calls_devices_get"];
+        get: operations["get_called_targets_api_calls_targets_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1455,7 +1455,10 @@ export interface components {
             config_schema?: {
                 [key: string]: unknown;
             } | null;
-            /** Framework Fields */
+            /**
+             * Framework Fields
+             * @description The settings Hassette gives every app, in the order to list them. A setting not named here is the app's own.
+             */
             framework_fields: string[];
             /**
              * Instances
@@ -1976,13 +1979,12 @@ export interface components {
             detail: string;
         };
         /**
-         * CalledDevice
-         * @description Something apps' writes named as their target, and how many named it.
+         * CalledTarget
+         * @description A target that apps' calls named, and how many named it.
          *
-         *     "Device" here and in ``DeviceCall`` means any such target: an entity, an area, a floor, a label or a Home
-         *     Assistant device. A call is any recorded write that has one: a service call, ``set_state`` or ``delete_entity``.
+         *     A call is any recorded write that has a target: a service call, ``set_state`` or ``delete_entity``.
          */
-        CalledDevice: {
+        CalledTarget: {
             /**
              * Kind
              * @description What ``id`` identifies. A call that targets an area, device, floor or label is listed under that id, not under
@@ -2346,62 +2348,6 @@ export interface components {
              * @default true
              */
             available: boolean;
-        };
-        /**
-         * DeviceCall
-         * @description One recorded write that named a device, with the run that made it.
-         */
-        DeviceCall: {
-            call: components["schemas"]["ApiWrite"];
-            /**
-             * @description The run that made the call. What started it: ``trigger`` for a handler, ``trigger_label`` below for a job,
-             *     and ``trigger_mode`` when someone started it by hand.
-             *
-             *     None for a call made outside any run, when the run's record isn't saved yet or was lost, and when the run is
-             *     another app's, calling through this app's ``Api``.
-             */
-            execution: components["schemas"]["Execution"] | null;
-            /**
-             * @description The handler or job that ran, as recorded with the run: it may since have been removed or renamed. None exactly
-             *     when ``execution`` is.
-             */
-            handler: components["schemas"]["HandlerRef"] | null;
-            /**
-             * Trigger Type
-             * @description What kind of schedule started a job (``JobSummary.trigger_type``). None for a handler.
-             */
-            trigger_type?: string | null;
-            /**
-             * Trigger Label
-             * @description The job's schedule in words (``JobSummary.trigger_label``). None for a handler.
-             */
-            trigger_label?: string | null;
-            /**
-             * Trigger Detail
-             * @description What the job's schedule was set to (``JobSummary.trigger_detail``). None for a handler.
-             */
-            trigger_detail?: string | null;
-        };
-        /**
-         * DeviceCallsResponse
-         * @description Recorded calls to the devices that match a request.
-         */
-        DeviceCallsResponse: {
-            /**
-             * Devices
-             * @description Every matching device with a call in the time range, most recently called first.
-             */
-            devices: components["schemas"]["CalledDevice"][];
-            /**
-             * Calls
-             * @description The matching calls, newest first, up to the request's ``limit``.
-             */
-            calls: components["schemas"]["DeviceCall"][];
-            /**
-             * Total
-             * @description How many calls match, counting a call that named several of the devices once.
-             */
-            total: number;
         };
         /**
          * DiagnosticsHistoryResponse
@@ -2858,6 +2804,13 @@ export interface components {
              * @default false
              */
             left_stopped: boolean;
+            /**
+             * Unchanged
+             * @description Whether the instance was already where the action would put it, so nothing was done: a start of one already
+             *     running, or a stop of one already stopped. Its ``result`` is ``succeeded``.
+             * @default false
+             */
+            unchanged: boolean;
         };
         /**
          * JobSummary
@@ -3933,6 +3886,62 @@ export interface components {
             pending_wait_for_count: number;
         };
         /**
+         * TargetCall
+         * @description One call that named a target, with the run that made it.
+         */
+        TargetCall: {
+            call: components["schemas"]["ApiWrite"];
+            /**
+             * @description The run that made the call. What started it: ``trigger`` for a handler, ``trigger_label`` below for a job,
+             *     and ``trigger_mode`` when someone started it by hand.
+             *
+             *     None for a call made outside any run, when the run's record isn't saved yet or was lost, and when the run is
+             *     another app's, calling through this app's ``Api``.
+             */
+            execution: components["schemas"]["Execution"] | null;
+            /**
+             * @description The handler or job that ran, as recorded with the run: it may since have been removed or renamed. None exactly
+             *     when ``execution`` is.
+             */
+            handler: components["schemas"]["HandlerRef"] | null;
+            /**
+             * Trigger Type
+             * @description What kind of schedule started a job (``JobSummary.trigger_type``). None for a handler.
+             */
+            trigger_type?: string | null;
+            /**
+             * Trigger Label
+             * @description The job's schedule in words (``JobSummary.trigger_label``). None for a handler.
+             */
+            trigger_label?: string | null;
+            /**
+             * Trigger Detail
+             * @description What the job's schedule was set to (``JobSummary.trigger_detail``). None for a handler.
+             */
+            trigger_detail?: string | null;
+        };
+        /**
+         * TargetCallsResponse
+         * @description Recorded calls to the targets that match a request.
+         */
+        TargetCallsResponse: {
+            /**
+             * Targets
+             * @description Every matching target with a call in the time range, most recently called first.
+             */
+            targets: components["schemas"]["CalledTarget"][];
+            /**
+             * Calls
+             * @description The matching calls, newest first, up to the request's ``limit``.
+             */
+            calls: components["schemas"]["TargetCall"][];
+            /**
+             * Total
+             * @description How many calls match, counting a call that named several of the targets once.
+             */
+            total: number;
+        };
+        /**
          * TelemetryStatusResponse
          * @description Health check response for the telemetry database.
          */
@@ -4113,10 +4122,10 @@ export interface components {
              */
             cancelled: number;
             /**
-             * Filtered
-             * @description Events dropped as near misses (the sum of their rows' ``count``).
+             * Near Misses
+             * @description Events that didn't run the handler, whatever the reason: the sum of their near-miss rows' ``count``.
              */
-            filtered: number;
+            near_misses: number;
         };
         /**
          * TimelineNearMiss
@@ -5627,13 +5636,15 @@ export interface operations {
             };
         };
     };
-    get_device_calls_api_calls_get: {
+    get_target_calls_api_calls_get: {
         parameters: {
             query?: {
-                /** @description Only devices whose friendly name or id contains this, ignoring case. An underscore in an id also matches a space. Friendly names aren't searched until Home Assistant's states have been read. */
+                /** @description Only targets whose friendly name or id contains this, ignoring case. An underscore in an id also matches a space. Friendly names aren't searched until Home Assistant's states have been read. */
                 search?: string | null;
-                /** @description Only this entity. */
-                entity_id?: string | null;
+                /** @description Only targets of this kind. */
+                target_kind?: ("entity" | "device" | "area" | "floor" | "label") | null;
+                /** @description Only the target with this id. Requires target_kind. */
+                target_id?: string | null;
                 since?: number | null;
                 limit?: number;
             };
@@ -5649,7 +5660,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["DeviceCallsResponse"];
+                    "application/json": components["schemas"]["TargetCallsResponse"];
                 };
             };
             /** @description Validation Error */
@@ -5672,10 +5683,10 @@ export interface operations {
             };
         };
     };
-    get_called_devices_api_calls_devices_get: {
+    get_called_targets_api_calls_targets_get: {
         parameters: {
             query?: {
-                /** @description Only devices whose friendly name or id contains this, ignoring case. An underscore in an id also matches a space. Friendly names aren't searched until Home Assistant's states have been read. */
+                /** @description Only targets whose friendly name or id contains this, ignoring case. An underscore in an id also matches a space. Friendly names aren't searched until Home Assistant's states have been read. */
                 search?: string | null;
                 since?: number | null;
             };
@@ -5691,7 +5702,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["CalledDevice"][];
+                    "application/json": components["schemas"]["CalledTarget"][];
                 };
             };
             /** @description Validation Error */
@@ -5724,12 +5735,12 @@ export interface operations {
                 app_key?: string | null;
                 /** @description App instance name. Omit for every instance of the app. */
                 instance_name?: string | null;
-                /** @description Entry types to list. Omit for runs and framework rows, plus near misses and writes when app_key is given. handler, miss_reason and show=filtered also list near misses. */
+                /** @description Entry types to list. Omit for runs and framework rows, plus near misses and writes when app_key is given. handler, miss_reason and show=near_miss also list near misses. */
                 include?: ("run" | "near_miss" | "write" | "app" | "connection" | "block" | "service" | "session_start" | "session_end")[] | null;
                 /** @description Only these handler or job methods' runs and near misses, and no writes. Framework rows are still listed. */
                 handler?: string[] | null;
                 /** @description Only rows matching one of these; see TimelineShow. */
-                show?: ("failed" | "timed_out" | "refused" | "called" | "no_calls" | "filtered" | "cancelled" | "restart")[] | null;
+                show?: ("failed" | "timed_out" | "refused" | "called" | "no_calls" | "near_miss" | "cancelled" | "restart")[] | null;
                 /** @description Only runs, near misses and writes whose handler, error, trigger, calls or log lines contain this, ignoring case. */
                 search?: string | null;
                 /** @description false leaves out an interval job's successful runs with no refused call. Ignored with show or search. */
