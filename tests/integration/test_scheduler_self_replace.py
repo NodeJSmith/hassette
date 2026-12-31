@@ -12,10 +12,10 @@ import pytest
 
 from hassette.app.app import App
 from hassette.app.app_config import AppConfig
-from hassette.testing import AppTestHarness
+from hassette.testing import AppTestHarness, wait_for
 from tests.support.cancel_probe import CancelProbe
 from tests.support.helpers import HANG_GUARD_TIMEOUT_SECONDS
-from tests.support.scheduler_dispatch_helpers import dispatch_at_fire_time, get_job_by_name
+from tests.support.scheduler_dispatch_helpers import dispatch_at_fire_time, get_job_by_name, start_overrun
 
 
 class _SelfReplaceConfig(AppConfig):
@@ -156,3 +156,41 @@ async def test_replacing_a_running_job_from_outside_cancels_its_run() -> None:
         await asyncio.wait_for(dispatch, timeout=HANG_GUARD_TIMEOUT_SECONDS)
         assert replacement is not original
         assert app.scheduler.list_jobs() == [replacement]
+
+
+class _QueuedSelfReplaceApp(App[AppConfig]):
+    """A queued job that replaces itself mid-run, then keeps running until told to finish."""
+
+    async def on_initialize(self) -> None:
+        self.started = asyncio.Event()
+        self.replace_now = asyncio.Event()
+        self.finish = asyncio.Event()
+        self.runs = 0
+        self.arm()
+
+    def arm(self) -> None:
+        self.scheduler.run_every(self.tick, seconds=10, name="tick", mode="queued", if_exists="replace")
+
+    async def tick(self) -> None:
+        self.runs += 1
+        self.started.set()
+        await self.replace_now.wait()
+        self.arm()
+        await self.finish.wait()
+
+
+async def test_queued_trigger_ends_when_the_running_job_replaces_itself() -> None:
+    """A trigger waiting behind a run that replaces its own job is dropped at once, not when that run finishes."""
+    async with AppTestHarness(_QueuedSelfReplaceApp, config={"instance_name": "queued_self_replace"}) as harness:
+        app = harness.app
+        job, own_dispatch, next_job = await start_overrun(harness, "tick", app.started)
+        queued_dispatch = await dispatch_at_fire_time(harness, next_job)
+        await wait_for(lambda: len(job.guard.pending) == 1, timeout=HANG_GUARD_TIMEOUT_SECONDS)
+
+        app.replace_now.set()
+        await asyncio.wait_for(queued_dispatch, timeout=HANG_GUARD_TIMEOUT_SECONDS)
+        assert not own_dispatch.done(), "the replacing run's own dispatch must wait for it to finish"
+
+        app.finish.set()
+        await asyncio.wait_for(own_dispatch, timeout=HANG_GUARD_TIMEOUT_SECONDS)
+        assert app.runs == 1, "the dropped trigger must not run"
