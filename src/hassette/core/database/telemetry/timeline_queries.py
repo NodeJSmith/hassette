@@ -197,7 +197,7 @@ def run_scope(filters: TimelineFilters, after: tuple[float, int, int] | None) ->
 def folded_statuses(filters: TimelineFilters) -> list[str]:
     """The run statuses to fold, as SQL literals. With ``show``, only the ones it picks.
 
-    A failed run that only its refused calls got listed isn't folded: it may be the only one that had any.
+    When ``show`` also picks refused calls, a failed run that had one isn't folded: the calls show only in its own row.
     """
     if not filters.fold_failures or filters.needle is not None:
         return []
@@ -369,7 +369,7 @@ class TimelineQueriesMixin:
         """The newest of each group of identical failures, by row id, with how many there were.
 
         Counted over the whole range, so a row's count is the same on whichever page it lands. It's a query of its
-        own because SQLite doesn't index a CTE: joined to the listing, every run would scan every failure.
+        own because SQLite doesn't always index a CTE: joined to the listing, every run could scan every failure.
         """
         where = run_scope(filters, None)
         where.add(f"e.status IN ({', '.join(statuses)})")

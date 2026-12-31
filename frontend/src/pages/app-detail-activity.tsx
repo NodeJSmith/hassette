@@ -30,6 +30,7 @@ import {
   type ActivityRow,
   activityRows,
   findRun,
+  foldedStatuses,
   rowsByDay,
   type RunEntry,
   runKey,
@@ -377,7 +378,7 @@ export function Activity({
     listed.splice(after === -1 ? listed.length : after, 0, pinned);
     pinnedEntry = pinned;
   }
-  const rows = activityRows(listed, name);
+  const rows = activityRows(listed, name, foldedStatuses(show, query));
   const pinnedId = pinnedEntry?.run.execution.execution_id;
   const defaultOpen = pinnedId ? findRun(rows, pinnedId) : null;
   // `undefined` until the reader opens or closes a row; until then the pinned run is the open one.

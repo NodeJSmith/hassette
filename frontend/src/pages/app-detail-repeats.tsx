@@ -91,8 +91,9 @@ export function FailureRepeats({ latest, nowMs, children }: RepeatsProps & { lat
   const [picked, setPicked] = useState<{ nth: number; from: string; since: number | null } | null>(null);
   const total = latest.repeats?.count ?? 1;
   const query = useQuery({
-    // `total` is there to ask again, for the new count, when the failure repeats.
-    queryKey: queryKeys.failureRepeat(picked?.from ?? "", picked?.nth ?? null, picked?.since ?? null, total),
+    // The latest run is there to ask again, for the new count, when the failure repeats. `total` wouldn't do: in a
+    // sliding range it stays the same when an old failure drops out as a new one arrives.
+    queryKey: queryKeys.failureRepeat(picked?.from ?? "", picked?.nth ?? null, picked?.since ?? null, executionId),
     queryFn: ({ signal }) => getFailureRepeat(picked?.from ?? "", picked?.nth ?? 1, picked?.since ?? null, signal),
     enabled: picked !== null,
     placeholderData: keepPreviousData,

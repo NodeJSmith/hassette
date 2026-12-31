@@ -25,8 +25,8 @@ export const queryKeys = {
     prefix: () => ["device-calls"] as const,
   },
   executionDetail: (executionId: string, author?: "all") => ["execution-detail", executionId, author ?? null] as const,
-  failureRepeat: (executionId: string, nth: number | null, since: number | null, total: number) =>
-    ["failure-repeat", executionId, nth, since, total] as const,
+  failureRepeat: (executionId: string, nth: number | null, since: number | null, latestId: string | null | undefined) =>
+    ["failure-repeat", executionId, nth, since, latestId ?? null] as const,
   timeline: {
     base: (appKey: string, instanceName: string | undefined, filters: readonly unknown[]) =>
       ["timeline", appKey, instanceName ?? null, ...filters] as const,
