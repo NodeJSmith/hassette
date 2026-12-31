@@ -152,7 +152,7 @@ class TestGetLiveJob:
         job = make_real_job(db_id=42)
         svc._jobs_by_id[42] = job
 
-        result = await svc.get_live_job(42)
+        result = svc.get_live_job(42)
 
         assert result is job
 
@@ -162,7 +162,7 @@ class TestGetLiveJob:
         svc._jobs_by_id[1] = make_real_job(db_id=1)
 
         with pytest.raises(ValueError, match="not currently triggerable"):
-            await svc.get_live_job(999)
+            svc.get_live_job(999)
 
 
 def _track_spawned_tasks(svc) -> list[asyncio.Task]:

@@ -212,7 +212,7 @@ On a phone, the sidebar becomes a header. The light and dark switch and the conn
 **Alert banners** appear below the top bar when something needs attention:
 
 - A red banner says when Hassette rejected the last config edit. The Config page says so in its headline instead.
-- An amber banner says when telemetry is degraded: Hassette's health check against the telemetry database failed, so the file is unreachable, locked, or unresponsive and some execution history may be missing. It also reports any writes dropped to queue overflow or failed writes. The cause is in Hassette's log, in a `Telemetry health check failed` warning. Diagnostics says so in its headline instead.
+- An amber banner says when Hassette can't read its history: its health check against the database failed, so the file is unreachable, locked, or unresponsive, and what the page shows may be missing or old. The cause is in Hassette's log, in a `Telemetry health check failed` warning. Diagnostics says so in its headline instead.
 
 Apps that failed are on the [Apps page](manage-apps.md), whose headline names them.
 

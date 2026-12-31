@@ -80,7 +80,9 @@ class TestRetentionCleanup:
 
         await retention_service._do_run_retention_cleanup()  # pyright: ignore[reportPrivateUsage]
 
-        assert visited == [t.failsafe_label for t in sorted(_RETENTION_TABLES, key=lambda t: t.priority)]
+        priorities = {t.failsafe_label: t.priority for t in _RETENTION_TABLES}
+        assert sorted(visited) == sorted(priorities)
+        assert [priorities[label] for label in visited] == sorted(priorities.values())
         assert visited[0] == "debug log records"
 
     async def test_retention_ages_out_debug_lines_on_log_retention_days(

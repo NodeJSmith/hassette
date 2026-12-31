@@ -156,7 +156,7 @@ class TestSizeFailsafeIterationCap:
 
         assert "Size failsafe stopped early" in caplog.text
         assert "one or more tiers failed and were skipped this cycle" in caplog.text
-        assert "shared budget of 2 iterations was spent with rows left in app executions" in caplog.text
+        assert "shared budget of 2 iterations was spent with rows left in app executions, api writes" in caplog.text
         assert retention_service._consecutive_exhaustion_triggers == 0  # pyright: ignore[reportPrivateUsage]
 
     async def test_size_failsafe_iteration_budget_is_shared_across_tiers(
@@ -209,9 +209,9 @@ class TestSizeFailsafeIterationCap:
         assert await count_rows(db, "executions", source_tier="app") == 5
         assert await count_rows(db, "log_records") == 5
 
-        assert "shared budget of 2 iterations with rows left in app executions" in caplog.text
+        assert "shared budget of 2 iterations with rows left in app executions, api writes" in caplog.text
         assert "stopped early" in caplog.text
-        assert "shared budget of 2 iterations was spent with rows left in app executions" in caplog.text
+        assert "shared budget of 2 iterations was spent with rows left in app executions, api writes" in caplog.text
         assert retention_service._consecutive_exhaustion_triggers == 0  # pyright: ignore[reportPrivateUsage]
 
     async def test_size_failsafe_empty_tier_does_not_consume_shared_budget(

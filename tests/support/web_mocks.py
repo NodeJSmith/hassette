@@ -237,13 +237,10 @@ def wire_websocket(hassette: MagicMock, *, connected: bool) -> None:
     if connected:
         configure_ready_websocket_mock(ws)
         return
-    ws._connected_event = asyncio.Event()
     ws._send_ready_event = asyncio.Event()
     ws.is_connected = False
     ws.has_ever_connected = False
     ws.get_connected_generation.return_value = None
-    ws.wait_connected = AsyncMock(return_value=False)
-    ws.wait_connected_generation = AsyncMock(return_value=None)
 
 
 def wire_bootstrap_coordinator(hassette: MagicMock, *, released: bool) -> None:
@@ -305,7 +302,7 @@ def wire_bus_and_scheduler(hassette: MagicMock, *, scheduler_jobs: list[Any] | N
     hassette._bus_service.pending_wait_for_count = 0
 
     hassette.scheduler_service = hassette._scheduler_service
-    hassette._scheduler_service.get_all_jobs = AsyncMock(return_value=scheduler_jobs or [])
+    hassette._scheduler_service.get_all_jobs = MagicMock(return_value=scheduler_jobs or [])
 
 
 def wire_integration_service(

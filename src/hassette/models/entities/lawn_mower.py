@@ -13,7 +13,7 @@ class LawnMowerEntity(BaseEntity[LawnMowerState, StringStateValue]):
     @property
     def sync(self) -> "LawnMowerEntitySyncFacade":
         """Return the typed synchronous facade for this entity."""
-        return self._get_or_create_sync(LawnMowerEntitySyncFacade)
+        return LawnMowerEntitySyncFacade(entity=self)
 
     async def start_mowing(self) -> None:
         """Starts a lawn mower's mowing task."""

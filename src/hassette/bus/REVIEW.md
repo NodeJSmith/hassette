@@ -19,8 +19,9 @@ shutdown still produce exactly one `removed_at`/`retired_at` write per listener?
 ## Guard Release on Cancel
 `Listener.cancel()` in `src/hassette/bus/listeners.py` releases the guard synchronously through
 `invoker.release_guard()`, which cancels the in-flight handler even when the handler itself called
-`cancel()`. Does any change defer the release, or regress the resolution of the `pending_done`
-futures that the dispatch tasks `DispatchTracker` counts are parked on?
+`cancel()`. Does any change defer the release, or leave a dispatch task that `DispatchTracker` counts
+parked: a queued trigger's, which the release resolves through `pending_done`, or the cancelled run's,
+which its own task's done-callback resolves?
 
 ## Backpressure vs Execution Mode Telemetry
 `backpressure` gates on `DispatchSlots.full` in

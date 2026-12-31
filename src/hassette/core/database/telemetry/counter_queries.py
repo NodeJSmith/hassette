@@ -1,10 +1,16 @@
-"""Reads of the saved pipeline counter slices, mixed into ``TelemetryQueryService``."""
+"""Reads of the history Hassette lost or removed, mixed into ``TelemetryQueryService``.
 
+What was lost is in the pipeline counter slices, saved or not. The app runs and calls the size limit removed are in the
+cleanup rows; it keeps no record of the other rows it removes.
+"""
+
+from collections import Counter
 from typing import TYPE_CHECKING
 
-from hassette_wire import CounterSlice
+from hassette_wire import CounterSlice, TimelineLoss
 
 from hassette.core.database.telemetry.helpers import fetch_all_as_dicts, since_clause
+from hassette.pipeline_counters import TIMELINE_SUBJECTS, CounterSubject, PipelineCounter
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -12,18 +18,24 @@ if TYPE_CHECKING:
 
     import aiosqlite
 
+    from hassette import Hassette
+
 
 class CounterQueriesMixin:
-    """Counter slice query methods."""
+    """Queries for what was lost (counter slices) and what the size limit removed (cleanup rows)."""
 
     if TYPE_CHECKING:
         # Provided by TelemetryQueryService; declared for type narrowing within the mixin.
         execute: "Callable[..., AbstractAsyncContextManager[aiosqlite.Cursor]]"
+        hassette: "Hassette"
 
     async def get_counter_slices(
         self, *, since: float | None = None, until: float | None = None, session_id: int | None = None
     ) -> list[CounterSlice]:
-        """Return the saved counter slices that overlap a time range, most recently counted first.
+        """Return the counter slices that overlap a time range, most recently counted first.
+
+        Includes what this process has counted and not saved yet, which is all there is while saving fails. Before it
+        has a session, those counts have none to belong to and are left out.
 
         Args:
             since: Keep slices last counted at or after this time (Unix epoch float).
@@ -45,5 +57,66 @@ class CounterQueriesMixin:
             ORDER BY last_ts DESC, id DESC
         """
         async with self.execute(sql, params) as cursor:
-            rows = await fetch_all_as_dicts(cursor)
-        return [CounterSlice.model_validate(row) for row in rows]
+            saved = [CounterSlice.model_validate(row) for row in await fetch_all_as_dicts(cursor)]
+        # A save landing between the two reads can count a slice twice (saved, not yet marked so) or miss it. The next
+        # read is right again.
+        unsaved = [
+            item
+            for item in self.unsaved_counter_slices()
+            if (since is None or item.last_ts >= since)
+            and (until is None or item.first_ts <= until)
+            and (session_id is None or item.session_id == session_id)
+        ]
+        return merge_slices(saved, unsaved) if unsaved else saved
+
+    def unsaved_counter_slices(self) -> list[CounterSlice]:
+        """What this process has counted and not saved yet."""
+        session_id = self.hassette.try_session_id()
+        if session_id is None:
+            return []
+        return [
+            CounterSlice(
+                counter=item.counter.id,
+                session_id=session_id,
+                slice_start=item.slice_start,
+                count=item.count,
+                first_ts=item.first_ts,
+                last_ts=item.last_ts,
+            )
+            for item in self.hassette.pipeline_counters.unsaved()
+        ]
+
+    async def get_timeline_losses(
+        self, *, since: float | None = None, until: float | None = None
+    ) -> list[TimelineLoss]:
+        """What was lost in a time range that the timeline would have listed, for all apps together."""
+        subjects = {counter.id: counter.description.subject for counter in PipelineCounter if counter.description}
+        totals: Counter[CounterSubject] = Counter()
+        for item in await self.get_counter_slices(since=since, until=until):
+            subject = subjects.get(item.counter)
+            if subject in TIMELINE_SUBJECTS:
+                totals[subject] += item.count
+        return [TimelineLoss(name=subject.name, count=count) for subject, count in totals.items()]
+
+    async def get_removed_before(self, *, since: float | None = None) -> float | None:
+        """The time up to which the size limit removed app runs and calls, or ``None`` if it didn't reach ``since``."""
+        # Literals, so SQLite can use idx_le_cleanup: CLEANUP_KIND, and CleanupDetails.runs_before.
+        sql = "SELECT MAX(json_extract(details, '$.runs_before')) FROM lifecycle_events WHERE kind = 'cleanup'"
+        async with self.execute(sql, {}) as cursor:
+            row = await cursor.fetchone()
+        removed_before = None if row is None else row[0]
+        return None if removed_before is None or (since is not None and removed_before < since) else removed_before
+
+
+def merge_slices(saved: list[CounterSlice], unsaved: list[CounterSlice]) -> list[CounterSlice]:
+    """Add each unsaved slice to the saved one it continues, if any, most recently counted first.
+
+    Combines them as saving does (``_COUNTER_SLICE_UPSERT_SQL`` in ``repository.py``).
+    """
+    merged = {(item.counter, item.session_id, item.slice_start): item for item in saved}
+    for item in unsaved:
+        key = (item.counter, item.session_id, item.slice_start)
+        if (known := merged.get(key)) is not None:
+            item = known.model_copy(update={"count": known.count + item.count, "last_ts": item.last_ts})
+        merged[key] = item
+    return sorted(merged.values(), key=lambda item: item.last_ts, reverse=True)

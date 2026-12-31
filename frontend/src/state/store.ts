@@ -72,11 +72,8 @@ export interface ServiceStatusEntry {
   ready_phase: string | null;
 }
 
-/** Telemetry health polled from `/api/telemetry/status`: drop counters and the degradation flag. */
+/** Telemetry health polled from `/api/telemetry/status`: whether the history can be read, and error handler failures. */
 export interface TelemetryHealth {
-  droppedOverflow: number;
-  droppedExhausted: number;
-  droppedShutdown: number;
   errorHandlerFailures: number;
   telemetryDegraded: boolean;
 }
@@ -84,9 +81,6 @@ export interface TelemetryHealth {
 /** Default values for `TelemetryHealth` fields, used by `initialState()` so each default
  * lives in exactly one place alongside the interface it mirrors. */
 const TELEMETRY_DEFAULTS: TelemetryHealth = {
-  droppedOverflow: 0,
-  droppedExhausted: 0,
-  droppedShutdown: 0,
   errorHandlerFailures: 0,
   telemetryDegraded: false,
 };

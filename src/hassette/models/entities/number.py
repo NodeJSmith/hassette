@@ -13,7 +13,7 @@ class NumberEntity(BaseEntity[NumberState, NumericStateValue]):
     @property
     def sync(self) -> "NumberEntitySyncFacade":
         """Return the typed synchronous facade for this entity."""
-        return self._get_or_create_sync(NumberEntitySyncFacade)
+        return NumberEntitySyncFacade(entity=self)
 
     async def set_value(
         self,

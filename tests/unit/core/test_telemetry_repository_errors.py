@@ -13,7 +13,7 @@ from hassette_wire import ExecutionStatus
 from hassette.core.database.telemetry.insert_params import LISTENER_UPSERT_SQL
 from hassette.core.database.telemetry.repository import TelemetryRepository
 from hassette.core.execution_record import ExecutionRecord
-from hassette.pipeline_counters import PipelineCounter
+from hassette.pipeline_counters import PipelineCounter, PipelineCounters
 from hassette.schemas.log_models import BlockingEvent
 from tests.support.factories import (
     DEFAULT_TEST_APP_KEY,
@@ -396,3 +396,20 @@ async def test_on_conflict_target_matches_index(telemetry_db: aiosqlite.Connecti
     )
     # Must NOT contain the old partial/expression form
     assert "COALESCE" not in LISTENER_UPSERT_SQL, "LISTENER_UPSERT_SQL must not use COALESCE"
+
+
+async def test_a_call_answer_the_database_refuses_is_counted_as_an_unknown_result(
+    telemetry_repo: TelemetryRepository, telemetry_db: aiosqlite.Connection
+) -> None:
+    """The run still lists the call, so it must not be counted among the calls that weren't saved."""
+    counters = PipelineCounters()
+    telemetry_repo._db_service.hassette.pipeline_counters = counters
+
+    with patch.object(telemetry_db, "execute", side_effect=sqlite3.OperationalError("disk I/O error")):
+        await telemetry_repo.update_api_write_outcome(
+            "w1", outcome="success", context_id=None, error_code=None, error_message=None, resolved_ts=1.0
+        )
+
+    assert {counter: n for counter, n in counters.snapshot().items() if n} == {
+        PipelineCounter.API_WRITE_ANSWER_DROPPED: 1
+    }

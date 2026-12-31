@@ -263,7 +263,7 @@ class SchedulerService(SchedulerDispatchMixin, Service):
         require_storable_key(registration)
         return registration
 
-    async def get_all_jobs(self) -> list["Job"]:
+    def get_all_jobs(self) -> list["Job"]:
         """Return all live registered jobs across all apps.
 
         Sourced from ``_jobs_by_id`` — the service-level live registry — not the due-time
@@ -273,7 +273,7 @@ class SchedulerService(SchedulerDispatchMixin, Service):
         """
         return list(self._jobs_by_id.values())
 
-    async def get_live_job(self, job_id: int) -> "Job":
+    def get_live_job(self, job_id: int) -> "Job":
         """Look up a job in the live registry by its database id.
 
         Used by the manual-submission route handler (``POST /api/scheduler/jobs/{job_id}/trigger``)

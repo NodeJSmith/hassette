@@ -17,6 +17,9 @@ SQLITE_BUSY_TIMEOUT_MS = 5000
 """SQLite busy_timeout (ms) for every hassette connection: the telemetry database, the app stores, and
 database snapshots."""
 
+SQLITE_BUSY_TIMEOUT_SECONDS = SQLITE_BUSY_TIMEOUT_MS / 1000
+"""``SQLITE_BUSY_TIMEOUT_MS`` in seconds, the unit ``sqlite3.connect()``'s ``timeout`` takes."""
+
 STOP_JOIN_TIMEOUT_SECONDS = 0.1
 """Bound on ``Thread.join()`` while stopping a connection synchronously.
 
@@ -81,7 +84,7 @@ def primary_code(exc: sqlite3.Error) -> int | None:
 
 
 async def execute_pragma_waiting(conn: aiosqlite.Connection, pragma: str) -> None:
-    """Run *pragma* on *conn*, retrying while SQLite reports it busy until ``SQLITE_BUSY_TIMEOUT_MS`` has passed.
+    """Run *pragma* on *conn*, retrying while SQLite reports it busy until ``SQLITE_BUSY_TIMEOUT_SECONDS`` has passed.
 
     The connection's busy timeout doesn't cover every statement: switching ``journal_mode`` to WAL needs a lock on
     the whole file, and SQLite fails it at once with SQLITE_BUSY when another connection is opening the same new
@@ -89,7 +92,7 @@ async def execute_pragma_waiting(conn: aiosqlite.Connection, pragma: str) -> Non
     error is raised once the budget has passed; any other error is raised at once. An attempt started just before the
     deadline can still wait out the connection's own busy timeout, so the worst case is about twice the budget.
     """
-    deadline = asyncio.get_running_loop().time() + SQLITE_BUSY_TIMEOUT_MS / 1000
+    deadline = asyncio.get_running_loop().time() + SQLITE_BUSY_TIMEOUT_SECONDS
     while True:
         try:
             await conn.execute(pragma)

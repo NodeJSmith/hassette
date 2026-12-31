@@ -1,13 +1,18 @@
 """Rows of the ``lifecycle_events`` table: the per-kind details models and the functions owners call to write one.
 
-Four owners write rows, each at the moment its state changes: ``AppInstanceLifecycleMixin.set_app_status`` (app
-status), ``WebsocketService.set_connection_state`` (connection state), ``reconcile_blocked_apps`` (block state) and
+Four owners write rows about a status, each at the moment its state changes:
+``AppInstanceLifecycleMixin.set_app_status`` (app status), ``WebsocketService.set_connection_state`` (connection
+state), ``reconcile_blocked_apps`` (block state) and
 ``Hassette.record_service_status`` (a framework service failing or recovering).
 Each calls one ``record_*`` function here, which hands a builder for the row to ``SessionManager.write_lifecycle_row``.
 
 Writing is best-effort and never raises into the owner (design/specs/152-lifecycle-history-writers, Posture): a row
 that can't be built or queued is counted under ``PipelineCounter.LIFECYCLE_ROWS_DROPPED`` and logged, and the
 owner's transition goes ahead regardless.
+
+The size failsafe writes the ``cleanup`` rows itself, in the transaction that deletes what they describe, so app runs
+and their calls are never removed without a record of it. The other rows it removes, near misses among them, leave none.
+It also runs at startup, before there is a session or a write queue.
 
 The details models are the only place the ``details`` JSON keys are defined. They change only by adding optional
 fields, so readers tolerate a missing key and rows carry no version.
@@ -30,7 +35,10 @@ if typing.TYPE_CHECKING:
 
 
 LifecycleKind = Literal["app", "connection", "block", "service"]
-"""The ``kind`` column, one per row source; ``036.sql`` constrains it to these."""
+"""The ``kind`` of a row a status change writes. ``040.sql`` constrains the column to these and ``CLEANUP_KIND``."""
+
+CLEANUP_KIND = "cleanup"
+"""The ``kind`` of a row recording what the size limit removed."""
 
 
 class AppDetails(BaseModel):
@@ -79,6 +87,15 @@ class ServiceDetails(BaseModel):
     """The failure's exception class name, on FAILED and CRASHED rows."""
     error: str | None = None
     """The failure's message, on FAILED and CRASHED rows."""
+
+
+class CleanupDetails(BaseModel):
+    """``details`` of a cleanup row."""
+
+    model_config = ConfigDict(frozen=True)
+
+    runs_before: float
+    """The app runs and calls up to this time were removed (Unix epoch), along with any later calls of those runs."""
 
 
 LifecycleDetails = AppDetails | ConnectionDetails | BlockDetails | ServiceDetails

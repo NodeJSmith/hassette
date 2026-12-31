@@ -18,6 +18,21 @@ if TYPE_CHECKING:
     from hassette.core.api_write_recorder import ApiWriteRow
     from hassette.core.database.telemetry.lifecycle_rows import LifecycleChange
 
+TRIGGER_COLUMNS: dict[str, str] = {
+    "trigger_topic": "topic",
+    "trigger_entity_id": "entity_id",
+    "trigger_old_value": "old_value",
+    "trigger_new_value": "new_value",
+    "trigger_context_id": "context_id",
+    "trigger_parent_id": "parent_id",
+    "trigger_origin": "origin",
+}
+"""Column → ``ExecutionTrigger`` field: the columns of ``executions`` and ``listener_misses`` that describe an event.
+
+Every INSERT, upsert and SELECT list that touches them is built from it, so none can miss a column. ``trigger_mode``
+isn't one of them: it says how a job run was started.
+"""
+
 
 def quoted_column_list(columns: Iterable[str]) -> str:
     """Return ``columns`` as a comma-separated list, each quoted so a reserved word such as ``group`` is valid."""
@@ -82,13 +97,7 @@ def execution_insert_params(record: ExecutionRecord) -> dict[str, Any]:
         "is_di_failure": record.is_di_failure,
         "source_tier": record.source_tier,
         "execution_id": record.execution_id,
-        "trigger_context_id": record.trigger_context_id,
-        "trigger_origin": record.trigger_origin,
-        "trigger_parent_id": record.trigger_parent_id,
-        "trigger_topic": record.trigger_topic,
-        "trigger_entity_id": record.trigger_entity_id,
-        "trigger_old_value": record.trigger_old_value,
-        "trigger_new_value": record.trigger_new_value,
+        **{column: getattr(record, column) for column in TRIGGER_COLUMNS},
         "trigger_mode": record.trigger_mode,
         "retry_count": record.retry_count,
         "attempt_number": record.attempt_number,

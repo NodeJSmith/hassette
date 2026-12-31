@@ -8,9 +8,7 @@ from hassette_wire import (
     ApiWrite,
     AppRun,
     AppRunResult,
-    CausingWrite,
     Execution,
-    ExecutionTrigger,
     LastError,
     LastErrorResult,
     QuerySourceTier,
@@ -19,6 +17,7 @@ from hassette_wire import (
 )
 
 from hassette.core.database.telemetry.helpers import (
+    CAUSED_BY_SUBQUERY,
     SQL_FAILED_STATUSES,
     SQL_HANDLER_REF_COLUMNS,
     SQL_HANDLER_ROW_ID_PREFIX,
@@ -38,7 +37,9 @@ from hassette.core.database.telemetry.helpers import (
     row_to_dict,
     since_clause,
     source_tier_clause,
+    trigger_from_row,
 )
+from hassette.core.database.telemetry.insert_params import TRIGGER_COLUMNS
 from hassette.schemas.query_constants import APP_RUN_CALL_LIMIT, DEFAULT_QUERY_LIMIT, DEFAULT_SPARKLINE_BUCKETS
 from hassette.types.types import APP_SOURCE_TIER
 
@@ -48,35 +49,6 @@ if TYPE_CHECKING:
 
     import aiosqlite
 
-
-# executions column → ExecutionTrigger field: the handler-only columns nested under Execution.trigger.
-# The SELECT list below is built from it, so a column added here is always read back.
-TRIGGER_COLUMNS: dict[str, str] = {
-    "trigger_topic": "topic",
-    "trigger_entity_id": "entity_id",
-    "trigger_old_value": "old_value",
-    "trigger_new_value": "new_value",
-    "trigger_context_id": "context_id",
-    "trigger_parent_id": "parent_id",
-    "trigger_origin": "origin",
-}
-
-
-CAUSED_BY_SUBQUERY = """(
-    SELECT json_object(
-        'app_key', w.app_key, 'instance_name', w.instance_name, 'execution_id', w.execution_id,
-        'kind', w.kind, 'operation', w.operation
-    )
-    FROM api_writes w
-    WHERE w.context_id = {alias}.trigger_context_id
-    ORDER BY w.sent_ts
-    LIMIT 1
-) AS caused_by"""
-"""The ``caused_by`` column, formatted with ``alias``: the table alias of rows carrying ``trigger_context_id``.
-
-The write whose context the row's event carries: at most one (the earliest sent), so a repeated context id
-never duplicates rows. Uses idx_aw_context. A row with no trigger_context_id reads NULL.
-"""
 
 CALL_COUNT_SUBQUERIES = f"""
     (SELECT COUNT(*) FROM api_writes c WHERE c.execution_id = e.execution_id) AS call_count,
@@ -612,15 +584,6 @@ def execution_from_row(row: dict[str, Any]) -> Execution:
     base = {key: value for key, value in row.items() if key not in TRIGGER_COLUMNS and key != "caused_by"}
     trigger = trigger_from_row(row) if row["kind"] == "handler" else None
     return Execution.model_validate({**base, "trigger": trigger})
-
-
-def trigger_from_row(row: dict[str, Any]) -> ExecutionTrigger:
-    """Build the wire ``ExecutionTrigger`` from a row's ``trigger_*`` columns and its ``caused_by`` JSON object."""
-    caused_by = row.get("caused_by")
-    return ExecutionTrigger(
-        **{field: row[column] for column, field in TRIGGER_COLUMNS.items()},
-        caused_by=CausingWrite.model_validate_json(caused_by) if caused_by is not None else None,
-    )
 
 
 def api_write_from_row(row: dict[str, Any]) -> ApiWrite:

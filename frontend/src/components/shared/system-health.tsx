@@ -93,29 +93,18 @@ function Indicator({ label, title, testId }: { label: string; title?: string; te
   );
 }
 
-/** Hassette's own trouble counts. Renders nothing while there's none. */
+/** Hassette's own trouble. Renders nothing while there's none. What was lost is counted on Diagnostics only. */
 export function TelemetryIndicators() {
   const connection = useAppStore((s) => s.connection);
   const telemetryDegraded = useAppStore((s) => s.telemetryDegraded);
-  const droppedOverflow = useAppStore((s) => s.droppedOverflow);
-  const droppedExhausted = useAppStore((s) => s.droppedExhausted);
-  const droppedShutdown = useAppStore((s) => s.droppedShutdown);
   const errorHandlerFailures = useAppStore((s) => s.errorHandlerFailures);
 
-  const droppedTotal = droppedOverflow + droppedExhausted + droppedShutdown;
-  // A lost connection takes precedence: these counts are only as fresh as the last poll.
+  // A lost connection takes precedence: these are only as fresh as the last poll.
   const showDegraded = telemetryDegraded && connection === "connected";
 
   return (
     <div className="flex flex-col gap-1.5" aria-live="polite">
-      {showDegraded && <Indicator label="database degraded" testId="degraded-indicator" />}
-      {droppedTotal > 0 && (
-        <Indicator
-          label={`${droppedTotal} dropped`}
-          title={`buffer full: ${droppedOverflow}, write failed: ${droppedExhausted}, during shutdown: ${droppedShutdown}`}
-          testId="dropped-events-indicator"
-        />
-      )}
+      {showDegraded && <Indicator label="Can’t read history" testId="degraded-indicator" />}
       {errorHandlerFailures > 0 && (
         <Indicator
           label={pluralize(errorHandlerFailures, "handler error")}

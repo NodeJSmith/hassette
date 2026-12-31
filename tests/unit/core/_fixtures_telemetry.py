@@ -58,6 +58,7 @@ CREATE TABLE listeners (
     source_location       TEXT NOT NULL DEFAULT '',
     mode                  TEXT NOT NULL DEFAULT 'single',
     retired_at            REAL,
+    removed_at            REAL,
     source_tier           TEXT NOT NULL DEFAULT 'app'
 );
 

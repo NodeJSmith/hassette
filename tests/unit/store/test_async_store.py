@@ -104,7 +104,7 @@ async def test_expired_entry_cleanup_keeps_same_value_rewritten_in_between(store
         await store.set(key, "value", ttl=60)
         await original_delete_expired(key, value_blob, expires_at)
 
-    with patch("hassette.store.wrapper.time") as mock_time:
+    with patch("hassette.store._helpers.time") as mock_time:
         mock_time.time.return_value = base_time
         await store.set("key", "value", ttl=60)
 

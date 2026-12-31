@@ -22,9 +22,9 @@ def scheduler_service_for(harness: AppTestHarness) -> SchedulerService:
     return service
 
 
-async def get_job_by_name(harness: AppTestHarness, name: str) -> Job:
+def get_job_by_name(harness: AppTestHarness, name: str) -> Job:
     """Return the live job called ``name``, failing the test if there is none."""
-    jobs = await scheduler_service_for(harness).get_all_jobs()
+    jobs = scheduler_service_for(harness).get_all_jobs()
     job = next((j for j in jobs if j.name == name), None)
     assert job is not None, f"No live job named {name!r}"
     return job
@@ -53,8 +53,8 @@ async def start_overrun(
     dispatching it, and the next occurrence. The test then does its own setup before firing that
     occurrence with ``dispatch_at_fire_time()``.
     """
-    job = await get_job_by_name(harness, name)
+    job = get_job_by_name(harness, name)
     dispatch = await dispatch_at_fire_time(harness, job)
     await asyncio.wait_for(started.wait(), timeout=HANG_GUARD_TIMEOUT_SECONDS)
     await asyncio.sleep(0)
-    return job, dispatch, await get_job_by_name(harness, name)
+    return job, dispatch, get_job_by_name(harness, name)

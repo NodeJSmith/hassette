@@ -34,6 +34,8 @@ const headline = (input: Partial<HeadlineInput>) =>
       lastRun: null,
       stopped: null,
       range: "in the last 24 hours",
+      removedBefore: null,
+      mayBeMissing: false,
       ...input,
     },
     name,
@@ -103,6 +105,36 @@ describe("headlineFor", () => {
 
     expect(text).toMatchObject({ tone: "good", title: "No failures in the last 24 hours." });
     expect(sentenceText(text.detail)).toBe("It's stopped. copy_offsite was the last to run, at 10:05:33 AM.");
+  });
+});
+
+describe("headlineFor with history removed", () => {
+  const removedBefore = TS - 3600;
+
+  it("claims no failures only since what's left begins, and not that nothing ran", () => {
+    const text = headline({ removedBefore });
+    expect(text.title).toMatch(/^No failures since .+\.$/);
+    expect(text.detail.join("")).toMatch(/^History before .+ was removed to stay under the size limit\.$/);
+  });
+
+  it("still says what ran last", () => {
+    const text = headline({ removedBefore, lastRun: { name: "water", ts: TS } });
+    expect(text.detail[text.detail.length - 1]).toMatch(/^ History before /);
+    expect(text.detail[0]).toEqual({ code: "water" });
+  });
+});
+
+describe("headlineFor when runs may be missing", () => {
+  it("doesn't say that nothing ran", () => {
+    const text = headline({ mayBeMissing: true });
+    expect(text.title).toBe("No failures found in the last 24 hours.");
+    expect(text.detail).toEqual(["No runs found, but some may be missing."]);
+  });
+
+  it("still says so when older history was removed too", () => {
+    const text = headline({ mayBeMissing: true, removedBefore: TS - 3600 });
+    expect(text.title).toMatch(/^No failures found since .+\.$/);
+    expect(text.detail.join("")).toMatch(/^No runs found, but some may be missing\. History before /);
   });
 });
 

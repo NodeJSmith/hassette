@@ -1,8 +1,9 @@
 """Tests for tools/generate_client_compat_fixtures.py: release-type encoding, response checks, and real generation runs.
 
-The generation tests seed the ``healthy`` scenario and serve it through HEAD's real FastAPI app, since what's
-under test is that every route answers a body the fixture records faithfully. They type the fixtures with the
-committed ``frontend/openapi.json`` (HEAD's spec) in place of a release's, so no release tags are needed.
+The generation tests seed ``healthy`` and ``degraded`` (the one with lost history) and serve them through HEAD's real
+FastAPI app, since what's under test is that every route answers a body the fixture records faithfully. They type the
+fixtures with the committed ``frontend/openapi.json`` (HEAD's spec) in place of a release's, so no release tags are
+needed.
 """
 
 import json
@@ -147,7 +148,7 @@ def test_check_response_rejects_a_non_status_body_for_a_probe(response: Response
 async def test_generate_types_every_response_by_the_release_spec(
     tmp_path: Path, head_types: dict[tuple[str, str], object]
 ) -> None:
-    generated = await generate(["healthy"], as_released(head_types), tmp_path)
+    generated = await generate(["healthy", "degraded"], as_released(head_types), tmp_path)
 
     assert generated.newer_than_release == []
     by_name = {fixture.request.name: fixture for fixture in generated.fixtures}
@@ -173,7 +174,7 @@ async def test_generate_types_every_response_by_the_release_spec(
 async def test_generate_reports_every_live_app_status(
     tmp_path: Path, head_types: dict[tuple[str, str], object]
 ) -> None:
-    generated = await generate(["healthy"], as_released(head_types), tmp_path)
+    generated = await generate(["healthy", "degraded"], as_released(head_types), tmp_path)
 
     by_name = {fixture.request.name: fixture for fixture in generated.fixtures}
     apps = json.loads(by_name["apps"].body)["apps"]
@@ -196,7 +197,7 @@ async def test_generate_writes_no_fixture_for_a_route_the_release_lacks(
 ) -> None:
     release_types = {key: spec for key, spec in head_types.items() if key != ("GET", "/api/telemetry/app-grid")}
 
-    generated = await generate(["healthy"], as_released(release_types), tmp_path)
+    generated = await generate(["healthy", "degraded"], as_released(release_types), tmp_path)
 
     assert generated.newer_than_release == ["GET /api/telemetry/app-grid"]
     assert not {"app-grid", "app-grid-degraded"} & {fixture.request.name for fixture in generated.fixtures}
@@ -208,7 +209,7 @@ async def test_generate_fails_when_a_release_route_has_no_request(
     release_types = {**head_types, ("GET", "/api/apps/{key}/renamed"): "AppSummary"}
 
     with pytest.raises(RuntimeError, match=r"route GET /api/apps/\{key\}/renamed"):
-        await generate(["healthy"], release_types, tmp_path)
+        await generate(["healthy", "degraded"], release_types, tmp_path)
 
 
 def test_write_fixtures_lists_the_release_fixtures_and_skipped_routes(tmp_path: Path) -> None:

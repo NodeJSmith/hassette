@@ -49,12 +49,6 @@ def build_fake_ws(*, is_closed: bool = False, close_code: int | None = None) -> 
 
 def _configure_websocket_external_readiness_primitives(target: Any, *, generation: int = 1) -> None:
     """Stamp the common externally-ready websocket primitives on a real service or test double."""
-    connected_event = getattr(target, "_connected_event", None)
-    if not isinstance(connected_event, asyncio.Event):
-        connected_event = asyncio.Event()
-        target._connected_event = connected_event
-    connected_event.set()
-
     send_ready_event = getattr(target, "_send_ready_event", None)
     if not isinstance(send_ready_event, asyncio.Event):
         send_ready_event = asyncio.Event()
@@ -82,8 +76,6 @@ def configure_ready_websocket_mock(websocket_service: Mock, *, generation: int =
     websocket_service.is_connected = True
     websocket_service.has_ever_connected = True
     websocket_service.get_connected_generation = Mock(return_value=generation)
-    websocket_service.wait_connected = AsyncMock(return_value=True)
-    websocket_service.wait_connected_generation = AsyncMock(return_value=generation)
     websocket_service.connected_observers = ObserverList(LOGGER, "Connected")
     websocket_service.disconnected_observers = ObserverList(LOGGER, "Disconnected")
 

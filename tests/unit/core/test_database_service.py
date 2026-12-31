@@ -254,6 +254,18 @@ async def test_update_heartbeat_times_out_when_write_queue_is_stalled(
         service.write_queue.close_remaining_items(stalled_queue)
 
 
+async def test_heartbeat_before_a_session_exists_writes_nothing(
+    initialized_service_with_worker: DatabaseService, mock_hassette: MagicMock
+) -> None:
+    mock_hassette.try_session_id.return_value = None
+
+    with patch.object(initialized_service_with_worker, "submit") as submit:
+        await initialized_service_with_worker.update_heartbeat()
+
+    submit.assert_not_called()
+    assert initialized_service_with_worker._consecutive_heartbeat_failures == 0
+
+
 async def test_timed_out_heartbeat_is_counted_once_even_if_the_write_later_fails(
     initialized_service_with_worker: DatabaseService,
 ) -> None:

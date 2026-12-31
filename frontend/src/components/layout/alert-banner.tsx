@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { Link } from "wouter";
 
 import { getSystemStatus } from "../../api/endpoints";
 import { queryKeys } from "../../lib/query-keys";
@@ -7,15 +8,11 @@ import { momentText } from "../../utils/day-time";
 import { AlertShell } from "../shared/alert-shell";
 import { IconWarning } from "../shared/icons";
 
-/** Warns when telemetry is degraded — queue overflow, backpressure, or an unreachable database. */
+/** Says that the server can't read its database, so a page may be missing history or showing an old copy. */
 export function TelemetryDegradedBanner() {
   const telemetryDegraded = useAppStore((s) => s.telemetryDegraded);
-  const droppedOverflow = useAppStore((s) => s.droppedOverflow);
-  const droppedExhausted = useAppStore((s) => s.droppedExhausted);
 
   if (!telemetryDegraded) return null;
-
-  const totalDropped = droppedOverflow + droppedExhausted;
 
   return (
     <AlertShell
@@ -26,8 +23,8 @@ export function TelemetryDegradedBanner() {
     >
       <IconWarning />
       <span className="flex-1 leading-[var(--text-body-leading)]">
-        Telemetry is degraded
-        {totalDropped > 0 ? ` — ${totalDropped} events dropped` : ""}. Some data may be missing.
+        Hassette can&rsquo;t read its history, so some of this page may be missing or old.{" "}
+        <Link href="/diagnostics">See Diagnostics</Link>
       </span>
     </AlertShell>
   );
