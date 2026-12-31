@@ -26,9 +26,8 @@ from hassette.exceptions import (
     ResponseTimeoutError,
     WebsocketClosedError,
 )
-from hassette.testing._ws_mocks import build_fake_ws
 from tests.support.helpers import HANG_GUARD_TIMEOUT_SECONDS
-from tests.support.websocket_mocks import awaited_future
+from tests.support.websocket_mocks import awaited_future, build_fake_ws
 
 from .conftest import cleanup_disconnected, last_sent_msg_id, run_cleanup
 
