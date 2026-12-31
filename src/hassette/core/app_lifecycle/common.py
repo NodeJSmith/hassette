@@ -36,6 +36,9 @@ NOT_RUNNING_REASON = "it wasn't running, so start it to run it"
 LEFT_STOPPED_REASON = "it was stopped on purpose, so start it to run it again"
 """A reload's reason for an instance stopped by hand, which it leaves stopped."""
 
+DISABLED_REASON = "it is disabled in the config, so start it to run it anyway"
+"""A reload's reason for an instance it stopped because the app is disabled and nobody started it by hand."""
+
 NO_OUTCOME_REASON = "no outcome was recorded"
 """A target's failure reason when nothing recorded an outcome for it and nothing raised."""
 
@@ -94,7 +97,7 @@ class ActionOutcomes:
         self._write(name, OutcomeResult.SUCCEEDED, reason, needs_restart=False, unchanged=True)
 
     def left_stopped(self, name: str, reason: str) -> None:
-        """Record that a reload left the instance stopped, because the user stopped it or it never started."""
+        """Record that a reload left the instance stopped, because it was stopped by hand, never ran, or is disabled."""
         self._write(name, OutcomeResult.SUCCEEDED, reason, needs_restart=False, left_stopped=True)
 
     def failed(self, name: str, reason: str, *, needs_restart: bool = False) -> None:

@@ -14,6 +14,7 @@ from hassette.config.state import describe_rejection
 from hassette.core.app_lifecycle.common import (
     ALREADY_RUNNING_REASON,
     ALREADY_STOPPED_REASON,
+    DISABLED_REASON,
     LEFT_STOPPED_REASON,
     NEWER_CODE_NOTE,
     NOT_IN_CONFIG_REASON,
@@ -595,6 +596,13 @@ class AppChangeReconcilerMixin:
         if request.action is Action.START and request.instance_name is None:
             # A name outside the config can't be started, and its entry is none of a start's business.
             names = [name for name in names if name in plan.inputs]
+        if request.action is Action.RELOAD and not manifest.enabled:
+            # Said here because planning can't know how the stop will end: one that failed or was refused keeps its own
+            # outcome. A name outside the config is left out, since a start couldn't run it.
+            stopped_for_good = {name for name in names if name in plan.stop and name not in plan.create}
+            for outcome in outcomes.snapshot(stopped_for_good & plan.inputs.keys()):
+                if outcome.result is OutcomeResult.SUCCEEDED:
+                    outcomes.left_stopped(outcome.instance_name, DISABLED_REASON)
         if manifest.full_path.resolve() in outdated:
             for name in names:
                 outcomes.add_note(name, NEWER_CODE_NOTE)

@@ -7,13 +7,15 @@ from hassette_wire import ResourceStatus
 
 from hassette.core.app_lifecycle.common import (
     ALREADY_RUNNING_REASON,
+    DISABLED_REASON,
     LEFT_STOPPED_REASON,
     NEWER_CODE_NOTE,
     NOT_RUNNING_REASON,
 )
 from hassette.exceptions import AppRemovedError
 from hassette.schemas.app_outcomes import OutcomeResult
-from tests.support.app_pass import LOGGING_APP, PLAIN_APP, AppPassTestBase
+from tests.support.app_pass import LOGGING_APP, PLAIN_APP, AppPassTestBase, edited
+from tests.support.helpers import create_app_manifest
 
 
 class TestSingleAppReload(AppPassTestBase):
@@ -83,6 +85,57 @@ class TestSingleAppReload(AppPassTestBase):
         await refresh
 
         assert self.status(manifest) is None
+
+    @pytest.mark.parametrize("per_instance", [False, True], ids=["reload_app", "reload_instance"])
+    @pytest.mark.parametrize("started_by_hand", [False, True], ids=["from_config", "started_by_hand"])
+    async def test_a_reload_served_with_the_edit_that_disables_the_app_stops_it(
+        self, started_by_hand: bool, per_instance: bool
+    ) -> None:
+        self.write_helper("VALUE = 1\n")
+        (manifest,) = await self.deploy("pdisable", autostart=not started_by_hand)
+        if started_by_hand:
+            await self.handler.start_app(manifest.app_key)
+        assert self.status(manifest) is ResourceStatus.RUNNING
+
+        self.write_toml(edited(manifest, enabled=False))
+        refresh = asyncio.create_task(self.refresh())
+        if per_instance:
+            (outcome,) = await self.handler.reload_instance(manifest.app_key, manifest.app_key)
+        else:
+            (outcome,) = await self.handler.reload_app(manifest.app_key)
+        await refresh
+
+        assert self.status(manifest) is None
+        assert outcome.result is OutcomeResult.SUCCEEDED
+        assert (outcome.left_stopped, outcome.reason) == (True, DISABLED_REASON)
+        await self.refresh()
+        assert self.status(manifest) is None
+
+    async def test_an_instance_the_disabling_edit_also_removed_is_not_said_to_be_startable(self) -> None:
+        self.write_helper("VALUE = 1\n")
+        (manifest,) = await self.deploy("pdisablecut", app_config=[{"x": 1}, {"x": 2}])
+
+        self.write_toml(create_app_manifest("pdisablecut", self.app_dir, app_config=[{"x": 1}], enabled=False))
+        refresh = asyncio.create_task(self.refresh())
+        outcomes = await self.handler.reload_app(manifest.app_key)
+        await refresh
+
+        assert self.handler.registry.tracked_names(manifest.app_key) == set()
+        assert [(item.left_stopped, item.reason) for item in outcomes] == [(True, DISABLED_REASON), (False, None)]
+
+    async def test_a_stop_that_fails_as_the_edit_disables_the_app_is_still_reported(self) -> None:
+        source = LOGGING_APP + "        raise RuntimeError('stop broke')\n"
+        (manifest,) = await self.deploy("pdisablefail", source=source)
+
+        self.write_toml(edited(manifest, enabled=False))
+        refresh = asyncio.create_task(self.refresh())
+        (outcome,) = await self.handler.reload_app(manifest.app_key)
+        await refresh
+
+        assert outcome.result is OutcomeResult.FAILED
+        assert not outcome.left_stopped
+        assert outcome.reason is not None
+        assert "RuntimeError" in outcome.reason
 
     async def test_reloading_an_app_restarts_its_running_instances_and_leaves_a_stopped_one(self) -> None:
         self.write_helper("VALUE = 1\n")
