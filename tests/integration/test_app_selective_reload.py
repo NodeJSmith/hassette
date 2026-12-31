@@ -254,6 +254,8 @@ class TestReloadChanged(SelectiveReloadBase):
         flagged, _ = await self.deploy_two("cflagged", "cflaggedother")
         await self.handler.stop_app(flagged.app_key)
         await self.handler.start_app(flagged.app_key)
+        # seed_failed() drops the running instance from the registry, so the handler won't shut it down later.
+        await self.running(flagged).shutdown()
         seed_failed(self.handler.registry, flagged.app_key, flagged.app_key, needs_restart="left work running")
 
         self.write_helper("VALUE = 2\n")
