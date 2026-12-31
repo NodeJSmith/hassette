@@ -16,7 +16,7 @@ from collections.abc import Awaitable
 from dataclasses import dataclass
 from http import HTTPStatus
 from logging import getLogger
-from typing import Annotated, Any, TypeVar
+from typing import Annotated, Any
 
 from fastapi import APIRouter, Query, Response
 from hassette_wire import (
@@ -66,7 +66,6 @@ from hassette.web.utils import enrich_jobs_with_live, listener_summaries
 
 LOGGER = getLogger(__name__)
 
-ResultT = TypeVar("ResultT")
 
 NO_TELEMETRY_SUMMARY = AppHealthSummary(handler_count=0, job_count=0, aggregates=AppHealthAggregates.empty())
 """The summary of an app with no telemetry rows in the window: zero counts, no averages."""
@@ -370,7 +369,7 @@ class GridEnrichments:
         )
 
 
-async def query_or_none(label: str, query: Awaitable[ResultT]) -> ResultT | None:
+async def query_or_none[ResultT](label: str, query: Awaitable[ResultT]) -> ResultT | None:
     """Await an enrichment query, or answer ``None`` if it raises ``TelemetryUnavailableError``.
 
     ``label`` names the query in the warning logged (with its traceback) on that failure.

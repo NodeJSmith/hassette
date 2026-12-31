@@ -46,7 +46,7 @@ class _SingleValuePredicate(_PredicateOps):
 
 
 @dataclass(frozen=True)
-class ValueIs(_SingleValuePredicate, Generic[EventT, V]):
+class ValueIs(_SingleValuePredicate, Generic[EventT, V]):  # noqa: UP046 - PEP 695 infers invariance (3.13+ dataclass __replace__)
     """Checks whether a value extracted from an event satisfies a condition.
 
     Args:
@@ -85,7 +85,7 @@ class ValueIs(_SingleValuePredicate, Generic[EventT, V]):
 
 
 @dataclass(frozen=True)
-class DidChange(_PredicateOps, Generic[EventT]):
+class DidChange(_PredicateOps, Generic[EventT]):  # noqa: UP046 - PEP 695 infers invariance (3.13+ dataclass __replace__)
     """Predicate that is True when two extracted values differ.
 
     Typical use is an accessor that returns (old_value, new_value).

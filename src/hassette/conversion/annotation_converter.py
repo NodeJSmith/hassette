@@ -1,5 +1,5 @@
 from collections.abc import Callable, Mapping
-from typing import Any, Literal, TypeAlias, get_args, get_origin
+from typing import Any, Literal, get_args, get_origin
 
 from hassette.conversion.state_registry import convert_state_dict_to_model
 from hassette.conversion.type_matcher import TYPE_MATCHER
@@ -9,7 +9,7 @@ from hassette.exceptions import UnableToConvertValueError
 from hassette.models.states.base import BaseState
 from hassette.utils.type_utils import is_union, normalize_annotation
 
-ContainerConvertFn: TypeAlias = Callable[["AnnotationConverter", Any, Any], Any]
+type ContainerConvertFn = Callable[["AnnotationConverter", Any, Any], Any]
 """Converts a runtime value to match a parameterized ``origin[T, ...]`` annotation."""
 
 CONTAINER_CONVERTERS: dict[Any, ContainerConvertFn] = {}

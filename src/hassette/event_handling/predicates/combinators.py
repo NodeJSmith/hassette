@@ -3,7 +3,7 @@
 import typing
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
-from typing import Any, Self, TypeVar
+from typing import Any, Self
 
 from hassette.event_handling.predicate_collections import ensure_tuple
 from hassette.types import EventT
@@ -14,8 +14,6 @@ if typing.TYPE_CHECKING:
     from hassette.types import Predicate
 
 CUSTOM_CONDITION_SUMMARY = "custom condition"
-
-CombinatorT = TypeVar("CombinatorT", bound="_PredicateCombinator")
 
 
 class _PredicateOps:
@@ -64,7 +62,9 @@ class _PredicateOps:
         return Not(self)
 
 
-def _combine(combinator: type[CombinatorT], left: "Predicate", right: "Predicate") -> CombinatorT:
+def _combine[CombinatorT: "_PredicateCombinator"](
+    combinator: type[CombinatorT], left: "Predicate", right: "Predicate"
+) -> CombinatorT:
     """Build ``combinator`` from two operands, absorbing operands of the same combinator type.
 
     Absorption is what flattens chains, and it applies to explicitly constructed combinators too: ``AllOf((a, b)) & c``
@@ -81,7 +81,7 @@ def _combine(combinator: type[CombinatorT], left: "Predicate", right: "Predicate
 
 
 @dataclass(frozen=True)
-class Guard(_PredicateOps, typing.Generic[EventT]):
+class Guard(_PredicateOps, typing.Generic[EventT]):  # noqa: UP046 - PEP 695 infers invariance (3.13+ dataclass __replace__)
     """Gives a plain callable the ``&``, ``|``, and ``~`` operators, and tells type checkers which event type it takes.
 
     `AllOf`, `AnyOf`, and `Not` accept any callable without it. An unwrapped callable also works with ``&`` and ``|``

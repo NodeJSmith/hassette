@@ -19,7 +19,7 @@ from collections.abc import Awaitable, Mapping
 from dataclasses import dataclass, field
 from enum import StrEnum, auto
 from http import HTTPStatus
-from typing import NoReturn, TypeVar
+from typing import NoReturn
 
 import aiohttp
 
@@ -97,7 +97,6 @@ CORE_STATES_SHUTTING_DOWN = frozenset({"STOPPING", "FINAL_WRITE", "STOPPED"})
 
 HA_STARTED_EVENT_TYPE = "homeassistant_started"
 
-_T = TypeVar("_T")
 
 AUTH_REJECTED_REASON = "Home Assistant rejected the access token"
 """The parked service's ready reason, and the cause a PARK plan carries."""
@@ -454,7 +453,7 @@ def format_duration(seconds: float) -> str:
     return f"{hours}h{minutes:02d}m"
 
 
-async def race_recv_task(awaitable: Awaitable[_T], recv_task: asyncio.Task) -> _T:
+async def race_recv_task[T](awaitable: Awaitable[T], recv_task: asyncio.Task) -> T:
     """Return ``awaitable``'s result, unless the recv task ends first: then raise what ended it."""
     task = asyncio.ensure_future(awaitable)
     try:

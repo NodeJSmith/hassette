@@ -19,6 +19,7 @@ from unittest.mock import DEFAULT, MagicMock, NonCallableMagicMock, create_autos
 
 from whenever import Instant, ZonedDateTime
 
+from hassette.app.app import App
 from hassette.bus import Subscription
 from hassette.integration import IntegrationBinarySensor, IntegrationButton, IntegrationSensor, IntegrationSwitch
 from hassette.models.states import BaseState
@@ -28,7 +29,6 @@ from hassette.state_manager import StateManager
 from hassette.state_manager.state_manager import DomainStates
 from hassette.testing.app_harness import (
     AppTestScope,
-    AppType,
     construct_app,
     start_harness,
 )
@@ -54,7 +54,7 @@ HANDLE_CLASSES: dict[str, type] = {
 
 
 @contextlib.asynccontextmanager
-async def make_app(
+async def make_app[AppType: App](
     app_cls: type[AppType],
     config: Mapping[str, Any],
     *,
@@ -120,7 +120,7 @@ async def make_app(
     await scope.finish(None)
 
 
-async def build_app(
+async def build_app[AppType: App](
     scope: AppTestScope,
     app_cls: type[AppType],
     config: Mapping[str, Any],

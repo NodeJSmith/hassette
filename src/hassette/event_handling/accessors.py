@@ -52,7 +52,7 @@ import typing
 from collections.abc import Callable, Sequence
 from functools import cache
 from logging import getLogger
-from typing import Any, TypeVar, cast
+from typing import Any, cast
 
 from glom import PathAccessError, glom
 
@@ -63,12 +63,11 @@ from hassette.utils.hass_utils import parse_entity_ids
 if typing.TYPE_CHECKING:
     from hassette.events import HassContext, HassEvent, HassStateDict
 
-AccessorT = TypeVar("AccessorT", bound=Callable[..., Any])
 LOGGER = getLogger(__name__)
 DEFAULT_EXCLUDE = ("last_reported", "last_updated", "last_changed", "context")
 
 
-def named(accessor: AccessorT, call: str) -> AccessorT:
+def named[AccessorT: Callable[..., Any]](accessor: AccessorT, call: str) -> AccessorT:
     """Name a factory-built accessor by the ``call`` that made it, and return it.
 
     Filter summaries and dependency errors show an accessor by its ``__qualname__``, and ``callable_stable_name``

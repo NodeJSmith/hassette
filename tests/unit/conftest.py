@@ -71,7 +71,6 @@ WORKER_READY_TIMEOUT = HANG_GUARD_TIMEOUT_SECONDS
 C_BLOCKED_WORKER_DEFAULT_SECONDS = 2.0
 
 EntityT = TypeVar("EntityT", bound=BaseEntity)
-StateModelT = TypeVar("StateModelT", bound=BaseModel)
 
 
 def make_sync_executor_config(
@@ -266,7 +265,7 @@ def awaited_kwargs(method: object) -> Mapping[str, Any]:
     return mock.await_args.kwargs
 
 
-def make_domain_entity(
+def make_domain_entity[EntityT: BaseEntity, StateModelT: BaseModel](
     api: Api, *, entity_id: str, state: str, entity_cls: type[EntityT], state_cls: type[StateModelT]
 ) -> "tuple[EntityT, Hassette]":
     """Create a domain entity and a stand-in root whose ``api`` is the given one.

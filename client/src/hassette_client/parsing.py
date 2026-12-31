@@ -1,18 +1,16 @@
 """Lenient parsing of hassette response bodies into ``hassette_wire`` types."""
 
 from functools import cache
-from typing import Any, TypeVar, overload
+from typing import Any, overload
 
 from hassette_wire import LENIENT_CONTEXT
 from pydantic import TypeAdapter, ValidationError
 
 from hassette_client.errors import ResponseValidationError
 
-T = TypeVar("T")
-
 
 @overload
-def parse_response(response_type: type[T], payload: str | bytes, *, endpoint: str | None = None) -> T: ...
+def parse_response[T](response_type: type[T], payload: str | bytes, *, endpoint: str | None = None) -> T: ...
 
 
 @overload
