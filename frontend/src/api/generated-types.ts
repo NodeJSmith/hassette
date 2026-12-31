@@ -1390,19 +1390,16 @@ export interface components {
             /**
              * @description The app's run that started last, whatever caused it and however it ended. Skipped runs don't count, since they
              *     never ran. Neither does Hassette's own listener behind a ``bus.wait_for``, unless the wait's ``where=`` raised.
-             *     Ignores the grid's window, and leaves out a run that's still
-             *     going, because a run is recorded when it ends. A ``once=True`` handler's runs are deleted when Hassette next
-             *     starts, so this can go back to an older run. ``None`` when the query failed or an older server didn't send
-             *     it.
+             *     Ignores the grid's window, and leaves out a run that's still going, because a run is recorded when it ends.
+             *     ``None`` when the query failed or an older server didn't send it.
              */
             newest_run?: components["schemas"]["AppRunResult"] | null;
             /**
              * @description The app's run that started last among those that made a call or failed. Includes a failed run that made no call,
              *     and a run whose calls were refused, never sent, or only fetched data. A call made through the ``Api`` of another
              *     app or instance doesn't count. Ignores the grid's window, and leaves out a run that's still going, because a run is
-             *     recorded when it ends. A ``once=True`` handler's runs are deleted when Hassette next starts, so this can go back to
-             *     an older run. A run whose call records were deleted or never stored counts as one that made no call. ``None`` when
-             *     the query failed or an older server didn't send it.
+             *     recorded when it ends. A run whose call records were deleted or never stored counts as one that made no call.
+             *     ``None`` when the query failed or an older server didn't send it.
              */
             last_action?: components["schemas"]["AppRunResult"] | null;
             /**

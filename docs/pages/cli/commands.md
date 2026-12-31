@@ -112,7 +112,7 @@ $ hassette app
 - `last_action`: the most recent run that failed, or that made a service call or another change (such as firing an event or setting a state), even if the call was refused or never sent. Reading states or history doesn't count, and neither does a call made through another app's `self.api`. It's often older than `newest_run`, because many runs end up doing nothing.
 - `refused_calls`: how many calls Home Assistant rejected, or that got no answer or were never sent. It also holds the latest one, with its error, and the names of the instances that made them.
 
-`newest_run` and `last_action` go back as far as the [kept history](../core-concepts/database-telemetry.md), and never show a run that's still going. Runs of a `once=True` handler are deleted the next time Hassette starts, so after a restart either one can go back to an older run. Each holds `{"run": null}` when the app has no such run on record.
+`newest_run` and `last_action` go back as far as the [kept history](../core-concepts/database-telemetry.md), and never show a run that's still going. Each holds `{"run": null}` when the app has no such run on record.
 
 A part is `null` when the server couldn't compute it. Where the table shows a value from that part, the cell is blank rather than `0`, and a one-line warning on stderr names the missing parts. `newest_run`, `last_action` and `refused_calls` are also `null`, with no warning, when the server is older than the CLI and doesn't send them yet.
 
@@ -238,7 +238,7 @@ $ hassette app health bus_handler_app
 Health counts every run in the window, including runs of handlers and jobs removed since. `hassette dashboard` uses the same rule, so the two agree unless `--instance` or `--since` narrows `app health`.
 
 ??? note "Runs that drop out of health"
-    Health reads stored executions. Retention deletes old ones, and a restart deletes the previous session's `once=True` listeners along with their executions, so those runs stop counting.
+    Health reads stored executions. Retention deletes old ones, so those runs stop counting.
 
 `--instance` and `--since` scope the metrics window:
 

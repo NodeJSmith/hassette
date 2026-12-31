@@ -32,7 +32,7 @@ class TestRunForeverFatalOnCrash:
             hassette_instance.shutdown_event.set()
 
         # Startup still completes: the stubbed waves ignore the shutdown request.
-        stubs.cleanup_stale_once_listeners.side_effect = trigger_fatal_shutdown
+        stubs.create_session.side_effect = trigger_fatal_shutdown
 
         await run_forever_expecting_fatal(hassette_instance)
 
@@ -45,7 +45,7 @@ class TestRunForeverFatalOnCrash:
             hassette_instance.shutdown_event.set()
 
         # Startup still completes: the stubbed waves ignore the shutdown request.
-        stubs.cleanup_stale_once_listeners.side_effect = trigger_clean_shutdown
+        stubs.create_session.side_effect = trigger_clean_shutdown
 
         with patch("hassette.core.core.start"):
             # Must return normally, not raise
@@ -101,7 +101,7 @@ class TestSessionTelemetryOrdering:
             hassette_instance.shutdown_event.set()
 
         # Startup still completes: the stubbed waves ignore the shutdown request.
-        stubs.cleanup_stale_once_listeners.side_effect = trigger_fatal_shutdown
+        stubs.create_session.side_effect = trigger_fatal_shutdown
 
         await run_forever_expecting_fatal(hassette_instance)
 

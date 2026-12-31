@@ -8,7 +8,6 @@ from typing import ClassVar
 
 from hassette_wire import LogLevel
 
-from hassette.core.database.sql import safe_rollback
 from hassette.core.database.telemetry.lifecycle_rows import LifecycleChange, serialize_details
 from hassette.core.database.telemetry.repository import TelemetryRepository
 from hassette.exceptions import WriteQueueUnavailableError
@@ -172,16 +171,6 @@ class SessionManager(Resource):
         self.started_at = started_at
         self.logger.debug("Created session %s", self._session_id)
 
-    async def cleanup_stale_once_listeners(self) -> None:
-        """Delete stale once=True listeners from previous sessions.
-
-        Must run before anything registers a listener. A once listener that fired in an earlier session keeps
-        its row and executions when it registers again, so until it fires again it looks stale and would lose
-        its row.
-        """
-        if self._session_id is not None:
-            await self._database_service.submit(self._do_cleanup_once_listeners())
-
     async def finalize_session(self) -> None:
         """Save any unsaved counter slices, then write the final session status and dropped-record totals.
 
@@ -240,80 +229,6 @@ class SessionManager(Resource):
         if cursor.lastrowid is None:
             raise RuntimeError("INSERT INTO sessions returned no lastrowid")
         return cursor.lastrowid
-
-    async def _do_cleanup_once_listeners(self) -> None:
-        """Delete stale once=True listeners from previous sessions.
-
-        Removes ``once=True`` listener rows where:
-        - At least one execution is recorded for the listener
-        - Every session those executions belong to has stopped
-
-        That can't recognize a live listener that hasn't fired yet: see ``cleanup_stale_once_listeners``.
-
-        This prevents unbounded row growth from once=True listeners registered by
-        long-running apps or framework components that restart across sessions.
-
-        Implementation note: executions.listener_id has ON DELETE SET NULL, but the
-        table CHECK requires exactly one of (listener_id, job_id) to be non-NULL.
-        Deleting a listener would cascade to NULL out listener_id and break that
-        constraint.  We therefore delete the executions rows for the stale listeners
-        first (within the same transaction), then delete the listener rows.
-        """
-        try:
-            db = self._database_service.db
-
-            # Identify the stale once=True listener IDs up front.
-            # A listener is stale when:
-            #   - it fired at least once (an executions row exists for it), and
-            #   - none of its executions belong to a still-running session.
-            # Checking every owning session avoids the false positive an arbitrary
-            # single-row pick could produce.
-            stale_cursor = await db.execute(
-                """
-                SELECT id FROM listeners
-                WHERE once = 1
-                  AND EXISTS (
-                      SELECT 1 FROM executions WHERE listener_id = listeners.id
-                  )
-                  AND NOT EXISTS (
-                      SELECT 1 FROM executions
-                      JOIN sessions ON sessions.id = executions.session_id
-                      WHERE executions.listener_id = listeners.id
-                        AND sessions.stopped_at IS NULL
-                  )
-                """,
-            )
-            stale_ids = [row[0] for row in await stale_cursor.fetchall()]
-
-            if not stale_ids:
-                return
-
-            placeholders = ",".join("?" * len(stale_ids))
-
-            # Explicit BEGIN — aiosqlite opens connections with isolation_level=None
-            # (autocommit), so without this each DELETE commits on its own and a crash
-            # between the two leaves listener rows whose executions are already gone.
-            # The BEGIN makes both deletes one atomic transaction and lets rollback() work.
-            await db.execute("BEGIN")
-
-            # Step 1: delete executions first; see the docstring.
-            await db.execute(
-                f"DELETE FROM executions WHERE listener_id IN ({placeholders})",
-                stale_ids,
-            )
-
-            # Step 2: delete the listener rows (no FK cascade to worry about now). Their listener_misses rows
-            # cascade away with them on purpose: a once=True listener that already ran needs no near-miss history.
-            await db.execute(
-                f"DELETE FROM listeners WHERE id IN ({placeholders})",
-                stale_ids,
-            )
-
-            await db.commit()
-            self.logger.debug("Cleaned up %d stale once=True listener(s) from previous sessions", len(stale_ids))
-        except Exception:
-            self.logger.exception("Failed to clean up stale once=True listeners")
-            await safe_rollback(self._database_service.db, self, "cleaning up stale once=True listeners")
 
     async def _do_finalize_session(self) -> None:
         """Execute the finalize UPDATE; called by the write-queue worker."""

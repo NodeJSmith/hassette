@@ -5311,7 +5311,7 @@
                 "type": "null"
               }
             ],
-            "description": "The app's run that started last, whatever caused it and however it ended. Skipped runs don't count, since they\nnever ran. Neither does Hassette's own listener behind a ``bus.wait_for``, unless the wait's ``where=`` raised.\nIgnores the grid's window, and leaves out a run that's still\ngoing, because a run is recorded when it ends. A ``once=True`` handler's runs are deleted when Hassette next\nstarts, so this can go back to an older run. ``None`` when the query failed or an older server didn't send\nit."
+            "description": "The app's run that started last, whatever caused it and however it ended. Skipped runs don't count, since they\nnever ran. Neither does Hassette's own listener behind a ``bus.wait_for``, unless the wait's ``where=`` raised.\nIgnores the grid's window, and leaves out a run that's still going, because a run is recorded when it ends.\n``None`` when the query failed or an older server didn't send it."
           },
           "last_action": {
             "anyOf": [
@@ -5322,7 +5322,7 @@
                 "type": "null"
               }
             ],
-            "description": "The app's run that started last among those that made a call or failed. Includes a failed run that made no call,\nand a run whose calls were refused, never sent, or only fetched data. A call made through the ``Api`` of another\napp or instance doesn't count. Ignores the grid's window, and leaves out a run that's still going, because a run is\nrecorded when it ends. A ``once=True`` handler's runs are deleted when Hassette next starts, so this can go back to\nan older run. A run whose call records were deleted or never stored counts as one that made no call. ``None`` when\nthe query failed or an older server didn't send it."
+            "description": "The app's run that started last among those that made a call or failed. Includes a failed run that made no call,\nand a run whose calls were refused, never sent, or only fetched data. A call made through the ``Api`` of another\napp or instance doesn't count. Ignores the grid's window, and leaves out a run that's still going, because a run is\nrecorded when it ends. A run whose call records were deleted or never stored counts as one that made no call.\n``None`` when the query failed or an older server didn't send it."
           },
           "refused_calls": {
             "anyOf": [

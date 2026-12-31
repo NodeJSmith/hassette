@@ -1,17 +1,14 @@
 """Integration tests for SessionManager."""
 
-import logging
 import sqlite3
 import time
 from collections.abc import AsyncIterator
 from unittest.mock import AsyncMock, MagicMock
 
-import aiosqlite
 import pytest
 
 from hassette.core.database.service import DatabaseService
 from hassette.core.database.session_manager import SessionManager
-from tests.support.sql import insert_execution_row
 
 
 @pytest.fixture
@@ -29,22 +26,6 @@ async def db_service(db_hassette: MagicMock) -> AsyncIterator[DatabaseService]:
 def session_manager(db_hassette: MagicMock, db_service: DatabaseService) -> SessionManager:
     """Create a SessionManager wired to the test DatabaseService."""
     return SessionManager(db_hassette, database_service=db_service, parent=None)
-
-
-async def insert_once_listener_that_ran(db: aiosqlite.Connection, session_id: int, *, ran_at: float) -> int:
-    """Insert a once=True listener and its one execution, which ties it to ``session_id``; return the listener's id."""
-    cursor = await db.execute(
-        """
-        INSERT INTO listeners
-            (app_key, name, handler_method, topic, once, source_location, source_tier)
-        VALUES ('test_app', 'test_once_listener', 'on_event', 'test/topic', 1, 'test.py:1', 'app')
-        """,
-    )
-    listener_id = cursor.lastrowid
-    assert listener_id is not None
-    await insert_execution_row(db, listener_id=listener_id, session_id=session_id, execution_start_ts=ran_at)
-    await db.commit()
-    return listener_id
 
 
 async def test_session_manager_creates_session(session_manager: SessionManager, db_service: DatabaseService) -> None:
@@ -192,88 +173,6 @@ async def test_finalize_session_db_error(session_manager: SessionManager, db_ser
     await session_manager.finalize_session()
 
 
-async def test_cleanup_once_listeners_removes_stale_once_listener(
-    session_manager: SessionManager, db_service: DatabaseService
-) -> None:
-    """cleanup_stale_once_listeners deletes once=True listeners from stopped sessions.
-
-    Regression test for the bug where _do_cleanup_once_listeners queried the deleted
-    handler_invocations table instead of executions. The error was swallowed by the
-    try/except, so once=True listeners silently accumulated across sessions.
-
-    Setup:
-    - A stopped session (stopped_at IS NOT NULL) with a once=True listener.
-    - An executions row (kind='handler', listener_id set) linking that listener to the stopped session.
-    - A current (running) session with NO execution for that listener.
-
-    Expected: cleanup_stale_once_listeners() deletes the once=True listener row.
-    """
-    db = db_service.db
-    now = time.time()
-
-    # Insert a stopped session (stopped_at IS NOT NULL)
-    cursor = await db.execute(
-        "INSERT INTO sessions (started_at, last_heartbeat_at, status, stopped_at) VALUES (?, ?, 'success', ?)",
-        (now - 600, now - 300, now - 300),
-    )
-    await db.commit()
-    stopped_session_id = cursor.lastrowid
-    assert stopped_session_id is not None
-
-    listener_id = await insert_once_listener_that_ran(db, stopped_session_id, ran_at=now - 400)
-
-    # Create the current running session (no execution for this listener)
-    await session_manager.create_session()
-    current_session_id = session_manager.session_id
-
-    # Confirm the listener exists before cleanup
-    cursor = await db.execute("SELECT id FROM listeners WHERE id = ?", (listener_id,))
-    row = await cursor.fetchone()
-    assert row is not None, "Listener must exist before cleanup"
-
-    # Run cleanup
-    await session_manager.cleanup_stale_once_listeners()
-
-    # The once=True listener from the stopped session should be deleted
-    cursor = await db.execute("SELECT id FROM listeners WHERE id = ?", (listener_id,))
-    row = await cursor.fetchone()
-    assert row is None, (
-        f"once=True listener (id={listener_id}) from stopped session {stopped_session_id} "
-        f"should be deleted; current_session_id={current_session_id}"
-    )
-
-
-async def test_cleanup_once_listeners_logs_original_error_when_rollback_fails(
-    session_manager: SessionManager, db_service: DatabaseService, caplog: pytest.LogCaptureFixture
-) -> None:
-    """A failing rollback neither hides the cleanup error nor escapes the cleanup."""
-    await session_manager.create_session()
-    db = db_service.db
-    real_execute = db.execute
-
-    async def execute(sql: str, *args: object):
-        if sql.lstrip().startswith("SELECT id FROM listeners"):
-            cursor = MagicMock()
-            cursor.fetchall = AsyncMock(return_value=[(1,)])
-            return cursor
-        if sql.startswith("DELETE"):
-            raise sqlite3.OperationalError("delete failed")
-        return await real_execute(sql, *args)
-
-    db.execute = AsyncMock(side_effect=execute)
-    db.rollback = AsyncMock(side_effect=sqlite3.OperationalError("rollback failed"))
-
-    with caplog.at_level(logging.ERROR):
-        await session_manager.cleanup_stale_once_listeners()
-
-    messages = [r.getMessage() for r in caplog.records]
-    assert "Failed to clean up stale once=True listeners" in messages
-    original = next(r for r in caplog.records if r.getMessage() == "Failed to clean up stale once=True listeners")
-    assert original.exc_info is not None
-    assert str(original.exc_info[1]) == "delete failed"
-    assert any(m.startswith("Rollback also failed") for m in messages)
-
-
 async def test_mark_orphaned_sessions_backfills_crashed_session(
     session_manager: SessionManager, db_service: DatabaseService
 ) -> None:
@@ -281,8 +180,8 @@ async def test_mark_orphaned_sessions_backfills_crashed_session(
 
     Reproduces the bug where a service crash set status='failure' but the process died before
     finalize_session() could set stopped_at. The old orphan-marking query only matched
-    status='running', so these rows stayed with stopped_at NULL forever — making their
-    once=True listeners permanently ineligible for cleanup.
+    status='running', so these rows stayed with stopped_at NULL forever, and retention never
+    deletes a session without it.
     """
     db = db_service.db
 
@@ -314,54 +213,3 @@ async def test_mark_orphaned_sessions_backfills_crashed_session(
     assert row[1] == pytest.approx(heartbeat_ts, abs=1), "stopped_at must be backfilled from last_heartbeat_at"
     assert row[2] == "ConnectionError", "error_type must be preserved"
     assert row[3] == "lost connection", "error_message must be preserved"
-
-
-async def test_crashed_session_once_listeners_eligible_after_orphan_mark(
-    session_manager: SessionManager, db_service: DatabaseService
-) -> None:
-    """once=True listeners from a crashed-then-killed session become cleanup-eligible after orphan-marking.
-
-    End-to-end: insert a crashed session (status='failure', stopped_at NULL) with a fired once=True
-    listener, orphan-mark it (backfills stopped_at), then run once-listener cleanup — the listener
-    must be deleted.
-    """
-    db = db_service.db
-    now = time.time()
-
-    # Insert a crashed session with stopped_at NULL
-    cursor = await db.execute(
-        """
-        INSERT INTO sessions (started_at, last_heartbeat_at, status, error_type, error_message)
-        VALUES (?, ?, 'failure', 'RuntimeError', 'boom')
-        """,
-        (now - 600, now - 300),
-    )
-    await db.commit()
-    crashed_session_id = cursor.lastrowid
-    assert crashed_session_id is not None
-
-    listener_id = await insert_once_listener_that_ran(db, crashed_session_id, ran_at=now - 400)
-
-    # Before orphan-marking: stopped_at is NULL, so the liveness join treats it as live
-    cursor = await db.execute("SELECT stopped_at FROM sessions WHERE id = ?", (crashed_session_id,))
-    row = await cursor.fetchone()
-    assert row is not None
-    assert row[0] is None, "stopped_at must be NULL before orphan-marking"
-
-    # Orphan-mark: backfills stopped_at
-    await session_manager.mark_orphaned_sessions()
-
-    cursor = await db.execute("SELECT stopped_at FROM sessions WHERE id = ?", (crashed_session_id,))
-    row = await cursor.fetchone()
-    assert row is not None
-    assert row[0] is not None, "stopped_at must be backfilled after orphan-marking"
-
-    # Create a current session so the cleanup has a live session to compare against
-    await session_manager.create_session()
-
-    # Run once-listener cleanup — the listener should now be eligible
-    await session_manager.cleanup_stale_once_listeners()
-
-    cursor = await db.execute("SELECT id FROM listeners WHERE id = ?", (listener_id,))
-    row = await cursor.fetchone()
-    assert row is None, "once=True listener from crashed-then-orphaned session must be cleaned up"

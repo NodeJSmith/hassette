@@ -316,9 +316,11 @@ class DatabaseRetentionMixin:
 
         1. Retire unretired app-tier listener/scheduled_job rows of instances not in
            ``live_instances`` (``_retire_unconfigured_instances``).
-        2. Delete retired listeners/scheduled_jobs only once ALL their child executions (and, for
-           listeners, near-miss rows) have also aged out. This prevents orphaning recent executions whose
-           parent row would be deleted because retired_at (set at restart time) diverges from last execution time.
+        2. Delete retired listeners/scheduled_jobs, and listeners removed at runtime, only once ALL their
+           child executions (and, for listeners, near-miss rows) have also aged out. This prevents orphaning
+           recent executions whose parent row would be deleted because retired_at (set at restart time)
+           diverges from last execution time. ``removed_at`` counts for listeners because each finished
+           ``bus.wait_for`` leaves a row, and nothing retires it while its app keeps running.
            Rows retired in step 1 this cycle are not past the cutoff yet.
         3. Delete ``app_manifests`` rows of apps not in ``live_app_keys`` that nothing references
            anymore (``build_prune_removed_app_manifests_query``).
@@ -349,7 +351,7 @@ class DatabaseRetentionMixin:
         deleted_listener_cursor = await self.db.execute(
             """
             DELETE FROM listeners
-            WHERE retired_at IS NOT NULL AND retired_at < ?
+            WHERE (retired_at < ? OR removed_at < ?)
               AND NOT EXISTS (
                   SELECT 1 FROM executions
                   WHERE listener_id = listeners.id
@@ -363,7 +365,7 @@ class DatabaseRetentionMixin:
                     AND last_ts >= ?
               )
             """,
-            (cutoff, cutoff, cutoff),
+            (cutoff, cutoff, cutoff, cutoff),
         )
         # Same guard for scheduled_jobs.
         deleted_job_cursor = await self.db.execute(
