@@ -73,6 +73,12 @@ describe("headlineFor", () => {
     expect(text.count).toBe("3 of 9 runs failed.");
   });
 
+  it("says a run that took too long timed out", () => {
+    const text = headline({ problem: { kind: "failed", entry: entry({ status: "timed_out" }) }, stopped: "Stopped." });
+
+    expect(sentenceText(text.detail)).toContain("water_if_dry timed out at 10:05:33 AM.");
+  });
+
   it.each([
     [{ total: 77, failed: 77 }, "All 77 runs failed."],
     [{ total: 2, failed: 2 }, "Both runs failed."],
@@ -100,11 +106,50 @@ describe("headlineFor", () => {
     );
   });
 
+  it("says a stopped app is stopped before the failure it stopped with, without the alarm", () => {
+    const failed = entry({ status: "error", error_type: "KeyError", error_message: "lamp" });
+    const text = headline({
+      problem: { kind: "failed", entry: failed },
+      runs: { total: 9, failed: 3 },
+      stopped: "Stopped.",
+    });
+
+    expect(text).toMatchObject({ tone: "neutral", title: "Stopped.", count: "3 of 9 runs failed." });
+    expect(text.detail[0]).toEqual({ code: "water_if_dry" });
+    expect(sentenceText(text.detail)).toBe("water_if_dry failed at 10:05:33 AM. KeyError: lamp.");
+  });
+
+  it("does the same for a stopped app's refused call", () => {
+    const text = headline({ problem: { kind: "refused", call: rejected, entry: null }, stopped: "Stopped." });
+
+    expect(text).toMatchObject({ tone: "neutral", title: "Stopped." });
+    expect(sentenceText(text.detail)).toContain("Home Assistant refused a call at 10:05:33 AM.");
+  });
+
+  it("still leads with a stopped app that can't start", () => {
+    const text = headline({
+      notWorking: { title: "Needs a Hassette restart.", message: null },
+      problem: { kind: "failed", entry: entry({ status: "error" }) },
+      stopped: "Stopped.",
+    });
+
+    expect(text).toMatchObject({ tone: "bad", title: "Needs a Hassette restart." });
+  });
+
   it("says what ran last when nothing went wrong", () => {
-    const text = headline({ lastRun: { name: "copy_offsite", ts: TS }, stopped: "It's stopped." });
+    const text = headline({ lastRun: { name: "copy_offsite", ts: TS } });
 
     expect(text).toMatchObject({ tone: "good", title: "No failures in the last 24 hours." });
-    expect(sentenceText(text.detail)).toBe("It's stopped. copy_offsite was the last to run, at 10:05:33 AM.");
+    expect(sentenceText(text.detail)).toBe("copy_offsite was the last to run, at 10:05:33 AM.");
+  });
+
+  it("leads with a stopped app being stopped when nothing went wrong either", () => {
+    const text = headline({ lastRun: { name: "copy_offsite", ts: TS }, stopped: "Stopped." });
+
+    expect(text).toMatchObject({ tone: "neutral", title: "Stopped." });
+    expect(sentenceText(text.detail)).toBe(
+      "No failures in the last 24 hours. copy_offsite was the last to run, at 10:05:33 AM.",
+    );
   });
 });
 

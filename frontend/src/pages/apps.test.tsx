@@ -570,4 +570,20 @@ describe("AppsPage", () => {
     const { findByTestId } = renderPage();
     expect((await findByTestId("apps-load-error")).textContent).toMatch(/telemetry unavailable/i);
   });
+
+  it("keeps the apps it has when a refresh fails, and says so", async () => {
+    serveApps(actingEntry);
+    const queryClient = createTestQueryClient();
+    const { findByTestId, getByTestId } = renderWithAppState(<AppsPage />, {
+      ...STATE_WITH_RESTART_EPOCH,
+      queryClient,
+    });
+    await findByTestId("apps-list");
+
+    server.use(http.get(APP_GRID_URL, () => HttpResponse.json({ detail: "db down" }, { status: 503 })));
+    await act(() => queryClient.invalidateQueries());
+
+    expect((await findByTestId("apps-refresh-error")).textContent).toMatch(/refresh the apps. Telemetry unavailable/);
+    expect(getByTestId("apps-list").textContent).toContain("Stair lights");
+  });
 });

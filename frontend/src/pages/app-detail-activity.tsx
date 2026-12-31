@@ -2,7 +2,7 @@
 
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { ChevronRight } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import type { ReactNode } from "react";
 import { Link } from "wouter";
 
 import { type AppRun, getTimeline, getTimelineCounts, type TimelineEntry, type TimelineShow } from "@/api/endpoints";
@@ -28,17 +28,14 @@ import { type EntityName, isFailedRun, type Sentence, triggerSentence } from "@/
 
 import {
   type ActivityRow,
-  activityRows,
-  findOpened,
-  findRun,
   type Opened,
-  openedRow,
   type PinnedRun,
   rowsByDay,
   type RunEntry,
-  withPinned,
+  type ShownRun,
 } from "./app-detail-activity-model";
 import { hasLosses, removedHistoryText } from "./app-detail-model";
+import { isSettled, useOpenedRows } from "./app-detail-opened-rows";
 import { FailureRepeats, QuickRepeats } from "./app-detail-repeats";
 import { OpenedMiss, OpenedRun } from "./app-detail-run";
 
@@ -196,38 +193,32 @@ function RunSummary({ runs, trigger, instance, nowMs, open }: RunSummaryProps) {
 
 interface OpenedRowProps {
   row: Extract<ActivityRow, { kind: "run" }>;
-  scopeKey: string;
+  shown: ShownRun | null;
+  onShow: (shown: ShownRun | null) => void;
   nowMs: number;
   /** What opens for one run. */
   children: (entry: RunEntry) => ReactNode;
 }
 
-/** What opens under a row of runs: the only one, or a stepper through them. */
-function OpenedRow({ row: { runs }, scopeKey, nowMs, children }: OpenedRowProps) {
-  const [first] = runs;
-  if (first.repeats) {
-    return (
-      <FailureRepeats key={scopeKey} latest={first} nowMs={nowMs}>
-        {children}
-      </FailureRepeats>
-    );
-  }
-  if (runs.length > 1) {
-    return (
-      <QuickRepeats runs={runs} nowMs={nowMs}>
-        {children}
-      </QuickRepeats>
-    );
-  }
-  return children(first);
+/** What opens under a row of runs: one of them, with a stepper through the rest. */
+function OpenedRow({ row: { runs }, children, ...rest }: OpenedRowProps) {
+  return runs[0].repeats ? (
+    <FailureRepeats latest={runs[0]} {...rest}>
+      {children}
+    </FailureRepeats>
+  ) : (
+    <QuickRepeats runs={runs} {...rest}>
+      {children}
+    </QuickRepeats>
+  );
 }
 
 interface RowsProps {
   rows: ActivityRow[];
-  /** The time range. A new one has other failures to step through, so stepping starts over. */
-  scopeKey: string;
-  openKeys: readonly string[];
+  /** The open rows, by row key. */
+  openRows: ReadonlyMap<string, Opened>;
   onToggle: (row: ActivityRow) => void;
+  onShow: (row: ActivityRow, shown: ShownRun | null) => void;
   name: EntityName;
   attributes: ReadonlyMap<number, string>;
   nowMs: number;
@@ -235,7 +226,7 @@ interface RowsProps {
   allInstances: boolean;
 }
 
-function Rows({ rows, scopeKey, openKeys, onToggle, name, attributes, nowMs, appKey, allInstances }: RowsProps) {
+function Rows({ rows, openRows, onToggle, onShow, name, attributes, nowMs, appKey, allInstances }: RowsProps) {
   const attributeOf = ({ kind, id }: RunEntry["run"]["handler"]) =>
     kind === "handler" ? (attributes.get(id) ?? null) : null;
 
@@ -267,7 +258,7 @@ function Rows({ rows, scopeKey, openKeys, onToggle, name, attributes, nowMs, app
             </div>
           );
         }
-        const open = openKeys.includes(row.key);
+        const open = openRows.has(row.key);
         if (row.kind === "miss") {
           const { handler, instance_name: instance } = row.entry;
           return (
@@ -313,7 +304,12 @@ function Rows({ rows, scopeKey, openKeys, onToggle, name, attributes, nowMs, app
               />
             }
           >
-            <OpenedRow row={row} scopeKey={scopeKey} nowMs={nowMs}>
+            <OpenedRow
+              row={row}
+              shown={openRows.get(row.key)?.shown ?? null}
+              onShow={(shown) => onShow(row, shown)}
+              nowMs={nowMs}
+            >
               {openedRun}
             </OpenedRow>
           </OpenRow>
@@ -333,6 +329,8 @@ interface ActivityProps {
   onFilter: (filters: Partial<ActivityFilters>) => void;
   /** Its row starts open. With no filter picked it's listed even when the list leaves it out, as for an older run. */
   pinned: PinnedRun | null;
+  /** `pinned` is settled for the time range, rather than still loading or the previous range's. */
+  pinnedSettled: boolean;
   allInstances: boolean;
 }
 
@@ -345,6 +343,7 @@ export function Activity({
   filters,
   onFilter,
   pinned,
+  pinnedSettled,
   allInstances,
 }: ActivityProps) {
   const { handler, show, search } = filters;
@@ -384,17 +383,17 @@ export function Activity({
 
   const unfiltered = handler === null && show.length === 0 && !query;
   const listed: TimelineEntry[] = timeline.data?.pages.flatMap((page) => page.entries) ?? [];
-  const { entries, openId } = withPinned(listed, pinned, unfiltered);
-  const rows = activityRows(entries, name);
-  const pinnedRow = openId ? findRun(rows, openId) : null;
-  // `undefined` until the reader opens or closes a row; until then the pinned run is the open one.
-  const [picks, setPicks] = useState<Opened[] | undefined>(undefined);
-  const opened = picks ?? (pinnedRow ? [openedRow(pinnedRow)] : []);
-  const openKeys = opened.flatMap((pick) => findOpened(rows, pick) ?? []);
-  const toggle = (row: ActivityRow) => {
-    const others = opened.filter((pick) => findOpened(rows, pick) !== row.key);
-    setPicks(openKeys.includes(row.key) ? others : [...opened, openedRow(row)]);
-  };
+  const { rows, openRows, toggle, showRun } = useOpenedRows({
+    listed,
+    pinned,
+    addPinned: unfiltered,
+    name,
+    scopeKey: scope.key.join(),
+    settled: pinnedSettled && timeline.data !== undefined && isSettled(timeline),
+    since: scope.since,
+    // The server lists every match of a search.
+    folded: !query,
+  });
 
   const handlers = counts.data?.handlers ?? [];
   const picked = handlers.filter((entry) => handler === null || entry.handler_method === handler);
@@ -432,14 +431,16 @@ export function Activity({
 
   const attributes = watchedAttributes(lines);
 
+  const readError = timeline.isError && (
+    <ErrorAlert data-testid="activity-error">Couldn't read the activity: {timeline.error.message}</ErrorAlert>
+  );
   let list: ReactNode;
-  if (timeline.isError) {
-    list = <ErrorAlert data-testid="activity-error">Couldn't read the activity: {timeline.error.message}</ErrorAlert>;
-  } else if (!timeline.data) {
-    list = <Spinner />;
+  if (!timeline.data) {
+    list = readError || <Spinner />;
   } else {
     list = (
       <>
+        {readError && <div className="mb-3">{readError}</div>}
         {/* Unfiltered, a list of only starts and restarts speaks for itself. */}
         {!found && (!unfiltered || rows.length === 0) && (
           <NothingMatches>
@@ -451,9 +452,9 @@ export function Activity({
             <DayHeading>{day}</DayHeading>
             <Rows
               rows={dayRows}
-              scopeKey={scope.key.join()}
-              openKeys={openKeys}
+              openRows={openRows}
               onToggle={toggle}
+              onShow={showRun}
               name={name}
               attributes={attributes}
               nowMs={nowMs}

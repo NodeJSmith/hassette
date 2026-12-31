@@ -104,14 +104,9 @@ export function AppsPage() {
 
   if (gridLoading) return <Spinner />;
 
-  if (gridError) {
-    const isUnavailable = gridError instanceof ApiError && gridError.status === 503;
-    return (
-      <ErrorAlert data-testid="apps-load-error">
-        {isUnavailable ? "Telemetry unavailable — the database is unreachable." : gridError.message}
-      </ErrorAlert>
-    );
-  }
+  const unavailable = gridError instanceof ApiError && gridError.status === 503;
+  const errorText = unavailable ? "Telemetry unavailable — the database is unreachable." : gridError?.message;
+  if (gridError && !data) return <ErrorAlert data-testid="apps-load-error">{errorText}</ErrorAlert>;
 
   const nowMs = Date.now();
   const items = (data?.apps ?? []).map((entry) => toAppItem(entry, appStatus));
@@ -148,6 +143,11 @@ export function AppsPage() {
         <ReloadChangedButton className={MAIN_PILL_CLASS} />
         <ReloadAllButton className={PILL_CLASS} />
       </PageTitle>
+      {gridError && (
+        <div className="mb-3">
+          <ErrorAlert data-testid="apps-refresh-error">Couldn’t refresh the apps. {errorText}</ErrorAlert>
+        </div>
+      )}
       <Headline tone={headline.tone} title={headline.title} detail={detail}>
         {headline.problems.length > 0 && (
           <ul className="mt-3 mb-0 grid list-none gap-1 p-0 text-[17px]" data-testid="apps-problems">
