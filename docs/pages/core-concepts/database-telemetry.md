@@ -205,7 +205,7 @@ Failed reads change the web UI until the database recovers:
 
 ### A Database That Can't Be Used {#set-aside}
 
-When SQLite reports the file as damaged while Hassette opens it, or a newer version of Hassette changed its format, Hassette moves the file to `hassette.db.set-aside` in the same folder, with its `-wal` file if there is one. It then starts a new database and logs a WARNING that names both paths. Only one copy is kept: the next file set aside replaces it. The copy doesn't count toward `max_size_mb`, and you can delete it.
+When SQLite reports the file as damaged while Hassette opens it, or a newer version of Hassette changed its format, Hassette moves the file to `hassette.db.set-aside` in the same folder, with its `-wal` file if there is one. It then starts a new database and logs a WARNING that names both paths. Only one copy is kept: the next file set aside replaces it. The copy doesn't count toward `max_size_mb`, and you can delete it, along with `hassette.db.set-aside-wal` if that's there.
 
 After a rollback, the copy holds the history from before it. Once you've upgraded again, these commands put it back in place of the current history. The runs recorded since the rollback are lost, and rows older than `retention_days` are deleted at the next start.
 
