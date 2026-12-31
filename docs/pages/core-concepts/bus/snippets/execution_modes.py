@@ -184,23 +184,3 @@ class DoorApp(App[AppConfig]):
         new: D.StateNew[states.BinarySensorState],
     ):
         await self.api.call_service("lock", "lock", entity_id="lock.front")
-
-
-# Migration: restore pre-1.0 concurrent behavior
-
-class ReadingApp(App[AppConfig]):
-    async def on_initialize(self):
-        # --8<-- [start:migrating_parallel]
-        self.bus.on_state_change(
-            "sensor.outdoor_temperature",
-            handler=self.record_reading,
-            name="temp_readings",
-            mode="parallel",  # opt back into pre-1.0 concurrent behavior
-        )
-        # --8<-- [end:migrating_parallel]
-
-    async def record_reading(
-        self,
-        new: D.StateNew[states.SensorState],
-    ):
-        self.logger.info("Reading settled at %s", new.value)

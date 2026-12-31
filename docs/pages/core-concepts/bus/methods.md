@@ -15,7 +15,7 @@ $ hassette listener --app bus_handler_app
 └────┴──────────────────┴───────────────────────────┴────────────┴──────────────────────┴───────┴────┴──────┴─────┴──────┘
 ```
 
-A missing row doesn't prove the registration never ran. The row can still be pending, or missing because its write failed or was skipped, which Hassette logs as a framework ERROR. See [Registration IDs and telemetry rows](../../operating/index.md#registration-ids-and-telemetry-rows).
+A missing row can also mean its write is still pending or failed (see [Registration IDs and telemetry rows](../../operating/index.md#registration-ids-and-telemetry-rows)).
 
 ## Shared Parameters
 
@@ -81,10 +81,10 @@ Annotating a handler parameter with one of these [`D`](#helper-modules-d-c-and-p
 | `D.MaybeStateNew[T]` | New state object or `None` if not present. |
 | `D.MaybeStateOld[T]` | Previous state object or `None` if not present. |
 | `D.EntityId` | Entity ID string. Raises if absent. |
-| `D.MaybeEntityId` | Entity ID string or missing-value sentinel. |
+| `D.MaybeEntityId` | Entity ID string, or the falsy [`MISSING_VALUE`](dependency-injection.md#identity-extractors). Test it with `if entity_id:`. |
 | `D.EntityIds` | The entity ID in a list. Useful for service calls, which can target several. |
 | `D.Domain` | Domain string (e.g., `"light"`). Raises if absent. |
-| `D.MaybeDomain` | Domain string or missing-value sentinel. |
+| `D.MaybeDomain` | Domain string, or the falsy `MISSING_VALUE`. |
 | `D.TypedStateChangeEvent[T]` | Full event with new/old states converted to type `T`. |
 | `D.EventContext` | HA event context (user_id, parent_id, etc.). |
 
@@ -100,7 +100,7 @@ Fire only after the state has held for a set duration:
 --8<-- "pages/core-concepts/bus/snippets/methods/on_state_change.py:duration"
 ```
 
-Fire only on a specific state transition:
+Fire on every change whose new value matches, here any reading above 25:
 
 ```python
 --8<-- "pages/core-concepts/bus/snippets/methods/on_state_change.py:changed_to"
@@ -128,7 +128,7 @@ Fires when a specific attribute of an entity changes. `entity_id` accepts glob p
 | `immediate` | `bool` | `False` | Fires with the current attribute value on registration. Not supported with glob patterns. |
 | `duration` | `float \| None` | `None` | Fires only after the attribute has held the value for N seconds. Not supported with glob patterns. |
 
-`changed_from` and `changed_to` compare the **attribute value**, not the entity's main state string. They accept the same forms as in `on_state_change`, with the same [literal coercion](predicate-reference.md#literal-coercion): a string literal compares exactly, a bool or number literal converts a string attribute value first, and `C.Exact` opts out.
+`changed_from` and `changed_to` compare the **attribute value**, not the entity's main state string.
 
 `changed=False` fires on every state event for the entity, even when the monitored attribute did not change. `on_state_change` with `changed=False` provides that broader behavior.
 
@@ -168,7 +168,7 @@ No `changed`, `changed_from`, `changed_to`, `immediate`, or `duration` parameter
 |---|---|
 | `D.EntityIds` | Every ID in the call's `entity_id`, as a list. Entities reached through an area, device or label aren't listed. Raises if the call has no `entity_id`. |
 | `D.EntityId` | The one entity ID the call targets. Raises if absent, or if the call targets several. |
-| `D.MaybeEntityId` | The one entity ID, or missing-value sentinel. Raises if the call targets several. |
+| `D.MaybeEntityId` | The one entity ID, or the falsy `MISSING_VALUE`. Raises if the call targets several. |
 | `D.EventContext` | HA event context. |
 
 ## `on_service_registered(domain, service)`
@@ -224,7 +224,7 @@ Three shorthands cover Home Assistant starting, stopping, and restarting.
 | `on_homeassistant_stop(handler, ...)` | `on_call_service("homeassistant", "stop", ...)` |
 | `on_homeassistant_restart(handler, ...)` | `on_call_service("homeassistant", "restart", ...)` |
 
-All three accept `handler`, `where`, `kwargs`, `name`, `on_error`, and the [shared parameters](#shared-parameters) (`debounce`, `throttle`, `once`, `timeout`, `timeout_disabled`, `mode`, `backpressure`, `if_exists`).
+All three accept `handler`, `where`, `kwargs`, `name`, `on_error`, and the [shared parameters](#shared-parameters).
 
 `on_homeassistant_start` runs its handler when HA finishes starting and Hassette saw it happen. The event has empty `payload.data`. The handler does not run when:
 
@@ -250,7 +250,7 @@ Subscribes to any raw event topic string.
 | `topic` | `str` | — | The event topic to subscribe to: an exact topic string or a glob pattern, such as `"hass.event.state_changed.light.*"`. |
 | `where` | `Predicate \| Sequence[Predicate] \| None` | `None` | Additional predicates. |
 
-`on()` does not support `immediate`, `duration`, `changed`, `changed_from`, or `changed_to`. All shared timing parameters (`debounce`, `throttle`, `once`, `timeout`, `timeout_disabled`) are accepted. Internal topics used by Hassette shorthands (WebSocket events, app state events) are also accessible via `on()` for raw topic access.
+`on()` does not support `immediate`, `duration`, `changed`, `changed_from`, or `changed_to`. All shared timing parameters (`debounce`, `throttle`, `once`, `timeout`, `timeout_disabled`) are accepted.
 
 ## `wait_for(topic)`
 
@@ -273,16 +273,14 @@ Returns the matching `Event[Any]`.
 
 Raises `asyncio.TimeoutError` when no matching event arrives within `timeout` seconds. Raises `asyncio.CancelledError` when the underlying listener is removed before a match — Bus shutdown, or an explicit `Subscription.cancel()` reaching the same registration.
 
-`wait_for` only matches events dispatched *after* the call is awaited. An entity that already reports the target value when `wait_for` starts does not resolve the wait — only a subsequent event does. [`self.states.get()`](../states/index.md#direct-entity-access) reads an entity's current state from Hassette's local cache, which covers the "already true" case; call it first when "already true or wait" is the desired behavior.
+`wait_for` only matches events dispatched after it starts running, either awaited directly or scheduled with `asyncio.create_task`. An entity that already reports the target value when `wait_for` starts does not resolve the wait — only a subsequent event does. [`self.states.get()`](../states/index.md#direct-entity-access) reads an entity's current state from Hassette's local cache, which covers the "already true" case; call it first when "already true or wait" is the desired behavior.
 
 Unlike the other registration methods, `wait_for` is `async` and must be awaited. Without `await`, the call returns a coroutine instead of an `Event`, and Python logs `coroutine was never awaited` when it's garbage-collected.
 
 !!! warning "`wait_for` holds resources for the entire wait — prefer a finite `timeout`"
-    A pending `wait_for` ties up shared resources until it resolves, times out, or is cancelled. Three cases matter:
+    Nothing caps how many handlers can wait at once. A `mode="parallel"` handler starts another wait each time it fires, so waits pile up when the target event never comes. With `timeout=None`, a wait the handler is awaiting lasts until the handler's own [timeout](#shared-parameters) cancels it. Hassette logs a WARNING when many waits are pending.
 
-    - **Memory.** A handler waiting in `wait_for` doesn't count toward `max_concurrent_dispatches`, so nothing caps how many can wait. A `mode="parallel"` handler starts another wait each time its event fires, so waits pile up when the target event never comes. With `timeout=None`, a wait the handler is awaiting lasts until the handler's own [timeout](#shared-parameters) (10 minutes by default) cancels it, and a wait in a task the handler no longer awaits lasts until a match or app shutdown. A short `timeout` clears them sooner. Hassette logs a WARNING when many waits are pending.
-    - **Sync worker threads.** `self.bus.sync.wait_for(topic, timeout=None)` pins one of the small, fixed `SyncExecutor` pool threads. The thread stays pinned until an event matches or the listener is removed, for example at app shutdown. Once every thread is waiting, new non-async handlers pile up behind them and can stop event delivery, including the events the waits need. Always use a finite `timeout` from sync code.
-    - **Shutdown race.** `wait_for` registers its listener when its task first runs. If `remove_all_listeners()` runs before that task has run, the listener misses the sweep. The wait then stays pending until it times out or a later step of the app's shutdown cancels the task. The window is extremely narrow in practice.
+    From sync code, always use a finite `timeout`. `self.bus.sync.wait_for` holds one of a small number of worker threads. Once every thread is waiting, event delivery can stop, including the events the waits need.
 
 ### Composition Recipes
 
@@ -296,28 +294,25 @@ The `wait_for` task starts *before* the service call, then the caller awaits it 
 --8<-- "pages/core-concepts/bus/snippets/methods/wait_for.py:arm_before_fire"
 ```
 
-The ordering matters. `asyncio.create_task` schedules `wait_for`, which registers its listener synchronously the first time its task runs. That first run is already queued on the event loop when `call_service` sends its message, so the listener exists before Home Assistant's reply or the triggering event can be dispatched.
+The ordering matters: the listener exists before Home Assistant can answer the call, so a fast response isn't missed.
 
 #### Confirm started, then wait for idle
 
-Media players and similar entities sit in an idle-like state most of the time, so the target state a caller wants to wait for is frequently the *current* state too. A single `wait_for(where=P.StateTo("idle"))` armed right after calling `media_play` can resolve against a state_changed event that still reports `"idle"` — a refresh or attribute-only update that carries the pre-play value — well before playback has actually finished. That event is real, dispatched after registration, and matches the predicate; it just isn't the one the automation is waiting for. The after-registration guarantee described above protects against the literal pre-existing state, not against a *different* idle event that arrives before the action completes.
+Media players and similar entities are idle most of the time. An update that still reports `"idle"` can arrive just after `media_play`, so a single wait for idle can end before playback starts.
 
-The fix is two waits instead of one: confirm the entity left idle (proof the action actually started), then wait for it to return:
+Use two waits: confirm the entity left idle, then wait for it to return.
 
 ```python
 --8<-- "pages/core-concepts/bus/snippets/methods/wait_for.py:two_stage"
 ```
 
-The first `wait_for` uses `~P.StateTo("idle")` — anything other than idle — armed before the service call, same arm-before-fire ordering as above. Once that resolves, the entity is confirmed off idle, so the second `wait_for(where=P.StateTo("idle"))` is now waiting on a transition that can only mean the action actually finished, not a stray restatement of the pre-existing value.
-
-!!! note "Waiting only for idle can resolve before playback starts"
-    Skipping the first stage was the original production failure this primitive was built to prevent: a media-player automation that called `media_play` and immediately waited for `"idle"` resolved instantly against the not-yet-changed state, and the rest of the automation ran before playback had even started.
+The first wait, `~P.StateTo("idle")`, matches anything other than idle and is armed before the service call.
 
 ## App and Connection Events
 
 ### `on_app_state_changed` and shorthands
 
-`on_app_state_changed` fires when any app instance transitions to a new [`ResourceStatus`][hassette.ResourceStatus]. An instance reports `STARTING` when its initialization begins, then `RUNNING`, `STOPPING`, `STOPPED` or `FAILED`. A failed instance that is started again reports `NOT_STARTED` first. Each event's `previous_status` is the status the instance held just before. A `FAILED` event whose instance can't be started again until Hassette restarts (its teardown may have left work running) carries that reason in `needs_restart` (a `NeedsRestartInfo` from `hassette.schemas`); every other event has `needs_restart=None`. Two shorthands cover the most common cases.
+`on_app_state_changed` fires when any app instance transitions to a new [`ResourceStatus`][hassette.ResourceStatus]. An instance reports `STARTING` when its initialization begins, then `RUNNING`, `STOPPING`, `STOPPED` or `FAILED`. The handler can take the whole event as `event: HassetteAppStateEvent` (from `hassette.events`). Its `event.payload.data` holds `app_key`, `instance_name`, `status` and `previous_status`. When a `FAILED` instance can't be started again until Hassette restarts, its `needs_restart` holds the reason. Two shorthands cover the most common cases.
 
 ```python
 --8<-- "pages/core-concepts/bus/snippets/methods/on_app_events.py:app_state_changed"
@@ -332,19 +327,17 @@ The first `wait_for` uses `~P.StateTo("idle")` — anything other than idle — 
 `on_app_running(app_key=...)` delegates to `on_app_state_changed(status=ResourceStatus.RUNNING)`.
 `on_app_stopping(app_key=...)` delegates to `on_app_state_changed(status=ResourceStatus.STOPPING)`.
 
-Both shorthands accept `on_error` and forward it to `on_app_state_changed`.
-
-An app's handler for its own `STOPPING` event isn't guaranteed to run. Hassette sends the event, then shuts the app down without waiting for handlers. That shutdown removes the app's listeners and cancels its running handlers. The handler may finish, be cancelled partway, or never start. An app's own cleanup belongs in [`on_shutdown`](../apps/lifecycle.md#shutdown), which Hassette waits for up to a time limit. Subscribing to `STOPPING` suits watching other apps.
+An app's handler for its own `STOPPING` event may be cancelled partway or never start. An app's own cleanup belongs in [`on_shutdown`](../apps/lifecycle.md#shutdown). Subscribing to `STOPPING` suits watching other apps.
 
 ### `on_websocket_connected` and `on_websocket_disconnected`
 
-Fire when the Hassette WebSocket connection to Home Assistant opens or closes. The two alternate, starting with connected: every `websocket_disconnected` follows its own `websocket_connected`. `websocket_connected` means a connection was established, not that it is still up. A connection that drops while Hassette is announcing it still produces both events, back to back. One that drops before the announcement starts produces neither.
+Fire when the Hassette WebSocket connection to Home Assistant opens or closes. `websocket_connected` means a connection was established, not that it is still up. Every `websocket_disconnected` follows its own `websocket_connected`.
 
 ```python
 --8<-- "pages/core-concepts/bus/snippets/methods/on_app_events.py:websocket"
 ```
 
-Both methods accept `handler`, `where`, `kwargs`, `name`, `on_error`, and the [shared parameters](#shared-parameters) (`debounce`, `throttle`, `once`, `timeout`, `timeout_disabled`, `mode`, `backpressure`, `if_exists`). Both delegate to `on()` internally.
+Both methods accept `handler`, `where`, `kwargs`, `name`, `on_error`, and the [shared parameters](#shared-parameters).
 
 ### `on_hassette_service_status` and shorthands
 
@@ -356,15 +349,15 @@ Nothing restarts a failed service in-process. A required service's failure stops
 --8<-- "pages/core-concepts/bus/snippets/methods/on_service_events.py:service"
 ```
 
-All four accept `handler`, `where`, `kwargs`, `name`, `on_error`, and the [shared parameters](#shared-parameters) (`debounce`, `throttle`, `once`, `timeout`, `timeout_disabled`, `mode`, `backpressure`, `if_exists`).
+All four accept `handler`, `where`, `kwargs`, `name`, `on_error`, and the [shared parameters](#shared-parameters).
 
-A service reports `FAILED` when its startup, a shutdown hook, or its `serve()` method (the loop that does the service's ongoing work) fails. It reports `CRASHED` when a [`FatalError`][hassette.exceptions.FatalError] escapes `serve()`. When a required service's `serve()` loop fails, Hassette also publishes a `CRASHED` event for it, because the failure ends the process. That event is best-effort: shutdown has already begun, so a handler may not get to run. A required service that raises `FatalError` can send `CRASHED` twice: this event and its own. [Service States](../../internals/index.md#service-states) has the full state diagram.
+A service reports `FAILED` when its startup, a shutdown hook, or its `serve()` method (the loop that does the service's ongoing work) fails. It reports `CRASHED` when a [`FatalError`][hassette.exceptions.FatalError] escapes `serve()`. A required service's failure ends the process, so a handler for it may not get to run. [Service States](../../internals/index.md#service-states) has the full state diagram.
 
 ## Error Handling
 
 ### App-level handler
 
-`bus.on_error(handler)` registers a fallback called when any listener on the bus raises — either in the handler itself or in a `where=` predicate. This call is synchronous — no `await` needed. The handler receives a [`BusErrorContext`][hassette.bus.error_context.BusErrorContext]. Error handlers, including those for `where=` predicates, run in the owner bucket of the listener that failed. The app's shutdown cancels them, and their failures name the app.
+`bus.on_error(handler)` registers a fallback called when any listener on the bus raises — either in the handler itself or in a `where=` predicate. This call is synchronous — no `await` needed. The handler receives a [`BusErrorContext`][hassette.bus.error_context.BusErrorContext].
 
 ```python
 --8<-- "pages/core-concepts/bus/snippets/handlers/bus_error_handler_app.py"
@@ -382,7 +375,7 @@ A service reports `FAILED` when its startup, a shutdown hook, or its `serve()` m
 
 | Field | Type | Description |
 |---|---|---|
-| `exception` | `BaseException` | The raised exception, with `__traceback__` chain intact. A handler that awaited another resource's `initialize()` or `shutdown()` and failed with it gets a [`ResourceFailedError`][hassette.exceptions.ResourceFailedError]; its `original` is the exception that actually failed. |
+| `exception` | `BaseException` | The raised exception, with `__traceback__` chain intact. |
 | `traceback` | `str` | Full formatted traceback string. Always non-empty. |
 | `topic` | `str` | The topic the event matched on. For a glob subscription this is normally the concrete topic, such as `hass.event.state_changed.light.kitchen_main`, not the registered pattern. |
 | `listener_name` | `str` | Human-readable listener identity string. |
@@ -414,7 +407,7 @@ Every registration method requires `name=`. The parameter has no default, so omi
 --8<-- "pages/core-concepts/bus/snippets/bus_registration_identity.py:registration_identity"
 ```
 
-The `name` forms a natural key together with the app identifier, instance name, and topic. The instance name tells apart [multiple instances](../apps/configuration.md#multiple-instances) of one app class, each configured by its own `[[hassette.apps.<key>.config]]` block. Two registrations with the same name on the same topic within a session raise `DuplicateListenerError`. Across sessions (app restart), the same name and topic performs an upsert — Hassette persists listener metadata to a local SQLite [database](../database.md), and the existing record is updated, not duplicated.
+The `name` forms a natural key together with the app identifier, instance name, and topic. The instance name tells apart [multiple instances](../apps/configuration.md#multiple-instances) of one app class, each configured by its own `[[hassette.apps.<key>.config]]` block. After a restart, the same name and topic continue the same listener's history. [Idempotent registration](#idempotent-registration) covers what happens when a name is used twice.
 
 ### Synchronous completion
 
@@ -439,7 +432,7 @@ Listener names must be unique per app instance and topic. Registering a second l
 | Value | Behavior |
 |---|---|
 | `"error"` (default) | Raises `DuplicateListenerError` when a listener with the same name and topic already exists. |
-| `"skip"` | Returns the existing subscription when the new registration's configuration matches. Raises `ValueError` naming the changed fields when configurations differ. Two listeners match when they share the same handler, filter predicate, timing options (`once`, `debounce`, `throttle`, `timeout`, `timeout_disabled`), execution `mode`, `backpressure`, handler kwargs, per-registration error handler, and entity settings (`duration`, `immediate`, and the tracked attribute). The returned subscription is the same live handle as the original registrant's — cancelling it removes the listener for all holders. |
+| `"skip"` | Returns the existing subscription when the new registration's configuration matches. Raises `ValueError` naming the changed fields when it differs. The returned subscription is shared, so cancelling it removes the listener for every holder. |
 | `"replace"` | Cancels the existing listener and registers the new one. The new configuration does not need to match the old one. |
 
 `if_exists` matters most in `on_initialize`, which re-runs on app reload.
@@ -454,15 +447,10 @@ Listener names must be unique per app instance and topic. Registering a second l
 --8<-- "pages/core-concepts/bus/snippets/bus_idempotent_registration.py:replace_registration"
 ```
 
-**Key shape: bus vs. scheduler.** The bus resolves `if_exists` per `(name, topic)` — the same name on a different topic is a different listener and does not collide. The scheduler resolves `if_exists` per `name` alone, because job names are unique across the scheduler regardless of trigger type. `if_exists="skip"` on the bus is safe to use when registering the same handler on multiple topics under different names; `if_exists="replace"` on the bus targets exactly the `(name, topic)` pair, not all listeners sharing that name.
+Names are per topic: the same name on a different topic is a different listener. Scheduler job names are unique across all of an app instance's jobs.
 
-!!! note "Filter comparison limits under `skip`"
-    Lambdas and closures compare by identity, not by value. Re-registering "the same" filter built from a fresh lambda reports drift and raises under `if_exists="skip"`. Use a named function or a built-in predicate (from `P.*`) for stable comparison. `if_exists="replace"` is not affected by this constraint.
-
-    Conversely, literal filter values compare with `==`, so values Python treats as equal across bool, int and float (`True` and `1`, `False` and `0`) are not drift. Changing a condition from `True` to `1` (in `where=` or a `P.*` predicate) keeps the old listener under `skip`, even though `1` matches different events. Use `if_exists="replace"` when you make that kind of change.
-
-!!! note "Once-listeners and `if_exists`"
-    `once=True` listeners participate in name+topic collision tracking like durable listeners. Two `once=True` registrations with the same name and topic raise `DuplicateListenerError` by default. Pass `if_exists="skip"` or `if_exists="replace"` to control the behavior explicitly.
+!!! note "A fresh lambda never matches under `skip`"
+    Lambdas and closures compare by identity, so re-registering the same filter built from a fresh lambda raises under `if_exists="skip"`. Use a named function, a built-in predicate (from `P.*`), or `if_exists="replace"`.
 
 ## See Also
 
