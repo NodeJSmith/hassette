@@ -31,7 +31,7 @@ import { AppsTable, searchText } from "./apps-table";
 export const FAILED_PART_RETRY_MS = 30_000;
 /**
  * How the grid follows finished runs: once they pause, and at least this often while they keep coming. The response
- * carries two runs per app, so it isn't refetched on every run. Status changes don't wait for it: they arrive over
+ * carries up to two runs per instance, so it isn't refetched on every run. Status changes don't wait for it: they arrive over
  * the WebSocket.
  */
 export const GRID_REFRESH_DEBOUNCE_MS = 2000;

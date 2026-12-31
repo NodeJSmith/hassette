@@ -244,7 +244,7 @@ export function AppDetailPage({ params }: Props) {
   };
 
   const statuses = lines.map((line) => ({ name: line.name, method: line.method, ...lineStatus(line) }));
-  const lastRun = statuses
+  const latestRunner = statuses
     .flatMap((status) => (status.lastRun === null ? [] : [{ name: status.name, ts: status.lastRun }]))
     .sort((a, b) => b.ts - a.ts)[0];
   const notWorking = notWorkingOf(manifest, state, live);
@@ -257,7 +257,7 @@ export function AppDetailPage({ params }: Props) {
       notWorking,
       problem,
       runs: statuses.find(({ method }) => method === problem?.entry?.run.handler.handler_method) ?? null,
-      lastRun: lastRun ?? null,
+      lastRun: latestRunner ?? null,
       stopped: stoppedReason(manifest, state),
       range,
     },
@@ -273,7 +273,8 @@ export function AppDetailPage({ params }: Props) {
   }
 
   const linkedRun = linked.data ? runEntry(appKey, linked.data, registrations) : null;
-  const pinned = execId ? linkedRun : (problem?.entry ?? null);
+  const pinnedEntry = execId ? linkedRun : (problem?.entry ?? null);
+  const pinned = pinnedEntry && { entry: pinnedEntry, byLink: execId !== undefined };
   const linkedGone = execId !== undefined && !linked.isPending && !linked.isError && !linkedRun;
 
   const tabs = [
@@ -370,7 +371,6 @@ export function AppDetailPage({ params }: Props) {
               filters={filters}
               onFilter={setFilters}
               pinned={pinned}
-              pinnedByLink={execId !== undefined}
               allInstances={allInstances}
             />
           </>

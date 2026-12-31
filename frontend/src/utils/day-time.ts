@@ -44,6 +44,11 @@ export function dayAndTime(ts: number, nowMs: number): string {
   return `${dayLabel(ts, nowMs)} ${clockTime(ts)}`;
 }
 
+/** The time in a column of times: "4:14 PM" today, else with its day. */
+export function listTime(ts: number, nowMs: number): string {
+  return dayName(ts, nowMs) === "Today" ? clockTime(ts) : dayAndTime(ts, nowMs);
+}
+
 /** The time as it reads inside a sentence: "today at 3:12 AM", "yesterday at 9:00 PM", "on Dec 24 at 5:10 PM". */
 export function momentText(ts: number, nowMs: number, time: string = clockTime(ts)): string {
   return `${dayName(ts, nowMs) === "Earlier" ? "on " : ""}${dayAtTime(ts, nowMs, time)}`;

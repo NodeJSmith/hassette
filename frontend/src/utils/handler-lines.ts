@@ -308,9 +308,7 @@ export function lineSentence({ listeners, jobs }: HandlerLine, name: EntityName)
   if (schedules.length > MAX_NAMED_SUBJECTS) clauses.push([`On ${schedules.length} schedules`]);
   else clauses.push(...schedules);
   if (manual.length > 0) {
-    clauses.push([
-      manual.length > 1 ? `When you start one of its ${manual.length} jobs by hand` : "When you start it by hand",
-    ]);
+    clauses.push([manual.length > 1 ? `When one of ${manual.length} jobs is started by hand` : "When started by hand"]);
   }
 
   return clauses.flatMap((clause, index) => (index === 0 ? clause : [", or ", ...lowerFirstUnlessName(clause)]));

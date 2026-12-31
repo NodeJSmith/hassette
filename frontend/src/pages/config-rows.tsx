@@ -77,16 +77,16 @@ function SettingDetails({ setting }: { setting: Setting }) {
 }
 
 function SettingValue({ setting }: { setting: Setting }) {
-  const { value, standard, source, pending, atDefault } = setting;
+  const { value, standard, source, pending, setToDefault } = setting;
   return (
     <>
       <SettingText text={value} />
       {pending ? (
         <SettingNote tone="warn">{pending.next} after a restart</SettingNote>
       ) : (
-        source && !atDefault && standard !== null && <SettingNote>Default: {standard}</SettingNote>
+        source && !setToDefault && standard !== null && <SettingNote>Default: {standard}</SettingNote>
       )}
-      {source && atDefault && !pending && <SettingNote>Also set {sourceText(source)}</SettingNote>}
+      {source && setToDefault && !pending && <SettingNote>Also set {sourceText(source)}</SettingNote>}
     </>
   );
 }

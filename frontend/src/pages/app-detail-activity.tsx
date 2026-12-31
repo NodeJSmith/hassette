@@ -30,11 +30,10 @@ import {
   type ActivityRow,
   activityRows,
   findRun,
-  foldedStatuses,
+  type PinnedRun,
   rowsByDay,
   type RunEntry,
-  runKey,
-  sameFailure,
+  withPinned,
 } from "./app-detail-activity-model";
 import { FailureRepeats, QuickRepeats } from "./app-detail-repeats";
 import { OpenedMiss, OpenedRun } from "./app-detail-run";
@@ -68,6 +67,7 @@ export function isShow(value: string): value is TimelineShow {
   return SHOW_OPTIONS.some((option) => option.value === value);
 }
 
+/** `OPENED_INDENT` lines opened rows up with the text column, so change the two together. */
 const ROW_CLASS =
   "grid-cols-[108px_14px_minmax(0,1fr)_auto_16px] items-baseline gap-x-3.5 px-2 py-2.5 max-mobile:grid-cols-[10px_minmax(0,1fr)_16px] max-mobile:gap-x-2.5";
 
@@ -118,7 +118,8 @@ function RowSummary({ ts, mark, title, line, flag, open }: RowSummaryProps) {
   );
 }
 
-const HandlerName = ({ method }: { method: string }) => <b className="font-semibold">{lastDotSegment(method)}</b>;
+/** The handler as a row's title, which is bold. In a sentence it's `HandlerName`, in code font. */
+const HandlerTitle = ({ method }: { method: string }) => <b className="font-semibold">{lastDotSegment(method)}</b>;
 
 /** What a run's handler did, beyond its name: nothing for one that finished. */
 function resultWords(run: AppRun, count: number): string | null {
@@ -154,7 +155,7 @@ function RunSummary({ runs, trigger, instance, nowMs, open }: RunSummaryProps) {
   const total = runs.reduce((sum, entry) => sum + entry.run.call_count, 0);
   const count = repeats?.count ?? runs.length;
   const result = resultWords(run, count);
-  const called = total === 0 ? "made no calls" : `made ${pluralize(total, "call")}`;
+  const calls = total === 0 ? "no calls" : pluralize(total, "call");
 
   let mark: Mark = "good";
   let flag: ReactNode = null;
@@ -174,7 +175,7 @@ function RunSummary({ runs, trigger, instance, nowMs, open }: RunSummaryProps) {
       open={open}
       title={
         <>
-          <HandlerName method={handler.handler_method} />
+          <HandlerTitle method={handler.handler_method} />
           {result && <> {failed ? <Flag tone="bad">{result}</Flag> : result}</>}
           {!failed && count > 1 && ` ×${count}`}
           {instance && <span className="text-[var(--look-ink-dim)]"> {instance}</span>}
@@ -182,13 +183,41 @@ function RunSummary({ runs, trigger, instance, nowMs, open }: RunSummaryProps) {
       }
       line={
         <>
-          <SentenceText sentence={trigger} />. {repeats ? `The latest ${called}` : `M${called.slice(1)}`}
+          <SentenceText sentence={trigger} />. {repeats ? "The latest made" : "Made"} {calls}
           {repeats && `. First ${whenWords(repeats.first_ts, nowMs)}`}
         </>
       }
       flag={flag}
     />
   );
+}
+
+interface OpenedRowProps {
+  row: Extract<ActivityRow, { kind: "run" }>;
+  scopeKey: string;
+  nowMs: number;
+  /** What opens for one run. */
+  children: (entry: RunEntry) => ReactNode;
+}
+
+/** What opens under a row of runs: the only one, or a stepper through them. */
+function OpenedRow({ row: { runs }, scopeKey, nowMs, children }: OpenedRowProps) {
+  const [first] = runs;
+  if (first.repeats) {
+    return (
+      <FailureRepeats key={scopeKey} latest={first} nowMs={nowMs}>
+        {children}
+      </FailureRepeats>
+    );
+  }
+  if (runs.length > 1) {
+    return (
+      <QuickRepeats runs={runs} nowMs={nowMs}>
+        {children}
+      </QuickRepeats>
+    );
+  }
+  return children(first);
 }
 
 interface RowsProps {
@@ -265,20 +294,6 @@ function Rows({ rows, scopeKey, openKeys, onToggle, name, attributes, nowMs, app
           );
         }
         const [first] = row.runs;
-        let opened = openedRun;
-        if (first.repeats) {
-          opened = (latest) => (
-            <FailureRepeats key={scopeKey} latest={latest} nowMs={nowMs}>
-              {openedRun}
-            </FailureRepeats>
-          );
-        } else if (row.runs.length > 1) {
-          opened = () => (
-            <QuickRepeats runs={row.runs} nowMs={nowMs}>
-              {openedRun}
-            </QuickRepeats>
-          );
-        }
         return (
           <OpenRow
             key={row.key}
@@ -296,7 +311,9 @@ function Rows({ rows, scopeKey, openKeys, onToggle, name, attributes, nowMs, app
               />
             }
           >
-            {opened(first)}
+            <OpenedRow row={row} scopeKey={scopeKey} nowMs={nowMs}>
+              {openedRun}
+            </OpenedRow>
           </OpenRow>
         );
       })}
@@ -312,10 +329,8 @@ interface ActivityProps {
   nowMs: number;
   filters: ActivityFilters;
   onFilter: (filters: Partial<ActivityFilters>) => void;
-  /** A run that's listed whatever the list leaves out: the one a link named, else the one the headline is about. */
-  pinned: RunEntry | null;
-  /** The pinned run came from a link, so it gets its own row even when a folded one stands for it. */
-  pinnedByLink: boolean;
+  /** Its row starts open. With no filter picked it's listed even when the list leaves it out, as for an older run. */
+  pinned: PinnedRun | null;
   allInstances: boolean;
 }
 
@@ -328,7 +343,6 @@ export function Activity({
   filters,
   onFilter,
   pinned,
-  pinnedByLink,
   allInstances,
 }: ActivityProps) {
   const { handler, show, search } = filters;
@@ -368,19 +382,9 @@ export function Activity({
 
   const unfiltered = handler === null && show.length === 0 && !query;
   const listed: TimelineEntry[] = timeline.data?.pages.flatMap((page) => page.entries) ?? [];
-  const isPinned = (entry: TimelineEntry): entry is RunEntry =>
-    entry.type === "run" &&
-    pinned !== null &&
-    (runKey(entry.run) === runKey(pinned.run) || (!pinnedByLink && sameFailure(entry, pinned)));
-  let pinnedEntry = listed.find(isPinned) ?? null;
-  if (pinned && unfiltered && !pinnedEntry) {
-    const after = listed.findIndex((entry) => entry.ts < pinned.ts);
-    listed.splice(after === -1 ? listed.length : after, 0, pinned);
-    pinnedEntry = pinned;
-  }
-  const rows = activityRows(listed, name, foldedStatuses(show, query));
-  const pinnedId = pinnedEntry?.run.execution.execution_id;
-  const defaultOpen = pinnedId ? findRun(rows, pinnedId) : null;
+  const { entries, openId } = withPinned(listed, pinned, unfiltered);
+  const rows = activityRows(entries, name);
+  const defaultOpen = openId ? findRun(rows, openId) : null;
   // `undefined` until the reader opens or closes a row; until then the pinned run is the open one.
   const [openRows, setOpenRows] = useState<string[] | undefined>(undefined);
   const openKeys = openRows ?? (defaultOpen ? [defaultOpen] : []);

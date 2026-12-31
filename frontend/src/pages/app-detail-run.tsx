@@ -24,8 +24,13 @@ const TARGETS_SHOWN = 5;
 const SETTLING_SECONDS = 30;
 const SETTLING_REFETCH_MS = 3000;
 
+/**
+ * Lines up what opens under an Activity row with the row's text. It's the row's padding, its columns before the text and
+ * the gaps after them: 8 + 108 + 14 + 14 + 14 px, and on a phone 8 + 10 + 10 px.
+ */
+export const OPENED_INDENT = "ms-[158px] max-mobile:ms-[28px]";
 const OPENED_CLASS =
-  "grid grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)] gap-x-9 gap-y-5 pt-1 pb-[22px] ps-[158px] pe-2 text-sm max-mobile:grid-cols-1 max-mobile:ps-[28px]";
+  "grid grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)] gap-x-9 gap-y-5 pt-1 pb-[22px] pe-2 text-sm max-mobile:grid-cols-1";
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (

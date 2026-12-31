@@ -1,13 +1,13 @@
-import { ChevronRight } from "lucide-react";
 import type { ReactNode } from "react";
 import { Link } from "wouter";
 
+import { ChevronCell, CLICKABLE, ClickableTable } from "@/components/new-look/clickable-table";
 import { Dot, type DotTone } from "@/components/new-look/dot";
 import { Panel } from "@/components/new-look/panel";
-import { ROW_COVER, useRowLink } from "@/components/new-look/row";
+import { useRowLink } from "@/components/new-look/row";
 import { Called, Flag, HandlerName } from "@/components/new-look/run-text";
 import { cn } from "@/lib/utils";
-import { clockTime, dayAndTime, dayName, whenInSentence } from "@/utils/day-time";
+import { clockTime, dayName, listTime, whenInSentence } from "@/utils/day-time";
 import { nameList } from "@/utils/format";
 import { calledParts, type EntityName, isFailedRun, sentenceText, triggerSentence } from "@/utils/run-description";
 
@@ -25,7 +25,7 @@ const BLOCK_REASONS: Record<string, ReactNode> = {
 function problemText(detail: ProblemDetail, name: EntityName): ReactNode {
   switch (detail.kind) {
     case "needs_restart":
-      return "Restart Hassette to recover it";
+      return "Restart Hassette to recover";
     case "blocked":
       return detail.reason && (BLOCK_REASONS[detail.reason] ?? detail.reason);
     case "not_started":
@@ -113,52 +113,40 @@ export function searchText(item: AppItem, name: EntityName): string {
 
 const STATE_TONES: Record<AppState, DotTone> = { problems: "bad", running: "good", stopped: "idle" };
 
-const CELL_CLASS = "px-2 py-[9px] align-baseline max-mobile:p-0";
-/** Text sits above the row's link, so it can be selected. */
-const TEXT_CLASS = "relative";
-
 function LineRow({ item, line, name, nowMs }: { item: AppItem; line: AppLine; name: EntityName; nowMs: number }) {
   const { link, onRowClick } = useRowLink();
   const isInstance = line.instance !== null;
-  const own = isInstance || item.instances.length === 0;
-  const tone = own ? (line.problem?.tone ?? null) : problemTone(item);
+  // An app's own line above its instances' lines: it counts them and takes their worst color.
+  const isGroup = !isInstance && item.instances.length > 0;
+  const tone = isGroup ? problemTone(item) : (line.problem?.tone ?? null);
   const flags = line.problem?.flags ?? [];
   const at = actionTime(line);
   const title = line.instance ?? item.name;
   return (
     <tr
       className={cn(
-        ROW_COVER.row,
+        CLICKABLE.row,
         "hover:bg-[var(--look-hover)]",
-        "max-mobile:grid max-mobile:grid-cols-[minmax(0,1fr)_auto_18px] max-mobile:gap-x-2.5 max-mobile:gap-y-0.5 max-mobile:px-1.5 max-mobile:py-2",
         !isInstance && "border-t border-[var(--look-line)] first:border-t-0",
       )}
       data-testid={isInstance ? `app-row-${item.appKey}-${line.instance}` : `app-row-${item.appKey}`}
       onClick={onRowClick}
     >
-      <td
-        className={cn(
-          CELL_CLASS,
-          ROW_COVER.firstCell,
-          "w-[26%] [overflow-wrap:anywhere] max-mobile:w-auto",
-          isInstance && "ps-7 max-mobile:ps-5",
-        )}
-      >
+      <td className={cn(CLICKABLE.cell, CLICKABLE.firstCell, "w-[26%]", isInstance && "ps-7 max-mobile:ps-5")}>
         <Link
           ref={link}
           href={line.href}
           aria-label={isInstance ? `${item.name}, ${line.instance}` : item.name}
-          className={ROW_COVER.cover}
+          className={CLICKABLE.cover}
         />
-        <span data-row-text className={cn(TEXT_CLASS, !isInstance && "font-semibold")}>
-          {title}
-        </span>
+        <span className={cn(CLICKABLE.text, !isInstance && "font-semibold")}>{title}</span>
       </td>
-      <td className={cn(CELL_CLASS, "w-[19%] max-mobile:w-auto")}>
+      <td className={cn(CLICKABLE.cell, "w-[19%] max-mobile:w-auto")}>
         <span className="flex items-baseline gap-2">
           <Dot tone={tone ?? STATE_TONES[line.state]} className="size-[9px]" />
-          <span data-row-text className={cn(TEXT_CLASS, line.state === "stopped" && "text-[var(--look-ink-dim)]")}>
-            {(flags.length === 0 || !own) && (tone ? <Flag tone={tone}>{line.label}</Flag> : line.label)}
+          <span className={cn(CLICKABLE.text, line.state === "stopped" && "text-[var(--look-ink-dim)]")}>
+            {/* Flags take the label's place, except beside a count of instances. */}
+            {(flags.length === 0 || isGroup) && (tone ? <Flag tone={tone}>{line.label}</Flag> : line.label)}
             {flags.map((flag) => (
               <span key={flag.text} className="block">
                 <Flag tone={flag.tone}>{flag.text}</Flag>
@@ -169,32 +157,26 @@ function LineRow({ item, line, name, nowMs }: { item: AppItem; line: AppLine; na
       </td>
       <td
         className={cn(
-          CELL_CLASS,
+          CLICKABLE.cell,
           "text-[var(--look-ink-dim)] max-mobile:col-start-1 max-mobile:row-start-2",
           isInstance && "max-mobile:ps-5",
         )}
       >
-        {(own || line.problem) && (
-          <span data-row-text className={TEXT_CLASS}>
+        {(!isGroup || line.problem) && (
+          <span className={CLICKABLE.text}>
             <LastAction line={line} name={name} nowMs={nowMs} />
           </span>
         )}
       </td>
       <td
         className={cn(
-          CELL_CLASS,
+          CLICKABLE.cell,
           "text-end whitespace-nowrap text-[var(--look-ink-dim)] max-mobile:col-span-2 max-mobile:col-start-2 max-mobile:row-start-2",
         )}
       >
-        {at !== null && (
-          <span data-row-text className={TEXT_CLASS}>
-            {dayName(at, nowMs) === "Today" ? clockTime(at) : dayAndTime(at, nowMs)}
-          </span>
-        )}
+        {at !== null && <span className={CLICKABLE.text}>{listTime(at, nowMs)}</span>}
       </td>
-      <td className={cn(CELL_CLASS, "w-[26px] max-mobile:col-start-3 max-mobile:row-start-1 max-mobile:w-auto")}>
-        <ChevronRight size={16} className="inline text-[var(--look-ink-dim)]" aria-hidden="true" />
-      </td>
+      <ChevronCell />
     </tr>
   );
 }
@@ -209,32 +191,18 @@ interface AppsTableProps {
 
 /** Every app in one list, with a line for each instance of an app that has several. */
 export function AppsTable({ items, state, name, nowMs }: AppsTableProps) {
-  const HEAD_CLASS = "px-2 py-2.5 text-start text-sm font-semibold text-[var(--look-ink-dim)]";
   return (
     <Panel testId="apps-table">
-      <div className={ROW_COVER.wrapper}>
-        <table className="w-full border-collapse max-mobile:block">
-          <thead className="border-b border-[var(--look-edge)] max-mobile:sr-only">
-            <tr>
-              <th className={HEAD_CLASS}>App</th>
-              <th className={HEAD_CLASS}>Status</th>
-              <th className={HEAD_CLASS}>Last action</th>
-              <th className={cn(HEAD_CLASS, "text-end")}>When</th>
-              <td />
-            </tr>
-          </thead>
-          <tbody className="max-mobile:block">
-            {items.flatMap((item) => [
-              <LineRow key={item.appKey} item={item} line={item.line} name={name} nowMs={nowMs} />,
-              ...item.instances
-                .filter((line) => state === null || line.state === state)
-                .map((line) => (
-                  <LineRow key={`${item.appKey} ${line.instance}`} item={item} line={line} name={name} nowMs={nowMs} />
-                )),
-            ])}
-          </tbody>
-        </table>
-      </div>
+      <ClickableTable heads={["App", "Status", "Last action", "When"]}>
+        {items.flatMap((item) => [
+          <LineRow key={item.appKey} item={item} line={item.line} name={name} nowMs={nowMs} />,
+          ...item.instances
+            .filter((line) => state === null || line.state === state)
+            .map((line) => (
+              <LineRow key={`${item.appKey} ${line.instance}`} item={item} line={line} name={name} nowMs={nowMs} />
+            )),
+        ])}
+      </ClickableTable>
     </Panel>
   );
 }

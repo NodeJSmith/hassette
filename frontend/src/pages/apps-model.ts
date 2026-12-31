@@ -84,9 +84,11 @@ interface Cause {
 
 /** Failures and refused calls, for one line. */
 interface Trouble {
-  /** Failed runs, newest instance first. */
+  /** The latest failure of each instance that had one, newest first. */
   errors: LastError[];
+  /** How many runs failed. */
   failures: number;
+  /** The latest refused call of each instance that made one, newest first. */
   refused: RefusedCall[];
 }
 
@@ -100,21 +102,27 @@ function startCause(
   live: LiveAppStatus,
   instance: AppInstance | undefined,
   status: Status,
-  query: string | null,
+  /** The instance its link picks. */
+  linkInstance: string | null,
 ): Cause | null {
   const restart = appNeedsRestart(live, { ...app, instances: instance ? [instance] : [] });
   if (restart.count > 0) {
-    return startProblem(app, "Needs restart", { kind: "needs_restart", reason: restart.flag?.reason ?? "" }, query);
+    return startProblem(
+      app,
+      "Needs restart",
+      { kind: "needs_restart", reason: restart.flag?.reason ?? "" },
+      linkInstance,
+    );
   }
   if (!DOWN_STATUSES.has(status)) return null;
-  return startProblem(app, "Didn't start", { kind: "not_started", ...startFailure(live, app, instance) }, query);
+  return startProblem(app, "Didn't start", { kind: "not_started", ...startFailure(live, app, instance) }, linkInstance);
 }
 
 function blockedCause(app: AppSummary): Cause {
   return startProblem(app, "Blocked", { kind: "blocked", reason: app.block_reason ?? null }, null);
 }
 
-function failureCause(app: AppSummary, { errors, failures }: Trouble, several: boolean): Cause | null {
+function failureCause(app: AppSummary, { errors, failures }: Trouble, isInstanceLine: boolean): Cause | null {
   if (failures === 0) return null;
   const error = errors.length > 0 ? errors[0] : null;
   const handler = error?.handler ?? null;
@@ -129,13 +137,13 @@ function failureCause(app: AppSummary, { errors, failures }: Trouble, several: b
     at: error?.ts ?? null,
     href: handler
       ? handlerPath(app.app_key, urlKindFor(handler.kind), handler.id, {
-          instance: several ? handler.instance_name : null,
+          instance: isInstanceLine ? handler.instance_name : null,
         })
       : appDetailPath(app.app_key),
   };
 }
 
-function refusedCause(app: AppSummary, { refused }: Trouble, several: boolean): Cause | null {
+function refusedCause(app: AppSummary, { refused }: Trouble, isInstanceLine: boolean): Cause | null {
   if (refused.length === 0) return null;
   const [{ call, handler }] = refused;
   const count = refused.reduce((total, entry) => total + (entry.count ?? 1), 0);
@@ -146,9 +154,9 @@ function refusedCause(app: AppSummary, { refused }: Trouble, several: boolean): 
     href:
       handler && call.execution_id
         ? executionPath(app.app_key, urlKindFor(handler.kind), handler.id, call.execution_id, {
-            instance: several ? handler.instance_name : null,
+            instance: isInstanceLine ? handler.instance_name : null,
           })
-        : appDetailPath(app.app_key, undefined, { instance: several ? call.instance_name : null }),
+        : appDetailPath(app.app_key, undefined, { instance: isInstanceLine ? call.instance_name : null }),
   };
 }
 
@@ -182,9 +190,9 @@ function runsIn(result: AppRunResult | null | undefined): AppRun[] {
   return result?.run ? [result.run, ...result.other_instances] : [];
 }
 
-function runHref(appKey: string, run: AppRun, several: boolean): string {
+function runHref(appKey: string, run: AppRun, isInstanceLine: boolean): string {
   const { kind, id, instance_name: instanceName } = run.handler;
-  const query = { instance: several ? instanceName : null };
+  const query = { instance: isInstanceLine ? instanceName : null };
   const executionId = run.execution.execution_id;
   return executionId
     ? executionPath(appKey, urlKindFor(kind), id, executionId, query)
@@ -202,21 +210,21 @@ interface LineInput {
 }
 
 function lineFor({ app, activity, status, instance, start, trouble }: LineInput): AppLine {
-  const several = instance !== null;
-  const during = [failureCause(app, trouble, several), refusedCause(app, trouble, several)].filter(
+  const isInstanceLine = instance !== null;
+  const during = [failureCause(app, trouble, isInstanceLine), refusedCause(app, trouble, isInstanceLine)].filter(
     (cause) => cause !== null,
   );
   // What an app or instance did before it was stopped needs nobody's attention now.
   const stopped = NOT_RUNNING.has(status) && start === null;
   const problem = stopped ? null : problemFrom([...(start ? [start] : []), ...during]);
   const ownRun = (runs: AppRun[]) =>
-    (several ? runs.find((run) => run.handler.instance_name === instance) : runs[0]) ?? null;
+    (isInstanceLine ? runs.find((run) => run.handler.instance_name === instance) : runs[0]) ?? null;
   const run = ownRun(runsIn(activity.last_action)) ?? ownRun(runsIn(activity.newest_run));
   let state: AppState = stopped ? "stopped" : "running";
   if (problem) state = "problems";
   let href = appDetailPath(app.app_key, undefined, { instance });
   if (problem) href = problem.href;
-  else if (run && !stopped) href = runHref(app.app_key, run, several);
+  else if (run && !stopped) href = runHref(app.app_key, run, isInstanceLine);
   return {
     instance,
     state,
@@ -266,13 +274,15 @@ export function toAppItem({ app, activity }: AppGridEntry, live: LiveAppStatus):
       },
     });
   });
-  return { ...base, line: severalLine({ app, activity, status, trouble }, lines), instances: lines };
+  const running = instances.filter((instance) => statusOf(instance) === "running").length;
+  return { ...base, line: severalLine({ app, activity, status, trouble }, lines, running), instances: lines };
 }
 
 /** The app's own line above its instances: how many run, and any problem that's none of theirs. */
 function severalLine(
   { app, activity, status, trouble }: Pick<LineInput, "app" | "activity" | "status" | "trouble">,
   lines: readonly AppLine[],
+  running: number,
 ): AppLine {
   const names = new Set(lines.map((line) => line.instance));
   // Recorded by an instance since renamed or removed, or not tied to one.
@@ -299,7 +309,6 @@ function severalLine(
       refused: trouble.refused.filter((entry) => !names.has(entry.call.instance_name)),
     },
   });
-  const running = lines.filter((line) => line.label === STATUS_WORDS.running).length;
   let label = running === lines.length ? `${running} running` : `${running} of ${lines.length} running`;
   if (own.state === "stopped") label = own.label;
   return {

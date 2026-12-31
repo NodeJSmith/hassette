@@ -1,6 +1,6 @@
 /** Turns timeline entries into App Detail's Activity rows: which ones get a row, and which share one. */
 
-import type { AppRun, TimelineEntry, TimelineShow } from "@/api/endpoints";
+import type { AppRun, TimelineEntry } from "@/api/endpoints";
 import { dayLabel } from "@/utils/day-time";
 import { type EntityName, isFailedRun, sentenceText, triggerSentence } from "@/utils/run-description";
 import { DOWN_STATUSES } from "@/utils/status";
@@ -25,15 +25,8 @@ export function runKey(run: AppRun): string {
   return execution.execution_id ?? `${execution.listener_id}-${execution.job_id}-${execution.execution_start_ts}`;
 }
 
-/** The run statuses the server lists once however often they repeat, as its `folded_statuses` decides it. */
-export function foldedStatuses(show: readonly TimelineShow[], search: string): ReadonlySet<string> {
-  if (search) return new Set();
-  const picks = (pick: TimelineShow) => show.length === 0 || show.includes(pick);
-  return new Set([picks("failed") ? "error" : null, picks("timed_out") ? "timed_out" : null].filter((s) => s !== null));
-}
-
 /** Whether two runs failed the same way, as the server's `fold_failures` decides it. */
-export function sameFailure(a: RunEntry, b: RunEntry): boolean {
+function sameFailure(a: RunEntry, b: RunEntry): boolean {
   return isFailedRun(a.run) && failureKey(a) === failureKey(b);
 }
 
@@ -111,26 +104,25 @@ function noteFor(entry: FrameworkEntry, restarts: readonly number[]): Omit<Note,
   }
 }
 
-/**
- * @param entries Newest first, as the timeline serves them.
- * @param folded The statuses the server folded, from `foldedStatuses`.
- */
-export function activityRows(
-  entries: readonly TimelineEntry[],
-  name: EntityName,
-  folded: ReadonlySet<string>,
-): ActivityRow[] {
+/** @param entries Newest first, as the timeline serves them. */
+export function activityRows(entries: readonly TimelineEntry[], name: EntityName): ActivityRow[] {
   // Only restarts that get a row of their own can stand for the status changes around them.
   const restarts = entries
     .filter((e) => e.type === "session_start" && typeof e.previous_stopped_at === "number")
     .map((e) => e.ts);
   const rows: ActivityRow[] = [];
   const keys = new Set<string>();
-  const failures = new Map<string, number>();
+  // Newest first, so what's left at the end is the oldest listed run of each failure.
+  const oldest = new Map<string, RunEntry>();
   for (const entry of entries) {
-    if (entry.type !== "run" || !isFailedRun(entry.run)) continue;
-    failures.set(failureKey(entry), (failures.get(failureKey(entry)) ?? 0) + 1);
+    if (entry.type === "run" && isFailedRun(entry.run)) oldest.set(failureKey(entry), entry);
   }
+  // One row of each failure is named by what it failed with, so it stays open when it fails again and when a search or
+  // filter changes whether the server folds it: the folded row, or else the one with the oldest listed run.
+  const rowKey = (entry: RunEntry): string => {
+    const failure = failureKey(entry);
+    return (entry.repeats || oldest.get(failure) === entry) && !keys.has(failure) ? failure : runKey(entry.run);
+  };
   for (const entry of entries) {
     if (entry.type === "write") continue;
     if (entry.type === "run") {
@@ -143,16 +135,12 @@ export function activityRows(
         sameRun(last.runs[0], entry, name)
       ) {
         last.runs.push(entry);
-        // Named by its oldest run, so the row stays open when another repeat arrives.
-        last.key = runKey(entry.run);
+        // Keyed by its oldest run, so the row stays open when another repeat arrives.
+        last.key = rowKey(entry);
+        keys.add(last.key);
         continue;
       }
-      // A folded failure's latest run changes each time it fails again, so what it failed with names the row. One
-      // that hasn't repeated yet is named the same way, so it stays open when it does. Where failures aren't folded,
-      // the next one gets a row of its own, so each is named by its run.
-      const failure = failureKey(entry);
-      const namesRow = entry.repeats || (folded.has(entry.run.execution.status) && failures.get(failure) === 1);
-      const key = namesRow && !keys.has(failure) ? failure : runKey(entry.run);
+      const key = rowKey(entry);
       keys.add(key);
       rows.push({ kind: "run", key, ts: entry.ts, runs: [entry] });
       continue;
@@ -167,6 +155,38 @@ export function activityRows(
     if (note) rows.push({ kind: "note", key: `${entry.type}-${entry.ts}-${rows.length}`, ts: entry.ts, ...note });
   }
   return rows;
+}
+
+/** The run Activity opens by itself: the one a link named, else the one the headline is about. */
+export interface PinnedRun {
+  entry: RunEntry;
+  /** A link named it, so it gets its own row even when a folded one stands for it. */
+  byLink: boolean;
+}
+
+/**
+ * Finds the pinned run among the listed entries. When it isn't there, `addMissing` lists it too, in its place by time.
+ *
+ * @returns The entries, and the id of the run whose row starts open: the pinned one, or the folded one that stands for it.
+ */
+export function withPinned(
+  entries: readonly TimelineEntry[],
+  pinned: PinnedRun | null,
+  addMissing: boolean,
+): { entries: readonly TimelineEntry[]; openId: string | null } {
+  if (!pinned) return { entries, openId: null };
+  const { entry: run, byLink } = pinned;
+  const standsForIt = (entry: TimelineEntry): entry is RunEntry =>
+    entry.type === "run" && (runKey(entry.run) === runKey(run.run) || (!byLink && sameFailure(entry, run)));
+  const found = entries.find(standsForIt);
+  if (found) return { entries, openId: found.run.execution.execution_id ?? null };
+  if (!addMissing) return { entries, openId: null };
+  const older = entries.findIndex((entry) => entry.ts < run.ts);
+  const at = older === -1 ? entries.length : older;
+  return {
+    entries: [...entries.slice(0, at), run, ...entries.slice(at)],
+    openId: run.run.execution.execution_id ?? null,
+  };
 }
 
 export function rowsByDay(rows: readonly ActivityRow[], nowMs: number): [string, ActivityRow[]][] {

@@ -14,6 +14,7 @@ import { whenWords } from "@/utils/day-time";
 import { isFailedRun } from "@/utils/run-description";
 
 import type { RunEntry } from "./app-detail-activity-model";
+import { OPENED_INDENT } from "./app-detail-run";
 
 const STEP_CLASS = cn(
   PILL_CLASS,
@@ -46,7 +47,12 @@ function Stepper({ entry, nth, stepFrom = nth, count, nowMs, onStep }: StepperPr
     </Button>
   );
   return (
-    <div className="ms-[158px] me-2 mt-0.5 mb-3 flex flex-wrap items-center justify-between gap-x-5 gap-y-2 border-y border-[var(--look-line)] py-2 max-mobile:ms-[28px]">
+    <div
+      className={cn(
+        OPENED_INDENT,
+        "me-2 mt-0.5 mb-3 flex flex-wrap items-center justify-between gap-x-5 gap-y-2 border-y border-[var(--look-line)] py-2",
+      )}
+    >
       <span aria-live="polite" data-testid="repeat-position">
         <b className="font-semibold">
           {isFailedRun(entry.run) ? "Failure" : "Run"} {nth} of {count}
@@ -91,9 +97,15 @@ export function FailureRepeats({ latest, nowMs, children }: RepeatsProps & { lat
   const [picked, setPicked] = useState<{ nth: number; from: string; since: number | null } | null>(null);
   const total = latest.repeats?.count ?? 1;
   const query = useQuery({
-    // The latest run is there to ask again, for the new count, when the failure repeats. `total` wouldn't do: in a
-    // sliding range it stays the same when an old failure drops out as a new one arrives.
-    queryKey: queryKeys.failureRepeat(picked?.from ?? "", picked?.nth ?? null, picked?.since ?? null, executionId),
+    // The latest run and `total` are there to ask again, for the new count, when the failure repeats. In a sliding
+    // range, `total` stays the same when an old failure drops out as a new one arrives. With overlapping runs, the
+    // latest stays the same when an earlier one fails after it.
+    queryKey: queryKeys.failureRepeat({
+      from: picked?.from ?? "",
+      nth: picked?.nth ?? null,
+      since: picked?.since ?? null,
+      refetchOn: { latestId: executionId ?? null, total },
+    }),
     queryFn: ({ signal }) => getFailureRepeat(picked?.from ?? "", picked?.nth ?? 1, picked?.since ?? null, signal),
     enabled: picked !== null,
     placeholderData: keepPreviousData,
@@ -115,7 +127,7 @@ export function FailureRepeats({ latest, nowMs, children }: RepeatsProps & { lat
         onStep={step}
       />
       {picked && query.isError ? (
-        <div className="ms-[158px] me-2 mb-3 max-mobile:ms-[28px]">
+        <div className={cn(OPENED_INDENT, "me-2 mb-3")}>
           <ErrorAlert>Couldn't read that run: {query.error.message}</ErrorAlert>
         </div>
       ) : (

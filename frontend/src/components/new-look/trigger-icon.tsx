@@ -10,13 +10,11 @@ const ICONS: Record<IconKind, { Icon: LucideIcon; tone: string }> = {
   timer: { Icon: RotateCw, tone: "bg-[var(--look-icon-timer-bg)] text-[var(--look-icon-timer)]" },
   none: { Icon: Ellipsis, tone: "bg-[var(--look-icon-none-bg)] text-[var(--look-icon-none)]" },
   warn: { Icon: TriangleAlert, tone: "bg-[var(--look-icon-warn-bg)] text-[var(--look-icon-warn)]" },
-  bad: { Icon: TriangleAlert, tone: "bg-[var(--look-icon-bad-bg)] text-[var(--look-icon-bad)]" },
 };
 
 /**
- * The colored icon that says what starts a handler, job or app row: an event, a button press or a start by hand, a
- * clock time or delay, a repeating interval. `warn` and `bad` replace it on a row with a problem. Decorative: the
- * row's text says the same.
+ * The colored icon that says what started the run a row is about: an event, a button press or a start by hand, a clock
+ * time or delay, a repeating interval. `warn` replaces it on a refused call. Decorative: the row's text says the same.
  */
 export function TriggerIcon({ kind }: { kind: IconKind }) {
   const { Icon, tone } = ICONS[kind];

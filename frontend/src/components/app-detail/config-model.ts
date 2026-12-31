@@ -84,7 +84,10 @@ function settingFrom(name: string, data: AppConfigData): AppSetting {
     return { instance: instance.instance_name, text, elsewhere };
   });
   const sources = data.instances.map((instance) => instance.sources[name]).filter(isSet);
+  // An instance that sent no value for the setting gave no sign of a change, so it counts as at the default. Autostart
+  // never has a value here: `set` below reads it from the app's entry.
   const atDefault =
+    name !== "autostart" &&
     node !== undefined &&
     "default" in node &&
     data.instances.every((instance) => !(name in instance.values) || sameValue(instance.values[name], node.default));

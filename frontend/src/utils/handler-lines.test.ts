@@ -119,7 +119,7 @@ describe("lineSentence", () => {
     });
 
     expect(sentenceFor([stateListener("light.desk")], [job])).toBe("When Desk lamp changes, or every 10 minutes");
-    expect(sentenceFor([], [createJob({ schedule_status: "manual" })])).toBe("When you start it by hand");
+    expect(sentenceFor([], [createJob({ schedule_status: "manual" })])).toBe("When started by hand");
   });
 });
 

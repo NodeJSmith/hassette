@@ -14,7 +14,7 @@ export type Sentence = SentencePiece[];
 /** An entity's friendly name, or its id when it has none. */
 export type EntityName = (entityId: string) => string;
 
-export type IconKind = "event" | "press" | "clock" | "timer" | "none" | "warn" | "bad";
+export type IconKind = "event" | "press" | "clock" | "timer" | "none" | "warn";
 
 /** Entity domains whose change means someone pressed or used something. Their state is only a timestamp. */
 export const PRESS_DOMAINS: ReadonlySet<string> = new Set(["event", "button", "input_button"]);

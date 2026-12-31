@@ -46,8 +46,6 @@
   --look-icon-none-bg: #eceef2;
   --look-icon-warn: #7d4e00;
   --look-icon-warn-bg: #fbe3b0;
-  --look-icon-bad: #a32a20;
-  --look-icon-bad-bg: #f9cfca;
   --look-raise: 0 1px 2px rgb(38 56 96 / 0.1), 0 8px 24px rgb(38 56 96 / 0.09);
   --look-raise-small: 0 1px 2px rgb(38 56 96 / 0.12);
   --look-font: "Schibsted Grotesk", system-ui, sans-serif;
@@ -97,8 +95,6 @@
   --look-icon-none-bg: #3a4254;
   --look-icon-warn: #ffdc94;
   --look-icon-warn-bg: #6b4d10;
-  --look-icon-bad: #ffc6c0;
-  --look-icon-bad-bg: #7a2c27;
   --look-raise: 0 0 0 1px #2a3858, 0 8px 24px rgb(0 0 0 / 0.28);
   --look-raise-small: none;
 }

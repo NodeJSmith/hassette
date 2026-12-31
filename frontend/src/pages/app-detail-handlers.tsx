@@ -1,18 +1,17 @@
-import { ChevronRight } from "lucide-react";
 import { Fragment, type MouseEvent, type ReactNode, useId } from "react";
 
 import { type AppRun, type JobData, triggerJob } from "@/api/endpoints";
+import { ChevronCell, CLICKABLE, ClickableTable } from "@/components/new-look/clickable-table";
 import { Dot } from "@/components/new-look/dot";
 import { PILL_CLASS } from "@/components/new-look/new-look-page";
 import { Panel } from "@/components/new-look/panel";
-import { ROW_COVER } from "@/components/new-look/row";
 import { Called, Flag, SentenceText } from "@/components/new-look/run-text";
 import { TEXT_LINK_CLASS } from "@/components/new-look/text-link";
 import { Button } from "@/components/ui/button";
 import { useAsyncAction } from "@/hooks/use-async-action";
 import { useRunNowFeedback } from "@/hooks/use-run-now-feedback";
 import { cn } from "@/lib/utils";
-import { clockTime, dayAndTime, dayName, nextRunAt } from "@/utils/day-time";
+import { listTime, nextRunAt } from "@/utils/day-time";
 import { parseSourceLocation, pluralize } from "@/utils/format";
 import {
   firstSourceLocation,
@@ -226,11 +225,6 @@ function LastRun({ status, run, lastRunsFailed, name, allInstances }: LastRunPro
   );
 }
 
-const HEAD_CLASS = "px-2 py-2.5 text-start text-sm font-semibold text-[var(--look-ink-dim)]";
-const CELL_CLASS = "px-2 py-[9px] align-baseline max-mobile:p-0";
-/** Text sits above the row's button, so it can be selected. */
-const TEXT_CLASS = "relative";
-
 /** A name from code that wraps after an underscore rather than in the middle of a word. */
 function BreakableName({ name }: { name: string }) {
   return name.split(/(?<=_)/).map((part, index) => (
@@ -252,8 +246,8 @@ function LineRow({
   const { name, nowMs } = rest;
   const status = lineStatus(line);
   const run = lastRuns?.find((last) => last.handler.handler_method === line.method);
-  // The counts' last run may be a skipped one, later than the run whose calls are shown.
-  const lastRun = run?.execution.execution_start_ts ?? status.lastRun;
+  // The time goes with the run whose calls are shown. The counts' last run may be a skipped one, later than it.
+  const shownAt = run?.execution.execution_start_ts ?? status.lastRun;
   const open = picked === line.method;
   const detailsId = useId();
   const nextRun = Math.min(...line.jobs.map((job) => job.next_run ?? Infinity));
@@ -267,71 +261,57 @@ function LineRow({
     <>
       <tr
         className={cn(
-          ROW_COVER.row,
+          CLICKABLE.row,
           "border-t border-[var(--look-line)] first:border-t-0",
-          "max-mobile:grid max-mobile:grid-cols-[minmax(0,1fr)_auto_18px] max-mobile:gap-x-2.5 max-mobile:gap-y-0.5 max-mobile:px-1.5 max-mobile:py-2",
           open ? "bg-[var(--look-accent-bg)]" : "hover:bg-[var(--look-hover)]",
         )}
         data-testid={`handler-line-${line.name}`}
         onClick={onClick}
       >
-        <td
-          className={cn(
-            CELL_CLASS,
-            ROW_COVER.firstCell,
-            "w-[24%] [overflow-wrap:anywhere] max-mobile:w-auto max-mobile:col-span-2",
-          )}
-        >
+        <td className={cn(CLICKABLE.cell, CLICKABLE.firstCell, "w-[24%] max-mobile:col-span-2")}>
           <button
             type="button"
-            className={ROW_COVER.cover}
+            className={CLICKABLE.cover}
             aria-label={line.name}
             aria-expanded={open}
             aria-controls={open ? detailsId : undefined}
           />
-          <span className={cn(TEXT_CLASS, "font-semibold")}>
+          <span className={cn(CLICKABLE.text, "font-semibold")}>
             <BreakableName name={line.name} />
           </span>
         </td>
         <td
           className={cn(
-            CELL_CLASS,
+            CLICKABLE.cell,
             "w-[34%] text-pretty text-[var(--look-ink-dim)] max-mobile:col-span-full max-mobile:row-start-2 max-mobile:w-auto",
           )}
         >
-          <span className={TEXT_CLASS}>
+          <span className={CLICKABLE.text}>
             <SentenceText sentence={lineSentence(line, name)} />
           </span>
           {Number.isFinite(nextRun) && (
             <span className="block">
-              <span className={TEXT_CLASS}>Next {nextRunAt(nextRun, nowMs)}</span>
+              <span className={CLICKABLE.text}>Next {nextRunAt(nextRun, nowMs)}</span>
             </span>
           )}
         </td>
-        <td className={cn(CELL_CLASS, "text-[var(--look-ink-dim)] max-mobile:row-start-3")}>
-          <span className={cn(TEXT_CLASS, "block w-fit")}>
+        <td className={cn(CLICKABLE.cell, "text-[var(--look-ink-dim)] max-mobile:row-start-3")}>
+          <span className={cn(CLICKABLE.text, "block w-fit")}>
             <LastRun status={status} run={run} {...rest} />
           </span>
         </td>
         <td
           className={cn(
-            CELL_CLASS,
+            CLICKABLE.cell,
             "text-end whitespace-nowrap text-[var(--look-ink-dim)] max-mobile:col-span-2 max-mobile:col-start-2 max-mobile:row-start-3",
           )}
         >
-          {status.lastRun !== null && lastRun !== null && (
-            <span className={TEXT_CLASS}>
-              {dayName(lastRun, nowMs) === "Today" ? clockTime(lastRun) : dayAndTime(lastRun, nowMs)}
-            </span>
+          {/* Counts with no run say "No runs", even while an older run is still listed. */}
+          {status.lastRun !== null && shownAt !== null && (
+            <span className={CLICKABLE.text}>{listTime(shownAt, nowMs)}</span>
           )}
         </td>
-        <td className={cn(CELL_CLASS, "w-[26px] max-mobile:col-start-3 max-mobile:row-start-1 max-mobile:w-auto")}>
-          <ChevronRight
-            size={16}
-            className={cn("inline text-[var(--look-ink-dim)]", open && "rotate-90")}
-            aria-hidden="true"
-          />
-        </td>
+        <ChevronCell open={open} />
       </tr>
       {open && (
         <tr id={detailsId} className="bg-[var(--look-accent-bg)] max-mobile:block">
@@ -348,24 +328,11 @@ function LineRow({
 export function HandlerLines({ lines, ...rest }: HandlerLinesProps) {
   return (
     <Panel testId="handler-lines">
-      <div className={ROW_COVER.wrapper}>
-        <table className="w-full border-collapse max-mobile:block">
-          <thead className="border-b border-[var(--look-edge)] max-mobile:sr-only">
-            <tr>
-              <th className={HEAD_CLASS}>Handler or job</th>
-              <th className={HEAD_CLASS}>Trigger</th>
-              <th className={HEAD_CLASS}>Last run</th>
-              <th className={cn(HEAD_CLASS, "text-end")}>When</th>
-              <td />
-            </tr>
-          </thead>
-          <tbody className="max-mobile:block">
-            {lines.map((line) => (
-              <LineRow key={line.method} line={line} {...rest} />
-            ))}
-          </tbody>
-        </table>
-      </div>
+      <ClickableTable heads={["Handler or job", "Trigger", "Last run", "When"]}>
+        {lines.map((line) => (
+          <LineRow key={line.method} line={line} {...rest} />
+        ))}
+      </ClickableTable>
     </Panel>
   );
 }

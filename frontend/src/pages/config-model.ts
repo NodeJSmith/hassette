@@ -22,14 +22,14 @@ export interface Setting {
   source: SettingSource | null;
   pending: (PendingSetting & { next: string }) | null;
   /** Someone set it to what it would have been anyway. */
-  atDefault: boolean;
+  setToDefault: boolean;
   /** The only values it takes, or [] when it isn't limited to a few. */
   allowed: string[];
 }
 
 /** Someone set it to something else than its default, or a change to it is waiting for a restart. */
 export const isOverride = (setting: Setting): boolean =>
-  (setting.source !== null && !setting.atDefault) || setting.pending !== null;
+  (setting.source !== null && !setting.setToDefault) || setting.pending !== null;
 
 const isRecord = (value: unknown): value is ConfigRecord =>
   typeof value === "object" && value !== null && !Array.isArray(value);
@@ -96,8 +96,9 @@ export function settingsFrom(config: SystemConfig): Setting[] {
       standard: followed ? `${valueText(followed.value, ui)}${from}` : standardText(standard, ui),
       source: changed,
       pending: change ? { ...change, next: change.secret ? "A new value" : valueText(change.new_value, ui) } : null,
-      // One that follows another setting has no default of its own: set to the same value, it stops following.
-      atDefault: changed !== null && standard !== undefined && sameValue(value, standard),
+      // One that follows another setting has no default here: the server leaves out a default worked out by a
+      // `default_factory`. Set to the same value, it stops following, so it still counts as an override.
+      setToDefault: changed !== null && standard !== undefined && sameValue(value, standard),
       allowed: allowedValues(node),
     };
   });

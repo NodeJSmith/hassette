@@ -100,12 +100,12 @@ export function DiagnosticsPage() {
     parts,
   );
 
-  // Broken parts first, so the one that opens is a broken part when there is one.
-  const broken = parts
+  // Broken parts first, then ones that aren't ready, so the first of them opens.
+  const unhealthy = parts
     .filter((part) => part.level !== "good")
     .sort((a, b) => Number(b.level === "bad") - Number(a.level === "bad"));
   const rest = parts.filter((part) => part.level === "good");
-  const open = picked ?? broken.slice(0, 1).map((part) => part.part);
+  const open = picked ?? unhealthy.slice(0, 1).map((part) => part.part);
 
   function topLine() {
     const own = <Headline tone={headline.tone} title={headline.title} detail={headline.detail || undefined} />;
@@ -177,10 +177,10 @@ export function DiagnosticsPage() {
         ) : (
           <>
             {topLine()}
-            {broken.length > 0 && <Panel testId="diag-problems">{broken.map(partRow)}</Panel>}
+            {unhealthy.length > 0 && <Panel testId="diag-problems">{unhealthy.map(partRow)}</Panel>}
             <SectionHeading>Activity</SectionHeading>
             {activity()}
-            <SectionHeading>{broken.length > 0 ? "Everything else" : "Parts of Hassette"}</SectionHeading>
+            <SectionHeading>{unhealthy.length > 0 ? "Everything else" : "Parts of Hassette"}</SectionHeading>
             {rest.length > 0 && <Panel testId="diag-parts">{rest.map(partRow)}</Panel>}
           </>
         )}
