@@ -17,9 +17,9 @@ from hassette.api.api import Api
 from hassette.core.websocket.service import WebsocketService
 from hassette.events import RawStateChangeEvent
 from hassette.exceptions import CommandNotSentError, CommandRejectedError, ResponseTimeoutError
-from hassette.testing._ws_mocks import build_fake_ws, mark_websocket_service_connected
+from hassette.testing._ws_mocks import mark_websocket_service_connected
 from hassette.types.enums import ConnectionState
-from tests.support.websocket_mocks import awaited_future
+from tests.support.websocket_mocks import awaited_future, build_fake_ws
 
 if TYPE_CHECKING:
     from hassette import Hassette

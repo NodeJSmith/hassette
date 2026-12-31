@@ -93,7 +93,7 @@ async def test_size_failsafe_deletes_nothing_when_oversized_only_by_free_pages(
     assert file_size_mb(initialized_service) > max_size_mb
     initialized_service.hassette.config.database.max_size_mb = max_size_mb
 
-    await initialized_service._check_size_failsafe()  # pyright: ignore[reportPrivateUsage]
+    await initialized_service._do_run_size_failsafe()  # pyright: ignore[reportPrivateUsage]
 
     assert await count_rows(db, "executions") == 10
 
@@ -112,7 +112,7 @@ async def test_size_failsafe_deletes_nothing_in_auto_vacuum_none_with_large_free
     assert file_size_mb(initialized_service) > max_size_mb
     initialized_service.hassette.config.database.max_size_mb = max_size_mb
 
-    await initialized_service._check_size_failsafe()  # pyright: ignore[reportPrivateUsage]
+    await initialized_service._do_run_size_failsafe()  # pyright: ignore[reportPrivateUsage]
 
     assert await count_rows(db, "executions") == 10
     assert await get_freelist_count(db) == free_pages
@@ -131,7 +131,7 @@ async def test_size_failsafe_deletes_until_live_data_fits_then_shrinks_file(
     file_before = file_size_mb(initialized_service)
     config.max_size_mb = live_before / 2
 
-    await initialized_service._check_size_failsafe()  # pyright: ignore[reportPrivateUsage]
+    await initialized_service._do_run_size_failsafe()  # pyright: ignore[reportPrivateUsage]
 
     remaining = await count_rows(db, "executions")
     assert 0 < remaining < LARGE_ROWS
@@ -149,7 +149,7 @@ async def test_size_failsafe_still_deletes_when_reclaim_fails(
     await seed_large_executions(initialized_service)
     config.max_size_mb = await get_live_data_mb(initialized_service.db) / 2
 
-    await initialized_service._check_size_failsafe()  # pyright: ignore[reportPrivateUsage]
+    await initialized_service._do_run_size_failsafe()  # pyright: ignore[reportPrivateUsage]
 
     assert await count_rows(initialized_service.db, "executions") < LARGE_ROWS
 
@@ -168,7 +168,7 @@ async def test_size_failsafe_deletes_when_wal_is_blocked_and_live_data_exceeds_l
     cursor = await reader.execute("SELECT COUNT(*) FROM executions")
     await cursor.fetchall()
     try:
-        await initialized_service._check_size_failsafe()  # pyright: ignore[reportPrivateUsage]
+        await initialized_service._do_run_size_failsafe()  # pyright: ignore[reportPrivateUsage]
         # A completed TRUNCATE checkpoint leaves a zero-byte WAL, so a non-empty one proves the block.
         wal_path = Path(f"{initialized_service._db_path}-wal")  # pyright: ignore[reportPrivateUsage]
         assert wal_path.stat().st_size > 0  # noqa: ASYNC240
@@ -222,6 +222,6 @@ async def test_size_failsafe_deletes_advance_write_progress(initialized_service:
     config.max_size_mb = await get_live_data_mb(initialized_service.db) / 2
     before = initialized_service.write_queue.progress_count  # pyright: ignore[reportPrivateUsage]
 
-    await initialized_service._check_size_failsafe()  # pyright: ignore[reportPrivateUsage]
+    await initialized_service._do_run_size_failsafe()  # pyright: ignore[reportPrivateUsage]
 
     assert initialized_service.write_queue.progress_count > before  # pyright: ignore[reportPrivateUsage]

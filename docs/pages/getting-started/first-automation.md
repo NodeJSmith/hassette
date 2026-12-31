@@ -13,7 +13,7 @@ This first snippet shows only the sunset handler, so each piece can be explained
 --8<-- "pages/getting-started/snippets/first_automation_step3.py"
 ```
 
-[`self.bus.on_state_change()`](../core-concepts/bus/index.md) registers a *handler* (a method Hassette calls for you when an event arrives, here `on_sun_change`) that fires whenever an entity's state changes, like a light switching on or a sensor reporting a new reading. `"sun.*"` is a glob pattern that matches any entity in the `sun` domain. In practice, that's `sun.sun`. The `name=` parameter labels this handler in logs and the [web UI](../web-ui/index.md) (a monitoring dashboard Hassette includes).
+[`self.bus.on_state_change()`](../core-concepts/bus/index.md) registers a *handler* (a method Hassette calls for you when an event arrives, here `on_sun_change`) that fires whenever an entity's state changes, like a light switching on or a sensor reporting a new reading. `"sun.*"` is a glob pattern that matches any entity in the `sun` domain. In practice, that's `sun.sun`. The `name=` parameter labels this subscription in logs. The [web UI](../web-ui/index.md) (a monitoring dashboard Hassette includes) shows the handler's method name, `on_sun_change`, instead.
 
 The handler parameter `new_state: D.StateNew[states.SunState]` is a type annotation that tells Hassette: when this handler fires, pass in the new state as a `SunState` object. The bracket syntax works like `list[str]` in standard Python generics. `D.StateNew[T]` means "a new-state value, typed as `T`." Here is what the two imports do:
 

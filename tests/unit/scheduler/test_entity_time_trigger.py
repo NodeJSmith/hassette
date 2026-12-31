@@ -152,6 +152,13 @@ class TestEntityTimeResolve:
         )
         assert trigger.resolve(zdt(2026, 7, 28, 4, 0)) == zdt(2026, 7, 28, 5, 45)
 
+    @pytest.mark.parametrize("daily", [True, False])
+    def test_timestamp_of_a_time_only_helper_resolves_to_its_time(self, daily: bool) -> None:
+        """With has_date False, Home Assistant's timestamp counts from midnight, so it isn't a unix timestamp."""
+        attributes = {"has_date": False, "has_time": True, "timestamp": 7 * 3600}
+        trigger = bound_trigger("07:00:00", attributes=attributes, attribute="timestamp", daily=daily)
+        assert trigger.first_run_time(NOW) == zdt(2026, 7, 28, 7, 0)
+
     def test_missing_attribute_resolves_to_waiting(self) -> None:
         """An attribute the entity does not expose resolves to WAITING."""
         trigger = bound_trigger("above_horizon", attribute="next_dawn")

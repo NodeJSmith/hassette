@@ -19,10 +19,9 @@ from hassette.core.websocket.reconnect import CONNECTED_REASON, WS_MAX_MSG_SIZE
 from hassette.core.websocket.service import WebsocketService
 from hassette.exceptions import CommandRejectedError, InvalidAuthError, WebsocketClosedError
 from hassette.testing import EventCapture
-from hassette.testing._ws_mocks import build_fake_ws, run_connect_sequence
 from hassette.types import Topic
 from hassette.types.enums import ConnectionState
-from tests.support.websocket_mocks import stub_connect_sequence
+from tests.support.websocket_mocks import build_fake_ws, run_connect_sequence, stub_connect_sequence
 
 
 def ws_receiving(

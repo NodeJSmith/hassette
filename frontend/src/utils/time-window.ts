@@ -33,3 +33,6 @@ export const RANGE_TEXT: Record<TimePreset, string> = {
 
 /** The same, when there's no start to the range. */
 export const ALL_TIME_TEXT = "in the recorded history";
+
+/** What an entity search says when it finds nothing. The range follows, since that's all it looked through. */
+export const NO_MATCHING_CALLS = "No calls to a matching entity";

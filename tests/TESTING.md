@@ -6,7 +6,7 @@
 tree through production's startup waves, and stops it through production's shutdown (spec 179). Doubles replace only
 the services that touch the outside world: the websocket (reports a connection), `ApiResource` (offline: state
 reads answer from the root's `fake_states`, other reads answer empty, writes raise `OfflineHomeAssistantError`), the database, command executor and session manager (persist
-nothing), the web API service (no port bound), and the file and web-UI watchers. The doubles live in `src/hassette/testing/_harness_resources.py`.
+nothing), the web API service (no port bound), and the file watcher. The doubles live in `src/hassette/testing/_harness_resources.py`.
 
 ```python
 from hassette.testing import HassetteHarness
@@ -302,12 +302,12 @@ Mock external boundaries and the method-under-test's collaborators — never the
 
 ### WebsocketService connection tests — `build_fake_ws`
 
-Connection-layer tests for `WebsocketService` run the real connection method against a fake aiohttp websocket. Import `build_fake_ws` from `hassette.testing._ws_mocks` and construct the fake session inline:
+Connection-layer tests for `WebsocketService` run the real connection method against a fake aiohttp websocket. Import `build_fake_ws` from `tests.support.websocket_mocks` and construct the fake session inline:
 
 ```python
 from unittest.mock import AsyncMock, MagicMock
 
-from hassette.testing._ws_mocks import build_fake_ws
+from tests.support.websocket_mocks import build_fake_ws
 
 
 async def test_connect_ws_sets_ws_and_authenticates(websocket_service):
@@ -322,15 +322,15 @@ async def test_connect_ws_sets_ws_and_authenticates(websocket_service):
     assert websocket_service._ws is fake_ws
 ```
 
-`hassette.testing._ws_mocks` also carries `run_connect_sequence(websocket_service, spawned_coros)`,
+`tests.support.websocket_mocks` also carries `run_connect_sequence(websocket_service, spawned_coros)`,
 which runs `start_recv_and_subscribe()` then `mark_connected()` and disposes of everything they
 started -- pair it with `make_task_bucket_spawn_stub()`, whose recorded coroutine list it expects.
-`tests.support.websocket_mocks.stub_connect_sequence(websocket_service)` does that pairing's setup in one
+`stub_connect_sequence(websocket_service)` does that pairing's setup in one
 call (stubs `task_bucket.spawn` and `subscribe_events`, returns the recorded coroutines).
 Tests of `serve()`'s reconnect loop itself stub `run_connection` (one attempt, raising whatever
 ended it), or run against the scripted HA server in `tests/support/fake_ha_ws.py`.
 
-`build_fake_ws()` returns a thin `ClientWebSocketResponse` stub (a `SimpleNamespace` cast) whose `send_json` / `receive_json` / `receive` / `close` methods are `AsyncMock`s and carries no Home Assistant protocol knowledge. Mocking only `session.ws_connect` (the aiohttp boundary) keeps the real `connect_ws` running. The fake session is built inline per test — it is not exported from `hassette.testing`'s public `__all__`.
+`build_fake_ws()` returns a thin `ClientWebSocketResponse` stub (a `SimpleNamespace` cast) whose `send_json` / `receive_json` / `receive` / `close` methods are `AsyncMock`s and carries no Home Assistant protocol knowledge. Mocking only `session.ws_connect` (the aiohttp boundary) keeps the real `connect_ws` running. The fake session is built inline per test.
 
 ---
 

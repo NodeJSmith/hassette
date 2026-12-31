@@ -1,10 +1,11 @@
 import { keepPreviousData } from "@tanstack/react-query";
-import { Link } from "wouter";
+import { useEffect } from "react";
+import { Link, useSearch } from "wouter";
 
 import { ApiError } from "@/api/client";
 import { getAppGrid } from "@/api/endpoints";
 import { Dropdown, type DropdownOption } from "@/components/new-look/dropdown";
-import { FilterRow, SearchBox } from "@/components/new-look/filter-row";
+import { FilterRow, PickedFilter, SearchBox } from "@/components/new-look/filter-row";
 import { Headline } from "@/components/new-look/headline";
 import { MAIN_PILL_CLASS, NewLookPage, PageTitle, PILL_CLASS } from "@/components/new-look/new-look-page";
 import { OutageStrip } from "@/components/new-look/outage-strip";
@@ -22,9 +23,10 @@ import { useScopedQuery } from "@/hooks/use-scoped-query";
 import { queryKeys } from "@/lib/query-keys";
 import { useAppStore } from "@/state/store";
 import { hasFailedActivityPart } from "@/utils/app-data";
+import { parseTargetParam } from "@/utils/app-routes";
 import { clockTime, dayName, momentText } from "@/utils/day-time";
 
-import { TargetCallList } from "./apps-calls";
+import { TargetCallList, targetName } from "./apps-calls";
 import { APP_STATES, type AppsSort, type AppState, compareApps, hasState, headlineFor, toAppItem } from "./apps-model";
 import { AppsTable, searchText } from "./apps-table";
 
@@ -94,6 +96,11 @@ export function AppsPage() {
   const sort: AppsSort = qp.get("sort") === "status" ? "status" : "name";
   const search = qp.get("search") ?? "";
   const callSearch = useDebounced(search.trim());
+  const target = parseTargetParam(qp.get("target"));
+
+  const urlQuery = useSearch();
+  const setAppsQuery = useAppStore((s) => s.setAppsQuery);
+  useEffect(() => setAppsQuery(urlQuery), [urlQuery, setAppsQuery]);
 
   if (gridLoading) return <Spinner />;
 
@@ -128,6 +135,12 @@ export function AppsPage() {
     })),
   ];
   const unnamed = headline.problems.length - NAMED_PROBLEMS;
+  const callList = {
+    appNames: new Map(items.map((item) => [item.appKey, item.name])),
+    name,
+    nowMs,
+    refresh: { debounceMs: GRID_REFRESH_DEBOUNCE_MS, maxWaitMs: GRID_REFRESH_MAX_WAIT_MS },
+  };
 
   return (
     <NewLookPage testId="apps-page">
@@ -151,7 +164,7 @@ export function AppsPage() {
                 <button
                   type="button"
                   className={PROBLEM_LINK_CLASS}
-                  onClick={() => qp.set({ status: "problems", search: null })}
+                  onClick={() => qp.set({ status: "problems", search: null, target: null })}
                 >
                   Show {unnamed} more
                 </button>
@@ -164,45 +177,59 @@ export function AppsPage() {
       {items.length > 0 && (
         <>
           <FilterRow>
-            <Dropdown
-              label="Status"
-              options={stateOptions}
-              value={state ?? "all"}
-              defaultValue="all"
-              onChange={(value) => qp.set({ status: value === "all" ? null : value })}
-              testId="apps-status"
-            />
-            <Dropdown
-              label="Sort"
-              options={SORT_OPTIONS}
-              value={sort}
-              defaultValue="name"
-              onChange={(value) => qp.set({ sort: value === "name" ? null : value })}
-              testId="apps-sort"
-            />
+            {target ? (
+              <PickedFilter
+                kind={target.kind}
+                value={targetName(target, name)}
+                onClear={() => qp.set({ target: null })}
+              />
+            ) : (
+              <>
+                <Dropdown
+                  label="Status"
+                  options={stateOptions}
+                  value={state ?? "all"}
+                  defaultValue="all"
+                  onChange={(value) => qp.set({ status: value === "all" ? null : value })}
+                  testId="apps-status"
+                />
+                <Dropdown
+                  label="Sort"
+                  options={SORT_OPTIONS}
+                  value={sort}
+                  defaultValue="name"
+                  onChange={(value) => qp.set({ sort: value === "name" ? null : value })}
+                  testId="apps-sort"
+                />
+              </>
+            )}
             <SearchBox
               value={search}
-              onChange={(value) => qp.set({ search: value || null })}
+              onChange={(value) => qp.set({ search: value || null, target: null })}
               placeholder="Search apps or entities"
               label="Search apps, activity and entities"
               testId="apps-search"
             />
           </FilterRow>
-          <div data-testid="apps-list">
-            {listed.length > 0 ? (
-              <AppsTable items={listed} state={state} name={name} nowMs={nowMs} />
-            ) : (
-              <NothingMatches>{query ? `No app matches “${search}”.` : "No apps match"}</NothingMatches>
-            )}
-          </div>
-          {callSearch && (
-            <TargetCallList
-              search={callSearch}
-              appNames={new Map(items.map((item) => [item.appKey, item.name]))}
-              name={name}
-              nowMs={nowMs}
-              refresh={{ debounceMs: GRID_REFRESH_DEBOUNCE_MS, maxWaitMs: GRID_REFRESH_MAX_WAIT_MS }}
-            />
+          {target ? (
+            <TargetCallList key={`${target.kind}:${target.id}`} wanted={{ target }} {...callList} />
+          ) : (
+            <>
+              <div data-testid="apps-list">
+                {listed.length > 0 ? (
+                  <AppsTable items={listed} state={state} name={name} nowMs={nowMs} />
+                ) : (
+                  <NothingMatches>{query ? `No app matches “${search}”.` : "No apps match"}</NothingMatches>
+                )}
+              </div>
+              {callSearch && (
+                <TargetCallList
+                  wanted={{ search: callSearch }}
+                  hideEmpty={found.length > 0 || callSearch !== search.trim()}
+                  {...callList}
+                />
+              )}
+            </>
           )}
         </>
       )}

@@ -22,8 +22,12 @@ interface DropdownProps<V extends string> {
   testId?: string;
 }
 
-const TRIGGER_CLASS =
+/** Any button in the filter row. */
+export const FILTER_BUTTON_CLASS =
   "flex min-h-11 max-w-full cursor-pointer items-center gap-2 rounded-lg border border-[var(--look-edge)] bg-[var(--look-panel)] px-3 py-1.5 max-mobile:gap-1.5 max-mobile:px-2.5 text-start shadow-[var(--look-raise-small)]";
+
+/** A filter that's narrowing the list. */
+export const FILTER_SET_CLASS = "border-[var(--look-accent)] bg-[var(--look-accent-bg)]";
 
 const ITEM_CLASS =
   "grid min-h-10 cursor-pointer grid-cols-[20px_minmax(0,1fr)_auto] items-center gap-2.5 rounded-md px-2.5 py-1.5 outline-none data-[disabled]:cursor-default data-[disabled]:text-[var(--look-ink-off)] data-[highlighted]:bg-[var(--look-hover)]";
@@ -127,10 +131,7 @@ function DropdownFrame({
 }) {
   return (
     <DropdownMenu.Root modal={false}>
-      <DropdownMenu.Trigger
-        className={cn(TRIGGER_CLASS, changed && "border-[var(--look-accent)] bg-[var(--look-accent-bg)]")}
-        data-testid={testId}
-      >
+      <DropdownMenu.Trigger className={cn(FILTER_BUTTON_CLASS, changed && FILTER_SET_CLASS)} data-testid={testId}>
         <span>
           {label}
           {/* Nothing picked, in a dropdown that only goes somewhere, leaves the label alone. */}

@@ -26,7 +26,7 @@ from ._fixtures_app_lifecycle import (
     status_writes,
 )
 from ._fixtures_app_registry import make_app_instance, make_manifest_obj
-from ._fixtures_blocking_io import make_blocking_io_hassette, make_marker_executor
+from ._fixtures_blocking_io import make_blocking_io_hassette, make_marker_executor, restore_current_execution
 from ._fixtures_bus_scheduler import attach_mock_scheduler, make_bus_service, make_scheduler_service
 from ._fixtures_command_executor import (
     drain_spawned_tasks,
@@ -99,6 +99,7 @@ __all__ = [
     "mock_registry",
     "patch_command_executor_repository",
     "real_registry_service",
+    "restore_current_execution",
     "run_cleanup",
     "run_core_running_gate",
     "serve_until_parked",

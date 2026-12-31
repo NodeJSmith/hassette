@@ -302,7 +302,8 @@ class SchedulerSyncFacade(SchedulerSyncConvenience):
         dequeue, and ``_dequeued`` flag. Dict cleanup (``_jobs_by_group`` and
         ``_jobs_by_name``) is handled by the ``_on_job_removed`` callback
         fired by ``scheduler_service.remove_job``. No-op if the group does
-        not exist.
+        not exist. Safe from any thread, as ``remove_job``; the whole group goes in one
+        step, so no member can start a run while the others are being removed.
 
         Args:
             group: The group name to remove.

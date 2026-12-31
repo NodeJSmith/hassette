@@ -4,28 +4,6 @@ import type { AppStatus, ResourceStatus } from "../api/endpoints";
  * backend enum value. */
 type UnknownStatus = "unknown";
 
-/**
- * True for statuses that represent an app-level failure, which "Stop all failing apps" acts on.
- * Typed as a `Record` over the full `AppStatus | ResourceStatus` union (rather than an ad hoc
- * `===`/`||` chain) so a future failure status is a compile-time error if omitted here.
- */
-export const IS_FAILURE_STATUS = {
-  disabled: false,
-  blocked: false,
-  degraded: true,
-  running: false,
-  failed: true,
-  stopped: false,
-  not_started: false,
-  starting: false,
-  stopping: false,
-  crashed: true,
-} satisfies Record<AppStatus | ResourceStatus, boolean>;
-
-export function isFailureStatus(status: AppStatus | ResourceStatus): boolean {
-  return IS_FAILURE_STATUS[status] ?? false;
-}
-
 /** Status key type for the per-app Start/Stop action-enablement maps below, and for
  * `ActionPlanInput.status`. */
 export type ActionButtonStatusKey = AppStatus | ResourceStatus | UnknownStatus;
@@ -33,7 +11,7 @@ export type ActionButtonStatusKey = AppStatus | ResourceStatus | UnknownStatus;
 /**
  * True for statuses from which "Start" is a valid action. Record/satisfies instead of an ad hoc
  * `===` chain so a future status variant that should enable Start is a compile-time error if
- * omitted here, matching `IS_FAILURE_STATUS`'s pattern above.
+ * omitted here.
  */
 export const CAN_START: Record<ActionButtonStatusKey, boolean> = {
   stopped: true,

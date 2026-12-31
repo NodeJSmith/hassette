@@ -155,7 +155,7 @@ See also: [Job Management](core-concepts/scheduler/management.md#handle-errors).
 
 ## Database Degraded / Telemetry Missing
 
-**Stats show a placeholder (`—`), the Apps page says it couldn't check every app, or it fails to load.** The telemetry database is unavailable. Check disk space and file permissions. When writes keep failing, or the database can't be opened at startup, Hassette exits instead.
+**Stats show a placeholder (`—`), the Apps page says it couldn't check every app, or it fails to load.** The telemetry database is unavailable. Check disk space and file permissions. When writes keep failing, or the database can't be opened at startup, Hassette exits instead. A damaged or newer file is [set aside](core-concepts/database-telemetry.md#set-aside).
 
 In Docker, check the data volume:
 
@@ -167,7 +167,7 @@ The database file is at `/data/hassette.db` by default.
 
 **Safe to delete.** Deleting `hassette.db` removes only telemetry history. Stop Hassette first, then follow the [recovery steps](core-concepts/database-telemetry.md#recovery). Hassette recreates the database at the next start.
 
-**Schema version mismatch.** If the database was created by a newer version of Hassette, startup raises [`SchemaVersionError`][hassette.exceptions.SchemaVersionError] and halts. Hassette will not try to update the old database automatically. Either upgrade Hassette to match the database or delete the database to start fresh.
+**The run history is empty after a start.** Hassette found `hassette.db` damaged, or in a newer version's format after a rollback. It moved the file to `hassette.db.set-aside`, logged a WARNING with both paths, and started a new one. A damaged file needs no action. After a rollback, see [A Database That Can't Be Used](core-concepts/database-telemetry.md#set-aside) to get the history back once you've upgraded again.
 
 See also: [Database and Telemetry](core-concepts/database-telemetry.md#degraded-mode).
 
@@ -362,8 +362,6 @@ Api calls raise one of three classes, named for whether the command reached Home
 **[`AppActionFromHookError`][hassette.exceptions.AppActionFromHookError]** An app's lifecycle hook asked Hassette to start, stop or reload an app. Hassette waits for the hook before it acts on any app, so the request could never finish. Make the call from an event handler or a scheduled job ([Starting and Stopping Apps from a Hook](core-concepts/apps/lifecycle.md#app-actions-from-a-hook)).
 
 ### Configuration
-
-**`SchemaVersionError`** The database was created by a newer version of Hassette than the one currently running. Either upgrade Hassette or delete `hassette.db` to start fresh.
 
 **`StoreRefusedError`** An app's store file, or `hassette-state.db`, is damaged or was written by a newer Hassette, so the app fails to start. See [Store File Refused](#store-file-refused) or [Entity State File Refused](#entity-state-file-refused).
 

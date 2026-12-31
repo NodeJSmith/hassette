@@ -24,7 +24,7 @@ Every subscription method accepts these parameters. Individual method tables bel
 | Parameter | Type | Default | Description |
 |---|---|---|---|
 | `handler` | `HandlerType` | — | The function called when the event matches. See [Writing Handlers](handlers.md). |
-| `name` | `str` | — | Required. Identifies this listener in logs and the monitoring UI. Must be unique per app instance and topic. Omitting it raises `TypeError` (no default value). An empty string raises `ListenerNameRequiredError`. |
+| `name` | `str` | — | Required. Identifies this listener in logs and across restarts. Must be unique per app instance and topic. Omitting it raises `TypeError` (no default value). An empty string raises `ListenerNameRequiredError`. |
 | `on_error` | `BusErrorHandlerType \| None` | `None` | Per-listener error handler. Overrides the app-level handler set via [`bus.on_error()`](#app-level-handler). See [Per-registration handler](#per-registration-handler). |
 | `timeout` | `float \| None` | `None` | Per-listener timeout in seconds. If the handler runs longer, it is cancelled. `None` inherits `event_handler_timeout_seconds` from [`hassette.toml`](../configuration/index.md). |
 | `timeout_disabled` | `bool` | `False` | Disables timeout enforcement for this listener regardless of config. |

@@ -1,3 +1,5 @@
+import type { CallTargetKind } from "@/api/endpoints";
+
 /** What ran: a bus listener's handler, or a scheduled job. */
 export type ExecutionKind = "handler" | "job";
 
@@ -36,6 +38,35 @@ export const NAV_PAGES: readonly NavPage[] = [
 ];
 
 export const HOME_PATH = "/apps";
+
+/** A target of apps' calls: what kind of thing it is, and its id in Home Assistant. */
+export interface TargetRef {
+  kind: CallTargetKind;
+  id: string;
+}
+
+// A `Record` so that a kind added on the server doesn't compile until it's listed.
+const TARGET_KINDS: Record<CallTargetKind, true> = { entity: true, device: true, area: true, floor: true, label: true };
+
+/** Apps, showing only the calls to one target. */
+export function targetCallsPath({ kind, id }: { kind: string; id: string }): string {
+  return HOME_PATH + buildQuery({ target: `${kind}:${id}` });
+}
+
+/** The target a `?target=entity:light.kitchen` names, or null when it names none. */
+export function parseTargetParam(param: string | null): TargetRef | null {
+  const [, prefix, id] = param?.match(/^(\w+):(.+)$/) ?? [];
+  const kind = (Object.keys(TARGET_KINDS) as CallTargetKind[]).find((candidate) => candidate === prefix);
+  return kind ? { kind, id } : null;
+}
+
+/** Apps as it was last shown. Its time range is left out: the top bar already has the one picked since. */
+export function appsReturnPath(query: string): string {
+  const params = new URLSearchParams(query);
+  params.delete("window");
+  return HOME_PATH + buildQuery(Object.fromEntries(params));
+}
+
 /** The removed Handlers page's address, which old links still point at. */
 export const HANDLERS_PATH = "/handlers";
 export const CONFIG_PATH = "/config";

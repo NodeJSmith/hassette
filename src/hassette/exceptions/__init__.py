@@ -74,7 +74,6 @@ from hassette.exceptions.state import (
 from hassette.exceptions.storage import (
     InvalidLogCursorError,
     InvalidTimelineCursorError,
-    SchemaVersionError,
     StoreRefusedError,
     TelemetryUnavailableError,
     WriteQueueUnavailableError,
@@ -131,7 +130,6 @@ __all__ = [
     "RootNotCurrentError",
     "SchedulerNameRequiredError",
     "SchedulerStoppedError",
-    "SchemaVersionError",
     "SchemeRequiredInBaseUrlError",
     "SensorShapeMismatchError",
     "ServeEndedError",
