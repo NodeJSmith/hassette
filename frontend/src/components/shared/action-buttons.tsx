@@ -37,6 +37,13 @@ const ACTIONS = {
   reload: { request: reloadApp, instanceRequest: reloadInstance, verb: "reload", outcome: "reloaded" },
 } satisfies Record<ActionName, ActionConfig>;
 
+/** A button's label while its action runs. */
+const RUNNING_LABELS: Record<ActionName, string> = {
+  start: "Starting…",
+  reload: "Reloading…",
+  stop: "Stopping…",
+};
+
 /** A failure's toast stays long enough to read a line per instance. */
 const FAILURE_TOAST_MS = 15_000;
 
@@ -137,15 +144,25 @@ export function ActionButtons({ appKey, actions }: Props) {
   const { loading, run } = useAsyncAction();
   const [asking, setAsking] = useState<PlannedAction | null>(null);
 
-  const exec = ({ action, instance }: PlannedAction) => void run(() => performAction(appKey, action, instance));
+  // The app's status moves while an action runs, which changes what's offered. The buttons that were on screen stay
+  // until it ends, so the pressed one doesn't vanish.
+  const [pressed, setPressed] = useState<{ action: ActionName; actions: readonly PlannedAction[] } | null>(null);
+  const running = loading ? pressed : null;
+  const shown = running?.actions ?? actions;
 
-  const main = actions.some(({ action }) => action === "start") ? "start" : "reload";
+  const exec = ({ action, instance }: PlannedAction) => {
+    setPressed({ action, actions });
+    void run(() => performAction(appKey, action, instance));
+  };
+
+  const main = shown.some(({ action }) => action === "start") ? "start" : "reload";
 
   return (
     <>
       <div className="flex flex-wrap gap-2" data-role="action-buttons" data-testid="action-buttons">
-        {actions.map((planned) => {
+        {shown.map((planned) => {
           const { action, instance } = planned;
+          const isRunning = running?.action === action;
           return (
             <Button
               key={action}
@@ -155,9 +172,9 @@ export function ActionButtons({ appKey, actions }: Props) {
               data-testid={instance ? `btn-${action}-${appKey}-${instance}` : `btn-${action}-${appKey}`}
               disabled={loading}
               onClick={() => (planned.confirm ? setAsking(planned) : exec(planned))}
-              aria-label={planned.ariaLabel}
+              aria-label={isRunning ? undefined : planned.ariaLabel}
             >
-              {planned.label}
+              {isRunning ? RUNNING_LABELS[action] : planned.label}
             </Button>
           );
         })}

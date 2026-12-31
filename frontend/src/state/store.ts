@@ -130,6 +130,11 @@ export interface AppStore extends TelemetryHealth {
   setUrlWindowParam: (p: TimePreset | null) => void;
   incrementTick: () => void;
 
+  // --- navigation ---
+  /** The query string Apps was last shown with, which an app page's link back returns to. */
+  appsQuery: string;
+  setAppsQuery: (query: string) => void;
+
   // --- logs ---
   /** Bumped on every `log_hint` WS message — the signal `use-log-data.ts` debounces on to
    * refetch the log view. No log content lives in the store; the WS message carries none. */
@@ -157,6 +162,7 @@ export function initialState(): Omit<
   | "setTimePreset"
   | "setUrlWindowParam"
   | "incrementTick"
+  | "setAppsQuery"
   | "incrementLogHint"
   | "handleWsConnected"
 > {
@@ -180,6 +186,9 @@ export function initialState(): Omit<
     timePreset: getStoredValue<TimePreset>("timePreset", "since-restart", isTimePreset),
     urlWindowParam: null,
     tick: 0,
+
+    // --- navigation ---
+    appsQuery: "",
 
     // --- logs ---
     logHintVersion: 0,
@@ -222,6 +231,9 @@ export const useAppStore = create<AppStore>()((set) => ({
   },
   setUrlWindowParam: (p) => set({ urlWindowParam: p }),
   incrementTick: () => set((state) => ({ tick: state.tick + 1 })),
+
+  // --- navigation ---
+  setAppsQuery: (query) => set({ appsQuery: query }),
 
   // --- logs ---
   incrementLogHint: () => set((state) => ({ logHintVersion: state.logHintVersion + 1 })),

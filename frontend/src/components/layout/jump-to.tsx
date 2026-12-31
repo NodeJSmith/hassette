@@ -20,7 +20,7 @@ import { useManifests } from "@/hooks/use-manifests";
 import { useScopedQuery } from "@/hooks/use-scoped-query";
 import { queryKeys } from "@/lib/query-keys";
 import { useAppStore } from "@/state/store";
-import { RANGE_TEXT } from "@/utils/time-window";
+import { NO_MATCHING_CALLS, RANGE_TEXT } from "@/utils/time-window";
 
 import { jumpGroups, type JumpItem } from "./jump-items";
 
@@ -85,7 +85,6 @@ export function JumpTo({ open, onClose, mainContentId }: JumpToProps) {
           <AlertDialogFooter>
             <AlertDialogCancel>Cancel</AlertDialogCancel>
             <AlertDialogAction
-              variant={asking?.confirm?.destructive ? "destructive" : "default"}
               data-testid="confirm-jump-action"
               onClick={() => {
                 asking?.run();
@@ -202,7 +201,13 @@ function JumpSearch({ onClose, onAsk }: { onClose: () => void; onAsk: (item: Jum
           <p className="m-0 px-2.5 py-3 text-[var(--look-ink-dim)]">Couldn't search {failed.join(" or ")}.</p>
         )}
         {groups.length === 0 && !loading && failed.length === 0 && (
-          <p className="m-0 px-2.5 py-3.5">Nothing matches “{search}”.</p>
+          <div className="px-2.5 py-3.5">
+            <p className="m-0">Nothing matches “{search}”.</p>
+            {/* Everything else is searched whatever the time range. */}
+            <p className="mt-1 mb-0 text-[15px] text-[var(--look-ink-dim)]">
+              {NO_MATCHING_CALLS} {RANGE_TEXT[preset]}
+            </p>
+          </div>
         )}
       </CommandList>
     </Command>

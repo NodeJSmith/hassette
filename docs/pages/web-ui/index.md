@@ -203,7 +203,7 @@ At the end of the bar, a dot shows the connection. It's green while everything i
 | Connecting... | The browser is making its first connection to Hassette |
 | Reconnecting to Hassette..., Not connected to Hassette, or Can't reach Hassette | The browser has lost or can't reach Hassette, so the page may be out of date |
 
-**Jump to** opens from the top bar, or with Ctrl+K (Cmd+K on macOS). With nothing typed, it lists the pages and these actions: reload changed apps, reload all apps, stop all failing apps, and open the docs. Reloading all apps and stopping the failing ones ask first, and a partly running app has only its failed instances stopped. A search finds apps and their instances, handlers, scheduled jobs, and the entities that apps called. **Enter** picks the first match and **Esc** closes the list. An entity shows how many calls it got in the selected time range, and picking it opens Apps with those calls listed.
+**Jump to** opens from the top bar, or with Ctrl+K (Cmd+K on macOS). With nothing typed, it lists the pages and these actions: reload changed apps, reload all apps, and open the docs. Reloading all apps asks first. A search finds apps and their instances, handlers, scheduled jobs, and the entities that apps called. **Enter** picks the first match and **Esc** closes the list. An entity shows how many calls it got in the selected time range, and picking it opens Apps with only those calls listed.
 
 ![Jump to](../../_static/web_ui_detail_jump_to.png)
 

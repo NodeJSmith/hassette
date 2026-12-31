@@ -1,24 +1,27 @@
 import { keepPreviousData } from "@tanstack/react-query";
 import { useState } from "react";
 
-import { getTargetCalls, type TargetCall, type TargetCalls } from "@/api/endpoints";
+import { type CallsWanted, getTargetCalls, type TargetCall, type TargetCalls } from "@/api/endpoints";
 import { DayHeading } from "@/components/new-look/new-look-page";
-import { Panel } from "@/components/new-look/panel";
+import { NothingMatches, Panel } from "@/components/new-look/panel";
 import { Row } from "@/components/new-look/row";
 import { Called, Flag, HandlerName, SentenceText, unnamedCaller } from "@/components/new-look/run-text";
 import { TriggerIcon } from "@/components/new-look/trigger-icon";
 import { ErrorAlert } from "@/components/shared/error-alert";
+import { Spinner } from "@/components/shared/spinner";
 import { useQueryInvalidator } from "@/hooks/use-query-invalidator";
 import { useScopedQuery } from "@/hooks/use-scoped-query";
 import { queryKeys } from "@/lib/query-keys";
 import { useAppStore } from "@/state/store";
-import { appDetailPath, executionPath, urlKindFor } from "@/utils/app-routes";
+import { appDetailPath, executionPath, type TargetRef, urlKindFor } from "@/utils/app-routes";
 import { dayAndTime } from "@/utils/day-time";
 import { type EntityName, isRefused, startIcon, triggerSentence } from "@/utils/run-description";
-import { ALL_TIME_TEXT, RANGE_TEXT } from "@/utils/time-window";
+import { ALL_TIME_TEXT, NO_MATCHING_CALLS, RANGE_TEXT } from "@/utils/time-window";
 
-/** How many calls show before "Show all". */
+/** How many calls show under a search's apps before "Show all". */
 export const CALLS_SHOWN = 5;
+/** The same for one target's calls, which have the page to themselves. */
+const TARGET_CALLS_SHOWN = 50;
 /** The most the server returns in one request. */
 const CALLS_LIMIT = 500;
 
@@ -30,19 +33,27 @@ const REFUSED_FLAGS: Partial<Record<TargetCall["call"]["outcome"], string>> = {
 };
 
 interface TargetCallListProps {
-  /** Part of a target's friendly name or id. */
-  search: string;
+  /** Part of a target's friendly name or id, or exactly one target. */
+  wanted: { search: string } | { target: TargetRef };
   /** App display names by app key. */
   appNames: ReadonlyMap<string, string>;
   name: EntityName;
   nowMs: number;
   /** How finished runs refresh the list; the same pace as the grid. */
   refresh: { debounceMs: number; maxWaitMs: number };
+  /** Leaves out the line that says there are no calls, as when a search found an app instead. */
+  hideEmpty?: boolean;
 }
 
-function heading({ targets }: TargetCalls, search: string, range: string): string {
+/** A target's friendly name, or its id when it has none. Only entities' names are known here. */
+export function targetName({ kind, id }: TargetRef, name: EntityName): string {
+  return kind === "entity" ? name(id) : id;
+}
+
+function heading({ targets }: TargetCalls, wanted: CallsWanted, range: string): string {
   const [target] = targets;
-  const what = targets.length === 1 ? (target.name ?? target.id) : `entities matching “${search}”`;
+  const what =
+    "search" in wanted && targets.length > 1 ? `entities matching “${wanted.search}”` : (target.name ?? target.id);
   return `Calls to ${what}, ${range}`;
 }
 
@@ -114,21 +125,26 @@ function CallRow({
   );
 }
 
-/** Calls to targets whose name matches, for someone who knows what changed but not which app did it. */
-export function TargetCallList({ search, appNames, name, nowMs, refresh }: TargetCallListProps) {
-  // The search that "Show all" was pressed for, so a new search starts cut short again.
-  const [expandedSearch, setExpandedSearch] = useState<string | null>(null);
-  const limit = expandedSearch === search ? CALLS_LIMIT : CALLS_SHOWN;
+/** Calls to one target, or to those a search matches, for someone who knows what changed but not which app did it. */
+export function TargetCallList({ wanted, appNames, name, nowMs, refresh, hideEmpty }: TargetCallListProps) {
+  const target = "target" in wanted ? wanted.target : null;
+  const query: CallsWanted =
+    "target" in wanted ? { target_kind: wanted.target.kind, target_id: wanted.target.id } : wanted;
+  const queryId = Object.values(query).join(":");
+  // What "Show all" was pressed for, so a new search starts cut short again.
+  const [expanded, setExpanded] = useState<string | null>(null);
+  const shown = target ? TARGET_CALLS_SHOWN : CALLS_SHOWN;
+  const limit = expanded === queryId ? CALLS_LIMIT : shown;
   const timePreset = useAppStore((s) => s.timePreset);
   const urlWindowParam = useAppStore((s) => s.urlWindowParam);
   const preset = urlWindowParam ?? timePreset;
   const executionCompleted = useAppStore((s) => s.executionCompleted);
 
-  const { data, error } = useScopedQuery(
-    queryKeys.targetCalls.base(search, limit),
+  const { data, error, isPlaceholderData } = useScopedQuery(
+    queryKeys.targetCalls.base(query, limit),
     async (since, signal) => ({
-      found: await getTargetCalls(search, since, limit, signal),
-      search,
+      found: await getTargetCalls(query, since, limit, signal),
+      query,
       range: since === null ? ALL_TIME_TEXT : RANGE_TEXT[preset],
     }),
     { waitForRestartEpoch: false, placeholderData: keepPreviousData },
@@ -144,16 +160,26 @@ export function TargetCallList({ search, appNames, name, nowMs, refresh }: Targe
   if (error) {
     return (
       <div className="mt-[22px]">
-        <ErrorAlert>Calls to entities couldn't be read.</ErrorAlert>
+        <ErrorAlert>Calls to {target ? targetName(target, name) : "entities"} couldn't be read.</ErrorAlert>
       </div>
     );
   }
-  if (!data || data.found.calls.length === 0) return null;
-  const { found } = data;
+  if (!data) return target && <Spinner />;
+  const { found, range } = data;
+  if (found.calls.length === 0) {
+    if (target) return <NothingMatches>{`No calls to ${targetName(target, name)} ${range}`}</NothingMatches>;
+    // The answer to an earlier search says nothing about this one.
+    if (hideEmpty || isPlaceholderData) return null;
+    return (
+      <p className="mt-3 mb-0 px-2 text-[15px] text-[var(--look-ink-dim)]" data-testid="no-target-calls">
+        {NO_MATCHING_CALLS} {range}
+      </p>
+    );
+  }
 
   return (
     <section data-testid="target-calls">
-      <DayHeading>{heading(found, data.search, data.range)}</DayHeading>
+      <DayHeading>{heading(found, data.query, range)}</DayHeading>
       <Panel>
         {found.calls.map((entry) => (
           <CallRow
@@ -169,7 +195,7 @@ export function TargetCallList({ search, appNames, name, nowMs, refresh }: Targe
           <button
             type="button"
             className="min-h-11 w-full cursor-pointer border-t border-[var(--look-line)] ps-[62px] text-start text-[var(--look-accent)]"
-            onClick={() => setExpandedSearch(search)}
+            onClick={() => setExpanded(queryId)}
           >
             {found.total > CALLS_LIMIT
               ? `Show the latest ${CALLS_LIMIT} of ${found.total} calls`

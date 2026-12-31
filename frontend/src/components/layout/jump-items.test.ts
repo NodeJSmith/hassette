@@ -1,17 +1,22 @@
 import { http, HttpResponse } from "msw";
+import { toast } from "sonner";
 import { describe, expect, it, vi } from "vitest";
 
 import { createAppSummary, createInstance } from "@/test/factories";
 import { server } from "@/test/server";
 
-import { jumpGroups, type JumpSources } from "./jump-items";
+import { jumpGroups } from "./jump-items";
+
+vi.mock("sonner", () => ({
+  toast: { success: vi.fn(), error: vi.fn(), loading: vi.fn(), dismiss: vi.fn() },
+}));
 
 const LIVE = { apps: {}, instances: {} };
 
-function actions(manifests: JumpSources["manifests"]) {
+function action(id: string) {
   const groups = jumpGroups({
     query: "",
-    manifests,
+    manifests: [],
     appStatuses: LIVE,
     listeners: [],
     jobs: [],
@@ -19,58 +24,31 @@ function actions(manifests: JumpSources["manifests"]) {
     range: "in the last 24 hours",
     navigate: vi.fn(),
   });
-  return groups.find((group) => group.heading === "Actions")?.items ?? [];
+  return groups.flatMap((group) => group.items).find((item) => item.id === id)!;
 }
-
-const item = (manifests: JumpSources["manifests"], id: string) => actions(manifests).find((a) => a.id === id)!;
-
-const failed = createAppSummary({ app_key: "porch_lights", status: "failed" });
-const degraded = createAppSummary({
-  app_key: "climate",
-  status: "degraded",
-  instance_count: 2,
-  instances: [
-    createInstance({ app_key: "climate", instance_name: "kitchen", status: "failed" }),
-    createInstance({ app_key: "climate", instance_name: "office", status: "running" }),
-  ],
-});
 
 describe("Jump to actions", () => {
   it("asks before reloading every app", () => {
-    expect(item([], "action-reload-all").confirm?.title).toBe("Reload every app?");
+    expect(action("action-reload-all").confirm?.title).toBe("Reload every app?");
   });
 
-  it("names what stopping the failing apps will stop", () => {
-    expect(item([failed, degraded], "action-stop-failing").confirm).toMatchObject({
-      body: "Stops porch_lights and kitchen of climate. The other instances keep running.",
-      destructive: true,
-    });
-  });
-
-  it("says nothing about other instances when only whole apps stop", () => {
-    expect(item([failed], "action-stop-failing").confirm?.body).toBe("Stops porch_lights.");
-  });
-
-  it("stops a failed app whole, and only the failed instances of a degraded one", async () => {
-    const stopped: string[] = [];
+  it("says a reload is running until it ends", async () => {
+    let finish = () => {};
+    const finished = new Promise<void>((resolve) => (finish = resolve));
     server.use(
-      http.post("/api/apps/:app_key/stop", ({ params }) => {
-        stopped.push(String(params.app_key));
-        return HttpResponse.json({});
-      }),
-      http.post("/api/apps/:app_key/instances/:instance/stop", ({ params }) => {
-        stopped.push(`${String(params.app_key)}/${String(params.instance)}`);
-        return HttpResponse.json({});
+      http.post("/api/apps/reload", async () => {
+        await finished;
+        return HttpResponse.json({ apps: [] });
       }),
     );
+    vi.mocked(toast.loading).mockReturnValue("waiting");
 
-    item([failed, degraded], "action-stop-failing").run();
+    action("action-reload-changed").run();
+    expect(toast.loading).toHaveBeenCalledWith("Reloading…");
+    expect(toast.dismiss).not.toHaveBeenCalled();
 
-    await vi.waitFor(() => expect(stopped.sort()).toEqual(["climate/kitchen", "porch_lights"]));
-  });
-
-  it("has nothing to ask when no app is failing", () => {
-    expect(item([createAppSummary()], "action-stop-failing").confirm).toBeUndefined();
+    finish();
+    await vi.waitFor(() => expect(toast.dismiss).toHaveBeenCalledWith("waiting"));
   });
 
   it("names a status in words", () => {

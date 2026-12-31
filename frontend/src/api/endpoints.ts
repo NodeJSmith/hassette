@@ -133,8 +133,15 @@ export const getAppGrid = (since?: number | null, signal?: AbortSignal) =>
 
 export const getEntityNames = (signal?: AbortSignal) => apiFetch<EntityNames>("/entities/names", { signal });
 
-export const getTargetCalls = (search: string, since: number | null, limit: number, signal?: AbortSignal) =>
-  apiFetch<TargetCalls>(buildUrl("/calls", { search, since, limit }), { signal });
+export type CallTargetKind = NonNullable<
+  NonNullable<operations["get_target_calls_api_calls_get"]["parameters"]["query"]>["target_kind"]
+>;
+
+/** Which calls to list: those to every target a search matches, or to one target. */
+export type CallsWanted = { search: string } | { target_kind: CallTargetKind; target_id: string };
+
+export const getTargetCalls = (wanted: CallsWanted, since: number | null, limit: number, signal?: AbortSignal) =>
+  apiFetch<TargetCalls>(buildUrl("/calls", { ...wanted, since, limit }), { signal });
 
 export const getCalledTargets = (search: string, since: number | null, signal?: AbortSignal) =>
   apiFetch<CalledTarget[]>(buildUrl("/calls/targets", { search, since }), { signal });

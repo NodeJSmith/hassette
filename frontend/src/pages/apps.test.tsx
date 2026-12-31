@@ -336,11 +336,94 @@ describe("AppsPage", () => {
     await vi.waitFor(() => expect(limits).toEqual(["5", "500"]));
   });
 
-  it("says when a search matches no app", async () => {
+  it("says when a search matches no app, and which range its calls were searched in", async () => {
     mockSearch = "search=nothing-here";
     serveApps(actingEntry);
     const { findByTestId } = renderPage();
     expect((await findByTestId("nothing-matches")).textContent).toContain("nothing-here");
+    expect((await findByTestId("no-target-calls")).textContent).toBe(
+      "No calls to a matching entity since the last restart",
+    );
+  });
+
+  it("leaves out having no calls when the search matched an app", async () => {
+    mockSearch = "search=stair";
+    let asked = false;
+    server.use(
+      http.get("/api/calls", () => {
+        asked = true;
+        return HttpResponse.json({ targets: [], calls: [], total: 0 });
+      }),
+    );
+    serveApps(actingEntry);
+    const { findByTestId, queryByTestId } = renderPage();
+    await findByTestId("app-row-stair_lights");
+    await vi.waitFor(() => expect(asked).toBe(true));
+    await act(async () => {});
+    expect(queryByTestId("no-target-calls")).toBeNull();
+  });
+
+  describe("with an entity picked in Jump to", () => {
+    const kitchen = { kind: "entity", id: "light.kitchen", name: "Kitchen", call_count: 3, last_called_ts: 1000 };
+
+    beforeEach(() => {
+      mockSearch = "status=stopped&target=entity%3Alight.kitchen";
+      serveApps(actingEntry);
+    });
+
+    it("lists only the calls to it", async () => {
+      const asked: string[] = [];
+      server.use(
+        http.get("/api/calls", ({ request }) => {
+          const params = new URL(request.url).searchParams;
+          asked.push(`${params.get("target_kind")} ${params.get("target_id")} ${params.get("search")}`);
+          return HttpResponse.json({
+            targets: [kitchen],
+            calls: [{ call: createApiWrite({ app_key: "stair_lights" }), execution: null, handler: null }],
+            total: 1,
+          });
+        }),
+      );
+      const { findByTestId, queryByTestId } = renderPage();
+      expect((await findByTestId("target-calls")).textContent).toContain("Calls to Kitchen, since the last restart");
+      expect(asked).toEqual(["entity light.kitchen null"]);
+      expect(queryByTestId("apps-list")).toBeNull();
+      expect(queryByTestId("nothing-matches")).toBeNull();
+    });
+
+    it("says when it had no calls in the range", async () => {
+      server.use(
+        http.get("/api/entities/names", () => HttpResponse.json({ names: { "light.kitchen": "Kitchen" } })),
+        http.get("/api/calls", () => HttpResponse.json({ targets: [], calls: [], total: 0 })),
+      );
+      const { findByText } = renderPage();
+      expect(await findByText("No calls to Kitchen since the last restart")).toBeDefined();
+    });
+
+    it("goes back to the apps when cleared, or when something is searched", async () => {
+      const user = userEvent.setup();
+      const { findByRole, getByTestId } = renderPage();
+      await user.click(await findByRole("button", { name: "Clear entity light.kitchen" }));
+      expect(mockNavigate).toHaveBeenLastCalledWith("/apps?status=stopped", { replace: true });
+
+      await user.type(getByTestId("apps-search"), "p");
+      expect(mockNavigate).toHaveBeenLastCalledWith("/apps?search=p&status=stopped", { replace: true });
+    });
+  });
+
+  it("shows the apps when the address names no kind of target Hassette records", async () => {
+    mockSearch = "target=planet%3Amars";
+    serveApps(actingEntry);
+    const { findByTestId } = renderPage();
+    expect(await findByTestId("app-row-stair_lights")).toBeDefined();
+  });
+
+  it("keeps its filters for an app page's link back", async () => {
+    mockSearch = "status=running&window=24h";
+    serveApps(actingEntry);
+    const { findByTestId } = renderPage();
+    await findByTestId("app-row-stair_lights");
+    expect(useAppStore.getState().appsQuery).toBe("status=running&window=24h");
   });
 
   it("says so when there are no apps", async () => {

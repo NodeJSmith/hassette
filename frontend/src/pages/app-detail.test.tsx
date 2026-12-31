@@ -132,6 +132,18 @@ function renderPage(path = "/apps/test_app", params: Partial<Parameters<typeof A
 const activityRuns = () => screen.getAllByTestId("activity-run");
 
 describe("AppDetailPage", () => {
+  it.each([
+    ["", "/apps"],
+    ["status=problems&search=porch", "/apps?status=problems&search=porch"],
+    // The top bar has the time range picked since.
+    ["status=problems&window=24h", "/apps?status=problems"],
+  ])("links back to Apps as it was last shown: %s", async (appsQuery, href) => {
+    setup();
+    renderPage();
+    act(() => useAppStore.setState({ appsQuery }));
+    expect((await screen.findByRole("link", { name: "Apps" })).getAttribute("href")).toBe(href);
+  });
+
   it("leads with the latest failed run and opens it", async () => {
     setup();
     renderPage();

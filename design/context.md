@@ -62,7 +62,9 @@ People come here because something happened that shouldn't have, or something di
 - An app with several instances has its own row, which counts how many are running, and a line under it for each instance with its own status and last action. A problem recorded by an instance that no longer exists goes on the app's row.
 - "Status" filters by Problems, Running or Stopped. An app matches when any of its instances does, and only those instances are listed. "Sort" is by name, the default, or by status: problems, then running, then stopped. An app with several instances sorts by its worst one.
 - A row opens App Detail with the run it describes already open. Activity lists that run even when it would normally leave it out: a routine interval run, or one from before the time range.
-- Search matches app and instance names and what they did. It also lists recorded calls to any entity whose name matches, for someone who knows what changed but not which app did it. Those rows take the icon of what triggered the run, or the warning icon if the call was refused.
+- Search matches app and instance names and what they did. It also lists recorded calls to any entity whose name matches, for someone who knows what changed but not which app did it. Those rows take the icon of what triggered the run, or the warning icon if the call was refused. When nothing matches, a line names the range the calls were searched in.
+- An entity picked in Jump to is a filter of its own, shown in the filter row and cleared by pressing it. Its calls take the place of the table, since the pick names one entity and a search can match several.
+- An app page's link back returns to Apps with the filters, sort and search it was last shown with.
 
 ## App Detail
 
@@ -131,8 +133,9 @@ This page is about Hassette itself: is it working, and was it working when somet
 
 - "Jump to" sits in the top bar on every page, with only the connection dot after it, and opens with Ctrl+K or Cmd+K. On a phone it's a search icon at the far end of the header, after the connection status, with the menu button at the other end.
 - It finds apps, handlers, scheduled jobs, the entities apps called, pages, and actions such as "Reload changed apps". Before anything is typed, it lists the pages and actions. Enter picks the first match and Esc closes it.
-- An entity gets one line however many calls it had, with the count: "Stair ceiling, 7 calls in the last 24 hours". The count follows the selected time range, or on Config the one last selected. Picking it opens Apps with that entity in the search, which lists the calls. The calls themselves aren't listed in Jump to.
+- An entity gets one line however many calls it had, with the count: "Stair ceiling, 7 calls in the last 24 hours". The count follows the selected time range, or on Config the one last selected. Picking it opens Apps showing exactly those calls. The calls themselves aren't listed in Jump to.
 - A handler or job opens App Detail with that handler picked.
+- A reload started here says "Reloading…" until it ends, since Jump to has closed by then.
 
 ## Shared Pieces
 

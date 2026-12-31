@@ -21,7 +21,7 @@ export const queryKeys = {
   appGrid: () => ["app-grid"] as const,
   entityNames: () => ["entity-names"] as const,
   targetCalls: {
-    base: (search: string, limit: number) => ["target-calls", search, limit] as const,
+    base: (wanted: object, limit: number) => ["target-calls", wanted, limit] as const,
     prefix: () => ["target-calls"] as const,
   },
   executionDetail: (executionId: string, author?: "all") => ["execution-detail", executionId, author ?? null] as const,

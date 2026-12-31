@@ -80,7 +80,7 @@ vi.mock("./pages/app-detail", () => ({
 
 vi.mock("sonner", () => ({
   Toaster: () => null,
-  toast: { success: vi.fn(), error: vi.fn() },
+  toast: { success: vi.fn(), error: vi.fn(), loading: vi.fn(), dismiss: vi.fn() },
 }));
 
 // Mock hooks that make network/WS connections
@@ -287,7 +287,7 @@ describe("App — Jump to", () => {
     expect(target.textContent).toContain("7 calls");
 
     await user.click(target);
-    expect(mockNavigate).toHaveBeenCalledWith("/apps?search=Stair%20ceiling");
+    expect(mockNavigate).toHaveBeenCalledWith("/apps?target=entity%3Alight.stair_ceiling");
     expect(screen.queryByRole("dialog", { name: JUMP_DIALOG_NAME })).toBeNull();
   });
 
@@ -406,6 +406,7 @@ describe("App — Jump to", () => {
     await user.type(await screen.findByTestId("jump-input"), "zzz");
 
     expect(await screen.findByText("Nothing matches “zzz”.")).toBeDefined();
+    expect(screen.getByText("No calls to a matching entity since the last restart")).toBeDefined();
   });
 
   it("says so when the entity search fails", { timeout: 15_000 }, async () => {
