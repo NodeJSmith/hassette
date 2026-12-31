@@ -295,8 +295,7 @@ class TelemetryRepository:
         Every listener not in the live ID set gets ``retired_at`` set to the current time, ``once=True``
         or not. Listener rows are never deleted here: the near-miss recorder may still hold misses for a
         listener that hasn't flushed yet, so the database alone can't say whether it has history.
-        Retention deletes a retired listener once its executions and misses age out, and
-        ``SessionManager.cleanup_stale_once_listeners`` deletes a ``once=True`` listener that already ran.
+        Retention deletes a retired listener once its executions and misses age out.
 
         Jobs not in the live ID set are deleted when they have no execution history, and retired when
         they do.
