@@ -950,7 +950,7 @@
           "telemetry"
         ],
         "summary": "Telemetry Status",
-        "description": "Health check for the database.\n\nRuns a representative query against the unified ``executions`` table.\nReturns 503 with ``degraded: true`` when the database is\nunavailable; 200 with ``degraded: false`` when healthy.",
+        "description": "Health check for the telemetry database.\n\nRuns a representative query against the unified ``executions`` table.\nReturns 503 with ``degraded: true`` when the database is\nunavailable; 200 with ``degraded: false`` when healthy.",
         "operationId": "telemetry_status_api_telemetry_status_get",
         "responses": {
           "200": {
@@ -3980,7 +3980,7 @@
           "degraded"
         ],
         "title": "TelemetryStatusResponse",
-        "description": "Health check response for the database."
+        "description": "Health check response for the telemetry database."
       },
       "ValidationError": {
         "properties": {

@@ -96,7 +96,7 @@ def cmd_status(*, ctx: CLIContextParam = DEFAULT_CLI_CONTEXT) -> None:
 
     The needs-restart section reads ``GET /api/apps`` best-effort and only in human mode: ``--json``
     stays the one health document, and the flag is on each instance in ``hassette app --json``. When
-    the app list can't be read (``/api/apps`` returns 503 while telemetry is down), a stderr warning
+    the app list can't be read (``/api/apps`` returns 503 while the database is down), a stderr warning
     says the check was skipped rather than failing the status command.
     """
     # status is where a rejected config is reported, so the same mistake mustn't stop it from connecting

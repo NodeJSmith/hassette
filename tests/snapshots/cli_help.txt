@@ -14,7 +14,7 @@ Hassette — async-first Home Assistant automation framework.
 │ log                    Show recent log entries, or those around a moment, newest first.          │
 │ run                    Start the Hassette framework server.                                      │
 │ status                 Show system status.                                                       │
-│ telemetry              Show telemetry status.                                                    │
+│ telemetry              Show database status.                                                     │
 │ timeline               Show what Hassette recorded around a moment. --app adds its near misses   │
 │                        and writes.                                                               │
 │ --generate-completion  Print shell completion script to stdout.                                  │
@@ -578,7 +578,7 @@ Show system status.
 $ hassette telemetry --help
 Usage: hassette telemetry [OPTIONS]
 
-Show telemetry status.
+Show database status.
 
 ╭─ Global Options ─────────────────────────────────────────────────────────────────────────────────╮
 │ --config-dir PATH             Directory to read hassette.toml and .env from, and the default     │

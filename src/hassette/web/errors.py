@@ -295,7 +295,7 @@ async def validation_exception_handler(request: Request, exc: RequestValidationE
 
 
 async def database_unavailable_handler(request: Request, exc: DatabaseUnavailableError) -> Response:
-    """Convert a telemetry read failure that reached the route boundary to ``database_unavailable``.
+    """Convert a database read failure that reached the route boundary to ``database_unavailable``.
 
     Routes that can still answer without the failed query (partial data at 200, or a probe's own
     503 status body) catch ``DatabaseUnavailableError`` themselves; anything that escapes means
@@ -306,7 +306,7 @@ async def database_unavailable_handler(request: Request, exc: DatabaseUnavailabl
     wraps ``http_exception_handler`` (``tests/support/problem_codes.py``) also sees this code and
     fails any route that lets it escape without declaring it.
     """
-    LOGGER.warning("Telemetry unavailable on %s %s", request.method, request.url.path, exc_info=exc)
+    LOGGER.warning("Database unavailable on %s %s", request.method, request.url.path, exc_info=exc)
     return await http_exception_handler(
         request, WebApiError(ProblemCode.DATABASE_UNAVAILABLE, DATABASE_UNAVAILABLE_DETAIL)
     )

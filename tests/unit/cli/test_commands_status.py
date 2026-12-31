@@ -163,7 +163,7 @@ class TestCmdStatus:
         assert "need a hassette restart" not in runner.stdout(client, cmd_status)
 
     def test_unreadable_app_list_warns_instead_of_failing(self, cli_client_factory: CLIClientFactory) -> None:
-        """/api/apps answers 503 while telemetry is down; status still renders and says the check was skipped."""
+        """/api/apps answers 503 while the database is down; status still renders and says the check was skipped."""
         status_data = make_system_status_response(version="0.2.0")
         client = cli_client_factory.build_with_routes(
             [("GET", "/api/health", 200, status_data.model_dump()), ("GET", "/api/apps", 503, {"detail": "down"})]

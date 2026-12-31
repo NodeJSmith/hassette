@@ -595,10 +595,10 @@ def placeholder_declaration(key: str) -> Declaration:
 
 
 class HarnessDatabaseQueryService(DatabaseQueryService):
-    """Telemetry-query double: ready without touching the database, which the harness doesn't open."""
+    """Database-query double: ready without touching the database, which the harness doesn't open."""
 
     async def on_initialize(self) -> None:
-        mark_ready(self, reason="Harness telemetry query double (no database)")
+        mark_ready(self, reason="Harness database query double (no database)")
 
 
 class HarnessWebApiService(ParkedServeMixin, WebApiService):

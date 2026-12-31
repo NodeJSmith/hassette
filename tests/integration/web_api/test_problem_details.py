@@ -297,7 +297,7 @@ ROUTE_CASES = {
         "App 'my_app' not found",
         operation="/api/telemetry/app/{app_key}/health",
     ),
-    "app-health-aggregates-telemetry-unavailable": ProblemCase(
+    "app-health-aggregates-database-unavailable": ProblemCase(
         "GET",
         "/api/telemetry/app/my_app/health",
         503,
@@ -410,7 +410,7 @@ ROUTE_CASES = {
         "Invalid app_key: '1bad'",
         operation="/api/apps/{app_key}",
     ),
-    "manifest-telemetry-unavailable": ProblemCase(
+    "manifest-database-unavailable": ProblemCase(
         "GET",
         "/api/apps/my_app",
         503,
@@ -611,7 +611,7 @@ ROUTE_CASES = {
         request={"content": b'{"logger": "\xff"}', "headers": {"content-type": "application/json"}},
     ),
 } | {
-    f"{name}-telemetry-unavailable": ProblemCase(
+    f"{name}-database-unavailable": ProblemCase(
         "GET",
         route.path,
         503,

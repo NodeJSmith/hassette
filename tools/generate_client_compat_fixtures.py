@@ -349,7 +349,7 @@ async def serve_scenario(
 async def serve_failure_paths(client: AsyncClient, read_db: aiosqlite.Connection) -> list[Exchange]:
     """Send the failure-path requests, in the only order that works.
 
-    The problem requests and the stub variants need ``read_db`` open; the telemetry-unavailable requests need
+    The problem requests and the stub variants need ``read_db`` open; the database-unavailable requests need
     it closed, so closing it is the last phase.
     """
     exchanges = await send_all(client, PROBLEM_REQUESTS)
@@ -370,7 +370,7 @@ async def serve_stub_variants(read_db: aiosqlite.Connection) -> list[Exchange]:
 
 
 async def serve_with_telemetry_closed(client: AsyncClient, read_db: aiosqlite.Connection) -> list[Exchange]:
-    """Close ``read_db``, which is what makes telemetry unavailable, then send the requests that need that."""
+    """Close ``read_db``, which is what makes the database unavailable, then send the requests that need that."""
     await read_db.close()
     return await send_all(client, (DATABASE_UNAVAILABLE_REQUEST, TELEMETRY_STATUS_UNAVAILABLE_REQUEST))
 

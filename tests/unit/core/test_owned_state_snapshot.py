@@ -309,7 +309,7 @@ def tag_cache_dir(directory: Path) -> None:
 
 @pytest.fixture
 def data_dir(tmp_path: Path) -> Path:
-    """A data_dir with the state DB, a one-segment and a two-segment store key, and the DB."""
+    """A data_dir with the state DB, a one-segment and a two-segment store key, and ``hassette.db``."""
     root = tmp_path / "data"
     create_db(root / "hassette-state.db", rows=1)
     create_db(root / "lights" / "store" / "store.db", rows=2)

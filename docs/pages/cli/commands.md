@@ -412,7 +412,7 @@ $ hassette job trigger 1
 
 ## `hassette log`
 
-Recent log entries from the telemetry database. Log persistence is always enabled and has no setting to turn it off, but it can fail to start. If this returns nothing, check `log_persistence_active` in [`hassette status`](#hassette-status). Every line a logger writes at its current level is stored, so `DEBUG` lines appear once that logger is at `DEBUG`.
+Recent log entries from the database. Log persistence is always enabled and has no setting to turn it off, but it can fail to start. If this returns nothing, check `log_persistence_active` in [`hassette status`](#hassette-status). Every line a logger writes at its current level is stored, so `DEBUG` lines appear once that logger is at `DEBUG`.
 
 ```console
 $ hassette log --author all --limit 5
@@ -605,7 +605,7 @@ $ hassette telemetry
 
 `dropped_filtered` counts routine framework records skipped by sampling, so it grows on a healthy instance. The other counters should stay at zero: a non-zero `dropped_*` value means records were lost, and `error_handler_failures` counts error handlers that raised or timed out.
 
-When the telemetry database is unreachable, the endpoint returns HTTP 503 with `degraded: true`. The command treats that as a valid status — it prints the response and exits 0, so scripts can read the degraded state instead of catching a CLI error.
+When the database is unreachable, the endpoint returns HTTP 503 with `degraded: true`. The command treats that as a valid status — it prints the response and exits 0, so scripts can read the degraded state instead of catching a CLI error.
 
 **API endpoint:** `GET /api/telemetry/status`
 

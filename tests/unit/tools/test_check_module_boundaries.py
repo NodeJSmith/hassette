@@ -595,12 +595,12 @@ def test_subpackage_of_top_level_file() -> None:
 
 
 def test_subpackage_of_nested_file() -> None:
-    assert subpackage_of(SRC / "core" / "database" / "telemetry" / "foo.py") == "core/database/queries"
+    assert subpackage_of(SRC / "core" / "database" / "queries" / "foo.py") == "core/database/queries"
 
 
 def test_subpackage_of_deeply_nested_file() -> None:
     assert (
-        subpackage_of(SRC / "core" / "database" / "telemetry" / "exporters" / "foo.py")
+        subpackage_of(SRC / "core" / "database" / "queries" / "exporters" / "foo.py")
         == "core/database/queries/exporters"
     )
 

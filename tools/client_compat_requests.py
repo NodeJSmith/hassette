@@ -238,18 +238,18 @@ INTERNAL_ERROR_REQUEST = FixtureRequest(
 ``break_runtime_overlay`` stub variant."""
 
 DATABASE_UNAVAILABLE_REQUEST = FixtureRequest(
-    "problem-telemetry-unavailable",
+    "problem-database-unavailable",
     "GET",
     "/api/telemetry/executions",
     problem_code=ProblemCode.DATABASE_UNAVAILABLE,
 )
-"""A telemetry query with telemetry unavailable. Sent to the shared app after its database connection is
-closed, which is what makes telemetry unavailable."""
+"""A telemetry query with the database unavailable. Sent to the shared app after its database connection is
+closed, which is what makes the database unavailable."""
 
 TELEMETRY_STATUS_UNAVAILABLE_REQUEST = FixtureRequest(
     "telemetry-status-unavailable", "GET", "/api/telemetry/status", probe=True
 )
-"""The telemetry-status probe with telemetry unavailable, so it answers 503. Sent after the database
+"""The telemetry-status probe with the database unavailable, so it answers 503. Sent after the database
 connection is closed, like :data:`DATABASE_UNAVAILABLE_REQUEST`."""
 
 

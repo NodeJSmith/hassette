@@ -174,7 +174,7 @@ def build_skipped_job_record(job: "Job", *, session_id: int | None) -> Execution
     """Build the 'skipped' ExecutionRecord for a job whose predicate returned False.
 
     A skip has no meaningful invocation to time, so ``duration_ms`` is 0.0; average, min and max
-    job durations leave skipped runs out (see ``ran_duration_sql`` in ``telemetry/helpers.py``).
+    job durations leave skipped runs out (see ``ran_duration_sql`` in ``database/queries/helpers.py``).
 
     Args:
         job: The job whose predicate returned False.
