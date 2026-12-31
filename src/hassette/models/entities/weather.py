@@ -18,7 +18,7 @@ class WeatherEntity(BaseEntity[WeatherState, StringStateValue]):
     @property
     def sync(self) -> "WeatherEntitySyncFacade":
         """Return the typed synchronous facade for this entity."""
-        return self._get_or_create_sync(WeatherEntitySyncFacade)
+        return WeatherEntitySyncFacade(entity=self)
 
     async def get_forecasts(
         self,

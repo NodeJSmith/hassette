@@ -76,25 +76,21 @@ class TestSubscribeEventsRetry:
         assert len(unsubscribe_calls) >= 1, "Should proactively unsubscribe the abandoned attempt"
         assert unsubscribe_calls[0].kwargs["subscription"] == first_attempt_id
 
-    async def test_cleanup_targets_confirmed_id_only(
+    async def test_returns_confirmed_id(
         self, websocket_service: WebsocketService, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        """_subscription_ids contains only the confirmed ID, not abandoned ones."""
+        """subscribe_events returns the confirmed attempt's ID, not the abandoned one's."""
         monkeypatch.setattr(websocket_io_module, "RESPONSE_TIMEOUT_SECONDS", 0)
         websocket_service.send_json = AsyncMock(
             side_effect=_make_subscribe_side_effect(websocket_service, monkeypatch, succeed_on_call=2)
         )
 
         sub_id = await websocket_service.subscribe_events()
-        websocket_service._subscription_ids.add(sub_id)
 
         subscribe_calls = [
             c for c in websocket_service.send_json.call_args_list if c.kwargs.get("type") == "subscribe_events"
         ]
-        first_attempt_id = subscribe_calls[0].kwargs["id"]
-
-        assert sub_id in websocket_service._subscription_ids
-        assert first_attempt_id not in websocket_service._subscription_ids
+        assert sub_id == subscribe_calls[1].kwargs["id"]
 
     async def test_no_pending_futures_leak_after_retry(
         self, websocket_service: WebsocketService, monkeypatch: pytest.MonkeyPatch

@@ -17,7 +17,7 @@ class CameraEntity(BaseEntity[CameraState, StringStateValue]):
     @property
     def sync(self) -> "CameraEntitySyncFacade":
         """Return the typed synchronous facade for this entity."""
-        return self._get_or_create_sync(CameraEntitySyncFacade)
+        return CameraEntitySyncFacade(entity=self)
 
     async def turn_off(self) -> None:
         """Turns off a camera."""

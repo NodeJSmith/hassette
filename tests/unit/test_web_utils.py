@@ -1,6 +1,6 @@
 """Tests for src/hassette/web/utils.py — live job enrichment and peer-address helpers."""
 
-from unittest.mock import AsyncMock, MagicMock
+from unittest.mock import MagicMock
 
 import pytest
 from hassette_wire import ScheduleStatus, ScheduleStatusReason
@@ -8,45 +8,14 @@ from starlette.requests import HTTPConnection
 
 from hassette.web.utils import (
     enrich_jobs_with_live,
-    enrich_jobs_with_live_data,
     peer_address,
     peer_address_or_unknown,
 )
 from tests.support.web_job_helpers import make_job_summary
 
 
-class TestEnrichJobsWithLiveData:
-    """Unit tests for enrich_jobs_with_live_data."""
-
-    async def test_success_path_enriches_db_jobs(self) -> None:
-        """When the snapshot succeeds, enriched rows are returned."""
-        db_summary = make_job_summary(job_id=1, job_name="my_job", handler_method="MyApp.on_run")
-
-        live_job = MagicMock()
-        live_job.db_id = 1
-        live_job.next_run = MagicMock()
-        live_job.next_run.timestamp.return_value = 9999.0
-        live_job.fire_at = None
-        live_job.jitter = None
-        live_job.schedule_status = ScheduleStatus.SCHEDULED
-        live_job.schedule_status_reason = None
-        live_job.guard.suppressed = 0
-        live_job.guard.dropped = 0
-
-        scheduler_service = MagicMock()
-        scheduler_service.get_all_jobs = AsyncMock(return_value=[live_job])
-
-        result = await enrich_jobs_with_live_data([db_summary], scheduler_service)
-
-        assert len(result) == 1
-        assert result[0].next_run == pytest.approx(9999.0)
-        assert result[0].schedule_status == "scheduled"
-        assert result[0].schedule_status_reason is None
-        scheduler_service.get_all_jobs.assert_awaited_once()
-
-
 class TestEnrichJobsWithLive:
-    """Unit tests for enrich_jobs_with_live — called directly, not through the async wrapper."""
+    """Unit tests for enrich_jobs_with_live."""
 
     def test_every_live_field_overlays_the_db_row(self) -> None:
         """Each live-sourced field replaces the DB value.

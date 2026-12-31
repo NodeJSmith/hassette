@@ -73,9 +73,9 @@ A route or response field the client starts depending on also needs an API schem
 
 ## Telemetry Error Handling Pattern
 
-Storage exceptions (`sqlite3.Error`, `OSError`, `ValueError`, `TimeoutError`) are **translated at the `TelemetryQueryService` boundary** into `TelemetryUnavailableError` (defined in `hassette.exceptions`).  The HTTP layer catches only that narrow domain type — never raw storage exceptions.
+Storage exceptions (`STORAGE_ERRORS` in `core/database/sql.py`) are **translated at the `TelemetryQueryService` boundary** into `TelemetryUnavailableError` (defined in `hassette.exceptions`).  The HTTP layer catches only that narrow domain type — never raw storage exceptions.
 
-- `TelemetryQueryService.execute()` wraps its body in `try/except STORAGE_ERRORS` (the `(sqlite3.Error, OSError, ValueError, TimeoutError)` tuple, named once in `core/database/telemetry/helpers.py`) and re-raises as `TelemetryUnavailableError`.
+- `TelemetryQueryService.execute()` wraps its body in `try/except STORAGE_ERRORS` and re-raises as `TelemetryUnavailableError`.
 - `get_all_app_summaries` in `summary_queries.py` reads through `_read_summary_snapshot`, a manual transaction that bypasses `execute()` — it carries the same translation wrapper.
 - A non-DB `ValueError` raised inside a handler body (e.g. from `model_validate`, a key error, application logic) **is not** `TelemetryUnavailableError` and will propagate as HTTP 500.  This is the intended behavior.
 
@@ -89,7 +89,7 @@ async def foo(telemetry: TelemetryDep) -> list[Foo]:
     return await telemetry.get_foo(...)
 ```
 
-No fallback value, no `response.status_code`, no `try`. Post-query work (`live_execution_counts()`, `enrich_jobs_with_live_data`) runs only on success because the exception skips it.
+No fallback value, no `response.status_code`, no `try`. Post-query work (`live_execution_counts()`, `enrich_jobs_with_live`) runs only on success because the exception skips it.
 
 ### Optional queries and probes: catch inline
 

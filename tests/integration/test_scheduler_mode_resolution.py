@@ -250,7 +250,7 @@ class TestConvenienceMethodModeForwarding:
 async def test_remove_completed_job_releases_guard_without_heap_entry() -> None:
     """Removing an already-``COMPLETED`` job (never on the heap) still releases its guard.
 
-    ``dequeue_job()``'s heap removal returns ``False`` for a completed job — the guard
+    ``remove_job()``'s heap removal returns ``False`` for a completed job — the guard
     release/drain tail must not be skipped just because there was no heap occurrence to
     remove; the unified removal operation runs it unconditionally.
     """

@@ -13,7 +13,7 @@ class SwitchEntity(BaseEntity[SwitchState, BoolStateValue]):
     @property
     def sync(self) -> "SwitchEntitySyncFacade":
         """Return the typed synchronous facade for this entity."""
-        return self._get_or_create_sync(SwitchEntitySyncFacade)
+        return SwitchEntitySyncFacade(entity=self)
 
     async def turn_on(self) -> None:
         """Turns on a switch."""

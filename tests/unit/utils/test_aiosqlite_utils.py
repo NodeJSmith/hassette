@@ -390,7 +390,7 @@ async def test_execute_pragma_waiting_raises_busy_once_the_budget_is_spent(monke
     The fake connection never yields to the loop, so the helper's first deadline check reads exactly one step past
     the start: the first busy error is always retried, and the 5 s budget runs out after a few more reads.
     """
-    monkeypatch.setattr("hassette.utils.aiosqlite_utils.SQLITE_BUSY_TIMEOUT_MS", 5000)
+    monkeypatch.setattr("hassette.utils.aiosqlite_utils.SQLITE_BUSY_TIMEOUT_SECONDS", 5.0)
     ticks = itertools.count()
     monkeypatch.setattr(asyncio.get_running_loop(), "time", lambda: float(next(ticks)))
     conn = FakePragmaConn([busy_error() for _ in range(10_000)])

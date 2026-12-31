@@ -14,7 +14,7 @@ class TodoEntity(BaseEntity[TodoState, NumericStateValue]):
     @property
     def sync(self) -> "TodoEntitySyncFacade":
         """Return the typed synchronous facade for this entity."""
-        return self._get_or_create_sync(TodoEntitySyncFacade)
+        return TodoEntitySyncFacade(entity=self)
 
     async def get_items(
         self,

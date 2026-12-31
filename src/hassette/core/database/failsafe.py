@@ -17,12 +17,12 @@ from hassette.core.database.retention_targets import (
 )
 from hassette.core.database.sql import (
     CLEANUP_PROGRESS_LOG_INTERVAL,
-    SQL_BEGIN,
+    STORAGE_ERRORS,
     get_live_data_mb,
     reclaim_free_pages,
-    safe_rollback,
+    write_transaction,
 )
-from hassette.core.database.telemetry.helpers import SQL_SOURCE_TIER_APP, STORAGE_ERRORS
+from hassette.core.database.telemetry.helpers import SQL_SOURCE_TIER_APP
 from hassette.core.database.telemetry.lifecycle_rows import CLEANUP_KIND, CleanupDetails
 from hassette.utils.aiosqlite_utils import CHECKPOINT_TRUNCATE_SQL, checkpoint_blocked
 
@@ -252,13 +252,8 @@ class DatabaseSizeFailsafeMixin:
                 cleanup_row_id
             )
         labels = {target.table: target.failsafe_label for target in group}
-        try:
-            await self.db.execute(SQL_BEGIN)
+        async with write_transaction(self.db, self, "the size failsafe"):
             batch = await delete_runs_and_calls(self.db, batch_limit=batch_limit, cleanup_row_id=cleanup_row_id)
-            await self.db.commit()
-        except Exception:
-            await safe_rollback(self.db, self, "the size failsafe")
-            raise
         return {labels["executions"]: batch.runs, labels["api_writes"]: batch.calls}, batch.cleanup_row_id
 
     async def _check_size_failsafe(self) -> None:

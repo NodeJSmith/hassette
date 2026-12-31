@@ -13,7 +13,7 @@ class SirenEntity(BaseEntity[SirenState, BoolStateValue]):
     @property
     def sync(self) -> "SirenEntitySyncFacade":
         """Return the typed synchronous facade for this entity."""
-        return self._get_or_create_sync(SirenEntitySyncFacade)
+        return SirenEntitySyncFacade(entity=self)
 
     async def turn_on(
         self,

@@ -23,7 +23,9 @@ from hassette.execution_mode import (
     run_with_stall_watch,
     stall_threshold,
 )
+from hassette.testing import wait_for
 from hassette.types.enums import GuardOutcome
+from tests.support.cancel_probe import UnwindProbe
 from tests.support.helpers import HANG_GUARD_TIMEOUT_SECONDS, prime_guard
 
 SHORT_STALL_THRESHOLD_SECONDS = 0.05
@@ -231,9 +233,6 @@ class TestRunThroughGuard:
         async def second_invoke() -> None:
             pass
 
-        # The running first invocation's future is parked; capture the count so we
-        # can prove the SUPPRESSED call leaves no residue of its own future.
-        pending_before_second = len(pending_done)
         second_task = asyncio.create_task(
             run_through_guard(
                 guard, spawn, pending_done, second_invoke, warn, "t2", no_timeout, owner_running=lambda: True
@@ -241,9 +240,7 @@ class TestRunThroughGuard:
         )
         await asyncio.wait_for(second_task, timeout=HANG_GUARD_TIMEOUT_SECONDS)
         assert not second_task.exception(), "second task raised unexpectedly"
-        # The suppressed future was added then resolved+discarded inline, so the
-        # set is back to exactly what it held before (the running first future).
-        assert len(pending_done) == pending_before_second
+        assert not pending_done, "the suppressed trigger left its future behind"
 
         primed.gate.set()
         await asyncio.wait_for(primed.running_task, timeout=HANG_GUARD_TIMEOUT_SECONDS)
@@ -297,20 +294,31 @@ class TestRunThroughGuard:
         # After successful await, pending_done should be empty (future resolved via done-callback).
         assert len(pending_done) == 0
 
-    async def test_future_added_to_pending_done(self) -> None:
-        """A future is added to pending_done before the guard call returns."""
-        guard = ExecutionModeGuard(ExecutionMode.SINGLE)
+    async def test_pending_done_holds_only_triggers_that_have_not_started(self) -> None:
+        """A trigger's future is in pending_done while it is queued and leaves when its invocation starts."""
+        guard = ExecutionModeGuard(ExecutionMode.QUEUED)
         spawn, _tasks = make_spawn()
         pending_done: set[asyncio.Future[None]] = set()
+        queued_started = asyncio.Event()
+        finish_queued = asyncio.Event()
 
-        primed = await prime_guard(guard, spawn, pending_done, hang_guard_timeout=HANG_GUARD_TIMEOUT_SECONDS)
-        # While the spawned task is running, pending_done should have the future.
-        assert len(pending_done) == 1
+        async def invoke_queued() -> None:
+            queued_started.set()
+            await finish_queued.wait()
+
+        primed = await prime_guard(
+            guard, spawn, pending_done, invoke_queued=invoke_queued, hang_guard_timeout=HANG_GUARD_TIMEOUT_SECONDS
+        )
+        assert primed.queued_task is not None
+        assert len(pending_done) == 1, "only the queued trigger's future, not the running one's"
 
         primed.gate.set()
-        await asyncio.wait_for(primed.running_task, timeout=HANG_GUARD_TIMEOUT_SECONDS)
-        # After completion it should be gone.
-        assert len(pending_done) == 0
+        await asyncio.wait_for(queued_started.wait(), timeout=HANG_GUARD_TIMEOUT_SECONDS)
+        assert not pending_done
+        assert not primed.queued_task.done(), "the dispatch still waits for its invocation"
+
+        finish_queued.set()
+        await asyncio.wait_for(primed.queued_task, timeout=HANG_GUARD_TIMEOUT_SECONDS)
 
     async def test_spawn_called_with_keyword_name(self) -> None:
         """Spawn is called with name as a keyword argument."""
@@ -458,7 +466,7 @@ class TestRunThroughGuard:
         detached.cancel()
         drain_pending_done(pending_done)
 
-        # Both futures should now be resolved; second_task should complete.
+        # The drain ends the queued trigger's dispatch; the cancelled run's own task ends the other.
         assert primed.queued_task is not None
         await asyncio.wait_for(primed.queued_task, timeout=HANG_GUARD_TIMEOUT_SECONDS)
         await asyncio.wait_for(primed.running_task, timeout=HANG_GUARD_TIMEOUT_SECONDS)
@@ -558,3 +566,79 @@ class TestSelfRelease:
         assert tasks[0].cancelled()
         assert not pending_done
         primed.gate.set()
+
+    async def test_self_release_ends_queued_dispatches_while_the_callback_runs(self) -> None:
+        """Triggers queued behind a run that releases its own guard end at once; the run's own dispatch waits for it."""
+        guard = ExecutionModeGuard(ExecutionMode.QUEUED)
+        pending_done: set[asyncio.Future[None]] = set()
+        spawn, _tasks = make_spawn()
+        started = asyncio.Event()
+        release_now = asyncio.Event()
+        finish = asyncio.Event()
+
+        async def releasing_run() -> None:
+            started.set()
+            await release_now.wait()
+            guard.release_keeping_caller(pending_done)
+            await finish.wait()
+
+        async def never_runs() -> None:
+            raise AssertionError("a trigger dropped by the release must not run")
+
+        def dispatch(invoke: Callable[[], Coroutine[Any, Any, None]]) -> asyncio.Task[GuardOutcome]:
+            return asyncio.create_task(
+                run_through_guard(
+                    guard, spawn, pending_done, invoke, MagicMock(), "n", no_timeout, owner_running=lambda: True
+                )
+            )
+
+        own_dispatch = dispatch(releasing_run)
+        await asyncio.wait_for(started.wait(), timeout=HANG_GUARD_TIMEOUT_SECONDS)
+        queued = [dispatch(never_runs), dispatch(never_runs)]
+        await wait_for(lambda: len(guard.pending) == 2, timeout=HANG_GUARD_TIMEOUT_SECONDS)
+
+        release_now.set()
+        await asyncio.wait_for(asyncio.gather(*queued), timeout=HANG_GUARD_TIMEOUT_SECONDS)
+        assert not own_dispatch.done(), "the releasing run's own dispatch must wait for it to finish"
+
+        finish.set()
+        await asyncio.wait_for(own_dispatch, timeout=HANG_GUARD_TIMEOUT_SECONDS)
+        assert not pending_done
+
+    async def test_release_ends_queued_dispatches_while_the_cancelled_run_unwinds(self) -> None:
+        """A slow cleanup in the cancelled run doesn't hold back the triggers queued behind it."""
+        guard = ExecutionModeGuard(ExecutionMode.QUEUED)
+        pending_done: set[asyncio.Future[None]] = set()
+        spawn, tasks = make_spawn()
+
+        async def never_runs() -> None:
+            raise AssertionError("a trigger dropped by the release must not run")
+
+        probe = UnwindProbe()
+        own_dispatch = asyncio.create_task(
+            run_through_guard(
+                guard,
+                spawn,
+                pending_done,
+                probe.run_until_cancelled,
+                MagicMock(),
+                "n",
+                no_timeout,
+                owner_running=lambda: True,
+            )
+        )
+        await asyncio.wait_for(probe.started.wait(), timeout=HANG_GUARD_TIMEOUT_SECONDS)
+        queued = asyncio.create_task(
+            run_through_guard(
+                guard, spawn, pending_done, never_runs, MagicMock(), "q", no_timeout, owner_running=lambda: True
+            )
+        )
+        await wait_for(lambda: len(guard.pending) == 1, timeout=HANG_GUARD_TIMEOUT_SECONDS)
+
+        guard.release(pending_done)
+        await asyncio.wait_for(queued, timeout=HANG_GUARD_TIMEOUT_SECONDS)
+        assert not own_dispatch.done(), "the cancelled run's own dispatch must wait for it to unwind"
+
+        probe.cleanup_gate.set()
+        await asyncio.wait_for(own_dispatch, timeout=HANG_GUARD_TIMEOUT_SECONDS)
+        assert tasks[0].cancelled()

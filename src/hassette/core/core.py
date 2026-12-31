@@ -424,10 +424,8 @@ class Hassette(HassetteAccessorsMixin, Resource):
         try:
             await self.session_manager.mark_orphaned_sessions()
             await self.session_manager.create_session()
-            # Before any later wave, because it would delete the row of a once listener registered since startup.
-            await self.session_manager.cleanup_stale_once_listeners()
         except Exception:
-            self.logger.exception("Failed to initialize session tracking or clean up stale once listeners")
+            self.logger.exception("Failed to initialize session tracking")
             await self._fail_startup("startup failure: session tracking initialization failed")
             return False
         self.ready_event.set()

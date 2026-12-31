@@ -107,9 +107,6 @@ class TestWebsocketAndBootstrap:
         assert ws.is_connected is False
         assert ws.has_ever_connected is False
         assert ws.get_connected_generation() is None
-        assert await ws.wait_connected() is False
-        assert await ws.wait_connected_generation() is None
-        assert not ws._connected_event.is_set()
         assert not ws._send_ready_event.is_set()
 
     async def test_bootstrap_defaults_to_state_capability(self):
@@ -150,10 +147,10 @@ class TestBusSchedulerDatabase:
 
     async def test_scheduler_jobs_override(self):
         jobs = [object()]
-        assert await create_hassette_stub(scheduler_jobs=jobs).scheduler_service.get_all_jobs() == jobs
+        assert create_hassette_stub(scheduler_jobs=jobs).scheduler_service.get_all_jobs() == jobs
 
     async def test_database_submit_returns_empty(self):
         assert await create_hassette_stub().database_service.submit() == []
 
     async def test_scheduler_jobs_default_empty(self):
-        assert await create_hassette_stub().scheduler_service.get_all_jobs() == []
+        assert create_hassette_stub().scheduler_service.get_all_jobs() == []

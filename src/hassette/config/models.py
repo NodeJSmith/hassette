@@ -37,13 +37,13 @@ from hassette.config.setting_ui import setting_ui
 from hassette.logging_ import RESERVED_EXTRA_LOGGER_NAMES, LogFormat
 from hassette.types.enums import BlockingIOBehavior
 from hassette.types.types import RawAppDict
-from hassette.utils.aiosqlite_utils import SQLITE_BUSY_TIMEOUT_MS
+from hassette.utils.aiosqlite_utils import SQLITE_BUSY_TIMEOUT_SECONDS
 
 LOGGER = getLogger(__name__)
 SHUTDOWN_TIMEOUT_SECONDS = 10
 """Default for ``LifecycleConfig.shutdown_timeout_seconds``: the bound on each shutdown hook."""
 
-SESSION_FINALIZE_TIMEOUT_SECONDS = SQLITE_BUSY_TIMEOUT_MS / 1000
+SESSION_FINALIZE_TIMEOUT_SECONDS = SQLITE_BUSY_TIMEOUT_SECONDS
 """Fixed cap on writing the session's final record in the foundation shutdown stage."""
 
 SHUTDOWN_DRAIN_TIMEOUT_SECONDS = 5

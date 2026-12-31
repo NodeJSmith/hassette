@@ -15,7 +15,7 @@ class VacuumEntity(BaseEntity[VacuumState, StringStateValue]):
     @property
     def sync(self) -> "VacuumEntitySyncFacade":
         """Return the typed synchronous facade for this entity."""
-        return self._get_or_create_sync(VacuumEntitySyncFacade)
+        return VacuumEntitySyncFacade(entity=self)
 
     async def stop(self) -> None:
         """Stops a vacuum cleaner's current task."""

@@ -13,7 +13,7 @@ class TimerEntity(BaseEntity[TimerState, StringStateValue]):
     @property
     def sync(self) -> "TimerEntitySyncFacade":
         """Return the typed synchronous facade for this entity."""
-        return self._get_or_create_sync(TimerEntitySyncFacade)
+        return TimerEntitySyncFacade(entity=self)
 
     async def start(
         self,

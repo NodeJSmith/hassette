@@ -19,12 +19,13 @@ from whenever import Instant
 
 from hassette.core.database.service import LOG_RECORD_COLUMNS
 from hassette.core.database.telemetry.helpers import LISTENER_MISS_NO_FILTER
-from hassette.core.database.telemetry.insert_params import build_insert_sql as build_framework_insert_sql
 from hassette.core.database.telemetry.insert_params import (
+    TRIGGER_COLUMNS,
     execution_insert_params,
     job_insert_params,
     listener_insert_params,
 )
+from hassette.core.database.telemetry.insert_params import build_insert_sql as build_framework_insert_sql
 from hassette.core.execution_record import ExecutionRecord
 from hassette.core.registration import ListenerRegistration, ScheduledJobRegistration
 from hassette.pipeline_counters import SLICE_SECONDS, PipelineCounter
@@ -121,13 +122,7 @@ _LISTENER_MISS_COLUMNS = (
     "count",
     "first_ts",
     "last_ts",
-    "trigger_topic",
-    "trigger_entity_id",
-    "trigger_old_value",
-    "trigger_new_value",
-    "trigger_context_id",
-    "trigger_parent_id",
-    "trigger_origin",
+    *TRIGGER_COLUMNS,
 )
 
 _COUNTER_SLICE_COLUMNS = ("session_id", "counter", "slice_start", "count", "first_ts", "last_ts")
