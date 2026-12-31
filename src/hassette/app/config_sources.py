@@ -113,7 +113,7 @@ def env_snapshot(cls: type[AppConfig], entry: Mapping[str, object]) -> dict[str,
     for name in cls.model_fields:
         keys = accepted_field_keys(cls, name)
         if name in AppConfig.model_fields:
-            keys = [*keys, name]  # AppConfig reads its own fields by name too, whatever the subclass's aliases
+            keys = [*keys, name]  # AppConfig reads its own fields by name even when an alias generator renames them
         if found := {key: given[key] for key in keys if key in given}:
             values[name] = found
     return values
