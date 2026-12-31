@@ -52,6 +52,7 @@ if typing.TYPE_CHECKING:
         class_name: str
         unique_name: str
         task_bucket: _TaskBucketP
+        parent: "Any | None"
         children: "list[Any]"
 
         async def initialize(self, *args, **kwargs) -> None: ...

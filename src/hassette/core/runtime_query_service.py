@@ -38,7 +38,7 @@ from hassette.resources.base import Resource
 from hassette.resources.lifecycle import mark_ready
 from hassette.schemas.app_snapshots import AppInstanceInfo, AppListingSnapshot, AppManifestInfo
 from hassette.schemas.ws_queue import WsClientSignal, WsQueueItem
-from hassette.types.enums import ResourceRole, Topic
+from hassette.types.enums import Topic
 from hassette.utils import get_version
 from hassette.utils.exception_utils import exception_message, extract_exception_fields, failure_type_name
 from hassette.web.mappers import config_reload_error_from, declared_entity_from
@@ -67,20 +67,13 @@ WS_EVENT_APPS_CHANGED: Final = "apps_changed"
 WS_EVENT_CONFIG_READ: Final = "config_read"
 WS_EVENT_EXECUTION_COMPLETED: Final = "execution_completed"
 
-SERVICE_ROLE_PATH = "payload.data.role"
+IS_TOP_LEVEL = P.ValueIs(source=get_path("payload.data.top_level"), condition=True)
+"""Limits a service-status subscription to Hassette's own services, the ones ``GET /api/health`` lists.
 
-IS_NOT_APP_ROLE = ~P.ValueIs(source=get_path(SERVICE_ROLE_PATH), condition=ResourceRole.APP)
-"""Excludes APP-role resources from a service-status subscription.
-
-Every ``Resource`` emits ``HASSETTE_EVENT_SERVICE_STATUS`` through the shared lifecycle
-machinery, so an app's status transitions land on the same topic the framework's own do. This
-keeps app transitions out of the web UI's framework-services stream, where apps (keyed by class
-name, not instance) would collide; app status reaches the UI through ``app_status_changed``
-instead.
-
-Excludes APP rather than admitting SERVICE only, and the difference matters: several framework
-resources are plain ``Resource`` subclasses (RESOURCE role), not ``Service``, and a SERVICE-only
-filter would swallow their events. Negating APP also fails open on a missing or malformed role.
+Every ``Resource`` emits ``HASSETTE_EVENT_SERVICE_STATUS`` through the shared lifecycle machinery: apps, and
+the ``Bus``, ``Scheduler`` and so on that each app and some services own. The web UI matches these updates to
+services by class name, so letting those through would show a stopped app's ``Bus`` as the framework's.
+App status reaches the UI through ``app_status_changed`` instead.
 """
 
 
@@ -143,10 +136,7 @@ class RuntimeQueryService(Resource):
                 topic=Topic.HASSETTE_EVENT_SERVICE_STATUS,
                 handler=self.on_service_status,
                 name=f"{RQS_LISTENER_PREFIX}on_service_status",
-                # App instances have their own app_status_changed stream, so keep them out of the
-                # Diagnostics page's services. App-owned children (Bus, Scheduler, ...) carry RESOURCE role and
-                # still pass this filter.
-                where=IS_NOT_APP_ROLE,
+                where=IS_TOP_LEVEL,
             )
         )
         self._subscriptions.append(
@@ -244,7 +234,7 @@ class RuntimeQueryService(Resource):
         )
 
     async def on_service_status(self, event: AnyEvent) -> None:
-        """Convert a non-app service status event to ``ServiceStatusData`` and broadcast it to WS clients."""
+        """Convert a top-level service status event to ``ServiceStatusData`` and broadcast it to WS clients."""
         data = event.payload.data
         payload = ServiceStatusData(
             resource_name=data.resource_name,

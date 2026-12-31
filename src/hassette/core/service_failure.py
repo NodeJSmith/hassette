@@ -67,6 +67,7 @@ def escalate_service_failure(hassette: "Hassette", service: "Service", exc: Base
         status=ResourceStatus.CRASHED,
         previous_status=service.status,
         exception=exc,
+        top_level=service.parent is hassette,
     )
     try:
         hassette.task_bucket.spawn(

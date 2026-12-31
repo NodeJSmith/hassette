@@ -50,6 +50,7 @@ def create_service_status_event(
         exception=exception,
         ready=resource.is_ready(),
         ready_phase=resource._ready_reason,
+        top_level=resource.parent is resource.hassette,
     )
 
 
