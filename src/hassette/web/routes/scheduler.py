@@ -13,7 +13,7 @@ from hassette.exceptions import JobRemovedError, SchedulerStoppedError
 from hassette.types.types import APP_SOURCE_TIER
 from hassette.web.dependencies import SchedulerDep, SinceQuery, SourceTierQuery, TelemetryDep
 from hassette.web.errors import WebApiError, problem_responses
-from hassette.web.utils import enrich_jobs_with_live_data, peer_address_or_unknown
+from hassette.web.utils import enrich_jobs_with_live, peer_address_or_unknown
 
 LOGGER = getLogger(__name__)
 
@@ -36,7 +36,7 @@ async def all_jobs(
     The registry snapshot is taken once — not per app — to avoid fan-out overhead.
     """
     db_jobs = list(await telemetry.get_job_summary(since=since, source_tier=source_tier))
-    return await enrich_jobs_with_live_data(db_jobs, scheduler_service)
+    return enrich_jobs_with_live(db_jobs, scheduler_service.get_all_jobs())
 
 
 @router.post(
@@ -64,7 +64,7 @@ async def trigger_job(job_id: int, scheduler_service: SchedulerDep, request: Req
     a pending one-shot or recurring schedule still fires at its own time.
     """
     try:
-        job = await scheduler_service.get_live_job(job_id)
+        job = scheduler_service.get_live_job(job_id)
     except ValueError as exc:
         raise WebApiError(ProblemCode.JOB_NOT_REGISTERED, str(exc)) from exc
 

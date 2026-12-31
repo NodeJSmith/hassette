@@ -181,7 +181,7 @@ async def test_waiting_job_removed_from_heap_but_stays_registered(entity_time_ha
 
     heap_after = entity_time_harness.scheduler_service._job_queue.get_all()
     assert not any(j is job for j in heap_after), "waiting job must not be on the heap"
-    live_after = await entity_time_harness.scheduler_service.get_all_jobs()
+    live_after = entity_time_harness.scheduler_service.get_all_jobs()
     assert any(j is job for j in live_after), "waiting job must stay in the live registry"
     assert job.name in entity_time_harness.scheduler._jobs_by_name, "waiting job must stay registered"
     job.remove()

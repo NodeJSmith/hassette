@@ -214,7 +214,7 @@ async def get_only_job(client: AsyncClient) -> dict:
 def stub_job_sources(hassette: MagicMock, *, db_rows: list, live_jobs: list | None = None) -> None:
     """Point the endpoint's two data sources at fixed rows: the telemetry DB and the live heap."""
     hassette.telemetry_query_service.get_job_summary = AsyncMock(return_value=db_rows)
-    hassette.scheduler_service.get_all_jobs = AsyncMock(return_value=live_jobs if live_jobs is not None else [])
+    hassette.scheduler_service.get_all_jobs = MagicMock(return_value=live_jobs if live_jobs is not None else [])
 
 
 class TestGlobalJobsEndpointExists:
@@ -251,7 +251,7 @@ class TestGlobalJobsEndpointEnrichesWithLiveData:
         live_job.mark_registered(42)
         assert live_job.next_run is not None
         live_job.fire_at = live_job.next_run.add(seconds=5.0)
-        mock_hassette_scheduler.scheduler_service.get_all_jobs = AsyncMock(return_value=[live_job])
+        mock_hassette_scheduler.scheduler_service.get_all_jobs = MagicMock(return_value=[live_job])
 
         row = await get_only_job(scheduler_client)
 
@@ -280,7 +280,7 @@ class TestGlobalJobsEndpointEnrichesWithLiveData:
         live_job = make_real_job(name="test_job", trigger=None)
         live_job.mark_registered(42)
         live_job.transition_to(status, reason=reason)
-        mock_hassette_scheduler.scheduler_service.get_all_jobs = AsyncMock(return_value=[live_job])
+        mock_hassette_scheduler.scheduler_service.get_all_jobs = MagicMock(return_value=[live_job])
 
         row = await get_only_job(scheduler_client)
 
@@ -326,7 +326,7 @@ class TestGlobalJobsEndpointLegacyUnknown:
         trigger = Every(hours=1)
         live_job = make_real_job(name="legacy_job", trigger=trigger)
         live_job.mark_registered(77)
-        mock_hassette_scheduler.scheduler_service.get_all_jobs = AsyncMock(return_value=[live_job])
+        mock_hassette_scheduler.scheduler_service.get_all_jobs = MagicMock(return_value=[live_job])
 
         row = await get_only_job(scheduler_client)
 
@@ -347,7 +347,7 @@ class TestGlobalJobsEndpointWithoutLiveMatch:
             schedule_status_reason=ScheduleStatusReason.TRIGGER_ERROR,
         )
         mock_hassette_scheduler.telemetry_query_service.get_job_summary = AsyncMock(return_value=[db_summary])
-        mock_hassette_scheduler.scheduler_service.get_all_jobs = AsyncMock(return_value=[])
+        mock_hassette_scheduler.scheduler_service.get_all_jobs = MagicMock(return_value=[])
 
         data = await get_jobs(scheduler_client)
         assert len(data) == 1

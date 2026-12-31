@@ -1,7 +1,7 @@
 """Scheduler job builders and trigger wiring for e2e mock data."""
 
 from types import SimpleNamespace
-from unittest.mock import AsyncMock, MagicMock
+from unittest.mock import MagicMock
 
 from tests.e2e.mock_fixtures.constants import APP_KEY_MY_APP
 from tests.support.web_job_helpers import make_job
@@ -31,11 +31,11 @@ def wire_scheduler_trigger(hassette, job_names_by_id: dict[int, str]) -> None:
     ``job_names_by_id`` raises, mirroring the real 409 "no live registration" outcome.
     """
 
-    async def _get_live_job(job_id: int):
+    def _get_live_job(job_id: int):
         name = job_names_by_id.get(job_id)
         if name is None:
             raise ValueError(f"No live registration for job_id={job_id}")
         return SimpleNamespace(name=name, db_id=job_id)
 
-    hassette._scheduler_service.get_live_job = AsyncMock(side_effect=_get_live_job)
+    hassette._scheduler_service.get_live_job = MagicMock(side_effect=_get_live_job)
     hassette._scheduler_service.submit_job = MagicMock()

@@ -89,7 +89,7 @@ async def foo(telemetry: TelemetryDep) -> list[Foo]:
     return await telemetry.get_foo(...)
 ```
 
-No fallback value, no `response.status_code`, no `try`. Post-query work (`live_execution_counts()`, `enrich_jobs_with_live_data`) runs only on success because the exception skips it.
+No fallback value, no `response.status_code`, no `try`. Post-query work (`live_execution_counts()`, `enrich_jobs_with_live`) runs only on success because the exception skips it.
 
 ### Optional queries and probes: catch inline
 
