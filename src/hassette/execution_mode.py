@@ -136,7 +136,7 @@ class ExecutionModeGuard:
         "_cap",
         "_lock",
         "_mode",
-        "_restart_wait",
+        "_restart_wakeup",
         "current_task",
         "dropped",
         "pending",
@@ -157,7 +157,7 @@ class ExecutionModeGuard:
         self.dropped = 0
         self.released = False
         """Set by ``release()`` / ``release_keeping_caller()``. A released guard starts no further run."""
-        self._restart_wait: asyncio.Future[None] | None = None
+        self._restart_wakeup: asyncio.Future[None] | None = None
         """Resolved by ``detach()`` to wake the ``restart`` trigger waiting for the previous run to unwind.
         ``None`` when none is waiting. The lock admits one such trigger at a time."""
 
@@ -171,7 +171,7 @@ class ExecutionModeGuard:
         Raises:
             RuntimeError: The guard is in ``parallel`` mode. Parallel invocations go through
                 ``run_parallel()``, not this method.
-            InvocationSkipped: The guard was released, before this trigger arrived or while a
+            InvocationSkipped: The guard was released before this trigger got its turn, or while a
                 ``restart`` waited for the previous run to unwind.
         """
         if self._mode is ExecutionMode.PARALLEL:
@@ -211,13 +211,14 @@ class ExecutionModeGuard:
         task = self.current_task
         if task is not None and not task.done():
             task.cancel()
-            # asyncio.wait doesn't raise the run's CancelledError here. The lock stays held throughout so
-            # no third trigger interleaves the cancel-and-replace.
-            self._restart_wait = asyncio.get_running_loop().create_future()
+            # Wait for the run to unwind, or for a release to end the wait early. asyncio.wait doesn't raise
+            # the run's CancelledError. The lock stays held throughout so no third trigger interleaves the
+            # cancel-and-replace.
+            self._restart_wakeup = asyncio.get_running_loop().create_future()
             try:
-                await asyncio.wait((task, self._restart_wait), return_when=asyncio.FIRST_COMPLETED)
+                await asyncio.wait((task, self._restart_wakeup), return_when=asyncio.FIRST_COMPLETED)
             finally:
-                self._restart_wait = None
+                self._restart_wakeup = None
             # A release during that wait means the guard's owner is gone: start nothing.
             if self.released:
                 raise InvocationSkipped
@@ -289,9 +290,10 @@ class ExecutionModeGuard:
         it lives in its owner's ``TaskBucket``, whose task-cancel stage settles it at shutdown.
 
         ``pending_done`` holds the completion futures of triggers that haven't started. None of them will
-        now, so their dispatches end at once, whether they were queued or were ``restart`` triggers waiting for
-        the previous run to unwind. The cancelled run's own dispatch ends when that run has finished unwinding,
-        however many times the guard is released.
+        now, so a queued trigger's dispatch ends at once. A ``restart`` trigger waiting for the previous run to
+        unwind isn't parked on its future yet; ``detach()`` wakes it, and it ends at once too, along with any
+        trigger waiting on the lock behind it. The cancelled run's own dispatch ends when that run has finished
+        unwinding, however many times the guard is released.
 
         A run that is already being cancelled, such as one a restart is waiting on, isn't cancelled again, so a
         second cancellation can't cut its cleanup short. A handler that swallows its cancellation therefore keeps
@@ -328,8 +330,8 @@ class ExecutionModeGuard:
         """
         self.released = True
         self.pending.clear()
-        if self._restart_wait is not None and not self._restart_wait.done():
-            self._restart_wait.set_result(None)
+        if self._restart_wakeup is not None and not self._restart_wakeup.done():
+            self._restart_wakeup.set_result(None)
         task = self.current_task
         self.current_task = None
         return None if task is None or task.done() else task

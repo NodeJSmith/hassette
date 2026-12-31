@@ -332,7 +332,7 @@ class SchedulerService(SchedulerDispatchMixin, Service):
 
         Used by ``Scheduler.remove_job()``/``remove_group()`` and ``Job.remove()``. Removes the job from the
         registry, heap and its scheduler's indexes, then releases its ``ExecutionModeGuard`` — cancelling an active
-        ``single``/``restart`` invocation, even one that is removing its own job, and dropping queued triggers so
+        ``single``/``restart`` invocation, even one that is removing its own job, and dropping waiting triggers so
         parked dispatch tasks unwind (a no-op for ``parallel``, whose guard tracks no invocation). Then queues the
         row's ``removed_at`` write in issue order when the job has a ``db_id``.
 

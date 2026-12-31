@@ -355,7 +355,7 @@ class Listener:
         the once-guard. For once=False listeners, mark_fired() has no effect on dispatch (the
         once-guard is not consulted); protection comes from release_guard() cancelling the in-flight
         child task at the call. Also cancels the rate limiter and duration timer, and releases the
-        execution-mode guard (cancelling any in-flight handler task and dropping queued triggers) so
+        execution-mode guard (cancelling any in-flight handler task and dropping waiting triggers) so
         no event/listener references leak.
 
         Terminal operation: the listener must not be reused after this call. It does not unroute the listener:
