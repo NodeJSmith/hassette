@@ -85,7 +85,7 @@ An app or instance you stop stays stopped. Saving its code or config doesn't bri
 - you turn `enabled` on in its config, with `autostart = true`, and Hassette loads the edit
 - Hassette restarts, if the app has `autostart = true`
 
-No reload brings it back: not **Reload**, **Reload changed**, **Reload all**, their CLI and API forms, or an [automatic reload](#when-code-edits-take-effect). **Reload** also leaves alone an instance that never ran, such as one in an app with `autostart = false`, and says to start it instead. It does try a failed instance again, unless stopping it by hand is what failed.
+No reload brings it back: not **Reload**, **Reload changed**, **Reload all**, their CLI and API forms, or an [automatic reload](#when-code-edits-take-effect). **Reload** also leaves alone an instance that never ran, such as one in an app with `autostart = false`, and says to start it instead. It does try a failed instance again, unless stopping it by hand is what failed. A **Reload** handled together with an edit that sets `enabled = false` stops the app.
 
 A new instance added to an app you stopped as a whole stays stopped too. When you stopped instances one at a time, a new or renamed instance has no stop of its own, so it starts as its config says. Removing a stopped instance from the config forgets its stop.
 

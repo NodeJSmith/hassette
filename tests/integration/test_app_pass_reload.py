@@ -15,6 +15,7 @@ from hassette.core.app_lifecycle.common import (
 from hassette.exceptions import AppRemovedError
 from hassette.schemas.app_outcomes import OutcomeResult
 from tests.support.app_pass import LOGGING_APP, PLAIN_APP, AppPassTestBase, edited
+from tests.support.helpers import create_app_manifest
 
 
 class TestSingleAppReload(AppPassTestBase):
@@ -109,6 +110,18 @@ class TestSingleAppReload(AppPassTestBase):
         assert (outcome.left_stopped, outcome.reason) == (True, DISABLED_REASON)
         await self.refresh()
         assert self.status(manifest) is None
+
+    async def test_an_instance_the_disabling_edit_also_removed_is_not_said_to_be_startable(self) -> None:
+        self.write_helper("VALUE = 1\n")
+        (manifest,) = await self.deploy("pdisablecut", app_config=[{"x": 1}, {"x": 2}])
+
+        self.write_toml(create_app_manifest("pdisablecut", self.app_dir, app_config=[{"x": 1}], enabled=False))
+        refresh = asyncio.create_task(self.refresh())
+        outcomes = await self.handler.reload_app(manifest.app_key)
+        await refresh
+
+        assert self.handler.registry.tracked_names(manifest.app_key) == set()
+        assert [(item.left_stopped, item.reason) for item in outcomes] == [(True, DISABLED_REASON), (False, None)]
 
     async def test_a_stop_that_fails_as_the_edit_disables_the_app_is_still_reported(self) -> None:
         source = LOGGING_APP + "        raise RuntimeError('stop broke')\n"

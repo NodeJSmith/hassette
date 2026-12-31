@@ -87,6 +87,7 @@ class AppStartStopMixin:
 
         A stopped instance, whether by hand or because it never started, is left stopped (``succeeded``, saying so):
         only a start runs it. A failed one is tried again, unless the failure is of a stop by hand.
+        A config edit read in the same pass that disables the app stops its instances instead.
 
         Only an import that failed is read from disk again. When a loaded file that the app uses has changed on disk
         since, each outcome that isn't refused says so in its ``reason``.

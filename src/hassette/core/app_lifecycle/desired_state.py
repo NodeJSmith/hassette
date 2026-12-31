@@ -76,10 +76,11 @@ class HandIntents:
     def record_reload(
         self, app_key: str, instance_name: str | None, record: IntentRecord, tracked: Collection[str]
     ) -> None:
-        """Store what a reload asks: run each instance it covers that is ``tracked`` and wasn't stopped by hand.
+        """Store what a reload asks: run each instance it covers that is ``tracked`` and may keep running.
 
-        Only a hand start keeps a disabled app's instance running. Without one, the config was edited to disable the app
-        since it started, so the reload stores nothing and the pass stops the instance.
+        One stopped by hand stays stopped. Only a hand start keeps a disabled app's instance running. Without one, the
+        config was edited to disable the app since it started, so the reload stores nothing and the pass stops the
+        instance.
 
         Only a start runs an instance that is stopped or never ran, so a reload leaves the whole app's record as it is:
         that one also covers instances which aren't tracked.

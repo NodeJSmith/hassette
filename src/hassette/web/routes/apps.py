@@ -504,7 +504,8 @@ async def stop_app(app_key: str, hassette: HassetteDep, request: Request) -> Act
 async def reload_app(app_key: str, hassette: HassetteDep, request: Request) -> ActionResponse:
     """Restart the app's instances on the code already loaded, and report the result for each.
 
-    A stopped or never-started instance is left stopped, and its outcome has ``left_stopped`` set.
+    A stopped or never-started instance is left stopped, and its outcome has ``left_stopped`` set. The same goes for one
+    the reload stops because a config edit read in the same pass disabled the app.
     """
     return await _run_app_action("reload", app_key, hassette, request, lambda: hassette.app_handler.reload_app(app_key))
 
@@ -539,7 +540,8 @@ async def stop_instance(app_key: str, instance_name: str, hassette: HassetteDep,
 async def reload_instance(app_key: str, instance_name: str, hassette: HassetteDep, request: Request) -> ActionResponse:
     """Restart one instance on the code already loaded, and report what the reload did to it.
 
-    A stopped or never-started one is left stopped, and its outcome has ``left_stopped`` set.
+    A stopped or never-started one is left stopped, and its outcome has ``left_stopped`` set. The same goes for one
+    the reload stops because a config edit read in the same pass disabled the app.
     """
     return await _run_app_action(
         "reload",
