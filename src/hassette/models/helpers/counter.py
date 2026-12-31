@@ -17,8 +17,8 @@ from pydantic import BaseModel, ConfigDict
 class CounterRecord(BaseModel):
     """Stored ``counter`` helper configuration returned by HA.
 
-    Fields HA fills in when a helper is stored default to HA's own values, so a record built
-    without them (by the test harness, say) matches what HA would return.
+    HA fills in some fields when it stores a helper. Those fields default to the same values here,
+    so a record built without them (by the test harness, say) matches what HA would return.
     """
 
     model_config = ConfigDict(extra="allow")
