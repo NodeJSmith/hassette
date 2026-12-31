@@ -1,5 +1,6 @@
 import asyncio
 import contextlib
+import sqlite3
 import time
 import typing
 from collections.abc import Callable, Coroutine
@@ -13,12 +14,17 @@ from hassette_wire import LogLevel
 from hassette.config.database_models import DatabaseConfig
 from hassette.config.models import SHUTDOWN_DRAIN_TIMEOUT_SECONDS
 from hassette.core.database.failsafe import DatabaseSizeFailsafeMixin
-from hassette.core.database.migration_runner import collect_migrations, read_user_version, run_migrations
+from hassette.core.database.migration_runner import (
+    MigrationError,
+    collect_migrations,
+    read_user_version,
+    run_migrations,
+)
 from hassette.core.database.retention import DatabaseRetentionMixin
 from hassette.core.database.sql import STORAGE_ERRORS, safe_rollback, write_transaction
 from hassette.core.database.telemetry.insert_params import build_insert_sql
 from hassette.core.database.write_queue import WriteQueue
-from hassette.exceptions import SchemaVersionError, WriteQueueUnavailableError
+from hassette.exceptions import WriteQueueUnavailableError
 from hassette.pipeline_counters import PipelineCounter
 from hassette.resources.lifecycle import mark_not_ready, mark_ready
 from hassette.resources.service import Service
@@ -30,6 +36,8 @@ from hassette.utils.aiosqlite_utils import (
     connect_daemon,
     delete_db_files,
     execute_pragma_waiting,
+    is_corruption,
+    move_db_files,
     read_only_uri,
     stop_connection_sync,
 )
@@ -69,6 +77,9 @@ LOG_RECORD_COLUMNS = (
 )
 """log_records table columns (excluding the autoincrement id). Public so `scripts/seed_db.py`
 can import the single source of truth instead of hand-keeping a duplicate tuple."""
+
+SET_ASIDE_SUFFIX = ".set-aside"
+"""Added to the database's file name for the one copy kept of a file that couldn't be used."""
 
 _LOG_INSERT_SQL = build_insert_sql("log_records", LOG_RECORD_COLUMNS)
 
@@ -243,6 +254,20 @@ class DatabaseService(DatabaseRetentionMixin, DatabaseSizeFailsafeMixin, Service
         self._db_path = self.resolve_db_path()
         self._db_path.parent.mkdir(parents=True, exist_ok=True)
 
+        try:
+            await self.open_database()
+        except (sqlite3.Error, MigrationError) as exc:
+            error = exc.__cause__ if isinstance(exc, MigrationError) else exc
+            if not isinstance(error, sqlite3.Error) or not is_corruption(error):
+                raise
+            await self.close_connections()
+            await self.set_database_aside(f"is damaged ({error})")
+            await self.open_database()
+
+        self.write_queue.start(self.hassette.config.database.write_queue_max)
+
+    async def open_database(self) -> None:
+        """Bring the file to the current schema, open both connections on it, and run the startup cleanup."""
         await self.handle_schema_version(self._db_path)
 
         self.logger.debug("Running database migrations for %s", self._db_path)
@@ -268,9 +293,12 @@ class DatabaseService(DatabaseRetentionMixin, DatabaseSizeFailsafeMixin, Service
             await cursor.close()
 
         await self.set_pragmas()
+        # Reads the schema and a page of the largest table, so damage there raises now. Damage deeper in the file
+        # surfaces on the read or write that reaches it.
+        probe = await self._db.execute("SELECT 1 FROM executions LIMIT 1")
+        await probe.fetchone()
+        await probe.close()
         await self.catch_up_cleanup_at_startup()
-
-        self.write_queue.start(self.hassette.config.database.write_queue_max)
 
     def _force_terminal(self) -> None:
         """Also cancel the untracked database write worker, drain its queue, and close connections.
@@ -399,23 +427,16 @@ class DatabaseService(DatabaseRetentionMixin, DatabaseSizeFailsafeMixin, Service
         return read_user_version(db_path)
 
     async def handle_schema_version(self, db_path: Path) -> None:
-        """Check schema version and handle mismatches.
+        """Make way for migrations when the file on disk can't be migrated.
 
-        If the DB file does not exist yet, does nothing (migrations will create it).
-        If the DB version matches the expected head, does nothing.
-        If the DB version is behind head (0 < current < head), does nothing —
-        run_migrations() will apply pending migrations incrementally, preserving data.
-        If the DB version is 0 on an existing file (pre-PRAGMA-era or fresh DB with
-        no migrations applied), deletes the file so migrations recreate it cleanly.
-        If the DB version is *ahead* of head (newer DB on older binary), logs an ERROR
-        and raises SchemaVersionError — auto-delete is refused in this case.
+        A file from a newer Hassette is set aside, and one with no schema version is deleted. The migrations then
+        create a fresh one. Any other file, or none, is left for the migrations.
 
         Args:
             db_path: Path to the SQLite database file.
 
         Raises:
-            SchemaVersionError: When the DB version is ahead of the expected head version.
-            RuntimeError: When the DB file cannot be deleted due to permissions.
+            RuntimeError: When the file can't be moved or deleted.
         """
         if not await asyncio.to_thread(db_path.exists):
             return
@@ -427,17 +448,11 @@ class DatabaseService(DatabaseRetentionMixin, DatabaseSizeFailsafeMixin, Service
             return
 
         if current_version > expected_head:
-            self.logger.error(
-                "Database schema version %d is ahead of the code's expected head %d. "
-                "This usually means a newer binary created this database. "
-                "Refusing to auto-delete — upgrade the binary or remove the database manually.",
-                current_version,
-                expected_head,
+            await self.set_database_aside(
+                f"was written by a newer Hassette (schema version {current_version}; "
+                f"this version reads up to {expected_head})"
             )
-            raise SchemaVersionError(
-                f"Database schema version {current_version} is ahead of expected head "
-                f"{expected_head}. Cannot start safely."
-            )
+            return
 
         if current_version > 0:
             self.logger.info(
@@ -458,6 +473,27 @@ class DatabaseService(DatabaseRetentionMixin, DatabaseSizeFailsafeMixin, Service
             raise RuntimeError(
                 f"Cannot delete stale database file {db_path}: {exc}. Please remove it manually and restart."
             ) from exc
+
+    async def set_database_aside(self, reason: str) -> None:
+        """Move the database file out of the way, replacing the copy an earlier move left.
+
+        Only for this file: it holds observed history, which rebuilds. The stores that hold owned state refuse a
+        damaged or newer file and leave it in place.
+
+        Raises:
+            RuntimeError: When the file can't be moved.
+        """
+        target = Path(f"{self._db_path}{SET_ASIDE_SUFFIX}")
+        try:
+            await asyncio.to_thread(move_db_files, self._db_path, target)
+        except OSError as exc:
+            raise RuntimeError(f"Database {self._db_path} {reason}, and can't be moved to {target}: {exc}") from exc
+        self.logger.warning(
+            "Database %s %s. Moved it to %s and starting a new one, so the history begins again from now.",
+            self._db_path,
+            reason,
+            target,
+        )
 
     def run_migrations(self) -> None:
         """Run PRAGMA user_version migrations to the latest version (synchronous, called via to_thread).

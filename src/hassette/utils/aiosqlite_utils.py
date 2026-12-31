@@ -65,9 +65,9 @@ def checkpoint_blocked(row: Sequence[Any] | None) -> bool:
 def is_corruption(exc: sqlite3.Error) -> bool:
     """Return True if SQLite reported *exc* with a corruption result code.
 
-    The one classifier every owned store (the app stores, ``hassette-state.db``) uses, so they agree on what
-    "corrupt" means. Masks the extended code down to its primary code, so ``SQLITE_CORRUPT_INDEX`` and its siblings
-    count too. An error SQLite didn't raise has no ``sqlite_errorcode`` and never counts.
+    The one classifier for every database Hassette opens, so they agree on what "corrupt" means. Masks the extended
+    code down to its primary code, so ``SQLITE_CORRUPT_INDEX`` and its siblings count too. An error SQLite didn't
+    raise has no ``sqlite_errorcode`` and never counts.
     """
     return primary_code(exc) in CORRUPTION_CODES
 
@@ -352,6 +352,20 @@ async def _join_worker_thread_or_cancellation(
             CONNECTION_CLOSE_JOIN_TIMEOUT_SECONDS,
         )
     return None
+
+
+def move_db_files(db_path: Path, target: Path) -> None:
+    """Move a closed SQLite database to ``target``, replacing any database there.
+
+    Its WAL goes along, since it can hold commits the main file doesn't have yet. The main file moves last, so an
+    interrupted move is simply done again. SQLite rebuilds the ``-shm`` file.
+    """
+    delete_db_files(target)
+    Path(f"{db_path}-shm").unlink(missing_ok=True)
+    wal = Path(f"{db_path}-wal")
+    if wal.exists():
+        wal.rename(f"{target}-wal")
+    db_path.rename(target)
 
 
 def delete_db_files(db_path: Path) -> None:

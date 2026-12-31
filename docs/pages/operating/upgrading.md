@@ -87,6 +87,10 @@ The few settings that did take effect on a reload, such as `scheduler.job_timeou
 
 This applies when upgrading from 0.72 or earlier. With `import_dot_env_files` on, which is the default, an app's settings used to keep the `.env` values Hassette read at startup until Hassette restarted. Now an app reads the files again each time it starts, and a reload that finds a changed value restarts the apps that use it. If two `.env` files set the same variable, apps now use the value from the later file, as Hassette does. Before, it could be either one.
 
+## A Rollback No Longer Stops at the Run History
+
+This applies when upgrading from 0.72 or earlier. When `hassette.db` was written by a newer version, or is damaged, Hassette now [moves it aside](../core-concepts/database-telemetry.md#set-aside) and starts a new one, instead of stopping. `hassette.exceptions.SchemaVersionError` is removed, since nothing raises it.
+
 ## Reloads Load Helper Edits and Restart Every App That Uses Them
 
 This applies when upgrading from 0.72 or earlier. An edited file is now loaded again together with every file that imports it, so apps that share a helper run the same version of it.
