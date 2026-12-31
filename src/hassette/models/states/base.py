@@ -1,7 +1,6 @@
 from contextlib import suppress
 from decimal import Decimal
 from inspect import get_annotations
-from logging import getLogger
 from typing import Any, ClassVar, Generic, get_args
 
 from pydantic import AliasChoices, BaseModel, ConfigDict, Field, field_validator, model_validator
@@ -20,8 +19,6 @@ DateTimeStateValue = ZonedDateTime | None
 TimeStateValue = Time | None
 BoolStateValue = bool | None
 NumericStateValue = int | float | Decimal | None
-
-LOGGER = getLogger(__name__)
 
 
 class Context(BaseModel):
@@ -69,7 +66,7 @@ class AttributesBase(BaseModel):
         return self.extras.get(key, default)
 
     def has_feature(self, flag: int) -> bool:
-        """Check whether *flag* is set in :pyattr:`supported_features`."""
+        """Check whether *flag* is set in :attr:`supported_features`."""
         if self.supported_features is None:
             return False
         return bool(int(self.supported_features) & flag)
@@ -147,23 +144,17 @@ class BaseState(BaseModel, Generic[StateValueT]):  # noqa: UP046 - PEP 695 infer
     @property
     def time_since_last_change(self) -> TimeDelta | None:
         """Elapsed time since the state value last changed, or ``None`` if the timestamp is absent."""
-        if self.last_changed is None:
-            return None
-        return date_utils.now() - self.last_changed
+        return elapsed_since(self.last_changed)
 
     @property
     def time_since_last_update(self) -> TimeDelta | None:
         """Elapsed time since the state or attributes last changed, or ``None`` if the timestamp is absent."""
-        if self.last_updated is None:
-            return None
-        return date_utils.now() - self.last_updated
+        return elapsed_since(self.last_updated)
 
     @property
     def time_since_last_report(self) -> TimeDelta | None:
         """Elapsed time since the state was last reported, or ``None`` if the timestamp is absent."""
-        if self.last_reported is None:
-            return None
-        return date_utils.now() - self.last_reported
+        return elapsed_since(self.last_reported)
 
     @property
     def extras(self) -> dict[str, Any]:
@@ -185,8 +176,6 @@ class BaseState(BaseModel, Generic[StateValueT]):  # noqa: UP046 - PEP 695 infer
     @field_validator("last_changed", "last_reported", "last_updated", mode="before")
     @classmethod
     def _validate_datetime_fields(cls, value: Any) -> Any:
-        if value is None:
-            return None
         if isinstance(value, int | float):
             return date_utils.convert_utc_timestamp_to_tz(value)
         if isinstance(value, str):
@@ -199,7 +188,6 @@ class BaseState(BaseModel, Generic[StateValueT]):  # noqa: UP046 - PEP 695 infer
     @classmethod
     def _validate_domain_and_state(cls, values: Any) -> Any:
         if not isinstance(values, dict):
-            LOGGER.warning("Expected values to be a dict, got %s", type(values).__name__, stacklevel=2)
             return values
 
         return normalize_raw_state(values)
@@ -207,11 +195,17 @@ class BaseState(BaseModel, Generic[StateValueT]):  # noqa: UP046 - PEP 695 infer
     @classmethod
     def get_domain(cls) -> str:
         """Returns the domain string for this state class, extracted from the domain field annotation."""
-        annotation = get_annotations(cls).get("domain") if "domain" in cls.model_fields else None
-        args = get_args(annotation) if annotation is not None else ()
+        args = get_args(get_annotations(cls).get("domain"))
         if not args or not isinstance(args[0], str):
             raise NoDomainAnnotationError(cls, accessor_hint=cls.accessor_hint)
         return args[0]
+
+
+def elapsed_since(timestamp: ZonedDateTime | None) -> TimeDelta | None:
+    """Return the time elapsed since `timestamp`, or `None` if it is absent."""
+    if timestamp is None:
+        return None
+    return date_utils.now() - timestamp
 
 
 def normalize_raw_state(values: dict[str, Any]) -> dict[str, Any]:
