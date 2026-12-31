@@ -3,10 +3,10 @@
 import type { DiagnosticsHistory, Freeze } from "@/api/endpoints";
 import { clockTime } from "@/utils/day-time";
 import { nameList } from "@/utils/format";
+import { type HassettePart, ifBroken } from "@/utils/hassette-parts";
 import { fileName } from "@/utils/setting-value";
 
 import { type CounterRow, losses } from "./counters-model";
-import { type Part, PARTS, SERVICE_IF_BROKEN } from "./parts";
 import { countedText, freezeText, lengthText } from "./words";
 
 export interface ActivityEntry {
@@ -81,7 +81,7 @@ function outageEntries(outages: DiagnosticsHistory["outages"]): ActivityEntry[] 
 
 function failureEntries(
   failures: DiagnosticsHistory["service_failures"],
-  partOf: (service: string) => Part | undefined,
+  partOf: (service: string) => HassettePart | undefined,
 ): ActivityEntry[] {
   return failures.map((failure) => {
     const part = partOf(failure.service);
@@ -95,7 +95,7 @@ function failureEntries(
       who: part ?? "Hassette",
       level: "error",
       text,
-      meaning: SERVICE_IF_BROKEN[failure.service] ?? (part ? PARTS[part].ifBroken : ""),
+      meaning: ifBroken(failure.service, part),
       detail: [failure.exception_type, failure.error].filter(Boolean).join(": ") || null,
     };
   });
@@ -152,7 +152,7 @@ function lossEntries(counters: CounterRow[]): ActivityEntry[] {
 interface ActivityInput {
   history: DiagnosticsHistory | undefined;
   counters: CounterRow[];
-  partOf: (service: string) => Part | undefined;
+  partOf: (service: string) => HassettePart | undefined;
   appName: (appKey: string) => string;
 }
 

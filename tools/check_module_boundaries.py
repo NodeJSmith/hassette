@@ -72,6 +72,7 @@ LAYERS: dict[str, tuple[tuple[str, ...], ...]] = {
             "clock",
             "dispatch_slots",
             "error_context",
+            "parts",
             "pipeline_counters",
             "startup_clock",
         ),
@@ -107,7 +108,6 @@ LAYERS: dict[str, tuple[tuple[str, ...], ...]] = {
             "registration",
             "retry_policy",
             "service_failure",
-            "service_parts",
             "sync_executor",
         ),
         (

@@ -5,14 +5,14 @@ import type { HeadlineTone } from "@/components/new-look/headline";
 import type { ConnectionStatus } from "@/state/store";
 import { clockTime } from "@/utils/day-time";
 import { nameList } from "@/utils/format";
+import { type HassettePart, ifBroken, SERVICE_PARTS } from "@/utils/hassette-parts";
 
 import type { CounterRow } from "./counters-model";
-import { type Part, PART_NAMES, PARTS, SERVICE_IF_BROKEN } from "./parts";
 import { countedText, timesText } from "./words";
 
 export interface Service {
   name: string;
-  part: Part;
+  part: HassettePart;
   status: ResourceStatus;
   error: string | null;
   /** What the service last said about itself, such as why it can't connect. */
@@ -22,7 +22,7 @@ export interface Service {
 export type Level = "good" | "warn" | "bad";
 
 export interface PartHealth {
-  part: Part;
+  part: HassettePart;
   level: Level;
   /** The word or two at the end of the row. */
   status: string;
@@ -78,7 +78,7 @@ function serviceLevel(status: ResourceStatus): Level {
   return BROKEN.has(status) ? "bad" : "warn";
 }
 
-function partHealth(part: Part, input: HealthInput): PartHealth {
+function partHealth(part: HassettePart, does: string, input: HealthInput): PartHealth {
   const own = input.services.filter((service) => service.part === part);
   const services = own.map((service) => ({ name: service.name, level: serviceLevel(service.status) }));
   const failed = own.find((service) => BROKEN.has(service.status));
@@ -105,7 +105,7 @@ function partHealth(part: Part, input: HealthInput): PartHealth {
     return health("bad", "Can’t be read", "The database can’t be read.", details);
   }
   if (failed) {
-    const consequence = SERVICE_IF_BROKEN[failed.name] ?? PARTS[part].ifBroken;
+    const consequence = ifBroken(failed.name, part);
     const text = `${failed.name} isn’t running. ${RESTART_HINT}`;
     return health("bad", STATUS_WORD[failed.status] ?? "Failed", text, { error: failed.error, consequence });
   }
@@ -113,7 +113,7 @@ function partHealth(part: Part, input: HealthInput): PartHealth {
     return health("warn", "Not saving", "Log lines aren’t being saved.");
   }
   const busy = own.find((service) => service.status !== "running");
-  if (busy) return health("warn", STATUS_WORD[busy.status] ?? busy.status, PARTS[part].does, { error: busy.error });
+  if (busy) return health("warn", STATUS_WORD[busy.status] ?? busy.status, does, { error: busy.error });
 
   const lost = input.counters.filter((row) => row.part === part && row.kind === "loss" && row.count > 0);
   if (lost.length > 0) {
@@ -122,11 +122,11 @@ function partHealth(part: Part, input: HealthInput): PartHealth {
   }
 
   const since = part === "Home Assistant" ? input.connectedSince : null;
-  return health("good", "Working", since ? `Connected since ${clockTime(since)}.` : PARTS[part].does);
+  return health("good", "Working", since ? `Connected since ${clockTime(since)}.` : does);
 }
 
 export function partsHealth(input: HealthInput): PartHealth[] {
-  return PART_NAMES.map((part) => partHealth(part, input));
+  return SERVICE_PARTS.map(({ name, services }) => partHealth(name, services.does, input));
 }
 
 export interface DiagnosticsHeadline {

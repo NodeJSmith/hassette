@@ -62,7 +62,7 @@ function* leaves(
 }
 
 function toPart(group: string | undefined): HassettePart {
-  return HASSETTE_PARTS.find((part) => part === group) ?? "Hassette itself";
+  return HASSETTE_PARTS.find(({ name }) => name === group)?.name ?? "Hassette itself";
 }
 
 /** The default to show under a changed value. That it wasn't set says nothing the reader needs. */
@@ -104,9 +104,10 @@ export function settingsFrom(config: SystemConfig): Setting[] {
   });
 }
 
+const partOrder = (setting: Setting): number => HASSETTE_PARTS.findIndex(({ name }) => name === setting.group);
+
 /** In the order the groups list them, keeping the schema's order within a group. */
-export const byPart = (settings: Setting[]): Setting[] =>
-  [...settings].sort((a, b) => HASSETTE_PARTS.indexOf(a.group) - HASSETTE_PARTS.indexOf(b.group));
+export const byPart = (settings: Setting[]): Setting[] => [...settings].sort((a, b) => partOrder(a) - partOrder(b));
 
 /** Whether a search for `find` (lower case) finds the setting by its plain name, official name, description or value. */
 export function matchesSearch(setting: Setting, find: string): boolean {

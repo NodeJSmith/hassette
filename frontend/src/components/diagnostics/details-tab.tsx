@@ -11,18 +11,18 @@ import { TEXT_LINK_CLASS } from "@/components/new-look/text-link";
 import { cn } from "@/lib/utils";
 import { HOME_PATH, LOGS_PATH } from "@/utils/app-routes";
 import { clockTime, dayAndTime, dayLabel, momentText } from "@/utils/day-time";
+import { findServicePart, type HassettePart, SERVICE_PARTS } from "@/utils/hassette-parts";
+import { FREEZES } from "@/utils/hassette-parts.generated";
 import { toggled } from "@/utils/toggle";
 
 import { type ActivityEntry, freezeCause, freezeEntry } from "./activity-model";
 import type { Burst, CounterRow } from "./counters-model";
 import { EventRows, ShowMore } from "./event-list";
-import { type Part, PART_NAMES } from "./parts";
 import { freezeText } from "./words";
 
 const PAGE_SIZE = 10;
 /** How long the section a link went to stays lit. */
 const LIT_MS = 2000;
-const FREEZES_PART: Part = "Events and handlers";
 const ROW_CLASS = "grid-cols-[10px_minmax(0,1fr)_auto] gap-x-3.5 px-2 py-[9px]";
 const INNER_CLASS = "ps-8 pe-2 pb-3.5 text-[15px]";
 const NOTE_CLASS = "mb-0 text-[15px] text-[var(--look-ink-dim)]";
@@ -160,8 +160,8 @@ function FreezeRow({ history, appName, open, onToggle, nowMs }: FreezeRowProps) 
       className={ROW_CLASS}
       summary={
         <RowSummary
-          name="Freezes"
-          about="One slow piece of code held everything else up, events and jobs included."
+          name={FREEZES.name}
+          about={FREEZES.meaning}
           when={[when, cause].filter(Boolean).join(". ")}
           count={count}
           amber={false}
@@ -212,7 +212,7 @@ interface DetailsTabProps {
   nowMs: number;
 }
 
-function sectionId(part: Part): string {
+function sectionId(part: HassettePart): string {
   return `counters-${part.replace(/ /g, "-")}`;
 }
 
@@ -242,11 +242,11 @@ function Verdict({
 export function DetailsTab(props: DetailsTabProps) {
   const { rows, history, range, error, appName, freezesError, focusPart, startedAt, nowMs } = props;
   const [open, setOpen] = useState<string[]>([]);
-  const [lit, setLit] = useState<Part | null>(null);
+  const [lit, setLit] = useState<HassettePart | null>(null);
   const scrolled = useRef(false);
   const ready = rows !== undefined;
   useEffect(() => {
-    const part = PART_NAMES.find((name) => name === focusPart);
+    const part = findServicePart(focusPart)?.name;
     if (!ready || !part || scrolled.current) return;
     scrolled.current = true;
     document.getElementById(sectionId(part))?.scrollIntoView({ block: "center" });
@@ -268,10 +268,11 @@ export function DetailsTab(props: DetailsTabProps) {
   }
 
   const toggle = (key: string) => () => setOpen(toggled(open, key));
-  const sections = PART_NAMES.map((part) => ({
+  const sections = SERVICE_PARTS.map(({ name: part, countsNote }) => ({
     part,
+    countsNote,
     rows: (rows ?? []).filter((row) => row.part === part),
-    hasFreezeRow: part === FREEZES_PART && (history !== undefined || freezesError !== null),
+    hasFreezeRow: part === FREEZES.part && (history !== undefined || freezesError !== null),
   }));
   const counted = sections.filter((section) => section.rows.length > 0 || section.hasFreezeRow);
 
@@ -292,11 +293,7 @@ export function DetailsTab(props: DetailsTabProps) {
           className="-mx-2 mt-[14px] rounded-lg px-2 pt-2 pb-2 transition-[background-color,box-shadow] duration-700 data-lit:bg-[var(--look-accent-bg)] data-lit:shadow-[0_0_0_2px_var(--look-accent)] [&>h3]:mt-0"
         >
           <DayHeading>{section.part}</DayHeading>
-          {section.part === "History" && (
-            <p className={cn(NOTE_CLASS, "-mt-1 mb-2 ps-2")}>
-              Records that couldn’t be saved. What they describe still happened.
-            </p>
-          )}
+          {section.countsNote && <p className={cn(NOTE_CLASS, "-mt-1 mb-2 ps-2")}>{section.countsNote}</p>}
           <Panel>
             {section.hasFreezeRow && !history && (
               <p className="m-0 px-2 py-3 text-[15px] text-[var(--look-ink-dim)]">{freezesError}</p>

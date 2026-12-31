@@ -11,6 +11,7 @@ Outputs:
 - ``frontend/openapi.json``  — for ``openapi-typescript``
 - ``frontend/ws-schema.json`` — for ``generate-ws-types.cjs`` and ``compile-validators.cjs``
 - ``hassette.schema.json``   — for IDE/SchemaStore TOML validation
+- ``frontend/src/utils/hassette-parts.generated.ts`` — the names and descriptions of Hassette's parts
 
 Usage::
 
@@ -23,7 +24,13 @@ import json
 import subprocess
 from pathlib import Path
 
-from schema_helpers import build_config_schema, build_openapi_schema, build_ws_schema, create_stub_hassette
+from schema_helpers import (
+    build_config_schema,
+    build_openapi_schema,
+    build_parts_module,
+    build_ws_schema,
+    create_stub_hassette,
+)
 
 
 def main() -> None:
@@ -57,6 +64,11 @@ def main() -> None:
     ws_schema_path = frontend_dir / "ws-schema.json"
     ws_schema_path.write_text(json.dumps(ws_schema, indent=2) + "\n")
     print(f"Wrote {ws_schema_path}")
+
+    # Hassette's parts, as the web UI lists them
+    parts_path = frontend_dir / "src" / "utils" / "hassette-parts.generated.ts"
+    parts_path.write_text(build_parts_module())
+    print(f"Wrote {parts_path}")
 
     # TypeScript types (optional)
     if args.types:

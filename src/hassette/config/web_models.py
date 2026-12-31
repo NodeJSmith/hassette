@@ -2,47 +2,48 @@
 
 from pathlib import Path
 
+from hassette_wire import HassettePart
 from pydantic import BaseModel, Field, SecretStr, field_validator
 
 from hassette.config.classes import ExcludeExtrasMixin
 from hassette.config.models import DEFAULT_WEB_API_PORT
-from hassette.config.setting_ui import SettingGroup, setting_ui
+from hassette.config.setting_ui import setting_ui
 
 
 class WebApiConfig(ExcludeExtrasMixin, BaseModel):
     """Web API and UI server host, port, buffer, and feature-flag settings."""
 
-    run: bool = Field(default=True, json_schema_extra=setting_ui(SettingGroup.WEB, "Run the web server"))
+    run: bool = Field(default=True, json_schema_extra=setting_ui(HassettePart.WEB, "Run the web server"))
     """Whether Hassette serves its web API, which the health check and web UI need."""
 
-    run_ui: bool = Field(default=True, json_schema_extra=setting_ui(SettingGroup.WEB, "Serve the web UI"))
+    run_ui: bool = Field(default=True, json_schema_extra=setting_ui(HassettePart.WEB, "Serve the web UI"))
     """Whether the web server also serves the web UI.
 
     Only used when run is True.
     """
 
     ui_hot_reload: bool = Field(
-        default=False, json_schema_extra=setting_ui(SettingGroup.WEB, "Reload the UI when its files change")
+        default=False, json_schema_extra=setting_ui(HassettePart.WEB, "Reload the UI when its files change")
     )
     """Whether open pages reload when the web UI's files change, for people working on Hassette itself."""
 
-    host: str = Field(default="0.0.0.0", json_schema_extra=setting_ui(SettingGroup.WEB, "Listen address"))
+    host: str = Field(default="0.0.0.0", json_schema_extra=setting_ui(HassettePart.WEB, "Listen address"))
     """The network address the web server listens on."""
 
     port: int = Field(
-        default=DEFAULT_WEB_API_PORT, ge=1, le=65535, json_schema_extra=setting_ui(SettingGroup.WEB, "Port")
+        default=DEFAULT_WEB_API_PORT, ge=1, le=65535, json_schema_extra=setting_ui(HassettePart.WEB, "Port")
     )
     """The port the web server listens on."""
 
     cors_origins: tuple[str, ...] = Field(
         default=("http://localhost:3000", "http://localhost:5173"),
-        json_schema_extra=setting_ui(SettingGroup.WEB, "Other sites allowed to call the API", unset="None"),
+        json_schema_extra=setting_ui(HassettePart.WEB, "Other sites allowed to call the API", unset="None"),
     )
     """Web addresses, other than the web UI's own, whose pages can call the API from a browser.
 
     Typically the UI dev server."""
 
-    auth_enabled: bool = Field(default=True, json_schema_extra=setting_ui(SettingGroup.WEB, "Require sign-in"))
+    auth_enabled: bool = Field(default=True, json_schema_extra=setting_ui(HassettePart.WEB, "Require sign-in"))
     """Whether the web API needs a token or a signed-in browser.
 
     A valid ``Authorization: Bearer <token>`` header, a valid session cookie, or a request whose
@@ -56,7 +57,7 @@ class WebApiConfig(ExcludeExtrasMixin, BaseModel):
     """
 
     auth_token: SecretStr | None = Field(
-        default=None, json_schema_extra=setting_ui(SettingGroup.WEB, "Web sign-in token", unset="Not set")
+        default=None, json_schema_extra=setting_ui(HassettePart.WEB, "Web sign-in token", unset="Not set")
     )
     """The token that signs a browser or a script in.
 
@@ -73,7 +74,7 @@ class WebApiConfig(ExcludeExtrasMixin, BaseModel):
 
     token_file: Path | None = Field(
         default=None,
-        json_schema_extra=setting_ui(SettingGroup.WEB, "Web sign-in token file", unset="In the data folder"),
+        json_schema_extra=setting_ui(HassettePart.WEB, "Web sign-in token file", unset="In the data folder"),
     )
     """The file where Hassette keeps the token it makes when you don't set one.
 
@@ -86,7 +87,7 @@ class WebApiConfig(ExcludeExtrasMixin, BaseModel):
     """
 
     trusted_proxies: tuple[str, ...] = Field(
-        default=(), json_schema_extra=setting_ui(SettingGroup.WEB, "Addresses that skip sign-in", unset="None")
+        default=(), json_schema_extra=setting_ui(HassettePart.WEB, "Addresses that skip sign-in", unset="None")
     )
     """Addresses that can open the web UI without a token, such as a proxy with its own sign-in.
 
@@ -108,7 +109,7 @@ class WebApiConfig(ExcludeExtrasMixin, BaseModel):
     """
 
     session_ttl: int = Field(
-        default=3600, gt=0, json_schema_extra=setting_ui(SettingGroup.WEB, "Sign-in length", unit="seconds")
+        default=3600, gt=0, json_schema_extra=setting_ui(HassettePart.WEB, "Sign-in length", unit="seconds")
     )
     """How long one sign-in cookie lasts, renewed while you keep using the web UI.
 
@@ -143,7 +144,7 @@ class CliConfig(ExcludeExtrasMixin, BaseModel):
     """CLI client connect target, TLS, and credential settings."""
 
     server_url: str | None = Field(
-        default=None, json_schema_extra=setting_ui(SettingGroup.CLI, "Server address", unset="This computer")
+        default=None, json_schema_extra=setting_ui(HassettePart.CLI, "Server address", unset="This computer")
     )
     """The address of the Hassette that the hassette command talks to.
 
@@ -152,7 +153,7 @@ class CliConfig(ExcludeExtrasMixin, BaseModel):
     """
 
     verify_ssl: bool = Field(
-        default=True, json_schema_extra=setting_ui(SettingGroup.CLI, "Check the server's certificate")
+        default=True, json_schema_extra=setting_ui(HassettePart.CLI, "Check the server's certificate")
     )
     """Whether the hassette command checks an https server's certificate.
 
@@ -160,7 +161,7 @@ class CliConfig(ExcludeExtrasMixin, BaseModel):
     """
 
     token_file: Path | None = Field(
-        default=None, json_schema_extra=setting_ui(SettingGroup.CLI, "Command line token file", unset="Not set")
+        default=None, json_schema_extra=setting_ui(HassettePart.CLI, "Command line token file", unset="Not set")
     )
     """A file holding the token the hassette command sends.
 
@@ -171,7 +172,7 @@ class CliConfig(ExcludeExtrasMixin, BaseModel):
     """
 
     auth_token: SecretStr | None = Field(
-        default=None, json_schema_extra=setting_ui(SettingGroup.CLI, "Command line token", unset="Not set")
+        default=None, json_schema_extra=setting_ui(HassettePart.CLI, "Command line token", unset="Not set")
     )
     """The token the hassette command sends.
 

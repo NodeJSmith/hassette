@@ -14,12 +14,12 @@ from pydantic import BaseModel, Field
 
 from hassette.app.app_config import AppConfig
 from hassette.config.config import HassetteConfig
-from hassette.config.setting_ui import SettingGroup
+from hassette.parts import PARTS
 from hassette.web.config_view import MASK_SENTINEL, build_config_view
 
 _ALLOWED_UI_KEYS = {"label", "group_label", "order", "widget", "tier", "group", "unit", "unset", "follows"}
 _ALLOWED_TIER_VALUES = {"common", "advanced"}
-_HASSETTE_PARTS_TS = Path(__file__).parents[3] / "frontend" / "src" / "utils" / "hassette-parts.ts"
+_FRONTEND_SRC = Path(__file__).parents[3] / "frontend" / "src"
 _LONGEST_SUMMARY = 120
 
 
@@ -41,7 +41,7 @@ class TestEverySettingIsPresented:
     """What the Config page needs from each setting, checked so a new one can't arrive without it."""
 
     def test_every_setting_has_a_group_and_a_name(self) -> None:
-        groups = {group.value for group in SettingGroup}
+        groups = {name.value for name in PARTS}
         missing = [
             key
             for key, node in _served_settings().items()
@@ -65,20 +65,20 @@ class TestEverySettingIsPresented:
         assert not wrong
 
     def test_the_web_ui_knows_a_masked_secret(self) -> None:
-        script = (_HASSETTE_PARTS_TS.parent / "setting-value.ts").read_text()
+        script = (_FRONTEND_SRC / "utils" / "setting-value.ts").read_text()
         assert f'"{MASK_SENTINEL}"' in script
 
     def test_the_config_tab_lists_every_framework_field_as_one(self) -> None:
         """A field added to ``AppConfig`` must not show up among an app author's own settings."""
-        model = (_HASSETTE_PARTS_TS.parents[1] / "components" / "app-detail" / "config-model.ts").read_text()
+        model = (_FRONTEND_SRC / "components" / "app-detail" / "config-model.ts").read_text()
         every_app = model.split("const EVERY_APP = [")[1].split("]")[0]
         assert [
             name for name in AppConfig.model_fields if name != "instance_name" and f'"{name}"' not in every_app
         ] == []
 
-    def test_the_web_ui_lists_every_group(self) -> None:
-        listed = _HASSETTE_PARTS_TS.read_text()
-        assert [group.value for group in SettingGroup if f'"{group.value}"' not in listed] == []
+    def test_the_parts_that_hold_settings_are_the_ones_described_as_holding_them(self) -> None:
+        used = {node["ui"]["group"] for node in _served_settings().values()}
+        assert used == {name.value for name, part in PARTS.items() if part.settings is not None}
 
 
 class _AnnotatedModel(BaseModel):

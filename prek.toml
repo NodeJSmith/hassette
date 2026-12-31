@@ -148,7 +148,7 @@ entry = "npx --prefix frontend prettier --write"
 require_serial = true
 types_or = ["ts", "tsx", "css"]
 files = "^frontend/src/"
-exclude = '(generated-types\.ts|\.module\.css\.d\.ts)$'
+exclude = '(generated-types\.ts|hassette-parts\.generated\.ts|\.module\.css\.d\.ts)$'
 groups = ["frontend"]
 
 [[repos.hooks]]

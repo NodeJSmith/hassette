@@ -27,13 +27,13 @@ from hassette.bus import Bus
 from hassette.core.app_lifecycle.registry import StatusChange, listed_apps, overlay_runtime_state
 from hassette.core.bus_service import BusService
 from hassette.core.logging_service import LoggingService
-from hassette.core.service_parts import SERVICE_PARTS
 from hassette.core.state_proxy import StateProxy
 from hassette.event_handling import predicates as P
 from hassette.event_handling.accessors import get_path
 from hassette.events import AnyEvent
 from hassette.events.hassette import extract_exception_fields
 from hassette.integration.declarations import CommittedEntity
+from hassette.parts import SERVICE_PARTS
 from hassette.pipeline_counters import PipelineCounter
 from hassette.resources.base import Resource
 from hassette.resources.lifecycle import mark_ready

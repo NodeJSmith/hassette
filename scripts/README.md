@@ -2,7 +2,7 @@
 
 Operational scripts for building, running, and demoing hassette.
 
-- **`export_schemas.py`** — generate OpenAPI, WebSocket, and hassette.toml config JSON schemas for frontend type generation and IDE autocomplete
+- **`export_schemas.py`** — generate OpenAPI, WebSocket, and hassette.toml config JSON schemas for frontend type generation and IDE autocomplete, and the frontend's copy of `hassette.parts`
 - **`generate-ws-types.cjs`** — generate TypeScript types from WebSocket schema
 - **`generate_constraints.py`** — generate pip constraints file for Docker builds
 - **`demo_stack.py`** — shared `DemoStack` context manager: copies the HA fixture

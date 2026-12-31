@@ -4,7 +4,6 @@ import { createDiagnosticsHistory } from "@/test/factories";
 
 import type { CounterRow } from "./counters-model";
 import { calmDetail, headlineFor, type HealthInput, partsHealth, type Service } from "./health-model";
-import { PART_NAMES, PARTS } from "./parts";
 
 const service = (overrides: Partial<Service> = {}): Service => ({
   name: "DatabaseService",
@@ -100,7 +99,7 @@ describe("diagnostics headline", () => {
     expect(said).toEqual({
       tone: "bad",
       title: "App loading isn’t fully working.",
-      detail: "Editing an app won’t reload it until Hassette restarts.",
+      detail: "Editing an app won't reload it until Hassette restarts.",
     });
     expect(problems({ services: [fileWatcherFailed] })).toEqual([["App loading", "bad", "Failed"]]);
   });
@@ -183,11 +182,5 @@ describe("calm detail", () => {
     expect(calmDetail(createDiagnosticsHistory(), "in the last hour", false)).toBe(
       "No restarts or lost connections in the last hour.",
     );
-  });
-});
-
-describe("diagnostics parts", () => {
-  it("lists every part it describes, in the order the Config page uses", () => {
-    expect([...PART_NAMES].sort()).toEqual(Object.keys(PARTS).sort());
   });
 });

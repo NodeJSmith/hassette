@@ -7744,10 +7744,12 @@
           "History",
           "Logs",
           "Integration",
-          "Web UI and API"
+          "Web UI and API",
+          "Command line",
+          "Hassette itself"
         ],
         "title": "HassettePart",
-        "description": "One of the parts Hassette's own services are grouped into, by the name the web UI shows."
+        "description": "One of Hassette's parts, by the name the web UI shows. Its services and its settings are grouped by them.\n\nNo service belongs to ``CLI`` or ``HASSETTE``, which only group settings."
       },
       "InstanceDebugCapture": {
         "properties": {

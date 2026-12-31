@@ -1,7 +1,7 @@
 """Tests that schema files match current backend models.
 
-These tests regenerate ws-schema.json, openapi.json, and hassette.schema.json
-in memory and assert they match the files on disk. If a test fails, run
+These tests regenerate ws-schema.json, openapi.json, hassette.schema.json, and
+hassette-parts.generated.ts in memory and assert they match the files on disk. If a test fails, run
 ``python scripts/export_schemas.py`` to update the schema files.
 """
 
@@ -9,7 +9,13 @@ import json
 from pathlib import Path
 
 import pytest
-from schema_helpers import build_config_schema, build_openapi_schema, build_ws_schema, create_stub_hassette
+from schema_helpers import (
+    build_config_schema,
+    build_openapi_schema,
+    build_parts_module,
+    build_ws_schema,
+    create_stub_hassette,
+)
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 FRONTEND_DIR = REPO_ROOT / "frontend"
@@ -45,6 +51,12 @@ class TestSchemaFreshness:
 
         on_disk = json.loads(openapi_path.read_text())
         assert generated == on_disk, "frontend/openapi.json is stale — run: python scripts/export_schemas.py"
+
+    def test_web_ui_parts_match_the_backend_list(self) -> None:
+        parts_path = FRONTEND_DIR / "src" / "utils" / "hassette-parts.generated.ts"
+        assert parts_path.read_text() == build_parts_module(), (
+            f"{parts_path.name} is stale — run: python scripts/export_schemas.py"
+        )
 
     @pytest.mark.parametrize(
         "msg_type",

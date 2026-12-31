@@ -1,12 +1,15 @@
-"""Every one of Hassette's own services belongs to a part the Diagnostics page shows."""
+"""Hassette's list of its own parts is complete."""
 
 from hassette_wire import HassettePart
 
 from hassette.config.config import HassetteConfig
-from hassette.config.setting_ui import SettingGroup
 from hassette.core.core import Hassette
-from hassette.core.service_parts import SERVICE_PARTS
+from hassette.parts import PARTS, SERVICE_IF_BROKEN, SERVICE_PARTS
 from tests.support.harness import preserve_config
+
+
+def test_every_part_is_listed() -> None:
+    assert set(PARTS) == set(HassettePart)
 
 
 def test_every_framework_service_belongs_to_a_part(test_config: HassetteConfig) -> None:
@@ -17,6 +20,5 @@ def test_every_framework_service_belongs_to_a_part(test_config: HassetteConfig) 
     assert services == set(SERVICE_PARTS)
 
 
-def test_parts_are_named_as_the_setting_groups_are() -> None:
-    """Config groups its settings by these names, and the web UI orders both pages by one list of them."""
-    assert set(HassettePart) - {HassettePart.INTEGRATION} <= {group.value for group in SettingGroup}
+def test_services_with_their_own_consequence_exist() -> None:
+    assert set(SERVICE_IF_BROKEN) <= set(SERVICE_PARTS)
