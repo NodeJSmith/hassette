@@ -108,7 +108,8 @@ FREEZES = CounterSubject(
     "Freezes",
     "One slow piece of code held everything else up, events and jobs included.",
 )
-"""No counter has this one: freezes are saved one by one, and the Diagnostics page counts those."""
+"""The words for the Diagnostics page's Freezes row, which sits among the counters. No counter has them, because
+freezes are saved one by one and the page counts those."""
 
 
 class PipelineCounter(Enum):

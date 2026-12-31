@@ -37,6 +37,7 @@ reviews:
     - "!frontend/ws-schema.json"
     - "!frontend/src/api/generated-types.ts"
     - "!frontend/src/api/ws-validator.generated.ts"
+    - "!frontend/src/utils/hassette-parts.generated.ts"
 
   path_instructions:
     - path: "src/hassette/**"

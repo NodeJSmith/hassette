@@ -78,7 +78,7 @@ class TestEverySettingIsPresented:
 
     def test_the_parts_that_hold_settings_are_the_ones_described_as_holding_them(self) -> None:
         used = {node["ui"]["group"] for node in _served_settings().values()}
-        assert used == {name.value for name, part in PARTS.items() if part.settings is not None}
+        assert used == {name.value for name, part in PARTS.items() if part.settings_about is not None}
 
 
 class _AnnotatedModel(BaseModel):

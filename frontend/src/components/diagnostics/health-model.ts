@@ -5,7 +5,7 @@ import type { HeadlineTone } from "@/components/new-look/headline";
 import type { ConnectionStatus } from "@/state/store";
 import { clockTime } from "@/utils/day-time";
 import { nameList } from "@/utils/format";
-import { type HassettePart, ifBroken, SERVICE_PARTS } from "@/utils/hassette-parts";
+import { DIAGNOSTICS_PARTS, type HassettePart, ifBroken } from "@/utils/hassette-parts";
 
 import type { CounterRow } from "./counters-model";
 import { countedText, timesText } from "./words";
@@ -126,7 +126,7 @@ function partHealth(part: HassettePart, does: string, input: HealthInput): PartH
 }
 
 export function partsHealth(input: HealthInput): PartHealth[] {
-  return SERVICE_PARTS.map(({ name, services }) => partHealth(name, services.does, input));
+  return DIAGNOSTICS_PARTS.map(({ name, diagnostics }) => partHealth(name, diagnostics.does, input));
 }
 
 export interface DiagnosticsHeadline {

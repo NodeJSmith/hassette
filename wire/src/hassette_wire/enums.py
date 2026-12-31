@@ -57,10 +57,7 @@ OpenBackpressurePolicy = Annotated[BackpressurePolicy | UnknownValue, LenientVal
 
 
 class HassettePart(StrEnum):
-    """One of Hassette's parts, by the name the web UI shows. Its services and its settings are grouped by them.
-
-    No service belongs to ``CLI`` or ``HASSETTE``, which only group settings.
-    """
+    """One of Hassette's parts, by the name the web UI shows. Its services and its settings are grouped by them."""
 
     HOME_ASSISTANT = "Home Assistant"
     EVENTS = "Events and handlers"

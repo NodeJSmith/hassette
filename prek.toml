@@ -287,7 +287,7 @@ name = "Check schemas are up to date"
 language = "system"
 entry = "tools/check_schemas_fresh.py"
 pass_filenames = false
-files = "^(src/hassette/(web/|config/)|wire/src/hassette_wire/)"
+files = "^(src/hassette/(web/|config/|parts\\.py|pipeline_counters\\.py)|wire/src/hassette_wire/|scripts/(schema_helpers|export_schemas)\\.py|frontend/src/utils/hassette-parts\\.generated\\.ts)"
 stages = ["pre-push"]
 
 [[repos.hooks]]

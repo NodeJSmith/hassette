@@ -1,7 +1,11 @@
 """Hassette's parts: what each one does, which services it runs, and the words the web UI has for it.
 
-This is the only list of them. The web UI's copy (``frontend/src/utils/hassette-parts.generated.ts``) is written by
-``scripts/export_schemas.py``, so run that after a change here.
+Their names are ``hassette_wire.HassettePart``. Everything else about them is here, and the web UI gets a generated
+copy (``frontend/src/utils/hassette-parts.generated.ts``).
+
+To add a part, add its name to ``HassettePart`` and an entry to ``PARTS``. To add a service, add its class name to its
+part's ``PartServices.names``. ``tests/unit/test_parts.py`` fails when either is missing. After any change, run
+``python scripts/export_schemas.py --types``.
 """
 
 from collections.abc import Mapping
@@ -12,7 +16,7 @@ from hassette_wire import HassettePart
 SERVICE_IF_BROKEN: Mapping[str, str] = {
     "FileWatcherService": "Editing an app won't reload it until Hassette restarts.",
 }
-"""What a failed service means for apps, for one that means less than its part's ``if_broken`` says."""
+"""Replaces a part's ``if_broken`` for a service whose failure has a narrower effect."""
 
 
 @dataclass(frozen=True)
@@ -20,6 +24,7 @@ class PartServices:
     """The services a part runs, and what the Diagnostics page says about them."""
 
     names: tuple[str, ...]
+    """Class names. Every direct child of ``Hassette`` is in one part's."""
 
     does: str
     """What the part does, shown while nothing is wrong with it."""
@@ -35,7 +40,7 @@ class Part:
     services: PartServices | None = None
     """None for a part with no service of its own, which Diagnostics leaves out."""
 
-    settings: str | None = None
+    settings_about: str | None = None
     """What the part's settings decide, said on the Config page. None for a part with no settings."""
 
     counts_note: str | None = None
@@ -49,7 +54,7 @@ PARTS: Mapping[HassettePart, Part] = {
             does="Keeps the connection to Home Assistant, and the entity states.",
             if_broken="Handlers may not see changes, and calls to Home Assistant may fail.",
         ),
-        settings="How Hassette connects to Home Assistant.",
+        settings_about="How Hassette connects to Home Assistant.",
     ),
     HassettePart.EVENTS: Part(
         services=PartServices(
@@ -57,7 +62,7 @@ PARTS: Mapping[HassettePart, Part] = {
             does="Passes events to the handlers that match, and runs them.",
             if_broken="Handlers may not run.",
         ),
-        settings="How handlers run, and which events are ignored.",
+        settings_about="How handlers run, and which events are ignored.",
     ),
     HassettePart.SCHEDULER: Part(
         services=PartServices(
@@ -65,7 +70,7 @@ PARTS: Mapping[HassettePart, Part] = {
             does="Starts jobs when they're due.",
             if_broken="Scheduled jobs may not run.",
         ),
-        settings="How long a job can run, and when it counts as late.",
+        settings_about="How long a job can run, and when it counts as late.",
     ),
     HassettePart.APPS: Part(
         services=PartServices(
@@ -73,7 +78,7 @@ PARTS: Mapping[HassettePart, Part] = {
             does="Starts apps, and reloads them when a file changes.",
             if_broken="Apps may not start or reload.",
         ),
-        settings="Where apps are, and when they reload.",
+        settings_about="Where apps are, and when they reload.",
     ),
     HassettePart.HISTORY: Part(
         services=PartServices(
@@ -81,7 +86,7 @@ PARTS: Mapping[HassettePart, Part] = {
             does="Saves runs, calls and restarts.",
             if_broken="Runs and calls may not be saved.",
         ),
-        settings="How long runs and calls are kept.",
+        settings_about="How long runs and calls are kept.",
         counts_note="Records that couldn't be saved. What they describe still happened.",
     ),
     HassettePart.LOGS: Part(
@@ -90,7 +95,7 @@ PARTS: Mapping[HassettePart, Part] = {
             does="Saves log lines.",
             if_broken="Log lines may not be saved.",
         ),
-        settings="How much is logged, and for how long it's kept.",
+        settings_about="How much is logged, and for how long it's kept.",
     ),
     HassettePart.INTEGRATION: Part(
         services=PartServices(
@@ -105,14 +110,14 @@ PARTS: Mapping[HassettePart, Part] = {
             does="Serves this site and the command line.",
             if_broken="Parts of this site or the command line may not work.",
         ),
-        settings="How this site is served, and who can open it.",
+        settings_about="How this site is served, and who can open it.",
     ),
-    HassettePart.CLI: Part(settings="How the hassette command reaches Hassette."),
-    HassettePart.HASSETTE: Part(settings="Its folders, timezone, and how it starts and stops."),
+    HassettePart.CLI: Part(settings_about="How the hassette command reaches Hassette."),
+    HassettePart.HASSETTE: Part(settings_about="Its folders, timezone, and how it starts and stops."),
 }
 """Every part, in the order the pages list them."""
 
 SERVICE_PARTS: Mapping[str, HassettePart] = {
     service: name for name, part in PARTS.items() if part.services is not None for service in part.services.names
 }
-"""The part each of Hassette's own services belongs to. Every direct child of ``Hassette`` needs an entry."""
+"""The part each of Hassette's own services belongs to, by class name. Derived from ``PARTS``."""

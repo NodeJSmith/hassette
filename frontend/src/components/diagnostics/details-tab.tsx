@@ -11,8 +11,7 @@ import { TEXT_LINK_CLASS } from "@/components/new-look/text-link";
 import { cn } from "@/lib/utils";
 import { HOME_PATH, LOGS_PATH } from "@/utils/app-routes";
 import { clockTime, dayAndTime, dayLabel, momentText } from "@/utils/day-time";
-import { findServicePart, type HassettePart, SERVICE_PARTS } from "@/utils/hassette-parts";
-import { FREEZES } from "@/utils/hassette-parts.generated";
+import { DIAGNOSTICS_PARTS, findDiagnosticsPart, FREEZES, type HassettePart } from "@/utils/hassette-parts";
 import { toggled } from "@/utils/toggle";
 
 import { type ActivityEntry, freezeCause, freezeEntry } from "./activity-model";
@@ -246,7 +245,7 @@ export function DetailsTab(props: DetailsTabProps) {
   const scrolled = useRef(false);
   const ready = rows !== undefined;
   useEffect(() => {
-    const part = findServicePart(focusPart)?.name;
+    const part = findDiagnosticsPart(focusPart)?.name;
     if (!ready || !part || scrolled.current) return;
     scrolled.current = true;
     document.getElementById(sectionId(part))?.scrollIntoView({ block: "center" });
@@ -268,7 +267,7 @@ export function DetailsTab(props: DetailsTabProps) {
   }
 
   const toggle = (key: string) => () => setOpen(toggled(open, key));
-  const sections = SERVICE_PARTS.map(({ name: part, countsNote }) => ({
+  const sections = DIAGNOSTICS_PARTS.map(({ name: part, countsNote }) => ({
     part,
     countsNote,
     rows: (rows ?? []).filter((row) => row.part === part),

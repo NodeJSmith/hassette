@@ -11,7 +11,7 @@ Outputs:
 - ``frontend/openapi.json``  — for ``openapi-typescript``
 - ``frontend/ws-schema.json`` — for ``generate-ws-types.cjs`` and ``compile-validators.cjs``
 - ``hassette.schema.json``   — for IDE/SchemaStore TOML validation
-- ``frontend/src/utils/hassette-parts.generated.ts`` — the names and descriptions of Hassette's parts
+- ``frontend/src/utils/hassette-parts.generated.ts`` — the web UI's words for Hassette's parts and freezes
 
 Usage::
 

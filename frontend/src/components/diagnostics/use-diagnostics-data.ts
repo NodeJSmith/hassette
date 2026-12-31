@@ -6,7 +6,7 @@ import { getCounterHistory, getDiagnosticsHistory, getSystemStatus } from "@/api
 import { useScopedQuery } from "@/hooks/use-scoped-query";
 import { queryKeys } from "@/lib/query-keys";
 import { useAppStore } from "@/state/store";
-import { findServicePart } from "@/utils/hassette-parts";
+import { findDiagnosticsPart, FREEZES } from "@/utils/hassette-parts";
 import { ALL_TIME_TEXT, RANGE_TEXT } from "@/utils/time-window";
 
 import { counterRows } from "./counters-model";
@@ -96,7 +96,7 @@ export function useDiagnosticsData() {
 
   const services: Service[] = (status.data?.services ?? []).flatMap((service) => {
     // A server newer than this page can name a part it has no row for.
-    const part = findServicePart(service.part)?.name;
+    const part = findDiagnosticsPart(service.part)?.name;
     if (!part) return [];
     const live = serviceStatus[service.name];
     return {
@@ -119,7 +119,7 @@ export function useDiagnosticsData() {
     /** True until the database has answered for both the history and the counts, well or badly. */
     historyPending: database.isPending,
     historyError: problem(historyAnswer, "Activity"),
-    freezesError: problem(historyAnswer, "Freezes"),
+    freezesError: problem(historyAnswer, FREEZES.name),
     counters: rows,
     countersError: problem(countersAnswer, "The counts"),
     historyUnreadable,

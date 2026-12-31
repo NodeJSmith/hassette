@@ -3,28 +3,33 @@
  * counters. The server owns the list, its order and its words (`src/hassette/parts.py`).
  */
 
-import { PARTS, SERVICE_IF_BROKEN } from "./hassette-parts.generated";
+import { FREEZES, PARTS, SERVICE_IF_BROKEN } from "./hassette-parts.generated";
+
+export { FREEZES };
 
 export type HassettePart = (typeof PARTS)[number]["name"];
 
 interface PartInfo {
   name: HassettePart;
-  /** Null for a part no service belongs to. */
-  services: { does: string; ifBroken: string } | null;
+  /** What Diagnostics says about the part's services; null for a part that has none. */
+  diagnostics: { does: string; ifBroken: string } | null;
   /** What its settings decide; null for a part that has none. */
-  settings: string | null;
+  settingsAbout: string | null;
   countsNote: string | null;
 }
 
+/** Every part, in the order pages list them. */
 export const HASSETTE_PARTS: readonly PartInfo[] = PARTS;
 
-/** The parts that hold services, which are the ones Diagnostics shows. */
-export const SERVICE_PARTS = PARTS.filter((part) => part.services !== null);
+/** The ones Diagnostics shows. Filtered from the generated list, whose exact types rule out a null `diagnostics`. */
+export const DIAGNOSTICS_PARTS = PARTS.filter((part) => part.diagnostics !== null);
 
-export const findServicePart = (name: string | null | undefined) => SERVICE_PARTS.find((part) => part.name === name);
+export const findDiagnosticsPart = (name: string | null | undefined) =>
+  DIAGNOSTICS_PARTS.find((part) => part.name === name);
 
 /** What a failed service means for apps. */
 export function ifBroken(service: string, part: string | null | undefined): string {
-  const own: Partial<Record<string, string>> = SERVICE_IF_BROKEN;
-  return own[service] ?? findServicePart(part)?.services.ifBroken ?? "";
+  // Widened so that any service's name can look itself up.
+  const byService: Partial<Record<string, string>> = SERVICE_IF_BROKEN;
+  return byService[service] ?? findDiagnosticsPart(part)?.diagnostics.ifBroken ?? "";
 }

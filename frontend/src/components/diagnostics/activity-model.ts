@@ -70,7 +70,7 @@ function outageEntries(outages: DiagnosticsHistory["outages"]): ActivityEntry[] 
     return {
       key: `outage-${outage.started_ts}`,
       ts: outage.started_ts,
-      who: "Home Assistant",
+      who: "Home Assistant" satisfies HassettePart,
       level: outage.ending === "still_down" ? "error" : "warning",
       text,
       meaning,
@@ -140,7 +140,7 @@ function lossEntries(counters: CounterRow[]): ActivityEntry[] {
     return {
       key: `loss-${loss.firstTs}`,
       ts: loss.firstTs,
-      who: parts.length === 1 ? parts[0] : "History",
+      who: parts.length === 1 ? parts[0] : ("History" satisfies HassettePart),
       level: "warning",
       text: `${counted}${until}`,
       meaning: [...new Set(loss.rows.map((row) => row.meaning))].join(" "),

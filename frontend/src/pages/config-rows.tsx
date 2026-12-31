@@ -110,7 +110,7 @@ export function ConfigGroups({ settings, openGroups, onToggleGroup, ...rows }: C
   const searching = rows.find !== "";
   return (
     <Panel>
-      {HASSETTE_PARTS.map(({ name: group, settings: about }) => {
+      {HASSETTE_PARTS.map(({ name: group, settingsAbout: about }) => {
         const held = settings.filter((setting) => setting.group === group);
         if (held.length === 0) return null;
         const noun = searching ? ["match", "matches"] : ["setting", "settings"];
