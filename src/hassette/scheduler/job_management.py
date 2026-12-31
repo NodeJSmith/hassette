@@ -125,11 +125,15 @@ class SchedulerJobManagementMixin:
         dequeue, and ``_dequeued`` flag. Dict cleanup (``_jobs_by_group`` and
         ``_jobs_by_name``) is handled by the ``_on_job_removed`` callback
         fired by ``scheduler_service.remove_job``. No-op if the group does
-        not exist.
+        not exist. Safe from any thread, as ``remove_job``; the whole group goes in one
+        step, so no member can start a run while the others are being removed.
 
         Args:
             group: The group name to remove.
         """
+        if not self.task_bucket.in_loop_thread():
+            self.task_bucket.run_callback_sync(lambda: self.remove_group(group), capture_source=False)
+            return
         jobs = list(self._jobs_by_group.get(group, set()))
         for job in jobs:
             self.remove_job(job)
