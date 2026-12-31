@@ -8,6 +8,7 @@ from unittest.mock import AsyncMock, MagicMock
 import aiosqlite
 import pytest
 
+from hassette.core.database.failsafe import delete_runs_and_calls
 from hassette.core.database.service import DatabaseService
 
 from ._fixtures_retention import (
@@ -127,6 +128,18 @@ async def test_one_cleanup_is_one_row_that_reaches_as_far_as_its_last_batch(
 
     await run_size_failsafe(retention_service, mock_hassette_for_db, live_size=one_batch())
     assert await cleanups(db) == [103.0, 105.0]
+
+
+async def test_a_later_batch_does_not_move_the_record_back(db: aiosqlite.Connection) -> None:
+    """A run saved between two batches can be older than what the first one deleted."""
+    await insert_run(db, "a", 100.0)
+    first = await delete_runs_and_calls(db, batch_limit=10, cleanup_row_id=None)
+    await insert_run(db, "saved-late", 50.0)
+
+    second = await delete_runs_and_calls(db, batch_limit=10, cleanup_row_id=first.cleanup_row_id)
+
+    assert second.runs == 1
+    assert await cleanups(db) == [100.0]
 
 
 async def test_a_cleanup_that_reached_no_runs_records_nothing(

@@ -145,12 +145,16 @@ async def fetch_time(db: aiosqlite.Connection, sql: str, params: Mapping[str, ob
 async def record_cleanup(db: aiosqlite.Connection, details: CleanupDetails, row_id: int | None) -> int | None:
     """Write a cleanup's ``lifecycle_events`` row, or move ``row_id`` on to ``details``. Returns the row's id.
 
+    A row never moves back: a run or call saved late can be older than what an earlier batch already reached.
+
     Belongs to the newest session, which at startup is the previous process's.
     """
     params = {"details": details.model_dump_json(), "ts": time.time()}
     if row_id is not None:
         await db.execute(
-            "UPDATE lifecycle_events SET details = :details, ts = :ts WHERE id = :id", {**params, "id": row_id}
+            "UPDATE lifecycle_events SET details = :details, ts = :ts "
+            "WHERE id = :id AND json_extract(details, '$.runs_before') < :runs_before",
+            {**params, "id": row_id, "runs_before": details.runs_before},
         )
         return row_id
     cursor = await db.execute(
