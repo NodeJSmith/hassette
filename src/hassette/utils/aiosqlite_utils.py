@@ -1,4 +1,4 @@
-"""aiosqlite helpers: opening, busy-pragma waits, the owned stores' open-time check, teardown and file deletion."""
+"""aiosqlite helpers: opening, busy-pragma waits, the owned stores' open-time check, teardown, and file moves."""
 
 import asyncio
 import logging
@@ -357,19 +357,23 @@ async def _join_worker_thread_or_cancellation(
 def move_db_files(db_path: Path, target: Path) -> None:
     """Move a closed SQLite database to ``target``, replacing any database there.
 
-    Its WAL goes along, since it can hold commits the main file doesn't have yet. The main file moves last, so an
-    interrupted move is simply done again. SQLite rebuilds the ``-shm`` file.
+    Its WAL goes along, since it can hold commits the main file doesn't have yet. The main file moves last, so
+    calling this again finishes an interrupted move. SQLite rebuilds the ``-shm`` file.
     """
-    delete_db_files(target)
-    Path(f"{db_path}-shm").unlink(missing_ok=True)
     wal = Path(f"{db_path}-wal")
+    # With neither there, an interrupted move may have left this database's own WAL at the target.
+    if target.exists() or wal.exists():
+        delete_db_files(target)
+    Path(f"{db_path}-shm").unlink(missing_ok=True)
     if wal.exists():
         wal.rename(f"{target}-wal")
     db_path.rename(target)
 
 
 def delete_db_files(db_path: Path) -> None:
-    """Delete a SQLite database file and its ``-wal``/``-shm`` sidecars, ignoring any that are missing."""
-    db_path.unlink(missing_ok=True)
-    for suffix in ("-wal", "-shm"):
-        Path(str(db_path) + suffix).unlink(missing_ok=True)
+    """Delete a SQLite database file and its ``-wal``/``-shm`` sidecars, ignoring any that are missing.
+
+    The main file goes last, so an interruption never leaves a WAL without the database it belongs to.
+    """
+    for suffix in ("-wal", "-shm", ""):
+        Path(f"{db_path}{suffix}").unlink(missing_ok=True)

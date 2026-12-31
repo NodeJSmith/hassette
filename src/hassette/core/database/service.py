@@ -241,7 +241,7 @@ class DatabaseService(DatabaseRetentionMixin, DatabaseSizeFailsafeMixin, Service
         return self.enqueue(make_coro())
 
     async def on_initialize(self) -> None:
-        """Set up the database: check schema version, run migrations and open connection."""
+        """Open the database and start the write queue. A damaged file is set aside, and the open is tried once more."""
         self._consecutive_heartbeat_failures = 0
         self._progress_at_last_heartbeat = None
         self._consecutive_size_triggers = 0
@@ -261,7 +261,7 @@ class DatabaseService(DatabaseRetentionMixin, DatabaseSizeFailsafeMixin, Service
             if not isinstance(error, sqlite3.Error) or not is_corruption(error):
                 raise
             await self.close_connections()
-            await self.set_database_aside(f"is damaged ({error})")
+            await self.set_database_aside(self._db_path, f"is damaged ({error})")
             await self.open_database()
 
         self.write_queue.start(self.hassette.config.database.write_queue_max)
@@ -293,8 +293,8 @@ class DatabaseService(DatabaseRetentionMixin, DatabaseSizeFailsafeMixin, Service
             await cursor.close()
 
         await self.set_pragmas()
-        # Reads the schema and a page of the largest table, so damage there raises now. Damage deeper in the file
-        # surfaces on the read or write that reaches it.
+        # Reads the schema and the start of an executions index, so damage there raises now. Damage anywhere else
+        # surfaces on the read or write that reaches it; the startup cleanup below logs it and goes on.
         probe = await self._db.execute("SELECT 1 FROM executions LIMIT 1")
         await probe.fetchone()
         await probe.close()
@@ -436,7 +436,8 @@ class DatabaseService(DatabaseRetentionMixin, DatabaseSizeFailsafeMixin, Service
             db_path: Path to the SQLite database file.
 
         Raises:
-            RuntimeError: When the file can't be moved or deleted.
+            RuntimeError: When the file can't be moved, or its permissions stop it from being deleted.
+            sqlite3.Error: When the version can't be read, as with a damaged file.
         """
         if not await asyncio.to_thread(db_path.exists):
             return
@@ -449,8 +450,9 @@ class DatabaseService(DatabaseRetentionMixin, DatabaseSizeFailsafeMixin, Service
 
         if current_version > expected_head:
             await self.set_database_aside(
+                db_path,
                 f"was written by a newer Hassette (schema version {current_version}; "
-                f"this version reads up to {expected_head})"
+                f"this version reads up to {expected_head})",
             )
             return
 
@@ -474,26 +476,27 @@ class DatabaseService(DatabaseRetentionMixin, DatabaseSizeFailsafeMixin, Service
                 f"Cannot delete stale database file {db_path}: {exc}. Please remove it manually and restart."
             ) from exc
 
-    async def set_database_aside(self, reason: str) -> None:
+    async def set_database_aside(self, db_path: Path, reason: str) -> None:
         """Move the database file out of the way, replacing the copy an earlier move left.
 
-        Only for this file: it holds observed history, which rebuilds. The stores that hold owned state refuse a
+        Only for this file: it holds only observed history, which starts over. The stores that hold owned state refuse a
         damaged or newer file and leave it in place.
 
         Raises:
             RuntimeError: When the file can't be moved.
         """
-        target = Path(f"{self._db_path}{SET_ASIDE_SUFFIX}")
-        try:
-            await asyncio.to_thread(move_db_files, self._db_path, target)
-        except OSError as exc:
-            raise RuntimeError(f"Database {self._db_path} {reason}, and can't be moved to {target}: {exc}") from exc
+        target = Path(f"{db_path}{SET_ASIDE_SUFFIX}")
+        # Logged first, because cancelling this method doesn't stop a move already running in its thread.
         self.logger.warning(
-            "Database %s %s. Moved it to %s and starting a new one, so the history begins again from now.",
-            self._db_path,
+            "Database %s %s. Moving it to %s and starting a new one, so the run history begins again from now.",
+            db_path,
             reason,
             target,
         )
+        try:
+            await asyncio.to_thread(move_db_files, db_path, target)
+        except OSError as exc:
+            raise RuntimeError(f"Database {db_path} {reason}, and can't be moved to {target}: {exc}") from exc
 
     def run_migrations(self) -> None:
         """Run PRAGMA user_version migrations to the latest version (synchronous, called via to_thread).

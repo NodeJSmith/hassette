@@ -1,6 +1,5 @@
 """A ``hassette.db`` that is damaged or from a newer Hassette is set aside at startup, and a new one takes its place."""
 
-import contextlib
 import logging
 import sqlite3
 from pathlib import Path
@@ -11,6 +10,8 @@ import pytest
 from hassette.core.database.migration_runner import read_user_version, run_migrations
 from hassette.core.database.service import SET_ASIDE_SUFFIX, DatabaseService
 from hassette.testing.config import LATEST_MIGRATION_VERSION
+from hassette.utils.aiosqlite_utils import move_db_files
+from tests.support.sql import sqlite_conn
 
 PAGE_SIZE = 4096
 
@@ -25,7 +26,7 @@ def write(path: Path, data: bytes) -> None:
 
 def newer_database(path: Path) -> None:
     run_migrations(path)
-    with contextlib.closing(sqlite3.connect(path)) as conn:
+    with sqlite_conn(path) as conn:
         conn.execute(f"PRAGMA user_version = {LATEST_MIGRATION_VERSION + 1}")
 
 
@@ -43,7 +44,7 @@ def damaged_schema(path: Path) -> None:
 
 
 def damaged_before_migrations(path: Path) -> None:
-    """The same for a file that migrations still have to change, so a migration is what finds the damage."""
+    """Overwrite the first page after the header while a migration is still to be applied, so it finds the damage."""
     run_migrations(path, target=LATEST_MIGRATION_VERSION - 1)
     with path.open("r+b") as file:
         file.seek(100)
@@ -94,7 +95,7 @@ async def test_only_the_latest_copy_is_kept(fresh_service: DatabaseService, db_p
 
 async def test_commits_still_in_the_wal_move_along(fresh_service: DatabaseService, db_path: Path) -> None:
     newer_database(db_path)
-    with contextlib.closing(sqlite3.connect(db_path)) as conn:
+    with sqlite_conn(db_path) as conn:
         conn.execute("PRAGMA journal_mode = WAL")
         conn.execute("INSERT INTO sessions (started_at, last_heartbeat_at, status) VALUES (1, 1, 'running')")
         conn.commit()
@@ -108,8 +109,28 @@ async def test_commits_still_in_the_wal_move_along(fresh_service: DatabaseServic
         await fresh_service.on_initialize()
     await fresh_service.on_shutdown()
 
-    with contextlib.closing(sqlite3.connect(f"{db_path}{SET_ASIDE_SUFFIX}")) as conn:
+    with sqlite_conn(Path(f"{db_path}{SET_ASIDE_SUFFIX}")) as conn:
         assert conn.execute("SELECT count(*) FROM sessions").fetchone() == (1,)
+
+
+def test_moving_again_after_an_interruption_keeps_the_wal(db_path: Path) -> None:
+    target = Path(f"{db_path}{SET_ASIDE_SUFFIX}")
+    write(db_path, b"main")
+    write(Path(f"{db_path}-wal"), b"wal")
+    write(target, b"older copy")
+    rename = Path.rename
+
+    def interrupted(self: Path, destination: Path | str) -> Path:
+        if self == db_path:
+            raise PermissionError("interrupted")
+        return rename(self, destination)
+
+    with patch.object(Path, "rename", interrupted), pytest.raises(PermissionError):
+        move_db_files(db_path, target)
+    move_db_files(db_path, target)
+
+    assert contents(target) == b"main"
+    assert contents(Path(f"{target}-wal")) == b"wal"
 
 
 async def test_a_file_that_cannot_be_moved_fails_startup_and_stays(

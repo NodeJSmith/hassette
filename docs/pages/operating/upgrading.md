@@ -89,7 +89,9 @@ This applies when upgrading from 0.72 or earlier. With `import_dot_env_files` on
 
 ## A Rollback No Longer Stops at the Run History
 
-This applies when upgrading from 0.72 or earlier. When `hassette.db` was written by a newer version, or is damaged, Hassette now [moves it aside](../core-concepts/database-telemetry.md#set-aside) and starts a new one, instead of stopping. `hassette.exceptions.SchemaVersionError` is removed, since nothing raises it.
+This applies when upgrading from 0.72 or earlier. When `hassette.db` was written by a newer version, or is damaged, Hassette now [moves it aside](../core-concepts/database-telemetry.md#set-aside) and starts a new one, instead of stopping. This covers a rollback to this release or a later one. Rolling back to 0.72 or earlier still stops at startup if the format changed.
+
+`hassette.exceptions.SchemaVersionError` is removed, since nothing raises it. Remove any import of it.
 
 ## Reloads Load Helper Edits and Restart Every App That Uses Them
 

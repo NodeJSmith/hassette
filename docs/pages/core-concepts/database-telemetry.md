@@ -194,8 +194,8 @@ Disk exhaustion, a permissions error, or corruption can make the database unavai
 
 - **Reads fail.** Telemetry panels lose data. Failed reads alone don't stop automations. `/api/telemetry/status` reports `degraded` when it can't read one row of history from the file, so some corruption breaks panels without setting it.
 - **Writes keep failing.** The database service fails after `max_consecutive_heartbeat_failures` health checks in a row (default 3) with no write progress. It is a required service, so Hassette exits non-zero. Automations stop until a restart policy or a manual start brings Hassette back. Each counted check logs an ERROR such as `Failed to update heartbeat with no write progress`.
-- **The database can't be opened at startup**, because of its permissions or a full disk. Hassette exits non-zero before any app starts, and logs the reason. A restart policy repeats the failure until the cause is fixed.
-- **The database is damaged or from a newer version at startup.** Hassette [sets it aside](#set-aside) and starts with an empty history. Apps start as usual.
+- **The database can't be opened at startup**, for example because of its permissions or a full disk. Hassette exits non-zero before any app starts, and logs the reason. A restart policy repeats the failure until the cause is fixed.
+- **The database is damaged at startup, or a newer version changed its format.** Hassette [sets it aside](#set-aside) and starts with an empty history. Apps start as usual.
 
 Failed reads change the web UI until the database recovers:
 
@@ -205,9 +205,23 @@ Failed reads change the web UI until the database recovers:
 
 ### A Database That Can't Be Used {#set-aside}
 
-When SQLite reports the file as damaged while Hassette opens it, or a newer version of Hassette wrote it, Hassette moves the file to `hassette.db.set-aside` in the same folder, with its `-wal` file if there is one. It then starts a new database and logs a WARNING that names both paths. Only one copy is kept: the next file set aside replaces it. The copy doesn't count toward `max_size_mb`, and you can delete it.
+When SQLite reports the file as damaged while Hassette opens it, or a newer version of Hassette changed its format, Hassette moves the file to `hassette.db.set-aside` in the same folder, with its `-wal` file if there is one. It then starts a new database and logs a WARNING that names both paths. Only one copy is kept: the next file set aside replaces it. The copy doesn't count toward `max_size_mb`, and you can delete it.
 
-After a rollback, the copy holds the history from before it. To get that history back once you've upgraded again, stop Hassette, delete `hassette.db` with its `-wal` and `-shm` files, and rename `hassette.db.set-aside` to `hassette.db`. Rename `hassette.db.set-aside-wal` to `hassette.db-wal` too, if it's there. The runs recorded since the rollback are lost.
+After a rollback, the copy holds the history from before it. Once you've upgraded again, these commands put it back in place of the current history. The runs recorded since the rollback are lost, and rows older than `retention_days` are deleted at the next start.
+
+=== "Docker"
+
+    ```bash
+    --8<-- "pages/core-concepts/snippets/database-telemetry/db_restore_docker.sh"
+    ```
+
+=== "Local"
+
+    ```bash
+    --8<-- "pages/core-concepts/snippets/database-telemetry/db_restore_local.sh"
+    ```
+
+The Home Assistant add-on keeps the copy in its private `/data` folder, which you can't open, so these commands don't work there.
 
 The files that hold your apps' own data are never moved. See [Store File Refused](../troubleshooting.md#store-file-refused).
 
@@ -221,7 +235,7 @@ Three steps resolve most database failures. The commands assume the default path
 2. **File permissions.** Run `ls -l` on the database path. The user that runs Hassette (UID 1000 in the Docker image) needs write access to the file and its directory.
     - Docker: `docker compose run --rm --entrypoint ls hassette -la /data`
     - Local: `ls -la ~/.local/share/hassette/v0`
-3. **Damage found while running.** Startup finds damage in the parts of the file it reads. Damage deeper in the file shows up later, as `database disk image is malformed` in the logs. Stop Hassette, delete the database file with its `-wal` and `-shm` files, and start Hassette again. Only telemetry history is lost; app code and configuration are unaffected.
+3. **Damage Hassette didn't set aside.** Startup checks only part of the file. Damage elsewhere shows up in the logs as `database disk image is malformed`. Stop Hassette, delete the database file with its `-wal` and `-shm` files, and start Hassette again. Only telemetry history is lost; app code and configuration are unaffected.
 
 === "Docker"
 
