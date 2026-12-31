@@ -29,7 +29,7 @@ WIDGETS_TARGET = RetentionTarget(
     timestamp_col="ts",
     priority=0,
     retention_days_getter=lambda _cfg: 0,
-    failsafe_label="widgets",
+    label="widgets",
 )
 
 WIDGETS_FRAMEWORK_TARGET = RetentionTarget(
@@ -37,7 +37,7 @@ WIDGETS_FRAMEWORK_TARGET = RetentionTarget(
     timestamp_col="ts",
     priority=0,
     retention_days_getter=lambda _cfg: 0,
-    failsafe_label="framework widgets",
+    label="framework widgets",
     source_tier="framework",
 )
 
@@ -72,7 +72,7 @@ def test_retention_tables_split_executions_and_log_records_by_tier() -> None:
 
 
 def test_retention_tables_priority_ordering() -> None:
-    by_label = {t.failsafe_label: t for t in _RETENTION_TABLES}
+    by_label = {t.label: t for t in _RETENTION_TABLES}
     assert (
         by_label["debug log records"].priority
         < by_label["listener misses"].priority
@@ -101,7 +101,7 @@ def test_failsafe_tables_excludes_exempt_targets() -> None:
     """
     log_targets = [t for t in _FAILSAFE_TABLES if t.table == "log_records"]
     assert [t.level for t in log_targets] == ["DEBUG"]
-    assert [t.failsafe_label for t in _FAILSAFE_TABLES] == [
+    assert [t.label for t in _FAILSAFE_TABLES] == [
         "debug log records",
         "listener misses",
         "framework executions",
@@ -113,28 +113,28 @@ def test_failsafe_tables_excludes_exempt_targets() -> None:
 
 def test_debug_log_target_is_alone_in_its_priority_group() -> None:
     """The DEBUG tier is drained and capped on its own, before any execution tier is touched."""
-    debug = next(t for t in _RETENTION_TABLES if t.failsafe_label == "debug log records")
+    debug = next(t for t in _RETENTION_TABLES if t.label == "debug log records")
     assert debug.table == "log_records"
     assert debug.level == "DEBUG"
-    assert [t.failsafe_label for t in _FAILSAFE_TABLES if t.priority == debug.priority] == ["debug log records"]
+    assert [t.label for t in _FAILSAFE_TABLES if t.priority == debug.priority] == ["debug log records"]
     assert all(t.priority > debug.priority for t in _FAILSAFE_TABLES if t is not debug)
 
 
 def test_debug_log_target_ages_out_with_log_records(mock_hassette: MagicMock) -> None:
     """DEBUG lines share log_retention_days with every other log line; there is no separate age."""
     mock_hassette.config.logging.log_retention_days = 3
-    by_label = {t.failsafe_label: t for t in _RETENTION_TABLES}
+    by_label = {t.label: t for t in _RETENTION_TABLES}
     assert by_label["debug log records"].retention_days_getter(mock_hassette.config) == 3
 
 
 def test_retention_tables_still_manages_exempt_targets() -> None:
     """Exemption is failsafe-only: age-based retention still covers each exempt table."""
-    exempt = {t.failsafe_label for t in _RETENTION_TABLES if t.failsafe_exempt}
+    exempt = {t.label for t in _RETENTION_TABLES if t.failsafe_exempt}
     assert exempt == {"log records", "lifecycle events", "counter slices"}
 
 
 def test_retention_target_timestamp_columns() -> None:
-    by_label = {t.failsafe_label: t for t in _RETENTION_TABLES}
+    by_label = {t.label: t for t in _RETENTION_TABLES}
     assert by_label["log records"].timestamp_col == "timestamp"
     assert by_label["framework executions"].timestamp_col == "execution_start_ts"
     assert by_label["app executions"].timestamp_col == "execution_start_ts"
@@ -142,7 +142,7 @@ def test_retention_target_timestamp_columns() -> None:
 
 
 def test_retention_target_source_tier() -> None:
-    by_label = {t.failsafe_label: t for t in _RETENTION_TABLES}
+    by_label = {t.label: t for t in _RETENTION_TABLES}
     assert by_label["framework executions"].source_tier == "framework"
     assert by_label["app executions"].source_tier == "app"
     assert by_label["blocking events"].source_tier is None
@@ -151,25 +151,25 @@ def test_retention_target_source_tier() -> None:
 
 def test_retention_days_getter_for_log_records(mock_hassette: MagicMock) -> None:
     mock_hassette.config.logging.log_retention_days = 3
-    by_label = {t.failsafe_label: t for t in _RETENTION_TABLES}
+    by_label = {t.label: t for t in _RETENTION_TABLES}
     assert by_label["log records"].retention_days_getter(mock_hassette.config) == 3
 
 
 def test_retention_days_getter_for_app_executions(mock_hassette: MagicMock) -> None:
     mock_hassette.config.database.retention_days = 14
-    by_label = {t.failsafe_label: t for t in _RETENTION_TABLES}
+    by_label = {t.label: t for t in _RETENTION_TABLES}
     assert by_label["app executions"].retention_days_getter(mock_hassette.config) == 14
 
 
 def test_retention_days_getter_for_framework_executions(mock_hassette: MagicMock) -> None:
     mock_hassette.config.database.framework_retention_days = 2
-    by_label = {t.failsafe_label: t for t in _RETENTION_TABLES}
+    by_label = {t.label: t for t in _RETENTION_TABLES}
     assert by_label["framework executions"].retention_days_getter(mock_hassette.config) == 2
 
 
 def test_retention_days_getter_for_blocking_events(mock_hassette: MagicMock) -> None:
     mock_hassette.config.database.retention_days = 21
-    by_label = {t.failsafe_label: t for t in _RETENTION_TABLES}
+    by_label = {t.label: t for t in _RETENTION_TABLES}
     assert by_label["blocking events"].retention_days_getter(mock_hassette.config) == 21
 
 

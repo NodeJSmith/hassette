@@ -87,6 +87,12 @@ The few settings that did take effect on a reload, such as `scheduler.job_timeou
 
 This applies when upgrading from 0.72 or earlier. With `import_dot_env_files` on, which is the default, an app's settings used to keep the `.env` values Hassette read at startup until Hassette restarted. Now an app reads the files again each time it starts, and a reload that finds a changed value restarts the apps that use it. If two `.env` files set the same variable, apps now use the value from the later file, as Hassette does. Before, it could be either one.
 
+## A Rollback No Longer Stops at the Run History
+
+This applies when upgrading from 0.72 or earlier. When `hassette.db` was written by a newer version, or is damaged, Hassette now [moves it aside](../core-concepts/database-telemetry.md#set-aside) and starts a new one, instead of stopping. This covers a rollback to this release or a later one. Rolling back to 0.72 or earlier still stops at startup if the format changed.
+
+`hassette.exceptions.SchemaVersionError` is removed, since nothing raises it. Remove any import of it.
+
 ## Reloads Load Helper Edits and Restart Every App That Uses Them
 
 This applies when upgrading from 0.72 or earlier. An edited file is now loaded again together with every file that imports it, so apps that share a helper run the same version of it.
@@ -124,6 +130,16 @@ This applies when upgrading from 0.72 or earlier. Hassette used to send `hassett
 ## `ui_hot_reload` Is Gone
 
 This applies when upgrading from 0.72 or earlier. `ui_hot_reload` under `[hassette.web_api]` was meant for working on the web UI itself and had stopped doing anything. A config that still sets it stops Hassette at startup with the [unknown-key error](#unknown-keys), even when it's `false`. Delete the line, or the `HASSETTE__WEB_API__UI_HOT_RELOAD` variable. Automatic app reloads don't use this setting, so they work as before.
+
+## Time-Only `input_datetime` Helpers Have a `Time` Value
+
+This applies when upgrading from 0.72 or earlier. An `input_datetime` helper that holds only a time, such as an alarm set to 07:30, used to fail to convert. `self.states.input_datetime` raised an error when you asked for one and left it out of loops, and `self.states.get()` returned a plain `BaseState` with the text `"07:30:00"`. Now its `value` is a `Time` from the [`whenever`](https://whenever.readthedocs.io/) library. Helpers with a date still give a `ZonedDateTime`.
+
+- **Loops over `self.states.input_datetime`** now include time-only helpers. Code that treats every `value` as a date and time fails on a `Time`, so check the type first, as in [Built-in State Types](../core-concepts/states/index.md#built-in-state-types).
+- **Code that parses the text from `self.states.get()`,** such as `Time.parse_iso(state.value)`, now gets a `Time` and fails. Use `state.value` as it is. Listener filters such as `changed_to="07:30:00"` still compare text.
+- **Type checking:** `InputDatetimeState.value` is now `ZonedDateTime | Time | None`, so a type checker may ask you to handle `Time`.
+- **`isinstance(state, DateTimeBaseState)`** is now false for an `InputDatetimeState`. Check for `InputDatetimeState` instead.
+- **`EntityTime` with `attribute="timestamp"`** on a time-only helper now runs at the helper's time. Before, it ran at the wrong time or never.
 
 ## Service Call Listeners Match Lists of Entities
 

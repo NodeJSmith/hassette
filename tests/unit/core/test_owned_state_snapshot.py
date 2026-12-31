@@ -40,6 +40,8 @@ ADDON_BACKUP_EXCLUDE = (
     "hassette.db",
     "hassette.db-wal",
     "hassette.db-shm",
+    "hassette.db.set-aside",
+    "hassette.db.set-aside-wal",
     "hassette-state.db",
     "hassette-state.db-wal",
     "hassette-state.db-shm",

@@ -271,7 +271,7 @@ A job that fires more than `scheduler.behind_schedule_threshold_seconds` (defaul
 
 When telemetry database reads fail, the web UI loses its telemetry data. The Apps page says it couldn't check every app, or fails to load. Failed reads alone don't stop automations.
 
-Sustained write failures do stop them. The database service fails after `max_consecutive_heartbeat_failures` health checks in a row (default 3) with no write progress. It is a required service, so Hassette exits non-zero. Automations stop until a restart policy or a manual start brings it back. A database that can't be opened at startup is fatal as well.
+Sustained write failures do stop them. The database service fails after `max_consecutive_heartbeat_failures` health checks in a row (default 3) with no write progress. It is a required service, so Hassette exits non-zero. Automations stop until a restart policy or a manual start brings it back. A database that can't be opened at startup, for example because of its permissions, is fatal as well. One that is damaged or from a newer version is [set aside](../core-concepts/database-telemetry.md#set-aside) instead, and Hassette starts with an empty history.
 
 Three signals show that the database is failing:
 

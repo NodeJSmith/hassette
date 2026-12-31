@@ -1,11 +1,11 @@
-from typing import Literal
+from typing import Any, ClassVar, Literal
 
 from pydantic import Field
-from whenever import Instant, ZonedDateTime
+from whenever import Instant, Time, ZonedDateTime
 
-from hassette.utils.date_utils import convert_utc_timestamp_to_tz
+from hassette.utils.date_utils import active_tz
 
-from .base import AttributesBase, BoolBaseState, DateTimeBaseState, NumericBaseState, StringBaseState
+from .base import AttributesBase, BaseState, BoolBaseState, DateTimeBaseState, NumericBaseState, StringBaseState
 
 
 class InputAttributesBase(AttributesBase):
@@ -46,27 +46,35 @@ class InputDatetimeAttributes(InputAttributesBase):
     minute: int | None = Field(default=None)
     second: int | None = Field(default=None)
     timestamp: float | None = Field(default=None)
+    """Unix timestamp of the value, or seconds since midnight when the helper holds only a time."""
 
     @property
     def timestamp_as_instant(self) -> Instant | None:
-        """``timestamp`` as an ``Instant``, or ``None`` if it isn't set."""
-        if self.timestamp is None:
+        """``timestamp`` as an ``Instant``, or ``None`` if it isn't set or the helper holds only a time.
+
+        For a date with no time, this is midnight in Home Assistant's timezone.
+        """
+        if self.timestamp is None or self.has_date is False:
             return None
         return Instant.from_timestamp(self.timestamp)
 
     @property
     def timestamp_as_datetime(self) -> ZonedDateTime | None:
-        """``timestamp`` as a ``ZonedDateTime`` in the active timezone, or ``None`` if it isn't set."""
-        if self.timestamp is None:
-            return None
-        return convert_utc_timestamp_to_tz(self.timestamp)
+        """``timestamp_as_instant`` as a ``ZonedDateTime`` in the active timezone, or ``None`` when that is ``None``."""
+        instant = self.timestamp_as_instant
+        return None if instant is None else instant.to_tz(active_tz())
 
 
-class InputDatetimeState(DateTimeBaseState):
+class InputDatetimeState(BaseState[ZonedDateTime | Time | None]):
     """Representation of a Home Assistant input_datetime state.
+
+    ``value`` is a ``Time`` when the helper holds only a time, and a ``ZonedDateTime`` otherwise. A date with
+    no time becomes midnight.
 
     See: https://www.home-assistant.io/integrations/input_datetime/
     """
+
+    value_type: ClassVar[type[Any] | tuple[type[Any], ...]] = (ZonedDateTime, Time, type(None))
 
     domain: Literal["input_datetime"]
 

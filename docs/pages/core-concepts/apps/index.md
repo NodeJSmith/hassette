@@ -15,7 +15,7 @@ Every app is a Python class that inherits from [`App`][hassette.app.app.App]. `A
 !!! info "What's `D.StateNew[states.LightState]`?"
     That annotation is [dependency injection](../bus/dependency-injection.md). The handler declares what data it needs, and Hassette extracts and types it from the event automatically. The [Writing Handlers](../bus/handlers.md) page covers how it works. For now, just notice the pattern.
 
-The example defines every method with `async def`. Bus and scheduler registration calls are plain calls with no `await`. API calls take `await`, and without it they never run (see [Call Services](#call-services) below). [Async Basics](../../migration/async-basics.md) explains why. Every subscription requires `name=`. The name labels the listener in logs and the [web UI](../../web-ui/index.md).
+The example defines every method with `async def`. Bus and scheduler registration calls are plain calls with no `await`. API calls take `await`, and without it they never run (see [Call Services](#call-services) below). [Async Basics](../../migration/async-basics.md) explains why. Every subscription requires `name=`. The name identifies the listener in logs.
 
 `self.logger` is a standard `logging.Logger` scoped to the app. Hassette creates it, so it needs no setup. Its level follows the app's `log_level` setting.
 

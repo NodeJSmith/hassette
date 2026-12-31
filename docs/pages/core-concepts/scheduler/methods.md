@@ -154,7 +154,7 @@ Shared parameters apply.
 | Parameter | Type | Default | Description |
 |---|---|---|---|
 | `func` | callable | *(required)* | The handler to run when submitted. |
-| `name` | `str` | *(required)* | Identifies the job in logs and the monitoring UI. |
+| `name` | `str` | *(required)* | Identifies the job in logs and across restarts. |
 | `group` | `str \| None` | `None` | Group name for bulk management. |
 | `timeout` | `float \| None` | `None` | Per-job timeout in seconds. |
 | `timeout_disabled` | `bool` | `False` | Disables timeout enforcement for this job. |
@@ -180,7 +180,7 @@ These parameters are accepted by every scheduling method. Individual method tabl
 
 | Parameter | Type | Default | Description |
 |---|---|---|---|
-| `name` | `str` | — | Required. Identifies the job in logs and the monitoring UI. Omitting it raises `TypeError` (no default value); an empty string raises `SchedulerNameRequiredError`. Must be unique within the app instance — see [Idempotent Registration](#idempotent-registration). |
+| `name` | `str` | — | Required. Identifies the job in logs and across restarts. Omitting it raises `TypeError` (no default value); an empty string raises `SchedulerNameRequiredError`. Must be unique within the app instance — see [Idempotent Registration](#idempotent-registration). |
 | `group` | `str \| None` | `None` | Group name for bulk management. See [Job Management](management.md) for grouping. |
 | `jitter` | `float \| None` | `None` | Random offset in seconds added to each run. A negative value raises `ValueError` at registration. See [Job Management](management.md) for jitter. |
 | `timeout` | `float \| None` | `None` | Per-job timeout in seconds. `None` inherits the global `scheduler.job_timeout_seconds` from [`hassette.toml`](../configuration/index.md). A zero or negative value raises `ValueError` at registration. |
