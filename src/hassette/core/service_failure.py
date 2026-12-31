@@ -9,7 +9,7 @@ from hassette_wire import ResourceStatus
 
 from hassette.events import HassetteServiceEvent
 from hassette.exceptions import ServeEndedError
-from hassette.resources.lifecycle import request_shutdown
+from hassette.resources.lifecycle import is_top_level, request_shutdown
 from hassette.utils.exception_utils import failure_type_name
 
 if typing.TYPE_CHECKING:
@@ -37,7 +37,7 @@ def route_service_failure(hassette: "Hassette", service: "Service", exc: BaseExc
     serve_task = service._optional_serve_task()
     serve_task_name = serve_task.get_name() if serve_task is not None else None
     pending = [name for name in service.task_bucket.pending_task_names() if name != serve_task_name]
-    recovery = "a hassette restart" if service.parent is hassette else "reloading the app that owns it"
+    recovery = "a hassette restart" if is_top_level(service) else "reloading the app that owns it"
     note = (
         f"optional {service.role} '{service.unique_name}' stays down until {recovery} brings it back; "
         f"pending tasks: {', '.join(pending) or 'none'}"
@@ -67,7 +67,7 @@ def escalate_service_failure(hassette: "Hassette", service: "Service", exc: Base
         status=ResourceStatus.CRASHED,
         previous_status=service.status,
         exception=exc,
-        top_level=service.parent is hassette,
+        top_level=is_top_level(service),
     )
     try:
         hassette.task_bucket.spawn(

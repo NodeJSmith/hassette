@@ -11,4 +11,4 @@ class ServiceWatchdogApp(App):
         # --8<-- [end:service]
 
     async def on_service_failed(self):
-        self.logger.warning("A Hassette service failed and is being restarted")
+        self.logger.warning("A Hassette service failed")
