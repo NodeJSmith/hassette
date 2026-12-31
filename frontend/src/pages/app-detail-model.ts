@@ -1,11 +1,14 @@
-/** What App Detail's headline says: the app not working, else its latest failed run, else its latest refused call. */
+/**
+ * What App Detail's headline says: the app not working, else its latest failed run, else its latest refused call. For a
+ * stopped app with either of those, it leads with why the app isn't running and the detail line has the rest.
+ */
 
 import type { ApiWrite, TimelineEntry } from "@/api/endpoints";
 import type { HeadlineTone } from "@/components/new-look/headline";
 import { refusalReason, unnamedCaller } from "@/components/new-look/run-text";
 import { whenWords } from "@/utils/day-time";
 import { lastDotSegment, sentenceEnd } from "@/utils/format";
-import { calledParts, type EntityName, isRefused, type Sentence } from "@/utils/run-description";
+import { calledParts, type EntityName, isRefused, type Sentence, sentenceText } from "@/utils/run-description";
 
 import type { RunEntry } from "./app-detail-activity-model";
 
@@ -75,6 +78,15 @@ function errorSentence(type: string | null | undefined, message: string | null |
   return detail;
 }
 
+/** "`water` failed at 9:24:10 PM." */
+function failedSentence({ run: { execution, handler } }: RunEntry, nowMs: number): Sentence {
+  const verb = execution.status === "timed_out" ? "timed out" : "failed";
+  return [
+    { code: lastDotSegment(handler.handler_method) },
+    ` ${verb} ${whenWords(execution.execution_start_ts, nowMs)}.`,
+  ];
+}
+
 function failedCount({ total, failed }: { total: number; failed: number }): string | undefined {
   if (total < 2 || failed === 0) return undefined;
   if (failed === total) return failed === 2 ? "Both runs failed." : `All ${failed} runs failed.`;
@@ -82,18 +94,26 @@ function failedCount({ total, failed }: { total: number; failed: number }): stri
 }
 
 export function headlineFor(input: HeadlineInput, name: EntityName, nowMs: number): HeadlineText {
+  const text = worstFirst(input, name, nowMs);
+  const { notWorking, problem, stopped } = input;
+  if (notWorking || !problem || !stopped) return text;
+  // Nothing needs doing about it now, as on Apps, but it's likely why the app was stopped.
+  const happened: Sentence = problem.kind === "failed" ? failedSentence(problem.entry, nowMs) : [text.title];
+  return { ...text, tone: "neutral", title: stopped, detail: [...happened, " ", ...text.detail] };
+}
+
+/** The headline before a stopped app's problem is toned down. */
+function worstFirst(input: HeadlineInput, name: EntityName, nowMs: number): HeadlineText {
   const { notWorking, problem, runs, lastRun, stopped, range } = input;
   if (notWorking) {
     const { title, message, errorType } = notWorking;
     return { tone: "bad", title, detail: errorSentence(errorType, message && sentenceEnd(message)) };
   }
   if (problem?.kind === "failed") {
-    const { execution, handler } = problem.entry.run;
-    const verb = execution.status === "timed_out" ? "timed out" : "failed";
-    const { error_type: errorType, error_message: message } = execution;
+    const { error_type: errorType, error_message: message } = problem.entry.run.execution;
     return {
       tone: "bad",
-      title: `${lastDotSegment(handler.handler_method)} ${verb} ${whenWords(execution.execution_start_ts, nowMs)}.`,
+      title: sentenceText(failedSentence(problem.entry, nowMs)),
       detail: errorSentence(errorType, message && sentenceEnd(message)),
       count: runs ? failedCount(runs) : undefined,
     };

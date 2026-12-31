@@ -115,7 +115,7 @@ describe("findOpened", () => {
   const folded = (ts: number, count: number) => ({ ...run(ts, failure), repeats: { count, first_ts: 1 } });
   /** Opens the row at `at` in one list, and returns the run times of the row that's open in the next. */
   function reopened(before: TimelineEntry[], at: number, after: TimelineEntry[]): number[] {
-    const opened = openedRow(activityRows(before, name)[at]);
+    const opened = openedRow(activityRows(before, name)[at], { since: null, folded: true });
     const rows = activityRows(after, name);
     const key = findOpened(rows, opened);
     return rows.flatMap((row) => (row.key === key && row.kind === "run" ? row.runs.map((entry) => entry.ts) : []));

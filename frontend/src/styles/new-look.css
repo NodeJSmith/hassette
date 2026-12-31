@@ -31,9 +31,11 @@
   --look-head-good: #e2f4ea;
   --look-head-warn: #fff0d2;
   --look-head-bad: #fde4e1;
+  --look-head-neutral: #dfe4ec;
   --look-head-good-edge: transparent;
   --look-head-warn-edge: transparent;
   --look-head-bad-edge: transparent;
+  --look-head-neutral-edge: transparent;
   --look-icon-event: #2456b8;
   --look-icon-event-bg: #e3ecfd;
   --look-icon-clock: #6a3fc0;
@@ -80,9 +82,11 @@
   --look-head-good: #17402f;
   --look-head-warn: #4a3711;
   --look-head-bad: #54211f;
+  --look-head-neutral: #2a3550;
   --look-head-good-edge: #28694c;
   --look-head-warn-edge: #7b5d20;
   --look-head-bad-edge: #8c3a35;
+  --look-head-neutral-edge: #4a5a80;
   --look-icon-event: #bcd3ff;
   --look-icon-event-bg: #26437f;
   --look-icon-clock: #d9c8ff;

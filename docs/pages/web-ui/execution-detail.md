@@ -6,11 +6,11 @@ A run of a handler or scheduled job opens in place, in the **Activity** list on 
 
 ## Open a Run
 
-Click a row in Activity. Click it again to close it. When a handler or job failed, or Home Assistant refused one of its calls, in the selected time range, the latest such run is already open. A failure comes first. A refused call made outside any run, such as in `on_initialize`, has no run to open.
+Click a row in Activity. Click it again to close it. When a handler or job failed, or Home Assistant refused one of its calls, in the selected time range, the latest such run is already open. A failure comes first. A refused call made outside any run, such as in `on_initialize`, has no run to open. That run stays open while you read it, even when something else fails.
 
 ### Step Through Repeated Failures
 
-When the same failure repeats, Activity lists it once, with how many times it happened and when it first did. The row opens on the latest failure. **First**, **Previous**, **Next** and **Latest** move through the rest, each with its own trigger, logs and calls.
+When the same failure repeats, Activity lists it once, with how many times it happened and when it first did. The row opens on the latest failure. **First**, **Previous**, **Next** and **Latest** move through the rest, each with its own trigger, logs and calls. If it fails again while a run is open, the count goes up and the open run stays. **Latest** goes to the newest and then follows each new one.
 
 Runs of the same handler for the same reason and with the same result, seconds apart, share a row in the same way, marked with a count such as **×2**.
 

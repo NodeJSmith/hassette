@@ -141,18 +141,17 @@ export function TargetCallList({ search, appNames, name, nowMs, refresh }: Targe
     refresh.maxWaitMs,
   );
 
-  if (error) {
-    return (
-      <div className="mt-[22px]">
-        <ErrorAlert>Calls to entities couldn't be read.</ErrorAlert>
-      </div>
-    );
-  }
-  if (!data || data.found.calls.length === 0) return null;
+  const readError = error && (
+    <div className="mt-[22px]">
+      <ErrorAlert>Calls to entities couldn't be read.</ErrorAlert>
+    </div>
+  );
+  if (!data || data.found.calls.length === 0) return readError;
   const { found } = data;
 
   return (
     <section data-testid="target-calls">
+      {readError}
       <DayHeading>{heading(found, data.search, data.range)}</DayHeading>
       <Panel>
         {found.calls.map((entry) => (

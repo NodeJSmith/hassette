@@ -1,7 +1,7 @@
 /** Steps through the runs an Activity row stands for, opening one at a time. */
 
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { type ReactNode, useState } from "react";
+import type { ReactNode } from "react";
 
 import { getFailureRepeat } from "@/api/endpoints";
 import { PILL_CLASS } from "@/components/new-look/new-look-page";
@@ -13,7 +13,7 @@ import { cn } from "@/lib/utils";
 import { whenWords } from "@/utils/day-time";
 import { isFailedRun } from "@/utils/run-description";
 
-import type { RunEntry } from "./app-detail-activity-model";
+import { type Position, type RunEntry, runKey, type ShownRun } from "./app-detail-activity-model";
 import { OPENED_INDENT } from "./app-detail-run";
 
 const STEP_CLASS = cn(
@@ -22,18 +22,16 @@ const STEP_CLASS = cn(
 );
 
 interface StepperProps {
-  entry: RunEntry;
-  /** Which run is open, counted from the oldest as 1. */
-  nth: number;
-  /** The run the buttons step from: the one asked for, while `entry` is still the one before it. */
-  stepFrom?: number;
-  count: number;
+  position: Position;
+  /** The number the buttons step from: the run asked for, while `position` is still the one before it. */
+  stepFrom?: number | null;
   nowMs: number;
   /** `null` goes to the latest, and stays on it as more runs arrive. */
   onStep: (nth: number | null) => void;
 }
 
-function Stepper({ entry, nth, stepFrom = nth, count, nowMs, onStep }: StepperProps) {
+function Stepper({ position: { entry, nth, count }, stepFrom = nth, nowMs, onStep }: StepperProps) {
+  const noun = isFailedRun(entry.run) ? "Failure" : "Run";
   // A button that can't be used stays focusable, so stepping to either end from the keyboard doesn't lose the place.
   const step = (label: string, to: number | null, enabled: boolean) => (
     <Button
@@ -54,86 +52,102 @@ function Stepper({ entry, nth, stepFrom = nth, count, nowMs, onStep }: StepperPr
       )}
     >
       <span aria-live="polite" data-testid="repeat-position">
-        <b className="font-semibold">
-          {isFailedRun(entry.run) ? "Failure" : "Run"} {nth} of {count}
-        </b>{" "}
+        <b className="font-semibold">{nth === null ? `${noun}, one of ${count}` : `${noun} ${nth} of ${count}`}</b>{" "}
         {whenWords(entry.ts, nowMs)}
       </span>
       <span className="flex gap-1.5">
-        {step("First", 1, stepFrom > 1)}
-        {step("Previous", stepFrom - 1, stepFrom > 1)}
-        {step("Next", stepFrom + 1 < count ? stepFrom + 1 : null, stepFrom < count)}
-        {step("Latest", null, stepFrom < count)}
+        {step("First", 1, stepFrom !== 1)}
+        {step("Previous", (stepFrom ?? 0) - 1, stepFrom !== null && stepFrom > 1)}
+        {step("Next", (stepFrom ?? 0) + 1, stepFrom !== null && stepFrom < count)}
+        {step("Latest", null, stepFrom === null || stepFrom < count)}
       </span>
     </div>
   );
 }
 
 interface RepeatsProps {
+  /** The run to show, or `null` for the latest. */
+  shown: ShownRun | null;
+  onShow: (shown: ShownRun | null) => void;
   nowMs: number;
   /** What opens for one run. */
   children: (entry: RunEntry) => ReactNode;
 }
 
-/** Quick repeats of one run, all of them already loaded. */
-export function QuickRepeats({ runs, nowMs, children }: RepeatsProps & { runs: readonly RunEntry[] }) {
-  const [picked, setPicked] = useState<number | null>(null);
-  const nth = Math.min(picked ?? runs.length, runs.length);
-  const entry = runs[runs.length - nth];
+/** A run and its quick repeats, all of them already loaded. */
+export function QuickRepeats({ runs, shown, onShow, nowMs, children }: RepeatsProps & { runs: readonly RunEntry[] }) {
+  // Found by its key, since older runs that load change every number. One that's gone falls back to the latest.
+  const found = runs.findIndex(({ run }) => runKey(run) === shown?.from);
+  const at = found === -1 ? 0 : found;
+  const position = { entry: runs[at], nth: runs.length - at, count: runs.length };
+  function step(nth: number | null) {
+    if (nth === null) return onShow(null);
+    const entry = runs[runs.length - nth];
+    onShow({ from: runKey(entry.run), nth: null, since: null, entry });
+  }
   return (
     <>
-      <Stepper entry={entry} nth={nth} count={runs.length} nowMs={nowMs} onStep={setPicked} />
-      {children(entry)}
+      {runs.length > 1 && <Stepper position={position} nowMs={nowMs} onStep={step} />}
+      {children(position.entry)}
     </>
   );
 }
 
-/** A failure the server lists once however often it happened. Only the latest is loaded until another is asked for. */
-export function FailureRepeats({ latest, nowMs, children }: RepeatsProps & { latest: RunEntry }) {
+/** A failure the server lists once however often it happened. Another one is loaded only when it's asked for. */
+export function FailureRepeats({ latest, shown, onShow, nowMs, children }: RepeatsProps & { latest: RunEntry }) {
   const scope = useTimeScope();
   const executionId = latest.run.execution.execution_id;
-  // The run to count from and the start of the range are kept from the first step on, so a number keeps meaning the
-  // same run while newer failures arrive and a sliding range drops old ones.
-  const [picked, setPicked] = useState<{ nth: number; from: string; since: number | null } | null>(null);
   const total = latest.repeats?.count ?? 1;
+  // An older failure's number is counted from a fixed run and a fixed start of the range, so it keeps meaning the same
+  // run while newer failures arrive and a sliding range drops old ones.
+  const nth = shown && (shown.nth ?? (shown.from === executionId ? total : null));
+  // Nothing to ask: it's the latest one, and the count hasn't moved.
+  const alreadyKnown = shown?.entry !== undefined && shown.from === executionId && nth === total;
   const query = useQuery({
     // The latest run and `total` are there to ask again, for the new count, when the failure repeats. In a sliding
     // range, `total` stays the same when an old failure drops out as a new one arrives. With overlapping runs, the
     // latest stays the same when an earlier one fails after it.
     queryKey: queryKeys.failureRepeat({
-      from: picked?.from ?? "",
-      nth: picked?.nth ?? null,
-      since: picked?.since ?? null,
+      from: shown?.from ?? "",
+      nth,
+      since: shown?.since ?? null,
       refetchOn: { latestId: executionId ?? null, total },
     }),
-    queryFn: ({ signal }) => getFailureRepeat(picked?.from ?? "", picked?.nth ?? 1, picked?.since ?? null, signal),
-    enabled: picked !== null,
+    queryFn: ({ signal }) => getFailureRepeat(shown?.from ?? "", nth ?? 1, shown?.since ?? null, signal),
+    enabled: nth !== null && !alreadyKnown,
     placeholderData: keepPreviousData,
   });
+  const answer = query.isPlaceholderData ? undefined : query.data;
 
-  const waiting = picked !== null && (query.data === undefined || query.isPlaceholderData);
-  const shown = picked && query.data ? query.data : { entry: latest, nth: total, count: total };
-  function step(nth: number | null) {
-    if (nth === null || !executionId) setPicked(null);
-    else setPicked({ from: picked?.from ?? executionId, since: picked ? picked.since : scope.since(), nth });
+  let position: Position = { entry: latest, nth: total, count: total };
+  if (shown?.entry) {
+    // The newest copy, since one of its calls can have been waiting for an answer when the row opened.
+    const entry = [latest, answer?.entry].find((copy) => copy?.run.execution.execution_id === shown.from);
+    position = { entry: entry ?? shown.entry, nth, count: Math.max(nth ?? 1, answer?.count ?? total) };
+  } else if (shown) {
+    position = query.data ?? shown.before ?? position;
+  }
+
+  function step(to: number | null) {
+    if (to === null || !executionId) onShow(null);
+    else onShow({ from: shown?.from ?? executionId, since: shown?.since ?? scope.since(), nth: to, before: position });
   }
   return (
     <>
       <Stepper
-        entry={shown.entry}
-        nth={shown.nth}
+        position={position}
         // The server gives the newest when there aren't that many any more, so once it answers its number counts.
-        stepFrom={waiting ? picked.nth : shown.nth}
-        count={shown.count}
+        stepFrom={shown && !shown.entry && !answer ? nth : position.nth}
         nowMs={nowMs}
         onStep={step}
       />
-      {picked && query.isError ? (
+      {/* A run that's already here stays readable when only its new count can't be loaded. */}
+      {shown && !shown.entry && query.isError ? (
         <div className={cn(OPENED_INDENT, "me-2 mb-3")}>
           <ErrorAlert>Couldn't read that run: {query.error.message}</ErrorAlert>
         </div>
       ) : (
-        children(shown.entry)
+        children(position.entry)
       )}
     </>
   );

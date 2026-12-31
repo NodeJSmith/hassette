@@ -30,7 +30,7 @@ Open the app from the Apps page, or press Ctrl+K (Cmd+K on macOS) and type the h
 
 ![An app's page](../../_static/web_ui_app_detail_overview.png)
 
-The headline says what's wrong: an app that didn't start, else the latest failed run, else the latest refused call. When there's none of these in the time range, it says so and names what ran last. For a failure, it also says how many of that handler's runs failed, and **Show traceback** shows the latest one's traceback there. Timeouts and Hassette's own exceptions, such as `DependencyResolutionError`, have no **Show traceback**. Open the run in Activity to see its error and logs. If Hassette was down for a while in the time range, a strip under the headline says when.
+The headline says what's wrong: an app that didn't start, else the latest failed run, else the latest refused call. When there's none of these in the time range, it says so and names what ran last. If the app is stopped, the headline says that instead, with the failure or refused call under it. For a failure, it also says how many of that handler's runs failed, and **Show traceback** shows the latest one's traceback there. Timeouts and Hassette's own exceptions, such as `DependencyResolutionError`, have no **Show traceback**. Open the run in Activity to see its error and logs. If Hassette was down for a while in the time range, a strip under the headline says when.
 
 The time range in the top bar covers the headline, the counts and Activity. **Since restart**, the default, covers only the time since Hassette last started. If that was less than a week ago, select **7d** to see further back. A handler that last ran before the range says **No runs**.
 

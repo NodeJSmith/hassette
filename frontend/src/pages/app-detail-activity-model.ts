@@ -186,22 +186,60 @@ export function rowsByDay(rows: readonly ActivityRow[], nowMs: number): [string,
   return [...days];
 }
 
-/** A row the reader opened. Later lists can group its runs differently, so it's remembered by more than its key. */
+/** An open row. Later lists can group its runs differently, so it's remembered by more than its key. */
 export interface Opened {
   key: string;
-  /** For a run row: its latest run when it was opened, and what that failed with. */
+  /** For a run row: the run it opened on, and what that failed with. */
   run: string | null;
   failure: string | null;
+  /** Which of its runs is shown. `null` follows the latest. */
+  shown: ShownRun | null;
 }
 
-export function openedRow(row: ActivityRow): Opened {
-  if (row.kind !== "run") return { key: row.key, run: null, failure: null };
-  const [latest] = row.runs;
-  return { key: row.key, run: runKey(latest.run), failure: isFailedRun(latest.run) ? failureKey(latest) : null };
+/** Where someone is among the runs an open row stands for. */
+export interface Position {
+  entry: RunEntry;
+  /** Counted from the oldest as 1. `null` when only the run is known, as for one opened from a search. */
+  nth: number | null;
+  count: number;
+}
+
+/** The run an open row stays on while newer ones arrive. */
+export interface ShownRun {
+  /** The `runKey` of one of the row's runs, which `nth` is counted among. */
+  from: string;
+  nth: number | null;
+  /** Where the time range started when `nth` was counted. */
+  since: number | null;
+  /** The run itself, when `from` names it. Otherwise the `nth` has to be loaded. */
+  entry?: RunEntry;
+  /** What was shown before this was asked for, to show until it loads. */
+  before?: Position;
+}
+
+interface OpenedRowOptions {
+  /** Where the time range starts now. */
+  since: number | null;
+  /** The list gives each failure one row with its repeats, so one without any happened once. */
+  folded: boolean;
+  /** The run to open on. Defaults to the latest. */
+  runId?: string | null;
+}
+
+export function openedRow(row: ActivityRow, { since, folded, runId }: OpenedRowOptions): Opened {
+  if (row.kind !== "run") return { key: row.key, run: null, failure: null, shown: null };
+  const entry = row.runs.find(({ run }) => runKey(run) === runId) ?? row.runs[0];
+  const key = runKey(entry.run);
+  return {
+    key: row.key,
+    run: key,
+    failure: isFailedRun(entry.run) ? failureKey(entry) : null,
+    shown: { from: key, nth: entry.repeats?.count ?? (folded ? 1 : null), since, entry },
+  };
 }
 
 /**
- * The key of the row that now shows what the reader opened: the folded row, if that's what it was, else the one its run
+ * The key of the row that now shows what was opened: the folded row, if that's what it was, else the one its run
  * is in, else the folded row that stands for its failure. A group of quick repeats can keep its key and lose the run.
  */
 export function findOpened(rows: readonly ActivityRow[], { key, run, failure }: Opened): string | null {

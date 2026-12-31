@@ -89,13 +89,12 @@ export function ConfigTab({ appKey, instanceName }: Props) {
   });
 
   if (isPending) return <Spinner />;
-  if (error) {
-    return (
-      <div data-testid="config-tab-error">
-        <ErrorAlert>{error.message}</ErrorAlert>
-      </div>
-    );
-  }
+  const readError = error && (
+    <div className="mb-3" data-testid="config-tab-error">
+      <ErrorAlert>{error.message}</ErrorAlert>
+    </div>
+  );
+  if (!data) return readError;
 
   // An instance the config doesn't list shows them all.
   const matching = data.instances.filter((instance) => instance.instance_name === instanceName);
@@ -107,6 +106,7 @@ export function ConfigTab({ appKey, instanceName }: Props) {
 
   return (
     <div data-look="new" className="pb-4" data-testid="config-tab-content">
+      {readError}
       {!data.config_schema && (
         <p className="text-[15px] text-[var(--look-ink-dim)]">
           Hassette can&rsquo;t read what this app&rsquo;s settings are, so there are no descriptions or defaults. If its
