@@ -10,6 +10,8 @@ Covers:
     — LightEntity.sync.turn_on(brightness=128) and .turn_off() route through
       call_service (generated override); isinstance(..., BaseEntitySyncFacade)
       holds (inheritance chain intact).
+    — A copied entity's facade acts on the copy, reading .sync leaves equality alone,
+      and a deep copy shares the bound Api.
     — LockEntity does NOT expose turn_on/turn_off/toggle (those services don't
       exist for the lock domain in HA).
 """
