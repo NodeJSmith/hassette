@@ -172,3 +172,28 @@ class TestRepeatedHour:
             "08 03:00-0500",
             "08 03:30-0500",
         ]
+
+
+class TestAcrossAClockChange:
+    """A clock change between now and the next run doesn't move the run off its wall-clock time."""
+
+    @pytest.mark.parametrize(
+        ("expression", "start", "expected"),
+        [
+            pytest.param("0 9 * * *", zdt(2026, 10, 31, 16, 1), "01 09:00-0600", id="daily-registered-the-day-before"),
+            pytest.param("0 9 * * 1", zdt(2027, 3, 8, 9, 0), "15 09:00-0500", id="weekly-in-spring"),
+            pytest.param("0 9 * * 1", zdt(2026, 10, 26, 9, 0), "02 09:00-0600", id="weekly-in-autumn"),
+            pytest.param("0 0 1 * *", zdt(2026, 3, 1), "01 00:00-0500", id="monthly"),
+            pytest.param("0 9 15 7 *", zdt(2026, 1, 1), "15 09:00-0500", id="yearly"),
+        ],
+    )
+    def test_the_next_run_keeps_its_time(self, expression: str, start: ZonedDateTime, expected: str) -> None:
+        assert runs_from(expression, start, 1) == [expected]
+
+    def test_a_skipped_time_runs_after_the_gap_even_when_asked_from_after_it(self) -> None:
+        """02:30 doesn't exist on 2026-03-08, so that run moves to 03:30; at 03:10 it is still to come."""
+        assert runs_from("30 2 * * *", zdt(2026, 3, 8, 3, 10), 2) == ["08 03:30-0500", "09 02:30-0500"]
+
+    def test_a_time_in_the_second_pass_is_still_to_come_during_the_first(self) -> None:
+        first_pass = zdt(2026, 11, 1, 0, 50).add(minutes=20)
+        assert runs_from("5 1 * * *", first_pass, 1) == ["01 01:05-0600"]
