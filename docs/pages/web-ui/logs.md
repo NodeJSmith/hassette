@@ -78,4 +78,4 @@ The **logs** tab on an app's page is the same list for that app, without the **A
 
 - [Web UI overview](index.md): layout, navigation, and how to open the UI
 - [Debug a Failing Handler](debug-handler.md): execution history with each run's logs
-- [Database and Telemetry](../core-concepts/database-telemetry.md): how log entries are persisted and retained
+- [Database](../core-concepts/database.md): how log entries are persisted and retained

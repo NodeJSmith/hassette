@@ -233,7 +233,7 @@ The generic service call method. Service data passes as keyword arguments. They 
 a Home Assistant-side failure — an unknown service, invalid service data — never raises. When the call
 comes from an app, Hassette still tracks the reply in the background: a rejection logs a WARNING on the
 app's `Api` logger, under the run that made the call, and lands on the call's
-[API write record](../database-telemetry.md#what-is-collected).
+[API write record](../database.md#api-writes).
 
 Every write method on an app's `self.api` is recorded: `call_service` (and the helpers built on it),
 `fire_event`, `set_state`, `delete_entity`, and helper `create`/`update`/`delete`. So are the

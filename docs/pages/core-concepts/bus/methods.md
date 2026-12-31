@@ -414,11 +414,11 @@ Every registration method requires `name=`. The parameter has no default, so omi
 --8<-- "pages/core-concepts/bus/snippets/bus_registration_identity.py:registration_identity"
 ```
 
-The `name` forms a natural key together with the app identifier, instance name, and topic. The instance name tells apart [multiple instances](../apps/configuration.md#multiple-instances) of one app class, each configured by its own `[[hassette.apps.<key>.config]]` block. Two registrations with the same name on the same topic within a session raise `DuplicateListenerError`. Across sessions (app restart), the same name and topic performs an upsert — Hassette persists listener metadata to a local SQLite [telemetry database](../database-telemetry.md), and the existing record is updated, not duplicated.
+The `name` forms a natural key together with the app identifier, instance name, and topic. The instance name tells apart [multiple instances](../apps/configuration.md#multiple-instances) of one app class, each configured by its own `[[hassette.apps.<key>.config]]` block. Two registrations with the same name on the same topic within a session raise `DuplicateListenerError`. Across sessions (app restart), the same name and topic performs an upsert — Hassette persists listener metadata to a local SQLite [database](../database.md), and the existing record is updated, not duplicated.
 
 ### Synchronous completion
 
-Registration is complete when the call returns: the listener is routing events, and `sub.listener.db_id` is set. The listener's row in the telemetry database is written afterwards, so it may not be on disk yet; see [Registration IDs and telemetry rows](../../operating/index.md#registration-ids-and-telemetry-rows).
+Registration is complete when the call returns: the listener is routing events, and `sub.listener.db_id` is set. The listener's row in Hassette's database is written afterwards, so it may not be on disk yet; see [Registration IDs and telemetry rows](../../operating/index.md#registration-ids-and-telemetry-rows).
 
 ```python
 --8<-- "pages/core-concepts/bus/snippets/handlers/bus_subscription_patterns.py:db_id_on_return"

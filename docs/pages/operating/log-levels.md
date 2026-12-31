@@ -66,21 +66,21 @@ Console and compact lines name what each line is about in one bracketed column b
 - `@41c09e7b` is the end of the execution ID of the handler or job run that wrote the line. Every line from one run carries the same ID.
 - A line about no app shows its logger name, without the `hassette.` prefix.
 
-Console lines carry nothing else. App key, listener and job IDs, and the full execution ID are in JSON output and in the telemetry database.
+Console lines carry nothing else. App key, listener and job IDs, and the full execution ID are in JSON output and in Hassette's database.
 
 A JSON line logged with `stack_info=True` carries the call stack under `stack`. A JSON line logged with an exception carries the formatted traceback under `exception`. Both keys work the same for `logging` loggers (such as `self.logger`) and structlog loggers.
 
-Every line that reaches Hassette's logging pipeline is stored in the [telemetry database](../core-concepts/database-telemetry.md), at whatever level it was emitted. That database is what `hassette log` and the web UI's log view read. The pipeline covers the `hassette.*` loggers and the loggers in [`extra_loggers`](#attaching-loggers-outside-the-hassette-tree). Storage has no level floor of its own: a logger's level decides what it writes, and everything it writes is stored. A per-service field, an app's `log_level` or `framework_log_level`, a [runtime change](#runtime-log-level-changes), or [debug capture](#debug-capture-for-one-app) at `DEBUG` stores that logger's `DEBUG` lines too.
+Every line that reaches Hassette's logging pipeline is stored in the [database](../core-concepts/database.md), at whatever level it was emitted. That database is what `hassette log` and the web UI's log view read. The pipeline covers the `hassette.*` loggers and the loggers in [`extra_loggers`](#attaching-loggers-outside-the-hassette-tree). Storage has no level floor of its own: a logger's level decides what it writes, and everything it writes is stored. A per-service field, an app's `log_level` or `framework_log_level`, a [runtime change](#runtime-log-level-changes), or [debug capture](#debug-capture-for-one-app) at `DEBUG` stores that logger's `DEBUG` lines too.
 
 A third-party logger in `extra_loggers` follows the global `log_level`. At `DEBUG`, its lines are stored as well, and a library's debug lines can carry request URLs and parameters.
 
-`log_retention_days` (default 30) sets how long persisted records live before the hourly retention pass deletes them. It must be ≤ `retention_days` under `[hassette.database]` (see [Database & Telemetry](../core-concepts/database-telemetry.md)). Persisted `DEBUG` lines can go sooner: when the database grows past `max_size_mb` (also on that page), they're the first thing the size limit deletes.
+`log_retention_days` (default 30) sets how long persisted records live before the hourly retention pass deletes them. It must be ≤ `retention_days` under `[hassette.database]` (see [Database](../core-concepts/database.md)). Persisted `DEBUG` lines can go sooner: when the database grows past `max_size_mb` (also on that page), they're the first thing the size limit deletes.
 
 `log_queue_max` (default 2000) caps how many records can wait for persistence at once. When the queue is full, new records are dropped rather than blocking the app. A burst of `DEBUG` lines can fill it and crowd out other records; [Dropped Log Records](#dropped-log-records) shows where. Raise it only if sustained `DEBUG` logging reports drops.
 
 ## Attaching Loggers Outside the `hassette.` Tree
 
-Python loggers nest by name — `hassette.scheduler` sits under `hassette`, and Hassette's pipeline only wires up that `hassette.*` tree, plus `py.warnings`. A logger created elsewhere — `logging.getLogger("my_app.notify")` in an app's own module, or a third-party library's own logger — inherits Python's default `WARNING` threshold and prints unformatted to stderr instead. Its `INFO` calls never fire, and even its `WARNING`/`ERROR` calls skip console formatting and the telemetry database.
+Python loggers nest by name — `hassette.scheduler` sits under `hassette`, and Hassette's pipeline only wires up that `hassette.*` tree, plus `py.warnings`. A logger created elsewhere — `logging.getLogger("my_app.notify")` in an app's own module, or a third-party library's own logger — inherits Python's default `WARNING` threshold and prints unformatted to stderr instead. Its `INFO` calls never fire, and even its `WARNING`/`ERROR` calls skip console formatting and the database.
 
 `extra_loggers` attaches additional logger names to the exact same pipeline as `hassette` — same handlers, same level, same formatter:
 

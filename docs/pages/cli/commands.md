@@ -121,7 +121,7 @@ $ hassette app
 - `last_action`: the most recent run that failed, or that made a service call or another change (such as firing an event or setting a state), even if the call was refused or never sent. Reading states or history doesn't count, and neither does a call made through another app's `self.api`. It's often older than `newest_run`, because many runs end up doing nothing.
 - `refused_calls`: how many calls Home Assistant rejected, or that got no answer or were never sent. It also holds the latest one, with its error, and the names of the instances that made them.
 
-`newest_run` and `last_action` go back as far as the [kept history](../core-concepts/database-telemetry.md), and never show a run that's still going. Each holds `{"run": null}` when the app has no such run on record.
+`newest_run` and `last_action` go back as far as the [kept history](../core-concepts/database.md), and never show a run that's still going. Each holds `{"run": null}` when the app has no such run on record.
 
 A part is `null` when the server couldn't compute it. Where the table shows a value from that part, the cell is blank rather than `0`, and a one-line warning on stderr names the missing parts. `newest_run`, `last_action` and `refused_calls` are also `null`, with no warning, when the server is older than the CLI and doesn't send them yet.
 
@@ -325,7 +325,7 @@ $ hassette listener 42 --misses --since 1h
 └──────────────────┴───────────┴────────┴───────┴─────────┴───────────────────┴──────────────────┘
 ```
 
-`Hour` is the start of the hour in local time. `Filter` names the filter that said no, for the `filter` reason. `Entity` and `Old → New` describe the last event dropped that way in that hour. [Database & Telemetry](../core-concepts/database-telemetry.md#what-is-collected) lists every reason. `--since` keeps rows whose last drop is inside the window, and `--limit` caps the row count.
+`Hour` is the start of the hour in local time. `Filter` names the filter that said no, for the `filter` reason. `Entity` and `Old → New` describe the last event dropped that way in that hour. [Listener Near-Misses](../core-concepts/database.md#listener-near-misses) lists every reason. `--since` keeps rows whose last drop is inside the window, and `--limit` caps the row count.
 
 ### Flags
 
@@ -468,9 +468,9 @@ hassette execution a1b2c3d4-e5f6-7890-abcd-ef1234567890
 
 The execution UUID appears in the Execution ID column of `hassette listener <id>` and `hassette job <id>` output. [Workflows](workflows.md) covers the full drill-down pattern.
 
-A summary block comes first: kind, status, when it started, and how long it ran. For a handler run it also has a Trigger section with the event's topic, the entity, the change (`off → on`), the context id, parent id, and origin. When the run was set off by another app's write, `caused_by` names that app, its run, and the write (see [API writes](../core-concepts/database-telemetry.md#what-is-collected)). Job runs have no Trigger section.
+A summary block comes first: kind, status, when it started, and how long it ran. For a handler run it also has a Trigger section with the event's topic, the entity, the change (`off → on`), the context id, parent id, and origin. When the run was set off by another app's write, `caused_by` names that app, its run, and the write (see [API writes](../core-concepts/database.md#api-writes)). Job runs have no Trigger section.
 
-Next comes a table of the [API writes](../core-concepts/database-telemetry.md#what-is-collected) the run sent: when each was sent, its kind, operation (such as `light.turn_on`), target, outcome, and error code. A `pending` outcome means Home Assistant hasn't answered yet. When the run made more writes than `--limit`, a notice on stderr says how many are shown. The table is left out when the run made no writes.
+Next comes a table of the [API writes](../core-concepts/database.md#api-writes) the run sent: when each was sent, its kind, operation (such as `light.turn_on`), target, outcome, and error code. A `pending` outcome means Home Assistant hasn't answered yet. When the run made more writes than `--limit`, a notice on stderr says how many are shown. The table is left out when the run made no writes.
 
 The last table shows timestamp, level, author, function name, location (file name and line number, such as `stair_lights.py:44`), and message for each log entry captured during that execution. Like `hassette log`, it leaves out Hassette's own lines below WARNING unless `--author all` is passed.
 
@@ -552,7 +552,7 @@ A process that ended without stopping (a crash, a kill or a power loss) is shown
 | `--app <key>`         | Only this app, with its near misses and writes. |
 | `--instance <name>`   | With `--app`, only this instance. |
 | `--limit <n>`         | The most rows to list, newest kept. Defaults to 5000, which is also the most. When rows are left out, the command says where the list starts. |
-| `--json`              | Outputs the response as JSON: `entries` (newest first), `next_cursor`, `losses` (what was lost in the range, or `null` when that couldn't be read), `removed_before` (how far back the [size limit](../core-concepts/database-telemetry.md#how-retention-works) removed runs and calls, when that reaches into the range) and `heartbeat_interval_seconds`. |
+| `--json`              | Outputs the response as JSON: `entries` (newest first), `next_cursor`, `losses` (what was lost in the range, or `null` when that couldn't be read), `removed_before` (how far back the [size limit](../core-concepts/database.md#how-retention-works) removed runs and calls, when that reaches into the range) and `heartbeat_interval_seconds`. |
 
 **API endpoint:** `GET /api/timeline`. It also filters by entry type, handler, result and search text, and pages with `cursor`; `GET /api/timeline/counts` totals each handler's runs by result.
 

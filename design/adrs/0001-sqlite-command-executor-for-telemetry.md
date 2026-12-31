@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted
+Superseded by: [ADR-0008](0008-database-is-required-core-state.md) (2026-12-31)
 
 ## Context
 

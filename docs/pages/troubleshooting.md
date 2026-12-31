@@ -153,9 +153,9 @@ Work through this checklist in order.
 
 See also: [Job Management](core-concepts/scheduler/management.md#handle-errors).
 
-## Database Degraded / Telemetry Missing
+## Database Degraded / History Missing {#database-degraded-telemetry-missing}
 
-**Stats show a placeholder (`—`), the Apps page says it couldn't check every app, or it fails to load.** The telemetry database is unavailable. Check disk space and file permissions. When writes keep failing, or the database can't be opened at startup, Hassette exits instead. A damaged or newer file is [set aside](core-concepts/database-telemetry.md#set-aside).
+**Stats show a placeholder (`—`), the Apps page says it couldn't check every app, or it fails to load.** Hassette's database is unavailable. Check disk space and file permissions. When writes keep failing, or the database can't be opened at startup, Hassette exits instead. A damaged or newer file is [set aside](core-concepts/database.md#set-aside).
 
 In Docker, check the data volume:
 
@@ -165,11 +165,11 @@ docker compose run --rm --entrypoint df hassette -h /data
 
 The database file is at `/data/hassette.db` by default.
 
-**Safe to delete.** Deleting `hassette.db` removes only telemetry history. Stop Hassette first, then follow the [recovery steps](core-concepts/database-telemetry.md#recovery). Hassette recreates the database at the next start.
+**Safe to delete.** Deleting `hassette.db` removes only history: past runs, logs and restarts. `hassette-state.db` and the `store.db` files are different: they hold app data that exists nowhere else ([which file holds what](core-concepts/database.md#files)). Stop Hassette first, then follow the [recovery steps](core-concepts/database.md#recovery). Hassette recreates the database at the next start.
 
-**The run history is empty after a start.** Hassette found `hassette.db` damaged, or in a newer version's format after a rollback. It moved the file to `hassette.db.set-aside`, logged a WARNING with both paths, and started a new one. A damaged file needs no action. After a rollback, see [A Database That Can't Be Used](core-concepts/database-telemetry.md#set-aside) to get the history back once you've upgraded again.
+**The run history is empty after a start.** Hassette found `hassette.db` damaged, or in a newer version's format after a rollback. It moved the file to `hassette.db.set-aside`, logged a WARNING with both paths, and started a new one. A damaged file needs no action. After a rollback, see [A Database That Can't Be Used](core-concepts/database.md#set-aside) to get the history back once you've upgraded again.
 
-See also: [Database and Telemetry](core-concepts/database-telemetry.md#degraded-mode).
+See also: [Database](core-concepts/database.md#degraded-mode).
 
 ## Stored Data Not Persisting
 

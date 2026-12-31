@@ -159,7 +159,7 @@ Hassette checks each store file when the app starts, before writing anything to 
 
 Hassette never deletes, moves or recreates a refused file, so the data in it stays recoverable. Recovery means stopping Hassette, then restoring the file and its `-wal` and `-shm` companions from a backup, or deleting all three. A deleted file starts the store empty at the next start. [Troubleshooting](../../troubleshooting.md#store-file-refused) covers each case.
 
-Writes use SQLite's `synchronous = NORMAL` setting, the same as the telemetry database. A crash or restart can't corrupt the file.
+Writes use SQLite's `synchronous = NORMAL` setting, the same as `hassette.db`. A crash or restart can't corrupt the file.
 
 !!! warning "A power cut can roll back recent writes"
     After a power cut or an operating system crash, the last few `set()` calls before it can be lost. The file itself stays intact.

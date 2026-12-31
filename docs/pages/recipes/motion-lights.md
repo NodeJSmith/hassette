@@ -23,7 +23,7 @@ The section name (`motion_lights`) is the app key the `hassette` CLI commands be
 
 ## How It Works
 
-`self.bus.on_state_change` subscribes to every state transition on the motion sensor. The `name=` parameter is required on every `on_*` subscription method. It is the listener's stable identity in the telemetry database across restarts.
+`self.bus.on_state_change` subscribes to every state transition on the motion sensor. The `name=` parameter is required on every `on_*` subscription method. It is the listener's stable identity in Hassette's database across restarts.
 
 [`D.StateNew[states.BinarySensorState]`](../core-concepts/bus/dependency-injection.md) is a [dependency injection](../core-concepts/bus/dependency-injection.md) annotation — Hassette inspects the handler's parameter types at registration and passes the extracted value in automatically. `D.StateNew` delivers the new state, already converted to a [`BinarySensorState`](../core-concepts/states/index.md) object. `BinarySensorState.value` is `bool | None`: `True` when the sensor is on (motion detected), `False` when off (motion cleared), `None` when the state is unknown or unavailable — not the raw HA strings `"on"` and `"off"`. The handler covers both transitions in one place rather than two separate subscriptions.
 
