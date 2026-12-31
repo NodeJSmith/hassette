@@ -97,26 +97,11 @@ To test what a job does after an hour of normal running, use `advance_time`. To 
 
 `simulate_event` sends an event exactly as built and never restamps it from the clock. Factory-built events read the clock when built, so an event built before an `advance_time` keeps the earlier time. `create_state_change_event` takes `timestamp=` to set a time by hand.
 
-## Migrating from `freeze_time` and `trigger_due_jobs`
+## Common mistakes
 
-Earlier releases froze the clock with `freeze_time`, moved it with a synchronous `advance_time`, and fired jobs with `trigger_due_jobs`. The clock is now always frozen, and moving it fires jobs.
-
-| Before | After |
-|---|---|
-| `harness.freeze_time(t)` right after entering, to pick the start | `AppTestHarness(..., start_time=t)` |
-| `harness.freeze_time(t)` later in the test | `await harness.set_time(t)` |
-| `harness.advance_time(...)` then `await harness.trigger_due_jobs()` | `await harness.advance_time(...)`, which returns the count |
-| `await harness.trigger_due_jobs()` alone | `await harness.advance_time()` |
-| A test that waits in real time (`asyncio.sleep`) for a job to fire | `await harness.advance_time(...)` by the job's delay |
-| A test that sleeps, or polls with `wait_for`, until a `debounce=` or `duration=` handler runs or a `throttle=` window reopens | `await harness.advance_time(...)` by the delay or window |
-
-A call to `advance_time` that is missing its `await` does nothing and only warns (`RuntimeWarning: coroutine ... was never awaited`). To find them, run `grep -rn "advance_time(" tests | grep -v await`, then run the suite once and read pytest's warnings summary, which names the file and line.
-
-A test that passed a `ZonedDateTime` in a particular zone to `freeze_time` and relies on local times like `run_daily(at="07:00")` also needs `timezone=` set to that zone, since `start_time` and `set_time` keep the instant but not the zone.
-
-Reading `time_since_last_change`, `time_since_last_update` or `time_since_last_report` on a state built outside a harness (for example with `make_typed_state`) now raises `HassetteNotInitializedError` when that timestamp is set. Run such tests inside an `AppTestHarness`, or compute the difference from a fixed time.
-
-`set_time` fires the jobs due at the new time. Older tests that froze time and then dispatched a job by hand no longer need the manual dispatch.
+- **A missing `await`.** `advance_time` and `set_time` do nothing without it, and only warn (`RuntimeWarning: coroutine ... was never awaited`). pytest's warnings summary names the file and line.
+- **The wrong time zone.** `start_time` and `set_time` keep the instant but not the zone. A test that relies on local times, such as `run_daily(at="07:00")`, needs `timezone=` set.
+- **A state built outside a harness.** Reading its `time_since_last_change`, `time_since_last_update` or `time_since_last_report` raises `HassetteNotInitializedError` when that timestamp is set. Run the test inside an `AppTestHarness`, or compute the difference from a fixed time.
 
 ## Next Steps
 

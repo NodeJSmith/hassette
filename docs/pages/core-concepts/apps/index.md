@@ -63,15 +63,9 @@ The app's key from `hassette.toml` is not an `AppConfig` field. Hassette exposes
 
 ### Secret Fields
 
-A field declared [`SecretStr`][pydantic.SecretStr] (or `SecretBytes`, or `Secret[...]`) is masked wherever Hassette surfaces the config — the dashboard Config tab shows `Set, hidden`, never the value. Masking follows the type, not the name or where the value came from: a `str` named `api_key` renders in full, even when it was read from an environment variable, while a `SecretStr` named anything renders masked. Marking a `str` field as a password in its JSON schema, with `format: "password"` or `writeOnly`, doesn't mask it.
+A field declared [`SecretStr`][pydantic.SecretStr] (or `SecretBytes`, or `Secret[...]`) is masked wherever Hassette shows the config: the Config tab shows `Set, hidden`, never the value. Masking follows the type, not the name or where the value came from. A `str` named `api_key` is shown in full, even when it was read from an environment variable or marked with `format: "password"`.
 
-Hassette masks a field only when its type can hold one of those secret types, directly or inside another type. It shows every other field, including one typed `Any` or with a custom class. It also shows a config key that the `AppConfig` doesn't declare. Reading the types takes the app's code. When Hassette hasn't loaded it, as with a disabled app that never started, it hides everything but on/off and empty values.
-
-Inside a type that holds a secret, the other values stay readable in a plain `BaseModel`, a `list`, `set`, `tuple` or `dict` (or their `collections.abc` forms), and any of those made optional with `| None`. Anything else is hidden whole: a union of two or more types, a `RootModel`, `TypedDict`, dataclass, named tuple, `Json[...]`, a custom container, or a model that types its extra keys with `__pydantic_extra__`.
-
-A key spelled like a declared secret field, or one of its aliases, is masked even inside a value that would otherwise be shown. So is a secret field's key written in the wrong case. On/off and empty values are never masked.
-
-The rejected input is also left out of a config validation error, in the log and in the app's error message.
+A field that can hold a secret inside another type, such as a list or a nested model, has the secret masked, and sometimes the whole field.
 
 ```python
 --8<-- "pages/core-concepts/apps/snippets/app_config_secret.py"
@@ -82,11 +76,9 @@ App code reads the real value with `get_secret_value()`. The plaintext of a mask
 !!! warning "Only declared secrets are masked"
     A secret under a mistyped key appears in plain text. With `tokn` in the config file for a field named `token`, nothing marks the value as a secret. Correcting the key to match the `SecretStr` field masks it.
 
-    Earlier versions masked fields whose name matched `token`, `password`, `secret`, and similar. That heuristic is removed — it missed names like `pat` or `connection_string` and gave false confidence. Type a field `SecretStr` to mask it.
-
 ### Setting Order and Descriptions
 
-The dashboard's Config tab lists each field by its name in code, with the field's docstring or `description` under it. Fields that were set, and required ones, are listed under **Overrides**, and the rest under **Defaults**. Within each list, fields appear in declaration order, then the settings every app has. A field with a `ui.order` hint under `json_schema_extra` comes before the app's other fields in its list, lowest first.
+The dashboard's Config tab lists each field by its name in code, with the field's docstring or `description` under it. Fields set to something other than their default, and required ones, are listed under **Overrides**, and the rest under **Defaults**. Within each list, fields appear in declaration order, then the settings every app has. A field with a `ui.order` hint under `json_schema_extra` comes before the app's other fields in its list, lowest first.
 
 ```python
 --8<-- "pages/core-concepts/apps/snippets/app_config_ui_metadata.py"

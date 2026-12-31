@@ -117,13 +117,13 @@ $ hassette app
 - `activity_buckets`: run and error counts per time slice.
 - `last_error`: the most recent error, if any, with the handler or job it came from and the names of the instances that failed.
 - `blocking_event_count`: how many times the app's code [blocked the event loop](#hassette-blocking), counting only what `hassette blocking` reports.
-- `newest_run`: the most recent run of any of the app's handlers or jobs, with its calls to Home Assistant, whether or not they succeeded (up to 100 in `calls`, keeping refused ones first when there are more, and the total in `call_count`). Runs a job's predicate skipped don't count. A `self.bus.wait_for` call adds no run of its own either, unless its `where=` filter raised an error.
-- `last_action`: the most recent run that failed, or that made a service call or another change (such as firing an event or setting a state), even if the call was refused or never sent. Reading states or history doesn't count, and neither does a call made through another app's `self.api`. It's often older than `newest_run`, because many runs end up doing nothing.
+- `newest_run`: the most recent run of any of the app's handlers or jobs, with its calls to Home Assistant, whether or not they succeeded (up to 100 in `calls`, and the total in `call_count`). Runs a job's predicate skipped don't count.
+- `last_action`: the most recent run that failed, or that made a service call or another change (such as firing an event or setting a state), even if the call was refused or never sent. Reading states or history doesn't count.
 - `refused_calls`: how many calls Home Assistant rejected, or that got no answer or were never sent. It also holds the latest one, with its error, and the names of the instances that made them.
 
 `newest_run` and `last_action` go back as far as the [kept history](../core-concepts/database.md), and never show a run that's still going. Each holds `{"run": null}` when the app has no such run on record.
 
-A part is `null` when the server couldn't compute it. Where the table shows a value from that part, the cell is blank rather than `0`, and a one-line warning on stderr names the missing parts. `newest_run`, `last_action` and `refused_calls` are also `null`, with no warning, when the server is older than the CLI and doesn't send them yet.
+A part is `null` when the server couldn't compute it. Where the table shows a value from that part, the cell is blank rather than `0`, and a one-line warning on stderr names the missing parts.
 
 ### Subcommands
 
@@ -191,7 +191,7 @@ hassette app reload --changed
 
 The command prints how many apps were reloaded, started or stopped. A line follows for each app that failed or was refused. The exit code is 1 if any of those apps failed, or was refused because it [needs a Hassette restart](../operating/index.md#instances-that-need-a-restart). The other affected apps still run the new code. An app you stopped by hand isn't reported, even if it needs a restart.
 
-An app that had already failed isn't tried again or reported unless an edit affects it, so running the command again after a failed deploy exits 0. The first run can exit 0 too when [automatic reloads](../web-ui/manage-apps.md#when-code-edits-take-effect) are on and already loaded the edit. `hassette app` lists the apps that are failed, and `hassette app reload --all` tries them again.
+An app that had already failed isn't tried again unless an edit affects it, so running the command again after a failed deploy exits 0. `hassette app` lists the failed apps, and `hassette app reload --all` tries them again.
 
 If `hassette.toml` is invalid, nothing is reloaded. The error names the setting to fix.
 

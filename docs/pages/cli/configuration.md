@@ -2,14 +2,10 @@
 
 ## Configuration
 
-!!! warning "Upgrading from a previous version"
-    The CLI no longer reads `web_api.auth_token` or `web_api.token_file` for any target, including the instance on this machine. Those settings describe a server, and the CLI can't tell whether that server is the one answering. A Docker container publishing `web_api.port` on localhost keeps its own token in its own data directory.
-
-    Set `cli.token_file` to the server's token file once: `<data_dir>/.web_api_token`, or `web_api.token_file` if set. `HASSETTE__CLI__AUTH_TOKEN` works too.
+!!! warning "The CLI doesn't find the server's token by itself"
+    The CLI never reads `web_api.auth_token` or `web_api.token_file`, even for the instance on this machine. Set `cli.token_file` to the server's token file once: `<data_dir>/.web_api_token`, or `web_api.token_file` if set.
 
     A server with `web_api.auth_token` set never writes a token file. For that server, set `cli.auth_token` or `HASSETTE__CLI__AUTH_TOKEN` to the same value.
-
-    A script that relied on the old fallback now fails with a 401. Against a target with `auth_enabled = false` or a matching `trusted_proxies` entry, it keeps succeeding without sending a credential.
 
 ### Discovery Order
 

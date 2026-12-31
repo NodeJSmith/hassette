@@ -75,7 +75,7 @@ Hassette is running, and the web UI is available at `http://localhost:8126`. Ope
     deployments generate a token the same way and log it — the dashboard and
     API return 401 until that token is retrieved and used. This is
     intentional (auth is now on by default), not a bug. See
-    [401 after upgrading](troubleshooting.md#dashboard-or-api-returns-401-after-upgrading)
+    [Dashboard or API Returns 401](troubleshooting.md#dashboard-or-api-returns-401)
     if you land here after an upgrade instead of a fresh install.
 
 ## Write Your First App
@@ -109,9 +109,6 @@ Check the logs again. You see `Hello from Docker!` from your app:
 ```
 INFO hassette.apps.my_app ... ─ Hello from Docker!
 ```
-
-!!! note "Upgrading from the `/apps` volume"
-    Earlier images mounted apps at `/apps`. Move them under `config/apps/` — [Upgrading](../../operating/upgrading.md#config-paths-and-unknown-keys) has the before and after compose files.
 
 !!! tip "Having trouble?"
     If Hassette fails to connect, check `HASSETTE__BASE_URL` and your token in `config/.env`. If your app doesn't show up in the logs, see [Troubleshooting](troubleshooting.md) for app-loading and other common issues.

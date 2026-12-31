@@ -8,11 +8,11 @@ The apps page is the landing page of the web UI. Navigating to `/` redirects to 
 
 ![Apps page](../../_static/web_ui_apps.png)
 
-The headline says how many apps have problems and names up to five, each with a link to what went wrong. A **Show** button lists the rest. The headline is red when something failed or didn't start, amber when Home Assistant refused a call or some history is missing, and green otherwise. Missing history means some [couldn't be saved](diagnostics.md) in the time range, or couldn't be read, so a failure may not be listed. Under the names, it counts the apps that are running and stopped, and says when Hassette last restarted.
+The headline says how many apps have problems and names up to five, each with a link to what went wrong. It's red when something failed or didn't start, amber when Home Assistant refused a call or some history [couldn't be saved](diagnostics.md) or read, and green otherwise.
 
 An app has a problem when a run failed or timed out, or a call to Home Assistant was refused, got no answer or was never sent. These count over the time range picked at the top of the screen. An app that failed to start or [needs a restart](../operating/index.md#instances-that-need-a-restart) has a problem in any range. A failure or refused call from an app or instance that has since been stopped doesn't count, but its row still mentions it. An app that [`only_apps` or `--app` leaves out](../core-concepts/apps/index.md#restricting-which-apps-run) counts as stopped, not as a problem. The headline counts those apart.
 
-If Hassette was down for five minutes or more in the time range, a line under the headline says from when to when. Handlers and jobs didn't run during that time. Losing the connection to Home Assistant for that long gets the same line once the connection is back, or after Hassette restarts. Jobs still ran then, but handlers didn't see what changed. If there were several, the line is about the latest. It goes away 24 hours after the outage ended. The **×** hides it sooner, in this browser, on the apps page and every app's page. [Activity on Diagnostics](diagnostics.md) still lists every outage.
+If Hassette was down for five minutes or more in the time range, a line under the headline says from when to when. Handlers and jobs didn't run during that time. Losing the connection to Home Assistant for that long gets the same line once the connection is back, or after Hassette restarts. Jobs still ran then, but handlers didn't see what changed. It goes away 24 hours after the outage ended. [Activity on Diagnostics](diagnostics.md) still lists every outage.
 
 ### Read the list
 
@@ -104,7 +104,6 @@ A message then shows how it ended: how many apps were reloaded, started or stopp
 - **Apps you stopped stay stopped.** They run the new code once you start them.
 - **Config edits apply too.** An app you added starts, and one you removed or disabled stops.
 - **An invalid `hassette.toml` stops nothing.** The message says what to fix, and every app keeps running as it was. An app entry with no `filename` or `class_name` is the exception: Hassette logs a warning, skips the entry, and stops the app as if you had removed it.
-- **You can deploy by switching a link.** Set `apps.directory` to an absolute path that goes through the link, such as `/srv/current/apps`. Point the link at the new release, then use **Reload changed**. The old release can stay on disk. A relative path that Hassette finds through its working directory stays with the release Hassette started in.
 - **Some edits still need a Hassette restart:** every setting other than `apps` and `only_apps` ([What a Reload Applies](../core-concepts/configuration/index.md#what-a-reload-applies)), and Python files or packages outside the [apps directory](../core-concepts/configuration/index.md#apps-directory).
 
 **Reload changed apps** in [Jump to](index.md#layout) does the same. From a script, use [`hassette app reload --changed`](../cli/commands.md#hassette-app-reload-changed), or `POST /api/apps/reload` with the body `{"changed_only": true}`.
@@ -135,10 +134,10 @@ Saving `hassette.toml` restarts only the instances whose settings changed, on th
 
 The apps page, each app's page and **Config** name the files you saved since Hassette loaded them, with a **Reload changed** button. On the apps page, it takes the place of the one at the top. Python files under your [apps directory](../core-concepts/configuration/index.md#apps-directory) are compared by content, so a save that changes nothing isn't listed. Config and `.env` files are compared by save time.
 
-!!! warning "Switching a link that `apps.directory` goes through isn't noticed"
-    No file is listed, and apps keep running the old code. Use **Reload changed** after switching one.
+!!! warning "Deploying by switching a link"
+    When `apps.directory` goes through a link, such as `/srv/current/apps`, pointing the link at a new release isn't noticed and no file is listed. Use **Reload changed** after switching it. Set `apps.directory` to an absolute path, because a relative one can stay with the release Hassette started in.
 
-The list covers every app, because Hassette can't tell which app a config edit is for until it reads the file. It includes a Python file that no app imports, until the next **Reload changed**. The pages check when you open them or come back to the browser tab.
+The pages check when you open them or come back to the browser tab.
 
 [`hassette status`](../cli/commands.md#hassette-status) lists the files too. While a [rejected config](../core-concepts/configuration/index.md#rejected-reload) keeps every edit from loading, the pages show that instead. From a script, read `unread_files` on `GET /api/health`.
 
@@ -150,23 +149,14 @@ The list covers every app, because Hassette can't tell which app a config edit i
     A start or reload can import a file Hassette hasn't loaded yet, such as one whose import failed. That file is read as it is now, while the helpers it uses may be the versions loaded earlier. The app can then fail with an `ImportError` or run against older helpers. The message says that newer code is on disk. Use **Reload changed** to bring the app and its helpers to the same version.
 
 ??? warning "Imports Hassette can't follow"
-    Hassette reads the `import` statements in your files, including those inside functions. It can't tell that an app uses a file when the app loads it in one of these ways:
-
-    - by name, as in `importlib.import_module("helper")`
-    - through a package that some other file filled in, as in `import pkg` and then `pkg.helper.x`, when neither this file nor `pkg/__init__.py` imports `helper`
-    - through a module outside the apps directory that imports it
-    - through `from pkg import *`, when `pkg/__init__.py` lists `helper` in `__all__` without importing it
-
-    An edit to such a file doesn't restart the app. The app can keep the old code, pick up the new code while running, or raise `AttributeError`. Use an ordinary `import` statement so edits are noticed, or use **Reload all** after editing the file.
+    Hassette reads the `import` statements in your files. It can't tell that an app uses a file loaded by name, as in `importlib.import_module("helper")`, or through a package or outside module that doesn't import it directly. An edit to such a file doesn't restart the app. Use an ordinary `import` statement, or use **Reload all** after editing the file.
 
 ??? note "What to expect when Hassette loads an edit"
-    - **Module-level code runs again only in the files that are loaded again.** Values kept in their module variables are discarded. An unchanged helper stays loaded and keeps its values. If it holds a list that apps add to when they are imported, an app that restarts adds itself a second time. Do that kind of registration in `on_initialize` and undo it in `on_shutdown`, or use **Reload all** to reset every module.
+    - **Module-level code runs again only in the files that are loaded again.** Values kept in their module variables are discarded. An unchanged helper stays loaded and keeps its values. Use **Reload all** to reset every module.
     - **Threads a module starts at import time aren't cleaned up.** Create them in `on_initialize`.
-    - **A broken file fails only the apps that import it.** They show `FAILED`, and the other apps keep running. Hassette tries a failed app again when its file or one it imports changes, appears or is deleted. An import inside a handler or job is tried again on its next run.
+    - **A broken file fails only the apps that import it.** They show `FAILED`, and the other apps keep running. Hassette tries a failed app again when its file or one it imports changes, appears or is deleted.
     - **An app that leaves work running stays down.** An app with work still running after its stop is flagged as [needing a restart](../operating/index.md#instances-that-need-a-restart), and stays failed until you restart Hassette.
     - **An invalid `hassette.toml` pauses everything.** Hassette logs the error and keeps every app as it was, Python edits included. The save that fixes the file applies them all.
-    - **A large change can restart an app twice.** When a `git pull` takes longer than the [file watcher](../core-concepts/configuration/index.md#file-watcher) groups changes for, an app can restart once partway through and once on the finished files.
-
 ## Understand App States
 
 An app's detail view shows its current lifecycle state. When more than one applies, the first in this table wins.

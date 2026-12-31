@@ -129,16 +129,6 @@ Tasks that exit within that window are gone. Tasks that don't are logged and the
 
 An error handler can miss a failure that happens during shutdown. If a handler or job fails while the app is stopping, its error handler is cancelled with the app. If the owning `Bus` or `Scheduler` has already stopped, Hassette skips the error handler and records it in a `DEBUG` line. The failure itself is still logged at `ERROR` either way, and the test harness raises it [at exit](../../testing/harness.md#failures-at-exit). Shutdown-time cleanup and alerting belong in `on_shutdown`, not in an error handler.
 
-## Migrating from Earlier Versions
-
-| Earlier versions | Now |
-|---|---|
-| `TaskBucketSealedError`, `is_sealed`, `seal()`, `reopen()` | A bucket never raises for a task; one that arrives after its owner stopped is cancelled before it runs. Check `shutdown_stage_finished` to tell whether the owner has stopped. `Job.submit()` raises once the app starts stopping, with [`SchedulerStoppedError`][hassette.exceptions.SchedulerStoppedError]. |
-| `install_exception_recorder()`, `uninstall_exception_recorder()` | Set `Hassette.failure_sink` (see [Writing a sink](#writing-a-sink)). |
-| `PROTECT_TASK` | Removed; nothing replaces it. |
-| A task started with `asyncio.create_task()` in `on_initialize` kept running after the app stopped or reloaded | It belongs to the app and is cancelled when the app stops. |
-| A task failure was logged by the bucket as soon as the task ended | It is reported only if nobody retrieved the exception, when the task is garbage-collected. |
-
 ## Inspecting and Cancelling Tasks
 
 Apps rarely need these directly — shutdown calls them automatically. `pending_tasks()` returns a
