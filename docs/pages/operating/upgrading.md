@@ -123,7 +123,7 @@ This applies when upgrading from 0.72 or earlier. Hassette used to send `hassett
 
 ## `ui_hot_reload` Is Gone
 
-This applies when upgrading from 0.72 or earlier. `ui_hot_reload` under `[hassette.web_api]` was for working on the web UI itself, and it no longer did anything. A config that still sets it stops Hassette at startup with the [unknown-key error](#unknown-keys), even when it's `false`. Delete the line, or the `HASSETTE__WEB_API__UI_HOT_RELOAD` variable. Automatic app reloads don't use this setting, so they work as before.
+This applies when upgrading from 0.72 or earlier. `ui_hot_reload` under `[hassette.web_api]` was meant for working on the web UI itself and had stopped doing anything. A config that still sets it stops Hassette at startup with the [unknown-key error](#unknown-keys), even when it's `false`. Delete the line, or the `HASSETTE__WEB_API__UI_HOT_RELOAD` variable. Automatic app reloads don't use this setting, so they work as before.
 
 ## Service Call Listeners Match Lists of Entities
 

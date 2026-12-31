@@ -52,7 +52,6 @@ For case 3 (app-owned), see [#462](https://github.com/NodeJSmith/hassette/issues
 | `TelemetryQueryService` | `web_api_log_level` | Query service under WebApi |
 | `SessionManager` | `database_service_log_level` | Manages DB sessions |
 | `EventStreamService` | `bus_service_log_level` | Owns the event channel feeding the bus |
-| `WebUiWatcherService` | `file_watcher_log_level` | File watcher for web UI assets |
 | `_ScheduledJobQueue` | `scheduler_service_log_level` | Child of SchedulerService |
 
 ### App-owned resources
