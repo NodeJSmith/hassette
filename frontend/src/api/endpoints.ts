@@ -138,10 +138,10 @@ export type CallTargetKind = NonNullable<
 >;
 
 /** Which calls to list: those to every target a search matches, or to one target. */
-export type CallsWanted = { search: string } | { target_kind: CallTargetKind; target_id: string };
+export type CallsRequest = { search: string } | { target_kind: CallTargetKind; target_id: string };
 
-export const getTargetCalls = (wanted: CallsWanted, since: number | null, limit: number, signal?: AbortSignal) =>
-  apiFetch<TargetCalls>(buildUrl("/calls", { ...wanted, since, limit }), { signal });
+export const getTargetCalls = (request: CallsRequest, since: number | null, limit: number, signal?: AbortSignal) =>
+  apiFetch<TargetCalls>(buildUrl("/calls", { ...request, since, limit }), { signal });
 
 export const getCalledTargets = (search: string, since: number | null, signal?: AbortSignal) =>
   apiFetch<CalledTarget[]>(buildUrl("/calls/targets", { search, since }), { signal });

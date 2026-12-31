@@ -406,7 +406,7 @@ describe("App — Jump to", () => {
     await user.type(await screen.findByTestId("jump-input"), "zzz");
 
     expect(await screen.findByText("Nothing matches “zzz”.")).toBeDefined();
-    expect(screen.getByText("No calls to a matching entity since the last restart")).toBeDefined();
+    expect(screen.getByText("No calls to a matching entity in the recorded history")).toBeDefined();
   });
 
   it("says so when the entity search fails", { timeout: 15_000 }, async () => {

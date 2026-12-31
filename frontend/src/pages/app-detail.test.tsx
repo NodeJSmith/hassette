@@ -132,6 +132,19 @@ function renderPage(path = "/apps/test_app", params: Partial<Parameters<typeof A
 const activityRuns = () => screen.getAllByTestId("activity-run");
 
 describe("AppDetailPage", () => {
+  it("gives a newly picked instance its own buttons while another one reloads", async () => {
+    setup({ manifest: twoInstances });
+    server.use(http.post("/api/apps/:app_key/instances/:instance/reload", () => new Promise(() => {})));
+    const location = renderPage("/apps/test_app?instance=inst_0");
+    const user = userEvent.setup();
+
+    await user.click(await screen.findByTestId("btn-reload-test_app-inst_0"));
+    expect(screen.getByTestId("btn-reload-test_app-inst_0").textContent).toBe("Reloading…");
+
+    act(() => location.navigate("/apps/test_app?instance=inst_1"));
+    expect((await screen.findByTestId("btn-reload-test_app-inst_1")).textContent).toBe("Reload");
+  });
+
   it.each([
     ["", "/apps"],
     ["status=problems&search=porch", "/apps?status=problems&search=porch"],

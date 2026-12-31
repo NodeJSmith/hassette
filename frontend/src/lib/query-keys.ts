@@ -1,3 +1,5 @@
+import type { CallsRequest } from "@/api/endpoints";
+
 export const queryKeys = {
   config: () => ["config"] as const,
   systemStatus: () => ["system-status"] as const,
@@ -21,7 +23,7 @@ export const queryKeys = {
   appGrid: () => ["app-grid"] as const,
   entityNames: () => ["entity-names"] as const,
   targetCalls: {
-    base: (wanted: object, limit: number) => ["target-calls", wanted, limit] as const,
+    base: (request: CallsRequest, limit: number) => ["target-calls", request, limit] as const,
     prefix: () => ["target-calls"] as const,
   },
   executionDetail: (executionId: string, author?: "all") => ["execution-detail", executionId, author ?? null] as const,

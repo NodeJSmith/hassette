@@ -63,7 +63,7 @@ People come here because something happened that shouldn't have, or something di
 - "Status" filters by Problems, Running or Stopped. An app matches when any of its instances does, and only those instances are listed. "Sort" is by name, the default, or by status: problems, then running, then stopped. An app with several instances sorts by its worst one.
 - A row opens App Detail with the run it describes already open. Activity lists that run even when it would normally leave it out: a routine interval run, or one from before the time range.
 - Search matches app and instance names and what they did. It also lists recorded calls to any entity whose name matches, for someone who knows what changed but not which app did it. Those rows take the icon of what triggered the run, or the warning icon if the call was refused. When nothing matches, a line names the range the calls were searched in.
-- An entity picked in Jump to is a filter of its own, shown in the filter row and cleared by pressing it. Its calls take the place of the table, since the pick names one entity and a search can match several.
+- An entity, area or other target picked in Jump to is a filter of its own, shown in the filter row and cleared by pressing it. Its calls take the place of the table, since the pick names one target and a search can match several.
 - An app page's link back returns to Apps with the filters, sort and search it was last shown with.
 
 ## App Detail
@@ -251,7 +251,7 @@ Breakpoints are registered in `frontend/src/global.css`'s `@theme inline` block 
 - Standard controls and overlays come from `components/ui/` (shadcn) or the shared pieces above. The same control looks and acts the same everywhere.
 - A page's actions sit at the far end of its title row, as pills (`PILL_CLASS` and `MAIN_PILL_CLASS`). Only one is filled.
 - Other buttons use `Button` (`components/ui/button.tsx`), whose variants carry meaning: pick by what the action does, not by how heavy it looks. A raw `<button>` is only for surfaces that don't look like buttons, such as list rows, tabs and text links.
-- Stopping something asks first, and the confirm button is the destructive variant. "Reload all" asks too. Both hold wherever the action is offered, "Jump to" included.
+- Stopping something asks first, and the confirm button is the destructive variant. "Reload all" asks too, in "Jump to" as well.
 - The Code tab (`components/app-detail/code-tab.tsx`, Shiki-powered) shows muted, right-aligned line numbers, with the filename and "Copy path" in its header.
 
 ## Data Formatting

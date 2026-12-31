@@ -24,6 +24,8 @@ import { type ActionName, type PlannedAction } from "../../utils/instances";
 interface ActionConfig {
   request: (appKey: string) => Promise<ActionResponse>;
   instanceRequest: (appKey: string, instanceName: string) => Promise<ActionResponse>;
+  /** The button's label while the action runs. */
+  running: string;
   verb: string;
   outcome: string;
 }
@@ -32,17 +34,16 @@ interface ActionConfig {
 // clause makes a missing/mis-shaped entry for any of the three actions a compile error rather
 // than a runtime surprise the first time that action's button is clicked.
 const ACTIONS = {
-  start: { request: startApp, instanceRequest: startInstance, verb: "start", outcome: "started" },
-  stop: { request: stopApp, instanceRequest: stopInstance, verb: "stop", outcome: "stopped" },
-  reload: { request: reloadApp, instanceRequest: reloadInstance, verb: "reload", outcome: "reloaded" },
+  start: { request: startApp, instanceRequest: startInstance, running: "Starting…", verb: "start", outcome: "started" },
+  stop: { request: stopApp, instanceRequest: stopInstance, running: "Stopping…", verb: "stop", outcome: "stopped" },
+  reload: {
+    request: reloadApp,
+    instanceRequest: reloadInstance,
+    running: "Reloading…",
+    verb: "reload",
+    outcome: "reloaded",
+  },
 } satisfies Record<ActionName, ActionConfig>;
-
-/** A button's label while its action runs. */
-const RUNNING_LABELS: Record<ActionName, string> = {
-  start: "Starting…",
-  reload: "Reloading…",
-  stop: "Stopping…",
-};
 
 /** A failure's toast stays long enough to read a line per instance. */
 const FAILURE_TOAST_MS = 15_000;
@@ -172,9 +173,10 @@ export function ActionButtons({ appKey, actions }: Props) {
               data-testid={instance ? `btn-${action}-${appKey}-${instance}` : `btn-${action}-${appKey}`}
               disabled={loading}
               onClick={() => (planned.confirm ? setAsking(planned) : exec(planned))}
+              // Left out while it runs, so a screen reader says "Starting…" too.
               aria-label={isRunning ? undefined : planned.ariaLabel}
             >
-              {isRunning ? RUNNING_LABELS[action] : planned.label}
+              {isRunning ? ACTIONS[action].running : planned.label}
             </Button>
           );
         })}

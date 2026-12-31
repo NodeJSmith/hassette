@@ -20,7 +20,7 @@ import { useManifests } from "@/hooks/use-manifests";
 import { useScopedQuery } from "@/hooks/use-scoped-query";
 import { queryKeys } from "@/lib/query-keys";
 import { useAppStore } from "@/state/store";
-import { NO_MATCHING_CALLS, RANGE_TEXT } from "@/utils/time-window";
+import { ALL_TIME_TEXT, NO_MATCHING_CALLS, RANGE_TEXT } from "@/utils/time-window";
 
 import { jumpGroups, type JumpItem } from "./jump-items";
 
@@ -110,7 +110,11 @@ function JumpSearch({ onClose, onAsk }: { onClose: () => void; onAsk: (item: Jum
 
   const { data: manifests = [] } = useManifests();
   const appStatuses = useAppStore((s) => s.appStatus);
-  const preset = useAppStore((s) => s.urlWindowParam ?? s.timePreset);
+  // Until the restart time is known, a search since the restart covers everything recorded.
+  const range = useAppStore((s) => {
+    const preset = s.urlWindowParam ?? s.timePreset;
+    return preset === "since-restart" && s.restartEpochSeconds === null ? ALL_TIME_TEXT : RANGE_TEXT[preset];
+  });
   const listeners = useQuery({
     queryKey: queryKeys.listenersForJump(),
     queryFn: ({ signal }) => getAllListeners(undefined, signal),
@@ -135,7 +139,7 @@ function JumpSearch({ onClose, onAsk }: { onClose: () => void; onAsk: (item: Jum
     jobs: jobs.data ?? [],
     // Until the search settles, the targets in hand answer an earlier one.
     targets: settled === search ? (targets.data ?? []) : [],
-    range: RANGE_TEXT[preset],
+    range,
     navigate,
   });
 
@@ -152,7 +156,7 @@ function JumpSearch({ onClose, onAsk }: { onClose: () => void; onAsk: (item: Jum
   }, [first, search]);
 
   // Only a search looks through handlers, jobs and entities.
-  const loading = search !== "" && (targets.isFetching || listeners.isPending || jobs.isPending);
+  const loading = search !== "" && (settled !== search || targets.isFetching || listeners.isPending || jobs.isPending);
   const failed = [
     ...(search !== "" && (listeners.isError || jobs.isError) ? ["handlers and jobs"] : []),
     ...(search !== "" && targets.isError ? ["entities"] : []),
@@ -205,7 +209,7 @@ function JumpSearch({ onClose, onAsk }: { onClose: () => void; onAsk: (item: Jum
             <p className="m-0">Nothing matches “{search}”.</p>
             {/* Everything else is searched whatever the time range. */}
             <p className="mt-1 mb-0 text-[15px] text-[var(--look-ink-dim)]">
-              {NO_MATCHING_CALLS} {RANGE_TEXT[preset]}
+              {NO_MATCHING_CALLS} {range}
             </p>
           </div>
         )}

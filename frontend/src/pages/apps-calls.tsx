@@ -1,7 +1,7 @@
 import { keepPreviousData } from "@tanstack/react-query";
 import { useState } from "react";
 
-import { type CallsWanted, getTargetCalls, type TargetCall, type TargetCalls } from "@/api/endpoints";
+import { type CallsRequest, getTargetCalls, type TargetCall, type TargetCalls } from "@/api/endpoints";
 import { DayHeading } from "@/components/new-look/new-look-page";
 import { NothingMatches, Panel } from "@/components/new-look/panel";
 import { Row } from "@/components/new-look/row";
@@ -41,7 +41,7 @@ interface TargetCallListProps {
   nowMs: number;
   /** How finished runs refresh the list; the same pace as the grid. */
   refresh: { debounceMs: number; maxWaitMs: number };
-  /** Leaves out the line that says there are no calls, as when a search found an app instead. */
+  /** Leaves out the line that says there are no calls: a search found an app instead, or is still being typed. */
   hideEmpty?: boolean;
 }
 
@@ -50,10 +50,10 @@ export function targetName({ kind, id }: TargetRef, name: EntityName): string {
   return kind === "entity" ? name(id) : id;
 }
 
-function heading({ targets }: TargetCalls, wanted: CallsWanted, range: string): string {
+function heading({ targets }: TargetCalls, request: CallsRequest, range: string): string {
   const [target] = targets;
   const what =
-    "search" in wanted && targets.length > 1 ? `entities matching “${wanted.search}”` : (target.name ?? target.id);
+    "search" in request && targets.length > 1 ? `entities matching “${request.search}”` : (target.name ?? target.id);
   return `Calls to ${what}, ${range}`;
 }
 
@@ -128,23 +128,23 @@ function CallRow({
 /** Calls to one target, or to those a search matches, for someone who knows what changed but not which app did it. */
 export function TargetCallList({ wanted, appNames, name, nowMs, refresh, hideEmpty }: TargetCallListProps) {
   const target = "target" in wanted ? wanted.target : null;
-  const query: CallsWanted =
+  const request: CallsRequest =
     "target" in wanted ? { target_kind: wanted.target.kind, target_id: wanted.target.id } : wanted;
-  const queryId = Object.values(query).join(":");
+  const requestId = Object.values(request).join(":");
   // What "Show all" was pressed for, so a new search starts cut short again.
   const [expanded, setExpanded] = useState<string | null>(null);
   const shown = target ? TARGET_CALLS_SHOWN : CALLS_SHOWN;
-  const limit = expanded === queryId ? CALLS_LIMIT : shown;
+  const limit = expanded === requestId ? CALLS_LIMIT : shown;
   const timePreset = useAppStore((s) => s.timePreset);
   const urlWindowParam = useAppStore((s) => s.urlWindowParam);
   const preset = urlWindowParam ?? timePreset;
   const executionCompleted = useAppStore((s) => s.executionCompleted);
 
   const { data, error, isPlaceholderData } = useScopedQuery(
-    queryKeys.targetCalls.base(query, limit),
+    queryKeys.targetCalls.base(request, limit),
     async (since, signal) => ({
-      found: await getTargetCalls(query, since, limit, signal),
-      query,
+      found: await getTargetCalls(request, since, limit, signal),
+      request,
       range: since === null ? ALL_TIME_TEXT : RANGE_TEXT[preset],
     }),
     { waitForRestartEpoch: false, placeholderData: keepPreviousData },
@@ -179,7 +179,7 @@ export function TargetCallList({ wanted, appNames, name, nowMs, refresh, hideEmp
 
   return (
     <section data-testid="target-calls">
-      <DayHeading>{heading(found, data.query, range)}</DayHeading>
+      <DayHeading>{heading(found, data.request, range)}</DayHeading>
       <Panel>
         {found.calls.map((entry) => (
           <CallRow
@@ -195,7 +195,7 @@ export function TargetCallList({ wanted, appNames, name, nowMs, refresh, hideEmp
           <button
             type="button"
             className="min-h-11 w-full cursor-pointer border-t border-[var(--look-line)] ps-[62px] text-start text-[var(--look-accent)]"
-            onClick={() => setExpanded(queryId)}
+            onClick={() => setExpanded(requestId)}
           >
             {found.total > CALLS_LIMIT
               ? `Show the latest ${CALLS_LIMIT} of ${found.total} calls`

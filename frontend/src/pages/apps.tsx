@@ -223,7 +223,11 @@ export function AppsPage() {
                 )}
               </div>
               {callSearch && (
-                <TargetCallList wanted={{ search: callSearch }} hideEmpty={found.length > 0} {...callList} />
+                <TargetCallList
+                  wanted={{ search: callSearch }}
+                  hideEmpty={found.length > 0 || callSearch !== search.trim()}
+                  {...callList}
+                />
               )}
             </>
           )}
