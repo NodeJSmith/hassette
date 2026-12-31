@@ -1,5 +1,6 @@
 import random
 import typing
+from collections.abc import Iterator
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from logging import getLogger
@@ -7,11 +8,9 @@ from typing import Any
 
 from croniter import croniter
 from hassette_wire import ExecutionMode, ScheduleStatus, ScheduleStatusReason, SourceTier
-from whenever import Instant, TimeDelta, ZonedDateTime
+from whenever import Instant, PlainDateTime, TimeDelta, ZonedDateTime
 
 from hassette.execution_mode import ExecutionModeGuard
-
-MAX_CRON_ITERATIONS = 10_000
 
 UNSCHEDULED_SORT_KEY = Instant.MAX.timestamp(unit="nanosecond") + 1
 """Placeholder ordering key for a job that has never been scheduled.
@@ -63,88 +62,88 @@ class CronTrigger:
     def __str__(self) -> str:
         return f"cron:{self.cron_expression}"
 
+    @property
+    def runs_through_repeated_hour(self) -> bool:
+        """Whether the job runs in both passes of the hour that repeats when clocks go back.
+
+        Tells the two kinds of job apart as Linux cron does. One with a ``*`` in its minute or hour field
+        (``*/15`` counts) keeps its spacing. Any other names its times, and runs once for each.
+        """
+        fields = self.cron_expression.split()
+        return fields[0].lower() == "@hourly" or any(field.startswith("*") for field in fields[:2])
+
     def first_run_time(self, current_time: ZonedDateTime) -> ZonedDateTime:
-        """Return the first cron-grid-aligned run time at or after current_time."""
-        # Use start as the croniter anchor, but always snap to the cron grid.
-        # This finds the first cron-aligned time at or after start (or current_time if no start).
-        anchor = self.start or current_time
-        reference = self.start if (self.start is not None and self.start > current_time) else current_time
-        return self._next_after(anchor, reference)
+        """Return the first run time on the cron grid after ``current_time``, or after ``start`` if that is later."""
+        if self.start is not None and self.start > current_time:
+            return self._next_after(self.start)
+        return self._next_after(current_time)
 
     def next_run_time(self, previous_run: ZonedDateTime, current_time: ZonedDateTime) -> ZonedDateTime:
-        """Return the next cron-grid-aligned run time after previous_run that is later than current_time."""
-        return self._next_after(previous_run, current_time)
+        """Return the first run time on the cron grid after both ``previous_run`` and ``current_time``."""
+        return self._next_after(max(previous_run, current_time))
 
-    def _next_after(self, anchor: ZonedDateTime, current_time: ZonedDateTime) -> ZonedDateTime:
-        cron = croniter(self.cron_expression, anchor.to_stdlib(), ret_type=datetime)
-        # Normalise current_time to UTC so the ``next_time > current_dt`` comparison below is
-        # unambiguous around DST transitions. During fall-back, ``current_time`` may carry
-        # fold=0 (pre-transition, CDT) while croniter returns fold=1 wall-clock values (CST).
-        # Without UTC normalisation, the CST occurrence appears UTC-earlier than the CDT
-        # anchor and the loop skips the ambiguous slot entirely.
-        current_dt_utc = current_time.to_stdlib().astimezone(UTC)
-        ambiguous_ticks_skipped = 0
-        # Bounded by MAX_CRON_ITERATIONS to avoid an O(N) spin for sub-second crons after long downtime.
-        for _ in range(MAX_CRON_ITERATIONS):
-            next_time = cron.get_next()
-            if next_time.astimezone(UTC) > current_dt_utc:
-                result = self._dst_safe_from_dt(next_time)
-                # Log when DST disambiguation is actually relevant: either the returned
-                # tick itself is ambiguous (fold=1 was meaningful), or we traversed
-                # ambiguous ticks on the way here. Logs the dispatched result (post-
-                # disambiguation) to avoid printing a wall-clock string that differs from
-                # the instant actually scheduled.
-                returned_is_ambiguous = self._is_fall_back_ambiguous(next_time)
-                if ambiguous_ticks_skipped or returned_is_ambiguous:
-                    LOGGER.info(
-                        "CronTrigger(%s): DST fall-back disambiguation — %d ambiguous tick(s) "
-                        "traversed; returning %s (fold=1, post-transition)",
-                        self.cron_expression,
-                        ambiguous_ticks_skipped + (1 if returned_is_ambiguous else 0),
-                        result,
-                    )
-                return result
-            # Only count ticks we actually skipped past — the tick that exits the loop is
-            # handled above.
-            if self._is_fall_back_ambiguous(next_time):
-                ambiguous_ticks_skipped += 1
-        # Too many iterations — skip ahead from current time.
-        # Re-anchor croniter in the *original* timezone so cron expressions like
-        # "0 9 * * *" still fire at 09:00 local time, not 09:00 UTC.
-        LOGGER.warning(
-            "CronTrigger(%s) exceeded %d iterations catching up, skipping ahead from current_time",
-            self.cron_expression,
-            MAX_CRON_ITERATIONS,
-        )
-        skip_ahead_dt = current_time.to_stdlib()
-        cron = croniter(self.cron_expression, skip_ahead_dt, ret_type=datetime)
-        next_time = cron.get_next()
-        return self._dst_safe_from_dt(next_time)
+    def _next_after(self, moment: ZonedDateTime) -> ZonedDateTime:
+        """Return the first run after ``moment``.
 
-    @staticmethod
-    def _is_fall_back_ambiguous(dt: datetime) -> bool:
-        """Return True when ``dt``'s wall-clock time occurs twice (fall-back ambiguity)."""
-        return dt.replace(fold=0).astimezone(UTC) != dt.replace(fold=1).astimezone(UTC)
-
-    @staticmethod
-    def _dst_safe_from_dt(dt: datetime) -> ZonedDateTime:
-        """Convert a croniter-produced datetime to ZonedDateTime with DST disambiguation.
-
-        Uses ``fold=1`` (post-transition / "later" occurrence) to handle:
-        - **Fall-back (fold/repeated time):** prefers the second (post-transition) occurrence.
-          The caller is responsible for logging when ambiguity is encountered (see
-          ``_next_after``), which emits a single summary per call instead of per-tick spam.
-        - **Spring-forward (gap/skipped time):** croniter already advances past the gap, so
-          ``fold=1`` and ``fold=0`` produce the same result for non-gap times.
-
-        Args:
-            dt: A timezone-aware datetime produced by ``croniter.get_next()`` with a
-                ``ZoneInfo``-backed tzinfo.
-
-        Returns:
-            A ``ZonedDateTime`` with DST disambiguation applied.
+        croniter is only given wall-clock times without a zone, because its zone-aware arithmetic lands an hour off
+        when a clock change falls between the start and the result.
         """
-        return ZonedDateTime(dt.replace(fold=1))
+        ticks = self._ticks(moment.to_plain())
+        tick = next(ticks)
+        first, last = first_and_last_reading(tick, moment)
+        # A skipped time moves later, and a skip of under an hour can move it past ticks that weren't skipped.
+        while last.to_plain() > tick and (tick := next(ticks)) < last.to_plain():
+            first = last = min(last, first_and_last_reading(tick, moment)[1])
+        repeated = first < last
+        if repeated and self.runs_through_repeated_hour and first > moment:
+            return first
+
+        lower_reading = self._next_at_a_lower_reading(moment)
+        if lower_reading is not None and lower_reading < last:
+            return lower_reading
+        if repeated and not self.runs_through_repeated_hour:
+            LOGGER.info("CronTrigger(%s): DST fall-back repeats this time; running at %s", self.cron_expression, last)
+        return last
+
+    def _ticks(self, wall: PlainDateTime) -> Iterator[PlainDateTime]:
+        """Yield the wall-clock times on the cron grid after ``wall``."""
+        cron = croniter(self.cron_expression, wall.to_stdlib(), ret_type=datetime)
+        while True:
+            yield PlainDateTime(cron.get_next())
+
+    def _next_at_a_lower_reading(self, moment: ZonedDateTime) -> ZonedDateTime | None:
+        """Return the first run after ``moment`` whose wall-clock time is at or before the current one, or ``None``.
+
+        There can be one in two places: the first pass of a repeated hour, whose times come round again, and just
+        after a skipped hour, whose runs are moved to after it.
+        """
+        wall = moment.to_plain()
+        until_repeat = first_and_last_reading(wall, moment)[1] - moment
+        # How far the clock went forward in the last hour. Enough for any skip of up to an hour.
+        just_skipped = moment.offset - moment.subtract(hours=1).offset
+        look_back = max(until_repeat, just_skipped)
+        if look_back <= TimeDelta():
+            return None
+
+        for tick in self._ticks(wall.subtract(look_back, naive_arithmetic_ok=True)):
+            if tick > wall:
+                return None
+            last = first_and_last_reading(tick, moment)[1]
+            if last > moment:
+                return last
+        return None
+
+
+def first_and_last_reading(wall: PlainDateTime, zoned: ZonedDateTime) -> tuple[ZonedDateTime, ZonedDateTime]:
+    """Return the first and last moment the clock in ``zoned``'s time zone reads ``wall``.
+
+    They differ only for a time that repeats when clocks go back. A time skipped when clocks go forward gives the
+    one moment it is moved to, past the gap, twice.
+    """
+    return (
+        wall.assume_tz(zoned.tz_id, disambiguation="compatible"),
+        wall.assume_tz(zoned.tz_id, disambiguation="later"),
+    )
 
 
 @dataclass(order=True)
