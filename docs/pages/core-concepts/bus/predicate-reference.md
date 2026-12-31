@@ -26,7 +26,7 @@ Works with: any event type.
 | `P.AllOf` | `AllOf(predicates: tuple[Predicate, ...])` | Returns `True` when all contained predicates return `True`. |
 | `P.AnyOf` | `AnyOf(predicates: tuple[Predicate, ...])` | Returns `True` when at least one contained predicate returns `True`. |
 | `P.Not` | `Not(predicate: Predicate)` | Negates the result of the wrapped predicate. |
-| `P.Guard` | `Guard(fn: Predicate[EventT])` | Wraps any callable as a typed predicate for use in combinators. |
+| `P.Guard` | `Guard(fn: Predicate[EventT])` | Gives a plain callable the `&`, `\|`, and `~` operators, and a typed event. `AllOf`, `AnyOf`, and `Not` accept a callable without it. |
 
 `AllOf` and `AnyOf` each have a classmethod `ensure_iterable(where)` that wraps a single predicate or sequence into the combinator.
 

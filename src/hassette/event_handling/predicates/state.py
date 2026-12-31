@@ -1,4 +1,8 @@
-"""State and attribute predicates for state-change events."""
+"""State and attribute predicates for state-change events, plus general predicates for any event.
+
+The general ones are ``ValueIs``, ``DidChange``, ``IsPresent``, and ``IsMissing``. Each tests whatever its ``source``
+callable extracts, so predicates outside this module build on them too.
+"""
 
 import math
 import typing

@@ -1,4 +1,4 @@
-"""Value comparison and ``where=`` clause normalization."""
+"""Value comparison, ``where=`` clause normalization, and the check that rejects async callables in predicates."""
 
 import typing
 from inspect import isawaitable
@@ -53,10 +53,7 @@ def compare_value(actual: Any, condition: "ChangeType") -> bool:
     if is_async_callable(condition):
         raise TypeError("Async predicates are not supported; make the condition synchronous.")
 
-    if typing.TYPE_CHECKING:
-        condition = typing.cast("Callable[[Any], bool]", condition)
-
-    result = condition(actual)
+    result = typing.cast("Callable[[Any], bool]", condition)(actual)
 
     if isawaitable(result):
         raise TypeError("Predicate returned an awaitable; make it return bool.")
@@ -107,7 +104,8 @@ def reject_async_predicate(pred: Any) -> None:
     """Raise ``TypeError`` if ``pred`` or any predicate nested inside a combinator is an async callable.
 
     Descends into ``AllOf``/``AnyOf`` members, ``Not.predicate`` and ``Guard.fn``, so composition with
-    ``&``/``|``/``~`` cannot hide an async callable whose coroutine would always be truthy at dispatch.
+    ``&``/``|``/``~`` cannot hide an async callable whose coroutine would always be truthy at dispatch. Any new
+    predicate that wraps another must be added to this walk, unless it subclasses ``_PredicateCombinator``.
     """
     if is_async_callable(pred):
         raise TypeError(f"Bus predicates must be synchronous; got async callable {pred!r}")
