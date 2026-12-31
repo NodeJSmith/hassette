@@ -1,7 +1,9 @@
-import { waitFor } from "@testing-library/react";
+import { focusManager } from "@tanstack/react-query";
+import { act, waitFor } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
 import { describe, expect, it } from "vitest";
 
+import { createQueryClient } from "@/lib/query-client";
 import { queryKeys } from "@/lib/query-keys";
 import { createSystemStatus } from "@/test/factories";
 import { createTestQueryClient } from "@/test/query-test-utils";
@@ -68,5 +70,22 @@ describe("UnreadEditsStrip", () => {
       unread_files: [{ file: "/config/hassette.toml", saved_at: SAVED + 60 }, ...edited("motion.py")],
     });
     expect((await view.findByTestId("unread-edits")).textContent).toContain("hassette.toml and motion.py have edits");
+  });
+
+  it("looks again as soon as the window gets focus back, however recent the last answer is", async () => {
+    let files: ReturnType<typeof edited> = [];
+    server.use(http.get("/api/health", () => HttpResponse.json(createSystemStatus({ unread_files: files }))));
+    // The app's own client: its stale time is what would keep this from asking.
+    const queryClient = createQueryClient();
+    const view = renderWithAppState(<UnreadEditsStrip />, { queryClient });
+    await waitFor(() => expect(queryClient.getQueryState(queryKeys.systemStatus())?.status).toBe("success"));
+
+    files = edited("motion.py");
+    act(() => {
+      focusManager.setFocused(false);
+      focusManager.setFocused(true);
+    });
+    expect((await view.findByTestId("unread-edits")).textContent).toContain("motion.py has edits");
+    focusManager.setFocused(undefined);
   });
 });

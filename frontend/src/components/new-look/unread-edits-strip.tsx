@@ -21,9 +21,9 @@ export function useUnreadFiles(): UnreadFile[] {
   const { data } = useQuery({
     queryKey: queryKeys.systemStatus(),
     queryFn: ({ signal }) => getSystemStatus(signal),
-    // The server looks at the disk when asked, and nothing announces a save.
+    // The server looks at the disk when asked, and nothing announces a save, so a recent answer may already be wrong.
     refetchOnMount: "always",
-    refetchOnWindowFocus: true,
+    refetchOnWindowFocus: "always",
   });
   const files = data?.unread_files ?? [];
   const rejectedAt = data?.config_reload_error?.rejected_at;
