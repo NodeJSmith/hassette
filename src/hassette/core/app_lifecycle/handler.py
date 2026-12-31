@@ -68,11 +68,14 @@ class AppHandler(Service):
         return self.hassette.config.logging.app_handler
 
     def get(self, app_key: str, *, instance_name: str | None = None) -> "App[AppConfig] | None":
-        """Get a running app instance by name; with no name, the first running one in config order."""
+        """Get a live app instance by name; with no name, the first live one in display order.
+
+        Live means not started yet, starting, running or stopping, so check its status if it must be running.
+        """
         return self.registry.get(app_key, instance_name)
 
     def all(self) -> list["App[AppConfig]"]:
-        """All running app instances."""
+        """All live app instances: not started yet, starting, running or stopping."""
         return self.registry.all_apps()
 
     async def on_initialize(self) -> None:
