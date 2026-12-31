@@ -2111,14 +2111,10 @@ export interface components {
             };
             /**
              * Last Read At
-             * @description When Hassette last read its config successfully, in epoch seconds.
+             * @description When Hassette last read its config successfully, in epoch seconds. ``SystemStatusResponse.unread_files`` lists
+             *     what was saved since.
              */
             last_read_at?: number | null;
-            /**
-             * Unread Files
-             * @description Config files saved, added or deleted since then, whether or not automatic reloads are on.
-             */
-            unread_files?: components["schemas"]["UnreadFile"][];
         };
         /**
          * ConnectionOutage
@@ -3644,6 +3640,12 @@ export interface components {
              */
             apps: components["schemas"]["AppReloadResult"][];
             counts: components["schemas"]["ReloadCounts"];
+            /**
+             * Settings Needing Restart
+             * @description Settings with a new value that only a Hassette restart puts in use, by dotted name, so that a reload that
+             *     restarts no app can say why. Includes ones an earlier reload read.
+             */
+            settings_needing_restart?: string[];
         };
         /**
          * RepeatedFailure
@@ -3873,6 +3875,20 @@ export interface components {
             log_persistence_active: boolean;
             /** @description Set while the last config reload was rejected. */
             config_reload_error?: components["schemas"]["ConfigReloadError"] | null;
+            /**
+             * Unread Files
+             * @description Config files and app files with edits that aren't in use, whether or not automatic reloads are on. A reload of
+             *     all or changed apps loads them, unless ``config_reload_error`` still stands; starting or reloading one app
+             *     doesn't. ``None`` when they couldn't be looked up,
+             *     and from a server released before this existed.
+             */
+            unread_files?: components["schemas"]["UnreadFile"][] | null;
+            /**
+             * Settings Needing Restart
+             * @description Settings Hassette has read a new value for but uses only after a restart, by dotted name. ``GET /api/config``
+             *     gives their old and new values in ``pending_restart``.
+             */
+            settings_needing_restart?: string[];
             /**
              * Pending Wait For Count
              * @description ``Bus.wait_for`` calls currently awaiting an event, across all apps. A count that keeps growing usually
@@ -4386,7 +4402,7 @@ export interface components {
         };
         /**
          * UnreadFile
-         * @description A config file that changed after Hassette last read its settings.
+         * @description A config or app file saved, added or deleted since Hassette loaded it.
          */
         UnreadFile: {
             /**

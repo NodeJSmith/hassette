@@ -337,7 +337,7 @@ def run_reload(*, changed_only: bool, yes: bool, ctx: CLIContext) -> None:
     if not yes:
         confirm_or_exit(client, "reload", "Reload every app?", ctx)
     result = client.post_reload(changed_only=changed_only)
-    nothing = "No app is affected by a change" if changed_only else "No apps to reload"
+    nothing = "No app needed to restart" if changed_only else "No apps to reload"
     detail = result.model_dump(mode="json") if ctx.json_mode else {"message": reload_message(result, nothing)}
     title = "Reload Changed" if changed_only else "Reload All"
     cli_output.render_detail_dict(detail, title, json_mode=ctx.json_mode)
@@ -347,14 +347,22 @@ def run_reload(*, changed_only: bool, yes: bool, ctx: CLIContext) -> None:
 
 
 def reload_message(result: ReloadResponse, nothing: str) -> str:
-    """What the reload did to how many apps (``nothing`` if none), then a line for each app that didn't succeed."""
+    """What the reload did to how many apps, then a line for each app that didn't succeed and for waiting settings.
+
+    ``nothing`` is what to say when it acted on no app, unless a waiting setting explains that.
+    """
     # An action or result this CLI doesn't know prints as sent.
     tally = Counter(
         ACTION_PAST_TENSE.get(app.action, app.action) if app.result == "succeeded" else app.result
         for app in result.apps
     )
     parts = [f"{count} {word}" for word, count in tally.items()]
-    lines = [f"Apps: {', '.join(parts)}" if parts else nothing]
+    waiting = result.settings_needing_restart
+    lines: list[str] = []
+    if parts:
+        lines.append(f"Apps: {', '.join(parts)}")
+    elif not waiting:
+        lines.append(nothing)
     for app in result.apps:
         if app.result != "succeeded":
             reasons = "; ".join(
@@ -363,6 +371,8 @@ def reload_message(result: ReloadResponse, nothing: str) -> str:
                 if outcome.result != "succeeded"
             )
             lines.append(f"{app.app_key} {app.result}{f': {reasons}' if reasons else ''}")
+    if waiting:
+        lines.append(f"Needs a Hassette restart: {', '.join(waiting)}")
     return "\n".join(lines)
 
 

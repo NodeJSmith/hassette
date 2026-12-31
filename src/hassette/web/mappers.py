@@ -17,7 +17,8 @@ directly — pass the enum value as-is.
 """
 
 from collections import Counter
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
+from pathlib import Path
 
 from hassette_wire import (
     AppActivityStats,
@@ -121,8 +122,8 @@ def instance_outcome_from(outcome: CoreInstanceOutcome) -> InstanceOutcome:
     )
 
 
-def reload_response_from(reloads: Sequence[AppReload]) -> ReloadResponse:
-    """Map the per-app results of a reload of all or changed apps to its wire response."""
+def reload_response_from(reloads: Sequence[AppReload], state: ConfigState) -> ReloadResponse:
+    """Map the per-app results of a reload of all or changed apps, and the config it read, to its wire response."""
     counts = Counter(reload.result for reload in reloads)
     return ReloadResponse(
         apps=[
@@ -139,6 +140,7 @@ def reload_response_from(reloads: Sequence[AppReload]) -> ReloadResponse:
             failed=counts[OutcomeResult.FAILED],
             refused=counts[OutcomeResult.REFUSED],
         ),
+        settings_needing_restart=sorted(state.pending),
     )
 
 
@@ -304,9 +306,9 @@ def config_reload_error_from(rejected: RejectedLoad | None) -> ConfigReloadError
     )
 
 
-def unread_files_from(state: ConfigState) -> list[UnreadFile]:
-    """The config files that changed since the config was last read."""
+def unread_files_from(files: Mapping[Path, Instant | None]) -> list[UnreadFile]:
+    """The files with edits that aren't loaded, given when each was saved."""
     return [
         UnreadFile(file=str(path), saved_at=saved.timestamp() if saved is not None else None)
-        for path, saved in state.unread_files().items()
+        for path, saved in files.items()
     ]

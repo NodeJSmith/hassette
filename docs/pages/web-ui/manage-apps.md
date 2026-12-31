@@ -71,7 +71,7 @@ An action finishes before it answers. When it fails on one instance, the error m
 
 Hassette works on one set of changes at a time: a start, a stop, a reload, or everything one saved edit touched. An action that arrives meanwhile waits and then runs, even when the earlier work is on another app. Nothing is rejected for being busy. An app that is slow to start or stop can therefore hold up the next action by its [startup or shutdown timeout](../operating/index.md#startup-and-shutdown-timeouts). The log says when an action is waiting, and names any apps that are starting or stopping.
 
-**Start** and **Reload** act on the named app only, and keep the config as Hassette last loaded it. To load an edit to `hassette.toml`, use [Reload changed](#reload-changed).
+**Start** and **Reload** act on the named app only, and keep the config as Hassette last loaded it. To load an edit to `hassette.toml`, use [Reload changed](#reload-changed). While a TOML file has an edit Hassette hasn't read, their message says so.
 
 **Capture debug logs**, beside them, turns on `DEBUG` logging for the app, or for the picked instance, until you turn it off or Hassette restarts. Disabling or removing the app or instance in the config also ends it. When only some instances are capturing, the button turns it on for the rest and names the ones already on.
 
@@ -95,11 +95,11 @@ An app with `enabled = false` that you start by hand also keeps running through 
 
 ### Reload Changed
 
-**Reload changed** is at the top of the apps page. It loads edits to your apps' code, the helpers they import, and the apps in `hassette.toml`. Only the apps those edits affect restart, and the rest keep running. Use it to deploy, such as after a `git pull`, without restarting Hassette. It starts right away, without asking.
+**Reload changed** is at the top of the apps page, or beside the [files with edits that aren't in use](#edits-that-arent-in-use) while any are listed. It loads edits to your apps' code, the helpers they import, and the apps in `hassette.toml`. Only the apps those edits affect restart, and the rest keep running. Use it to deploy, such as after a `git pull`, without restarting Hassette. It starts right away, without asking.
 
 An app is affected when its own file changed, when a file it imports changed, directly or through other files, or when its config changed. A value in a [`.env` file](../core-concepts/configuration/index.md) counts as config when one of the fields its `AppConfig` declares reads it. See [When Code Edits Take Effect](#when-code-edits-take-effect).
 
-A message then shows how it ended: how many apps were reloaded, started or stopped, and each app that failed with its reason. One broken app doesn't hold back the others.
+A message then shows how it ended: how many apps were reloaded, started or stopped, and each app that failed with its reason. One broken app doesn't hold back the others. It also says which settings now [need a Hassette restart](../core-concepts/configuration/index.md#what-a-reload-applies).
 
 - **Apps you stopped stay stopped.** They run the new code once you start them.
 - **Config edits apply too.** An app you added starts, and one you removed or disabled stops.
@@ -111,7 +111,7 @@ A message then shows how it ended: how many apps were reloaded, started or stopp
 
 ### Reload All
 
-**Reload all**, next to it, loads the same edits, then restarts every running or failed app, even when nothing changed. It asks first. Use it for what **Reload changed** can't see:
+**Reload all**, at the top of the apps page, loads the same edits, then restarts every running or failed app, even when nothing changed. It asks first. Use it for what **Reload changed** can't see:
 
 - an app that failed for a reason outside its code, such as a device that was offline
 - an edit to a file your app loads in a way [Hassette can't follow](#when-code-edits-take-effect)
@@ -129,7 +129,18 @@ When a file changes, Hassette loads it again along with every file that imports 
 
 Saving `hassette.toml` restarts only the instances whose settings changed, on the code already loaded.
 
-**Automatic reloads off:** use [Reload changed](#reload-changed) to load an edit. **Start** and **Reload** use the code already loaded. When the app's file, or one it imports, is newer on disk, the action still succeeds. Its message says that newer code is on disk.
+**Automatic reloads off:** use [Reload changed](#reload-changed) to load an edit. Until you do, the apps page, each app's page and **Config** [list the files with edits that aren't in use](#edits-that-arent-in-use). **Start** and **Reload** use the code already loaded. When the app's file, or one it imports, is newer on disk, the action still succeeds. Its message says that newer code is on disk.
+
+#### Edits That Aren't in Use {#edits-that-arent-in-use}
+
+The apps page, each app's page and **Config** name the files you saved since Hassette loaded them, with a **Reload changed** button. On the apps page, it takes the place of the one at the top. Python files under your [apps directory](../core-concepts/configuration/index.md#apps-directory) are compared by content, so a save that changes nothing isn't listed. Config and `.env` files are compared by save time.
+
+!!! warning "Switching a link that `apps.directory` goes through isn't noticed"
+    No file is listed, and apps keep running the old code. Use **Reload changed** after switching one.
+
+The list covers every app, because Hassette can't tell which app a config edit is for until it reads the file. It includes a Python file that no app imports, until the next **Reload changed**. The pages check when you open them or come back to the browser tab.
+
+[`hassette status`](../cli/commands.md#hassette-status) lists the files too. While a [rejected config](../core-concepts/configuration/index.md#rejected-reload) keeps every edit from loading, the pages show that instead. From a script, read `unread_files` on `GET /api/health`.
 
 **To see what an edit restarted,** check the log. It names the changed files and the apps that restarted. A changed file that restarted no app gets its own line.
 

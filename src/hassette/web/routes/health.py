@@ -14,7 +14,7 @@ router = APIRouter(tags=["health"])
 @router.get("/health", response_model=SystemStatusResponse)
 async def get_health(runtime: RuntimeDep) -> SystemStatusResponse:
     """Return the full system status. Always HTTP 200 while the process can serve."""
-    return runtime.get_system_status()
+    return runtime.get_system_status(unread_files=await runtime.get_unread_files())
 
 
 @router.get("/health/live", response_model=LivenessResponse)

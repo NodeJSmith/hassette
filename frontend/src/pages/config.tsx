@@ -5,6 +5,7 @@ import { getConfig, type SystemConfig } from "../api/endpoints";
 import { SearchBox } from "../components/new-look/filter-row";
 import { NewLookPage, PageTitle, SectionHeading } from "../components/new-look/new-look-page";
 import { NothingMatches, Panel } from "../components/new-look/panel";
+import { UnreadEditsStrip, useUnreadFiles } from "../components/new-look/unread-edits-strip";
 import { ErrorAlert } from "../components/shared/error-alert";
 import { Spinner } from "../components/shared/spinner";
 import { useDocumentTitle } from "../hooks/use-document-title";
@@ -24,9 +25,6 @@ export function ConfigPage() {
   } = useQuery({
     queryKey: queryKeys.config(),
     queryFn: getConfig,
-    // Whether a saved file has been read is worked out per request, and nothing announces a save.
-    refetchOnMount: "always",
-    refetchOnWindowFocus: true,
   });
 
   return (
@@ -47,6 +45,7 @@ function ConfigContent({ config }: { config: SystemConfig }) {
   const [search, setSearch] = useState("");
   const [openKeys, setOpenKeys] = useState<string[]>([]);
   const [openGroups, setOpenGroups] = useState<string[]>([]);
+  const unread = useUnreadFiles().length > 0;
   useAppStore((s) => s.tick); // keeps "today" and "yesterday" current
 
   const settings = settingsFrom(config);
@@ -67,8 +66,10 @@ function ConfigContent({ config }: { config: SystemConfig }) {
         config={config}
         settings={settings}
         overridden={`${overrides.length} of its ${settings.length} settings are overridden.`}
+        unread={unread}
         nowMs={Date.now()}
       />
+      <UnreadEditsStrip />
       {/* One element whichever list it heads, so typing doesn't remount the search box and drop focus. */}
       <div className="flex flex-wrap items-end justify-between gap-x-4">
         <SectionHeading>{find ? "All settings" : "Overrides"}</SectionHeading>

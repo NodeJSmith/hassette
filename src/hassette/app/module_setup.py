@@ -5,6 +5,7 @@ The import itself happens in ``hassette.app.loader``.
 
 import importlib.machinery
 import importlib.util
+import os
 import sys
 from collections.abc import Collection
 from logging import getLogger
@@ -19,18 +20,21 @@ def remove_cached_bytecode(module_path: Path) -> None:
     """Delete the module's ``__pycache__`` file so the next import compiles the current source.
 
     The source loader trusts a ``.pyc`` whose recorded mtime (whole seconds) and size match the file, so a
-    same-size edit saved within a second of the last compile would otherwise import the old code.
+    same-size edit saved within a second of the last compile would otherwise import the old code. A module imported
+    through a link has its file beside the link, so both places are cleared.
     """
-    pyc = Path(importlib.util.cache_from_source(str(module_path.resolve())))
-    try:
-        pyc.unlink(missing_ok=True)
-    except OSError as exc:
-        LOGGER.warning(
-            "Could not remove cached bytecode %s before re-importing %s; the import may use stale bytecode: %s",
-            pyc,
-            module_path,
-            exc,
-        )
+    # Not `resolve()`, which raises for a link that leads back to itself.
+    for path in {module_path, Path(os.path.realpath(module_path))}:
+        pyc = Path(importlib.util.cache_from_source(str(path)))
+        try:
+            pyc.unlink(missing_ok=True)
+        except OSError as exc:
+            LOGGER.warning(
+                "Could not remove cached bytecode %s before re-importing %s; the import may use stale bytecode: %s",
+                pyc,
+                module_path,
+                exc,
+            )
 
 
 def ensure_namespace_package(root: Path, pkg_name: str) -> None:

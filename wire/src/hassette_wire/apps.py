@@ -285,6 +285,9 @@ class ReloadResponse(BaseModel):
     """One entry per app that was restarted, started, stopped or refused, sorted by app key. An app that was left
     alone, such as one stopped by hand or one no change affected, isn't listed."""
     counts: ReloadCounts
+    settings_needing_restart: list[str] = Field(default_factory=list)
+    """Settings with a new value that only a Hassette restart puts in use, by dotted name, so that a reload that
+    restarts no app can say why. Includes ones an earlier reload read."""
 
 
 class AppInstanceSettings(BaseModel):

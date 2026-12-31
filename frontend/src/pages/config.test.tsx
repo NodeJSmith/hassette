@@ -3,6 +3,7 @@ import { http, HttpResponse } from "msw";
 import { describe, expect, it, vi } from "vitest";
 
 import { createSystemConfig } from "../test/config-fixtures";
+import { createSystemStatus } from "../test/factories";
 import { renderWithAppState } from "../test/render-helpers";
 import { server } from "../test/server";
 import { ConfigPage } from "./config";
@@ -41,7 +42,6 @@ describe("ConfigPage headline", () => {
         file: "/config/hassette.toml",
         file_saved_at: 1_800_000_000,
       },
-      unread_files: [{ file: "/config/hassette.toml", saved_at: 1_800_000_000 }],
     });
     expect(headline(view).dataset.tone).toBe("bad");
     expect(headline(view).textContent).toContain("Your last edit isn't being used.");
@@ -49,16 +49,31 @@ describe("ConfigPage headline", () => {
     expect(view.getByTestId("config-mistake").textContent).toContain("web_api.port: not a number");
   });
 
-  it("reports an edit Hassette hasn't read, with a way to Apps", async () => {
-    const view = await renderConfig({
-      unread_files: [
-        { file: "/config/hassette.toml", saved_at: 1_800_000_000 },
-        { file: "/config/.env", saved_at: null },
-      ],
-    });
-    expect(headline(view).dataset.tone).toBe("warn");
-    expect(headline(view).textContent).toContain("You saved hassette.toml and 1 other file");
-    expect(within(headline(view)).getByRole("link", { name: "Go to Apps" })).toBeDefined();
+  it("lists an edit that isn't in use with the button that loads it, and doesn't claim the latest settings", async () => {
+    server.use(
+      http.get("/api/health", () =>
+        HttpResponse.json(
+          createSystemStatus({ unread_files: [{ file: "/config/hassette.toml", saved_at: 1_800_000_000 }] }),
+        ),
+      ),
+    );
+    const view = await renderConfig();
+    const strip = within(await view.findByTestId("unread-edits"));
+    expect(strip.getByText("hassette.toml has edits that aren’t in use.")).toBeDefined();
+    expect(strip.getByRole("button", { name: "Reload changed" })).toBeDefined();
+    expect(view.queryByTestId("config-in-use")).toBeNull();
+    expect(view.getByTestId("config-last-read").textContent).toContain("Hassette last read its settings");
+  });
+
+  it("says the settings were read at startup when it doesn't know a later time", async () => {
+    server.use(
+      http.get("/api/health", () =>
+        HttpResponse.json(createSystemStatus({ unread_files: [{ file: "/config/hassette.toml", saved_at: null }] })),
+      ),
+    );
+    const view = await renderConfig({ last_read_at: null });
+    const lastRead = await view.findByTestId("config-last-read");
+    expect(lastRead.textContent).toContain("Hassette last read its settings when it started.");
   });
 
   it("reports a change that needs a restart, and shows the new value under the old", async () => {

@@ -10,15 +10,29 @@ const SERVER_ERROR = 500;
 
 const PAST_TENSE: Record<AppReloadResult["action"], string> = { reload: "reloaded", start: "started", stop: "stopped" };
 
-/** What the reload did to how many apps, e.g. "5 apps reloaded, 1 app failed", or `nothing` if it did nothing. */
-export function reloadSummary({ apps }: ReloadResponse, nothing: string): string {
+/** How many waiting settings a message names before it only counts them. */
+const NAMED_SETTINGS = 3;
+
+/** Which settings the reload read a new value for that only a restart of Hassette puts in use. */
+function waitingText({ settings_needing_restart: waiting = [] }: ReloadResponse): string | null {
+  if (waiting.length === 0) return null;
+  const what = waiting.length > NAMED_SETTINGS ? pluralize(waiting.length, "setting") : waiting.join(", ");
+  return `${what} ${waiting.length === 1 ? "needs" : "need"} a Hassette restart`;
+}
+
+/**
+ * What the reload did to how many apps, e.g. "5 apps reloaded, 1 app failed". If it did nothing, the settings that
+ * wait for a restart, since they explain why, else `nothing`.
+ */
+export function reloadSummary(response: ReloadResponse, nothing: string): string {
+  const { apps } = response;
   const counts = new Map<string, number>();
   for (const { action, result } of apps) {
     const outcome = result === "succeeded" ? PAST_TENSE[action] : result;
     counts.set(outcome, (counts.get(outcome) ?? 0) + 1);
   }
   const parts = [...counts].map(([outcome, count]) => `${pluralize(count, "app")} ${outcome}`);
-  return parts.length > 0 ? parts.join(", ") : nothing;
+  return parts.length > 0 ? parts.join(", ") : (waitingText(response) ?? nothing);
 }
 
 function describeProblem({ app_key, result, outcomes }: AppReloadResult): string {
@@ -43,7 +57,7 @@ export function reloadAllWithToast(): Promise<void> {
 
 /** Reload the apps an edit affects and show how it ended in a toast. Never rejects. */
 export function reloadChangedWithToast(): Promise<void> {
-  return reloadWithToast("Reload changed", reloadChangedApps, "No app is affected by a change");
+  return reloadWithToast("Reload changed", reloadChangedApps, "No app needed to restart");
 }
 
 async function reloadWithToast(name: string, reload: () => Promise<ReloadResponse>, nothing: string): Promise<void> {
@@ -54,10 +68,13 @@ async function reloadWithToast(name: string, reload: () => Promise<ReloadRespons
     toast.error(errorMessage(name, err));
     return;
   }
-  const problems = response.apps.filter(({ result }) => result !== "succeeded");
-  if (problems.length > 0) {
-    toast.error(reloadSummary(response, nothing), { description: problems.map(describeProblem).join("\n") });
+  const problems = response.apps.filter(({ result }) => result !== "succeeded").map(describeProblem);
+  const waiting = response.apps.length > 0 ? waitingText(response) : null; // else the summary says it
+  const description = [...problems, ...(waiting ? [waiting] : [])].join("\n");
+  const show = problems.length > 0 ? toast.error : toast.success;
+  if (description) {
+    show(reloadSummary(response, nothing), { description });
   } else {
-    toast.success(reloadSummary(response, nothing));
+    show(reloadSummary(response, nothing));
   }
 }

@@ -3,7 +3,7 @@ from typing import Annotated
 from pydantic import BaseModel, ConfigDict, Field
 
 from hassette_wire.cli_format import CliFormat
-from hassette_wire.config import ConfigReloadError
+from hassette_wire.config import ConfigReloadError, UnreadFile
 from hassette_wire.enums import OpenHassettePart, OpenResourceStatus
 from hassette_wire.literals import OpenBootIssueSeverity, OpenLivenessStatus, OpenSystemHealthStatus
 
@@ -74,6 +74,16 @@ class SystemStatusResponse(BaseModel):
 
     config_reload_error: ConfigReloadError | None = None
     """Set while the last config reload was rejected."""
+
+    unread_files: list[UnreadFile] | None = None
+    """Config files and app files with edits that aren't in use, whether or not automatic reloads are on. A reload of
+    all or changed apps loads them, unless ``config_reload_error`` still stands; starting or reloading one app
+    doesn't. ``None`` when they couldn't be looked up,
+    and from a server released before this existed."""
+
+    settings_needing_restart: list[str] = Field(default_factory=list)
+    """Settings Hassette has read a new value for but uses only after a restart, by dotted name. ``GET /api/config``
+    gives their old and new values in ``pending_restart``."""
 
     pending_wait_for_count: int = 0
     """``Bus.wait_for`` calls currently awaiting an event, across all apps. A count that keeps growing usually
