@@ -1,9 +1,9 @@
 from collections.abc import Callable
 from contextlib import suppress
+from types import NoneType
 from typing import Any, Literal, get_args, get_origin
 
 from hassette.utils.type_utils import (
-    NoneType,
     is_optional,
     is_union,
     normalize_annotation,
