@@ -89,7 +89,7 @@ This applies when upgrading from 0.72 or earlier. With `import_dot_env_files` on
 
 ## A Rollback No Longer Stops at the Run History
 
-This applies when upgrading from 0.72 or earlier. When `hassette.db` was written by a newer version, or is damaged, Hassette now [moves it aside](../core-concepts/database.md#set-aside) and starts a new one, instead of stopping. This covers a rollback to this release or a later one. Rolling back to 0.72 or earlier still stops at startup, because the format changed. [Delete `hassette.db`](../core-concepts/database.md#recovery) to start the older version, which begins with an empty history.
+This applies when upgrading from 0.72 or earlier. When `hassette.db` was written by a newer version, or is damaged, Hassette now [moves it aside](../core-concepts/database.md#set-aside) and starts a new one, instead of stopping. This covers a rollback to this release or a later one. Rolling back to 0.72 or earlier still stops at startup, because the format changed. [Delete `hassette.db`, with its `-wal` and `-shm` files,](../core-concepts/database.md#recovery) to start the older version, which begins with an empty history. In the Home Assistant add-on, restore the backup you took before updating instead. It brings back the older version, and the history starts empty.
 
 `hassette.exceptions.SchemaVersionError` is removed, since nothing raises it. Remove any import of it.
 
@@ -98,7 +98,7 @@ This applies when upgrading from 0.72 or earlier. When `hassette.db` was written
 This applies when upgrading from 0.72 or earlier. Hassette updates the format of `hassette.db` on the first start, before any app runs. With a large history on a slow machine, that start can take noticeably longer than usual.
 
 - **If startup stops because the upgrade timed out,** raise `migration_timeout_seconds` under `[hassette.database]` (default 120) and start again. Nothing is lost.
-- **The history takes about 7–15% more room afterwards.** A database already near `max_size_mb` (default 500) goes over the limit, so Hassette deletes the [oldest records](../core-concepts/database.md#by-size) sooner. Raise `max_size_mb` first to keep them.
+- **The history can take more room afterwards.** It barely grows if it's mostly runs and logs, but can grow by 20% or more if your apps make many calls that each name several entities. A database that goes over `max_size_mb` (default 500) loses its [oldest records](../core-concepts/database.md#by-size) until it fits. If `hassette.db` is under 400 MB, there's room. If it's larger, or you can't check, as in the add-on, set `max_size_mb = 650` under `[hassette.database]` before you upgrade to keep them.
 
 ## Reloads Load Helper Edits and Restart Every App That Uses Them
 
@@ -130,7 +130,7 @@ This applies when upgrading from 0.72 or earlier. **Reload**, `hassette app relo
 
 This applies when upgrading from 0.72 or earlier, to code that calls `self.hassette.app_handler`.
 
-- **`force_reload`** is gone from `start_app()`, `reload_app()` and `reload_instance()`. A call that still passes it raises `TypeError`. Remove the argument. To load edited code, use [Reload changed](../web-ui/manage-apps.md#reload-changed).
+- **`force_reload`** is gone from `start_app()`, `reload_app()` and `reload_instance()`. A call that still passes it raises `TypeError`. Remove the argument. To load edited code, call `await self.hassette.app_handler.reload_changed()`, or use [Reload changed](../web-ui/manage-apps.md#reload-changed).
 - **Lifecycle hooks** such as `on_initialize` and `on_shutdown` can't start, stop or reload any app. The call now raises [`AppActionFromHookError`][hassette.exceptions.AppActionFromHookError]. Make the call [from an event handler or a scheduled job](../core-concepts/apps/lifecycle.md#app-actions-from-a-hook) instead.
 
 ## A Disabled App You Started Shows What It Is Doing
@@ -223,9 +223,9 @@ This applies when upgrading from 0.72 or earlier, to code that reads log lines f
 
 Lines stored before the upgrade keep the stack in `message`, and their `stack` is empty.
 
-## Settings From the Environment Are Shown Unless They Are `SecretStr`
+## Settings From the Environment Are Shown Unless They Are `SecretStr` {#settings-from-the-environment}
 
-This applies when upgrading from 0.72 or earlier. The **Config** tab, `GET /api/apps/{key}/config` and `hassette app config` now show the value of every field a running app declares. That includes values from environment variables and `.env` files, which they used to leave out. Anyone who can sign in to Hassette can read them.
+This applies when upgrading from 0.72 or earlier. The **Config** tab, `GET /api/apps/{key}/config` and `hassette app config` now show the value of every field a running app declares. That includes values an app reads from its own environment variables and `.env` files, which they used to leave out. Anyone who can open Hassette's web UI or API can read them.
 
 Only [secret types](../core-concepts/apps/index.md#secret-fields) are hidden. Before you upgrade, check each `AppConfig` for these two:
 

@@ -206,6 +206,8 @@ hassette run --app kitchen_lights,porch_motion
 
 Nothing in the source changes, so there is nothing to remember to remove before deploying. The flag is honored in production mode as well — typing it is an explicit choice, made once, for one process. A key that matches no enabled app is reported as an error and matches nothing, so a typo starts no apps rather than silently starting all of them.
 
+`only_apps = ["kitchen_lights"]` under `[hassette]` in `hassette.toml` does the same, and a [config reload](../configuration/index.md#what-a-reload-applies) applies an edit to it.
+
 ## Broadcasting Between Apps
 
 [`self.bus.emit()`](../bus/index.md) broadcasts an in-process event to all apps subscribed to a given topic. The event never reaches Home Assistant and is not persisted across restarts.
