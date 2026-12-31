@@ -6,7 +6,7 @@ import time
 import traceback
 import typing
 from collections.abc import Awaitable, Callable, Coroutine
-from dataclasses import asdict, fields
+from dataclasses import fields
 from typing import ClassVar
 
 import structlog.contextvars
@@ -367,7 +367,10 @@ class CommandExecutor(Service):
         tokens = ExecutionTokens(
             execution_id=CURRENT_EXECUTION_ID.set(execution_id), marker=CURRENT_EXECUTION.set(marker)
         )
-        structlog.contextvars.bind_contextvars(**asdict(context))
+        # Not asdict(), which deep-copies any value that isn't a plain builtin, such as a mock.
+        structlog.contextvars.bind_contextvars(
+            **{field.name: getattr(context, field.name) for field in fields(context)}
+        )
         self.bound_executions += 1
         return execution_id, tokens
 
