@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { DiagnosticsHistory } from "@/api/endpoints";
-import { createDiagnosticsHistory } from "@/test/factories";
+import { createConnectionOutage as lost, createDiagnosticsHistory } from "@/test/factories";
 
 import { latestOutage, OUTAGE_MIN_SECONDS, outageText } from "./outage";
 
@@ -11,15 +11,6 @@ const restart = (ts: number, down_seconds: number | null) => ({
   ts,
   session_id: ts,
   down_seconds,
-});
-type Lost = DiagnosticsHistory["outages"][number];
-const lost = (ended_ts: number, duration_seconds: number, overrides: Partial<Lost> = {}): Lost => ({
-  started_ts: ended_ts - duration_seconds,
-  ended_ts,
-  duration_seconds,
-  ending: "reconnected",
-  rows_missing: false,
-  ...overrides,
 });
 const latest = (overrides: Partial<DiagnosticsHistory>) => latestOutage(createDiagnosticsHistory(overrides));
 
@@ -31,7 +22,7 @@ describe("latestOutage", () => {
       restart(2000, OUTAGE_MIN_SECONDS),
       restart(1000, OUTAGE_MIN_SECONDS * 2),
     ];
-    expect(latest({ restarts })).toEqual({ what: "hassette", from: 2000 - OUTAGE_MIN_SECONDS, to: 2000 });
+    expect(latest({ restarts })).toEqual({ what: "hassetteDown", from: 2000 - OUTAGE_MIN_SECONDS, to: 2000 });
   });
 
   it("is null when every stop and lost connection was short", () => {
@@ -41,13 +32,17 @@ describe("latestOutage", () => {
 
   it("counts a long loss of Home Assistant the same", () => {
     const outages = [lost(3000, 6), lost(2000, OUTAGE_MIN_SECONDS)];
-    expect(latest({ outages })).toEqual({ what: "homeAssistant", from: 2000 - OUTAGE_MIN_SECONDS, to: 2000 });
+    expect(latest({ outages })).toMatchObject({
+      what: "homeAssistantLost",
+      from: 2000 - OUTAGE_MIN_SECONDS,
+      to: 2000,
+    });
   });
 
   it("is whichever of the two ended last", () => {
     const restarts = [restart(2000, OUTAGE_MIN_SECONDS)];
-    expect(latest({ restarts, outages: [lost(3000, OUTAGE_MIN_SECONDS)] })?.what).toBe("homeAssistant");
-    expect(latest({ restarts, outages: [lost(1000, OUTAGE_MIN_SECONDS)] })?.what).toBe("hassette");
+    expect(latest({ restarts, outages: [lost(3000, OUTAGE_MIN_SECONDS)] })?.what).toBe("homeAssistantLost");
+    expect(latest({ restarts, outages: [lost(1000, OUTAGE_MIN_SECONDS)] })?.what).toBe("hassetteDown");
   });
 
   it("leaves out a loss that is still going, and one of unknown length", () => {
@@ -61,13 +56,24 @@ describe("outageText", () => {
   const nowMs = at(30, 17) * 1000;
 
   it("gives only times for one that was all today", () => {
-    expect(outageText({ what: "hassette", from: at(30, 3, 28), to: at(30, 13, 59) }, nowMs)).toBe(
+    expect(outageText({ what: "hassetteDown", from: at(30, 3, 28), to: at(30, 13, 59) }, nowMs)).toBe(
       "was down from 3:28 AM to 1:59 PM",
     );
   });
 
+  it("doesn't say Home Assistant came back when Hassette stopped first", () => {
+    const stopped = (from: number, to: number) =>
+      latest({ outages: [lost(to, to - from, { ending: "hassette_stopped" })] })!;
+    expect(outageText(stopped(at(30, 1, 10), at(30, 7, 20)), nowMs)).toBe(
+      "lost Home Assistant from 1:10 AM until it stopped at 7:20 AM",
+    );
+    expect(outageText(stopped(at(29, 22), at(30, 7)), nowMs)).toBe(
+      "lost Home Assistant from yesterday 10:00 PM until it stopped today 7:00 AM",
+    );
+  });
+
   it("names the days otherwise", () => {
-    expect(outageText({ what: "homeAssistant", from: at(29, 22), to: at(30, 7) }, nowMs)).toBe(
+    expect(outageText({ what: "homeAssistantLost", from: at(29, 22), to: at(30, 7) }, nowMs)).toBe(
       "lost Home Assistant from yesterday 10:00 PM to today 7:00 AM",
     );
   });

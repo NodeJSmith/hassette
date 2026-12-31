@@ -4,42 +4,54 @@ import type { DiagnosticsHistory } from "@/api/endpoints";
 
 import { clockTime, dayName, whenInSentence } from "./day-time";
 
-/** A stop or a lost connection shorter than this is an ordinary restart or update. */
+/** A stop shorter than this is an ordinary restart or update, and a lost connection this short a brief drop. */
 export const OUTAGE_MIN_SECONDS = 300;
 
-const OUTAGE_WORDS = {
-  hassette: { happened: "was down", missed: "Handlers and jobs didn’t run" },
-  homeAssistant: { happened: "lost Home Assistant", missed: "Handlers didn’t see what changed in Home Assistant" },
+/** What apps missed, for a sentence to finish: "Handlers and jobs didn’t run during that time." */
+export const MISSED = {
+  hassetteDown: "Handlers and jobs didn’t run",
+  homeAssistantLost: "Handlers didn’t see what changed in Home Assistant",
 };
 
 export interface Outage {
-  what: keyof typeof OUTAGE_WORDS;
+  what: keyof typeof MISSED;
   from: number;
+  /** When it ended. For "homeAssistantLost" with `untilStopped`, that's when Hassette stopped, with it still gone. */
   to: number;
+  untilStopped?: boolean;
 }
 
-/** The outage that ended last. One that is still going isn't here: every page already says it can't reach Home Assistant. */
-export function latestOutage({ restarts, outages }: DiagnosticsHistory): Outage | null {
-  const ended: Outage[] = [
-    ...restarts.map(({ ts, down_seconds }) => ({ what: "hassette" as const, from: ts - (down_seconds ?? 0), to: ts })),
-    // One with rows missing has no known length, so there's no telling whether it was long.
-    ...outages.flatMap(({ started_ts, ended_ts, rows_missing }) =>
-      typeof ended_ts === "number" && !rows_missing
-        ? [{ what: "homeAssistant" as const, from: started_ts, to: ended_ts }]
+/** The latest outage of either kind. One that is still going isn't here: every page already says so. */
+export function latestOutage({ restarts, outages: lostConnections }: DiagnosticsHistory): Outage | null {
+  const long = (seconds: number | null | undefined) => (seconds ?? 0) >= OUTAGE_MIN_SECONDS;
+  const found: Outage[] = [
+    ...restarts
+      .filter(({ down_seconds }) => long(down_seconds))
+      .map(({ ts, down_seconds }) => ({ what: "hassetteDown" as const, from: ts - (down_seconds ?? 0), to: ts })),
+    ...lostConnections.flatMap(({ started_ts, ended_ts, duration_seconds, ending }) =>
+      long(duration_seconds) && typeof ended_ts === "number"
+        ? [
+            {
+              what: "homeAssistantLost" as const,
+              from: started_ts,
+              to: ended_ts,
+              untilStopped: ending === "hassette_stopped",
+            },
+          ]
         : [],
     ),
   ];
-  const [latest] = ended.filter(({ from, to }) => to - from >= OUTAGE_MIN_SECONDS).sort((a, b) => b.to - a.to);
-  return latest ?? null;
+  return found.sort((a, b) => b.to - a.to)[0] ?? null;
 }
 
-/** What apps missed during one, to end with "." or "during that time." */
-export function missedText({ what }: Outage): string {
-  return OUTAGE_WORDS[what].missed;
-}
-
-/** "was down from 3:28 AM to 1:59 PM", with the days when it wasn't all today. */
-export function outageText({ what, from, to }: Outage, nowMs: number): string {
-  const time = (ts: number) => (dayName(from, nowMs) === "Today" ? clockTime(ts) : whenInSentence(ts, nowMs));
-  return `${OUTAGE_WORDS[what].happened} from ${time(from)} to ${time(to)}`;
+/**
+ * What happened to Hassette, for after its name: "was down from 3:28 AM to 1:59 PM", with the days when it wasn't all
+ * today.
+ */
+export function outageText({ what, from, to, untilStopped }: Outage, nowMs: number): string {
+  const today = dayName(from, nowMs) === "Today";
+  const time = (ts: number) => (today ? clockTime(ts) : whenInSentence(ts, nowMs));
+  const happened = what === "hassetteDown" ? "was down" : "lost Home Assistant";
+  const end = untilStopped ? `until it stopped ${today ? "at " : ""}${time(to)}` : `to ${time(to)}`;
+  return `${happened} from ${time(from)} ${end}`;
 }

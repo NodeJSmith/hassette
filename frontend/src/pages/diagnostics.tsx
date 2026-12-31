@@ -19,7 +19,7 @@ import { useAppStore } from "@/state/store";
 import { DIAGNOSTICS_PATH } from "@/utils/app-routes";
 import { clockTime, dayAtTime } from "@/utils/day-time";
 import { MS_PER_SECOND } from "@/utils/format";
-import { latestOutage, missedText, outageText } from "@/utils/outage";
+import { latestOutage, MISSED, outageText } from "@/utils/outage";
 import { toggled } from "@/utils/toggle";
 
 type DiagnosticsTab = "overview" | "details";
@@ -71,8 +71,8 @@ export function DiagnosticsPage() {
 
   const startedAt =
     restartEpochSeconds ?? (status ? data.statusUpdatedAt / MS_PER_SECOND - status.uptime_seconds : null);
-  const outages = history?.outages ?? [];
-  const outage = history && latestOutage(history);
+  const lostConnections = history?.outages ?? [];
+  const missedSpell = history && latestOutage(history);
   const healthInput = {
     services: data.services,
     homeAssistantConnected: status?.websocket_connected ?? null,
@@ -80,10 +80,10 @@ export function DiagnosticsPage() {
     appsReleased: status?.bootstrap_released ?? true,
     logPersistenceActive: status?.log_persistence_active ?? true,
     historyUnreadable: data.historyUnreadable,
-    disconnectedSince: outages.find((outage) => outage.ending === "still_down")?.started_ts ?? null,
+    disconnectedSince: lostConnections.find((lost) => lost.ending === "still_down")?.started_ts ?? null,
     // A reconnect from before this run says nothing about how long this one has been connected.
     connectedSince:
-      outages.find((outage) => outage.ending === "reconnected" && (outage.ended_ts ?? 0) >= (startedAt ?? 0))
+      lostConnections.find((lost) => lost.ending === "reconnected" && (lost.ended_ts ?? 0) >= (startedAt ?? 0))
         ?.ended_ts ?? null,
     counters: counters ?? [],
     range,
@@ -97,7 +97,8 @@ export function DiagnosticsPage() {
       connection,
       statusError: data.statusError,
       calm: history ? calmDetail(history, range, data.sinceRestart) : "",
-      outage: readable && outage ? { text: outageText(outage, nowMs), missed: missedText(outage) } : null,
+      outage:
+        readable && missedSpell ? { text: outageText(missedSpell, nowMs), missed: MISSED[missedSpell.what] } : null,
     },
     parts,
   );

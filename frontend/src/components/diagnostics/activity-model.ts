@@ -4,6 +4,7 @@ import type { DiagnosticsHistory, Freeze } from "@/api/endpoints";
 import { clockTime } from "@/utils/day-time";
 import { nameList } from "@/utils/format";
 import { type HassettePart, ifBroken } from "@/utils/hassette-parts";
+import { MISSED } from "@/utils/outage";
 import { fileName } from "@/utils/setting-value";
 
 import { type CounterRow, losses } from "./counters-model";
@@ -40,8 +41,8 @@ function restartEntries(restarts: DiagnosticsHistory["restarts"]): ActivityEntry
     const down = restart.down_seconds;
     const length = down === null || down === undefined ? null : lengthText(down);
     const missed = length
-      ? "Handlers and jobs didn’t run during that time."
-      : "Handlers and jobs didn’t run while Hassette was down.";
+      ? `${MISSED.hassetteDown} during that time.`
+      : `${MISSED.hassetteDown} while Hassette was down.`;
     return {
       key: `restart-${restart.session_id}`,
       ts: restart.ts,
@@ -59,8 +60,8 @@ function outageEntries(outages: DiagnosticsHistory["outages"]): ActivityEntry[] 
     const length = typeof outage.duration_seconds === "number" ? lengthText(outage.duration_seconds) : null;
     let text = length ? `Lost the connection for ${length}` : "Lost the connection";
     let meaning = length
-      ? "Handlers didn’t see anything that changed in Home Assistant during that time."
-      : "Handlers didn’t see what changed in Home Assistant during that time. How long that was wasn’t recorded.";
+      ? `${MISSED.homeAssistantLost} during that time.`
+      : `${MISSED.homeAssistantLost} during that time. How long that was wasn’t recorded.`;
     if (outage.ending === "still_down") {
       text = "Lost the connection, and it isn’t back yet";
       meaning = "Handlers haven’t seen anything that changed in Home Assistant since then.";

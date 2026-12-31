@@ -2,7 +2,12 @@ import { act, fireEvent, waitFor } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
 import { beforeEach, describe, expect, it } from "vitest";
 
-import { createDiagnosticsHistory, createServiceInfo, createSystemStatus } from "../test/factories";
+import {
+  createConnectionOutage,
+  createDiagnosticsHistory,
+  createServiceInfo,
+  createSystemStatus,
+} from "../test/factories";
 import { createTestQueryClient } from "../test/query-test-utils";
 import { renderWithAppState } from "../test/render-helpers";
 import { server } from "../test/server";
@@ -99,14 +104,7 @@ describe("DiagnosticsPage", () => {
   });
 
   it("says in the headline that Home Assistant was lost for a while", async () => {
-    const ended_ts = Date.now() / 1000;
-    const outage = {
-      started_ts: ended_ts - OUTAGE_MIN_SECONDS,
-      ended_ts,
-      duration_seconds: OUTAGE_MIN_SECONDS,
-      ending: "reconnected" as const,
-      rows_missing: false,
-    };
+    const outage = createConnectionOutage(Date.now() / 1000, OUTAGE_MIN_SECONDS);
     server.use(
       http.get("/api/diagnostics/history", () => HttpResponse.json(createDiagnosticsHistory({ outages: [outage] }))),
     );

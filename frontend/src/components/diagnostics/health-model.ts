@@ -45,7 +45,7 @@ export interface HealthInput {
   logPersistenceActive: boolean;
   /** The database can't be read, whatever the service's own status says. */
   historyUnreadable: boolean;
-  /** When the outage that is still going began. */
+  /** When the lost connection that is still going began. */
   disconnectedSince: number | null;
   /** When the latest one ended. */
   connectedSince: number | null;
@@ -154,10 +154,7 @@ export interface HeadlineInput extends HealthInput {
   statusError: string | null;
   /** The calm sentence about the range, when the history could be read. */
   calm: string;
-  /**
-   * When Hassette was down, or had lost Home Assistant, for a while in the range: "was down from 3:28 AM to 1:59 PM",
-   * and what apps missed.
-   */
+  /** The latest while in the range when Hassette was down or had lost Home Assistant: `outageText` and `MISSED`. */
   outage: { text: string; missed: string } | null;
 }
 

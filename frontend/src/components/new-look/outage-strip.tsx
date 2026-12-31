@@ -6,7 +6,7 @@ import { useScopedQuery } from "@/hooks/use-scoped-query";
 import { queryKeys } from "@/lib/query-keys";
 import { useAppStore } from "@/state/store";
 import { DIAGNOSTICS_PATH } from "@/utils/app-routes";
-import { latestOutage, missedText, outageText } from "@/utils/outage";
+import { latestOutage, MISSED, outageText } from "@/utils/outage";
 
 import { TEXT_LINK_CLASS } from "./text-link";
 
@@ -29,7 +29,7 @@ export function OutageStrip({ nowMs }: { nowMs: number }) {
       data-testid="outage"
     >
       <p className="m-0">
-        <b className="font-semibold">Hassette {outageText(outage, nowMs)}.</b> {missedText(outage)}.
+        <b className="font-semibold">Hassette {outageText(outage, nowMs)}.</b> {MISSED[outage.what]}.
       </p>
       <Link href={href} className={TEXT_LINK_CLASS}>
         See details

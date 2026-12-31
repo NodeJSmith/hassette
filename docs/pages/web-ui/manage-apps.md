@@ -12,7 +12,7 @@ The headline says how many apps have problems and names up to five, each with a 
 
 An app has a problem when a run failed or timed out, or a call to Home Assistant was refused, got no answer or was never sent. These count over the time range picked at the top of the screen. An app that failed to start, is blocked, or [needs a restart](../operating/index.md#instances-that-need-a-restart) has a problem in any range. A failure or refused call from an app or instance that has since been stopped doesn't count, but its row still mentions it.
 
-If Hassette was down for five minutes or more in the time range, a line under the headline says from when to when. Handlers and jobs didn't run during that time. Losing the connection to Home Assistant for that long gets the same line once it's back. Jobs still ran then, but handlers didn't see what changed. If there were several, the line is about the latest.
+If Hassette was down for five minutes or more in the time range, a line under the headline says from when to when. Handlers and jobs didn't run during that time. Losing the connection to Home Assistant for that long gets the same line once the connection is back, or after Hassette restarts. Jobs still ran then, but handlers didn't see what changed. If there were several, the line is about the latest.
 
 ### Read the list
 

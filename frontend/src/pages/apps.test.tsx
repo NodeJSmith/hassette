@@ -10,6 +10,7 @@ import {
   createAppGridEntry,
   createAppGridResponse,
   createAppRun,
+  createConnectionOutage,
   createDiagnosticsHistory,
   createExecution,
   createGridEntryFor,
@@ -205,7 +206,7 @@ describe("AppsPage", () => {
     });
   });
 
-  describe("after Hassette was down", () => {
+  describe("after a long outage", () => {
     const serveRestart = (down_seconds: number) =>
       server.use(
         http.get("/api/diagnostics/history", () =>
@@ -227,24 +228,10 @@ describe("AppsPage", () => {
     });
 
     it("says how long Home Assistant was lost, once it's back", async () => {
-      let ending: "still_down" | "reconnected" = "still_down";
-      const now = Date.now() / 1000;
+      const back = createConnectionOutage(Date.now() / 1000, OUTAGE_MIN_SECONDS);
+      let lost: typeof back = { ...back, ending: "still_down", ended_ts: null };
       server.use(
-        http.get("/api/diagnostics/history", () =>
-          HttpResponse.json(
-            createDiagnosticsHistory({
-              outages: [
-                {
-                  started_ts: now - OUTAGE_MIN_SECONDS,
-                  ended_ts: ending === "reconnected" ? now : null,
-                  duration_seconds: OUTAGE_MIN_SECONDS,
-                  ending,
-                  rows_missing: false,
-                },
-              ],
-            }),
-          ),
-        ),
+        http.get("/api/diagnostics/history", () => HttpResponse.json(createDiagnosticsHistory({ outages: [lost] }))),
       );
       serveApps(createGridEntryFor("a"));
       const queryClient = createTestQueryClient();
@@ -256,7 +243,7 @@ describe("AppsPage", () => {
       await vi.waitFor(() => expect(queryClient.isFetching()).toBe(0));
       expect(queryByTestId("outage")).toBeNull();
 
-      ending = "reconnected";
+      lost = back;
       await act(() => queryClient.invalidateQueries({ queryKey: queryKeys.outages() }));
       expect((await findByTestId("outage")).textContent).toMatch(
         /^Hassette lost Home Assistant from .+ to .+M\. Handlers didn’t see what changed in Home Assistant\./,
