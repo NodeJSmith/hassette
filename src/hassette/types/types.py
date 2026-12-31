@@ -39,7 +39,7 @@ if TYPE_CHECKING:
     from hassette.models.states.base import BaseState
     from hassette.scheduler.classes import Job
     from hassette.scheduler.error_context import SchedulerErrorContext
-    from hassette.scheduler.triggers import _WaitingSentinel
+    from hassette.scheduler.triggers import WaitingSentinel
     from hassette.task_bucket import TaskBucket
 
 
@@ -80,12 +80,12 @@ IfExistsPolicy: TypeAlias = Literal["error", "skip", "replace"]
 """Collision policy for listener/job registration when a matching name already exists."""
 
 BlockingAttributionReason: TypeAlias = Literal["attributed", "framework", "displaced"]
-"""Why a blocking event's ``app_key`` is what it is. All non-``"attributed"`` reasons have a NULL
-``app_key``. ``"attributed"`` — the named app's task was the one frozen on / calling from the loop.
-``"framework"`` — no app execution was responsible: Tier 2 had no marker bound (a genuine
-framework/library call), or Tier 1 found the loop running its own machinery with no task in flight
-(e.g. idle in ``select()``). ``"displaced"`` — an execution was bound but a *different* task was
-frozen/calling, so the app_key was withheld rather than blaming the most-recently-bound app."""
+"""Why a blocking event's ``app_key`` is what it is. Every other reason leaves ``app_key`` NULL.
+
+- ``"attributed"``: a handler, a job or a lifecycle hook made the call or froze the loop, or a task it started did.
+- ``"framework"``: Tier 2 intercepted a call outside all of those, or Tier 1 found the loop frozen with no task
+  running. A callback runs in no task, so Tier 1 says this even when an app scheduled the callback.
+- ``"displaced"``: Tier 1 only. A task belonging to no app froze the loop while a handler or job was running."""
 
 
 def is_framework_key(app_key: str | None) -> bool:
@@ -173,13 +173,13 @@ class TriggerProtocol(Protocol):
     implementations may declare a narrower return type.
     """
 
-    def first_run_time(self, current_time: ZonedDateTime) -> "ZonedDateTime | _WaitingSentinel":
+    def first_run_time(self, current_time: ZonedDateTime) -> "ZonedDateTime | WaitingSentinel":
         """Return the first scheduled run time at or after current_time."""
         ...
 
     def next_run_time(
         self, previous_run: ZonedDateTime, current_time: ZonedDateTime
-    ) -> "ZonedDateTime | _WaitingSentinel | None":
+    ) -> "ZonedDateTime | WaitingSentinel | None":
         """Return the next run time after previous_run, or None for one-shot triggers."""
         ...
 
@@ -226,7 +226,7 @@ class SchedulerServiceProtocol(Protocol):
         """Build the job's registration record; raises before any state changes when a description raises."""
         ...
 
-    async def reschedule_job(self, job: "Job", result: "ZonedDateTime | _WaitingSentinel") -> None:
+    async def reschedule_job(self, job: "Job", result: "ZonedDateTime | WaitingSentinel") -> None:
         """Move a registered job to a new run time, or into or out of the WAITING state, keeping its registration."""
         ...
 

@@ -8,7 +8,7 @@ from hassette.events import RawStateChangeEvent
 from hassette.types.types import IfExistsPolicy
 
 from .classes import Job
-from .triggers import WAITING, EntityTime, _WaitingSentinel
+from .triggers import WAITING, EntityTime, WaitingSentinel
 
 if typing.TYPE_CHECKING:
     from whenever import ZonedDateTime
@@ -202,10 +202,10 @@ class SchedulerJobManagementMixin:
         next_run = trigger.resolve_from_state(new_state, self.hassette.clock.now())
         await self._move_entity_time_job(job, WAITING if next_run is None else next_run)
 
-    async def _move_entity_time_job(self, job: "Job", next_run: "ZonedDateTime | _WaitingSentinel") -> None:
+    async def _move_entity_time_job(self, job: "Job", next_run: "ZonedDateTime | WaitingSentinel") -> None:
         """Move ``job`` to ``next_run``, or park it as ``WAITING`` with its watcher kept; a no-op if unchanged."""
         # isinstance (not `is WAITING`) so pyright narrows next_run to ZonedDateTime in the elif.
-        if isinstance(next_run, _WaitingSentinel):
+        if isinstance(next_run, WaitingSentinel):
             if job.schedule_status is not ScheduleStatus.WAITING:
                 await self.hassette.scheduler_service.reschedule_job(job, next_run)
         elif next_run != job.next_run:

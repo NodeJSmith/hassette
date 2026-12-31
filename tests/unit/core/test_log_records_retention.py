@@ -11,7 +11,7 @@ import pytest
 
 from hassette.const.misc import SECONDS_PER_DAY
 from hassette.core.database import retention as database_retention
-from hassette.core.database.retention_targets import _RETENTION_TABLES, RetentionTarget  # pyright: ignore[reportPrivateUsage]
+from hassette.core.database.retention_targets import RETENTION_TABLES, RetentionTarget
 from hassette.core.database.service import DatabaseService
 from hassette.logging_ import LogPersistenceHandler
 from hassette.pipeline_counters import PipelineCounter, PipelineCounters
@@ -75,12 +75,12 @@ class TestRetentionCleanup:
             visited.append(target.label)
             return database_retention.TargetDeleteResult(0)
 
-        monkeypatch.setattr(database_retention, "_RETENTION_TABLES", list(reversed(_RETENTION_TABLES)))
+        monkeypatch.setattr(database_retention, "RETENTION_TABLES", list(reversed(RETENTION_TABLES)))
         monkeypatch.setattr(retention_service, "_delete_target_batched", record_visit)
 
         await retention_service._do_run_retention_cleanup()  # pyright: ignore[reportPrivateUsage]
 
-        priorities = {t.label: t.priority for t in _RETENTION_TABLES}
+        priorities = {t.label: t.priority for t in RETENTION_TABLES}
         assert sorted(visited) == sorted(priorities)
         assert [priorities[label] for label in visited] == sorted(priorities.values())
         assert visited[0] == "debug log records"
@@ -221,7 +221,7 @@ class TestRetentionCleanup:
         retention_service: DatabaseService,
         monkeypatch: pytest.MonkeyPatch,
     ) -> None:
-        """Parent-guard deletes run only when every _RETENTION_TABLES target succeeded; a run resets the skip streak."""
+        """Parent-guard deletes run only when every RETENTION_TABLES target succeeded; a run resets the skip streak."""
         old_retired = time.time() - (10 * SECONDS_PER_DAY)
 
         async def insert_retired_listener(name: str) -> int:
@@ -262,7 +262,7 @@ class TestRetentionCleanup:
         back, logged individually, and also folded into the aggregate "Retention cleanup
         summary" line — not left visible only in its own separate log line.
 
-        Regression test: every _RETENTION_TABLES target succeeds this cycle (no rows to touch),
+        Regression test: every RETENTION_TABLES target succeeds this cycle (no rows to touch),
         so the parent-guard actually runs; only its own DELETE is made to fail.
         """
         monkeypatch.setattr(db, "execute", make_failing_execute(db, "DELETE FROM listeners"))

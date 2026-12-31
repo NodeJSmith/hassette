@@ -152,16 +152,15 @@ export function TargetCallList({ wanted, appNames, name, nowMs, refresh, hideEmp
     refresh.maxWaitMs,
   );
 
-  if (error) {
-    return (
-      <div className="mt-[22px]">
-        <ErrorAlert>Calls to {target ? targetName(target, name) : "entities"} couldn't be read.</ErrorAlert>
-      </div>
-    );
-  }
-  if (!data) return target && <Spinner />;
+  const readError = error && (
+    <div className="mt-[22px]">
+      <ErrorAlert>Calls to {target ? targetName(target, name) : "entities"} couldn't be read.</ErrorAlert>
+    </div>
+  );
+  if (!data) return readError || (target && <Spinner />);
   const { found, range } = data;
   if (found.calls.length === 0) {
+    if (readError) return readError;
     if (target) return <NothingMatches>{`No calls to ${targetName(target, name)} ${range}`}</NothingMatches>;
     // The answer to an earlier search says nothing about this one.
     if (hideEmpty || isPlaceholderData) return null;
@@ -174,6 +173,7 @@ export function TargetCallList({ wanted, appNames, name, nowMs, refresh, hideEmp
 
   return (
     <section data-testid="target-calls">
+      {readError}
       <DayHeading>{heading(found, data.request, range)}</DayHeading>
       <Panel>
         {found.calls.map((entry) => (

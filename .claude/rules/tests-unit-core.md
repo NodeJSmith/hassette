@@ -56,7 +56,7 @@ to keep its generic `db` fixture name out of the directory-wide namespace.
 - `make_execute_job_cmd(**kw)` — `MagicMock` spec'd to `ExecuteJob` for executor tests
 - `make_bus_service(**kw)`, `make_scheduler_service(**kw)` — service instances bypassing `Resource.__init__`
 - `make_blocking_io_hassette(**kw)` — minimal mock Hassette for watchdog and monkeypatch guard tests
-- `make_marker_executor(**kw)` — mock executor with `ExecutionMarker` on `current_execution`
+- `make_marker_executor(**kw)` — mock executor, with an execution of `app_key` made current; use the `restore_current_execution` fixture alongside it
 - `assert_listener_count(db, listener_id, expected, message)` — assert the number of `listeners` rows with that id
 - `fetch_listener_field(db, listener_id, field)` — read one column from a `listeners` row
 - `assert_job_count(db, job_id, expected, message)` — assert the number of `scheduled_jobs` rows with that id

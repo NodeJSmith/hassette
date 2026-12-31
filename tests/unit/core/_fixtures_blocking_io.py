@@ -1,9 +1,11 @@
 """Blocking-IO watchdog and monkeypatch-guard mock factories for tests/unit/core/."""
 
-import asyncio
-import time
+from collections.abc import Iterator
 from unittest.mock import MagicMock
 
+import pytest
+
+from hassette.context import CURRENT_EXECUTION, use
 from hassette.core.execution_context import ExecutionMarker
 from hassette.types.enums import BlockingIOBehavior
 
@@ -38,27 +40,20 @@ def make_blocking_io_hassette(
     return h
 
 
-def make_marker_executor(
-    *,
-    app_key: str | None = "test_app",
-    stamp_task_id: bool = False,
-    execution_id: str = "exec-test",
-) -> MagicMock:
-    """Build a mock executor with an ExecutionMarker on current_execution.
+def make_marker_executor(*, app_key: str | None = "test_app", execution_id: str = "exec-test") -> MagicMock:
+    """Build a mock executor and make an execution of ``app_key`` current, as ``bind_execution_context`` does.
 
-    For watchdog tests, pass stamp_task_id=True to attribute blocks to the current task.
-    For monkeypatch tests, pass instance_name to identify the app instance.
+    Modules that call this use the ``restore_current_execution`` fixture.
     """
+    marker = ExecutionMarker(app_key=app_key, instance_name=None, execution_id=execution_id)
+    CURRENT_EXECUTION.set(marker)
     executor = MagicMock()
-    task_id = None
-    if stamp_task_id:
-        task = asyncio.current_task()
-        task_id = id(task) if task is not None else None
-    executor.current_execution = ExecutionMarker(
-        app_key=app_key,
-        instance_name=None,
-        execution_id=execution_id,
-        started_at=time.monotonic(),
-        task_id=task_id,
-    )
+    executor.bound_executions = 1
     return executor
+
+
+@pytest.fixture
+def restore_current_execution() -> Iterator[None]:
+    """Undo ``make_marker_executor``'s context change for the next test."""
+    with use(CURRENT_EXECUTION, None):
+        yield

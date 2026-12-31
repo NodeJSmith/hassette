@@ -66,7 +66,6 @@ from .state_proxy import StateProxy
 from .sync_executor import SyncExecutor
 from .sync_executor_service import SyncExecutorService
 from .web_api_service import WebApiService
-from .web_ui_watcher import WebUiWatcherService
 from .websocket.service import WebsocketService
 
 if typing.TYPE_CHECKING:
@@ -160,7 +159,6 @@ class Hassette(HassetteAccessorsMixin, Resource):
         self._session_manager = self._build_session_manager()
         self._websocket_service = self._build_websocket_service()
         self._file_watcher = self._build_file_watcher()
-        self._web_ui_watcher = self._build_web_ui_watcher()
         self._api_service = self._build_api_resource()
         self._state_proxy = self._build_state_proxy()
         self._app_bootstrap_coordinator = self.add_child(AppBootstrapCoordinator)
@@ -224,9 +222,6 @@ class Hassette(HassetteAccessorsMixin, Resource):
 
     def _build_file_watcher(self) -> FileWatcherService:
         return self.add_child(FileWatcherService)
-
-    def _build_web_ui_watcher(self) -> WebUiWatcherService:
-        return self.add_child(WebUiWatcherService)
 
     def _build_api_resource(self) -> ApiResource:
         return self.add_child(ApiResource)
@@ -331,7 +326,7 @@ class Hassette(HassetteAccessorsMixin, Resource):
         loop_thread_id = threading.get_ident()
 
         # Install Tier 1 loop-responsiveness watchdog after the loop thread id is captured.
-        # Gated on watchdog_enabled (default True); the executor provides marker attribution.
+        # Gated on watchdog_enabled (default True); the executor says whether a stall no app caused is recorded.
         if self.config.blocking_io.watchdog_enabled:
             loop = self.loop
             self._loop_watchdog = LoopWatchdog(

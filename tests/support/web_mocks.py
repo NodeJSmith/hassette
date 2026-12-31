@@ -148,7 +148,6 @@ def wire_config(
     # web_api group
     config.web_api.run = run_web_api
     config.web_api.run_ui = run_web_ui
-    config.web_api.ui_hot_reload = False
     config.web_api.host = STUB_HOST
     config.web_api.port = DEFAULT_WEB_API_PORT
     config.web_api.cors_origins = cors_origins
@@ -184,7 +183,6 @@ def wire_config(
         "web_api": {
             "run": run_web_api,
             "run_ui": run_web_ui,
-            "ui_hot_reload": False,
             "host": STUB_HOST,
             "port": DEFAULT_WEB_API_PORT,
             "cors_origins": list(cors_origins),

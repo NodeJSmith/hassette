@@ -209,11 +209,10 @@ function LastRun({ status, run, lastRunsFailed, name, allInstances }: LastRunPro
   if (allSkipped) return "Skipped";
   const only = allInstances && problemInstances.length === 1 ? problemInstances[0] : null;
   let called: ReactNode = null;
-  if (lastRunsFailed) called = "Couldn't read the runs";
-  else if (run) {
+  if (run) {
     const { calls, call_count: count } = run;
     called = count > 0 ? <Called calls={calls} callCount={count} name={name} startsLine /> : "No calls";
-  }
+  } else if (lastRunsFailed) called = "Couldn't read the runs";
   return (
     <>
       {failed > 0 && <Problem tone="bad">{pluralize(failed, "run")} failed</Problem>}

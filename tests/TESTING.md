@@ -6,7 +6,7 @@
 tree through production's startup waves, and stops it through production's shutdown (spec 179). Doubles replace only
 the services that touch the outside world: the websocket (reports a connection), `ApiResource` (offline: state
 reads answer from the root's `fake_states`, other reads answer empty, writes raise `OfflineHomeAssistantError`), the database, command executor and session manager (persist
-nothing), the web API service (no port bound), and the file and web-UI watchers. The doubles live in `src/hassette/testing/_harness_resources.py`.
+nothing), the web API service (no port bound), and the file watcher. The doubles live in `src/hassette/testing/_harness_resources.py`.
 
 ```python
 from hassette.testing import HassetteHarness

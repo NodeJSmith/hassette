@@ -34,10 +34,9 @@ from hassette.core.runtime_query_service import RuntimeQueryService
 from hassette.core.scheduler_service import SchedulerService
 from hassette.core.state_proxy import StateProxy
 from hassette.core.web_api_service import WebApiService
-from hassette.core.web_ui_watcher import WebUiWatcherService
 from hassette.core.websocket.service import WebsocketService
 from hassette.resources.base import Resource
-from hassette.scheduler.job_queue import _ScheduledJobQueue
+from hassette.scheduler.job_queue import ScheduledJobQueue
 from hassette.scheduler.scheduler import Scheduler
 from hassette.state_manager.state_manager import StateManager
 from hassette.task_bucket.task_bucket import TaskBucket
@@ -81,9 +80,8 @@ OVERRIDE_CASES = [
     (TelemetryQueryService, "web_api"),
     (SessionManager, "database_service"),
     (EventStreamService, "bus_service"),
-    (WebUiWatcherService, "file_watcher"),
     (StateManager, "state_proxy"),
-    (_ScheduledJobQueue, "scheduler_service"),
+    (ScheduledJobQueue, "scheduler_service"),
     # App-owned resources (currently cross-bind to service-level, see #462)
     (Bus, "bus_service"),
     (Scheduler, "scheduler_service"),

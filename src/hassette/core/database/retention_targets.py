@@ -1,8 +1,8 @@
 """Declarative registry of the tables managed by retention cleanup and the size failsafe.
 
 Two lists live here, and they differ only by :attr:`RetentionTarget.failsafe_exempt`:
-:data:`_RETENTION_TABLES` is the full set that age-based retention walks, and
-:data:`_FAILSAFE_TABLES` is the subset the size failsafe is allowed to delete from.
+:data:`RETENTION_TABLES` is the full set that age-based retention walks, and
+:data:`FAILSAFE_TABLES` is the subset the size failsafe is allowed to delete from.
 
 Targets may overlap: ``debug log records`` selects the DEBUG rows of ``log_records``, which the
 exempt ``log records`` target also covers. Both share ``log_retention_days``, so the overlap changes
@@ -135,7 +135,7 @@ class RetentionTarget:
     target."""
 
 
-_RETENTION_TABLES: list[RetentionTarget] = [
+RETENTION_TABLES: list[RetentionTarget] = [
     RetentionTarget(
         table="log_records",
         timestamp_col="timestamp",
@@ -207,8 +207,8 @@ _RETENTION_TABLES: list[RetentionTarget] = [
     ),
 ]
 
-_FAILSAFE_TABLES: list[RetentionTarget] = [t for t in _RETENTION_TABLES if not t.failsafe_exempt]
-"""Subset of :data:`_RETENTION_TABLES` the size failsafe may delete from, in the same order.
+FAILSAFE_TABLES: list[RetentionTarget] = [t for t in RETENTION_TABLES if not t.failsafe_exempt]
+"""Subset of :data:`RETENTION_TABLES` the size failsafe may delete from, in the same order.
 
 ``sessions`` is in neither list: age-based retention deletes it in the parent-guard phase
 (``DatabaseRetentionMixin._run_parent_guard_deletes``), and the size failsafe never reclaims it,

@@ -194,8 +194,8 @@ def pop_execution_record(executor: CommandExecutor) -> ExecutionRecord:
     Asserts the queue is non-empty and the entry is an ``ExecutionRecord`` so callers can go
     straight to the field they care about.
     """
-    assert not executor._write_queue.empty()
-    record = executor._write_queue.get_nowait()
+    assert not executor.record_queue.empty()
+    record = executor.record_queue.get_nowait()
     assert isinstance(record, ExecutionRecord)
     return record
 

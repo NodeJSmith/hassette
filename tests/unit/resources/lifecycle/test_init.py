@@ -27,7 +27,7 @@ from hassette.exceptions import LifecycleReentryError
 from hassette.resources.base import Resource
 from hassette.resources.lifecycle import handle_failed, handle_starting
 from hassette.resources.service import Service
-from hassette.scheduler.job_queue import _ScheduledJobQueue
+from hassette.scheduler.job_queue import ScheduledJobQueue
 from hassette.scheduler.scheduler import Scheduler
 from tests.support.helpers import HANG_GUARD_TIMEOUT_SECONDS
 from tests.support.mock_hassette import make_mock_hassette
@@ -39,7 +39,7 @@ from .conftest import SimpleParent, make_parent_with_child
 _init_order: list[str] = []
 
 
-LEAF_TYPES = ["Bus", "Scheduler", "Api", "ApiSyncFacade", "_ScheduledJobQueue"]
+LEAF_TYPES = ["Bus", "Scheduler", "Api", "ApiSyncFacade", "ScheduledJobQueue"]
 
 
 class InitTrackingChild(Resource):
@@ -244,8 +244,8 @@ def make_leaf(hassette, leaf_type: str) -> Resource:
     if leaf_type == "ApiSyncFacade":
         api = Api(hassette)
         return api.sync
-    if leaf_type == "_ScheduledJobQueue":
-        return _ScheduledJobQueue(hassette)
+    if leaf_type == "ScheduledJobQueue":
+        return ScheduledJobQueue(hassette)
     raise ValueError(f"Unknown leaf type: {leaf_type}")
 
 

@@ -10,7 +10,7 @@ import aiosqlite
 
 from hassette.const.misc import SECONDS_PER_DAY
 from hassette.core.database.retention_targets import (
-    _RETENTION_TABLES,
+    RETENTION_TABLES,
     RetentionTarget,
     build_age_where,
     session_unreferenced_sql,
@@ -430,7 +430,7 @@ class DatabaseRetentionMixin:
     async def _do_run_retention_cleanup(self) -> None:
         """Execute the retention DELETE queries; called by the write-queue worker or the startup catch-up.
 
-        Iterates _RETENTION_TABLES in ``priority`` order for tier-aware, batched age-based deletes — each target
+        Iterates RETENTION_TABLES in ``priority`` order for tier-aware, batched age-based deletes — each target
         gets its own per-batch transaction, bounding per-batch lock duration, and a failure
         on one target does not roll back deletes already committed for another.
         Parent-guard deletes for listeners/scheduled_jobs only run once every target has both
@@ -455,7 +455,7 @@ class DatabaseRetentionMixin:
         failed_labels: set[str] = set()
         incomplete_labels: set[str] = set()
 
-        for target in sorted(_RETENTION_TABLES, key=lambda t: t.priority):
+        for target in sorted(RETENTION_TABLES, key=lambda t: t.priority):
             result = await self._delete_target_batched(target, now, config)
             # Recorded on success and failure alike: a failed target's earlier committed batches are
             # real, durable progress, so report them rather than a false zero.

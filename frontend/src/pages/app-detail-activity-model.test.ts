@@ -115,7 +115,7 @@ describe("findOpened", () => {
   const folded = (ts: number, count: number) => ({ ...run(ts, failure), repeats: { count, first_ts: 1 } });
   /** Opens the row at `at` in one list, and returns the run times of the row that's open in the next. */
   function reopened(before: TimelineEntry[], at: number, after: TimelineEntry[]): number[] {
-    const opened = openedRow(activityRows(before, name)[at]);
+    const opened = openedRow(activityRows(before, name)[at], { since: null, folded: true });
     const rows = activityRows(after, name);
     const key = findOpened(rows, opened);
     return rows.flatMap((row) => (row.key === key && row.kind === "run" ? row.runs.map((entry) => entry.ts) : []));
@@ -152,5 +152,25 @@ describe("findOpened", () => {
     ["its run isn't listed any more", [run(200)], 0, [run(300)], []],
   ])("keeps the opened run's row open when %s", (_, before, at, after, expected) => {
     expect(reopened(before, at, after)).toEqual(expected);
+  });
+});
+
+describe("openedRow", () => {
+  it("opens a row that isn't a run by its key alone", () => {
+    const [row] = activityRows([restart], name);
+
+    expect(openedRow(row, { since: null, folded: true })).toEqual({
+      key: row.key,
+      run: null,
+      failure: null,
+      shown: null,
+    });
+  });
+
+  it("doesn't number a run from a search, whose list has only the matches", () => {
+    const [row] = activityRows([run(100, { status: "error" })], name);
+
+    expect(openedRow(row, { since: null, folded: false }).shown?.nth).toBeNull();
+    expect(openedRow(row, { since: null, folded: true }).shown?.nth).toBe(1);
   });
 });

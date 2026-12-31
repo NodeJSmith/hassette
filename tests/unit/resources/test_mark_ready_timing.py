@@ -39,13 +39,12 @@ from hassette.core.scheduler_service import SchedulerService
 from hassette.core.state_proxy import StateProxy
 from hassette.core.sync_executor_service import SyncExecutorService
 from hassette.core.web_api_service import WebApiService
-from hassette.core.web_ui_watcher import WebUiWatcherService
 from hassette.core.websocket.service import WebsocketService
 from hassette.integration.integration import Integration
 from hassette.integration.sync import IntegrationSyncFacade
 from hassette.resources.base import Resource
 from hassette.resources.service import Service
-from hassette.scheduler.job_queue import _ScheduledJobQueue
+from hassette.scheduler.job_queue import ScheduledJobQueue
 from hassette.scheduler.scheduler import Scheduler
 from hassette.scheduler.sync import SchedulerSyncFacade
 from hassette.scheduler.sync_convenience import SchedulerSyncConvenience
@@ -58,7 +57,6 @@ from hassette.testing._harness_resources import (
     HarnessHassette,
     HarnessTelemetryQueryService,
     HarnessWebApiService,
-    HarnessWebUiWatcherService,
     OfflineApiResource,
 )
 from tests.support.ready_timing import assert_marks_ready_in, find_mark_ready_classes
@@ -85,7 +83,7 @@ MARK_READY_HOOKS: dict[type, tuple[str, ...]] = {
     SessionManager: ("on_initialize",),
     StateProxy: ("on_initialize",),
     TelemetryQueryService: ("on_initialize",),
-    _ScheduledJobQueue: ("on_initialize",),
+    ScheduledJobQueue: ("on_initialize",),
     StateManager: ("after_initialize",),
     TaskBucket: ("__init__",),
     # Service with a serve() loop: ready once the loop is running.
@@ -98,7 +96,6 @@ MARK_READY_HOOKS: dict[type, tuple[str, ...]] = {
     AppHandler: ("after_initialize",),
     FileWatcherService: ("on_initialize", "serve"),
     WebApiService: ("on_initialize",),
-    WebUiWatcherService: ("on_initialize", "serve"),
     WebsocketService: ("on_initialize",),
     # Harness doubles: nothing to run, so ready as soon as they initialize (the executor double, in serve).
     HarnessCommandExecutor: ("serve",),
@@ -106,7 +103,6 @@ MARK_READY_HOOKS: dict[type, tuple[str, ...]] = {
     HarnessFileWatcherService: ("on_initialize",),
     HarnessTelemetryQueryService: ("on_initialize",),
     HarnessWebApiService: ("on_initialize",),
-    HarnessWebUiWatcherService: ("on_initialize",),
     OfflineApiResource: ("on_initialize",),
 }
 
