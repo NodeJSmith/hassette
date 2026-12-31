@@ -62,6 +62,27 @@ describe("diagnostics activity", () => {
     ]);
   });
 
+  it("says Hassette was down without a length when that wasn't recorded", () => {
+    const [entry] = entries(
+      createDiagnosticsHistory({
+        restarts: [{ type: "session_start", ts: 100, session_id: 2, down_seconds: null, previous_end: "clean" }],
+      }),
+    );
+
+    expect(entry.text).not.toContain("down for");
+    expect(entry.meaning).toContain("while Hassette was down.");
+  });
+
+  it("measures an outage with no recorded end by its length", () => {
+    const [entry] = entries(
+      createDiagnosticsHistory({
+        outages: [{ started_ts: 0, duration_seconds: 300, ending: "reconnected", rows_missing: false }],
+      }),
+    );
+
+    expect(entry.text).toBe("Lost the connection for 5 minutes");
+  });
+
   it("lists a freeze only when it lasted a second or longer", () => {
     const listed = entries(
       createDiagnosticsHistory({ freezes: [freeze(100, 0.4), freeze(200, 1.4)], freeze_count: 2 }),
