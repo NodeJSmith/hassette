@@ -37,6 +37,8 @@ class TimelineFilters:
     """Entity ids whose friendly name matches ``search``."""
     routine: bool = True
     miss_reasons: Sequence[str] = ()
+    fold_failures: bool = False
+    """List only the newest of identical failures. Ignored with ``search``, which lists every match."""
 
     @property
     def needle(self) -> str | None:

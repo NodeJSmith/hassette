@@ -387,3 +387,91 @@ async def test_show_refused_lists_a_call_another_apps_run_made_through_this_app(
     rows = await read(query_service, app_key="other_app", include=("run", "write"), show=("refused",))
 
     assert rows == ["write@300"]
+
+
+@pytest.fixture
+async def failing(db: DbFixture) -> None:
+    """A job that failed four times, three with the same error, and a handler that timed out once."""
+    db_svc, session = db
+    job = await insert_job(db_svc, app_key=APP, handler_method="Porch.poll", job_name="poll")
+    handler = await insert_listener(db_svc, app_key=APP, handler_method="Porch.on_motion")
+    for ts, message in ((101.0, "Boom"), (102.0, "Boom"), (103.0, "Other"), (104.0, "Boom")):
+        await insert_run(
+            db_svc, session, ts, job_id=job, status="error", error_message=message, execution_id=f"{message}-{ts:g}"
+        )
+    await insert_run(db_svc, session, 105.0, job_id=job, execution_id="fine")
+    await insert_run(db_svc, session, 106.0, listener_id=handler, status="timed_out", execution_id="slow")
+
+
+@pytest.mark.usefixtures("failing")
+class TestFoldedFailures:
+    async def test_lists_the_newest_with_how_many_it_stands_for(self, query_service: TelemetryQueryService) -> None:
+        filters = TimelineFilters(app_key=APP, include=["run"], fold_failures=True)
+
+        entries, _ = await query_service.get_timeline(filters, limit=10)
+
+        assert labels(entries) == ["slow", "fine", "Boom-104", "Other-103"]
+        repeats = [entry.repeats.model_dump() if entry.type == "run" and entry.repeats else None for entry in entries]
+        assert repeats == [None, None, {"count": 3, "first_ts": 101.0}, None]
+
+    async def test_the_count_is_the_same_on_a_later_page(self, query_service: TelemetryQueryService) -> None:
+        filters = TimelineFilters(app_key=APP, include=["run"], fold_failures=True)
+        _, cursor = await query_service.get_timeline(filters, limit=2)
+
+        [entry], _ = await query_service.get_timeline(filters, limit=1, cursor=cursor)
+
+        assert entry.type == "run"
+        assert entry.repeats is not None
+        assert entry.repeats.count == 3
+
+    @pytest.mark.parametrize(
+        ("filters", "listed"),
+        [
+            ({"show": ["failed"]}, ["Boom-104", "Other-103"]),
+            ({"since": 103.5}, ["slow", "fine", "Boom-104"]),
+            ({"until": 102.5}, ["Boom-102"]),
+            ({"handlers": ["Porch.on_motion"]}, ["slow"]),
+            ({"search": "boom"}, ["Boom-104", "Boom-102", "Boom-101"]),
+        ],
+    )
+    async def test_folds_within_the_other_filters(
+        self, query_service: TelemetryQueryService, filters: dict[str, Any], listed: list[str]
+    ) -> None:
+        assert await read(query_service, app_key=APP, include=["run"], fold_failures=True, **filters) == listed
+
+    async def test_a_failure_listed_for_its_refused_call_is_not_folded(
+        self, query_service: TelemetryQueryService, db: DbFixture
+    ) -> None:
+        await insert_write(db[0], 101.5, "Boom-101", outcome="rejected")
+
+        assert await read(query_service, app_key=APP, include=["run"], show=["refused"], fold_failures=True) == [
+            "Boom-101"
+        ]
+
+    @pytest.mark.parametrize(
+        ("nth", "since", "found"),
+        [
+            (None, None, ("Boom-104", 3, 3)),
+            (1, None, ("Boom-101", 1, 3)),
+            (2, None, ("Boom-102", 2, 3)),
+            (9, None, ("Boom-104", 3, 3)),
+            (1, 101.5, ("Boom-102", 1, 2)),
+        ],
+    )
+    async def test_steps_through_the_identical_ones(
+        self,
+        query_service: TelemetryQueryService,
+        nth: int | None,
+        since: float | None,
+        found: tuple[str, int, int],
+    ) -> None:
+        repeat = await query_service.get_failure_repeat("Boom-102", nth=nth, since=since)
+
+        assert repeat is not None
+        assert (repeat.entry.run.execution.execution_id, repeat.nth, repeat.count) == found
+
+    @pytest.mark.parametrize("execution_id", ["fine", "missing"])
+    async def test_a_run_that_did_not_fail_has_none(
+        self, query_service: TelemetryQueryService, execution_id: str
+    ) -> None:
+        assert await query_service.get_failure_repeat(execution_id, nth=None, since=None) is None

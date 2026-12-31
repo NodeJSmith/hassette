@@ -661,6 +661,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/executions/{execution_id}/repeats": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Failure Repeat
+         * @description Return one of the runs that failed the same way as this one, for stepping through a folded timeline row.
+         */
+        get: operations["get_failure_repeat_api_executions__execution_id__repeats_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/bus/listeners": {
         parameters: {
             query?: never;
@@ -882,6 +902,26 @@ export interface paths {
          *     ``db_id``. If the telemetry DB can't be read, the route answers ``telemetry_unavailable``.
          */
         get: operations["app_jobs_api_telemetry_app__app_key__jobs_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/telemetry/app/{app_key}/last-runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * App Last Runs
+         * @description The newest run of each of an app's handler and job methods on each instance, with its calls, newest first.
+         */
+        get: operations["app_last_runs_api_telemetry_app__app_key__last_runs_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2686,6 +2726,20 @@ export interface components {
             caused_by?: components["schemas"]["CausingWrite"] | null;
         };
         /**
+         * FailureRepeatResponse
+         * @description One of the identical failures a run belongs to.
+         */
+        FailureRepeatResponse: {
+            entry: components["schemas"]["TimelineRun"];
+            /**
+             * Nth
+             * @description Its place among them, counted from the oldest, which is 1, so it keeps its number as new ones arrive.
+             */
+            nth: number;
+            /** Count */
+            count: number;
+        };
+        /**
          * Freeze
          * @description One stretch in which a piece of code held the event loop, so nothing else ran.
          */
@@ -3643,6 +3697,22 @@ export interface components {
             counts: components["schemas"]["ReloadCounts"];
         };
         /**
+         * RepeatedFailure
+         * @description How often a listed failure happened: the same handler or job failing with the same error.
+         */
+        RepeatedFailure: {
+            /**
+             * Count
+             * @description How many runs in the requested range failed this way, the listed one included.
+             */
+            count: number;
+            /**
+             * First Ts
+             * @description When the first of them started.
+             */
+            first_ts: number;
+        };
+        /**
          * ResourceStatus
          * @description Enumeration for resource status.
          * @enum {string}
@@ -4120,6 +4190,8 @@ export interface components {
             /** Instance Name */
             instance_name: string;
             run: components["schemas"]["AppRun"];
+            /** @description With ``fold_failures``, on the newest of several identical failures: the ones it stands for. */
+            repeats?: components["schemas"]["RepeatedFailure"] | null;
         };
         /**
          * TimelineService
@@ -5664,6 +5736,8 @@ export interface operations {
                 routine?: boolean;
                 /** @description Only near misses dropped for one of these reasons. */
                 miss_reason?: ("filter" | "throttled" | "debounce_superseded" | "once_spent" | "busy" | "queue_full" | "backpressure" | "hold_cancelled" | "hold_recheck_failed" | "hold_entity_missing")[] | null;
+                /** @description Of the runs of one handler or job that failed with the same error, list only the newest, with how many there are in its repeats. Ignored with search. */
+                fold_failures?: boolean;
                 limit?: number;
                 /** @description The previous page's next_cursor. */
                 cursor?: string | null;
@@ -5815,6 +5889,50 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ExecutionDetailResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description `telemetry_unavailable`: the telemetry store could not be read */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    get_failure_repeat_api_executions__execution_id__repeats_get: {
+        parameters: {
+            query?: {
+                since?: number | null;
+                /** @description Which one, counted from the oldest as 1. Omit for the newest. */
+                nth?: number | null;
+            };
+            header?: never;
+            path: {
+                execution_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FailureRepeatResponse"];
                 };
             };
             /** @description Validation Error */
@@ -6216,6 +6334,51 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["JobSummary"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description `telemetry_unavailable`: the telemetry store could not be read */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    app_last_runs_api_telemetry_app__app_key__last_runs_get: {
+        parameters: {
+            query?: {
+                /** @description App instance name. Omit for every instance of the app. */
+                instance_name?: string | null;
+                since?: number | null;
+            };
+            header?: never;
+            path: {
+                /** @description Use `__hassette__` to query framework-internal actor telemetry. */
+                app_key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AppRun"][];
                 };
             };
             /** @description Validation Error */

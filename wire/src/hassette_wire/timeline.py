@@ -41,6 +41,17 @@ SessionEndKind = Literal["clean", "fatal", "unclean"]
 OpenSessionEndKind = Annotated[SessionEndKind | UnknownValue, LenientValue("SessionEndKind")]
 
 
+class RepeatedFailure(BaseModel):
+    """How often a listed failure happened: the same handler or job failing with the same error."""
+
+    model_config = ConfigDict(use_attribute_docstrings=True)
+
+    count: int
+    """How many runs in the requested range failed this way, the listed one included."""
+    first_ts: float
+    """When the first of them started."""
+
+
 class TimelineRun(BaseModel):
     """One run of a handler or job."""
 
@@ -52,6 +63,8 @@ class TimelineRun(BaseModel):
     app_key: str
     instance_name: str
     run: AppRun
+    repeats: RepeatedFailure | None = None
+    """With ``fold_failures``, on the newest of several identical failures: the ones it stands for."""
 
 
 class TimelineNearMiss(BaseModel):
@@ -224,6 +237,17 @@ class TimelineResponse(BaseModel):
         if len(kept) < len(entries):
             LOGGER.debug("Left out %d timeline entries of unrecognized types", len(entries) - len(kept))
         return kept
+
+
+class FailureRepeatResponse(BaseModel):
+    """One of the identical failures a run belongs to."""
+
+    model_config = ConfigDict(use_attribute_docstrings=True)
+
+    entry: TimelineRun
+    nth: int
+    """Its place among them, counted from the oldest, which is 1, so it keeps its number as new ones arrive."""
+    count: int
 
 
 class TimelineHandlerCounts(BaseModel):

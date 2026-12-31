@@ -15,7 +15,9 @@ from dataclasses import replace
 from typing import TYPE_CHECKING, Any
 
 from hassette_wire import (
+    FailureRepeatResponse,
     HandlerRef,
+    RepeatedFailure,
     TimelineAppStatus,
     TimelineBlock,
     TimelineConnection,
@@ -45,6 +47,7 @@ from hassette.core.database.telemetry.execution_queries import (
     app_run_from_row,
 )
 from hassette.core.database.telemetry.helpers import (
+    SQL_FAILED_STATUSES,
     SQL_KIND_HANDLER,
     SQL_KIND_JOB,
     SQL_NO_FILTER,
@@ -99,8 +102,28 @@ _RUN_APP_KEY = "COALESCE(l.app_key, sj.app_key)"
 _RUN_INSTANCE = "COALESCE(l.instance_name, sj.instance_name)"
 _RUN_METHOD = "COALESCE(l.handler_method, sj.handler_method)"
 
+_FAILURE_GROUP = (_RUN_APP_KEY, _RUN_INSTANCE, _RUN_METHOD, "e.kind", "e.status", "e.error_type", "e.error_message")
+"""What identical failures share."""
+
+_FAILURES_FROM = f"FROM executions e INDEXED BY idx_exec_status_time {RUN_REGISTRATION_JOINS}"
+"""``_RUNS_FROM`` for a query that reads only failed runs: they're few, and SQLite's own pick reads every run."""
+
 _NOT_WAIT_FOR = counts_as_run("e")
 _NOT_WAIT_FOR_MISS = f"l.handler_method IS NOT '{WAIT_FOR_HANDLER_METHOD}'"
+
+
+def timeline_run_from_row(row: dict[str, Any], calls: dict[str, RunCalls]) -> TimelineRun:
+    """Build a run's entry from its ``RUN_REGISTRATION_COLUMNS`` and ``app_key``, plus ``repeat_count`` if folded."""
+    repeats = None
+    if row.get("repeat_count", 1) > 1:
+        repeats = RepeatedFailure(count=row["repeat_count"], first_ts=row["first_repeat_ts"])
+    return TimelineRun(
+        ts=row["execution_start_ts"],
+        app_key=row["app_key"],
+        instance_name=row["instance_name"],
+        run=app_run_from_row(row, calls),
+        repeats=repeats,
+    )
 
 
 class Where:
@@ -158,6 +181,29 @@ def bounded(filters: TimelineFilters, after: tuple[float, int, int] | None, rank
             cursor_id=cursor_id,
         )
     return where
+
+
+def run_scope(filters: TimelineFilters, after: tuple[float, int, int] | None) -> Where:
+    """The runs in the range, app, instance and handlers asked for, whatever their result."""
+    where = bounded(filters, after, SOURCE_RANKS["run"], "e.execution_start_ts", "e.id")
+    where.add(_NOT_WAIT_FOR)
+    if filters.app_key is None:
+        where.add(f"e.source_tier = {SQL_SOURCE_TIER_APP}")
+    where.add_equal(_RUN_APP_KEY, "app_key", filters.app_key)
+    where.add_equal(_RUN_INSTANCE, "instance_name", filters.instance_name)
+    where.add_in(_RUN_METHOD, "handlers", filters.handlers)
+    return where
+
+
+def folded_statuses(filters: TimelineFilters) -> list[str]:
+    """The run statuses to fold, as SQL literals. With ``show``, only the ones it picks.
+
+    A failed run that ``show`` lists for its refused calls isn't folded: it may be the only one that had any.
+    """
+    if not filters.fold_failures or filters.needle is not None:
+        return []
+    statuses: dict[TimelineShow, str] = {"failed": SQL_STATUS_ERROR, "timed_out": SQL_STATUS_TIMED_OUT}
+    return [sql for show, sql in statuses.items() if not filters.show or show in filters.show]
 
 
 def encode_timeline_cursor(key: tuple[float, int, int]) -> str:
@@ -257,13 +303,7 @@ class TimelineQueriesMixin:
         self, filters: TimelineFilters, after: tuple[float, int, int] | None, limit: int
     ) -> list[tuple[int, TimelineRun]]:
         """The newest matching runs, each with its row id."""
-        where = bounded(filters, after, SOURCE_RANKS["run"], "e.execution_start_ts", "e.id")
-        where.add(_NOT_WAIT_FOR)
-        if filters.app_key is None:
-            where.add(f"e.source_tier = {SQL_SOURCE_TIER_APP}")
-        where.add_equal(_RUN_APP_KEY, "app_key", filters.app_key)
-        where.add_equal(_RUN_INSTANCE, "instance_name", filters.instance_name)
-        where.add_in(_RUN_METHOD, "handlers", filters.handlers)
+        where = run_scope(filters, after)
         if filters.show:
             picked = [sql for show, sql in _RUN_SHOW_SQL.items() if show in filters.show]
             where.add(f"({' OR '.join(picked)})")
@@ -305,22 +345,69 @@ class TimelineQueriesMixin:
             SELECT {RUN_REGISTRATION_COLUMNS}, {_RUN_APP_KEY} AS app_key, e.id AS entry_id
             {_RUNS_FROM}
         """
+        folded = folded_statuses(filters)
+        if folded:
+            # Counted over the whole range, so a row's count is the same on whichever page it lands.
+            failures = run_scope(filters, None)
+            failures.add(f"e.status IN ({', '.join(folded)})")
+            group = f"PARTITION BY {', '.join(_FAILURE_GROUP)}"
+            select = f"""
+                WITH failures AS (
+                    SELECT e.id,
+                           ROW_NUMBER() OVER ({group} ORDER BY e.execution_start_ts DESC, e.id DESC) AS from_newest,
+                           COUNT(*) OVER ({group}) AS repeat_count,
+                           MIN(e.execution_start_ts) OVER ({group}) AS first_repeat_ts
+                    {_FAILURES_FROM}
+                    WHERE {failures.sql()}
+                )
+                SELECT {RUN_REGISTRATION_COLUMNS}, {_RUN_APP_KEY} AS app_key, e.id AS entry_id,
+                       COALESCE(failures.repeat_count, 1) AS repeat_count, failures.first_repeat_ts
+                {_RUNS_FROM}
+                LEFT JOIN failures ON failures.id = e.id
+            """
+            where.add("COALESCE(failures.from_newest, 1) = 1")
         rows = await self.timeline_rows(select, where, "e.execution_start_ts", "e.id", limit)
         calls: dict[str, RunCalls] = await self.fetch_run_calls(
             [row["execution_id"] for row in rows if row["execution_id"] is not None]
         )
-        return [
-            (
-                row["entry_id"],
-                TimelineRun(
-                    ts=row["execution_start_ts"],
-                    app_key=row["app_key"],
-                    instance_name=row["instance_name"],
-                    run=app_run_from_row(row, calls),
-                ),
+        return [(row["entry_id"], timeline_run_from_row(row, calls)) for row in rows]
+
+    async def get_failure_repeat(
+        self, execution_id: str, *, nth: int | None, since: float | None
+    ) -> FailureRepeatResponse | None:
+        """Return one of the failures identical to ``execution_id``'s, as ``fold_failures`` groups them.
+
+        Args:
+            execution_id: Any one of them.
+            nth: Which one, counted from the oldest as 1; past the end or ``None`` for the newest.
+            since: Count only the ones that started at or after this Unix epoch time.
+
+        Returns:
+            ``None`` when the run isn't on record, didn't fail, or started before ``since`` with none after it.
+        """
+        scope = bounded(TimelineFilters(since=since), None, SOURCE_RANKS["run"], "e.execution_start_ts", "e.id")
+        scope.add(f"e.status IN {SQL_FAILED_STATUSES}")
+        columns = ", ".join(f"{column} AS part_{index}" for index, column in enumerate(_FAILURE_GROUP))
+        same = " AND ".join(f"{column} IS wanted.part_{index}" for index, column in enumerate(_FAILURE_GROUP))
+        query = f"""
+            WITH wanted AS (SELECT {columns} {_RUNS_FROM} WHERE e.execution_id = :execution_id LIMIT 1),
+            repeats AS (
+                SELECT e.id, ROW_NUMBER() OVER (ORDER BY e.execution_start_ts, e.id) AS nth, COUNT(*) OVER () AS total
+                {_FAILURES_FROM} JOIN wanted ON {same}
+                WHERE {scope.sql()}
             )
-            for row in rows
-        ]
+            SELECT {RUN_REGISTRATION_COLUMNS}, {_RUN_APP_KEY} AS app_key, repeats.nth, repeats.total
+            {_RUNS_FROM}
+            JOIN repeats ON repeats.id = e.id
+            WHERE repeats.nth = MIN(COALESCE(:nth, repeats.total), repeats.total)
+        """
+        params = {**scope.params, "execution_id": execution_id, "nth": nth}
+        rows = await fetch_all_as_dicts(self.execute(query, params))
+        if not rows:
+            return None
+        [row] = rows
+        calls = await self.fetch_run_calls([row["execution_id"]] if row["execution_id"] is not None else [])
+        return FailureRepeatResponse(entry=timeline_run_from_row(row, calls), nth=row["nth"], count=row["total"])
 
     async def timeline_near_misses(
         self, filters: TimelineFilters, after: tuple[float, int, int] | None, limit: int
@@ -559,12 +646,7 @@ class TimelineQueriesMixin:
 
         Only ``since``, ``until``, ``app_key``, ``instance_name`` and ``miss_reasons`` of ``filters`` apply.
         """
-        runs = bounded(filters, None, SOURCE_RANKS["run"], "e.execution_start_ts", "e.id")
-        runs.add(_NOT_WAIT_FOR)
-        if filters.app_key is None:
-            runs.add(f"e.source_tier = {SQL_SOURCE_TIER_APP}")
-        runs.add_equal(_RUN_APP_KEY, "app_key", filters.app_key)
-        runs.add_equal(_RUN_INSTANCE, "instance_name", filters.instance_name)
+        runs = run_scope(replace(filters, handlers=()), None)
         sums = ", ".join(f"SUM({sql}) AS {name}" for name, sql in _RUN_SHOW_SQL.items())
         run_query = f"""
             SELECT {_RUN_APP_KEY} AS app_key, {_RUN_METHOD} AS handler_method,

@@ -477,6 +477,7 @@ class HassetteClient:
         search: str | None = None,
         routine: bool | None = None,
         miss_reason: Sequence[ListenerMissReason] | None = None,
+        fold_failures: bool | None = None,
         limit: int | None = None,
         cursor: str | None = None,
     ) -> TimelineResponse:
@@ -497,6 +498,8 @@ class HassetteClient:
             search: Only runs, near misses and writes containing this, ignoring case.
             routine: ``False`` leaves out an interval job's successful runs with no refused call.
             miss_reason: Only near misses dropped for one of these reasons.
+            fold_failures: ``True`` lists only the newest of a handler's or job's runs that failed with the same
+                error, with how many there are in its ``repeats``. Ignored with ``search``.
             limit: The most entries to return.
             cursor: The previous page's ``next_cursor``; send the same filters with it.
 
@@ -514,6 +517,7 @@ class HassetteClient:
             "search": search,
             "routine": None if routine is None else str(routine).lower(),
             "miss_reason": miss_reason,
+            "fold_failures": None if fold_failures is None else str(fold_failures).lower(),
             "limit": limit,
             "cursor": cursor,
         }

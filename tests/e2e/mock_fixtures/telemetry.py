@@ -439,6 +439,14 @@ def wire_timeline(hassette, runs: list[TimelineRun]) -> None:
     async def get_execution(execution_id: str) -> Execution | None:
         return next((e for e in build_executions() if e.execution_id == execution_id), None)
 
+    async def get_last_runs(app_key: str, *, instance_name: str | None, since: float | None) -> list[AppRun]:  # noqa: ARG001
+        newest: dict[tuple[str, str], AppRun] = {}
+        for entry in runs:
+            if entry.app_key == app_key and instance_name in (None, entry.instance_name):
+                newest.setdefault((entry.instance_name, entry.run.handler.handler_method), entry.run)
+        return list(newest.values())
+
+    hassette._telemetry_query_service.get_last_runs = AsyncMock(side_effect=get_last_runs)
     hassette._telemetry_query_service.get_timeline = AsyncMock(side_effect=get_timeline)
     hassette._telemetry_query_service.get_timeline_counts = AsyncMock(return_value=([], 0))
     hassette._telemetry_query_service.live_losses = MagicMock(return_value={})

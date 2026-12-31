@@ -1,4 +1,6 @@
-"""The app grid's per-app queries: newest run, last action, refused calls, and the last error's handler."""
+"""The app grid's per-app queries: newest run, last action, refused calls, and the last error's handler. Also the
+app page's last run per handler.
+"""
 
 from typing import Any
 
@@ -394,3 +396,35 @@ class TestLastErrorSource:
         result = (await query_service.get_per_app_last_errors(since=BASE_TS + 5))[APP]
 
         assert result.failed_instances == ["back"]
+
+
+class TestLastRuns:
+    async def test_one_per_method_and_instance_newest_first(
+        self, query_service: TelemetryQueryService, db: DbFixture
+    ) -> None:
+        """Two listeners sharing a method are one handler; the same method on another instance is another."""
+        db_svc, session_id = db
+        lamp = await insert_listener(db_svc, app_key=APP, name="lamp", handler_method="Porch.on_light")
+        fan = await insert_listener(db_svc, app_key=APP, name="fan", handler_method="Porch.on_light")
+        back = await insert_listener(
+            db_svc, app_key=APP, instance_name="back", name="lamp", handler_method="Porch.on_light"
+        )
+        job = await insert_job(db_svc, app_key=APP, handler_method="Porch.sweep")
+        other = await insert_listener(db_svc, app_key="garage")
+        await insert_run(db, lamp, "lamp-new", at=3)
+        await insert_run(db, fan, "fan-old", at=2)
+        await insert_run(db, fan, "fan-skipped", at=9, status="skipped")
+        await insert_run(db, back, "back", at=4)
+        await insert_run(db, other, "garage", at=5)
+        await insert_execution(db_svc, job, session_id, execution_start_ts=BASE_TS + 1, execution_id="sweep")
+        await insert_call(db_svc, "lamp-call", app_key=APP, execution_id="lamp-new", at=3)
+
+        async def ids(**filters: Any) -> list[str | None]:
+            wanted = {"instance_name": None, "since": None, **filters}
+            return [run.execution.execution_id for run in await query_service.get_last_runs(APP, **wanted)]
+
+        assert await ids() == ["back", "lamp-new", "sweep"]
+        assert await ids(instance_name="back") == ["back"]
+        assert await ids(since=BASE_TS + 2) == ["back", "lamp-new"]
+        runs = await query_service.get_last_runs(APP, instance_name=None, since=None)
+        assert [run.call_count for run in runs] == [0, 1, 0]

@@ -2622,6 +2622,18 @@
             "description": "Only near misses dropped for one of these reasons."
           },
           {
+            "name": "fold_failures",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "description": "Of the runs of one handler or job that failed with the same error, list only the newest, with how many there are in its repeats. Ignored with search.",
+              "default": false,
+              "title": "Fold Failures"
+            },
+            "description": "Of the runs of one handler or job that failed with the same error, list only the newest, with how many there are in its repeats. Ignored with search."
+          },
+          {
             "name": "limit",
             "in": "query",
             "required": false,
@@ -2981,6 +2993,97 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ExecutionDetailResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "`telemetry_unavailable`: the telemetry store could not be read",
+            "x-problem-codes": [
+              "telemetry_unavailable"
+            ],
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/executions/{execution_id}/repeats": {
+      "get": {
+        "tags": [
+          "executions"
+        ],
+        "summary": "Get Failure Repeat",
+        "description": "Return one of the runs that failed the same way as this one, for stepping through a folded timeline row.",
+        "operationId": "get_failure_repeat_api_executions__execution_id__repeats_get",
+        "parameters": [
+          {
+            "name": "execution_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Execution Id"
+            }
+          },
+          {
+            "name": "since",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Since"
+            }
+          },
+          {
+            "name": "nth",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Which one, counted from the oldest as 1. Omit for the newest.",
+              "title": "Nth"
+            },
+            "description": "Which one, counted from the oldest as 1. Omit for the newest."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FailureRepeatResponse"
                 }
               }
             }
@@ -3824,6 +3927,102 @@
                     "$ref": "#/components/schemas/JobSummary"
                   },
                   "title": "Response App Jobs Api Telemetry App  App Key  Jobs Get"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "`telemetry_unavailable`: the telemetry store could not be read",
+            "x-problem-codes": [
+              "telemetry_unavailable"
+            ],
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/telemetry/app/{app_key}/last-runs": {
+      "get": {
+        "tags": [
+          "telemetry"
+        ],
+        "summary": "App Last Runs",
+        "description": "The newest run of each of an app's handler and job methods on each instance, with its calls, newest first.",
+        "operationId": "app_last_runs_api_telemetry_app__app_key__last_runs_get",
+        "parameters": [
+          {
+            "name": "app_key",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "Use `__hassette__` to query framework-internal actor telemetry.",
+              "title": "App Key"
+            },
+            "description": "Use `__hassette__` to query framework-internal actor telemetry."
+          },
+          {
+            "name": "instance_name",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "App instance name. Omit for every instance of the app.",
+              "title": "Instance Name"
+            },
+            "description": "App instance name. Omit for every instance of the app."
+          },
+          {
+            "name": "since",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Since"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AppRun"
+                  },
+                  "title": "Response App Last Runs Api Telemetry App  App Key  Last Runs Get"
                 }
               }
             }
@@ -7367,6 +7566,30 @@
         "title": "ExecutionTrigger",
         "description": "The event that fired a handler execution: which event, entity and value change.\n\nOld and new values are display strings, not typed values: a string as Home Assistant reports\nit, anything else as compact JSON, cut to 255 characters with a trailing ``\u2026``. Duration and\ndebounced runs describe the event that started the hold or debounce, not the state when the\nhandler ran."
       },
+      "FailureRepeatResponse": {
+        "properties": {
+          "entry": {
+            "$ref": "#/components/schemas/TimelineRun"
+          },
+          "nth": {
+            "type": "integer",
+            "title": "Nth",
+            "description": "Its place among them, counted from the oldest, which is 1, so it keeps its number as new ones arrive."
+          },
+          "count": {
+            "type": "integer",
+            "title": "Count"
+          }
+        },
+        "type": "object",
+        "required": [
+          "entry",
+          "nth",
+          "count"
+        ],
+        "title": "FailureRepeatResponse",
+        "description": "One of the identical failures a run belongs to."
+      },
       "Freeze": {
         "properties": {
           "ts": {
@@ -9183,6 +9406,27 @@
         "title": "ReloadResponse",
         "description": "Response for a reload of all or changed apps that ran: sent with 200 even when some apps failed.\n\nEvery app came back only if each entry in ``apps`` has the result ``succeeded``. A reload that didn't run (the\nconfig is invalid, or apps can't start yet) answers with a problem instead."
       },
+      "RepeatedFailure": {
+        "properties": {
+          "count": {
+            "type": "integer",
+            "title": "Count",
+            "description": "How many runs in the requested range failed this way, the listed one included."
+          },
+          "first_ts": {
+            "type": "number",
+            "title": "First Ts",
+            "description": "When the first of them started."
+          }
+        },
+        "type": "object",
+        "required": [
+          "count",
+          "first_ts"
+        ],
+        "title": "RepeatedFailure",
+        "description": "How often a listed failure happened: the same handler or job failing with the same error."
+      },
       "ResourceStatus": {
         "type": "string",
         "enum": [
@@ -10080,6 +10324,17 @@
           },
           "run": {
             "$ref": "#/components/schemas/AppRun"
+          },
+          "repeats": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RepeatedFailure"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "With ``fold_failures``, on the newest of several identical failures: the ones it stands for."
           }
         },
         "type": "object",

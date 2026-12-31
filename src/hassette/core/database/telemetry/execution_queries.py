@@ -465,6 +465,45 @@ class ExecutionQueriesMixin:
         """
         return await self.fetch_app_runs(_LAST_ACTION_CANDIDATES)
 
+    async def get_last_runs(self, app_key: str, *, instance_name: str | None, since: float | None) -> list[AppRun]:
+        """Return the newest run of each of an app's handler and job methods on each instance, skipped ones aside."""
+        since_sql, since_params = since_clause(since, "x.execution_start_ts")
+        instance_sql = "" if instance_name is None else "AND {alias}.instance_name = :instance_name"
+        candidates = " UNION ALL ".join(
+            f"""
+            SELECT {alias}.instance_name, {alias}.handler_method, {kind} AS kind, e.id AS run_id,
+                   e.execution_start_ts AS start_ts
+            FROM {table} {alias}
+            JOIN executions e ON e.id = (
+                SELECT x.id FROM executions x
+                WHERE x.{column} = {alias}.id AND x.status != {SQL_STATUS_SKIPPED} {condition} {since_sql}
+                ORDER BY x.execution_start_ts DESC LIMIT 1
+            )
+            WHERE {alias}.app_key = :app_key {instance_sql.format(alias=alias)}
+            """
+            for table, alias, column, kind, condition in (
+                ("listeners", "l", "listener_id", SQL_KIND_HANDLER, f"AND {counts_as_run('x')}"),
+                ("scheduled_jobs", "sj", "job_id", SQL_KIND_JOB, ""),
+            )
+        )
+        # MAX() is the only aggregate, so SQLite reads run_id from the row holding it.
+        query = f"""
+            WITH picked AS (
+                SELECT run_id, MAX(start_ts) FROM ({candidates}) GROUP BY instance_name, handler_method, kind
+            )
+            SELECT {RUN_REGISTRATION_COLUMNS}
+            FROM picked p
+            JOIN executions e ON e.id = p.run_id
+            {RUN_REGISTRATION_JOINS}
+            ORDER BY e.execution_start_ts DESC, e.id DESC
+        """
+        params = {"app_key": app_key, **since_params}
+        if instance_name is not None:
+            params["instance_name"] = instance_name
+        rows = await fetch_all_as_dicts(self.execute(query, params))
+        calls = await self.fetch_run_calls([row["execution_id"] for row in rows if row["execution_id"] is not None])
+        return [app_run_from_row(row, calls) for row in rows]
+
     async def fetch_app_runs(self, candidates: str) -> dict[str, AppRunResult]:
         """Load the latest-started candidate run of each app's instances, with the calls it made.
 
