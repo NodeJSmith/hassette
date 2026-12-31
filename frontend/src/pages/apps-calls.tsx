@@ -6,7 +6,6 @@ import { DayHeading } from "@/components/new-look/new-look-page";
 import { NothingMatches, Panel } from "@/components/new-look/panel";
 import { Row } from "@/components/new-look/row";
 import { Called, Flag, HandlerName, SentenceText, unnamedCaller } from "@/components/new-look/run-text";
-import { TriggerIcon } from "@/components/new-look/trigger-icon";
 import { ErrorAlert } from "@/components/shared/error-alert";
 import { Spinner } from "@/components/shared/spinner";
 import { useQueryInvalidator } from "@/hooks/use-query-invalidator";
@@ -15,7 +14,7 @@ import { queryKeys } from "@/lib/query-keys";
 import { useAppStore } from "@/state/store";
 import { appDetailPath, executionPath, type TargetRef, urlKindFor } from "@/utils/app-routes";
 import { dayAndTime } from "@/utils/day-time";
-import { type EntityName, isRefused, startIcon, triggerSentence } from "@/utils/run-description";
+import { type EntityName, isRefused, triggerSentence } from "@/utils/run-description";
 import { ALL_TIME_TEXT, NO_MATCHING_CALLS, RANGE_TEXT } from "@/utils/time-window";
 
 /** How many calls show under a search's apps before "Show all". */
@@ -85,15 +84,12 @@ function CallRow({
   const { call, execution, handler } = entry;
   const run = execution && {
     execution,
-    trigger_type: entry.trigger_type,
     trigger_label: entry.trigger_label,
     trigger_detail: entry.trigger_detail,
   };
   // "Set the state of" and "deleted" need their object even when the heading has already named it.
   const namesTarget = targets.length > 1 || call.kind !== "call_service";
   const refused = isRefused(call);
-  let icon = run ? startIcon(run) : "none";
-  if (refused) icon = "warn";
   const href =
     handler && execution?.execution_id
       ? executionPath(call.app_key, urlKindFor(handler.kind), handler.id, execution.execution_id, {
@@ -105,7 +101,6 @@ function CallRow({
     <Row
       href={href}
       testId="target-call-row"
-      icon={<TriggerIcon kind={icon} />}
       title={appName}
       status={
         <>

@@ -25,7 +25,7 @@ function renderLine(line: string, key: number): JSX.Element {
           {lineNo}
         </span>
         <span className="text-[var(--look-ink-dim)]">, in </span>
-        <span className="text-[var(--look-icon-timer)]" data-traceback-token="function">
+        <span className="text-[var(--look-traceback-function)]" data-traceback-token="function">
           {func}
         </span>
       </span>

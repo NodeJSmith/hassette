@@ -18,8 +18,7 @@ Color and depth go on the things people read, not on the frame around them.
 - One sans family throughout (`--look-font`). No serif titles. The mono family (`--font-mono`) is for names from code: handlers, services, functions, error types, event fields and file locations.
 - Content sits on raised panels over a tinted page. Panels hold rows. Don't put a panel inside a panel. A picture that has to be decoded doesn't belong.
 - The headline sits on a tint for the worst thing it reports: red for a failure or an app that isn't working, amber for a refused call, green when there's neither. Logs opened at a moment is tinted blue, since it reports a time rather than a verdict.
-- Tables of apps and handlers have no icons. Only a recorded call that Apps' search found has one, for what started its run: something happening, a button press or a start by hand, a clock time or delay, or a repeating interval. A refused call gets a warning icon instead. Use `lucide-react` icons.
-- Hassette works the icon out from the trigger, so app authors set nothing. The entity domains `event`, `button` and `input_button` count as a button press.
+- Rows have no icons for what started a run. The words beside the name say it, and a refused call says so in amber. Use `lucide-react` for the icons that buttons and menus have.
 - Inside a sentence, each style means one thing. Bold is an entity. Code font on a pale blue tint is a name from code. A handler that titles its own row, in the handler table or on a run in Activity, is bold instead, since the row is about it. Values, times, and True or False are plain text. The change that triggered a run ("**Stair motion off → on**") is bold as a whole.
 - Leave out the tint where nearly everything is a name from code, such as a run's list of calls or the details under a handler. The big headline uses the page's own font throughout.
 - Show an entity by its friendly name, in bold. Its entity id stands in, in code font, only when Hassette has no name for it. An opened handler gives the id beside the name.
@@ -62,7 +61,7 @@ People come here because something happened that shouldn't have, or something di
 - An app with several instances has its own row, which counts how many are running, and a line under it for each instance with its own status and last action. A problem recorded by an instance that no longer exists goes on the app's row.
 - "Status" filters by Problems, Running or Stopped. An app matches when any of its instances does, and only those instances are listed. "Sort" is by name, the default, or by status: problems, then running, then stopped. An app with several instances sorts by its worst one.
 - A row opens App Detail with the run it describes already open. Activity lists that run even when it would normally leave it out: a routine interval run, or one from before the time range.
-- Search matches app and instance names and what they did. It also lists recorded calls to any entity whose name matches, for someone who knows what changed but not which app did it. Those rows take the icon of what triggered the run, or the warning icon if the call was refused. When nothing matches, a line names the range the calls were searched in.
+- Search matches app and instance names and what they did. It also lists recorded calls to any entity whose name matches, for someone who knows what changed but not which app did it. Those rows say what triggered the run, and flag a refused call. When nothing matches, a line names the range the calls were searched in.
 - An entity, area or other target picked in Jump to is a filter of its own, shown in the filter row and cleared by pressing it. Its calls take the place of the table, since the pick names one target and a search can match several.
 - An app page's link back returns to Apps with the filters, sort and search it was last shown with.
 
@@ -146,10 +145,9 @@ Each of these exists once, in `frontend/src/components/new-look/` unless another
 | Page frame and header buttons | `new-look-page.tsx` | Every page |
 | Headline with its tint and detail line | `headline.tsx` | Apps, App Detail, Logs, Config, Diagnostics |
 | Raised panel, and the "nothing matches" panel | `panel.tsx` | Every page |
-| Row with an icon, two lines of text and a status, all one link | `row.tsx` | Apps (calls to an entity) |
+| Row with a name, lines under it and a status, all one link | `row.tsx` | Apps (calls to an entity) |
 | Table whose rows go somewhere or open, and the classes that make a whole row clickable | `clickable-table.tsx` | Apps, App Detail |
 | Whole row as a link, or as a button that opens it, with text that can be selected | `useRowLink` in `row.tsx`, `row-toggle.tsx`, `utils/text-selection.ts` | Apps, App Detail, Logs, Config, Diagnostics |
-| Icon for what starts something | `trigger-icon.tsx` | Apps (calls to an entity) |
 | "Hassette was down" strip | `outage-strip.tsx` | Apps, App Detail |
 | Dropdown for filtering, sorting or going to a handler | `dropdown.tsx` | Apps, App Detail, Logs |
 | Search box and filter row | `filter-row.tsx` | Apps, App Detail, Logs, Config |
