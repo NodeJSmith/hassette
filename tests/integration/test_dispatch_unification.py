@@ -32,7 +32,6 @@ async def insert_listener_row(
     name: str,
     handler_method: str,
     source_tier: SourceTier,
-    once: bool = False,
 ) -> int:
     """Insert a ``listeners`` row directly and return its id. The caller commits."""
     topic = "hassette.event.service_status" if source_tier == "framework" else "hass.event.state_changed"
@@ -40,11 +39,11 @@ async def insert_listener_row(
         """
         INSERT INTO listeners (
             app_key, name, handler_method, topic,
-            debounce, throttle, once, source_location, source_tier
-        ) VALUES (?, ?, ?, ?, NULL, NULL, ?, 'test.py:1', ?)
+            debounce, throttle, source_location, source_tier
+        ) VALUES (?, ?, ?, ?, NULL, NULL, 'test.py:1', ?)
         RETURNING id
         """,
-        (app_key, name, handler_method, topic, int(once), source_tier),
+        (app_key, name, handler_method, topic, source_tier),
     )
     row = await cursor.fetchone()
     assert row is not None

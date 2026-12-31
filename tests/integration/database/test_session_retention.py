@@ -181,10 +181,10 @@ async def test_retired_listener_waits_for_its_recent_misses_to_age_out(initializ
 
 
 @pytest.mark.parametrize("source_tier", ["app", "framework"])
-async def test_removed_listener_is_deleted_once_its_history_ages_out(
+async def test_removed_listener_is_deleted_once_its_removal_and_runs_age_out(
     initialized_service: DatabaseService, source_tier: str
 ) -> None:
-    """A removed listener goes when its last run does, though nothing retired it.
+    """A listener goes once both its removal and its last run are past retention, though nothing retired it.
 
     Each finished ``bus.wait_for`` leaves such a row. An app that keeps running isn't reconciled, and framework
     listeners never are, so ``retired_at`` alone would keep every one of them.
