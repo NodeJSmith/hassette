@@ -434,7 +434,7 @@ class _CronBacked:
     _cron: CronTrigger
 
     def first_run_time(self, current_time: ZonedDateTime) -> ZonedDateTime:
-        """Return the first cron-grid-aligned run time at or after current_time."""
+        """Return the first cron-grid-aligned run time after current_time."""
         return self._cron.first_run_time(current_time)
 
     def next_run_time(self, previous_run: ZonedDateTime, current_time: ZonedDateTime) -> ZonedDateTime:
@@ -454,7 +454,8 @@ class Daily(_CronBacked):
     """Trigger that fires once per day at a fixed wall-clock time.
 
     Internally delegates to a 5-field cron expression to ensure DST-correct,
-    wall-clock-aligned scheduling.
+    wall-clock-aligned scheduling. A time in the hour that repeats when clocks go back
+    runs once, in the second pass.
 
     Args:
         at: Target time in ``"HH:MM"`` format (e.g. ``"07:00"``),

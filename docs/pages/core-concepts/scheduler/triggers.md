@@ -40,10 +40,12 @@ Triggers are passed to `schedule()` when the convenience methods do not fit. See
 
 ### When daylight saving starts or ends
 
-`Daily` and `Cron` jobs keep their wall-clock time on both sides of the change. Two hours of the year are special:
+`Daily`, `Cron` and `EntityTime(..., daily=True)` jobs keep their wall-clock time on both sides of the change. Two hours of the year are special:
 
-- **The repeated hour in autumn.** `Daily`, and a `Cron` job that names its times (`30 1 * * *`), run once, in the second pass. A `Cron` job with a `*` in its minute or hour field (`*/15 * * * *`, `0 * * * *`) runs in both passes, so its runs stay evenly spaced. Linux cron uses the same rule.
+- **The repeated hour in autumn.** A job that names its times, such as `Daily(at="01:30")` or `Cron("30 1 * * *")`, runs once, in the second pass. A `Cron` job with a `*` in its minute or hour field, such as `*/15 * * * *` or `0 * * * *`, runs in both passes, so it doesn't go quiet for an hour. Linux cron tells the two kinds apart the same way.
 - **The skipped hour in spring.** A run set for a time that doesn't exist that day moves an hour later: 02:30 runs at 03:30.
+
+`Once(at="HH:MM")` uses the first pass of a repeated hour.
 
 ### When the system clock changes
 

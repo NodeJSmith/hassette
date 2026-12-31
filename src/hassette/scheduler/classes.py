@@ -1,13 +1,14 @@
 import random
 import typing
+from collections.abc import Iterator
 from dataclasses import dataclass, field
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 from logging import getLogger
 from typing import Any
 
 from croniter import croniter
 from hassette_wire import ExecutionMode, ScheduleStatus, ScheduleStatusReason, SourceTier
-from whenever import Instant, TimeDelta, ZonedDateTime
+from whenever import Instant, PlainDateTime, TimeDelta, ZonedDateTime
 
 from hassette.execution_mode import ExecutionModeGuard
 
@@ -65,8 +66,8 @@ class CronTrigger:
     def runs_through_repeated_hour(self) -> bool:
         """Whether the job runs in both passes of the hour that repeats when clocks go back.
 
-        Follows Linux cron: a ``*`` in the minute or hour field (``*/15`` counts) makes a job one that keeps its
-        spacing. Any other job names its times, and runs once for each.
+        Tells the two kinds of job apart as Linux cron does. One with a ``*`` in its minute or hour field
+        (``*/15`` counts) keeps its spacing. Any other names its times, and runs once for each.
         """
         fields = self.cron_expression.split()
         return fields[0].lower() == "@hourly" or any(field.startswith("*") for field in fields[:2])
@@ -87,51 +88,58 @@ class CronTrigger:
         croniter is only given wall-clock times without a zone, because its zone-aware arithmetic lands an hour off
         when a clock change falls between the start and the result.
         """
-        now = moment.to_stdlib()
-        now_utc = now.astimezone(UTC)
-        wall = now.replace(tzinfo=None, fold=0)
+        wall = moment.to_plain()
+        first, last = first_and_last_reading(next(self._ticks(wall)), moment)
+        repeated = first < last
+        if repeated and self.runs_through_repeated_hour and first > moment:
+            return first
 
-        tick: datetime = croniter(self.cron_expression, wall, ret_type=datetime).get_next()
-        first, last = first_and_last_instant(tick, now)
-        if first < last and self.runs_through_repeated_hour and first > now_utc:
-            return ZonedDateTime(first.astimezone(now.tzinfo))
+        lower_reading = self._next_at_a_lower_reading(moment)
+        if lower_reading is not None and lower_reading < last:
+            return lower_reading
+        if repeated and not self.runs_through_repeated_hour:
+            LOGGER.info("CronTrigger(%s): DST fall-back repeats this time; running at %s", self.cron_expression, last)
+        return last
 
-        run = min(last, self._still_to_come(wall, now) or last)
-        if first < last and not self.runs_through_repeated_hour:
-            LOGGER.info("CronTrigger(%s): DST fall-back repeats this time; using the later one", self.cron_expression)
-        return ZonedDateTime(run.astimezone(now.tzinfo))
+    def _ticks(self, wall: PlainDateTime) -> Iterator[PlainDateTime]:
+        """Yield the wall-clock times on the cron grid after ``wall``."""
+        cron = croniter(self.cron_expression, wall.to_stdlib(), ret_type=datetime)
+        while True:
+            yield PlainDateTime(cron.get_next())
 
-    def _still_to_come(self, wall: datetime, now: datetime) -> datetime | None:
-        """Return the first run after ``now`` whose wall-clock time has already been on the clock, or ``None``.
+    def _next_at_a_lower_reading(self, moment: ZonedDateTime) -> ZonedDateTime | None:
+        """Return the first run after ``moment`` whose wall-clock time is at or before the current one, or ``None``.
 
-        That happens in the first pass of a repeated hour, whose times come round again, and just after a skipped
-        hour, whose runs are moved to after it.
+        There can be one in two places: the first pass of a repeated hour, whose times come round again, and just
+        after a skipped hour, whose runs are moved to after it.
         """
-        now_utc = now.astimezone(UTC)
-        until_repeat = first_and_last_instant(wall, now)[1] - now_utc
-        hour_ago = (now_utc - timedelta(hours=1)).astimezone(now.tzinfo)
-        skipped = (now.utcoffset() or timedelta()) - (hour_ago.utcoffset() or timedelta())
-        look_back = max(until_repeat, skipped)
-        if look_back <= timedelta():
+        wall = moment.to_plain()
+        until_repeat = first_and_last_reading(wall, moment)[1] - moment
+        # How far the clock went forward in the last hour. Enough for any skip of up to an hour.
+        just_skipped = moment.offset - moment.subtract(hours=1).offset
+        look_back = max(until_repeat, just_skipped)
+        if look_back <= TimeDelta():
             return None
 
-        cron = croniter(self.cron_expression, wall - look_back, ret_type=datetime)
-        while (tick := cron.get_next()) <= wall:
-            last = first_and_last_instant(tick, now)[1]
-            if last > now_utc:
+        for tick in self._ticks(wall.subtract(look_back, naive_arithmetic_ok=True)):
+            if tick > wall:
+                return None
+            last = first_and_last_reading(tick, moment)[1]
+            if last > moment:
                 return last
         return None
 
 
-def first_and_last_instant(wall: datetime, zoned: datetime) -> tuple[datetime, datetime]:
-    """Return the first and last UTC instant the wall-clock time ``wall`` stands for in ``zoned``'s time zone.
+def first_and_last_reading(wall: PlainDateTime, zoned: ZonedDateTime) -> tuple[ZonedDateTime, ZonedDateTime]:
+    """Return the first and last moment the clock in ``zoned``'s time zone reads ``wall``.
 
-    They differ only for a time that repeats when clocks go back. A time skipped when clocks go forward stands for
-    the one instant it is moved to, past the gap.
+    They differ only for a time that repeats when clocks go back. A time skipped when clocks go forward gives the
+    one moment it is moved to, past the gap, twice.
     """
-    first, last = (wall.replace(tzinfo=zoned.tzinfo, fold=fold).astimezone(UTC) for fold in (0, 1))
-    # fold=0 reads a skipped time with the offset from before the gap, which moves it past the gap.
-    return (first, last) if first <= last else (first, first)
+    return (
+        wall.assume_tz(zoned.tz_id, disambiguation="compatible"),
+        wall.assume_tz(zoned.tz_id, disambiguation="later"),
+    )
 
 
 @dataclass(order=True)
