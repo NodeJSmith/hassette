@@ -160,6 +160,15 @@ describe("AppsPage", () => {
     });
   });
 
+  it("writes the picked sort to the URL", async () => {
+    const user = userEvent.setup();
+    serveApps(actingEntry);
+    const { findByTestId, findAllByRole } = renderPage();
+    await user.click(await findByTestId("apps-sort"));
+    await user.click((await findAllByRole("menuitemradio"))[1]);
+    expect(mockNavigate).toHaveBeenCalledWith("/apps?sort=status", { replace: true });
+  });
+
   it("links to the rest when more apps have problems than the headline names", async () => {
     serveApps(...Array.from({ length: NAMED_PROBLEMS + 2 }, (_, i) => createGridEntryFor(`app_${i}`, "failed")));
     const user = userEvent.setup();
@@ -336,6 +345,34 @@ describe("AppsPage", () => {
     await vi.waitFor(() => expect(limits).toEqual(["5", "500"]));
   });
 
+  it("heads the calls with the search when it matches several entities", async () => {
+    mockSearch = "search=stair";
+    const target = (id: string) => ({ kind: "entity", id, name: null, call_count: 1, last_called_ts: 1000 });
+    server.use(
+      http.get("/api/calls", () =>
+        HttpResponse.json({
+          targets: [target("light.stair_ceiling"), target("light.stair_lamp")],
+          calls: [{ call: createApiWrite({ app_key: "stair_lights" }), execution: null, handler: null }],
+          total: 1,
+        }),
+      ),
+    );
+    serveApps(actingEntry);
+    const { findByTestId } = renderPage();
+    expect((await findByTestId("target-calls")).textContent).toContain(
+      "Calls to entities matching “stair”, since the last restart",
+    );
+  });
+
+  it("keeps the apps a search found when the calls can't be read", async () => {
+    mockSearch = "search=stair";
+    server.use(http.get("/api/calls", () => HttpResponse.json({ detail: "db down" }, { status: 503 })));
+    serveApps(actingEntry);
+    const { findByText, getByTestId } = renderPage();
+    expect(await findByText("Calls to entities couldn't be read.")).toBeDefined();
+    expect(getByTestId("app-row-stair_lights")).toBeDefined();
+  });
+
   it("says when a search matches no app, and which range its calls were searched in", async () => {
     mockSearch = "search=nothing-here";
     serveApps(actingEntry);
@@ -398,6 +435,33 @@ describe("AppsPage", () => {
       );
       const { findByText } = renderPage();
       expect(await findByText("No calls to Kitchen since the last restart")).toBeDefined();
+    });
+
+    it("shows the latest calls first, and all of them on request", async () => {
+      const limits: string[] = [];
+      server.use(
+        http.get("/api/calls", ({ request }) => {
+          limits.push(new URL(request.url).searchParams.get("limit") ?? "");
+          return HttpResponse.json({
+            targets: [kitchen],
+            calls: [{ call: createApiWrite({ app_key: "stair_lights" }), execution: null, handler: null }],
+            total: 60,
+          });
+        }),
+      );
+      const user = userEvent.setup();
+      const { findByRole } = renderPage();
+      await user.click(await findByRole("button", { name: "Show all 60 calls" }));
+      await vi.waitFor(() => expect(limits).toEqual(["50", "500"]));
+    });
+
+    it("names it when its calls can't be read", async () => {
+      server.use(
+        http.get("/api/entities/names", () => HttpResponse.json({ names: { "light.kitchen": "Kitchen" } })),
+        http.get("/api/calls", () => HttpResponse.json({ detail: "db down" }, { status: 503 })),
+      );
+      const { findByText } = renderPage();
+      expect(await findByText("Calls to Kitchen couldn't be read.")).toBeDefined();
     });
 
     it("goes back to the apps when cleared, or when something is searched", async () => {

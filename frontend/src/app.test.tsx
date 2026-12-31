@@ -409,6 +409,17 @@ describe("App — Jump to", () => {
     expect(screen.getByText("No calls to a matching entity in the recorded history")).toBeDefined();
   });
 
+  it("says which time range the calls were searched in", async () => {
+    const user = userEvent.setup();
+    useAppStore.setState({ restartEpochSeconds: 1000 });
+    render(<App />);
+
+    await pressShortcut(user);
+    await user.type(await screen.findByTestId("jump-input"), "zzz");
+
+    expect(await screen.findByText("No calls to a matching entity since the last restart")).toBeDefined();
+  });
+
   it("says so when the entity search fails", { timeout: 15_000 }, async () => {
     const user = userEvent.setup();
     server.use(http.get("/api/calls/targets", () => new HttpResponse(null, { status: 503 })));
