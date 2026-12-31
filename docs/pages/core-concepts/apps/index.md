@@ -39,6 +39,8 @@ The example defines every method with `async def`. Bus and scheduler registratio
 
 With `env_prefix="MYAPP_"`, the field `api_key` reads from `MYAPP_API_KEY` when the app's config in `hassette.toml` doesn't set it. A field set in neither place falls back to its declared default. Required fields (no default) raise a validation error at startup if absent.
 
+Declare every secret as `SecretStr`, as `api_key` is here. The web UI and the web API show an app's settings, values read from the environment included, and hide only [secret types](#secret-fields).
+
 Choose a prefix that doesn't start with `HASSETTE__`. Hassette reads its own settings from variables with that prefix, using `__` to separate nested levels (`HASSETTE__LOGGING__LOG_LEVEL` is `[hassette.logging] log_level`). It [refuses to start](../configuration/index.md#unknown-keys) on a `HASSETTE__` name that matches none of its settings, so with `env_prefix="hassette__myapp_"` a variable like `HASSETTE__MYAPP_API_KEY` stops startup.
 
 Hassette's own variables can still carry app config, through the app's entry in `hassette.toml`. `HASSETTE__APPS__<APP_KEY>__CONFIG__<FIELD>` overrides one `config` value for an app registered with a single `[hassette.apps.<APP_KEY>.config]` table: `HASSETTE__APPS__MY_MONITOR__CONFIG__LOCATION_NAME=Kitchen` sets `location_name` for a `my_monitor` app registered that way. Hassette reads that variable itself and passes the value to the app, so it works whatever the app's `env_prefix` is, as long as the app key is lowercase. Use it to override a value set in `hassette.toml` for one deployment; use the app's own prefix for values the app should read straight from the environment, such as secrets. See [App Configuration](configuration.md) for the TOML side.
@@ -61,7 +63,7 @@ The app's key from `hassette.toml` is not an `AppConfig` field. Hassette exposes
 
 ### Secret Fields
 
-A field declared [`SecretStr`][pydantic.SecretStr] (or `SecretBytes`, or `Secret[...]`) is masked wherever Hassette surfaces the config — the dashboard Config tab shows `Set, hidden`, never the value. Masking follows the type, not the name: a `str` named `api_key` renders in full, while a `SecretStr` named anything renders masked.
+A field declared [`SecretStr`][pydantic.SecretStr] (or `SecretBytes`, or `Secret[...]`) is masked wherever Hassette surfaces the config — the dashboard Config tab shows `Set, hidden`, never the value. Masking follows the type, not the name or where the value came from: a `str` named `api_key` renders in full, even when it was read from an environment variable, while a `SecretStr` named anything renders masked. Marking a `str` field as a password in its JSON schema, with `format: "password"` or `writeOnly`, doesn't mask it.
 
 Hassette masks a field only when its type can hold one of those secret types, directly or inside another type. It shows every other field, including one typed `Any` or with a custom class. It also shows a config key that the `AppConfig` doesn't declare. Reading the types takes the app's code. When Hassette hasn't loaded it, as with a disabled app that never started, it hides everything but on/off and empty values.
 
@@ -203,6 +205,8 @@ hassette run --app kitchen_lights,porch_motion
 ```
 
 Nothing in the source changes, so there is nothing to remember to remove before deploying. The flag is honored in production mode as well — typing it is an explicit choice, made once, for one process. A key that matches no enabled app is reported as an error and matches nothing, so a typo starts no apps rather than silently starting all of them.
+
+`only_apps = ["kitchen_lights"]` under `[hassette]` in `hassette.toml` does the same, and a [config reload](../configuration/index.md#what-a-reload-applies) applies an edit to it.
 
 ## Broadcasting Between Apps
 
