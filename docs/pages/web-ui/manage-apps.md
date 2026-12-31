@@ -111,7 +111,7 @@ A message then shows how it ended: how many apps were reloaded, started or stopp
 
 ### Reload All
 
-**Reload all**, next to it, loads the same edits, then restarts every running or failed app, even when nothing changed. It asks first. Use it for what **Reload changed** can't see:
+**Reload all**, at the top of the apps page, loads the same edits, then restarts every running or failed app, even when nothing changed. It asks first. Use it for what **Reload changed** can't see:
 
 - an app that failed for a reason outside its code, such as a device that was offline
 - an edit to a file your app loads in a way [Hassette can't follow](#when-code-edits-take-effect)
