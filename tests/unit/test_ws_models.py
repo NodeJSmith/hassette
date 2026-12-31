@@ -79,9 +79,10 @@ class TestServiceStatusDataMatchesDataclass:
     """Verify ServiceStatusData mirrors events.hassette.ServiceStatusPayload."""
 
     def test_field_names_match(self) -> None:
-        # `role` stays on the internal event (the server filters on it) but is not sent over the wire.
+        # `role` and `top_level` stay on the internal event and are not sent over the wire: the server
+        # sends top-level services only.
         dataclass_fields = {f.name for f in dataclasses.fields(ServiceStatusPayload)}
-        assert dataclass_fields - {"role"} == set(ServiceStatusData.model_fields)
+        assert dataclass_fields - {"role", "top_level"} == set(ServiceStatusData.model_fields)
 
     def test_all_fields_present(self) -> None:
         dataclass_instance = ServiceStatusPayload(

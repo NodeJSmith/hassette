@@ -23,7 +23,7 @@ from hassette.exceptions import FatalError
 from hassette.pipeline_counters import PipelineCounters
 from hassette.resources.base import Resource
 from hassette.resources.failure_report import FailureSinkT, deliver_failure, describe_exception
-from hassette.resources.lifecycle import create_lifecycle_task, handle_stop, mark_not_ready, start
+from hassette.resources.lifecycle import create_lifecycle_task, handle_stop, is_top_level, mark_not_ready, start
 from hassette.resources.operations import shutdown_batch
 from hassette.resources.shutdown_deadline import deadline_in, elapsed_since, tighten_shutdown_deadline
 from hassette.resources.shutdown_outcome import ShutdownOutcome, incomplete_outcome, merge_outcomes
@@ -531,7 +531,7 @@ class Hassette(HassetteAccessorsMixin, Resource):
         Only direct children count, the services ``GET /api/health`` lists. A first start, and every change of an
         app or a service's own children, records nothing.
         """
-        if resource.parent is not self:
+        if not is_top_level(resource):
             return
         name = resource.class_name
         status = resource.status
