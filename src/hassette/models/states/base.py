@@ -87,7 +87,7 @@ class AttributesBase(BaseModel):
         return canonicalize_aliases(values, alias_groups(cls))
 
 
-class BaseState(BaseModel, Generic[StateValueT]):  # noqa: UP046 - declared covariant; writable fields would make PEP 695 infer invariance
+class BaseState(BaseModel, Generic[StateValueT]):  # noqa: UP046 - PEP 695 infers invariance (type checkers miss model_config's frozen)
     """Represents a Home Assistant state object."""
 
     model_config = ConfigDict(extra="allow", arbitrary_types_allowed=True, coerce_numbers_to_str=True, frozen=True)

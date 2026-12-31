@@ -8,7 +8,7 @@ import asyncio
 import json
 import logging
 from collections.abc import Awaitable, Callable, Collection, Mapping
-from typing import Any, Literal, NoReturn, TypeVar, get_args, get_origin
+from typing import Any, Literal, NoReturn, get_args, get_origin
 
 import aiohttp
 from hassette_wire import ConnectedWsMessage
@@ -33,8 +33,6 @@ HEARTBEAT_SECONDS = 30.0
 
 CONNECTED_TYPE = "connected"
 """The ``type`` of the message the server sends first on every connection."""
-
-MessageT = TypeVar("MessageT", bound=BaseModel)
 
 
 async def listen[MessageT: BaseModel](

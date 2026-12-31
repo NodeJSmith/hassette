@@ -3,7 +3,7 @@
 """Unit tests for TypeMatcher and AnnotatedMatcher."""
 
 from collections.abc import Callable
-from typing import Annotated, Any, TypeVar, TypeVarTuple
+from typing import Annotated, Any
 
 import pytest
 
@@ -15,10 +15,6 @@ type MyEvent = Event
 type MyOptionalStateEvent = RawStateChangeEvent | None
 type MyChainedEvent = MyEvent
 type MyAnnotatedEvent = Annotated[MyEvent, "doc"]
-
-T = TypeVar("T")
-U = TypeVar("U")
-Ts = TypeVarTuple("Ts")
 
 
 def payload_extractor(_source: AnyEvent) -> str:

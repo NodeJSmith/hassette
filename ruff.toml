@@ -139,8 +139,8 @@ dummy-variable-rgx = "^(_+|(_+[a-zA-Z0-9_]*[a-zA-Z0-9]+?))$"
     "D205",   # blank-line-after-summary
     "D417",   # undocumented-param
 ]
-# UP040: `type X = ...` builds a TypeAliasType instead of the value itself. Every alias in these two modules is public,
-# so user code and the DI resolver may read that value at runtime.
+# UP040: user code can import every alias in these two modules, and it or the DI resolver may inspect one at runtime,
+# expecting the Annotated, Literal or union itself. `type X = ...` would give them a TypeAliasType wrapper instead.
 "src/hassette/types/types.py" = ["UP040"]
 "src/hassette/event_handling/dependencies.py" = ["UP040"]
 "wire/tests/**/*.py" = ["S101", "S603", "D102", "D103", "D205", "D417"]

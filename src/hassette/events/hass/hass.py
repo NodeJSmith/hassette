@@ -182,7 +182,7 @@ class RawStateChangePayload:
 
 
 @dataclass(slots=True, frozen=True)
-class TypedStateChangePayload(Generic[StateT]):  # noqa: UP046 - PEP 695 would infer invariance (dataclass __replace__)
+class TypedStateChangePayload(Generic[StateT]):  # noqa: UP046 - PEP 695 infers invariance (3.13+ dataclass __replace__)
     """Payload for a state_changed event in Home Assistant, with typed state data."""
 
     entity_id: str

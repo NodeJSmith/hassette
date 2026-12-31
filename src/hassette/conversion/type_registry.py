@@ -6,16 +6,13 @@ from decimal import Decimal, InvalidOperation
 from functools import lru_cache
 from logging import getLogger
 from string import Formatter
-from typing import Any, ClassVar, TypeVar, overload
+from typing import Any, ClassVar, overload
 
 from pydantic import BaseModel, PydanticSchemaGenerationError, TypeAdapter, ValidationError
 from whenever import Date, Instant, OffsetDateTime, PlainDateTime, Time, ZonedDateTime
 
 from hassette.exceptions import UnableToConvertValueError
 from hassette.utils.date_utils import assume_tz, convert_datetime_str_to_tz
-
-R = TypeVar("R")
-T = TypeVar("T")
 
 ALLOWED_FORMAT_FIELDS = {"value", "from_type", "to_type"}
 """Allowed fields for formatting error messages in type converters."""
@@ -83,7 +80,7 @@ def register_type_converter_fn[T, R](fn: Callable[[T], R]) -> Callable[[T], R]: 
 
 
 @overload
-def register_type_converter_fn(
+def register_type_converter_fn[T, R](
     fn: None = None,
     *,
     error_message: str | None = None,

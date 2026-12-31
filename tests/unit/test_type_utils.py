@@ -1,4 +1,4 @@
-from typing import Annotated, Any, TypeAliasType, TypeVarTuple
+from typing import Annotated, Any, TypeAliasType
 
 import pytest
 from typing_extensions import TypeAliasType as BackportTypeAliasType  # noqa: UP035 -- a distinct class to test
@@ -15,10 +15,8 @@ from hassette.utils.type_utils import (
 )
 
 T = TypeVar("T")
-U = TypeVar("U")
 UDefault = TypeVar("UDefault", default=int)
 UDependent = TypeVar("UDependent", default=list[T])
-Ts = TypeVarTuple("Ts")
 
 type Identity[T] = T
 type NestedIdentity[T] = Identity[Identity[T]]
@@ -40,7 +38,7 @@ BackportGeneric = BackportTypeAliasType("BackportGeneric", list[T], type_params=
 
 
 class CyclicAlias:
-    """Stands in for `type X = Y; type Y = X`, which only PEP 695 syntax (3.12+) can build."""
+    """Stands in for `type X = Y; type Y = X`, which type checkers reject."""
 
     __type_params__ = ()
 

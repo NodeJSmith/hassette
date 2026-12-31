@@ -23,7 +23,7 @@ from collections.abc import Callable, Iterable, Mapping
 from contextlib import AsyncExitStack
 from logging import getLogger
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, TypeVar
+from typing import TYPE_CHECKING, Any
 
 import pydantic
 from hassette_wire import ResourceStatus
@@ -62,7 +62,6 @@ if TYPE_CHECKING:
     from hassette.events import HassStateDict
 
 LOGGER = getLogger(__name__)
-AppType = TypeVar("AppType", bound=App)
 
 STARTUP_HANDLER_WAIT_SECONDS = DEFAULT_SIMULATE_TIMEOUT
 """How long ``start_app()`` waits for the handlers startup triggered, before it warns and continues."""

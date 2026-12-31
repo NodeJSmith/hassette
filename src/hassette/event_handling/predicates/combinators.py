@@ -81,7 +81,7 @@ def _combine[CombinatorT: "_PredicateCombinator"](
 
 
 @dataclass(frozen=True)
-class Guard(_PredicateOps, typing.Generic[EventT]):  # noqa: UP046 - PEP 695 would infer invariance (dataclass __replace__)
+class Guard(_PredicateOps, typing.Generic[EventT]):  # noqa: UP046 - PEP 695 infers invariance (3.13+ dataclass __replace__)
     """Gives a plain callable the ``&``, ``|``, and ``~`` operators, and tells type checkers which event type it takes.
 
     `AllOf`, `AnyOf`, and `Not` accept any callable without it. An unwrapped callable also works with ``&`` and ``|``

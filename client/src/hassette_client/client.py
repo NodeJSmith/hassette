@@ -48,9 +48,9 @@ from hassette_wire import (
     TimelineShow,
     UnattributedBlockingResponse,
 )
+from pydantic import BaseModel
 
 from hassette_client import stream
-from hassette_client.stream import MessageT
 from hassette_client.transport import DEFAULT_REQUEST_TIMEOUT, Transport, path_segment
 
 
@@ -125,7 +125,7 @@ class HassetteClient:
         """
         return await self._transport.request("GET", "/api/apps", AppListResponse)
 
-    async def listen(
+    async def listen[MessageT: BaseModel](
         self,
         on_message: Callable[[MessageT], Awaitable[None]],
         *,

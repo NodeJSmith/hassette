@@ -11,7 +11,7 @@ DataT = TypeVar("DataT", covariant=True)
 
 
 @dataclass(frozen=True, slots=True)
-class EventPayload(Generic[DataT]):  # noqa: UP046 - PEP 695 would infer invariance (dataclass __replace__)
+class EventPayload(Generic[DataT]):  # noqa: UP046 - PEP 695 infers invariance (3.13+ dataclass __replace__)
     """Base payload with typed data."""
 
     data: DataT
@@ -121,7 +121,7 @@ class HassettePayload(EventPayload[DataT]):
 
 
 @dataclass(frozen=True, slots=True, repr=False)
-class Event(Generic[PayloadT]):  # noqa: UP046 - PEP 695 would infer invariance (dataclass __replace__)
+class Event(Generic[PayloadT]):  # noqa: UP046 - PEP 695 infers invariance (3.13+ dataclass __replace__)
     """Base event with strongly typed payload."""
 
     topic: Topic | str
