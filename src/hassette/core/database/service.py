@@ -265,8 +265,8 @@ class DatabaseService(DatabaseRetentionMixin, DatabaseSizeFailsafeMixin, Service
         for pragma in ("query_only = ON", f"busy_timeout = {SQLITE_BUSY_TIMEOUT_MS}"):
             # Closed because a statement left open keeps SQLite's interrupt in force: once one read was
             # interrupted, every later one would fail too.
-            async with self._read_db.execute(f"PRAGMA {pragma}"):
-                pass
+            cursor = await self._read_db.execute(f"PRAGMA {pragma}")
+            await cursor.close()
 
         await self.set_pragmas()
         await self.catch_up_cleanup_at_startup()

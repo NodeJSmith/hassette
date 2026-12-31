@@ -121,7 +121,7 @@ All database settings are optional and live in `hassette.toml` (see [Configurati
 
     As the telemetry write queue fills, Hassette logs a rate-limited capacity WARNING. Two `[hassette.lifecycle]` fields tune the WARNING: `command_executor_capacity_warn_threshold` (default `0.75`) is the fraction of `telemetry_write_queue_max` that must be filled before the WARNING fires, and `command_executor_capacity_warn_rate_limit_seconds` (default `30.0`) is the minimum seconds between repeated WARNINGs. Once the queue is full, each dropped record logs a `Write queue full` ERROR and counts toward `dropped_overflow` in `hassette telemetry`. These fields are independent from the sync-handler pool's saturation WARNING (see [Sync-handler pool](../operating/index.md#sync-handler-pool)) — the two govern different subsystems and can be tuned separately.
 
-    **Health and reads.** `heartbeat_interval_seconds` (default 30) is the gap between database health checks. A failed check counts toward `max_consecutive_heartbeat_failures` (default 3) only when no database write completed since the previous check. A long retention pass that keeps committing batches therefore never trips the limit. Reaching the limit fails the database service. That service is required, so Hassette shuts down and exits non-zero (see [Degraded Mode](#degraded-mode)). `read_timeout_seconds` (default 10.0) caps telemetry read queries. On expiry, the query fails with `TelemetryUnavailableError`. `migration_timeout_seconds` (default 120) caps schema migrations at startup — raise it on slow storage with a large database.
+    **Health and reads.** `heartbeat_interval_seconds` (default 30) is the gap between database health checks. A failed check counts toward `max_consecutive_heartbeat_failures` (default 3) only when no database write completed since the previous check. A long retention pass that keeps committing batches therefore never trips the limit. Reaching the limit fails the database service. That service is required, so Hassette shuts down and exits non-zero (see [Degraded Mode](#degraded-mode)). `read_timeout_seconds` (default 10.0) caps telemetry reads. They run one at a time, and the limit counts from when a read starts. A read that reaches it is stopped and fails with `TelemetryUnavailableError`. So does one that waits three times the limit for its turn. `migration_timeout_seconds` (default 120) caps schema migrations at startup — raise it on slow storage with a large database.
 
     **Retention cadence.** `retention_interval_seconds` (default 3600) and `size_failsafe_interval_seconds` (default 3600) set how often the two maintenance routines run. Retention deletes `retention_delete_batch` rows per batch (default 1000), up to `retention_max_batches_per_target` batches per retention target per run (default 100); the next run picks up any remainder. The size failsafe deletes `size_failsafe_delete_batch` rows per batch (default 1000), up to `size_failsafe_max_iterations` batches per run (default 10). Shorter intervals keep the database closer to `max_size_mb` between runs.
 
@@ -159,14 +159,14 @@ Activity counts stay accurate after a restart because of this persistence. Retir
 
 Two commands check health, each with an API equivalent: `hassette telemetry` and `hassette status`. The commands under **Execution history** below drill into individual runs.
 
-**Telemetry pipeline health.** `hassette telemetry` queries `/api/telemetry/status` and reports whether the database's read connection answers a trivial query. Failed writes and some corruption don't set `degraded`. Records lost to failed writes raise `dropped_exhausted`, and the logs report the errors (see [Degraded Mode](#degraded-mode)).
+**Telemetry pipeline health.** `hassette telemetry` queries `/api/telemetry/status` and reports whether a row of history can be read from the database file. A slow query on a page doesn't affect the answer. Failed writes and some corruption don't set `degraded`. Records lost to failed writes raise `dropped_exhausted`, and the logs report the errors (see [Degraded Mode](#degraded-mode)).
 
 **What was lost, and when.** Hassette counts the records and log lines it couldn't save, and error handlers of yours that failed. It saves those counts every 30 seconds in 5-minute slices, and once more while stopping. `GET /api/diagnostics/counters` returns them for a time range (`since`, `until`) or since the last start (`current_session=true`). Counts made while the database can't be written are kept and saved when it can. They're lost if Hassette stops first.
 
 | Response | HTTP status | Meaning |
 |---|---|---|
-| `{"degraded": false}` | 200 | Read connection answers |
-| `{"degraded": true}` | 503 | Read connection is unavailable |
+| `{"degraded": false}` | 200 | The file can be read |
+| `{"degraded": true}` | 503 | The file can't be read, or not within `read_timeout_seconds` |
 
 **System-level health.** `hassette status` queries `/api/health`, which reports the overall status of the Hassette process. The endpoint returns HTTP 200 in all states while the process can serve. It never returns 503 from the handler itself:
 
@@ -190,7 +190,7 @@ With no argument, `hassette listener` and `hassette job` list every app listener
 
 Disk exhaustion, a permissions error, or corruption can make the database unavailable. The effect on Hassette depends on what fails:
 
-- **Reads fail.** Telemetry panels lose data. Failed reads alone don't stop automations. `/api/telemetry/status` reports `degraded` when the read connection can't answer a trivial query, so some corruption breaks panels without setting it.
+- **Reads fail.** Telemetry panels lose data. Failed reads alone don't stop automations. `/api/telemetry/status` reports `degraded` when it can't read one row of history from the file, so some corruption breaks panels without setting it.
 - **Writes keep failing.** The database service fails after `max_consecutive_heartbeat_failures` health checks in a row (default 3) with no write progress. It is a required service, so Hassette exits non-zero. Automations stop until a restart policy or a manual start brings Hassette back. Each counted check logs an ERROR such as `Failed to update heartbeat with no write progress`.
 - **The database can't be opened at startup.** Hassette exits non-zero before any app starts, and logs the reason. A restart policy repeats the failure until the cause is fixed.
 
