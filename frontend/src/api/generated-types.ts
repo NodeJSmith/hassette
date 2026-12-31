@@ -5453,6 +5453,8 @@ export interface operations {
                 /** @description Only records at this level. Without 'author', framework lines below WARNING stay excluded whatever level this asks for; pass author=all to see them. */
                 level?: string | null;
                 since?: number | null;
+                /** @description Only records at or before this time. */
+                until?: number | null;
                 execution_id?: string | null;
                 /** @description Filter log lines by who wrote them. Omit for the default view: app-authored lines plus framework lines at WARNING and above. 'all' returns every line; 'app' or 'framework' returns only that author's lines. */
                 author?: ("app" | "framework" | "all") | null;

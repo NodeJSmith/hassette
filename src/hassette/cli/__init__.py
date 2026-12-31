@@ -83,7 +83,7 @@ app.command(listener_app)
 job_app = App(name="job", help="List scheduled jobs, show execution history, or trigger a job.")
 app.command(job_app)
 
-log_app = App(name="log", help="Show recent log entries.")
+log_app = App(name="log", help="Show recent log entries, or those around a moment, newest first.")
 app.command(log_app)
 
 execution_app = App(name="execution", help="Show logs for a specific execution.")
