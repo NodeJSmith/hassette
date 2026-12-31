@@ -72,7 +72,7 @@ BROWSER_ONLY_OPERATIONS: dict[tuple[str, str], str] = {
     ),
     ("GET", "/api/telemetry/app/{app_key}/last-runs"): "the last run column of the web UI's handler table",
     ("GET", "/api/diagnostics/history"): (
-        "the web UI's Diagnostics page; get_timeline is how code reads history, and the blocking findings cover freezes"
+        "the web UI's Diagnostics page; get_timeline is how code reads history, blocking findings summarize freezes"
     ),
 }
 """Routes with no client method on purpose, each with the reason."""

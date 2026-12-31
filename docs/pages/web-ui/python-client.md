@@ -124,8 +124,8 @@ An API route with no client method exists only for the web UI, and may change wh
 | `GET /api/logs/counts` | Filter counts on the Logs page | No total; `get_recent_logs()` returns the lines, up to `limit` |
 | `GET /api/timeline/counts` | Totals in the timeline's filter menus | No totals; `get_timeline()` returns the entries a page at a time, and `cursor` gets the next page |
 | `GET /api/executions/{execution_id}/repeats` | Stepping through a repeated failure | `get_timeline()` without `fold_failures`, which lists every failure |
-| `GET /api/telemetry/app/{app_key}/last-runs` | The last run of each handler and job | `last_invoked_at` from `get_app_listeners()` and `last_executed_at` from `get_app_jobs()` |
-| `GET /api/diagnostics/history` | Restarts, lost connections, service failures and freezes in a time range | `get_timeline()`, plus `get_blocking_findings()` and `get_unattributed_blocking()` for freezes |
+| `GET /api/telemetry/app/{app_key}/last-runs` | The last run of each handler and job | When each last ran, skipped runs included: `last_invoked_at` from `get_app_listeners()` and `last_executed_at` from `get_app_jobs()` |
+| `GET /api/diagnostics/history` | Restarts, lost connections, service failures and freezes in a time range | `get_timeline()` for everything but freezes. `get_blocking_findings()` and `get_unattributed_blocking()` summarize freezes, and may leave out one that happened once |
 | `GET /api/entities/names` | Showing entity names | `friendly_name` in Home Assistant's states |
 | `GET /api/entities/{entity_id}/history` | An entity's states around a moment | Home Assistant's own history API |
 | `POST /api/auth/session` | Trading a token for a session cookie | The client's `token`, sent on every request |
