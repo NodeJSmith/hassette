@@ -19,8 +19,9 @@ _MIGRATIONS_DIR = Path(__file__).parent.parent.parent / "migrations_sql"
 _AUTO_VACUUM_INCREMENTAL = 2
 
 _MIGRATION_CACHE_KIB = 64 * 1024
-"""Page cache for a migration's connection. Filling a new table in key order from rows in another order rewrites the
-same pages again and again when they don't fit in SQLite's 2 MB default, which matters most on slow storage."""
+"""Page cache for a migration's connection. Filling a table stored in key order with rows that arrive in another order
+rewrites the same pages again and again when they don't fit in SQLite's 2 MB default, worst on slow storage.
+SQLite's ``cache_size`` takes a negative number for KiB, and a positive one for pages."""
 
 # One migration run at a time per process. A run abandoned by a startup timeout keeps going in its
 # thread; the next run waits for it here, then reads the version it left instead of applying the same
