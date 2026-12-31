@@ -97,7 +97,7 @@ class ActionOutcomes:
         self._write(name, OutcomeResult.SUCCEEDED, reason, needs_restart=False, unchanged=True)
 
     def left_stopped(self, name: str, reason: str) -> None:
-        """Record that a reload left the instance stopped, because the user stopped it or it never started."""
+        """Record that a reload left the instance stopped, because it was stopped by hand, never ran, or is disabled."""
         self._write(name, OutcomeResult.SUCCEEDED, reason, needs_restart=False, left_stopped=True)
 
     def failed(self, name: str, reason: str, *, needs_restart: bool = False) -> None:
