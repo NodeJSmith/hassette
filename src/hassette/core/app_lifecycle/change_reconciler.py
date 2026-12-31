@@ -352,7 +352,7 @@ class AppChangeReconcilerMixin:
         }
 
     def current_env_values(self, app_key: str) -> dict[str, EnvValues | None]:
-        """What the environment and ``.env`` files give each configured instance now.
+        """What each configured instance's entry, the environment and ``.env`` files give its settings now.
 
         Empty when the app's class isn't loaded.
         """

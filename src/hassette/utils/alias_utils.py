@@ -58,3 +58,19 @@ def field_alias_keys(field: FieldInfo) -> list[str]:
         elif isinstance(choice, AliasPath) and isinstance(choice.path[0], str):
             keys.append(choice.path[0])
     return keys
+
+
+def accepted_field_keys(model: type[BaseModel], name: str) -> list[str]:
+    """The top-level keys ``model`` populates its field ``name`` from, in pydantic's lookup order.
+
+    A field with an alias is populated by that alias, not by its attribute name, unless the model enables
+    ``validate_by_name``.
+    """
+    # Pydantic's two switches: aliases are honored unless ``validate_by_alias=False``; attribute names are
+    # honored for aliased fields only when ``validate_by_name`` (or its older spelling ``populate_by_name``)
+    # is set; an explicit ``validate_by_name`` wins over the legacy flag. Turning aliases off makes the attribute
+    # name the only key that works.
+    config = model.model_config
+    aliases = field_alias_keys(model.model_fields[name]) if config.get("validate_by_alias", True) else []
+    by_name = config.get("validate_by_name", config.get("populate_by_name", False))
+    return [*aliases, name] if by_name or not aliases else aliases

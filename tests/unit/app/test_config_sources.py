@@ -58,7 +58,7 @@ def test_a_variable_that_is_not_the_field_s_json_reads_as_unknown(
     monkeypatch.setenv("ROOMS", "not json")
     assert env_snapshot(ListConfig, {}) is None
     monkeypatch.setenv("ROOMS", '["porch"]')
-    assert env_snapshot(ListConfig, {}) == {"rooms": [["porch"]]}
+    assert env_snapshot(ListConfig, {}) == {"rooms": ["porch"]}
 
 
 def test_a_field_read_through_an_alias_path_is_compared_too(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -69,6 +69,37 @@ def test_a_field_read_through_an_alias_path_is_compared_too(monkeypatch: pytest.
     before = env_snapshot(HostConfig, {})
     monkeypatch.setenv("PROBE_HOSTS", '["h2"]')
     assert before != env_snapshot(HostConfig, {})
+
+
+def test_an_aliased_field_is_compared_by_its_alias(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The field isn't read by its own name, so that line in ``.env`` is only an extra."""
+
+    class KeyConfig(AppConfig):
+        model_config = SettingsConfigDict(env_file=".env")
+
+        door_code: str = Field(default="", validation_alias="FRONT_DOOR")
+
+    def snapshot(text: str) -> object:
+        (tmp_path / ".env").write_text(text, encoding="utf-8")
+        return env_snapshot(KeyConfig, {})
+
+    monkeypatch.chdir(tmp_path)
+    before = snapshot("door_code=unused\nFRONT_DOOR=first\n")
+    assert before != snapshot("door_code=unused\nFRONT_DOOR=second\n")
+    assert before == snapshot("door_code=changed\nFRONT_DOOR=first\n")
+
+
+def test_a_table_key_the_entry_sets_is_not_compared(monkeypatch: pytest.MonkeyPatch) -> None:
+    class OptionsConfig(AppConfig):
+        options: dict[str, str] = Field(default_factory=dict)
+
+    def snapshot(options: str) -> object:
+        monkeypatch.setenv("OPTIONS", options)
+        return env_snapshot(OptionsConfig, {"options": {"host": "entry"}})
+
+    before = snapshot('{"host": "first", "port": "1"}')
+    assert before == snapshot('{"host": "second", "port": "1"}')
+    assert before != snapshot('{"host": "first", "port": "2"}')
 
 
 def test_a_dotenv_value_copied_into_the_environment_is_named_by_its_file(

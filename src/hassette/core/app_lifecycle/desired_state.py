@@ -14,7 +14,7 @@ if TYPE_CHECKING:
 
 
 type EnvValues = Mapping[str, object]
-"""What the environment and ``.env`` files give an instance's settings, by field name.
+"""What an instance's config entry, the environment and ``.env`` files give its settings, by field name.
 
 Not among its ``InstanceInputs``: only a refresh may act on an edited ``.env`` file, and passes that don't refresh
 compare inputs too."""

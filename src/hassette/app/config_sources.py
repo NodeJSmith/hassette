@@ -21,7 +21,7 @@ from pydantic_settings import (
 from hassette.app.app_config import AppConfig, AppEnvSettingsSource
 from hassette.config.dotenv_copy import environ_without_copies
 from hassette.config.provenance import DEFAULT_SOURCE, find_variable
-from hassette.utils.alias_utils import field_alias_keys, str_aliases
+from hassette.utils.alias_utils import accepted_field_keys, str_aliases
 
 LOGGER = getLogger(__name__)
 
@@ -88,35 +88,39 @@ def env_layers(cls: type[AppConfig]) -> list[tuple[EnvSettingsSource, Mapping[st
 
 
 def env_snapshot(cls: type[AppConfig], entry: Mapping[str, object]) -> dict[str, object] | None:
-    """What the environment and ``.env`` files now give the declared fields of ``cls``, by field name.
+    """The raw value ``entry``, the environment and ``.env`` files now give each declared field of ``cls``, by name.
 
-    Two readings that differ mean an instance built from the first is out of date. Leaves out a field that ``entry``
-    sets, unless to a table, which the environment can add to.
+    Two readings that differ mean an instance built from the first is out of date.
 
     Returns:
-        For each field, the raw value of every layer that counts toward it, highest priority first. ``None`` when they
-        can't be read, as when a variable doesn't hold the JSON its field needs.
+        ``None`` when the values can't be read, as when a variable doesn't hold the JSON its field needs.
     """
     try:
         layers = env_layers(cls)
     except Exception:
         LOGGER.debug("Can't read the environment values of %s", cls.__name__, exc_info=True)
         return None
+    given: Mapping[str, object] = entry
+    for _, data in layers:
+        given = overlay(given, data)
     values: dict[str, object] = {}
-    for name, field in cls.model_fields.items():
-        keys = (name, *field_alias_keys(field))
-        if any(key in entry and not isinstance(entry[key], Mapping) for key in keys):
-            continue  # the entry outranks the environment
-        given: list[object] = []
-        for _, data in layers:
-            if (found := next((key for key in keys if key in data), None)) is None:
-                continue
-            given.append(data[found])
-            if not isinstance(data[found], Mapping):
-                break  # only tables are merged; any other value hides the lower layers
-        if given:
-            values[name] = given
+    for name in cls.model_fields:
+        keys = accepted_field_keys(cls, name)
+        if name in AppConfig.model_fields:
+            keys = [name, *keys]  # AppConfig reads its own fields by name first, whatever the subclass's aliases
+        if (found := next((key for key in keys if key in given), None)) is not None:
+            values[name] = given[found]
     return values
+
+
+def overlay(top: Mapping[str, object], under: Mapping[str, object]) -> dict[str, object]:
+    """Lay ``top`` over ``under`` as pydantic-settings does its sources: tables merge, any other value replaces."""
+    merged = {**under, **top}
+    for key in top.keys() & under.keys():
+        above, below = top[key], under[key]
+        if isinstance(above, Mapping) and isinstance(below, Mapping):
+            merged[key] = overlay(above, below)
+    return merged
 
 
 def name_source(
