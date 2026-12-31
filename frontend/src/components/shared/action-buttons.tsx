@@ -39,14 +39,12 @@ const ACTIONS = {
 
 /** A failure's toast stays long enough to read a line per instance. */
 const FAILURE_TOAST_MS = 15_000;
-/** Notes on an instance the action had nothing to do to. */
-const NOTHING_TO_DO = /^already /;
 
 type Outcome = ActionResponse["outcomes"][number];
 
 /** The instances the action changed: not already where it would put them, nor left stopped by a reload. */
 function actedOn(outcomes: readonly Outcome[]): Outcome[] {
-  return outcomes.filter((entry) => !entry.left_stopped && !NOTHING_TO_DO.test(entry.reason ?? ""));
+  return outcomes.filter((entry) => !entry.left_stopped && !entry.unchanged);
 }
 
 /** "kitchen left stopped" for the instances a reload didn't start, else nothing. */

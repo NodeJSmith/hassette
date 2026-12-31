@@ -16,12 +16,12 @@ from hassette_wire import (
     AppSource,
     AppSummary,
     BlockingFindingsResponse,
-    CalledDevice,
+    CalledTarget,
+    CallTargetKind,
     ConfigSchemaResponse,
     CounterHistoryResponse,
     DebugCaptureRequest,
     DebugCaptureResponse,
-    DeviceCallsResponse,
     EntityCommandResponse,
     Execution,
     ExecutionDetailResponse,
@@ -42,6 +42,7 @@ from hassette_wire import (
     ReloadRequest,
     ReloadResponse,
     SystemStatusResponse,
+    TargetCallsResponse,
     TelemetryStatusResponse,
     TimelineEntryType,
     TimelineResponse,
@@ -426,34 +427,42 @@ class HassetteClient:
         params = {"limit": limit, "author": author}
         return await self._transport.request("GET", path, ExecutionDetailResponse, params=params)
 
-    async def get_device_calls(
+    async def get_target_calls(
         self,
         *,
         search: str | None = None,
-        entity_id: str | None = None,
+        target_kind: CallTargetKind | None = None,
+        target_id: str | None = None,
         since: float | None = None,
         limit: int | None = None,
-    ) -> DeviceCallsResponse:
-        """Get the newest recorded writes to matching devices: which app made each, and what triggered it.
+    ) -> TargetCallsResponse:
+        """Get the newest recorded calls to matching targets: which app made each, and what triggered it.
 
         Args:
-            search: Only devices whose friendly name or id contains this, ignoring case. An underscore in an id
+            search: Only targets whose friendly name or id contains this, ignoring case. An underscore in an id
                 also matches a space.
-            entity_id: Only this entity.
+            target_kind: Only targets of this kind, such as ``"entity"`` or ``"area"``.
+            target_id: Only the target with this id; requires ``target_kind``.
             since: Only calls sent at or after this Unix timestamp.
             limit: The most calls to return. ``total`` in the response counts them all.
 
         Raises:
             TelemetryUnavailableError: The telemetry store couldn't be read.
         """
-        params = {"search": search, "entity_id": entity_id, "since": since, "limit": limit}
-        return await self._transport.request("GET", "/api/calls", DeviceCallsResponse, params=params)
+        params = {
+            "search": search,
+            "target_kind": target_kind,
+            "target_id": target_id,
+            "since": since,
+            "limit": limit,
+        }
+        return await self._transport.request("GET", "/api/calls", TargetCallsResponse, params=params)
 
-    async def get_called_devices(self, *, search: str | None = None, since: float | None = None) -> list[CalledDevice]:
-        """Get each device that recorded writes named, with its count, most recently called first.
+    async def get_called_targets(self, *, search: str | None = None, since: float | None = None) -> list[CalledTarget]:
+        """Get each target that recorded calls named, with its count, most recently called first.
 
         Args:
-            search: Only devices whose friendly name or id contains this, ignoring case. An underscore in an id
+            search: Only targets whose friendly name or id contains this, ignoring case. An underscore in an id
                 also matches a space.
             since: Only calls sent at or after this Unix timestamp.
 
@@ -461,7 +470,7 @@ class HassetteClient:
             TelemetryUnavailableError: The telemetry store couldn't be read.
         """
         params = {"search": search, "since": since}
-        return await self._transport.request("GET", "/api/calls/devices", list[CalledDevice], params=params)
+        return await self._transport.request("GET", "/api/calls/targets", list[CalledTarget], params=params)
 
     # house-lint: ignore-next[HSL104] - a public method spells out its filters for callers and their editors
     async def get_timeline(
@@ -490,8 +499,8 @@ class HassetteClient:
             until: Only rows at or before this Unix timestamp, except a near-miss hour that began before it.
             app_key: Only this app's rows, plus restarts, service failures and connection changes. Adds its near
                 misses and writes, which are otherwise left out, except that ``include``, ``handler``,
-                ``miss_reason`` or ``show="filtered"`` can ask for near misses.
-            instance_name: Only this instance of the app.
+                ``miss_reason`` or ``show="near_miss"`` can ask for near misses.
+            instance_name: Only this instance of the app; requires ``app_key``.
             include: The entry types to list.
             handler: Only these handler or job methods' runs and near misses.
             show: Only rows matching one of these.

@@ -108,7 +108,7 @@ function setup({ manifest, listeners = [listener], entries = [goodRun, failedRun
             called: 2,
             no_calls: 0,
             cancelled: 0,
-            filtered: 0,
+            near_misses: 0,
           },
         ],
         restarts: 0,

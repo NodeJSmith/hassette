@@ -29,6 +29,7 @@ const DOOR: AppResult = {
       needs_restart: false,
       reason: "no module named notify",
       left_stopped: false,
+      unchanged: false,
     },
     {
       instance_name: "back",
@@ -36,6 +37,7 @@ const DOOR: AppResult = {
       needs_restart: false,
       reason: "no module named notify",
       left_stopped: false,
+      unchanged: false,
     },
   ],
 };

@@ -51,7 +51,7 @@ function renderTab(overrides: Partial<AppConfigResponse> = {}, instanceName?: st
     class_name: "StairLights",
     enabled: true,
     autostart: true,
-    framework_fields: ["instance_name", "log_level", "enabled", "autostart"],
+    framework_fields: ["instance_name", "log_level", "framework_log_level", "blocking_io_behavior", "autostart"],
     config_schema: SCHEMA,
     instances: [HALL],
     hassette_defaults: { log_level: "INFO", framework_log_level: null, blocking_io_behavior: "warn" },
@@ -78,6 +78,14 @@ describe("ConfigTab", () => {
       "autostart",
     ]);
     expect(row("off_after").textContent).toContain("Minutes without motion.4Default: 10");
+  });
+
+  it("takes the settings every app has from the server, and lists them after the app's own", async () => {
+    const properties = { new_shared: { type: "string", description: "Shared.\n\nInternals." }, ...SCHEMA.properties };
+    renderTab({ config_schema: { ...SCHEMA, properties }, framework_fields: ["instance_name", "new_shared"] });
+    await screen.findByTestId("config-tab-content");
+    expect(names().slice(-1)).toEqual(["new_shared"]);
+    expect(row("new_shared").textContent).not.toContain("Internals");
   });
 
   it("puts fields with an order ahead of the rest", async () => {

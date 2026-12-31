@@ -682,13 +682,13 @@ class TimelineQueriesMixin:
         misses.add_equal("l.instance_name", "instance_name", filters.instance_name)
         misses.add_in("m.reason", "reasons", filters.miss_reasons)
         miss_query = f"""
-            SELECT l.app_key, l.handler_method, {SQL_KIND_HANDLER} AS kind, SUM(m.count) AS filtered
+            SELECT l.app_key, l.handler_method, {SQL_KIND_HANDLER} AS kind, SUM(m.count) AS near_misses
             FROM listener_misses m
             JOIN listeners l ON l.id = m.listener_id
             WHERE {misses.sql()}
             GROUP BY 1, 2
         """
-        counted = ("runs", "routine", *_RUN_SHOW_SQL, "filtered")
+        counted = ("runs", "routine", *_RUN_SHOW_SQL, "near_misses")
         totals: dict[tuple[str, str, str], dict[str, int]] = {}
         for query, params in ((run_query, runs.params), (miss_query, misses.params)):
             for row in await fetch_all_as_dicts(self.execute(query, params)):

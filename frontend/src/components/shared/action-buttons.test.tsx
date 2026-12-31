@@ -182,6 +182,7 @@ describe("ActionButtons", () => {
       needs_restart: false,
       reason: "newer code on disk",
       left_stopped: false,
+      unchanged: false,
     } as const;
     reloadApp.mockResolvedValue({
       app_key: "my_app",
@@ -204,7 +205,14 @@ describe("ActionButtons", () => {
   });
 
   const reloaded = (instance_name: string) =>
-    ({ instance_name, result: "succeeded", needs_restart: false, reason: null, left_stopped: false }) as const;
+    ({
+      instance_name,
+      result: "succeeded",
+      needs_restart: false,
+      reason: null,
+      left_stopped: false,
+      unchanged: false,
+    }) as const;
   const leftStopped = (instance_name: string) => ({
     ...reloaded(instance_name),
     reason: "it was stopped on purpose",
@@ -267,11 +275,24 @@ describe("ActionButtons", () => {
     });
   });
 
+  it("names only the instances a start started, whatever the others' reason says", async () => {
+    startApp.mockResolvedValue({
+      app_key: "my_app",
+      action: "start",
+      instance_name: null,
+      outcomes: [{ ...reloaded("kitchen"), reason: "was up before this", unchanged: true }, reloaded("den")],
+    });
+    render(<Buttons status="stopped" />);
+    await userEvent.setup().click(screen.getByTestId("btn-start-my_app"));
+
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith("den of 'my_app' started"));
+  });
+
   // -- Error handling --
 
   it("lists each instance that failed and why, then the ones that didn't", async () => {
     const user = userEvent.setup();
-    const outcome = { needs_restart: false, result: "failed", left_stopped: false } as const;
+    const outcome = { needs_restart: false, result: "failed", left_stopped: false, unchanged: false } as const;
     reloadApp.mockRejectedValue(
       new ApiError(500, "Internal Server Error", "reloaded 1 of 3", "action_failed", [
         { ...outcome, instance_name: "kitchen", reason: "no such entity" },

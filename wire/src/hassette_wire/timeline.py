@@ -22,9 +22,9 @@ TimelineEntryType = Literal[
 ]
 """The ``type`` of a timeline entry, and the values of the ``include`` query parameter."""
 
-TimelineShow = Literal["failed", "timed_out", "refused", "called", "no_calls", "filtered", "cancelled", "restart"]
+TimelineShow = Literal["failed", "timed_out", "refused", "called", "no_calls", "near_miss", "cancelled", "restart"]
 """The values of the ``show`` query parameter: a run that failed, timed out, had a call refused, made calls,
-succeeded without one, or was cancelled or skipped; ``filtered`` for near misses and ``restart`` for restarts.
+succeeded without one, or was cancelled or skipped; ``near_miss`` for near misses and ``restart`` for restarts.
 ``refused`` also lists refused writes that no listed run stands for, such as one made outside any run, when writes
 are included."""
 
@@ -270,8 +270,8 @@ class TimelineHandlerCounts(BaseModel):
     """Successful runs that made no call."""
     cancelled: int
     """Cancelled and skipped runs."""
-    filtered: int
-    """Events dropped as near misses (the sum of their rows' ``count``)."""
+    near_misses: int
+    """Events recorded as near misses, for any reason: the sum of their rows' ``count``."""
 
 
 class TimelineCountsResponse(BaseModel):

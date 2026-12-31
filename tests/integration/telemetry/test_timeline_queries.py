@@ -255,7 +255,7 @@ class TestTimeline:
             (("refused",), ["refused-poll"]),
             (("called",), ["called", "refused-poll"]),
             (("no_calls",), ["by-hand", "routine"]),
-            (("filtered",), ["near_miss@106"]),
+            (("near_miss",), ["near_miss@106"]),
             (("restart",), ["session_start@80"]),
             (("failed", "restart"), ["failed", "session_start@80"]),
         ],
@@ -305,7 +305,7 @@ class TestTimeline:
         poll = by_method["Porch.poll"]
         motion = by_method["Porch.on_motion"]
         assert (poll.kind, poll.runs, poll.routine, poll.refused, poll.called, poll.no_calls) == ("job", 3, 1, 1, 1, 2)
-        assert (motion.kind, motion.runs, motion.failed, motion.called, motion.filtered) == ("handler", 2, 1, 1, 3)
+        assert (motion.kind, motion.runs, motion.failed, motion.called, motion.near_misses) == ("handler", 2, 1, 1, 3)
         assert restarts == 1
 
     async def test_bad_cursor_is_refused(self, query_service: TelemetryQueryService) -> None:
@@ -323,7 +323,7 @@ class TestTimeline:
 
         assert query_service.live_losses() == {"api_write_record.dropped": 2}
 
-    @pytest.mark.parametrize("filters", [{"show": ("filtered",)}, {"include": ("near_miss",)}])
+    @pytest.mark.parametrize("filters", [{"show": ("near_miss",)}, {"include": ("near_miss",)}])
     async def test_near_misses_without_an_app(
         self, query_service: TelemetryQueryService, filters: dict[str, Any]
     ) -> None:

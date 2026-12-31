@@ -319,7 +319,7 @@ def success_requests(ids: SeedIds) -> list[FixtureRequest]:
         FixtureRequest("log-level", "PUT", "/api/logs/level", body={"logger": "hassette", "level": "DEBUG"}),
         FixtureRequest("execution-detail", "GET", "/api/executions/{execution_id}", logged_execution, ALL_AUTHORS),
         FixtureRequest("calls", "GET", "/api/calls"),
-        FixtureRequest("called-devices", "GET", "/api/calls/devices"),
+        FixtureRequest("called-targets", "GET", "/api/calls/targets"),
         FixtureRequest("timeline", "GET", "/api/timeline"),
         FixtureRequest("timeline-folded", "GET", "/api/timeline", query={"fold_failures": "true"}),
         FixtureRequest("timeline-counts", "GET", "/api/timeline/counts"),

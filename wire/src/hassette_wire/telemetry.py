@@ -650,11 +650,10 @@ class JobTriggerResponse(BaseModel):
     job_name: str
 
 
-class CalledDevice(BaseModel):
-    """Something apps' writes named as their target, and how many named it.
+class CalledTarget(BaseModel):
+    """A target that apps' calls named, and how many named it.
 
-    "Device" here and in ``DeviceCall`` means any such target: an entity, an area, a floor, a label or a Home
-    Assistant device. A call is any recorded write that has one: a service call, ``set_state`` or ``delete_entity``.
+    A call is any recorded write that has a target: a service call, ``set_state`` or ``delete_entity``.
     """
 
     model_config = ConfigDict(use_attribute_docstrings=True)
@@ -672,8 +671,8 @@ class CalledDevice(BaseModel):
     """When the latest of those calls was sent."""
 
 
-class DeviceCall(BaseModel):
-    """One recorded write that named a device, with the run that made it."""
+class TargetCall(BaseModel):
+    """One call that named a target, with the run that made it."""
 
     model_config = ConfigDict(use_attribute_docstrings=True)
 
@@ -695,14 +694,14 @@ class DeviceCall(BaseModel):
     """What the job's schedule was set to (``JobSummary.trigger_detail``). None for a handler."""
 
 
-class DeviceCallsResponse(BaseModel):
-    """Recorded calls to the devices that match a request."""
+class TargetCallsResponse(BaseModel):
+    """Recorded calls to the targets that match a request."""
 
     model_config = ConfigDict(use_attribute_docstrings=True)
 
-    devices: list[CalledDevice]
-    """Every matching device with a call in the time range, most recently called first."""
-    calls: list[DeviceCall]
+    targets: list[CalledTarget]
+    """Every matching target with a call in the time range, most recently called first."""
+    calls: list[TargetCall]
     """The matching calls, newest first, up to the request's ``limit``."""
     total: int
-    """How many calls match, counting a call that named several of the devices once."""
+    """How many calls match, counting a call that named several of the targets once."""

@@ -40,6 +40,9 @@ class InstanceOutcome:
     failed stop)."""
     left_stopped: bool = False
     """Whether a reload left the instance stopped because it was stopped on purpose. ``result`` is ``SUCCEEDED``."""
+    unchanged: bool = False
+    """Whether the instance was already in the action's target state, so nothing was done. ``result`` is
+    ``SUCCEEDED``."""
 
     @property
     def is_newly_flagged(self) -> bool:

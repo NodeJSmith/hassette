@@ -28,6 +28,7 @@ from hassette.web.dependencies import (
     TelemetryDep,
     UntilQuery,
     is_log_level,
+    require_app_key_for_instance,
 )
 from hassette.web.errors import WebApiError, problem_responses
 from hassette.web.utils import peer_address_or_unknown
@@ -94,12 +95,6 @@ async def get_logs(
         instance_name=instance_name,
     )
     return [LogEntry.model_validate(r) for r in raw]
-
-
-def require_app_key_for_instance(app_key: str | None, instance_name: str | None) -> None:
-    """Raise 422 for an ``instance_name`` with no ``app_key``: instance names are only unique within an app."""
-    if instance_name is not None and app_key is None:
-        raise WebApiError(ProblemCode.VALIDATION_FAILED, "instance_name requires app_key")
 
 
 @router.get(

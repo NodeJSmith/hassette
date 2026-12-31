@@ -23,7 +23,7 @@ import { useAppStore } from "@/state/store";
 import { hasFailedActivityPart } from "@/utils/app-data";
 import { clockTime, dayName, momentText } from "@/utils/day-time";
 
-import { DeviceCallList } from "./apps-calls";
+import { TargetCallList } from "./apps-calls";
 import { APP_STATES, type AppsSort, type AppState, compareApps, hasState, headlineFor, toAppItem } from "./apps-model";
 import { AppsTable, searchText } from "./apps-table";
 
@@ -194,7 +194,7 @@ export function AppsPage() {
             )}
           </div>
           {query && (
-            <DeviceCallList
+            <TargetCallList
               search={search.trim()}
               appNames={new Map(items.map((item) => [item.appKey, item.name]))}
               name={name}

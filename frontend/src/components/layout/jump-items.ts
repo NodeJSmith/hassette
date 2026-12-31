@@ -3,7 +3,7 @@ import { toast } from "sonner";
 import {
   type AppManifest,
   type AppStatus,
-  type CalledDevice,
+  type CalledTarget,
   type JobData,
   type ListenerData,
   type ResourceStatus,
@@ -41,8 +41,8 @@ export interface JumpSources {
   appStatuses: LiveAppStatus;
   listeners: ListenerData[];
   jobs: JobData[];
-  /** The devices matching `query`, as the server found them. */
-  devices: CalledDevice[];
+  /** The targets matching `query`, as the server found them. */
+  targets: CalledTarget[];
   /** What the call counts cover, e.g. "in the last 24 hours". */
   range: string;
   navigate: (path: string) => void;
@@ -151,14 +151,14 @@ function handlerItems(sources: JumpSources, matches: (text: string) => boolean):
   );
 }
 
-function deviceItems({ devices, range, navigate }: JumpSources): JumpItem[] {
-  return devices.map((device) => {
-    const label = device.name ?? device.id;
-    const calls = `${pluralize(device.call_count, "call")} ${range}`;
+function targetItems({ targets, range, navigate }: JumpSources): JumpItem[] {
+  return targets.map((target) => {
+    const label = target.name ?? target.id;
+    const calls = `${pluralize(target.call_count, "call")} ${range}`;
     return {
-      id: `device-${device.kind}-${device.id}`,
+      id: `target-${target.kind}-${target.id}`,
       label,
-      what: device.kind === "entity" ? calls : `${device.kind}, ${calls}`,
+      what: target.kind === "entity" ? calls : `${target.kind}, ${calls}`,
       // Apps lists the calls to whatever its search names.
       run: () => navigate(`/apps?search=${encodeURIComponent(label)}`),
     };
@@ -255,7 +255,7 @@ export function jumpGroups(input: JumpSources): JumpGroup[] {
     ? [
         { heading: "Apps", items: appItems(sources, matches) },
         { heading: "Handlers and jobs", items: handlerItems(sources, matches) },
-        { heading: "Entities your apps called", items: deviceItems(sources) },
+        { heading: "Entities your apps called", items: targetItems(sources) },
         { heading: "Pages", items: pages.filter((item) => matches(item.label)) },
         { heading: "Actions", items: actions.filter((item) => matches(item.label)) },
       ]

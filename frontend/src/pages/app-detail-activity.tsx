@@ -45,15 +45,13 @@ const PAGE_SIZE = 100;
 const RESYNC_MS = 30_000;
 const ENTRY_TYPES = ["run", "near_miss", "app", "connection", "block", "session_start", "session_end"] as const;
 
-type CountKey = "failed" | "timed_out" | "refused" | "called" | "no_calls" | "filtered" | "cancelled";
-
 const SHOW_OPTIONS: readonly { value: TimelineShow; text: string }[] = [
   { value: "failed", text: "Failed" },
   { value: "timed_out", text: "Timed out" },
   { value: "refused", text: "Call refused" },
   { value: "called", text: "Made calls" },
   { value: "no_calls", text: "Made no calls" },
-  { value: "filtered", text: "Did not pass filter" },
+  { value: "near_miss", text: "Did not pass filter" },
   { value: "cancelled", text: "Cancelled or skipped" },
   { value: "restart", text: "Restarts" },
 ];
@@ -398,10 +396,14 @@ export function Activity({
 
   const handlers = counts.data?.handlers ?? [];
   const picked = handlers.filter((entry) => handler === null || entry.handler_method === handler);
-  const sum = (key: CountKey) => picked.reduce((total, entry) => total + entry[key], 0);
+  const countFor = (value: TimelineShow) => {
+    if (value === "restart") return counts.data?.restarts ?? 0;
+    const key = value === "near_miss" ? "near_misses" : value;
+    return picked.reduce((total, entry) => total + entry[key], 0);
+  };
   const showOptions = SHOW_OPTIONS.map((option) => ({
     ...option,
-    count: option.value === "restart" ? (counts.data?.restarts ?? 0) : sum(option.value),
+    count: countFor(option.value),
   }));
   // "All" counts what the unfiltered list holds, so it leaves routine runs out; picking a handler lists its too.
   const handlerOptions = [
@@ -412,7 +414,7 @@ export function Activity({
       count: handlers
         .filter((entry) => entry.handler_method === line.method)
         // Near misses get rows too, so a handler that only has those can still be picked.
-        .reduce((total, entry) => total + entry.runs + entry.filtered, 0),
+        .reduce((total, entry) => total + entry.runs + entry.near_misses, 0),
     })),
   ];
   const routine = new Map<string, number>();

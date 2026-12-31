@@ -1688,10 +1688,10 @@
                   "type": "null"
                 }
               ],
-              "description": "App instance name. Omit for every instance of the app.",
+              "description": "App instance name. Omit for every instance of the app. Needs an app_key.",
               "title": "Instance Name"
             },
-            "description": "App instance name. Omit for every instance of the app."
+            "description": "App instance name. Omit for every instance of the app. Needs an app_key."
           }
         ],
         "responses": {
@@ -1856,10 +1856,10 @@
                   "type": "null"
                 }
               ],
-              "description": "App instance name. Omit for every instance of the app.",
+              "description": "App instance name. Omit for every instance of the app. Needs an app_key.",
               "title": "Instance Name"
             },
-            "description": "App instance name. Omit for every instance of the app."
+            "description": "App instance name. Omit for every instance of the app. Needs an app_key."
           },
           {
             "name": "level",
@@ -2057,10 +2057,10 @@
                   "type": "null"
                 }
               ],
-              "description": "App instance name. Omit for every instance of the app.",
+              "description": "App instance name. Omit for every instance of the app. Needs an app_key.",
               "title": "Instance Name"
             },
-            "description": "App instance name. Omit for every instance of the app."
+            "description": "App instance name. Omit for every instance of the app. Needs an app_key."
           },
           {
             "name": "search",
@@ -2204,9 +2204,9 @@
         "tags": [
           "calls"
         ],
-        "summary": "Get Device Calls",
-        "description": "Return the newest recorded calls to matching devices, how many there are, and the devices.\n\nWith neither ``search`` nor ``entity_id``, every call that targeted something matches.",
-        "operationId": "get_device_calls_api_calls_get",
+        "summary": "Get Target Calls",
+        "description": "Return the newest recorded calls to matching targets, how many there are, and the targets.\n\nWith no ``search``, ``target_kind`` or ``target_id``, every call that targeted something matches.",
+        "operationId": "get_target_calls_api_calls_get",
         "parameters": [
           {
             "name": "search",
@@ -2221,13 +2221,38 @@
                   "type": "null"
                 }
               ],
-              "description": "Only devices whose friendly name or id contains this, ignoring case. An underscore in an id also matches a space. Friendly names aren't searched until Home Assistant's states have been read.",
+              "description": "Only targets whose friendly name or id contains this, ignoring case. An underscore in an id also matches a space. Friendly names aren't searched until Home Assistant's states have been read.",
               "title": "Search"
             },
-            "description": "Only devices whose friendly name or id contains this, ignoring case. An underscore in an id also matches a space. Friendly names aren't searched until Home Assistant's states have been read."
+            "description": "Only targets whose friendly name or id contains this, ignoring case. An underscore in an id also matches a space. Friendly names aren't searched until Home Assistant's states have been read."
           },
           {
-            "name": "entity_id",
+            "name": "target_kind",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "entity",
+                    "device",
+                    "area",
+                    "floor",
+                    "label"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only targets of this kind.",
+              "title": "Target Kind"
+            },
+            "description": "Only targets of this kind."
+          },
+          {
+            "name": "target_id",
             "in": "query",
             "required": false,
             "schema": {
@@ -2239,10 +2264,10 @@
                   "type": "null"
                 }
               ],
-              "description": "Only this entity.",
-              "title": "Entity Id"
+              "description": "Only the target with this id. Requires target_kind.",
+              "title": "Target Id"
             },
-            "description": "Only this entity."
+            "description": "Only the target with this id. Requires target_kind."
           },
           {
             "name": "since",
@@ -2279,7 +2304,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DeviceCallsResponse"
+                  "$ref": "#/components/schemas/TargetCallsResponse"
                 }
               }
             }
@@ -2310,14 +2335,14 @@
         }
       }
     },
-    "/api/calls/devices": {
+    "/api/calls/targets": {
       "get": {
         "tags": [
           "calls"
         ],
-        "summary": "Get Called Devices",
-        "description": "Return each matching device that had a call, with its call count, most recently called first.",
-        "operationId": "get_called_devices_api_calls_devices_get",
+        "summary": "Get Called Targets",
+        "description": "Return each matching target that had a call, with its call count, most recently called first.",
+        "operationId": "get_called_targets_api_calls_targets_get",
         "parameters": [
           {
             "name": "search",
@@ -2332,10 +2357,10 @@
                   "type": "null"
                 }
               ],
-              "description": "Only devices whose friendly name or id contains this, ignoring case. An underscore in an id also matches a space. Friendly names aren't searched until Home Assistant's states have been read.",
+              "description": "Only targets whose friendly name or id contains this, ignoring case. An underscore in an id also matches a space. Friendly names aren't searched until Home Assistant's states have been read.",
               "title": "Search"
             },
-            "description": "Only devices whose friendly name or id contains this, ignoring case. An underscore in an id also matches a space. Friendly names aren't searched until Home Assistant's states have been read."
+            "description": "Only targets whose friendly name or id contains this, ignoring case. An underscore in an id also matches a space. Friendly names aren't searched until Home Assistant's states have been read."
           },
           {
             "name": "since",
@@ -2362,9 +2387,9 @@
                 "schema": {
                   "type": "array",
                   "items": {
-                    "$ref": "#/components/schemas/CalledDevice"
+                    "$ref": "#/components/schemas/CalledTarget"
                   },
-                  "title": "Response Get Called Devices Api Calls Devices Get"
+                  "title": "Response Get Called Targets Api Calls Targets Get"
                 }
               }
             }
@@ -2469,10 +2494,10 @@
                   "type": "null"
                 }
               ],
-              "description": "App instance name. Omit for every instance of the app.",
+              "description": "App instance name. Omit for every instance of the app. Needs an app_key.",
               "title": "Instance Name"
             },
-            "description": "App instance name. Omit for every instance of the app."
+            "description": "App instance name. Omit for every instance of the app. Needs an app_key."
           },
           {
             "name": "include",
@@ -2501,10 +2526,10 @@
                   "type": "null"
                 }
               ],
-              "description": "Entry types to list. Omit for runs and framework rows, plus near misses and writes when app_key is given. handler, miss_reason and show=filtered also list near misses.",
+              "description": "Entry types to list. Omit for runs and framework rows, plus near misses and writes when app_key is given. handler, miss_reason and show=near_miss also list near misses.",
               "title": "Include"
             },
-            "description": "Entry types to list. Omit for runs and framework rows, plus near misses and writes when app_key is given. handler, miss_reason and show=filtered also list near misses."
+            "description": "Entry types to list. Omit for runs and framework rows, plus near misses and writes when app_key is given. handler, miss_reason and show=near_miss also list near misses."
           },
           {
             "name": "handler",
@@ -2542,7 +2567,7 @@
                       "refused",
                       "called",
                       "no_calls",
-                      "filtered",
+                      "near_miss",
                       "cancelled",
                       "restart"
                     ],
@@ -2775,10 +2800,10 @@
                   "type": "null"
                 }
               ],
-              "description": "App instance name. Omit for every instance of the app.",
+              "description": "App instance name. Omit for every instance of the app. Needs an app_key.",
               "title": "Instance Name"
             },
-            "description": "App instance name. Omit for every instance of the app."
+            "description": "App instance name. Omit for every instance of the app. Needs an app_key."
           },
           {
             "name": "miss_reason",
@@ -3152,10 +3177,10 @@
                   "type": "null"
                 }
               ],
-              "description": "App instance name. Omit for every instance of the app.",
+              "description": "App instance name. Omit for every instance of the app. Needs an app_key.",
               "title": "Instance Name"
             },
-            "description": "App instance name. Omit for every instance of the app."
+            "description": "App instance name. Omit for every instance of the app. Needs an app_key."
           },
           {
             "name": "since",
@@ -3517,10 +3542,10 @@
                   "type": "null"
                 }
               ],
-              "description": "App instance name. Omit for every instance of the app.",
+              "description": "App instance name. Omit for every instance of the app. Needs an app_key.",
               "title": "Instance Name"
             },
-            "description": "App instance name. Omit for every instance of the app."
+            "description": "App instance name. Omit for every instance of the app. Needs an app_key."
           },
           {
             "name": "since",
@@ -3639,10 +3664,10 @@
                   "type": "null"
                 }
               ],
-              "description": "App instance name. Omit for every instance of the app.",
+              "description": "App instance name. Omit for every instance of the app. Needs an app_key.",
               "title": "Instance Name"
             },
-            "description": "App instance name. Omit for every instance of the app."
+            "description": "App instance name. Omit for every instance of the app. Needs an app_key."
           },
           {
             "name": "since",
@@ -3752,10 +3777,10 @@
                   "type": "null"
                 }
               ],
-              "description": "App instance name. Omit for every instance of the app.",
+              "description": "App instance name. Omit for every instance of the app. Needs an app_key.",
               "title": "Instance Name"
             },
-            "description": "App instance name. Omit for every instance of the app."
+            "description": "App instance name. Omit for every instance of the app. Needs an app_key."
           },
           {
             "name": "limit",
@@ -3877,10 +3902,10 @@
                   "type": "null"
                 }
               ],
-              "description": "App instance name. Omit for every instance of the app.",
+              "description": "App instance name. Omit for every instance of the app. Needs an app_key.",
               "title": "Instance Name"
             },
-            "description": "App instance name. Omit for every instance of the app."
+            "description": "App instance name. Omit for every instance of the app. Needs an app_key."
           },
           {
             "name": "since",
@@ -3990,10 +4015,10 @@
                   "type": "null"
                 }
               ],
-              "description": "App instance name. Omit for every instance of the app.",
+              "description": "App instance name. Omit for every instance of the app. Needs an app_key.",
               "title": "Instance Name"
             },
-            "description": "App instance name. Omit for every instance of the app."
+            "description": "App instance name. Omit for every instance of the app. Needs an app_key."
           },
           {
             "name": "since",
@@ -4086,10 +4111,10 @@
                   "type": "null"
                 }
               ],
-              "description": "App instance name. Omit for every instance of the app.",
+              "description": "App instance name. Omit for every instance of the app. Needs an app_key.",
               "title": "Instance Name"
             },
-            "description": "App instance name. Omit for every instance of the app."
+            "description": "App instance name. Omit for every instance of the app. Needs an app_key."
           },
           {
             "name": "since",
@@ -5395,7 +5420,8 @@
               "type": "string"
             },
             "type": "array",
-            "title": "Framework Fields"
+            "title": "Framework Fields",
+            "description": "The settings Hassette gives every app, in the order to list them. A setting not named here is the app's own."
           },
           "instances": {
             "items": {
@@ -6319,7 +6345,7 @@
         "title": "BootIssue",
         "description": "A problem found while the server started, listed in ``SystemStatusResponse.boot_issues``."
       },
-      "CalledDevice": {
+      "CalledTarget": {
         "properties": {
           "kind": {
             "type": "string",
@@ -6367,8 +6393,8 @@
           "call_count",
           "last_called_ts"
         ],
-        "title": "CalledDevice",
-        "description": "Something apps' writes named as their target, and how many named it.\n\n\"Device\" here and in ``DeviceCall`` means any such target: an entity, an area, a floor, a label or a Home\nAssistant device. A call is any recorded write that has one: a service call, ``set_state`` or ``delete_entity``."
+        "title": "CalledTarget",
+        "description": "A target that apps' calls named, and how many named it.\n\nA call is any recorded write that has a target: a service call, ``set_state`` or ``delete_entity``."
       },
       "CausingWrite": {
         "properties": {
@@ -6936,112 +6962,6 @@
         ],
         "title": "DeclaredEntity",
         "description": "A Home Assistant button, switch, sensor or binary sensor an app instance declares through ``self.integration``.\n\nNested in ``AppInstance.entities`` on ``GET /api/apps``. Every platform shares one flat shape so a client\nthat meets a platform it doesn't know can skip that entity and keep the rest: ``unit``, ``state_class`` and\n``options`` are set for a sensor only, ``device_class`` for a sensor or binary sensor."
-      },
-      "DeviceCall": {
-        "properties": {
-          "call": {
-            "$ref": "#/components/schemas/ApiWrite"
-          },
-          "execution": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/Execution"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "The run that made the call. What started it: ``trigger`` for a handler, ``trigger_label`` below for a job,\nand ``trigger_mode`` when someone started it by hand.\n\nNone for a call made outside any run, when the run's record isn't saved yet or was lost, and when the run is\nanother app's, calling through this app's ``Api``."
-          },
-          "handler": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/HandlerRef"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "The handler or job that ran, as recorded with the run: it may since have been removed or renamed. None exactly\nwhen ``execution`` is."
-          },
-          "trigger_type": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Trigger Type",
-            "description": "What kind of schedule started a job (``JobSummary.trigger_type``). None for a handler."
-          },
-          "trigger_label": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Trigger Label",
-            "description": "The job's schedule in words (``JobSummary.trigger_label``). None for a handler."
-          },
-          "trigger_detail": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Trigger Detail",
-            "description": "What the job's schedule was set to (``JobSummary.trigger_detail``). None for a handler."
-          }
-        },
-        "type": "object",
-        "required": [
-          "call",
-          "execution",
-          "handler"
-        ],
-        "title": "DeviceCall",
-        "description": "One recorded write that named a device, with the run that made it."
-      },
-      "DeviceCallsResponse": {
-        "properties": {
-          "devices": {
-            "items": {
-              "$ref": "#/components/schemas/CalledDevice"
-            },
-            "type": "array",
-            "title": "Devices",
-            "description": "Every matching device with a call in the time range, most recently called first."
-          },
-          "calls": {
-            "items": {
-              "$ref": "#/components/schemas/DeviceCall"
-            },
-            "type": "array",
-            "title": "Calls",
-            "description": "The matching calls, newest first, up to the request's ``limit``."
-          },
-          "total": {
-            "type": "integer",
-            "title": "Total",
-            "description": "How many calls match, counting a call that named several of the devices once."
-          }
-        },
-        "type": "object",
-        "required": [
-          "devices",
-          "calls",
-          "total"
-        ],
-        "title": "DeviceCallsResponse",
-        "description": "Recorded calls to the devices that match a request."
       },
       "DiagnosticsHistoryResponse": {
         "properties": {
@@ -7807,6 +7727,12 @@
             "type": "boolean",
             "title": "Left Stopped",
             "description": "Whether a reload left the instance stopped because it was stopped on purpose. Its ``result`` is\n``succeeded``, and nothing was started.",
+            "default": false
+          },
+          "unchanged": {
+            "type": "boolean",
+            "title": "Unchanged",
+            "description": "Whether the instance was already where the action would put it, so nothing was done: a start of one already\nrunning, or a stop of one already stopped. Its ``result`` is\n``succeeded``. A reload that starts nothing sets ``left_stopped`` instead.",
             "default": false
           }
         },
@@ -9821,6 +9747,112 @@
         "title": "SystemStatusResponse",
         "description": "Overall server health, served by ``GET /api/health``."
       },
+      "TargetCall": {
+        "properties": {
+          "call": {
+            "$ref": "#/components/schemas/ApiWrite"
+          },
+          "execution": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Execution"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The run that made the call. What started it: ``trigger`` for a handler, ``trigger_label`` below for a job,\nand ``trigger_mode`` when someone started it by hand.\n\nNone for a call made outside any run, when the run's record isn't saved yet or was lost, and when the run is\nanother app's, calling through this app's ``Api``."
+          },
+          "handler": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/HandlerRef"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The handler or job that ran, as recorded with the run: it may since have been removed or renamed. None exactly\nwhen ``execution`` is."
+          },
+          "trigger_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Trigger Type",
+            "description": "What kind of schedule started a job (``JobSummary.trigger_type``). None for a handler."
+          },
+          "trigger_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Trigger Label",
+            "description": "The job's schedule in words (``JobSummary.trigger_label``). None for a handler."
+          },
+          "trigger_detail": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Trigger Detail",
+            "description": "What the job's schedule was set to (``JobSummary.trigger_detail``). None for a handler."
+          }
+        },
+        "type": "object",
+        "required": [
+          "call",
+          "execution",
+          "handler"
+        ],
+        "title": "TargetCall",
+        "description": "One call that named a target, with the run that made it."
+      },
+      "TargetCallsResponse": {
+        "properties": {
+          "targets": {
+            "items": {
+              "$ref": "#/components/schemas/CalledTarget"
+            },
+            "type": "array",
+            "title": "Targets",
+            "description": "Every matching target with a call in the time range, most recently called first."
+          },
+          "calls": {
+            "items": {
+              "$ref": "#/components/schemas/TargetCall"
+            },
+            "type": "array",
+            "title": "Calls",
+            "description": "The matching calls, newest first, up to the request's ``limit``."
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total",
+            "description": "How many calls match, counting a call that named several of the targets once."
+          }
+        },
+        "type": "object",
+        "required": [
+          "targets",
+          "calls",
+          "total"
+        ],
+        "title": "TargetCallsResponse",
+        "description": "Recorded calls to the targets that match a request."
+      },
       "TelemetryStatusResponse": {
         "properties": {
           "degraded": {
@@ -10153,10 +10185,10 @@
             "title": "Cancelled",
             "description": "Cancelled and skipped runs."
           },
-          "filtered": {
+          "near_misses": {
             "type": "integer",
-            "title": "Filtered",
-            "description": "Events dropped as near misses (the sum of their rows' ``count``)."
+            "title": "Near Misses",
+            "description": "Events recorded as near misses, for any reason: the sum of their rows' ``count``."
           }
         },
         "type": "object",
@@ -10172,7 +10204,7 @@
           "called",
           "no_calls",
           "cancelled",
-          "filtered"
+          "near_misses"
         ],
         "title": "TimelineHandlerCounts",
         "description": "What one handler or job method has on the timeline in the requested range, by result."

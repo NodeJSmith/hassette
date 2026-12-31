@@ -148,10 +148,9 @@ class AppManifest(BaseModel):
     app_key: str = Field(default=...)
     """Reflects the key for this app in hassette.toml"""
 
-    # The web config view shows these two fields' schemas (``MANIFEST_FIELD_SCHEMAS`` in
-    # ``web/routes/apps.py``), so their descriptions live in ``Field`` where the schema picks them up.
     enabled: bool = Field(default=True, description="Whether the app is enabled. Does not consider the `--app` filter.")
 
+    # The app's Config tab shows this description, through ``MANIFEST_FIELD_SCHEMAS`` in ``web/routes/apps.py``.
     autostart: bool = Field(
         default=True,
         description=(

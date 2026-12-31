@@ -293,14 +293,14 @@ describe("AppsPage", () => {
     expect(queryByTestId("app-row-alarm_app")).toBeNull();
   });
 
-  it("lists the calls to a device the search names, and shows the rest on request", async () => {
+  it("lists the calls to an entity the search names, and shows the rest on request", async () => {
     mockSearch = "search=ceiling";
     const limits: string[] = [];
     server.use(
       http.get("/api/calls", ({ request }) => {
         limits.push(new URL(request.url).searchParams.get("limit") ?? "");
         return HttpResponse.json({
-          devices: [
+          targets: [
             {
               kind: "entity",
               id: "light.stair_ceiling",
@@ -324,7 +324,7 @@ describe("AppsPage", () => {
     serveApps(actingEntry);
     const { findByTestId, findByRole } = renderPage();
 
-    const section = await findByTestId("device-calls");
+    const section = await findByTestId("target-calls");
     expect(section.textContent).toContain("Calls to Stair ceiling, since the last restart");
     expect(section.textContent).toContain("Stair lights");
     expect(section.textContent).toContain("Refused");

@@ -74,9 +74,8 @@ LOGGER = getLogger(__name__)
 #: Past-tense verb for each action's success log line.
 ACTION_PAST_TENSE: dict[AppAction, str] = {"start": "Started", "stop": "Stopped", "reload": "Reloaded"}
 
-#: ``AppManifest`` fields injected into the config view's schema (see ``_build_app_config_schema``).
-MANIFEST_FIELDS = ("enabled", "autostart")
-#: The manifest field described in the schema. Not ``enabled``, so an app's own field by that name stands alone.
+#: The ``AppManifest`` field listed among an app's settings. Not ``enabled``, so an app's own field by that name
+#: stands alone.
 MANIFEST_SCHEMA_FIELDS = ("autostart",)
 MANIFEST_FIELD_SCHEMAS: dict[str, dict[str, Any]] = {
     name: schema
@@ -84,9 +83,8 @@ MANIFEST_FIELD_SCHEMAS: dict[str, dict[str, Any]] = {
     if name in MANIFEST_SCHEMA_FIELDS
 }
 
-# Base AppConfig fields are already in the schema via class inheritance; manifest fields
-# are served beside them. The Config tab keeps its own list of these (``EVERY_APP`` in ``config-model.ts``).
-FRAMEWORK_FIELDS: list[str] = sorted(set(AppConfig.model_fields.keys()) | set(MANIFEST_FIELDS))
+# In the order the Config tab lists them.
+FRAMEWORK_FIELDS: list[str] = [*AppConfig.model_fields, *MANIFEST_SCHEMA_FIELDS]
 
 
 # Operation-specific problem codes each shared validator or helper can raise. Routes compose their

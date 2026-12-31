@@ -67,6 +67,7 @@ An app action (`POST /api/apps/{app_key}/start`, `/stop`, `/reload`, and the per
 | `result` | `succeeded`, `failed`, or `refused`. |
 | `needs_restart` | Whether the instance needs a Hassette restart after this action. |
 | `left_stopped` | Whether a reload left the instance [stopped](manage-apps.md#how-long-a-stop-lasts) because it was stopped on purpose. Its `result` is `succeeded`. |
+| `unchanged` | Whether the instance was already running for a start, or already stopped for a stop, so nothing was done. Its `result` is `succeeded`. |
 | `reason` | The failure or refusal. On a success, a note on anything beyond a plain success, such as `already running`, why a reload left it stopped, or that newer app code is on disk than the code the instance runs. A failed start or reload can end with the same newer-code note. Otherwise `null`. When a reload's stop failed, the reason also names that stop failure, whether the restart then succeeded or failed. |
 
 `refused` means the instance needs a Hassette restart from an earlier action: its last shutdown left work that may still be running, so Hassette doesn't start, stop, or reload it again. An instance this action left needing a restart is `failed` with `needs_restart` set.
@@ -87,8 +88,8 @@ So a whole-app action that worked on two instances and failed on a third answers
   "detail": "Stopped 1 of 2 instances of app 'lights'; 'porch' needs a hassette restart (flagged at 2024-01-01T12:00:00-06:00[America/Chicago]: on_shutdown timed out)",
   "code": "needs_restart",
   "outcomes": [
-    {"instance_name": "hall", "result": "succeeded", "needs_restart": false, "reason": null, "left_stopped": false},
-    {"instance_name": "porch", "result": "refused", "needs_restart": true, "reason": "needs a hassette restart (flagged at 2024-01-01T12:00:00-06:00[America/Chicago]: on_shutdown timed out)", "left_stopped": false}
+    {"instance_name": "hall", "result": "succeeded", "needs_restart": false, "reason": null, "left_stopped": false, "unchanged": false},
+    {"instance_name": "porch", "result": "refused", "needs_restart": true, "reason": "needs a hassette restart (flagged at 2024-01-01T12:00:00-06:00[America/Chicago]: on_shutdown timed out)", "left_stopped": false, "unchanged": false}
   ]
 }
 ```
@@ -114,7 +115,8 @@ Either way it answers `200` once every restart has finished or failed. The statu
           "result": "failed",
           "needs_restart": false,
           "reason": "the app class failed to load: No module named 'notify'",
-          "left_stopped": false
+          "left_stopped": false,
+          "unchanged": false
         }
       ]
     }

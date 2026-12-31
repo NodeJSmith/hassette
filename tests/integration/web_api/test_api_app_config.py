@@ -164,18 +164,18 @@ class TestAppConfigEndpoint:
         assert response.status_code == 400
 
     async def test_framework_fields_returned(self, client, mock_hassette) -> None:
-        """Response includes framework_fields listing base AppConfig + manifest fields."""
+        """framework_fields lists the settings every app has, leaving ``enabled`` to the app."""
         response = await get_app_config(
             client, mock_hassette, app_cls=AppWithBasicConfig, app_config={"brightness": 100}
         )
 
-        framework_fields = response.json()["framework_fields"]
-        assert "instance_name" in framework_fields
-        assert "log_level" in framework_fields
-        assert "app_key" not in framework_fields
-        assert "enabled" in framework_fields
-        assert "autostart" in framework_fields
-        assert "brightness" not in framework_fields
+        assert response.json()["framework_fields"] == [
+            "instance_name",
+            "log_level",
+            "framework_log_level",
+            "blocking_io_behavior",
+            "autostart",
+        ]
 
     async def test_autostart_returned(self, client, mock_hassette) -> None:
         """Response includes autostart from the manifest."""

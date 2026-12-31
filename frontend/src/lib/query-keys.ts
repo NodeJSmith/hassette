@@ -17,12 +17,12 @@ export const queryKeys = {
     prefix: ["new-log-counts"] as const,
   }),
   jobsForJump: () => ["jump-jobs"] as const,
-  calledDevices: (search: string) => ["called-devices", search] as const,
+  calledTargets: (search: string) => ["called-targets", search] as const,
   appGrid: () => ["app-grid"] as const,
   entityNames: () => ["entity-names"] as const,
-  deviceCalls: {
-    base: (search: string, limit: number) => ["device-calls", search, limit] as const,
-    prefix: () => ["device-calls"] as const,
+  targetCalls: {
+    base: (search: string, limit: number) => ["target-calls", search, limit] as const,
+    prefix: () => ["target-calls"] as const,
   },
   executionDetail: (executionId: string, author?: "all") => ["execution-detail", executionId, author ?? null] as const,
   /** `refetchOn` isn't part of the request: a change in it means the answer may have changed. */

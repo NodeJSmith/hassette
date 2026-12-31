@@ -55,7 +55,7 @@ class TimelineFilters:
                 # Without an app, near misses and writes across every app drown the framework rows. A filter that
                 # picks near misses out asks for them all the same.
                 wanted.discard("write")
-                if not (self.handlers or self.miss_reasons or "filtered" in self.show):
+                if not (self.handlers or self.miss_reasons or "near_miss" in self.show):
                     wanted.discard("near_miss")
         if self.handlers:
             wanted.discard("write")
@@ -63,11 +63,11 @@ class TimelineFilters:
             wanted &= {"run", "near_miss", "write"}
         if self.show:
             matching: set[TimelineEntryType] = set()
-            if any(show not in ("filtered", "restart") for show in self.show):
+            if any(show not in ("near_miss", "restart") for show in self.show):
                 matching.add("run")
             if "refused" in self.show:
                 matching.add("write")
-            if "filtered" in self.show:
+            if "near_miss" in self.show:
                 matching.add("near_miss")
             if "restart" in self.show:
                 matching.add("session_start")
