@@ -76,7 +76,9 @@ class FileWatcherService(Service):
                 await asyncio.wait_for(self.shutdown_event.wait(), timeout=RESAVE_CHECK_SECONDS)
                 break
             current = await asyncio.to_thread(stamp_files, stamps)
-            await self.report(path for path in stamps if current[path] != stamps[path])
+            # A save the watcher also saw is reported here and again in its next batch, which costs one extra pass.
+            resaved = [path for path in stamps if current[path] != stamps[path]]
+            await self.report(resaved)
 
     async def report(self, raw_paths: Iterable[str]) -> None:
         """Send one event for the changed files, or nothing when there are none."""

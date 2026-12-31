@@ -29,8 +29,8 @@ async def test_event_emitted_on_file_change(hassette_with_file_watcher: "Hassett
 
     hassette_instance.bus.on(topic=Topic.HASSETTE_EVENT_FILE_WATCHER, handler=handler, name="file_watcher_test")
 
-    # A brand-new file is detected reliably; a rewrite of an existing one can be missed when the watcher
-    # started in the same second as the file's previous save. Each attempt creates a new file in the
+    # A brand-new file is detected reliably; a rewrite of an existing one can be missed when it lands
+    # in the same second as the save the watcher found at startup. Each attempt creates a new file in the
     # fixture's private apps dir and waits for the event it causes.
     apps_dir = file_watcher_service.hassette.config.apps.directory
     for attempt in range(FILE_CHANGE_ATTEMPTS):
