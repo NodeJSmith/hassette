@@ -169,6 +169,23 @@ describe("AppsPage", () => {
     expect(mockNavigate).toHaveBeenCalledWith("/apps?sort=status", { replace: true });
   });
 
+  it("drops a filter from the URL when it's set back to its default", async () => {
+    mockSearch = "status=running&sort=status&search=stair";
+    const user = userEvent.setup();
+    serveApps(actingEntry);
+    const { findByTestId, findAllByRole, getByTestId } = renderPage();
+    await user.click(await findByTestId("apps-status"));
+    await user.click((await findAllByRole("menuitemradio"))[0]);
+    expect(mockNavigate).toHaveBeenLastCalledWith("/apps?search=stair&sort=status", { replace: true });
+
+    await user.click(getByTestId("apps-sort"));
+    await user.click((await findAllByRole("menuitemradio"))[0]);
+    expect(mockNavigate).toHaveBeenLastCalledWith("/apps?search=stair", { replace: true });
+
+    await user.clear(getByTestId("apps-search"));
+    expect(mockNavigate).toHaveBeenLastCalledWith("/apps", { replace: true });
+  });
+
   it("links to the rest when more apps have problems than the headline names", async () => {
     serveApps(...Array.from({ length: NAMED_PROBLEMS + 2 }, (_, i) => createGridEntryFor(`app_${i}`, "failed")));
     const user = userEvent.setup();
@@ -435,6 +452,13 @@ describe("AppsPage", () => {
       );
       const { findByText } = renderPage();
       expect(await findByText("No calls to Kitchen since the last restart")).toBeDefined();
+    });
+
+    it("gives an area's id, since only entities' names are known", async () => {
+      mockSearch = "target=area%3Akitchen";
+      server.use(http.get("/api/calls", () => HttpResponse.json({ targets: [], calls: [], total: 0 })));
+      const { findByText } = renderPage();
+      expect(await findByText("No calls to kitchen since the last restart")).toBeDefined();
     });
 
     it("shows the latest calls first, and all of them on request", async () => {
