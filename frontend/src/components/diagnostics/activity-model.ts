@@ -58,6 +58,7 @@ function restartEntries(restarts: DiagnosticsHistory["restarts"]): ActivityEntry
 function outageEntries(outages: DiagnosticsHistory["outages"]): ActivityEntry[] {
   return outages.map((outage) => {
     const { started_ts: from, duration_seconds: seconds } = outage;
+    // One still going has no end yet, and its length runs up to now.
     const length = typeof seconds === "number" ? spanText(from, outage.ended_ts ?? from + seconds) : null;
     let text = length ? `Lost the connection for ${length}` : "Lost the connection";
     let meaning = length

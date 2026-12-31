@@ -154,7 +154,7 @@ export interface HeadlineInput extends HealthInput {
   statusError: string | null;
   /** The calm sentence about the range, when the history could be read. */
   calm: string;
-  /** The latest while in the range when Hassette was down or had lost Home Assistant: `outageText` and `MISSED`. */
+  /** The latest while in the range, ended within a day, when Hassette was down or had lost Home Assistant: `outageText` and `MISSED`. */
   outage: { text: string; missed: string } | null;
 }
 

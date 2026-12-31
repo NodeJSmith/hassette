@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Link } from "wouter";
 
 import { getDiagnosticsHistory } from "@/api/endpoints";
+import { Button } from "@/components/ui/button";
 import { useScopedQuery } from "@/hooks/use-scoped-query";
 import { queryKeys } from "@/lib/query-keys";
 import { useAppStore } from "@/state/store";
@@ -17,8 +18,8 @@ const HIDDEN_KEY = "hiddenOutageEnd";
 const isNumber = (value: unknown): value is number => typeof value === "number";
 
 /**
- * The latest time in the range that Hassette was down or had lost Home Assistant, which no app's row can show. Hiding
- * it lasts in this browser until a later one ends.
+ * The latest time in the range that Hassette was down or had lost Home Assistant, which no app's row can show, until
+ * a day after it ended. Hiding it lasts in this browser until a later one ends.
  */
 export function OutageStrip({ nowMs }: { nowMs: number }) {
   const urlWindowParam = useAppStore((s) => s.urlWindowParam);
@@ -57,16 +58,18 @@ export function OutageStrip({ nowMs }: { nowMs: number }) {
           See details
         </Link>
       </div>
-      <button
-        type="button"
+      <Button
+        variant="ghost"
+        size="icon-sm"
+        touch
+        className="-my-1 shrink-0"
         onClick={hide}
         aria-label="Hide"
         title="Hide"
-        className="-my-1 grid size-8 shrink-0 cursor-pointer place-items-center rounded-lg text-[var(--look-ink-dim)] hover:text-[var(--look-ink)]"
         data-testid="outage-hide"
       >
-        <X size={18} aria-hidden="true" />
-      </button>
+        <X aria-hidden="true" />
+      </Button>
     </div>
   );
 }
