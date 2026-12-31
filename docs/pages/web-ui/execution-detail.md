@@ -8,7 +8,11 @@ A run of a handler or scheduled job opens in place, in the **Activity** list on 
 
 Click a row in Activity. Click it again to close it. When a handler or job failed, or Home Assistant refused one of its calls, in the selected time range, the latest such run is already open. A failure comes first. A refused call made outside any run, such as in `on_initialize`, has no run to open.
 
-Runs of the same handler for the same reason and with the same result, seconds apart, share one row marked with a count, such as **×2**. Opening it lists each trigger, and the calls of all of them, with the logs of the newest ten.
+### Step Through Repeated Failures
+
+When the same failure repeats, Activity lists it once, with how many times it happened and when it first did. The row opens on the latest failure. **First**, **Previous**, **Next** and **Latest** move through the rest, each with its own trigger, logs and calls.
+
+Runs of the same handler for the same reason and with the same result, seconds apart, share a row in the same way, marked with a count such as **×2**.
 
 ## What an Opened Run Shows
 
@@ -16,7 +20,7 @@ Runs of the same handler for the same reason and with the same result, seconds a
 
 **Logs** lists the lines the app wrote during the run, plus Hassette's warnings and errors, with any traceback. A run that failed without logging anything still shows its traceback. **Logs around this time** opens the [Logs page](logs.md) at that moment.
 
-**Calls to Home Assistant** lists each call: the service or event, the devices it acted on, and how Home Assistant answered. Refused calls come first, with Home Assistant's reason. A call that was accepted shows how long the answer took. An accepted call doesn't prove the device moved.
+**Calls to Home Assistant** lists each call: the service or event, the entities it acted on, and how Home Assistant answered. Refused calls come first, with Home Assistant's reason. A call that was accepted shows how long the answer took. An accepted call doesn't prove the device moved.
 
 ## Events That Did Not Pass a Filter
 

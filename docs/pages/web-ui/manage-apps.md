@@ -19,7 +19,7 @@ If Hassette was down for five minutes or more in the time range, a line under th
 The table has one row for every app, stopped ones included:
 
 - **Status** says whether the app is running, or what's wrong with it.
-- **Last action** is the app's latest run that made a call or failed, so a quiet timer doesn't push aside the run that did something. It names the action and the device, using Home Assistant's friendly names. An app whose runs made no calls shows when it last ran.
+- **Last action** is the app's latest run that made a call or failed, so a quiet timer doesn't push aside the run that did something. It names the action and the entity, using Home Assistant's friendly names. An app whose runs made no calls shows when it last ran.
 - **When** is the time that run started. It shows whatever the time range is.
 
 Two dropdowns change the list:
@@ -29,9 +29,9 @@ Two dropdowns change the list:
 
 Runs are kept for [30 days](../core-concepts/database-telemetry.md), so an app that last ran before that shows **No runs**.
 
-The search box matches app and instance names, and what their last runs did: the handler, the action, the device and the error.
+The search box matches app and instance names, and what their last runs did: the handler, the action, the entity and the error.
 
-It also answers "which app did that?" when you know what changed but not which app changed it. Type part of a device's name or entity id, and the calls made to matching devices are listed under the apps, newest first. These follow the time range.
+It also answers "which app did that?" when you know what changed but not which app changed it. Type part of an entity's name or id, and the calls made to matching entities are listed under the apps, newest first. These follow the time range.
 
 ### Drill into an app
 

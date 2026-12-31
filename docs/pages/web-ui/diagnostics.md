@@ -14,7 +14,7 @@ Parts with a problem come right under the headline, broken ones first, and the f
 
 | Part | What it does |
 |------|--------------|
-| Home Assistant | Keeps the connection to Home Assistant, and the device states |
+| Home Assistant | Keeps the connection to Home Assistant, and the entity states |
 | Events and handlers | Passes events to the handlers that match, and runs them |
 | Scheduler | Starts jobs when they're due |
 | App loading | Starts apps, and reloads them when a file changes |
