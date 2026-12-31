@@ -45,7 +45,7 @@ export interface HealthInput {
   logPersistenceActive: boolean;
   /** The database can't be read, whatever the service's own status says. */
   historyUnreadable: boolean;
-  /** When the outage that is still going began. */
+  /** When the lost connection that is still going began. */
   disconnectedSince: number | null;
   /** When the latest one ended. */
   connectedSince: number | null;
@@ -148,20 +148,20 @@ export function calmDetail(history: DiagnosticsHistory, range: string, sinceRest
   return `No ${sinceRestart ? "" : "restarts or "}lost connections ${range}.`;
 }
 
-interface HeadlineInput extends HealthInput {
+export interface HeadlineInput extends HealthInput {
   connection: ConnectionStatus;
   /** Set when Hassette's status couldn't be fetched at all. */
   statusError: string | null;
   /** The calm sentence about the range, when the history could be read. */
   calm: string;
-  /** "down from 3:28 AM to 1:59 PM", when Hassette was down for a while in the range. */
-  down: string | null;
+  /** The latest while in the range, ended within a day, when Hassette was down or had lost Home Assistant: `outageText` and `MISSED`. */
+  outage: { text: string; missed: string } | null;
 }
 
 /**
  * What's worst, in one short sentence. Red is for a part that isn't working now, amber for one that isn't ready yet,
- * for history that was lost, and for a while when Hassette was down. A counted failure, such as an app's error handler failing, is neither: only lost
- * records turn a part amber, and Details shows the rest.
+ * for history that was lost, and for a while when Hassette was down or had lost Home Assistant. A counted failure,
+ * such as an app's error handler failing, is neither: only lost records turn a part amber, and Details shows the rest.
  */
 export function headlineFor(input: HeadlineInput, parts: PartHealth[]): DiagnosticsHeadline {
   if (input.connection !== "connected" && input.connection !== "connecting") {
@@ -216,9 +216,9 @@ export function headlineFor(input: HeadlineInput, parts: PartHealth[]): Diagnost
   }
   const unready = parts.find((part) => part.level === "warn");
   if (unready) return { tone: "warn", title: `${unready.part} isn’t ready.`, detail: input.calm };
-  if (input.down) {
-    const detail = `Handlers and jobs didn’t run during that time. ${input.calm}`.trim();
-    return { tone: "warn", title: `Hassette is working, but was ${input.down}.`, detail };
+  if (input.outage) {
+    const detail = `${input.outage.missed} during that time. ${input.calm}`.trim();
+    return { tone: "warn", title: `Hassette is working, but ${input.outage.text}.`, detail };
   }
   return { tone: "good", title: "Hassette is working normally.", detail: input.calm };
 }

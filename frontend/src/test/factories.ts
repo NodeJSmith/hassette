@@ -48,6 +48,7 @@ type AppInstance = components["schemas"]["AppInstance"];
 type Execution = components["schemas"]["Execution"];
 type SystemStatusResponse = components["schemas"]["SystemStatusResponse"];
 type ServiceInfo = components["schemas"]["ServiceInfo"];
+type ConnectionOutage = components["schemas"]["ConnectionOutage"];
 type DiagnosticsHistoryResponse = components["schemas"]["DiagnosticsHistoryResponse"];
 
 export function createInstance(overrides: Partial<AppInstance> = {}): AppInstance {
@@ -421,6 +422,22 @@ export function createDiagnosticsHistory(
     freeze_count: 0,
     ...overrides,
   } satisfies DiagnosticsHistoryResponse;
+}
+
+/** A lost Home Assistant connection that came back at `ended_ts`, `duration_seconds` after it dropped. */
+export function createConnectionOutage(
+  ended_ts: number,
+  duration_seconds: number,
+  overrides: Partial<ConnectionOutage> = {},
+): ConnectionOutage {
+  return {
+    started_ts: ended_ts - duration_seconds,
+    ended_ts,
+    duration_seconds,
+    ending: "reconnected",
+    rows_missing: false,
+    ...overrides,
+  } satisfies ConnectionOutage;
 }
 
 /** A service as the REST `/api/services` seed reports it. */

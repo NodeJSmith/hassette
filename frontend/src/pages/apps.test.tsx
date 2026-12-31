@@ -1,7 +1,7 @@
 import { act, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
 import { queryKeys } from "../lib/query-keys";
 import { useAppStore } from "../state/store";
@@ -10,6 +10,7 @@ import {
   createAppGridEntry,
   createAppGridResponse,
   createAppRun,
+  createConnectionOutage,
   createDiagnosticsHistory,
   createExecution,
   createGridEntryFor,
@@ -21,7 +22,7 @@ import { createWouterMock } from "../test/mock-wouter";
 import { createTestQueryClient } from "../test/query-test-utils";
 import { renderWithAppState } from "../test/render-helpers";
 import { server } from "../test/server";
-import { OUTAGE_MIN_SECONDS } from "../utils/outage";
+import { OUTAGE_MIN_SECONDS, STILL_LOST_REFETCH_MS } from "../utils/outage";
 import { AppsPage, FAILED_PART_RETRY_MS, NAMED_PROBLEMS } from "./apps";
 
 // Mutable search string for tests that need to control query params
@@ -247,7 +248,7 @@ describe("AppsPage", () => {
     });
   });
 
-  describe("after Hassette was down", () => {
+  describe("after a long outage", () => {
     const serveRestart = (down_seconds: number) =>
       server.use(
         http.get("/api/diagnostics/history", () =>
@@ -266,6 +267,78 @@ describe("AppsPage", () => {
       serveApps(createGridEntryFor("a"));
       const { findByTestId } = renderPage();
       expect((await findByTestId("outage")).textContent).toMatch(/^Hassette was down from .+ to .+M\. Handlers/);
+    });
+
+    it("says how long Home Assistant was lost, once it's back", async () => {
+      const back = createConnectionOutage(Date.now() / 1000, OUTAGE_MIN_SECONDS);
+      let lost: typeof back = { ...back, ending: "still_down", ended_ts: null };
+      server.use(
+        http.get("/api/diagnostics/history", () => HttpResponse.json(createDiagnosticsHistory({ outages: [lost] }))),
+      );
+      serveApps(createGridEntryFor("a"));
+      const queryClient = createTestQueryClient();
+      const { findByTestId, queryByTestId } = renderWithAppState(<AppsPage />, {
+        ...STATE_WITH_RESTART_EPOCH,
+        queryClient,
+      });
+      await findByTestId("app-row-a");
+      await vi.waitFor(() => expect(queryClient.isFetching()).toBe(0));
+      expect(queryByTestId("outage")).toBeNull();
+
+      lost = back;
+      await act(() => queryClient.invalidateQueries({ queryKey: queryKeys.outages() }));
+      expect((await findByTestId("outage")).textContent).toMatch(
+        /^Hassette lost Home Assistant from .+ to .+M\. Handlers didn’t see what changed in Home Assistant\./,
+      );
+    });
+
+    it("asks again until the history knows Home Assistant is back", async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      onTestFinished(() => void vi.useRealTimers());
+      const back = createConnectionOutage(Date.now() / 1000, OUTAGE_MIN_SECONDS);
+      let asked = 0;
+      server.use(
+        http.get("/api/diagnostics/history", () => {
+          asked += 1;
+          const outage: typeof back = asked === 1 ? { ...back, ending: "still_down", ended_ts: null } : back;
+          return HttpResponse.json(createDiagnosticsHistory({ outages: [outage] }));
+        }),
+      );
+      serveApps(createGridEntryFor("a"));
+      const { findByTestId, queryByTestId } = renderPage();
+      await findByTestId("app-row-a");
+      await vi.waitFor(() => expect(asked).toBe(1));
+      expect(queryByTestId("outage")).toBeNull();
+
+      await vi.advanceTimersByTimeAsync(STILL_LOST_REFETCH_MS);
+      expect((await findByTestId("outage")).textContent).toContain("lost Home Assistant");
+
+      await vi.advanceTimersByTimeAsync(3 * STILL_LOST_REFETCH_MS);
+      expect(asked).toBe(2);
+    });
+
+    it("stays hidden once closed, until a later one", async () => {
+      onTestFinished(() => localStorage.clear());
+      const now = Date.now() / 1000;
+      let outages = [createConnectionOutage(now - 3600, OUTAGE_MIN_SECONDS)];
+      server.use(http.get("/api/diagnostics/history", () => HttpResponse.json(createDiagnosticsHistory({ outages }))));
+      serveApps(createGridEntryFor("a"));
+      const first = renderPage();
+      await userEvent.click(within(await first.findByTestId("outage")).getByRole("button", { name: "Hide" }));
+      expect(first.queryByTestId("outage")).toBeNull();
+      first.unmount();
+
+      // An earlier outage doesn't show up in its place.
+      outages = [...outages, createConnectionOutage(now - 7200, OUTAGE_MIN_SECONDS)];
+      const queryClient = createTestQueryClient();
+      const again = renderWithAppState(<AppsPage />, { ...STATE_WITH_RESTART_EPOCH, queryClient });
+      await again.findByTestId("app-row-a");
+      await vi.waitFor(() => expect(queryClient.isFetching()).toBe(0));
+      expect(again.queryByTestId("outage")).toBeNull();
+
+      outages = [createConnectionOutage(now, OUTAGE_MIN_SECONDS), ...outages];
+      await act(() => queryClient.invalidateQueries({ queryKey: queryKeys.outages() }));
+      expect(await again.findByTestId("outage")).toBeDefined();
     });
 
     it("leaves out an ordinary restart", async () => {

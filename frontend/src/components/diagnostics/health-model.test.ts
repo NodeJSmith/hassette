@@ -3,7 +3,14 @@ import { describe, expect, it } from "vitest";
 import { createDiagnosticsHistory } from "@/test/factories";
 
 import type { CounterRow } from "./counters-model";
-import { calmDetail, headlineFor, type HealthInput, partsHealth, type Service } from "./health-model";
+import {
+  calmDetail,
+  headlineFor,
+  type HeadlineInput,
+  type HealthInput,
+  partsHealth,
+  type Service,
+} from "./health-model";
 
 const service = (overrides: Partial<Service> = {}): Service => ({
   name: "DatabaseService",
@@ -47,7 +54,10 @@ const input = (overrides: Partial<HealthInput> = {}): HealthInput => ({
   ...overrides,
 });
 
-function headline(overrides: Partial<HealthInput> = {}, extra: { statusError?: string; down?: string } = {}) {
+function headline(
+  overrides: Partial<HealthInput> = {},
+  extra: { statusError?: string; outage?: HeadlineInput["outage"] } = {},
+) {
   const health = input(overrides);
   return headlineFor(
     {
@@ -55,7 +65,7 @@ function headline(overrides: Partial<HealthInput> = {}, extra: { statusError?: s
       connection: "connected",
       statusError: extra.statusError ?? null,
       calm: "Calm.",
-      down: extra.down ?? null,
+      outage: extra.outage ?? null,
     },
     partsHealth(health),
   );
@@ -72,8 +82,10 @@ describe("diagnostics headline", () => {
     expect(problems({})).toEqual([]);
   });
 
+  const wasDown = { text: "was down from 3:28 AM to 1:59 PM", missed: "Handlers and jobs didn’t run" };
+
   it("says when Hassette was down, though it's working now", () => {
-    expect(headline({}, { down: "down from 3:28 AM to 1:59 PM" })).toEqual({
+    expect(headline({}, { outage: wasDown })).toEqual({
       tone: "warn",
       title: "Hassette is working, but was down from 3:28 AM to 1:59 PM.",
       detail: "Handlers and jobs didn’t run during that time. Calm.",
@@ -81,7 +93,7 @@ describe("diagnostics headline", () => {
   });
 
   it("puts a part that isn't working ahead of an earlier outage", () => {
-    const { title } = headline({ services: [fileWatcherFailed] }, { down: "down from 3:28 AM to 1:59 PM" });
+    const { title } = headline({ services: [fileWatcherFailed] }, { outage: wasDown });
     expect(title).toBe("App loading isn’t fully working.");
   });
 

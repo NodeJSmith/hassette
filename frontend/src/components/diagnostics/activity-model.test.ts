@@ -43,6 +43,46 @@ describe("diagnostics activity", () => {
     expect(listed[3].meaning).toBe("Handlers and jobs didn’t run during that time. Stopped normally.");
   });
 
+  it.each([
+    ["to the second", 0, 300, "5 minutes"],
+    ["when the seconds would round up", 10, 350, "5 minutes"],
+    ["when the seconds would round down", 50, 660, "11 minutes"],
+  ])("gives the length between the clock times the headline shows, %s", (_, from, to, length) => {
+    const listed = entries(
+      createDiagnosticsHistory({
+        restarts: [{ type: "session_start", ts: to, session_id: 2, down_seconds: to - from }],
+        outages: [
+          { started_ts: from, ended_ts: to, duration_seconds: to - from, ending: "reconnected", rows_missing: false },
+        ],
+      }),
+    );
+    expect(listed.map((entry) => entry.text)).toEqual([
+      `Restarted, and was down for ${length}`,
+      `Lost the connection for ${length}`,
+    ]);
+  });
+
+  it("says Hassette was down without a length when that wasn't recorded", () => {
+    const [entry] = entries(
+      createDiagnosticsHistory({
+        restarts: [{ type: "session_start", ts: 100, session_id: 2, down_seconds: null, previous_end: "clean" }],
+      }),
+    );
+
+    expect(entry.text).not.toContain("down for");
+    expect(entry.meaning).toContain("while Hassette was down.");
+  });
+
+  it("measures an outage with no recorded end by its length", () => {
+    const [entry] = entries(
+      createDiagnosticsHistory({
+        outages: [{ started_ts: 0, duration_seconds: 300, ending: "reconnected", rows_missing: false }],
+      }),
+    );
+
+    expect(entry.text).toBe("Lost the connection for 5 minutes");
+  });
+
   it("lists a freeze only when it lasted a second or longer", () => {
     const listed = entries(
       createDiagnosticsHistory({ freezes: [freeze(100, 0.4), freeze(200, 1.4)], freeze_count: 2 }),

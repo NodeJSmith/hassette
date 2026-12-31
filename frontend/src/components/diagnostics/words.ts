@@ -18,6 +18,15 @@ export function lengthText(seconds: number): string {
   return twoUnits(Math.round(seconds / HOUR), DAY / HOUR, "day", "hour");
 }
 
+/**
+ * How long something lasted that is also given by its clock times, in the minutes between those: 1:45 to 1:50 is
+ * "5 minutes", though the seconds the clock times leave out may round to 6.
+ */
+export function spanText(from: number, to: number): string {
+  if (to - from < MINUTE) return lengthText(to - from);
+  return lengthText((Math.floor(to / MINUTE) - Math.floor(from / MINUTE)) * MINUTE);
+}
+
 /** "2 hours 5 minutes": so many of the smaller unit, said in both. */
 function twoUnits(count: number, perBig: number, big: string, small: string): string {
   const head = pluralize(Math.floor(count / perBig), big);

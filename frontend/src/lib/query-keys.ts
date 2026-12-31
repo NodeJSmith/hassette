@@ -61,6 +61,6 @@ export const queryKeys = {
     prefix: (appKey: string) => ["last-runs", appKey] as const,
     all: () => ["last-runs"] as const,
   },
-  restarts: () => ["restarts"] as const,
+  outages: () => ["outages"] as const,
   diagnosticsDatabase: () => ["diagnostics-database"] as const,
 };

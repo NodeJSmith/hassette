@@ -2,11 +2,16 @@ import { act, fireEvent, waitFor } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
 import { beforeEach, describe, expect, it } from "vitest";
 
-import { createDiagnosticsHistory, createServiceInfo, createSystemStatus } from "../test/factories";
+import {
+  createConnectionOutage,
+  createDiagnosticsHistory,
+  createServiceInfo,
+  createSystemStatus,
+} from "../test/factories";
 import { createTestQueryClient } from "../test/query-test-utils";
 import { renderWithAppState } from "../test/render-helpers";
 import { server } from "../test/server";
-import { OUTAGE_MIN_SECONDS } from "../utils/outage";
+import { OUTAGE_MIN_SECONDS, OUTAGE_SHOWN_SECONDS } from "../utils/outage";
 import { DiagnosticsPage } from "./diagnostics";
 
 const SERVICES = [
@@ -96,6 +101,33 @@ describe("DiagnosticsPage", () => {
 
     expect(await findByText(/^Restarted, and was down for/)).toBeDefined();
     expect(getByRole("heading", { level: 1 }).textContent).toMatch(/^Hassette is working, but was down from .+M\.$/);
+  });
+
+  it("says in the headline that Home Assistant was lost for a while", async () => {
+    const outage = createConnectionOutage(Date.now() / 1000, OUTAGE_MIN_SECONDS);
+    server.use(
+      http.get("/api/diagnostics/history", () => HttpResponse.json(createDiagnosticsHistory({ outages: [outage] }))),
+    );
+    const { findByText, getByRole, getByTestId } = render();
+
+    expect(await findByText(/^Lost the connection for/)).toBeDefined();
+    expect(getByRole("heading", { level: 1 }).textContent).toMatch(
+      /^Hassette is working, but lost Home Assistant from .+M\.$/,
+    );
+    expect(getByTestId("headline").textContent).toContain(
+      "Handlers didn’t see what changed in Home Assistant during that time.",
+    );
+  });
+
+  it("goes back to normal a day after an outage, which Activity still lists", async () => {
+    const outage = createConnectionOutage(Date.now() / 1000 - OUTAGE_SHOWN_SECONDS, OUTAGE_MIN_SECONDS);
+    server.use(
+      http.get("/api/diagnostics/history", () => HttpResponse.json(createDiagnosticsHistory({ outages: [outage] }))),
+    );
+    const { findByText, getByRole } = render();
+
+    expect(await findByText(/^Lost the connection for/)).toBeDefined();
+    expect(getByRole("heading", { level: 1 }).textContent).toBe("Hassette is working normally.");
   });
 
   it.each([

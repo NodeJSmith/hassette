@@ -4,10 +4,11 @@ import type { DiagnosticsHistory, Freeze } from "@/api/endpoints";
 import { clockTime } from "@/utils/day-time";
 import { nameList } from "@/utils/format";
 import { type HassettePart, ifBroken } from "@/utils/hassette-parts";
+import { MISSED } from "@/utils/outage";
 import { fileName } from "@/utils/setting-value";
 
 import { type CounterRow, losses } from "./counters-model";
-import { countedText, freezeText, lengthText } from "./words";
+import { countedText, freezeText, lengthText, spanText } from "./words";
 
 export interface ActivityEntry {
   key: string;
@@ -38,10 +39,10 @@ const PREVIOUS_END: Record<string, string> = {
 function restartEntries(restarts: DiagnosticsHistory["restarts"]): ActivityEntry[] {
   return restarts.map((restart) => {
     const down = restart.down_seconds;
-    const length = down === null || down === undefined ? null : lengthText(down);
+    const length = down === null || down === undefined ? null : spanText(restart.ts - down, restart.ts);
     const missed = length
-      ? "Handlers and jobs didn’t run during that time."
-      : "Handlers and jobs didn’t run while Hassette was down.";
+      ? `${MISSED.hassetteDown} during that time.`
+      : `${MISSED.hassetteDown} while Hassette was down.`;
     return {
       key: `restart-${restart.session_id}`,
       ts: restart.ts,
@@ -56,11 +57,13 @@ function restartEntries(restarts: DiagnosticsHistory["restarts"]): ActivityEntry
 
 function outageEntries(outages: DiagnosticsHistory["outages"]): ActivityEntry[] {
   return outages.map((outage) => {
-    const length = typeof outage.duration_seconds === "number" ? lengthText(outage.duration_seconds) : null;
+    const { started_ts: from, duration_seconds: seconds } = outage;
+    // One still going has no end yet, and its length runs up to now.
+    const length = typeof seconds === "number" ? spanText(from, outage.ended_ts ?? from + seconds) : null;
     let text = length ? `Lost the connection for ${length}` : "Lost the connection";
     let meaning = length
-      ? "Handlers didn’t see anything that changed in Home Assistant during that time."
-      : "Handlers didn’t see what changed in Home Assistant during that time. How long that was wasn’t recorded.";
+      ? `${MISSED.homeAssistantLost} during that time.`
+      : `${MISSED.homeAssistantLost} during that time. How long that was wasn’t recorded.`;
     if (outage.ending === "still_down") {
       text = "Lost the connection, and it isn’t back yet";
       meaning = "Handlers haven’t seen anything that changed in Home Assistant since then.";
@@ -113,7 +116,7 @@ export function freezeCause(freeze: Freeze, appName: (appKey: string) => string)
 }
 
 export function freezeEntry(freeze: Freeze, appName: (appKey: string) => string): ActivityEntry {
-  let cause = "No app was running then.";
+  let cause = "No app was found to have caused it.";
   if (freeze.app_key) {
     const handler = freeze.handler ? ` in \`${freeze.handler.handler_method}\`` : "";
     cause = `${appName(freeze.app_key)} caused it${handler}.`;

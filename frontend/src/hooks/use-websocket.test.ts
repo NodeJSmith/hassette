@@ -676,7 +676,7 @@ describe("useWebSocket", () => {
     expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ["config"] }, { cancelRefetch: false });
   });
 
-  it.each([true, false])("invalidates the system-status query on connectivity (connected=%s)", (connected) => {
+  it.each([true, false])("reads the status and the outages again on connectivity (connected=%s)", (connected) => {
     const { ws, queryClient } = renderConnectedWebSocketHook();
     const invalidateSpy = vi.spyOn(queryClient, "invalidateQueries");
 
@@ -684,8 +684,10 @@ describe("useWebSocket", () => {
       ws.simulateMessage({ type: "connectivity", data: { connected }, timestamp: 1000 });
     });
 
-    expect(invalidateSpy).toHaveBeenCalledOnce();
-    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ["system-status"] }, { cancelRefetch: false });
+    expect(invalidateSpy.mock.calls).toEqual([
+      [{ queryKey: ["system-status"] }, { cancelRefetch: false }],
+      [{ queryKey: ["outages"] }, { cancelRefetch: false }],
+    ]);
   });
 
   it("drops invalid messages without updating state", () => {

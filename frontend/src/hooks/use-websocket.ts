@@ -162,6 +162,8 @@ export function useWebSocket(): void {
             // aggregated system status (overall status, websocket_connected, boot_issues) lives
             // behind /health, so refetch it rather than patching a partial copy here.
             refreshAfterCurrent(queryClient, queryKeys.systemStatus());
+            // Apps and app pages mention a connection that was gone for long, once it ends. Diagnostics asks by itself.
+            refreshAfterCurrent(queryClient, queryKeys.outages());
             break;
 
           case "apps_changed":
