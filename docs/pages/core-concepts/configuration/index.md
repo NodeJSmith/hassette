@@ -28,8 +28,8 @@ An app's own settings follow the file. Each time an app starts, its `AppConfig` 
 
 The copy in `os.environ` is made once, at startup. Code that reads `os.environ` itself, such as another library, sees an edited value only after Hassette restarts. So do, for the values in Hassette's `.env`:
 
-- an app whose `AppConfig` sets its own `env_file`, unless that file holds the value
-- an app whose `AppConfig` replaces `settings_customise_sources`, unless one of its sources reads the edited file
+- an app whose `AppConfig` sets its own `env_file`
+- an app whose `AppConfig` replaces `settings_customise_sources` and takes the value from `os.environ`
 - a value written as `${NAME}` where `NAME` is set in a different `.env` file
 
 ## File Locations
