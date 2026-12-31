@@ -39,7 +39,7 @@ if TYPE_CHECKING:
     from hassette.models.states.base import BaseState
     from hassette.scheduler.classes import Job
     from hassette.scheduler.error_context import SchedulerErrorContext
-    from hassette.scheduler.triggers import _WaitingSentinel
+    from hassette.scheduler.triggers import WaitingSentinel
     from hassette.task_bucket import TaskBucket
 
 
@@ -173,13 +173,13 @@ class TriggerProtocol(Protocol):
     implementations may declare a narrower return type.
     """
 
-    def first_run_time(self, current_time: ZonedDateTime) -> "ZonedDateTime | _WaitingSentinel":
+    def first_run_time(self, current_time: ZonedDateTime) -> "ZonedDateTime | WaitingSentinel":
         """Return the first scheduled run time at or after current_time."""
         ...
 
     def next_run_time(
         self, previous_run: ZonedDateTime, current_time: ZonedDateTime
-    ) -> "ZonedDateTime | _WaitingSentinel | None":
+    ) -> "ZonedDateTime | WaitingSentinel | None":
         """Return the next run time after previous_run, or None for one-shot triggers."""
         ...
 
@@ -226,7 +226,7 @@ class SchedulerServiceProtocol(Protocol):
         """Build the job's registration record; raises before any state changes when a description raises."""
         ...
 
-    async def reschedule_job(self, job: "Job", result: "ZonedDateTime | _WaitingSentinel") -> None:
+    async def reschedule_job(self, job: "Job", result: "ZonedDateTime | WaitingSentinel") -> None:
         """Move a registered job to a new run time, or into or out of the WAITING state, keeping its registration."""
         ...
 

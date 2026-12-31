@@ -10,7 +10,7 @@ from typing import Any
 import aiosqlite
 
 from hassette.core.database.retention_targets import (
-    _FAILSAFE_TABLES,
+    FAILSAFE_TABLES,
     RUNS_AND_CALLS_PRIORITY,
     RetentionTarget,
     build_filter_where,
@@ -265,7 +265,7 @@ class DatabaseSizeFailsafeMixin:
         mode. After a cycle that deleted rows, ``shrink_database_file()`` reclaims the free pages
         and truncates the WAL on a best-effort basis; its outcome never affects the decision.
 
-        Iterates _FAILSAFE_TABLES grouped by priority (lower priority number = deleted
+        Iterates FAILSAFE_TABLES grouped by priority (lower priority number = deleted
         first) -- targets marked ``failsafe_exempt`` are never touched here, no matter how far
         over the limit the database is. App runs and their calls share a tier and are deleted
         together, by ``delete_runs_and_calls()``; every other tier is one target. Its ``source_tier``
@@ -318,18 +318,18 @@ class DatabaseSizeFailsafeMixin:
             )
 
         db = self.db
-        total_deleted_by_label: dict[str, int] = {t.label: 0 for t in _FAILSAFE_TABLES}
+        total_deleted_by_label: dict[str, int] = {t.label: 0 for t in FAILSAFE_TABLES}
         batch_limit = config.size_failsafe_delete_batch
         max_iterations = config.size_failsafe_max_iterations
 
-        priorities = sorted({t.priority for t in _FAILSAFE_TABLES})
+        priorities = sorted({t.priority for t in FAILSAFE_TABLES})
         capped_tier_label: str | None = None
         any_tier_incomplete = False
         iterations_used = 0
         size_read_failed = False  # ends the run, but still shrink and report below
         cleanup_row_id: int | None = None
         for priority in priorities:
-            group = [t for t in _FAILSAFE_TABLES if t.priority == priority]
+            group = [t for t in FAILSAFE_TABLES if t.priority == priority]
             group_label = ", ".join(t.label for t in group)
             capped_early = False
 

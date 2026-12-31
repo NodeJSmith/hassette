@@ -44,7 +44,7 @@ from hassette.integration.integration import Integration
 from hassette.integration.sync import IntegrationSyncFacade
 from hassette.resources.base import Resource
 from hassette.resources.service import Service
-from hassette.scheduler.job_queue import _ScheduledJobQueue
+from hassette.scheduler.job_queue import ScheduledJobQueue
 from hassette.scheduler.scheduler import Scheduler
 from hassette.scheduler.sync import SchedulerSyncFacade
 from hassette.scheduler.sync_convenience import SchedulerSyncConvenience
@@ -83,7 +83,7 @@ MARK_READY_HOOKS: dict[type, tuple[str, ...]] = {
     SessionManager: ("on_initialize",),
     StateProxy: ("on_initialize",),
     TelemetryQueryService: ("on_initialize",),
-    _ScheduledJobQueue: ("on_initialize",),
+    ScheduledJobQueue: ("on_initialize",),
     StateManager: ("after_initialize",),
     TaskBucket: ("__init__",),
     # Service with a serve() loop: ready once the loop is running.

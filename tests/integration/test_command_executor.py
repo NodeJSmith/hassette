@@ -64,7 +64,7 @@ def queue_record(
     ``execution_id`` stays None so a caller can queue several records without tripping the
     UNIQUE constraint on that column.
     """
-    executor._write_queue.put_nowait(
+    executor.record_queue.put_nowait(
         make_execution_record(
             listener_id=listener_id,
             session_id=session_id,
@@ -301,7 +301,7 @@ async def test_flush_queue_on_shutdown(executor: CommandExecutor, initialized_db
     await execution_pipeline.flush_queue(executor)
 
     # Both records should be in DB, queue should be empty
-    assert executor._write_queue.empty()
+    assert executor.record_queue.empty()
 
     assert await count_rows(db_service.db, "executions", listener_id=listener_id) == 2
 
@@ -320,7 +320,7 @@ async def test_shutdown_through_the_lifecycle_flushes_queued_records(
 
     await exc.shutdown()
 
-    assert exc._write_queue.empty()
+    assert exc.record_queue.empty()
     assert await count_rows(db_service.db, "executions", listener_id=listener_id) == 3
     assert execution_drop_totals(exc.hassette.pipeline_counters).shutdown == 0
 
@@ -332,11 +332,11 @@ async def test_records_left_after_the_flush_are_counted_as_shutdown_drops(
     _db_service, session_id = initialized_db
     queue_record(executor, 1, session_id)
     retry = [make_execution_record(listener_id=1, session_id=session_id, execution_id=None) for _ in range(2)]
-    executor._write_queue.put_nowait(RetryableBatch(records=retry))
+    executor.record_queue.put_nowait(RetryableBatch(records=retry))
 
     await executor.on_shutdown()
 
-    assert executor._write_queue.empty()
+    assert executor.record_queue.empty()
     assert execution_drop_totals(executor.hassette.pipeline_counters).shutdown == 3
 
 
@@ -358,7 +358,7 @@ async def test_batch_in_flight_when_the_flush_is_cancelled_is_counted_as_shutdow
 
     flush = asyncio.create_task(execution_pipeline.flush_queue(executor))
     await asyncio.wait_for(entered.wait(), timeout=5)
-    assert executor._write_queue.empty()
+    assert executor.record_queue.empty()
     flush.cancel()
     with pytest.raises(asyncio.CancelledError):
         await flush

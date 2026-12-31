@@ -29,7 +29,7 @@ __all__ = ["db", "db_service_writer", "mock_hassette_for_db", "retention_service
 
 
 class TestSizeFailsafePriority:
-    """Priority ordering per ``_FAILSAFE_TABLES``: debug log records (0) < listener misses (1)
+    """Priority ordering per ``FAILSAFE_TABLES``: debug log records (0) < listener misses (1)
     < framework executions (2) < blocking events (3) < app executions with their api writes (4).
     Only DEBUG ``log_records`` rows are in this chain;
     the ``log records`` target covering INFO and above is ``failsafe_exempt`` and expires only

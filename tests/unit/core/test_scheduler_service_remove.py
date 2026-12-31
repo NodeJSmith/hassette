@@ -13,16 +13,16 @@ import pytest
 from hassette_wire import ScheduleStatus
 
 from hassette.core.scheduler_service import SchedulerService
-from hassette.scheduler.job_queue import HeapQueue, _ScheduledJobQueue
+from hassette.scheduler.job_queue import HeapQueue, ScheduledJobQueue
 from tests.support.factories import make_scheduled_job
 
 from .conftest import attach_mock_scheduler, make_scheduler_service
 
 
 def make_heap_service() -> SchedulerService:
-    """SchedulerService with a real _ScheduledJobQueue for heap-operation tests."""
+    """SchedulerService with a real ScheduledJobQueue for heap-operation tests."""
     svc = make_scheduler_service()
-    queue = _ScheduledJobQueue.__new__(_ScheduledJobQueue)
+    queue = ScheduledJobQueue.__new__(ScheduledJobQueue)
     queue._queue = HeapQueue()
     queue.logger = MagicMock()
     svc._job_queue = queue
