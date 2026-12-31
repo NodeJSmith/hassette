@@ -36,6 +36,9 @@ NOT_RUNNING_REASON = "it wasn't running, so start it to run it"
 LEFT_STOPPED_REASON = "it was stopped on purpose, so start it to run it again"
 """A reload's reason for an instance stopped by hand, which it leaves stopped."""
 
+DISABLED_REASON = "it is disabled in the config, so start it to run it anyway"
+"""A reload's reason for an instance it stopped because the app is disabled and nobody started it by hand."""
+
 NO_OUTCOME_REASON = "no outcome was recorded"
 """A target's failure reason when nothing recorded an outcome for it and nothing raised."""
 
