@@ -209,6 +209,16 @@ export const getTimeline = (query: TimelineQuery, signal?: AbortSignal) => {
   return apiFetch<TimelineResponse>(`/timeline?${params.toString()}`, { signal });
 };
 
+/** What was lost in the range, for all apps together. The timeline can't be asked for that alone, so this asks for
+ *  as little else as it can. */
+export const getTimelineLosses = async (since: number | null, signal?: AbortSignal) => {
+  const { losses } = await apiFetch<TimelineResponse>(
+    buildUrl("/timeline", { since, include: "session_start", limit: 1 }),
+    { signal },
+  );
+  return losses;
+};
+
 export const getTimelineCounts = (
   appKey: string,
   instanceName: string | undefined,

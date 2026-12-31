@@ -239,11 +239,12 @@ describe("AppDetailPage", () => {
     { case: "can't be read", losses: null, note: "couldn’t check" },
     { case: "were lost", losses: [{ name: "Runs not saved", count: 3 }], note: "Some history was lost" },
   ])("doesn't say nothing ran when records $case", async ({ losses, note }) => {
-    setup({ entries: [], losses });
+    setup({ entries: [], losses, listeners: [{ ...listener, total_invocations: 0, last_invoked_at: null }] });
     renderPage();
     const activity = await screen.findByTestId("activity");
     expect(await within(activity).findByText("No runs found in this time range.")).toBeTruthy();
     expect(within(activity).getByTestId("activity-losses").textContent).toContain(note);
+    expect(await screen.findByText("No runs found")).toBeTruthy();
     expect(screen.queryByText(/Nothing ran/)).toBeNull();
   });
 

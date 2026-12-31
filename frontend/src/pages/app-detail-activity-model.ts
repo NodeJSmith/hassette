@@ -1,6 +1,7 @@
 /** Turns timeline entries into App Detail's Activity rows: which ones get a row, and which share one. */
 
 import type { AppRun, TimelineEntry } from "@/api/endpoints";
+import { isLeftOut, LEFT_OUT } from "@/utils/app-data";
 import { dayLabel } from "@/utils/day-time";
 import { type EntityName, isFailedRun, sentenceText, triggerSentence } from "@/utils/run-description";
 import { DOWN_STATUSES } from "@/utils/status";
@@ -98,7 +99,10 @@ function noteFor(entry: FrameworkEntry, restarts: readonly number[]): Omit<Note,
       if (entry.to_status === "connected" && !restarting) return { text: "Reconnected to Home Assistant" };
       return null;
     case "block":
-      if (entry.to_status === "blocked") return { text: "The app was blocked", detail: entry.reason ?? undefined };
+      if (entry.to_status === "blocked") {
+        const why = isLeftOut(entry.reason) ? sentenceText(LEFT_OUT) : entry.reason;
+        return { text: "The app was blocked", detail: why ?? undefined };
+      }
       if (entry.to_status === "unblocked") return { text: "The app was unblocked" };
       return null;
   }

@@ -259,6 +259,7 @@ function AppDetail({ params }: Props) {
   const lookupError = failed.error ?? refused.error;
   const checking = failed.data === undefined || refused.data === undefined;
   const range = RANGE_TEXT[scope.preset];
+  const mayBeMissing = hasLosses(failed.data?.losses);
   let headline = headlineFor(
     {
       notWorking,
@@ -268,7 +269,7 @@ function AppDetail({ params }: Props) {
       stopped: stoppedReason(manifest, state),
       range,
       removedBefore: failed.data?.removed_before ?? null,
-      mayBeMissing: hasLosses(failed.data?.losses),
+      mayBeMissing,
     },
     name,
     nowMs,
@@ -363,6 +364,7 @@ function AppDetail({ params }: Props) {
                 lines={lines}
                 lastRuns={lastRuns.data}
                 lastRunsFailed={lastRuns.isError}
+                mayBeMissing={mayBeMissing}
                 name={name}
                 nowMs={nowMs}
                 picked={filters.handler}

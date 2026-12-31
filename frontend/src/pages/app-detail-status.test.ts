@@ -65,6 +65,20 @@ describe("stoppedReason", () => {
   });
 });
 
+describe("an app that only_apps leaves out", () => {
+  const leftOut = createAppSummary({
+    status: "blocked",
+    block_reason: "only_app",
+    instances: [createInstance({ status: "stopped" })],
+  });
+  const state = appState(leftOut, undefined, LIVE);
+
+  it("is stopped rather than broken, and says why", () => {
+    expect(notWorkingOf(leftOut, state, LIVE)).toBeNull();
+    expect(stoppedReason(leftOut, state)).toBe("Left out by only_apps or --app.");
+  });
+});
+
 describe("notWorkingOf", () => {
   const failed = createAppSummary({
     status: "failed",

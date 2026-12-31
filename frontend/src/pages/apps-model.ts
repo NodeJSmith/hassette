@@ -1,10 +1,10 @@
 /** What the Apps page says about each app and instance: its status, what's wrong with it, and what it did last. */
 
-import type { ApiWrite, AppActivity, AppGridEntry, AppRun } from "@/api/endpoints";
+import type { ApiWrite, AppActivity, AppGridEntry, AppRun, TimelineResponse } from "@/api/endpoints";
 import type { components } from "@/api/generated-types";
 import type { HeadlineTone } from "@/components/new-look/headline";
 import type { LiveAppStatus } from "@/state/store";
-import { appLiveStatus, appNeedsRestart, instanceLiveStatus, startFailure } from "@/utils/app-data";
+import { appLiveStatus, appNeedsRestart, instanceLiveStatus, isLeftOut, startFailure } from "@/utils/app-data";
 import { appDetailPath, executionPath, handlerPath, urlKindFor } from "@/utils/app-routes";
 import { pluralize } from "@/utils/format";
 import { DOWN_STATUSES, STATUS_WORDS } from "@/utils/status";
@@ -52,6 +52,8 @@ export interface AppLine {
   /** "Running", or "1 of 2 running" for an app with several instances. */
   label: string;
   problem: Problem | null;
+  /** `only_apps` or `--app` names the apps to run, and this isn't one of them. */
+  leftOut: boolean;
   /** "3 runs failed": what went wrong before the app or instance was stopped. */
   earlier: string[];
   /** The latest run that made a call or failed, else the latest of any kind. */
@@ -120,7 +122,9 @@ function startCause(
   return startProblem(app, "Didn't start", { kind: "not_started", ...startFailure(live, app, instance) }, linkInstance);
 }
 
-function blockedCause(app: AppSummary): Cause {
+/** Why the app as a whole is blocked, unless it was left out on purpose. */
+function blockedCause(app: AppSummary, status: Status): Cause | null {
+  if (status !== "blocked" || isLeftOut(app.block_reason)) return null;
   return startProblem(app, "Blocked", { kind: "blocked", reason: app.block_reason ?? null }, null);
 }
 
@@ -217,7 +221,8 @@ function lineFor({ app, activity, status, instance, start, trouble }: LineInput)
     (cause) => cause !== null,
   );
   // What an app or instance did before it was stopped needs nobody's attention now.
-  const stopped = NOT_RUNNING.has(status) && start === null;
+  const leftOut = status === "blocked" && isLeftOut(app.block_reason);
+  const stopped = (leftOut || NOT_RUNNING.has(status)) && start === null;
   const problem = stopped ? null : problemFrom([...(start ? [start] : []), ...during]);
   const ownRun = (runs: AppRun[]) =>
     (isInstanceLine ? runs.find((run) => run.handler.instance_name === instance) : runs[0]) ?? null;
@@ -232,6 +237,7 @@ function lineFor({ app, activity, status, instance, start, trouble }: LineInput)
     state,
     label: STATUS_WORDS[status],
     problem,
+    leftOut: leftOut && stopped,
     earlier: stopped ? during.map((cause) => cause.flag.text) : [],
     run,
     runUnknown: !activity.last_action || (!run && !activity.newest_run),
@@ -254,7 +260,7 @@ export function toAppItem({ app, activity }: AppGridEntry, live: LiveAppStatus):
 
   if (instances.length <= 1) {
     const [only]: (AppInstance | undefined)[] = instances;
-    const start = status === "blocked" ? blockedCause(app) : startCause(app, live, only, status, null);
+    const start = blockedCause(app, status) ?? startCause(app, live, only, status, null);
     return { ...base, line: lineFor({ app, activity, status, instance: null, start, trouble }), instances: [] };
   }
 
@@ -287,9 +293,8 @@ function severalLine(
   const names = new Set(lines.map((line) => line.instance));
   // Recorded by an instance since renamed or removed, or not tied to one.
   const errors = trouble.errors.filter((error) => !names.has(error.handler?.instance_name ?? null));
-  let start: Cause | null = null;
-  if (status === "blocked") start = blockedCause(app);
-  else if (DOWN_STATUSES.has(status) && lines.every((line) => line.state !== "problems")) {
+  let start = blockedCause(app, status);
+  if (DOWN_STATUSES.has(status) && lines.every((line) => line.state !== "problems")) {
     start = startProblem(
       app,
       "Didn't start",
@@ -374,7 +379,10 @@ function namedProblem(item: AppItem): NamedProblem {
   return { appKey: item.appKey, name: item.name, href, what };
 }
 
-export function headlineFor(items: readonly AppItem[]): HeadlineText {
+/**
+ * @param losses What was lost in the time range, `null` when that couldn't be read and `undefined` until it's known.
+ */
+export function headlineFor(items: readonly AppItem[], losses?: TimelineResponse["losses"]): HeadlineText {
   if (items.length === 0) {
     return {
       tone: "good",
@@ -386,16 +394,20 @@ export function headlineFor(items: readonly AppItem[]): HeadlineText {
   const inState = (state: AppState) => items.filter((item) => item.line.state === state);
   const problems = inState("problems").sort(compareApps("name"));
   const running = inState("running").length;
-  const stopped = inState("stopped").length;
-  const unchecked = items.some((item) => item.unchecked);
+  const leftOut = items.filter((item) => item.line.leftOut).length;
+  const stopped = inState("stopped").length - leftOut;
+  const unchecked = losses === null || items.some((item) => item.unchecked);
+  const lost = !unchecked && losses !== undefined && losses.length > 0;
 
   const counts = [
     running > 0 && `${running} ${problems.length > 0 ? "more " : ""}running`,
     stopped > 0 && `${stopped} stopped`,
+    leftOut > 0 && `${leftOut} left out by only_apps`,
   ].filter(Boolean);
   const detail = [
     counts.length > 0 && `${counts.join(", ")}.`,
     unchecked && "Some activity couldn't be read, so a failure or refused call may be missing.",
+    lost && "Some history was lost, so a failure or refused call may be missing.",
   ]
     .filter(Boolean)
     .join(" ");
@@ -409,5 +421,6 @@ export function headlineFor(items: readonly AppItem[]): HeadlineText {
     };
   }
   if (unchecked) return { tone: "warn", title: "Couldn't check every app.", problems: [], detail };
+  if (lost) return { tone: "warn", title: "No problems found.", problems: [], detail };
   return { tone: "good", title: "No apps have problems.", problems: [], detail };
 }

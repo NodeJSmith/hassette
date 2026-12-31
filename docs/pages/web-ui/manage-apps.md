@@ -8,9 +8,9 @@ The apps page is the landing page of the web UI. Navigating to `/` redirects to 
 
 ![Apps page](../../_static/web_ui_apps.png)
 
-The headline says how many apps have problems and names up to five, each with a link to what went wrong. A **Show** button lists the rest. The headline is red when something failed or didn't start, amber when Home Assistant refused a call or an app's activity couldn't be read, and green otherwise. Under the names, it counts the apps that are running and stopped, and says when Hassette last restarted.
+The headline says how many apps have problems and names up to five, each with a link to what went wrong. A **Show** button lists the rest. The headline is red when something failed or didn't start, amber when Home Assistant refused a call or some history is missing, and green otherwise. Missing history means some [couldn't be saved](diagnostics.md) in the time range, or couldn't be read, so a failure may not be listed. Under the names, it counts the apps that are running and stopped, and says when Hassette last restarted.
 
-An app has a problem when a run failed or timed out, or a call to Home Assistant was refused, got no answer or was never sent. These count over the time range picked at the top of the screen. An app that failed to start, is blocked, or [needs a restart](../operating/index.md#instances-that-need-a-restart) has a problem in any range. A failure or refused call from an app or instance that has since been stopped doesn't count, but its row still mentions it.
+An app has a problem when a run failed or timed out, or a call to Home Assistant was refused, got no answer or was never sent. These count over the time range picked at the top of the screen. An app that failed to start or [needs a restart](../operating/index.md#instances-that-need-a-restart) has a problem in any range. A failure or refused call from an app or instance that has since been stopped doesn't count, but its row still mentions it. An app that [`only_apps` or `--app` leaves out](../core-concepts/apps/index.md#restricting-which-apps-run) counts as stopped, not as a problem. The headline counts those apart.
 
 If Hassette was down for five minutes or more in the time range, a line under the headline says from when to when. Handlers and jobs didn't run during that time. Losing the connection to Home Assistant for that long gets the same line once the connection is back, or after Hassette restarts. Jobs still ran then, but handlers didn't see what changed. If there were several, the line is about the latest. It goes away 24 hours after the outage ended. The **×** hides it sooner, in this browser, on the apps page and every app's page. [Activity on Diagnostics](diagnostics.md) still lists every outage.
 
@@ -27,7 +27,7 @@ Two dropdowns change the list:
 - **Status** lists only the apps with problems, the running ones or the stopped ones.
 - **Sort** orders the list by name, or by status with problems first.
 
-Runs are kept for [30 days](../core-concepts/database.md#how-retention-works) by default. A running app whose last run is older than that shows **No runs**.
+Runs are kept for [30 days](../core-concepts/database.md#how-retention-works) by default. A running app whose last run is older than that shows **No runs**, or **No runs found** when some history is missing.
 
 The search box matches app and instance names, and what their last runs did: the handler, the action, the entity and the error.
 
@@ -174,7 +174,7 @@ An app's detail view shows its current lifecycle state. When more than one appli
 | State | Meaning |
 |-------|---------|
 | `DISABLED` | The app has `enabled = false` in `hassette.toml` and none of its instances is running or failed. **Start** runs them until you stop them or Hassette restarts. The app then shows what it is doing, such as `RUNNING` or `FAILED`. Setting `enabled = true` in config makes the change permanent. |
-| `BLOCKED` | Hassette is restricted to a different set of apps via [`hassette run --app <key>`](../core-concepts/apps/index.md#restricting-which-apps-run), so this app is excluded. The block lasts for the life of the process. |
+| `BLOCKED` | Hassette is restricted to a different set of apps, so this app is excluded. Either [`hassette run --app <key>`](../core-concepts/apps/index.md#restricting-which-apps-run) names them, which lasts for the life of the process, or `only_apps` in `hassette.toml` does, until a config reload picks up an edit to it. |
 | `DEGRADED` | A multi-instance app has at least one failed instance and at least one that is still running, starting or stopping. The app is partially working — check which instance failed on the [app's page](#multi-instance-apps). |
 | `FAILED` | The app encountered an unhandled error. The headline on the app's page shows the error, with **Show traceback** under it. |
 | `STARTING` | An instance is starting up (running its `on_initialize`). A multi-instance app shows this while any one instance restarts. |

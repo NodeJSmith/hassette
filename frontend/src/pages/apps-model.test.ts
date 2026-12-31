@@ -55,6 +55,8 @@ const PORCH_AND_BACK = {
   },
 };
 
+const LEFT_OUT = { app: { status: "blocked" as const, block_reason: "only_app" } };
+
 describe("an app with one instance", () => {
   it("is running when nothing is wrong", () => {
     expect(item().line).toMatchObject({ state: "running", label: "Running", problem: null, href: "/apps/test_app" });
@@ -95,8 +97,21 @@ describe("an app with one instance", () => {
     expect(item({ last_action: null, newest_run: idle }).line).toMatchObject({ runUnknown: true, run: idle.run });
   });
 
-  it("says a blocked app is a problem", () => {
-    expect(flagsOf(item({}, { app: { status: "blocked", block_reason: "only_app" } }).line)).toEqual(["Blocked"]);
+  it("counts an app that only_apps leaves out as stopped, not as a problem", () => {
+    const { line } = item(failed, LEFT_OUT);
+    expect(line).toMatchObject({ state: "stopped", leftOut: true, problem: null, earlier: ["3 runs failed"] });
+  });
+
+  it("still says a left-out app needs a restart", () => {
+    const flag = { reason: "still running", flagged_at: 1000 };
+    const instances = [createInstance({ status: "stopped", needs_restart: flag })];
+    const { line } = item({}, { app: { ...LEFT_OUT.app, instances } });
+    expect(line).toMatchObject({ state: "problems", leftOut: false });
+    expect(flagsOf(line)).toEqual(["Needs restart"]);
+  });
+
+  it("says an app blocked for any other reason is a problem", () => {
+    expect(flagsOf(item({}, { app: { status: "blocked", block_reason: "other" } }).line)).toEqual(["Blocked"]);
   });
 });
 
@@ -154,6 +169,13 @@ describe("an app with several instances", () => {
     expect(app.line.state).toBe("running");
   });
 
+  it("says once that only_apps leaves it out", () => {
+    const instances = ["porch", "back"].map((name) => createInstance({ instance_name: name, status: "stopped" }));
+    const app = item({}, { app: { ...LEFT_OUT.app, instances } });
+    expect(app.line).toMatchObject({ state: "stopped", label: "Blocked", leftOut: true });
+    expect(app.instances.map((line) => line.leftOut)).toEqual([false, false]);
+  });
+
   it("says stopped once for an app stopped as a whole", () => {
     const instances = ["porch", "back"].map((name) => createInstance({ instance_name: name, status: "stopped" }));
     expect(item({}, { app: { status: "stopped", instances } }).line).toMatchObject({
@@ -182,6 +204,24 @@ describe("headlineFor", () => {
       detail: "1 more running.",
     });
     expect(headlineFor([item(refused), item(failed)])).toMatchObject({ tone: "bad", title: "2 apps have problems." });
+  });
+
+  it("counts the apps only_apps leaves out apart from the stopped ones", () => {
+    expect(headlineFor([item(), stopped, item({}, LEFT_OUT), item({}, LEFT_OUT)], [])).toMatchObject({
+      tone: "good",
+      detail: "1 running, 1 stopped, 2 left out by only_apps.",
+    });
+  });
+
+  it("doesn't claim there are no problems when history was lost, or that couldn't be checked", () => {
+    const lost = [{ name: "Runs not saved", count: 3 }];
+    expect(headlineFor([item()], lost)).toMatchObject({
+      tone: "warn",
+      title: "No problems found.",
+      detail: "1 running. Some history was lost, so a failure or refused call may be missing.",
+    });
+    expect(headlineFor([item(failed)], lost)).toMatchObject({ tone: "bad", title: "1 app has problems." });
+    expect(headlineFor([item()], null)).toMatchObject({ tone: "warn", title: "Couldn't check every app." });
   });
 
   it("doesn't claim all is well when activity couldn't be read", () => {
