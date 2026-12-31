@@ -72,6 +72,13 @@ class PendingReply:
         """Whether the call was sent without anyone ever waiting on it (no response future)."""
         return self.future is None
 
+    @property
+    def waiting_future(self) -> "asyncio.Future[Any] | None":
+        """The waiting caller's future, or None when nobody is waiting (abandoned, background, or already settled)."""
+        if self.awaited and self.future is not None and not self.future.done():
+            return self.future
+        return None
+
 
 class PendingResponses:
     """Correlates outgoing WebSocket requests with their replies for one connection.
@@ -187,11 +194,7 @@ class PendingResponses:
         error_envelope = {} if success else (message.get("error") or {})
         code = error_envelope.get("code")
 
-        # The waiting caller's future, or None when nobody is waiting (abandoned, background, or already settled).
-        waiting_future = (
-            entry.future if entry.awaited and entry.future is not None and not entry.future.done() else None
-        )
-        if waiting_future is not None:
+        if (waiting_future := entry.waiting_future) is not None:
             if success:
                 waiting_future.set_result(message.get("result"))
             else:
@@ -280,8 +283,8 @@ class PendingResponses:
         for entry in entries:
             # A background entry's future has no awaiter left; failing it would only leave an
             # unretrieved exception behind.
-            if entry.awaited and entry.future is not None and not entry.future.done():
-                entry.future.set_exception(WebsocketClosedError("WebSocket disconnected", close_code=close_code))
+            if (waiting_future := entry.waiting_future) is not None:
+                waiting_future.set_exception(WebsocketClosedError("WebSocket disconnected", close_code=close_code))
             self.run_callback(entry, "connection_lost")
 
 
