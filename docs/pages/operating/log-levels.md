@@ -139,9 +139,6 @@ With `framework_log_level` unset, those loggers follow the `logging.*` fields in
 
 Shared services, such as the command executor that runs handlers and jobs, also write lines about apps. Their loggers serve every app, so `framework_log_level` doesn't reach them. Their warnings and errors about an app still show at default levels; raise their own `logging.*` field (`logging.command_executor`) for their debug detail.
 
-!!! note "Upgrading from 0.59 or earlier"
-    Lifecycle lines about an app used to be written on the app's own logger, so they followed the app's `log_level` and were marked `app`. They now follow the app's `framework_log_level`, else `logging.app_handler`, and are marked `framework`. An app at `DEBUG` no longer shows Hassette's lifecycle detail unless its `framework_log_level` is also `DEBUG`. An app at `ERROR` now shows lifecycle warnings, such as cleanup timeouts, at the default `app_handler` level.
-
 ## Debug Capture for One App
 
 Debug capture puts one app at `DEBUG` on a running Hassette, with no restart and no config edit. `hassette app debug <key> on` sets the app's own logger and every framework logger it owns (the table in [Per-App Log Levels](#per-app-log-levels)) to `DEBUG`:

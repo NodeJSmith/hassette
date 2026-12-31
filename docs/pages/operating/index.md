@@ -220,15 +220,6 @@ A clean exit never waits on this check: finished tasks and idle worker threads e
 !!! warning "Give your supervisor more time than Hassette needs"
     Set your supervisor's stop grace period above `total_shutdown_timeout_seconds`, with some headroom. For Docker, that setting is `stop_grace_period`, and the [compose example](../getting-started/docker/index.md#step-2-create-docker-composeyml) sets it to 60 seconds. A shorter grace period kills Hassette mid-shutdown, which can skip the session record.
 
-!!! warning "Upgrading from the old shutdown settings"
-    `app_shutdown_timeout_seconds`, `resource_shutdown_timeout_seconds` and `sync_executor_shutdown_timeout_seconds` no longer exist. A config that still sets one fails to load, and Hassette won't start until you remove it. Use `shutdown_timeout_seconds` for the per-hook bound.
-
-    `failed_instance_cleanup_timeout_seconds` no longer exists either, and fails to load the same way. An app whose `on_initialize` fails or times out is now shut down under the stop limit above, with its own shutdown hooks skipped, so the setting has nothing left to bound.
-
-    `database.shutdown_snapshot_path` no longer exists. A config that still sets it loads, but Hassette ignores it and no longer writes a copy of the database at shutdown. If a Docker or pip install relied on that copy, stop Hassette and back up the stopped `hassette.db` yourself.
-
-    `total_shutdown_timeout_seconds` now includes the foundation stage's fixed 25 seconds, so an explicit value leaves 25 seconds less for stopping apps than it used to, and must be greater than 25. A config that set it to 30 gets a 5-second stop stage. A supervisor grace period of 45 seconds, which older versions of the compose example used, can kill Hassette before it finishes stopping; use 60.
-
 ### Instances that need a restart
 
 Python cancellation is cooperative. Hassette can cancel a hook or a task, but it can't stop one that catches the cancellation and keeps going. When an app instance's teardown ends and work from it may still be running, Hassette flags the instance as needing a restart. That happens when:

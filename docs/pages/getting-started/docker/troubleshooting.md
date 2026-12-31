@@ -67,7 +67,7 @@ The warning includes the section to add. See [App Configuration](../../core-conc
 
 If this returns an empty directory or an error, check that your apps are in `./config/apps` on the host and that `docker-compose.yml` mounts `./config:/config`.
 
-If your compose file still mounts `./apps:/apps` from an earlier version, Hassette ignores that directory, and the log shows one of those messages for `/config/apps`. Move the files into `./config/apps/` and remove the `./apps:/apps` line. To keep the separate mount instead, add `- HASSETTE__APPS__DIRECTORY=/apps` to the compose `environment:` block.
+If your compose file mounts `./apps:/apps`, Hassette ignores that directory, and the log shows one of those messages for `/config/apps`. Move the files into `./config/apps/` and remove the `./apps:/apps` line. To keep the separate mount instead, add `- HASSETTE__APPS__DIRECTORY=/apps` to the compose `environment:` block.
 
 **Syntax error in an app file.** A Python syntax error prevents that app from loading. Scan the logs for errors:
 
@@ -130,11 +130,11 @@ To apply every edit as you save it, set `allow_reload_in_prod = true` under `[ha
 
 Each saved change to app code then restarts the apps that use the file. An edit to a package outside the apps directory still needs `docker compose restart hassette`. See [When Code Edits Take Effect](../../web-ui/manage-apps.md#when-code-edits-take-effect).
 
-## Dashboard or API Returns 401 After Upgrading
+## Dashboard or API Returns 401
 
-**Symptom:** After upgrading to a newer Hassette version, the web UI shows a login screen — or a script that used to work now gets HTTP 401 — where no credential was needed before.
+**Symptom:** The web UI shows a login screen, or a script gets HTTP 401.
 
-**Cause:** This is intentional, not a regression. Hassette now requires a credential for `/api/*` routes by default. The health probes and the login endpoint stay open. On the first restart after upgrading, with no `HASSETTE__WEB_API__AUTH_TOKEN` configured and no existing token file, Hassette generates a token, writes it to the token file, and logs one line naming that file — closing a real security gap where any peer on the network could reach mutation endpoints (start/stop/reload apps, trigger jobs) with no credential at all.
+**Cause:** Hassette requires a credential for `/api/*` routes. The health probes and the login endpoint stay open. With no `HASSETTE__WEB_API__AUTH_TOKEN` configured, Hassette generates a token on its first start, writes it to a token file, and logs one line naming that file.
 
 **Fix:** Read the token directly from the token file inside the container:
 

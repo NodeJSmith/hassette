@@ -257,19 +257,7 @@ To fix it by hand, stop Hassette first. Deleting the file while Hassette runs ch
     docker compose start hassette
     ```
 
-    In the Home Assistant add-on, edit a copy of the file on a computer that has Python 3:
-
-    1. Stop the add-on from its page.
-    2. Over Samba, copy `hassette-state.db` from the add-on's `data` folder into an empty folder on your computer. Copy `hassette-state.db-wal` and `hassette-state.db-shm` too, if they exist.
-    3. Open a terminal in that folder and run this, with your own `app_key` and `instance_name`. It prints the number of rows it deleted, as above:
-
-        ```bash
-        --8<-- "pages/snippets/troubleshooting/entity_state_reset_instance_copy.sh"
-        ```
-
-    4. In the add-on's `data` folder, delete `hassette-state.db`, `hassette-state.db-wal` and `hassette-state.db-shm`. Keep `hassette-state.snapshot.db`.
-    5. Copy `hassette-state.db` back from your computer. The command normally merges the `-wal` and `-shm` files into it and removes them. If they are still there, copy them back too.
-    6. Start the add-on.
+    In the Home Assistant add-on, use one of the other three fixes instead.
 
 A refused instance that is no longer in your configuration logs its ERROR at every start until you remove its stored entities this way.
 
