@@ -58,8 +58,8 @@ self.bus.on_state_change(
 
 After a once-listener fires, its name+topic key is released. A subsequent registration under the same name and topic is a fresh registration and does not raise.
 
-!!! note "Telemetry: the schema bump migrates the telemetry database in place"
-    This release adds a `removed_at` column to the `listeners` table, which bumps the telemetry schema version. On first run after upgrade, Hassette applies the migration in place and existing telemetry rows are preserved. (The column shipped briefly under the name `cancelled_at` before a follow-up release renamed it — a terminology correction, not a behavioral change.) Querying the telemetry DB directly today: `removed_at` marks listeners torn down mid-session (an explicit `Subscription.cancel()`, an `if_exists="replace"`, or a once-listener firing), while `retired_at` marks listeners that were not re-registered after a restart — set by the startup reconciliation pass, not at removal time.
+!!! note "The schema bump migrates the database in place"
+    This release adds a `removed_at` column to the `listeners` table, which bumps the database schema version. On first run after upgrade, Hassette applies the migration in place and existing rows are preserved. (The column shipped briefly under the name `cancelled_at` before a follow-up release renamed it — a terminology correction, not a behavioral change.) Querying the database directly today: `removed_at` marks listeners torn down mid-session (an explicit `Subscription.cancel()`, an `if_exists="replace"`, or a once-listener firing), while `retired_at` marks listeners that were not re-registered after a restart — set by the startup reconciliation pass, not at removal time.
 
 ## The `name=` Requirement
 

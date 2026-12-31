@@ -17,7 +17,7 @@ The add-on's config folder is mounted at `/config` inside the container. From Sa
 
 At start, an empty config folder gets a commented `hassette.toml` and an `apps/` folder with one example app. A folder that holds anything, hidden files included, is left alone.
 
-The telemetry database and the package cache live in the add-on's private `/data` folder. Samba and the editors can't see it, and nothing there needs editing.
+Hassette's history (`hassette.db`) and the package cache live in the add-on's private `/data` folder. Samba and the editors can't see it, and nothing there needs editing.
 
 ### Data Folder
 

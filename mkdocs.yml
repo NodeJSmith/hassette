@@ -81,7 +81,7 @@ nav:
       - App Store:
           - Overview: pages/core-concepts/store/index.md
           - Patterns & Examples: pages/core-concepts/store/patterns.md
-      - Database & Telemetry: pages/core-concepts/database-telemetry.md
+      - Database: pages/core-concepts/database.md
       - Blocking-Call Detection: pages/core-concepts/blocking-io-detection.md
       - Configuration:
           - Overview: pages/core-concepts/configuration/index.md

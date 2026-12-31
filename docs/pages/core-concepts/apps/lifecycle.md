@@ -4,7 +4,7 @@ Hassette manages app initialization and shutdown. The app declares what to do at
 
 ## Initialization
 
-Hassette transitions the app through `STARTING` to `RUNNING` at startup. All core services (API, `Bus`, `Scheduler`, and the internal SQLite [telemetry database](../database-telemetry.md)) are ready before any hook runs.
+Hassette transitions the app through `STARTING` to `RUNNING` at startup. All core services (API, `Bus`, `Scheduler`, and the internal SQLite [database](../database.md)) are ready before any hook runs.
 
 At startup, apps wait for Home Assistant. Hassette initializes no app until the connection is up. The state cache must also hold a full snapshot, so `self.states` is populated when `on_initialize` runs. A later disconnect doesn't stop or re-initialize a running app. Its handlers stay registered. `self.states` serves the last-known values until the connection returns ([What apps see during reconnection](../../operating/index.md#what-apps-see-during-reconnection)).
 

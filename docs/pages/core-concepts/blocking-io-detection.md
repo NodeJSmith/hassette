@@ -45,7 +45,7 @@ The filter takes effect only while Tier 2 is active. `AppTestHarness` doesn't in
 
 ## Finding Blocking Calls
 
-Every detection is also recorded in the telemetry database, so a blocking call stays findable long after its warning scrolled out of the logs.
+Every detection is also recorded in Hassette's database, so a blocking call stays findable long after its warning scrolled out of the logs.
 
 **From the CLI.** [`hassette blocking`](../cli/commands.md#hassette-blocking) lists one entry per line of app code to fix, across every app, plus the stalls Hassette couldn't pin on an app. `--app` narrows it to one app.
 
@@ -106,4 +106,4 @@ A handler written as a plain (non-`async`) function runs on a worker thread — 
 
 - [Configuration reference](configuration/index.md#blocking-io-detection): all `[hassette.blocking_io]` fields
 - [App Configuration](apps/configuration.md#developer-settings): per-app `blocking_io_behavior` override
-- [Database & Telemetry](database-telemetry.md): querying the `blocking_events` table
+- [Database](database.md): how long detections are kept

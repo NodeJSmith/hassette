@@ -34,7 +34,7 @@ The URL `/apps/{appKey}/handlers/{kind}/{id}/exec/{executionId}`, where `kind` i
 
 A run opens at its own address, ready to copy from the browser, when you pick **Open this run** on one of its [log lines](logs.md#open-a-line). On the [Apps page](manage-apps.md#read-the-list), so does picking a row that shows an app's last action, or a call that a search found. A row for a run that failed in the time range opens the app with that handler picked instead, so use one of the run's log lines there. Opening a row in Activity doesn't change the address.
 
-Runs are kept for [30 days](../core-concepts/database-telemetry.md) by default. After that, the page says the run is no longer recorded.
+Runs are kept for [30 days](../core-concepts/database.md#how-retention-works) by default. After that, the page says the run is no longer recorded.
 
 ## Related Pages
 

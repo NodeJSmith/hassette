@@ -98,7 +98,7 @@ The bus delivers `hassette.event.websocket_disconnected` when the connection dro
 
 The disconnect handler sets a flag that the app's other handlers check before acting. The connect handler clears it and reconciles. It reads the current `binary_sensor.front_door` state and turns off `light.porch` if the door is closed. Events missed during the outage are not replayed, so the handler acts on current state instead of waiting for the next change.
 
-Running apps keep reading the last-known states (marked stale) through an outage. Each Api call that fails while HA is down records an error in the telemetry database, so a long outage leaves a trail of failed invocations on each app's page.
+Running apps keep reading the last-known states (marked stale) through an outage. Each Api call that fails while HA is down records an error in Hassette's database, so a long outage leaves a trail of failed invocations on each app's page.
 
 !!! warning "`on_initialize` no longer reruns after an HA restart"
     `on_initialize` runs once per Hassette process, and Hassette stays up through an HA restart. Work that HA forgets on restart belongs in a `hassette.event.websocket_connected` handler like the one above. One example is an entity an app creates with `set_state`. That handler runs on every reconnect. Earlier releases exited on an HA restart, so the process restart reran `on_initialize`. Apps that relied on that need the handler. `on_homeassistant_start` can tell an app that HA itself restarted, but Hassette doesn't see every restart, so don't rely on it for recovery. Events missed during the gap are not replayed. A handler that depends on seeing a transition must re-read state on reconnect.
@@ -115,7 +115,7 @@ Running apps keep reading the last-known states (marked stale) through an outage
 
 When a bus handler or scheduled-job handler raises an unhandled exception, Hassette catches it, logs it at ERROR level, and moves on. The exception does not crash the process, does not affect other handlers running concurrently, and does not prevent future invocations of the same handler.
 
-The telemetry database records the invocation with `status='error'`, including the exception type, message, and traceback. The app's page in the monitoring UI surfaces these records.
+Hassette's database records the invocation with `status='error'`, including the exception type, message, and traceback. The app's page in the monitoring UI surfaces these records.
 
 The failure logs as one ERROR with its traceback. A note at the end of the traceback names the handler:
 
@@ -269,9 +269,9 @@ A job that fires more than `scheduler.behind_schedule_threshold_seconds` (defaul
 
 ## Database Degraded Mode
 
-When telemetry database reads fail, the web UI loses its telemetry data. The Apps page says it couldn't check every app, or fails to load. Failed reads alone don't stop automations.
+When database reads fail, the web UI can't show history. The Apps page says it couldn't check every app, or fails to load. Failed reads alone don't stop automations.
 
-Sustained write failures do stop them. The database service fails after `max_consecutive_heartbeat_failures` health checks in a row (default 3) with no write progress. It is a required service, so Hassette exits non-zero. Automations stop until a restart policy or a manual start brings it back. A database that can't be opened at startup, for example because of its permissions, is fatal as well. One that is damaged or from a newer version is [set aside](../core-concepts/database-telemetry.md#set-aside) instead, and Hassette starts with an empty history.
+Sustained write failures do stop them. The database service fails after `max_consecutive_heartbeat_failures` health checks in a row (default 3) with no write progress. It is a required service, so Hassette exits non-zero. Automations stop until a restart policy or a manual start brings it back. A database that can't be opened at startup, for example because of its permissions, is fatal as well. One that is damaged or from a newer version is [set aside](../core-concepts/database.md#set-aside) instead, and Hassette starts with an empty history.
 
 Three signals show that the database is failing:
 
@@ -279,6 +279,6 @@ Three signals show that the database is failing:
 - **Telemetry status.** When Hassette can't read a row of history from the database file, `/api/telemetry/status` returns HTTP 503 with `{"degraded": true}`, and `hassette telemetry` reports the same. The `status` field of `/api/health` ignores the database, so database monitoring polls this endpoint and watches the logs.
 - **Web UI.** On that same 503, "Can't read history" appears in the sidebar, or in the header menu on a phone. A banner says some of the page may be missing or old, and the [Diagnostics page](../web-ui/diagnostics.md) says the history can't be read. Records lost to failed writes are counted on the Diagnostics page.
 
-[Degraded Mode](../core-concepts/database-telemetry.md#degraded-mode) covers each kind of failure and the recovery steps.
+[Degraded Mode](../core-concepts/database.md#degraded-mode) covers each kind of failure and the recovery steps.
 
-For details on retention, migrations, and the telemetry schema, see [Database & Telemetry](../core-concepts/database-telemetry.md).
+For what is recorded, how long it's kept, and the settings, see [Database](../core-concepts/database.md).

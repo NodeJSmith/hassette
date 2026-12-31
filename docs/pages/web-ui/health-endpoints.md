@@ -1,13 +1,13 @@
 # Configure Health Checks
 
-Hassette exposes three HTTP health endpoints and a telemetry-specific status endpoint. Each serves a different consumer.
+Hassette exposes three HTTP health endpoints and a database status endpoint. Each serves a different consumer.
 
 | Signal | Endpoint | Consumer |
 |---|---|---|
 | Restart automation | `/api/health/live` (or non-zero exit + restart policy) | Docker healthcheck, systemd, autoheal |
 | Traffic routing | `/api/health/ready` | Load balancer, reverse proxy |
 | Human inspection | `/api/health` (requires a credential) | Dashboards, `hassette status`, manual checks |
-| Telemetry health | `/api/telemetry/status` (requires a credential) | Monitoring whether the telemetry DB is functional |
+| Database health | `/api/telemetry/status` (requires a credential) | Monitoring whether the database can be read |
 
 ## Quick Check
 
@@ -72,7 +72,7 @@ The response body also includes `bootstrap_released` (bool): whether `AppBootstr
 
 ## Telemetry status: `/api/telemetry/status`
 
-The telemetry status endpoint reports whether the telemetry database answers queries. It requires the same credential as `/api/health`, and a request without one gets a 401. This example reads the web API token from a `HASSETTE_TOKEN` shell variable:
+The telemetry status endpoint reports whether the database answers queries. It requires the same credential as `/api/health`, and a request without one gets a 401. This example reads the web API token from a `HASSETTE_TOKEN` shell variable:
 
 ```bash
 --8<-- "pages/web-ui/snippets/telemetry-status.sh"
@@ -91,7 +91,7 @@ The body also carries counters for dropped records and failed error handlers. [`
 
 ## Fatal exit
 
-A fatal failure causes Hassette to exit with code `1`. Fatal failures include a [required service](../internals/index.md#required-and-optional-services) failing after startup, a fatal error, or a startup failure from any other cause. A configuration error exits with `78` instead (see [Exit Codes](../core-concepts/configuration/index.md#exit-codes)). Under systemd, `RestartPreventExitStatus=78` keeps a config error from restart-looping. An app failing, or failing to load at startup, never ends the process. Hassette logs `Hassette terminated due to a fatal error: <reason>` at CRITICAL and records a `failure` status to the telemetry session before exiting. Nothing restarts services inside the process, so a restart policy must supervise Hassette. The reason stays in the supervisor's log (`docker logs`, the add-on log, or the journal).
+A fatal failure causes Hassette to exit with code `1`. Fatal failures include a [required service](../internals/index.md#required-and-optional-services) failing after startup, a fatal error, or a startup failure from any other cause. A configuration error exits with `78` instead (see [Exit Codes](../core-concepts/configuration/index.md#exit-codes)). Under systemd, `RestartPreventExitStatus=78` keeps a config error from restart-looping. An app failing, or failing to load at startup, never ends the process. Hassette logs `Hassette terminated due to a fatal error: <reason>` at CRITICAL and records a `failure` status to the current session before exiting. Nothing restarts services inside the process, so a restart policy must supervise Hassette. The reason stays in the supervisor's log (`docker logs`, the add-on log, or the journal).
 
 A clean operator shutdown (SIGTERM / `docker stop`) exits with code `0`. A shutdown that leaves work running past its exit check exits with `70` instead, and the log names the work in an ERROR (see [How shutdown is bounded](../operating/index.md#how-shutdown-is-bounded)). `systemd` shows the unit as failed after it. A requested stop is never restarted by either policy below.
 
@@ -103,5 +103,5 @@ A clean operator shutdown (SIGTERM / `docker stop`) exits with code `0`. A shutd
 ## Related pages
 
 - [Docker Troubleshooting](../getting-started/docker/troubleshooting.md): restart loops caused by pointing healthchecks at `/api/health/ready`
-- [Database & Telemetry](../core-concepts/database-telemetry.md): telemetry health and `/api/telemetry/status`
+- [Database](../core-concepts/database.md): database health and `/api/telemetry/status`
 - [Web UI Overview](index.md): the browser-based monitoring dashboard

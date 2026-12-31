@@ -177,7 +177,7 @@ faster than the job completes. If that represents lost work, consider
 
 `restart` cancels the running invocation on every re-fire, so a busy
 `restart` job accumulates cancelled executions. Cancelled is a persisted
-execution status, not a live counter. The telemetry database records each
+execution status, not a live counter. Hassette's database records each
 one, and the monitoring UI surfaces a cancelled count separate from
 failures.
 

@@ -122,7 +122,7 @@ Each row counts the events one reason dropped in one hour, with the last such ev
 
 **3. If the table is empty**
 
-No drops are stored for this listener in that window. [Database & Telemetry](../core-concepts/database-telemetry.md#what-is-collected) lists everything an empty result can mean. The usual cause is the subscription itself: only events for the listener's own entity count, and `on_state_change` drops an attribute-only update without recording it (pass `changed=True` to count those). Check the entity ID and topic in step 1, then check that Home Assistant is sending the event at all, for example in its Developer Tools event listener. A drop from the last 30 seconds may not be written yet, so run the command again if the event just happened.
+No drops are stored for this listener in that window. [Listener Near-Misses](../core-concepts/database.md#listener-near-misses) lists everything an empty result can mean. The usual cause is the subscription itself: only events for the listener's own entity count, and `on_state_change` drops an attribute-only update without recording it (pass `changed=True` to count those). Check the entity ID and topic in step 1, then check that Home Assistant is sending the event at all, for example in its Developer Tools event listener. A drop from the last 30 seconds may not be written yet, so run the command again if the event just happened.
 
 ## What Happened Around a Time?
 

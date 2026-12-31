@@ -136,9 +136,9 @@ These counts appear in the [monitoring UI](../../web-ui/debug-handler.md#reading
 for the picked handler, as one count of skipped triggers. The UI counters are held in memory and reset to zero when the
 process restarts.
 
-For app listeners, Hassette also stores hourly counts of the same drops in the
-telemetry database. They are recorded as `busy` (suppressed) and `queue_full`
-(dropped) [near-misses](../database-telemetry.md#what-is-collected): events that
+For app listeners, Hassette also stores hourly counts of the same drops in its
+database. They are recorded as `busy` (suppressed) and `queue_full`
+(dropped) [near-misses](../database.md#listener-near-misses): events that
 reached the listener but didn't run its handler.
 `hassette listener <id> --misses` lists them.
 
@@ -150,7 +150,7 @@ consider `queued`. If it represents expected deduplication, `single` is correct.
 
 `restart` cancels the running invocation on every re-fire, so a busy `restart`
 handler accumulates cancelled invocations. Cancelled is a persisted execution
-status, not a live counter. The telemetry database records each one, and the
+status, not a live counter. Hassette's database records each one, and the
 monitoring UI surfaces a cancelled count separate from failures.
 
 A `restart` handler working as designed shows many cancelled runs and no failures. Cancellation is the intended outcome, so it never counts as a failure. In the monitoring UI, **Show: Cancelled or skipped** on the app's page lists those runs.
