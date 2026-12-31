@@ -5,8 +5,8 @@ call one shared helper that makes a synchronous, loop-blocking call, the way an 
 synchronous HTTP client. Blocking-call detection groups both jobs' events under that one call site.
 It runs as two instances, so the app-wide overview lists the call site under both.
 
-A third job hands the same helper to a loop callback and to a separate task while it waits, so
-the loop stalls with no app credited for them: a freeze with no app on the Diagnostics page.
+A third job hands the same helper to a loop callback, so the loop stalls with no app credited for
+it: a freeze with no app on the Diagnostics page.
 
 NOT a real automation, and an example of what NOT to do: the fix is to run the helper in a
 worker thread (``await asyncio.to_thread(load_report)``). `autostart = false` in hassette.toml:
@@ -34,13 +34,9 @@ def load_report(block_seconds: float) -> str:
     return "report"
 
 
-async def load_report_in_task(block_seconds: float) -> None:
-    load_report(block_seconds)
-
-
 class BlockingDemo(App[BlockingDemoConfig]):
     """Two jobs reach the same blocking helper, so detection reports one call site to fix; a third
-    blocks from code no job runs directly, so those stalls go uncredited.
+    blocks from a loop callback, so those stalls go uncredited.
     """
 
     async def on_initialize(self) -> None:
@@ -55,14 +51,7 @@ class BlockingDemo(App[BlockingDemoConfig]):
         load_report(self.app_config.block_seconds)
 
     async def poll_feed(self) -> None:
-        """Block the loop from code this job doesn't run itself, so detection can't credit the app.
-
-        The callback blocks with no task running (a framework stall); the separate task blocks while
-        this job is suspended (a displaced stall).
-        """
+        """Block the loop from a callback, which runs with no task for the watchdog to credit (a framework stall)."""
         loop = asyncio.get_running_loop()
         loop.call_soon(load_report, self.app_config.block_seconds)
-        await asyncio.sleep(0.5)
-        task = asyncio.create_task(load_report_in_task(self.app_config.block_seconds))
-        await asyncio.sleep(0.5)
-        await task
+        await asyncio.sleep(0.5)  # a stall outside every task is recorded only while a job or handler is running

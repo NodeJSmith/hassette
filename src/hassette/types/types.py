@@ -80,12 +80,12 @@ IfExistsPolicy: TypeAlias = Literal["error", "skip", "replace"]
 """Collision policy for listener/job registration when a matching name already exists."""
 
 BlockingAttributionReason: TypeAlias = Literal["attributed", "framework", "displaced"]
-"""Why a blocking event's ``app_key`` is what it is. All non-``"attributed"`` reasons have a NULL
-``app_key``. ``"attributed"`` — the named app's task was the one frozen on / calling from the loop.
-``"framework"`` — no app execution was responsible: Tier 2 had no marker bound (a genuine
-framework/library call), or Tier 1 found the loop running its own machinery with no task in flight
-(e.g. idle in ``select()``). ``"displaced"`` — an execution was bound but a *different* task was
-frozen/calling, so the app_key was withheld rather than blaming the most-recently-bound app."""
+"""Why a blocking event's ``app_key`` is what it is. Every other reason leaves ``app_key`` NULL.
+
+- ``"attributed"``: a handler or job execution, or a task it started, made the call or froze the loop.
+- ``"framework"``: none did. Tier 2 intercepted a call outside every execution, or Tier 1 found the loop frozen
+  with no task running (e.g. in a callback).
+- ``"displaced"``: Tier 1 only. Another task froze the loop while an execution was waiting."""
 
 
 def is_framework_key(app_key: str | None) -> bool:

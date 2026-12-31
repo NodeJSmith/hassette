@@ -16,11 +16,19 @@ from hassette.exceptions import HassetteNotInitializedError, RootNotCurrentError
 
 if TYPE_CHECKING:
     from hassette import Hassette, TaskBucket
+    from hassette.core.execution_context import ExecutionMarker
 
 CURRENT_BUCKET: ContextVar["TaskBucket | None"] = ContextVar("CURRENT_BUCKET", default=None)
 CURRENT_EXECUTION_ID: ContextVar[str | None] = ContextVar("CURRENT_EXECUTION_ID", default=None)
 """UUIDv7 set for the duration of each handler/job execution. Spawned sub-tasks inherit a snapshot
 of this value at creation time; the snapshot is NOT cleared when the originating execution ends."""
+
+CURRENT_EXECUTION: ContextVar["ExecutionMarker | None"] = ContextVar("CURRENT_EXECUTION", default=None)
+"""The handler or job execution the current code belongs to, which is what blocking calls are credited to.
+
+Set and reset with ``CURRENT_EXECUTION_ID``, and inherited the same way: a task an app starts keeps naming that app
+after the execution ends. ``running_hooks()`` clears it, so an app's hooks aren't credited to the handler that
+started or reloaded that app."""
 
 T = TypeVar("T")
 RootT = TypeVar("RootT", bound="Hassette")

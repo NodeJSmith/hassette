@@ -13,10 +13,11 @@ Two cooperating parts:
    the loop is free; during a freeze it cannot run, so the timestamp goes stale.
 
 2. **Daemon thread** — wakes on a sub-threshold interval and checks ``now - last_tick``. When
-   that exceeds ``lag_threshold_seconds`` AND the executor's marker is non-None, the loop is
-   frozen *inside* that execution → attribute the stall to it. The daemon reads the marker
-   *during* the freeze (the handler's ``finally`` has not run yet), which is why an off-loop
-   thread is required.
+   that exceeds ``lag_threshold_seconds``, the loop is frozen inside its current task, so the
+   daemon reads the execution from that task's context and credits the stall to it. A stall in
+   anything else is recorded, without an app, only while some execution is bound. The daemon
+   reads *during* the freeze (the handler's ``finally`` has not run yet), which is why an
+   off-loop thread is required.
 
 Detection is gated on **tick staleness**, never on marker age. A handler doing
 ``await asyncio.sleep(30)`` keeps the loop free, so the in-loop tick keeps advancing → no
@@ -52,6 +53,7 @@ from typing import TYPE_CHECKING
 
 from hassette_wire import BlockingTier, StackFrame
 
+from hassette.context import CURRENT_EXECUTION
 from hassette.core.block_io_guard import format_attribution_label, resolve_blocking_io_behavior, resolve_owner
 from hassette.exceptions import HassetteBlockingIOWarning
 from hassette.logging_processors import log_with_stack
@@ -124,9 +126,7 @@ class WatchdogEvent:
     """``time.time()`` wall-clock timestamp when the stall was detected."""
 
     reason: BlockingAttributionReason
-    """Attribution outcome: ``"attributed"`` (``app_key`` names the frozen task), ``"displaced"``
-    (a different task was frozen — ``app_key`` withheld), or ``"framework"`` (no task was running,
-    e.g. the loop was idle in ``select()`` — ``app_key`` withheld)."""
+    """Why ``app_key`` is set or withheld; see ``LoopWatchdog._find_offender``."""
 
     @property
     def stack_text(self) -> str | None:
@@ -164,8 +164,8 @@ class LoopWatchdog:
             hassette: The running Hassette instance (used for config and app resolution).
             loop: The event loop to watch.
             loop_thread_id: ``threading.get_ident()`` of the loop thread.
-            executor: The ``CommandExecutor`` whose ``current_execution`` marker is read for
-                attribution.
+            executor: The ``CommandExecutor`` whose ``current_execution`` says whether any execution is
+                bound when something outside one freezes the loop.
             on_stall: Optional callback invoked once per stall episode for persistence.
 
                 Threading contract: ``on_stall`` is called **from the off-loop daemon thread**,
@@ -299,16 +299,10 @@ class LoopWatchdog:
                 if lag >= self._lag_threshold:
                     # Tick is stale — the loop is frozen. Capture the offender once, on the first
                     # poll that sees the freeze, while its marker and stack are still live.
-                    if self._stall_marker is None:
-                        marker: ExecutionMarker | None = self._executor.current_execution
-                        if marker is not None:
-                            self._stall_marker = marker
-                            self._stall_frozen_since = self._last_tick
-                            # Confirm the marker names the task actually frozen on the loop while
-                            # the freeze is live — a displaced or framework freeze must not blame
-                            # the most-recently-bound app.
-                            self._stall_reason = self._classify_attribution(marker)
-                            self._stall_frames = self._capture_loop_stack() if self._capture_stack else ()
+                    if self._stall_marker is None and (found := self._find_offender()) is not None:
+                        self._stall_marker, self._stall_reason = found
+                        self._stall_frozen_since = self._last_tick
+                        self._stall_frames = self._capture_loop_stack() if self._capture_stack else ()
                     continue
                 # Loop is responsive. If an episode is open, it just recovered — report it now
                 # with the full stall duration (the span the tick was starved), then close it.
@@ -336,32 +330,29 @@ class LoopWatchdog:
         self._stall_frames = ()
         self._stall_reason = "displaced"
 
-    def _classify_attribution(self, marker: "ExecutionMarker") -> BlockingAttributionReason:
-        """Confirm the marker names the task actually frozen on the loop.
+    def _find_offender(self) -> "tuple[ExecutionMarker, BlockingAttributionReason] | None":
+        """The execution bound during the freeze and whether it caused it, or None to leave the stall unrecorded.
 
-        Reads the loop's current task cross-thread. ``asyncio.current_task(loop)`` is a lookup in
-        the module-global ``_current_tasks`` dict keyed by *loop* (not by thread), and a dict read
-        under the GIL is atomic — so the off-loop daemon can read it safely. During a synchronous
-        freeze the blocking task is still the loop's current task (it never reached ``leave_task``),
-        so a matching ``task_id`` confirms the marker. A *different* task means the marker is
-        displaced — some other execution bound the marker and then yielded while this one froze the
-        loop. *No* task means the loop was not running an execution at all (idle in ``select()`` or
-        in framework callback code), so the marker's app must not be blamed.
+        Runs on the daemon thread. The frozen task is still the loop's current task, and a task's context can be
+        read from any thread, so ``CURRENT_EXECUTION`` there names the execution whose code holds the loop.
 
-        Returns ``"attributed"``, ``"displaced"``, or ``"framework"``.
+        A freeze outside every execution is recorded only while some execution is bound: ``"framework"`` when
+        the loop wasn't running a task, ``"displaced"`` when it was running some other task or can't be read. The
+        marker returned with those is only the one bound at the time, so it must not be credited.
         """
         try:
             frozen = asyncio.current_task(self._loop)
+            marker = frozen.get_context().get(CURRENT_EXECUTION) if frozen is not None else None
         except Exception:
-            # Can't read the loop's task — withhold attribution rather than guess.
-            return "displaced"
-        if frozen is None:
-            return "framework"
-        if marker.task_id is not None and id(frozen) == marker.task_id:
-            return "attributed"
-        # A different task is frozen, or the marker was bound outside any task (task_id is None):
-        # both are "not confirmably this app", recorded as displaced rather than blaming it.
-        return "displaced"
+            LOGGER.debug("Could not read the task holding the loop; crediting the stall to no app", exc_info=True)
+            bound = self._executor.current_execution
+            return (bound, "displaced") if bound is not None else None
+        if marker is not None:
+            return marker, "attributed"
+        bound = self._executor.current_execution
+        if bound is None:
+            return None
+        return bound, "framework" if frozen is None else "displaced"
 
     def _capture_loop_stack(self) -> tuple[StackFrame, ...]:
         """Capture the loop thread's current non-internal stack frames, innermost first.

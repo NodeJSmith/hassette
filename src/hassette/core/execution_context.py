@@ -1,7 +1,8 @@
-"""The correlation fields of one handler or job execution, and the marker that publishes it to off-loop readers."""
+"""The correlation fields of one handler or job execution, and the marker that credits blocking calls to it."""
 
+from contextvars import Token
 from dataclasses import dataclass
-from typing import Literal
+from typing import Literal, NamedTuple
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -30,35 +31,31 @@ class ExecutionContext:
 
 @dataclass(frozen=True)
 class ExecutionMarker:
-    """Immutable snapshot of the execution currently holding the loop thread.
+    """Immutable snapshot of one handler or job execution, for crediting blocking calls to its app.
 
-    Published to ``CommandExecutor.current_execution`` via a single atomic attribute
-    assignment so an off-loop watchdog thread can read it without a lock. A separate OS
-    thread cannot read another thread's ``ContextVar``, so the blocking-IO watchdog reads
-    this plain attribute instead of ``CURRENT_EXECUTION_ID``. Frozen (immutable) so a reader
-    can never observe a half-mutated marker — replacement is always a whole-object rebind.
+    ``CommandExecutor.bind_execution_context`` publishes it in two places:
 
-    Single-slot semantics: the marker reflects the most recent ``bind_execution_context``
-    that has not yet been unbound. While the loop thread is *frozen* by a blocking call no
-    interleaving occurs, so the marker usually names the execution that froze it. But a handler
-    that yields (``await``) and is then displaced by another execution leaves a stale marker:
-    the loop is responsive across the ``await``, yet a later synchronous block by the *displacing*
-    execution (or by framework code) makes the single slot name the wrong owner. ``task_id`` guards
-    against this — a reader compares it against the task actually running on the loop during the
-    freeze and refuses to attribute when they differ (see ``LoopWatchdog`` and the Tier 2 guard).
+    - ``CURRENT_EXECUTION``, in the execution's own context, says whose code is running. Both blocking-call tiers
+      credit from it: Tier 2 reads it inline, and the Tier 1 watchdog reads it from the frozen task's context.
+    - ``CommandExecutor.current_execution`` is one slot shared by every execution, so it can name one that has
+      since yielded, or be empty while others still run. Nothing is credited from it; it tells the watchdog only
+      whether an execution was bound when something else froze the loop.
 
-    ``started_at`` is ``time.monotonic()`` (process-wide, readable across threads) for measuring
-    how long the execution has held the loop. ``task_id`` is ``id(asyncio.current_task())`` captured
-    at bind — the identity of the asyncio Task that owns this execution.
+    ``started_at`` is ``time.monotonic()``, readable across threads.
     """
 
     app_key: str | None
     instance_name: str | None
     execution_id: str
     started_at: float
-    task_id: int | None = None
-    """``id()`` of the owning ``asyncio.Task``, or ``None`` if bound outside a task."""
     listener_id: int | None = None
     """Listener row id when the execution is a bus handler, else ``None``."""
     job_id: int | None = None
     """Scheduled-job row id when the execution is a job, else ``None``."""
+
+
+class ExecutionTokens(NamedTuple):
+    """What ``bind_execution_context`` returns for ``unbind_execution_context`` to undo."""
+
+    execution_id: Token[str | None]
+    marker: Token[ExecutionMarker | None]

@@ -6,9 +6,11 @@ Hassette monitors the shared asyncio event loop for blocking calls that stall it
 
 Detection runs on two independent tiers.
 
-**Tier 1 — loop-responsiveness watchdog.** A daemon thread measures how long the event loop goes without responding to a heartbeat tick. It doesn't care what held the loop: blocking I/O and CPU-bound work both count as a stall. When the gap exceeds `blocking_io.lag_threshold_seconds` (default 100ms), Hassette emits a [`HassetteBlockingIOWarning`][hassette.exceptions.HassetteBlockingIOWarning] naming the app and execution that owned the loop at the time, and records a row in the `blocking_events` telemetry table.
+**Tier 1 — loop-responsiveness watchdog.** A daemon thread measures how long the event loop goes without responding to a heartbeat tick. It doesn't care what held the loop: blocking I/O and CPU-bound work both count as a stall. When the gap exceeds `blocking_io.lag_threshold_seconds` (default 100ms), Hassette emits a [`HassetteBlockingIOWarning`][hassette.exceptions.HassetteBlockingIOWarning] naming the app and execution that held the loop, and records a row in the `blocking_events` telemetry table.
 
 **Tier 2 — call-site interception.** Hassette patches the known blocking I/O primitives — `time.sleep`, `builtins.open`, `os.listdir`, `os.scandir`, `os.walk`, `glob.glob`, and blocking socket methods — to fire a warning and DB row at the exact call site. Tier 2 is on by default in [`dev_mode`](configuration/index.md#development-and-debugging) and off by default in production. To enable it in production, set `allow_deep_detection_in_prod = true` (or `deep_detection_enabled = true`) under `[hassette.blocking_io]` in `hassette.toml`. An explicit `deep_detection_enabled = false` there keeps it off in any mode.
+
+Both tiers credit a call to the app whose handler or job made it, however many other handlers ran in between. That includes tasks the handler started, even ones still running after it returned. That app's [`blocking_io_behavior`](#suppressing-detection-for-a-specific-app) then applies. An app's own lifecycle hooks, such as `on_initialize`, aren't handlers or jobs, so a blocking call there is credited to no app.
 
 Worker-thread calls (via `asyncio.to_thread` or `run_in_executor`) never trigger detection. Tier 2's wrappers pass through any call not made on the loop thread. Tier 1 measures only the loop's own responsiveness, which a worker thread can't stall. Only calls on the event loop thread itself are flagged.
 

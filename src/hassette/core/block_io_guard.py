@@ -6,7 +6,6 @@ by both Tier 1 (loop-responsiveness watchdog) and Tier 2 (call-site interception
 Architecture reference: design/specs/074-blocking-io-detection/design.md
 """
 
-import asyncio
 import builtins
 import contextlib
 import glob as glob_module
@@ -16,10 +15,11 @@ import threading
 import time
 import warnings
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any, NamedTuple
+from typing import TYPE_CHECKING, Any
 
 from hassette_wire import BlockingTier, StackFrame
 
+from hassette.context import CURRENT_EXECUTION
 from hassette.exceptions import HassetteBlockingIOWarning
 from hassette.types.enums import DEFAULT_BLOCKING_IO_BEHAVIOR, BlockingIOBehavior
 from hassette.types.types import BlockingAttributionReason
@@ -28,7 +28,6 @@ from hassette.utils.source_capture import find_caller_stack_frame
 if TYPE_CHECKING:
     from hassette import Hassette
     from hassette.core.command_executor import CommandExecutor
-    from hassette.core.execution_context import ExecutionMarker
 
 # Saved originals — populated at install, restored at uninstall.
 # Tier 2 patches builtins / socket / os, which are PROCESS-GLOBAL: there is at most one
@@ -132,7 +131,7 @@ class MonkeypatchEvent:
     """Human-readable instance name, or ``None``."""
 
     execution_id: str | None
-    """UUIDv7 string of the execution that made the call, or ``None`` when no marker."""
+    """UUIDv7 string of the execution that made the call, or ``None`` when none did."""
 
     tier: BlockingTier
     """Always ``"monkeypatch"`` for Tier 2 events."""
@@ -141,9 +140,8 @@ class MonkeypatchEvent:
     """``time.time()`` wall-clock timestamp when the call was intercepted."""
 
     reason: BlockingAttributionReason
-    """Attribution outcome: ``"attributed"`` (the marker's task made this call), ``"displaced"``
-    (a marker was bound but a different task — or no task — made the call, so ``app_key`` was
-    withheld), or ``"framework"`` (no execution was bound: a genuine framework/library call)."""
+    """``"attributed"`` when a handler or job execution made the call, or a task it started did; ``"framework"``
+    when no execution did. Tier 2 never records ``"displaced"``."""
 
     @property
     def source_location(self) -> str:
@@ -178,10 +176,10 @@ def _detect(primitive_name: str, hassette: "Hassette", executor: "CommandExecuto
     this BEFORE invoking the original primitive, so a raised warning intercepts the call —
     the original never runs. ``IGNORE`` returns without emitting (the original then runs).
     """
-    marker = executor.current_execution
-    app_key, instance_name, execution_id, reason = _confirm_attribution(marker)
-    # Resolve the owner App from the *confirmed* app_key (None for displaced/framework), so a
-    # displaced call resolves behavior from global config, not the innocent marker app's setting.
+    # The wrapper runs in the blocking call's own context, so this is the execution that made the call.
+    marker = CURRENT_EXECUTION.get()
+    app_key = marker.app_key if marker is not None else None
+    instance_name = marker.instance_name if marker is not None else None
     owner = resolve_owner(hassette, app_key, instance_name)
     behavior = resolve_blocking_io_behavior(owner)
     if behavior is BlockingIOBehavior.IGNORE:
@@ -195,10 +193,10 @@ def _detect(primitive_name: str, hassette: "Hassette", executor: "CommandExecuto
         frames=(caller,) if caller is not None else (),
         app_key=app_key,
         instance_name=instance_name,
-        execution_id=execution_id,
+        execution_id=marker.execution_id if marker is not None else None,
         tier="monkeypatch",
         detected_at=time.time(),
-        reason=reason,
+        reason="attributed" if marker is not None else "framework",
     )
     # Persist BEFORE emitting. _emit can raise (a filterwarnings("error") escalation that
     # intercepts the call), which would otherwise skip the row — but the call was detected and
@@ -274,46 +272,6 @@ def _make_method_wrapper(
     return wrapper
 
 
-class _Attribution(NamedTuple):
-    """Resolved attribution for one detected blocking call.
-
-    The first three fields are ``None`` unless ``reason == "attributed"`` (a displaced/framework
-    call carries no owner).
-    """
-
-    app_key: str | None
-    instance_name: str | None
-    execution_id: str | None
-    reason: BlockingAttributionReason
-
-
-def _confirm_attribution(marker: "ExecutionMarker | None") -> _Attribution:
-    """Confirm the marker names the task making this blocking call.
-
-    Tier 2 runs inline on the loop thread in the *same task* as the blocking call, so reading the
-    marker is already accurate in the common case. The ``task_id`` check only withholds attribution
-    on a *positive* mismatch: a different task is currently running than the one that bound the
-    marker, which means the marker's execution yielded and a displacing task made the call. When
-    there is no current task (a bare loop callback, or no running loop), the marker is trusted —
-    the inline read is reliable there and withholding would lose correct attributions.
-
-    Note the deliberate asymmetry with Tier 1's ``_classify_attribution``: when the marker was
-    bound outside any task (``task_id is None``) Tier 2 *trusts* it (the inline read is in the
-    blocker's own call chain), whereas Tier 1 *withholds* (it reads cross-thread and cannot
-    confirm). No marker at all is a genuine framework/library call.
-    """
-    if marker is None:
-        return _Attribution(None, None, None, "framework")
-    try:
-        current = asyncio.current_task()
-    except RuntimeError:
-        current = None  # no running loop on this thread — fall through to trusting the marker
-    if current is not None and marker.task_id is not None and id(current) != marker.task_id:
-        # A different task displaced the marker's execution and made this call — withhold.
-        return _Attribution(None, None, None, "displaced")
-    return _Attribution(marker.app_key, marker.instance_name, marker.execution_id, "attributed")
-
-
 def resolve_owner(hassette: "Hassette", app_key: str | None, instance_name: str | None) -> object:
     """Resolve the owning App instance for behavior resolution, or ``hassette`` when unattributed.
 
@@ -369,8 +327,7 @@ def install(hassette: "Hassette", *, loop_thread_id: int, executor: "CommandExec
     Args:
         hassette: The running Hassette instance.
         loop_thread_id: ``threading.get_ident()`` captured on the loop thread.
-        executor: The ``CommandExecutor`` whose ``current_execution`` marker
-            is read for app attribution.
+        executor: The ``CommandExecutor`` that records detected calls.
     """
     global _installed
     if _installed:

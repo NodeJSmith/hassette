@@ -47,11 +47,8 @@ class BlockingEvent(BaseModel):
     rows and existing queries; new code should prefer ``reason``."""
 
     reason: BlockingAttributionReason | None = None
-    """Why the attribution is what it is. ``'attributed'`` — ``app_key`` names the task that
-    actually blocked. ``'framework'`` — no execution was bound (genuine framework/gap block).
-    ``'displaced'`` — an execution was bound but a *different* task was frozen on the loop, so
-    ``app_key`` was withheld (NULL) rather than blaming the wrong app. ``None`` for rows written
-    before migration 007."""
+    """Why the attribution is what it is; see ``BlockingAttributionReason``. ``None`` for rows written before
+    migration 007."""
 
     frames: list[StackFrame] | None = None
     """Captured stack frames, innermost first (Tier 1: the loop-thread stack; Tier 2: the caller

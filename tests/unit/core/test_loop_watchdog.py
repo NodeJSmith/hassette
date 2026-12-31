@@ -21,12 +21,13 @@ import threading
 import time
 import warnings
 from collections.abc import AsyncIterator, Callable
-from typing import Any, cast
-from unittest.mock import MagicMock
+from typing import cast
+from unittest.mock import MagicMock, patch
 
 import pytest
 from hassette_wire import StackFrame
 
+from hassette.context import CURRENT_EXECUTION, use
 from hassette.core import loop_watchdog as loop_watchdog_module
 from hassette.core.execution_context import ExecutionMarker
 from hassette.core.loop_watchdog import WATCHDOG_INTERVAL_SECONDS, LoopWatchdog, WatchdogEvent
@@ -35,6 +36,8 @@ from hassette.types.enums import BlockingIOBehavior
 from hassette.types.types import BlockingAttributionReason
 
 from .conftest import make_blocking_io_hassette, make_marker_executor
+
+pytestmark = pytest.mark.usefixtures("restore_current_execution")
 
 _LAG = 0.10  # threshold: 100ms
 _INTERVAL = WATCHDOG_INTERVAL_SECONDS  # 250ms (check_interval = /3 ≈ 83ms)
@@ -69,14 +72,14 @@ def make_watchdog(
     return watchdog
 
 
-def make_idle_watchdog(**marker_kwargs: Any) -> LoopWatchdog:
+def make_idle_watchdog() -> LoopWatchdog:
     """Build a watchdog whose executor has no execution bound (current_execution=None).
 
     Used by lifecycle tests (start/stop/restart) that only care that the daemon thread starts
     and stops cleanly, not about stall attribution.
     """
     loop = asyncio.get_running_loop()
-    executor = make_marker_executor(**marker_kwargs)
+    executor = MagicMock()
     executor.current_execution = None
     return make_watchdog(loop, executor)
 
@@ -92,14 +95,15 @@ async def freeze_loop_and_recover(
 
     Every stall-detection test in this file shares this synchronous-freeze-then-async-recover
     shape; only the surrounding warnings-capture context, the watchdog under test, and these two
-    parameters vary per test. When `clear_marker_before_recovery` is True, the executor's
-    current_execution marker is cleared before the recovery sleep — the "handler" is done, so a
+    parameters vary per test. When `clear_marker_before_recovery` is True, the current
+    execution is cleared before the recovery sleep — the "handler" is done, so a
     CPU-starvation tick lag during recovery (common under heavy CI parallelism) finds no live
     execution and opens no second episode, keeping single-warning assertions true under load.
     """
     time.sleep(block_seconds)  # noqa: ASYNC251 — intentional loop freeze; this is what we detect
     if clear_marker_before_recovery:
         executor.current_execution = None
+        CURRENT_EXECUTION.set(None)
     await asyncio.sleep(_INTERVAL * 2)
 
 
@@ -151,7 +155,7 @@ def test_watchdog_does_not_call_set_debug() -> None:
 @pytest.mark.asyncio(loop_scope="function")
 async def test_double_start_is_noop() -> None:
     """Starting the watchdog twice is a no-op — second call must not spawn another thread."""
-    watchdog = make_idle_watchdog(stamp_task_id=True)
+    watchdog = make_idle_watchdog()
     async with running_watchdog(watchdog):
         thread_after_first = watchdog._daemon_thread
         watchdog.start()  # second call — must be a no-op
@@ -161,7 +165,7 @@ async def test_double_start_is_noop() -> None:
 @pytest.mark.asyncio(loop_scope="function")
 async def test_stop_cleans_up_thread_and_handle() -> None:
     """After stop(), no daemon thread is alive and the tick handle is cancelled."""
-    watchdog = make_idle_watchdog(stamp_task_id=True)
+    watchdog = make_idle_watchdog()
     watchdog.start()
     thread = watchdog._daemon_thread
     assert thread is not None
@@ -178,7 +182,7 @@ async def test_stop_cleans_up_thread_and_handle() -> None:
 async def test_stop_before_start_is_noop() -> None:
     """Calling stop() on an unstarted watchdog must not raise."""
     loop = asyncio.get_running_loop()
-    executor = make_marker_executor(stamp_task_id=True)
+    executor = make_marker_executor()
     watchdog = make_watchdog(loop, executor)
     watchdog.stop()  # must not raise
 
@@ -186,7 +190,7 @@ async def test_stop_before_start_is_noop() -> None:
 @pytest.mark.asyncio(loop_scope="function")
 async def test_restart_after_stop_works() -> None:
     """After stop(), a second start() re-installs cleanly."""
-    watchdog = make_idle_watchdog(stamp_task_id=True)
+    watchdog = make_idle_watchdog()
     watchdog.start()
     watchdog.stop()
 
@@ -207,7 +211,7 @@ async def test_blocking_sleep_emits_exactly_one_warning() -> None:
     loop keeps that freeze from starving other tests.
     """
     loop = asyncio.get_running_loop()
-    executor = make_marker_executor(app_key="kitchen_lights", stamp_task_id=True)
+    executor = make_marker_executor(app_key="kitchen_lights")
 
     # filterwarnings("error") is the global default in this test suite, so
     # pytest.warns must temporarily downgrade back to warning to catch it.
@@ -231,7 +235,7 @@ async def test_blocking_sleep_warning_reports_full_duration() -> None:
     so it must be close to T (~550ms), not the old first-detection value (~threshold ≈ 167ms).
     """
     loop = asyncio.get_running_loop()
-    executor = make_marker_executor(app_key="my_app", stamp_task_id=True)
+    executor = make_marker_executor(app_key="my_app")
 
     with pytest.warns(HassetteBlockingIOWarning) as record:
         await run_stall_episode(loop, executor)
@@ -259,7 +263,7 @@ async def test_async_sleep_produces_no_warning() -> None:
     ever flagged, even though the execution marker has been set for T seconds.
     """
     loop = asyncio.get_running_loop()
-    executor = make_marker_executor(app_key="slow_but_fine_app", stamp_task_id=True)
+    executor = make_marker_executor(app_key="slow_but_fine_app")
 
     # Give the watchdog a live marker (as if an execution is running) and
     # let it run for more than _BLOCK while the loop stays responsive.
@@ -276,7 +280,7 @@ async def test_async_sleep_produces_no_warning() -> None:
 async def test_default_config_emits_warning_not_exception() -> None:
     """Under default config (WARN), a stall emits a warning — never an unconditional raise."""
     loop = asyncio.get_running_loop()
-    executor = make_marker_executor(app_key="any_app", stamp_task_id=True)
+    executor = make_marker_executor(app_key="any_app")
 
     # Temporarily suppress the global "error" filter so we can catch the plain warning.
     with pytest.warns(HassetteBlockingIOWarning):
@@ -294,7 +298,7 @@ async def test_error_behavior_emits_via_warnings_not_unconditional_raise() -> No
     from the daemon thread, so it cannot propagate into this coroutine; we assert it is emitted.
     """
     loop = asyncio.get_running_loop()
-    executor = make_marker_executor(app_key="strict_app", stamp_task_id=True)
+    executor = make_marker_executor(app_key="strict_app")
     hassette = make_blocking_io_hassette(behavior=BlockingIOBehavior.ERROR)
 
     with pytest.warns(HassetteBlockingIOWarning):
@@ -310,7 +314,7 @@ async def test_on_stall_fires_before_warning_and_survives_escalation() -> None:
     the daemon thread skipped the persist AND killed the watchdog.
     """
     loop = asyncio.get_running_loop()
-    executor = make_marker_executor(app_key="persist_app", stamp_task_id=True)
+    executor = make_marker_executor(app_key="persist_app")
     on_stall = MagicMock()
     hassette = make_blocking_io_hassette()
 
@@ -335,7 +339,7 @@ async def test_on_stall_fires_before_warning_and_survives_escalation() -> None:
 async def test_ignore_behavior_suppresses_warning() -> None:
     """BlockingIOBehavior.IGNORE suppresses warning entirely."""
     loop = asyncio.get_running_loop()
-    executor = make_marker_executor(app_key="ignored_app", stamp_task_id=True)
+    executor = make_marker_executor(app_key="ignored_app")
 
     # Build a hassette mock whose resolve_blocking_io_behavior returns IGNORE.
     # The simplest way: set the global blocking_io.behavior to IGNORE.
@@ -353,7 +357,7 @@ async def test_ignore_behavior_suppresses_warning() -> None:
 async def test_deduplication_one_warning_per_stall_episode() -> None:
     """A single stall episode spanning multiple daemon polls emits exactly ONE warning."""
     loop = asyncio.get_running_loop()
-    executor = make_marker_executor(app_key="dedup_app", stamp_task_id=True)
+    executor = make_marker_executor(app_key="dedup_app")
 
     with pytest.warns(HassetteBlockingIOWarning) as record:
         # Sleep long enough that the daemon polls several times (> 3 check intervals).
@@ -383,57 +387,40 @@ def test_watchdog_event_fields() -> None:
     assert event.reason == "attributed"
 
 
-# Issue #1048 — task-identity confirmation. The single-slot marker names the most-recently-bound
-# execution, which under concurrent load is not always the task frozen on the loop. The watchdog
-# confirms the marker's task is the one actually frozen and withholds attribution otherwise, so a
-# displaced or idle/framework freeze is recorded honestly instead of blaming an innocent app.
-@pytest.mark.asyncio(loop_scope="function")
-async def test_classify_attribution_distinguishes_outcomes() -> None:
-    """Matching task → attributed; different (or absent) task → displaced; no task on the loop
-    at all → framework.
-    """
-    loop = asyncio.get_running_loop()
-    task = asyncio.current_task()
-    assert task is not None
-    watchdog = make_watchdog(loop, make_marker_executor(stamp_task_id=True))
+def test_no_task_on_the_loop_is_a_framework_stall() -> None:
+    """A frozen callback runs in no task, so the execution bound at the time isn't credited."""
+    executor = make_marker_executor()
+    # A loop that never ran has no current task, and any object can stand in for one.
+    watchdog = make_watchdog(cast("asyncio.AbstractEventLoop", object()), executor)
 
-    attributed = ExecutionMarker("app", None, "e1", time.monotonic(), task_id=id(task))
-    assert watchdog._classify_attribution(attributed) == "attributed"
-
-    # The frozen task (this test task) is live but its id does not match the marker's task.
-    displaced = ExecutionMarker("app", None, "e2", time.monotonic(), task_id=-1)
-    assert watchdog._classify_attribution(displaced) == "displaced"
-
-    no_task = ExecutionMarker("app", None, "e3", time.monotonic(), task_id=None)
-    assert watchdog._classify_attribution(no_task) == "displaced"
-
-    # A loop with no running task (e.g. idle in select()) reads current_task() as None → framework.
-    # asyncio.current_task(loop) is a plain _current_tasks dict lookup, so a sentinel loop that was
-    # never run resolves to None — no real loop needed (and nothing to leak).
-    idle_loop = cast("asyncio.AbstractEventLoop", object())
-    idle_watchdog = make_watchdog(idle_loop, make_marker_executor(stamp_task_id=True))
-    assert idle_watchdog._classify_attribution(attributed) == "framework"
+    assert watchdog._find_offender() == (executor.current_execution, "framework")
 
 
 @pytest.mark.asyncio(loop_scope="function")
-async def test_displaced_block_not_attributed_to_innocent_app() -> None:
-    """A freeze whose marker was bound by a different task records NULL + reason='displaced',
-    and the warning labels it <framework> rather than blaming the marker's app.
-    """
+async def test_unreadable_task_is_a_displaced_stall() -> None:
+    """When the frozen task can't be read, no app is credited."""
+    executor = make_marker_executor()
+    watchdog = make_watchdog(asyncio.get_running_loop(), executor)
+
+    with patch("hassette.core.loop_watchdog.asyncio.current_task", side_effect=RuntimeError("unreadable")):
+        assert watchdog._find_offender() == (executor.current_execution, "displaced")
+
+
+@pytest.mark.asyncio(loop_scope="function")
+async def test_stall_with_no_execution_bound_is_not_recorded() -> None:
+    watchdog = make_idle_watchdog()
+
+    assert watchdog._find_offender() is None
+
+
+@pytest.mark.asyncio(loop_scope="function")
+async def test_uncredited_stall_warning_names_no_app() -> None:
+    """A freeze outside the bound execution is recorded with no app, and its warning says <framework>."""
     loop = asyncio.get_running_loop()
-    executor = MagicMock()
-    # Marker bound by a different task than the one that will freeze the loop. id() is never
-    # negative, so task_id=-1 can never match the frozen task and reliably models displacement.
-    executor.current_execution = ExecutionMarker(
-        app_key="innocent_app",
-        instance_name=None,
-        execution_id="exec-displaced",
-        started_at=time.monotonic(),
-        task_id=-1,
-    )
+    executor = make_marker_executor(app_key="innocent_app")
     captured: list[WatchdogEvent] = []
 
-    with pytest.warns(HassetteBlockingIOWarning) as record:
+    with pytest.warns(HassetteBlockingIOWarning) as record, use(CURRENT_EXECUTION, None):
         watchdog = make_watchdog(loop, executor, on_stall=captured.append)
         async with running_watchdog(watchdog):
             await freeze_loop_and_recover(executor, clear_marker_before_recovery=True)
@@ -441,17 +428,14 @@ async def test_displaced_block_not_attributed_to_innocent_app() -> None:
     msg = str(record[0].message)
     assert "innocent_app" not in msg
     assert "<framework>" in msg
-    assert captured, "on_stall should record the displaced stall"
-    assert captured[0].app_key is None
-    assert captured[0].execution_id is None
-    assert captured[0].reason == "displaced"
+    assert (captured[0].app_key, captured[0].execution_id, captured[0].reason) == (None, None, "displaced")
 
 
 @pytest.mark.asyncio(loop_scope="function")
 async def test_stall_captures_structured_frames_of_the_frozen_code() -> None:
     """With stack capture on, the event carries the frozen code's frames, innermost first."""
     loop = asyncio.get_running_loop()
-    executor = make_marker_executor(app_key="kitchen_lights", stamp_task_id=True)
+    executor = make_marker_executor(app_key="kitchen_lights")
     captured: list[WatchdogEvent] = []
 
     # First stall from this location: persisted, logged at DEBUG, no warning.
@@ -472,9 +456,9 @@ async def test_stall_captures_structured_frames_of_the_frozen_code() -> None:
 
 @pytest.mark.asyncio(loop_scope="function")
 async def test_attributed_block_records_reason_attributed() -> None:
-    """A freeze whose marker matches the frozen task is attributed to its app, reason='attributed'."""
+    """A freeze inside an execution is attributed to its app, reason='attributed'."""
     loop = asyncio.get_running_loop()
-    executor = make_marker_executor(app_key="kitchen_lights", stamp_task_id=True)  # task_id stamped with this task
+    executor = make_marker_executor(app_key="kitchen_lights")
     captured: list[WatchdogEvent] = []
 
     with pytest.warns(HassetteBlockingIOWarning):

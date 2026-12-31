@@ -5,6 +5,8 @@ from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass
 
+from hassette.context import CURRENT_EXECUTION, use
+
 HOOK_RUN: "ContextVar[HookRun | None]" = ContextVar("HOOK_RUN", default=None)
 """The hook run the current code belongs to. Tasks and sync-hook threads a hook starts inherit it with its context.
 
@@ -24,12 +26,14 @@ class HookRun:
 def running_hooks(instance_name: str) -> Iterator[None]:
     """Mark everything started inside as the hooks of ``instance_name``, until the block ends.
 
-    What a hook leaves running keeps its context, so the mark is switched off as well as reset.
+    What a hook leaves running keeps its context, so the mark is switched off as well as reset. The hooks belong to
+    no execution, even when a handler or job asked for this start or stop, so ``CURRENT_EXECUTION`` is cleared.
     """
     run = HookRun(instance_name)
     token = HOOK_RUN.set(run)
     try:
-        yield
+        with use(CURRENT_EXECUTION, None):
+            yield
     finally:
         run.active = False
         HOOK_RUN.reset(token)
