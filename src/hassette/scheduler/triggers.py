@@ -612,7 +612,11 @@ class EntityTime:
             return None
         raw = state.get("state")
         if self.attribute is not None:
-            raw = state.get("attributes", {}).get(self.attribute)
+            attributes = state.get("attributes", {})
+            raw = attributes.get(self.attribute)
+            if self.attribute == "timestamp" and attributes.get("has_date") is False:
+                # A time-only input_datetime's timestamp counts from midnight, not from 1970. Its state is the time.
+                raw = state.get("state")
 
         parsed = parse_entity_time(raw, current_time)
         if parsed is None:

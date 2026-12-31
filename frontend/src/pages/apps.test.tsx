@@ -162,6 +162,32 @@ describe("AppsPage", () => {
     });
   });
 
+  it("writes the picked sort to the URL", async () => {
+    const user = userEvent.setup();
+    serveApps(actingEntry);
+    const { findByTestId, findAllByRole } = renderPage();
+    await user.click(await findByTestId("apps-sort"));
+    await user.click((await findAllByRole("menuitemradio"))[1]);
+    expect(mockNavigate).toHaveBeenCalledWith("/apps?sort=status", { replace: true });
+  });
+
+  it("drops a filter from the URL when it's set back to its default", async () => {
+    mockSearch = "status=running&sort=status&search=stair";
+    const user = userEvent.setup();
+    serveApps(actingEntry);
+    const { findByTestId, findAllByRole, getByTestId } = renderPage();
+    await user.click(await findByTestId("apps-status"));
+    await user.click((await findAllByRole("menuitemradio"))[0]);
+    expect(mockNavigate).toHaveBeenLastCalledWith("/apps?search=stair&sort=status", { replace: true });
+
+    await user.click(getByTestId("apps-sort"));
+    await user.click((await findAllByRole("menuitemradio"))[0]);
+    expect(mockNavigate).toHaveBeenLastCalledWith("/apps?search=stair", { replace: true });
+
+    await user.clear(getByTestId("apps-search"));
+    expect(mockNavigate).toHaveBeenLastCalledWith("/apps", { replace: true });
+  });
+
   it("links to the rest when more apps have problems than the headline names", async () => {
     serveApps(...Array.from({ length: NAMED_PROBLEMS + 2 }, (_, i) => createGridEntryFor(`app_${i}`, "failed")));
     const user = userEvent.setup();
@@ -410,11 +436,156 @@ describe("AppsPage", () => {
     await vi.waitFor(() => expect(limits).toEqual(["5", "500"]));
   });
 
-  it("says when a search matches no app", async () => {
+  it("heads the calls with the search when it matches several entities", async () => {
+    mockSearch = "search=stair";
+    const target = (id: string) => ({ kind: "entity", id, name: null, call_count: 1, last_called_ts: 1000 });
+    server.use(
+      http.get("/api/calls", () =>
+        HttpResponse.json({
+          targets: [target("light.stair_ceiling"), target("light.stair_lamp")],
+          calls: [{ call: createApiWrite({ app_key: "stair_lights" }), execution: null, handler: null }],
+          total: 1,
+        }),
+      ),
+    );
+    serveApps(actingEntry);
+    const { findByTestId } = renderPage();
+    expect((await findByTestId("target-calls")).textContent).toContain(
+      "Calls to entities matching “stair”, since the last restart",
+    );
+  });
+
+  it("keeps the apps a search found when the calls can't be read", async () => {
+    mockSearch = "search=stair";
+    server.use(http.get("/api/calls", () => HttpResponse.json({ detail: "db down" }, { status: 503 })));
+    serveApps(actingEntry);
+    const { findByText, getByTestId } = renderPage();
+    expect(await findByText("Calls to entities couldn't be read.")).toBeDefined();
+    expect(getByTestId("app-row-stair_lights")).toBeDefined();
+  });
+
+  it("says when a search matches no app, and which range its calls were searched in", async () => {
     mockSearch = "search=nothing-here";
     serveApps(actingEntry);
     const { findByTestId } = renderPage();
     expect((await findByTestId("nothing-matches")).textContent).toContain("nothing-here");
+    expect((await findByTestId("no-target-calls")).textContent).toBe(
+      "No calls to a matching entity since the last restart",
+    );
+  });
+
+  it("leaves out having no calls when the search matched an app", async () => {
+    mockSearch = "search=stair";
+    let asked = false;
+    server.use(
+      http.get("/api/calls", () => {
+        asked = true;
+        return HttpResponse.json({ targets: [], calls: [], total: 0 });
+      }),
+    );
+    serveApps(actingEntry);
+    const { findByTestId, queryByTestId } = renderPage();
+    await findByTestId("app-row-stair_lights");
+    await vi.waitFor(() => expect(asked).toBe(true));
+    await act(async () => {});
+    expect(queryByTestId("no-target-calls")).toBeNull();
+  });
+
+  describe("with an entity picked in Jump to", () => {
+    const kitchen = { kind: "entity", id: "light.kitchen", name: "Kitchen", call_count: 3, last_called_ts: 1000 };
+
+    beforeEach(() => {
+      mockSearch = "status=stopped&target=entity%3Alight.kitchen";
+      serveApps(actingEntry);
+    });
+
+    it("lists only the calls to it", async () => {
+      const asked: string[] = [];
+      server.use(
+        http.get("/api/calls", ({ request }) => {
+          const params = new URL(request.url).searchParams;
+          asked.push(`${params.get("target_kind")} ${params.get("target_id")} ${params.get("search")}`);
+          return HttpResponse.json({
+            targets: [kitchen],
+            calls: [{ call: createApiWrite({ app_key: "stair_lights" }), execution: null, handler: null }],
+            total: 1,
+          });
+        }),
+      );
+      const { findByTestId, queryByTestId } = renderPage();
+      expect((await findByTestId("target-calls")).textContent).toContain("Calls to Kitchen, since the last restart");
+      expect(asked).toEqual(["entity light.kitchen null"]);
+      expect(queryByTestId("apps-list")).toBeNull();
+      expect(queryByTestId("nothing-matches")).toBeNull();
+    });
+
+    it("says when it had no calls in the range", async () => {
+      server.use(
+        http.get("/api/entities/names", () => HttpResponse.json({ names: { "light.kitchen": "Kitchen" } })),
+        http.get("/api/calls", () => HttpResponse.json({ targets: [], calls: [], total: 0 })),
+      );
+      const { findByText } = renderPage();
+      expect(await findByText("No calls to Kitchen since the last restart")).toBeDefined();
+    });
+
+    it("gives an area's id, since only entities' names are known", async () => {
+      mockSearch = "target=area%3Akitchen";
+      server.use(http.get("/api/calls", () => HttpResponse.json({ targets: [], calls: [], total: 0 })));
+      const { findByText } = renderPage();
+      expect(await findByText("No calls to kitchen since the last restart")).toBeDefined();
+    });
+
+    it("shows the latest calls first, and all of them on request", async () => {
+      const limits: string[] = [];
+      server.use(
+        http.get("/api/calls", ({ request }) => {
+          limits.push(new URL(request.url).searchParams.get("limit") ?? "");
+          return HttpResponse.json({
+            targets: [kitchen],
+            calls: [{ call: createApiWrite({ app_key: "stair_lights" }), execution: null, handler: null }],
+            total: 60,
+          });
+        }),
+      );
+      const user = userEvent.setup();
+      const { findByRole } = renderPage();
+      await user.click(await findByRole("button", { name: "Show all 60 calls" }));
+      await vi.waitFor(() => expect(limits).toEqual(["50", "500"]));
+    });
+
+    it("names it when its calls can't be read", async () => {
+      server.use(
+        http.get("/api/entities/names", () => HttpResponse.json({ names: { "light.kitchen": "Kitchen" } })),
+        http.get("/api/calls", () => HttpResponse.json({ detail: "db down" }, { status: 503 })),
+      );
+      const { findByText } = renderPage();
+      expect(await findByText("Calls to Kitchen couldn't be read.")).toBeDefined();
+    });
+
+    it("goes back to the apps when cleared, or when something is searched", async () => {
+      const user = userEvent.setup();
+      const { findByRole, getByTestId } = renderPage();
+      await user.click(await findByRole("button", { name: "Clear entity light.kitchen" }));
+      expect(mockNavigate).toHaveBeenLastCalledWith("/apps?status=stopped", { replace: true });
+
+      await user.type(getByTestId("apps-search"), "p");
+      expect(mockNavigate).toHaveBeenLastCalledWith("/apps?search=p&status=stopped", { replace: true });
+    });
+  });
+
+  it("shows the apps when the address names no kind of target Hassette records", async () => {
+    mockSearch = "target=planet%3Amars";
+    serveApps(actingEntry);
+    const { findByTestId } = renderPage();
+    expect(await findByTestId("app-row-stair_lights")).toBeDefined();
+  });
+
+  it("keeps its filters for an app page's link back", async () => {
+    mockSearch = "status=running&window=24h";
+    serveApps(actingEntry);
+    const { findByTestId } = renderPage();
+    await findByTestId("app-row-stair_lights");
+    expect(useAppStore.getState().appsQuery).toBe("status=running&window=24h");
   });
 
   it("says so when there are no apps", async () => {

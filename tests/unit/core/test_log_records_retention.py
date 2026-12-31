@@ -72,7 +72,7 @@ class TestRetentionCleanup:
         async def record_visit(
             target: RetentionTarget, _now: float, _config: Any
         ) -> database_retention.TargetDeleteResult:
-            visited.append(target.failsafe_label)
+            visited.append(target.label)
             return database_retention.TargetDeleteResult(0)
 
         monkeypatch.setattr(database_retention, "_RETENTION_TABLES", list(reversed(_RETENTION_TABLES)))
@@ -80,7 +80,7 @@ class TestRetentionCleanup:
 
         await retention_service._do_run_retention_cleanup()  # pyright: ignore[reportPrivateUsage]
 
-        priorities = {t.failsafe_label: t.priority for t in _RETENTION_TABLES}
+        priorities = {t.label: t.priority for t in _RETENTION_TABLES}
         assert sorted(visited) == sorted(priorities)
         assert [priorities[label] for label in visited] == sorted(priorities.values())
         assert visited[0] == "debug log records"
@@ -446,7 +446,7 @@ class TestRetentionCleanup:
         every batch happened to run full-sized.
 
         Regression test: the batched-delete ``for``/``else`` previously declared
-        ``exhausted = True`` whenever the loop ran out of iterations without an early
+        ``capped = True`` whenever the loop ran out of iterations without an early
         ``break``, even when the final full batch deleted the very last matching row. That
         falsely skipped parent-guard cleanup and warned about a backlog that no longer exists.
         """

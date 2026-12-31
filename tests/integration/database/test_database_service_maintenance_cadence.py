@@ -13,8 +13,8 @@ from tests.support.helpers import HANG_GUARD_TIMEOUT_SECONDS
 @pytest.mark.parametrize(
     ("method_name", "interval_field"),
     [
-        ("run_retention_cleanup", "retention_interval_seconds"),
-        ("run_size_failsafe", "size_failsafe_interval_seconds"),
+        ("enqueue_retention_cleanup", "retention_interval_seconds"),
+        ("enqueue_size_failsafe", "size_failsafe_interval_seconds"),
     ],
 )
 async def test_maintenance_interval_shorter_than_heartbeat_is_honored(
@@ -67,11 +67,11 @@ async def test_reloaded_shorter_retention_interval_applies_at_next_wake(initiali
     config.retention_interval_seconds = 3600
     config.size_failsafe_interval_seconds = 3600
 
-    real_run_retention_cleanup = svc.run_retention_cleanup
+    real_enqueue_retention_cleanup = svc.enqueue_retention_cleanup
 
     async def run_and_stop() -> bool:
         svc.shutdown_event.set()
-        return await real_run_retention_cleanup()
+        return await real_enqueue_retention_cleanup()
 
     async def lower_interval() -> None:
         await asyncio.sleep(0.05)
@@ -80,7 +80,7 @@ async def test_reloaded_shorter_retention_interval_applies_at_next_wake(initiali
         svc.hassette.config.database = config.model_copy(update={"retention_interval_seconds": 0.05})
 
     lower_task = asyncio.create_task(lower_interval())
-    with patch.object(svc, "run_retention_cleanup", side_effect=run_and_stop) as run_retention:
+    with patch.object(svc, "enqueue_retention_cleanup", side_effect=run_and_stop) as run_retention:
         await asyncio.wait_for(svc.serve(), timeout=HANG_GUARD_TIMEOUT_SECONDS)
     await lower_task
 
@@ -106,7 +106,7 @@ async def test_reloaded_longer_retention_interval_applies_to_pending_wake(initia
         svc.shutdown_event.set()
 
     stop_task = asyncio.create_task(raise_interval_then_stop())
-    with patch.object(svc, "run_retention_cleanup", return_value=True) as run_retention:
+    with patch.object(svc, "enqueue_retention_cleanup", return_value=True) as run_retention:
         await asyncio.wait_for(svc.serve(), timeout=4.0)
     await stop_task
 
@@ -127,7 +127,7 @@ async def test_shutdown_requested_with_overdue_deadline_skips_maintenance(initia
     config.size_failsafe_interval_seconds = 3600
     svc.shutdown_event.set()
 
-    with patch.object(svc, "run_retention_cleanup", return_value=True) as run_retention:
+    with patch.object(svc, "enqueue_retention_cleanup", return_value=True) as run_retention:
         await asyncio.wait_for(svc.serve(), timeout=HANG_GUARD_TIMEOUT_SECONDS)
 
     run_retention.assert_not_called()

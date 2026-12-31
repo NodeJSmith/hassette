@@ -43,7 +43,6 @@ XREF_MAP = {
     "ListenerNameRequiredError": "hassette.exceptions.ListenerNameRequiredError",
     "InvalidAuthError": "hassette.exceptions.InvalidAuthError",
     "FatalError": "hassette.exceptions.FatalError",
-    "SchemaVersionError": "hassette.exceptions.SchemaVersionError",
     "ResourceNotReadyError": "hassette.exceptions.ResourceNotReadyError",
     "DuplicateListenerError": "hassette.exceptions.DuplicateListenerError",
     "DependencyResolutionError": "hassette.exceptions.DependencyResolutionError",

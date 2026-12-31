@@ -20,7 +20,9 @@ Usage:
     uv run python tools/frontend/attach_pr_screenshots.py shots/apps.png shots/apps-pet_feeder.png
 
 The current branch must already be pushed with an upstream (``git push -u``) and not be behind it.
-The commits go to that upstream, which is assumed to be where the PR's branch lives.
+The commits go to that upstream, which is assumed to be where the PR's branch lives. An upstream that
+is the remote's default branch is refused: a branch created from ``origin/main`` tracks it until its
+first ``git push -u``.
 """
 
 import argparse
@@ -68,6 +70,15 @@ def github_repo_slug(remote_url: str) -> str:
     if not match:
         raise AttachError(f"remote URL {remote_url!r} is not a GitHub repository")
     return f"{match.group(1)}/{match.group(2)}"
+
+
+def default_branch_ref(repo: Path, remote: str) -> str:
+    """Return the full ref of `remote`'s default branch, asked of the URL a push goes to."""
+    push_url = git(repo, "remote", "get-url", "--push", remote)
+    first_line = git(repo, "ls-remote", "--symref", push_url, "HEAD").partition("\n")[0]
+    if not first_line.startswith("ref: "):
+        raise AttachError(f"can't tell which branch is {remote!r}'s default, so nothing was pushed")
+    return first_line.removeprefix("ref: ").split("\t")[0]
 
 
 def validate_images(images: list[Path]) -> None:
@@ -121,6 +132,11 @@ def attach(repo: Path, images: list[Path]) -> str:
     except AttachError as exc:
         raise AttachError(f"branch {branch!r} has no upstream; push it first: git push -u origin {branch}") from exc
     slug = github_repo_slug(git(repo, "remote", "get-url", remote))
+    if merge_ref == default_branch_ref(repo, remote):
+        raise AttachError(
+            f"branch {branch!r} tracks {remote}'s default branch, so the screenshots would be pushed there; "
+            f"check out the PR's branch and push it first: git push -u {remote} <branch>"
+        )
 
     head = git(repo, "rev-parse", "HEAD")
     add_sha, remove_sha = build_screenshot_commits(repo, head, images)

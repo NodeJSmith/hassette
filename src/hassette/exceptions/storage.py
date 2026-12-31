@@ -76,15 +76,6 @@ class WriteQueueUnavailableError(HassetteError):
     """
 
 
-class SchemaVersionError(HassetteError):
-    """Raised when the on-disk database schema version is ahead of the code's expected head.
-
-    This indicates the database was created by a newer binary, so the service must not auto-delete
-    it; manual intervention is required. ``DatabaseService`` is a required service, so this ends the
-    process like any other of its failures.
-    """
-
-
 class StoreRefusedError(HassetteError):
     """Hassette refused a store because it is corrupt or was written by a newer Hassette.
 

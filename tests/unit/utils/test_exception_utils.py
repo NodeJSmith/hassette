@@ -3,10 +3,9 @@ from collections.abc import Callable
 import pytest
 
 from hassette.core.app_lifecycle.common import failure_reason
-from hassette.events.hassette import extract_exception_fields
 from hassette.exceptions import ResourceFailedError
 from hassette.resources.operations import shutdown_hook_outcome
-from hassette.utils.exception_utils import exception_message
+from hassette.utils.exception_utils import exception_message, extract_exception_fields
 from hassette.utils.service_utils import describe_error
 from tests.support.helpers import UnprintableError
 

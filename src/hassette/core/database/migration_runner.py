@@ -24,6 +24,10 @@ _AUTO_VACUUM_INCREMENTAL = 2
 _RUN_LOCK = threading.Lock()
 
 
+class MigrationError(RuntimeError):
+    """A migration failed. ``__cause__`` is SQLite's error."""
+
+
 def run_migrations(db_path: Path, *, target: int | None = None) -> None:
     """Apply pending migrations to the database at db_path (synchronous).
 
@@ -111,4 +115,4 @@ def _apply_migration(db_path: Path, version: int, sql_path: Path) -> None:
         try:
             conn.executescript(script)
         except sqlite3.Error as exc:
-            raise RuntimeError(f"Migration {version} ({sql_path.name}) failed: {exc}") from exc
+            raise MigrationError(f"Migration {version} ({sql_path.name}) failed: {exc}") from exc

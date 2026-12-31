@@ -244,19 +244,19 @@ class DatabaseSizeFailsafeMixin:
         """Delete one batch of a tier's oldest rows.
 
         Returns:
-            The rows deleted by ``failsafe_label``, and the id of this cleanup's row, if it has one.
+            The rows deleted by ``label``, and the id of this cleanup's row, if it has one.
         """
         if group[0].priority != RUNS_AND_CALLS_PRIORITY:
             (target,) = group
-            return {target.failsafe_label: await _execute_failsafe_delete(self.db, target, batch_limit=batch_limit)}, (
+            return {target.label: await _execute_failsafe_delete(self.db, target, batch_limit=batch_limit)}, (
                 cleanup_row_id
             )
-        labels = {target.table: target.failsafe_label for target in group}
+        labels = {target.table: target.label for target in group}
         async with write_transaction(self.db, self, "the size failsafe"):
             batch = await delete_runs_and_calls(self.db, batch_limit=batch_limit, cleanup_row_id=cleanup_row_id)
         return {labels["executions"]: batch.runs, labels["api_writes"]: batch.calls}, batch.cleanup_row_id
 
-    async def _check_size_failsafe(self) -> None:
+    async def _do_run_size_failsafe(self) -> None:
         """Delete oldest records while live data exceeds the configured size limit.
 
         Every size decision uses live data (in-use pages, see ``get_live_data_size_mb()``), which
@@ -285,7 +285,7 @@ class DatabaseSizeFailsafeMixin:
         instead of advancing to a lower-priority tier, so app-tier data isn't deleted while a
         higher-priority backlog remains. The next cleanup cycle retries the capped tier first.
 
-        A DELETE failure on one priority tier is logged with the target's ``failsafe_label``,
+        A DELETE failure on one priority tier is logged with the target's ``label``,
         live data size, and limit, then skipped -- subsequent, lower-priority tiers still run. The
         failed tier retries on the next cleanup cycle. A stale-row probe failure is isolated the
         same way. A failed live-size read inside the tier loop is logged and ends the run; if the
@@ -318,7 +318,7 @@ class DatabaseSizeFailsafeMixin:
             )
 
         db = self.db
-        total_deleted_by_label: dict[str, int] = {t.failsafe_label: 0 for t in _FAILSAFE_TABLES}
+        total_deleted_by_label: dict[str, int] = {t.label: 0 for t in _FAILSAFE_TABLES}
         batch_limit = config.size_failsafe_delete_batch
         max_iterations = config.size_failsafe_max_iterations
 
@@ -330,7 +330,7 @@ class DatabaseSizeFailsafeMixin:
         cleanup_row_id: int | None = None
         for priority in priorities:
             group = [t for t in _FAILSAFE_TABLES if t.priority == priority]
-            group_label = ", ".join(t.failsafe_label for t in group)
+            group_label = ", ".join(t.label for t in group)
             capped_early = False
 
             # max_iterations is a shared per-run budget, not a per-tier one -- each tier
@@ -405,7 +405,7 @@ class DatabaseSizeFailsafeMixin:
                         # No rollback: the probe is a plain SELECT, outside any transaction.
                         self.logger.exception(
                             "Size failsafe stale-row probe failed for %s (live data %.1f MB > %.1f MB limit)",
-                            target.failsafe_label,
+                            target.label,
                             live_mb,
                             max_size_mb,
                         )
@@ -495,6 +495,6 @@ class DatabaseSizeFailsafeMixin:
         else:
             self._consecutive_exhaustion_triggers = 0
 
-    async def run_size_failsafe(self) -> bool:
+    async def enqueue_size_failsafe(self) -> bool:
         """Enqueue a size failsafe check; False if dropped (no database, or write queue full)."""
-        return self.enqueue_if_ready(self._check_size_failsafe)
+        return self.enqueue_if_ready(self._do_run_size_failsafe)

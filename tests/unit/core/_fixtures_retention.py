@@ -171,10 +171,10 @@ async def run_size_failsafe(
         return_value=ALWAYS_OVER_LIMIT_MB
     )
     if caplog is None:
-        await retention_service._check_size_failsafe()  # pyright: ignore[reportPrivateUsage]
+        await retention_service._do_run_size_failsafe()  # pyright: ignore[reportPrivateUsage]
         return
     with caplog.at_level(level):
-        await retention_service._check_size_failsafe()  # pyright: ignore[reportPrivateUsage]
+        await retention_service._do_run_size_failsafe()  # pyright: ignore[reportPrivateUsage]
 
 
 async def count_rows(db: aiosqlite.Connection, table: str, **filters: object) -> int:

@@ -1,4 +1,4 @@
-"""aiosqlite helpers: opening, busy-pragma waits, the owned stores' open-time check, teardown and file deletion."""
+"""aiosqlite helpers: opening, busy-pragma waits, the owned stores' open-time check, teardown, and file moves."""
 
 import asyncio
 import logging
@@ -65,9 +65,9 @@ def checkpoint_blocked(row: Sequence[Any] | None) -> bool:
 def is_corruption(exc: sqlite3.Error) -> bool:
     """Return True if SQLite reported *exc* with a corruption result code.
 
-    The one classifier every owned store (the app stores, ``hassette-state.db``) uses, so they agree on what
-    "corrupt" means. Masks the extended code down to its primary code, so ``SQLITE_CORRUPT_INDEX`` and its siblings
-    count too. An error SQLite didn't raise has no ``sqlite_errorcode`` and never counts.
+    The one classifier for every database Hassette opens, so they agree on what "corrupt" means. Masks the extended
+    code down to its primary code, so ``SQLITE_CORRUPT_INDEX`` and its siblings count too. An error SQLite didn't
+    raise has no ``sqlite_errorcode`` and never counts.
     """
     return primary_code(exc) in CORRUPTION_CODES
 
@@ -354,8 +354,26 @@ async def _join_worker_thread_or_cancellation(
     return None
 
 
+def move_db_files(db_path: Path, target: Path) -> None:
+    """Move a closed SQLite database to ``target``, replacing any database there.
+
+    Its WAL goes along, since it can hold commits the main file doesn't have yet. The main file moves last, so
+    calling this again finishes an interrupted move. SQLite rebuilds the ``-shm`` file.
+    """
+    wal = Path(f"{db_path}-wal")
+    # With neither there, an interrupted move may have left this database's own WAL at the target.
+    if target.exists() or wal.exists():
+        delete_db_files(target)
+    Path(f"{db_path}-shm").unlink(missing_ok=True)
+    if wal.exists():
+        wal.rename(f"{target}-wal")
+    db_path.rename(target)
+
+
 def delete_db_files(db_path: Path) -> None:
-    """Delete a SQLite database file and its ``-wal``/``-shm`` sidecars, ignoring any that are missing."""
-    db_path.unlink(missing_ok=True)
-    for suffix in ("-wal", "-shm"):
-        Path(str(db_path) + suffix).unlink(missing_ok=True)
+    """Delete a SQLite database file and its ``-wal``/``-shm`` sidecars, ignoring any that are missing.
+
+    The main file goes last, so an interruption never leaves a WAL without the database it belongs to.
+    """
+    for suffix in ("-wal", "-shm", ""):
+        Path(f"{db_path}{suffix}").unlink(missing_ok=True)

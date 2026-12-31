@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { createApiWrite, createAppRun, createExecution } from "../test/factories";
-import { calledParts, scheduleSentence, sentenceText, startIcon, triggerSentence } from "./run-description";
+import { calledParts, scheduleSentence, sentenceText, triggerSentence } from "./run-description";
 
 const NAMES: Record<string, string> = {
   "binary_sensor.stair_motion": "Stair motion",
@@ -34,7 +34,6 @@ describe("triggerSentence", () => {
   it("says a button was used, not its timestamp state", () => {
     const run = stateChange("input_button.doorbell", "2026-01-01T00:00:00", "2026-01-02T00:00:00");
     expect(sentenceText(triggerSentence(run, name))).toBe("Doorbell was used");
-    expect(startIcon(run)).toBe("press");
   });
 
   it.each([
@@ -60,7 +59,6 @@ describe("triggerSentence", () => {
   it("says a manual run was started by hand", () => {
     const run = createAppRun({ execution: createExecution("job", { trigger_mode: "manual" }) });
     expect(sentenceText(triggerSentence(run, name))).toBe("Started by hand");
-    expect(startIcon(run)).toBe("press");
   });
 });
 
@@ -120,13 +118,5 @@ describe("calledParts", () => {
 
   it("says a run made no calls", () => {
     expect(sentenceText(calledParts([], 0, name))).toBe("made no calls");
-  });
-});
-
-describe("startIcon", () => {
-  it("tells a repeating job from a timed one", () => {
-    const execution = createExecution("job");
-    expect(startIcon(createAppRun({ execution, trigger_type: "interval" }))).toBe("timer");
-    expect(startIcon(createAppRun({ execution, trigger_type: "cron" }))).toBe("clock");
   });
 });

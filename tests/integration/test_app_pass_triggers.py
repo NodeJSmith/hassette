@@ -130,6 +130,24 @@ class TestBeforeRelease(AppPassTestBase):
         assert self.status(stopped) is None
         assert self.status(other) is ResourceStatus.RUNNING
 
+    @pytest.mark.parametrize("edit_again", [False, True])
+    async def test_an_app_the_filter_no_longer_blocks_starts_at_the_release(self, edit_again: bool) -> None:
+        self.write_helper("VALUE = 1\n")
+        blocked, kept = await self.deploy("preblocked", "prekept")
+        self.write_toml(blocked, kept, only_apps=(kept.app_key,))
+        await self.refresh()
+        assert self.handler.registry.is_blocked(blocked.app_key)
+
+        self.write_toml(blocked, kept)
+        await self.refresh()
+        if edit_again:
+            self.write_toml(blocked, edited(kept, app_config={"instance_name": kept.app_key, "speed": 5}))
+            await self.refresh()
+        await self.release()
+
+        assert self.status(blocked) is ResourceStatus.RUNNING
+        assert self.status(kept) is ResourceStatus.RUNNING
+
     @pytest.mark.parametrize("action", ["start_app", "reload_app"])
     async def test_a_start_or_reload_is_refused(self, action: str) -> None:
         self.write_helper("VALUE = 1\n")

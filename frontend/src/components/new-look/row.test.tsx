@@ -8,7 +8,7 @@ beforeEach(() => window.history.replaceState(null, "", "/"));
 afterEach(() => window.getSelection()?.removeAllRanges());
 
 function renderLink() {
-  render(<Row icon={null} title="Porch light" href="/apps/porch" />);
+  render(<Row title="Porch light" href="/apps/porch" />);
   return screen.getByRole("link", { name: "Porch light" });
 }
 

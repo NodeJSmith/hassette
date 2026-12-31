@@ -31,7 +31,7 @@ Runs are kept for [30 days](../core-concepts/database-telemetry.md) by default. 
 
 The search box matches app and instance names, and what their last runs did: the handler, the action, the entity and the error.
 
-It also answers "which app did that?" when you know what changed but not which app changed it. Type part of an entity's name or id, and the calls made to matching entities are listed under the apps, newest first. These follow the time range.
+It also answers "which app did that?" when you know what changed but not which app changed it. Type part of an entity's name or id, and the calls made to matching entities are listed under the apps, newest first. These follow the time range. To see one entity's calls alone, pick it in [Jump to](index.md#layout).
 
 ### Drill into an app
 
