@@ -39,7 +39,7 @@ These codes come from specific endpoints. Each endpoint lists the ones it can re
 | `reload_config_invalid` | 409 | `POST /api/apps/reload` found `hassette.toml` or another config source invalid, so no app was reloaded. `detail` names each setting to fix, or the file and position of a TOML syntax error. It never shows the value of a secret setting such as `token`, but it can quote another rejected value, such as an unknown time zone. |
 | `needs_restart` | 409 | A targeted instance needs a Hassette restart, so the start, stop, or reload did nothing to it. Retrying won't help until Hassette restarts. |
 | `action_failed` | 500 | A start, stop, or reload failed on at least one targeted instance. `detail` names each one with its failure. |
-| `telemetry_unavailable` | 503 | The telemetry database could not be read. |
+| `database_unavailable` | 503 | The telemetry database could not be read. |
 | `home_assistant_unavailable` | 503 | The answer comes from Home Assistant, and it couldn't be read. |
 | `source_not_found` | 404 | The app's source file doesn't exist. |
 | `path_traversal` | 403 | The app's source path resolves outside its app directory. |
@@ -154,7 +154,7 @@ Two health probes answer `503` with their normal `application/json` status body,
 - `GET /api/health/ready` returns its readiness body with a `503` while Hassette is starting or degraded. See [Configure Health Checks](health-endpoints.md).
 - `GET /api/telemetry/status` returns its status body with a `503` when the telemetry database is degraded.
 
-Endpoints that read history from the telemetry database (logs, executions, listeners, jobs, telemetry, app manifests) answer `telemetry_unavailable` when that database can't be read. A few of them still answer `200` when only an optional part of the response is unavailable. For example, `GET /api/telemetry/app-grid` sets each app's `stats` to `null` when the statistics query fails.
+Endpoints that read history from the telemetry database (logs, executions, listeners, jobs, telemetry, app manifests) answer `database_unavailable` when that database can't be read. A few of them still answer `200` when only an optional part of the response is unavailable. For example, `GET /api/telemetry/app-grid` sets each app's `stats` to `null` when the statistics query fails.
 
 A rejected CORS preflight (an `OPTIONS` request whose origin, method, or headers fall outside `cors_origins` and the allowed methods and headers) returns a `400` with a `text/plain` body. Browsers report a failed preflight to the calling script as a network error and never expose its body. Non-browser clients don't send preflights.
 

@@ -21,7 +21,7 @@ Plain imperative description, no type prefixes (labels convey type).
    - `area:cli` — CLI commands and output (`src/hassette/cli/`)
    - `area:config` — Configuration / settings
    - `area:core` — Internal framework plumbing, not necessarily user-facing
-   - `area:database` — Telemetry DB schema, migrations, retention
+   - `area:database` — Database schema, migrations, retention
    - `area:scheduler` — Scheduler service
    - `area:testing` — Test infrastructure, coverage, test helpers
    - `area:ui` — Web UI / dashboard

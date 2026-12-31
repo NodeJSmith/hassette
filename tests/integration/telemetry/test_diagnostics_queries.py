@@ -5,9 +5,9 @@ from typing import Any
 
 import pytest
 
+from hassette.core.database.queries.diagnostics_queries import pair_outages, pair_service_failures
+from hassette.core.database.queries.query_service import DatabaseQueryService
 from hassette.core.database.service import DatabaseService
-from hassette.core.database.telemetry.diagnostics_queries import pair_outages, pair_service_failures
-from hassette.core.database.telemetry.query_service import TelemetryQueryService
 
 from .helpers import DbFixture, commit_returning_id
 
@@ -140,7 +140,7 @@ async def insert_freeze(
 
 class TestQueries:
     async def test_freezes_name_the_app_only_when_it_caused_them(
-        self, query_service: TelemetryQueryService, db: DbFixture
+        self, query_service: DatabaseQueryService, db: DbFixture
     ) -> None:
         db_svc, _ = db
         await insert_freeze(db_svc, 10.0, source_tier="app", app_key="porch", reason="attributed")
@@ -157,7 +157,7 @@ class TestQueries:
         ]
 
     async def test_outage_that_started_before_the_range_is_listed(
-        self, query_service: TelemetryQueryService, db: DbFixture
+        self, query_service: DatabaseQueryService, db: DbFixture
     ) -> None:
         db_svc, session_id = db
         for ts, old, new in [(10.0, "connected", "disconnected"), (90.0, "disconnected", "connected")]:
@@ -174,7 +174,7 @@ class TestQueries:
         assert await query_service.get_connection_outages(since=95.0, until=None) == []
 
     async def test_rows_after_a_crashed_runs_last_heartbeat_are_still_in_range(
-        self, query_service: TelemetryQueryService, db: DbFixture
+        self, query_service: DatabaseQueryService, db: DbFixture
     ) -> None:
         db_svc, session_id = db
         cursor = await db_svc.db.execute(

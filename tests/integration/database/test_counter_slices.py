@@ -6,9 +6,9 @@ from unittest.mock import MagicMock
 
 import pytest
 
+from hassette.core.database.queries.query_service import DatabaseQueryService
 from hassette.core.database.service import DatabaseService
 from hassette.core.database.session_manager import SessionManager
-from hassette.core.database.telemetry.query_service import TelemetryQueryService
 from hassette.pipeline_counters import PipelineCounter
 
 COUNTER = PipelineCounter.EXECUTION_WRITE_QUEUE_OVERFLOW
@@ -87,7 +87,7 @@ async def test_query_filters_by_range_and_session(
 ) -> None:
     db_hassette.pipeline_counters.increment(COUNTER)
     await session_manager.save_counters()
-    telemetry = TelemetryQueryService(db_hassette, parent=None)
+    telemetry = DatabaseQueryService(db_hassette, parent=None)
     db_hassette.database_service = db_service
     await telemetry.on_initialize()
 

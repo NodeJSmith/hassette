@@ -15,7 +15,7 @@ PATH = "/api/diagnostics/history"
 
 @pytest.fixture
 def telemetry(mock_hassette: MagicMock) -> MagicMock:
-    service = mock_hassette.telemetry_query_service
+    service = mock_hassette.database_query_service
     service.get_freezes = AsyncMock(return_value=([], 7))
     service.get_restarts = AsyncMock(return_value=[])
     service.get_connection_outages = AsyncMock(return_value=[])
@@ -36,4 +36,4 @@ async def test_unavailable_database_is_a_503(client: "AsyncClient", telemetry: M
 
     data = await get_json(client, PATH, expect_status=503)
 
-    assert data["code"] == "telemetry_unavailable"
+    assert data["code"] == "database_unavailable"

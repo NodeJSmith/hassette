@@ -24,7 +24,7 @@ class TestPublicPrivateAliases:
         assert h.scheduler_service is h._scheduler_service
         assert h.runtime_query_service is h._runtime_query_service
         assert h.database_service is h._database_service
-        assert h.telemetry_query_service is h._telemetry_query_service
+        assert h.database_query_service is h._database_query_service
 
 
 class TestRootFields:

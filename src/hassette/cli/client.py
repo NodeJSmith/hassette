@@ -219,7 +219,7 @@ class HassetteCLIClient:
             tolerate_503: When ``True``, a 503 response is deserialized and returned
                 rather than treated as an error. Use for human-inspection commands
                 whose endpoint returns 503 with a valid status body (e.g. a degraded
-                telemetry DB). The body is the source of truth, not the HTTP status.
+                DB). The body is the source of truth, not the HTTP status.
 
         Raises:
             SystemExit: On HTTP 4xx/5xx (code 1), network errors (code 2), or a
@@ -391,7 +391,7 @@ class HassetteCLIClient:
     def try_fetch_app_list(self) -> AppListResponse | None:
         """Best-effort ``GET /api/apps`` that never exits the process.
 
-        ``/api/apps`` returns a 503 ``telemetry_unavailable`` problem when the telemetry DB is
+        ``/api/apps`` returns a 503 ``database_unavailable`` problem when the DB is
         unavailable. Callers use this for lookups that must not block the command they support:
         any failure (network error, non-2xx status, unparseable body) returns ``None`` rather than
         calling ``sys.exit``.
@@ -441,7 +441,7 @@ class HassetteCLIClient:
         """Return ``instance`` if ``app_key`` has it, so a typo errors instead of reading as "no activity".
 
         The server treats an unmatched name on a read as a plain filter, so this check is what catches it. An
-        app list fetch that fails (e.g. a 503 from a degraded telemetry DB) skips the check rather than blocking a
+        app list fetch that fails (e.g. a 503 from a degraded DB) skips the check rather than blocking a
         start, stop or reload, which have no telemetry dependency of their own; the server answers for the name.
 
         Raises:

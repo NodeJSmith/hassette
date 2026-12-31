@@ -8,8 +8,8 @@ from typing import ClassVar
 
 from hassette_wire import LogLevel
 
-from hassette.core.database.telemetry.lifecycle_rows import LifecycleChange, serialize_details
-from hassette.core.database.telemetry.repository import TelemetryRepository
+from hassette.core.database.queries.lifecycle_rows import LifecycleChange, serialize_details
+from hassette.core.database.queries.repository import DatabaseRepository
 from hassette.exceptions import WriteQueueUnavailableError
 from hassette.pipeline_counters import PipelineCounter, execution_drop_totals
 from hassette.resources.base import Resource
@@ -52,7 +52,7 @@ class SessionManager(Resource):
         self._session_id: int | None = None
         self.started_at: float | None = None
         """When this session began (Unix epoch seconds), as its row records it; None until the row exists."""
-        self._repository = TelemetryRepository(database_service)
+        self._repository = DatabaseRepository(database_service)
         self.lifecycle_drop_warn_pacer = WarnPacer()
         self.counter_save_warn_pacer = WarnPacer()
 

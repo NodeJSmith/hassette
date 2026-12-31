@@ -17,7 +17,7 @@ from aiohttp import ClientTimeout
 from hassette_wire import LogLevel
 from pydantic import ValidationError
 
-from hassette.core.database.telemetry.lifecycle_rows import ConnectionDetails, record_connection_change
+from hassette.core.database.queries.lifecycle_rows import ConnectionDetails, record_connection_change
 from hassette.core.ha_core_config import HaCoreConfig
 from hassette.core.observer_list import ObserverList
 from hassette.core.websocket.io import WebsocketMessageIOMixin

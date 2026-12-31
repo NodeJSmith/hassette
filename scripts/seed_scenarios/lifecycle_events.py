@@ -13,7 +13,7 @@ from dataclasses import dataclass
 
 from hassette_wire import TimelineBlockStatus
 
-from hassette.core.database.telemetry.lifecycle_rows import (
+from hassette.core.database.queries.lifecycle_rows import (
     AppDetails,
     BlockDetails,
     ConnectionDetails,

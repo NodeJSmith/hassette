@@ -166,7 +166,7 @@ def build_listener_telemetry() -> dict[str, list[ListenerSummaryRow]]:
 
 def wire_listener_telemetry(hassette, listeners_by_app: dict[str, list[ListenerSummaryRow]]) -> None:
     """Wire listener summary side effects onto the mock telemetry query service."""
-    hassette._telemetry_query_service.get_listener_summary = AsyncMock(side_effect=by_app_key_or_all(listeners_by_app))
+    hassette._database_query_service.get_listener_summary = AsyncMock(side_effect=by_app_key_or_all(listeners_by_app))
 
 
 def build_job_telemetry() -> dict[str, list[JobSummary]]:
@@ -284,7 +284,7 @@ def build_job_telemetry() -> dict[str, list[JobSummary]]:
 
 def wire_job_telemetry(hassette, jobs_by_app: dict[str, list[JobSummary]]) -> None:
     """Wire job summary side effects onto the mock telemetry query service."""
-    hassette._telemetry_query_service.get_job_summary = AsyncMock(side_effect=by_app_key_or_all(jobs_by_app))
+    hassette._database_query_service.get_job_summary = AsyncMock(side_effect=by_app_key_or_all(jobs_by_app))
 
 
 def build_executions() -> list[Execution]:
@@ -372,7 +372,7 @@ def wire_invocation_telemetry(hassette, executions: list[Execution]) -> None:
             rows = [e for e in rows if e.execution_start_ts >= since]
         return rows[:limit]
 
-    hassette._telemetry_query_service.get_executions = AsyncMock(side_effect=executions_side_effect)
+    hassette._database_query_service.get_executions = AsyncMock(side_effect=executions_side_effect)
 
 
 def build_timeline_runs(
@@ -443,12 +443,12 @@ def wire_timeline(hassette, runs: list[TimelineRun]) -> None:
                 newest.setdefault((entry.instance_name, entry.run.handler.handler_method), entry.run)
         return list(newest.values())
 
-    hassette._telemetry_query_service.get_last_runs = AsyncMock(side_effect=get_last_runs)
-    hassette._telemetry_query_service.get_timeline = AsyncMock(side_effect=get_timeline)
-    hassette._telemetry_query_service.get_timeline_counts = AsyncMock(return_value=([], 0))
-    hassette._telemetry_query_service.get_timeline_losses = AsyncMock(return_value=[])
-    hassette._telemetry_query_service.get_removed_before = AsyncMock(return_value=None)
-    hassette._telemetry_query_service.get_execution_by_id = AsyncMock(side_effect=get_execution)
+    hassette._database_query_service.get_last_runs = AsyncMock(side_effect=get_last_runs)
+    hassette._database_query_service.get_timeline = AsyncMock(side_effect=get_timeline)
+    hassette._database_query_service.get_timeline_counts = AsyncMock(return_value=([], 0))
+    hassette._database_query_service.get_timeline_losses = AsyncMock(return_value=[])
+    hassette._database_query_service.get_removed_before = AsyncMock(return_value=None)
+    hassette._database_query_service.get_execution_by_id = AsyncMock(side_effect=get_execution)
 
 
 def build_app_health_summaries() -> dict[str, AppHealthSummary]:
@@ -489,4 +489,4 @@ def build_app_health_summaries() -> dict[str, AppHealthSummary]:
 
 def wire_app_health_summaries(hassette, summaries: dict[str, AppHealthSummary]) -> None:
     """Wire per-app health summaries onto the mock telemetry query service."""
-    hassette._telemetry_query_service.get_all_app_summaries = AsyncMock(return_value=summaries)
+    hassette._database_query_service.get_all_app_summaries = AsyncMock(return_value=summaries)

@@ -49,10 +49,10 @@ from .block_io_guard import install as install_block_io_guard
 from .block_io_guard import uninstall as uninstall_block_io_guard
 from .bus_service import BusService
 from .command_executor import CommandExecutor
+from .database.queries.lifecycle_rows import record_service_change
+from .database.queries.query_service import DatabaseQueryService
 from .database.service import DatabaseService
 from .database.session_manager import SessionManager
-from .database.telemetry.lifecycle_rows import record_service_change
-from .database.telemetry.query_service import TelemetryQueryService
 from .event_stream_service import ChannelState, EventStreamService
 from .file_watcher import FileWatcherService
 from .hassette_accessors import HassetteAccessorsMixin
@@ -164,7 +164,7 @@ class Hassette(HassetteAccessorsMixin, Resource):
         self._app_bootstrap_coordinator = self.add_child(AppBootstrapCoordinator)
         self._app_handler = self.add_child(AppHandler)
         self._runtime_query_service = self.add_child(RuntimeQueryService)
-        self._telemetry_query_service = self._build_telemetry_query_service()
+        self._database_query_service = self._build_database_query_service()
         self._web_api_service = self._build_web_api_service()
         self._bus = self.add_child(Bus)
         self._scheduler = self.add_child(Scheduler)
@@ -229,8 +229,8 @@ class Hassette(HassetteAccessorsMixin, Resource):
     def _build_state_proxy(self) -> StateProxy:
         return self.add_child(StateProxy)
 
-    def _build_telemetry_query_service(self) -> TelemetryQueryService:
-        return self.add_child(TelemetryQueryService)
+    def _build_database_query_service(self) -> DatabaseQueryService:
+        return self.add_child(DatabaseQueryService)
 
     def _build_web_api_service(self) -> WebApiService:
         return self.add_child(WebApiService)

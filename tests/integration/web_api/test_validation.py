@@ -46,7 +46,7 @@ class TestStatusDropCounters:
         self, client: "AsyncClient", mock_hassette: MagicMock
     ) -> None:
         """When DB is degraded, dropped counters default to 0 (safe fallback)."""
-        mock_hassette.telemetry_query_service.check_health = telemetry_error()
+        mock_hassette.database_query_service.check_health = telemetry_error()
 
         data = await get_json(client, TELEMETRY_STATUS_PATH, expect_status=503)
 
@@ -72,24 +72,24 @@ class TestHassetteAppKey:
         """A reserved framework app_key has no manifest row, yet is accepted (200) and forwarded to the service."""
         await get_json(client, path)
 
-        call_kwargs = getattr(mock_hassette.telemetry_query_service, service_method).call_args.kwargs
+        call_kwargs = getattr(mock_hassette.database_query_service, service_method).call_args.kwargs
         assert call_kwargs["app_key"] == path.split("/")[4]
 
 
 class TestAppGridDbErrorFallback:
-    """TelemetryUnavailableError degradation guard on app_grid's optional enrichment query.
+    """DatabaseUnavailableError degradation guard on app_grid's optional enrichment query.
 
     The enrichment query failing must leave the response at 200 with every entry's ``stats`` null --
     the DB spine query succeeds independently, so every manifest entry still appears.
     """
 
     @pytest.mark.parametrize("message", WRAPPED_STORAGE_ERRORS)
-    async def test_telemetry_unavailable_returns_200_with_null_stats(
+    async def test_database_unavailable_returns_200_with_null_stats(
         self, client: "AsyncClient", mock_hassette: MagicMock, message: str
     ) -> None:
         """get_all_app_summaries raising nulls each row's stats rather than reading as zero, healthy data."""
         seed_grid_apps(mock_hassette, "a", "b")
-        mock_hassette.telemetry_query_service.get_all_app_summaries = telemetry_error(message)
+        mock_hassette.database_query_service.get_all_app_summaries = telemetry_error(message)
 
         data = await get_json(client, APP_GRID_PATH)
 
@@ -197,7 +197,7 @@ class TestLimitParameterValidation:
     async def test_limit_at_max_accepted(
         self, client: "AsyncClient", mock_hassette: MagicMock, path: str, limit: int
     ) -> None:
-        mock_hassette.telemetry_query_service.get_executions = AsyncMock(return_value=[])
-        mock_hassette.telemetry_query_service.get_listener_misses = AsyncMock(return_value=[])
+        mock_hassette.database_query_service.get_executions = AsyncMock(return_value=[])
+        mock_hassette.database_query_service.get_listener_misses = AsyncMock(return_value=[])
         response = await client.get(f"{path}?limit={limit}")
         assert response.status_code == 200

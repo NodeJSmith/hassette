@@ -27,9 +27,9 @@ from hassette.core.app_lifecycle.service import AppLifecycleService
 from hassette.core.bus_service import BusService
 from hassette.core.command_executor import CommandExecutor
 from hassette.core.core import Hassette
+from hassette.core.database.queries.query_service import DatabaseQueryService
 from hassette.core.database.service import DatabaseService
 from hassette.core.database.session_manager import SessionManager
-from hassette.core.database.telemetry.query_service import TelemetryQueryService
 from hassette.core.event_stream_service import EventStreamService
 from hassette.core.file_watcher import FileWatcherService
 from hassette.core.integration_service import IntegrationService
@@ -52,10 +52,10 @@ from hassette.state_manager.state_manager import StateManager
 from hassette.task_bucket.task_bucket import TaskBucket
 from hassette.testing._harness_resources import (
     HarnessCommandExecutor,
+    HarnessDatabaseQueryService,
     HarnessDatabaseService,
     HarnessFileWatcherService,
     HarnessHassette,
-    HarnessTelemetryQueryService,
     HarnessWebApiService,
     OfflineApiResource,
 )
@@ -82,7 +82,7 @@ MARK_READY_HOOKS: dict[type, tuple[str, ...]] = {
     SchedulerSyncFacade: ("on_initialize",),
     SessionManager: ("on_initialize",),
     StateProxy: ("on_initialize",),
-    TelemetryQueryService: ("on_initialize",),
+    DatabaseQueryService: ("on_initialize",),
     ScheduledJobQueue: ("on_initialize",),
     StateManager: ("after_initialize",),
     TaskBucket: ("__init__",),
@@ -101,7 +101,7 @@ MARK_READY_HOOKS: dict[type, tuple[str, ...]] = {
     HarnessCommandExecutor: ("serve",),
     HarnessDatabaseService: ("on_initialize",),
     HarnessFileWatcherService: ("on_initialize",),
-    HarnessTelemetryQueryService: ("on_initialize",),
+    HarnessDatabaseQueryService: ("on_initialize",),
     HarnessWebApiService: ("on_initialize",),
     OfflineApiResource: ("on_initialize",),
 }

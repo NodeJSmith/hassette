@@ -20,9 +20,9 @@ from hassette.core.database.migration_runner import (
     read_user_version,
     run_migrations,
 )
+from hassette.core.database.queries.insert_params import build_insert_sql
 from hassette.core.database.retention import DatabaseRetentionMixin
 from hassette.core.database.sql import STORAGE_ERRORS, safe_rollback, write_transaction
-from hassette.core.database.telemetry.insert_params import build_insert_sql
 from hassette.core.database.write_queue import WriteQueue
 from hassette.exceptions import WriteQueueUnavailableError
 from hassette.pipeline_counters import PipelineCounter
@@ -100,7 +100,7 @@ class DatabaseService(DatabaseRetentionMixin, DatabaseSizeFailsafeMixin, Service
     """The aiosqlite write connection, set during on_initialize."""
 
     _read_db: aiosqlite.Connection | None
-    """Dedicated read-only connection for TelemetryQueryService. Opened on a separate
+    """Dedicated read-only connection for DatabaseQueryService. Opened on a separate
     WAL snapshot so reads never block the write worker."""
 
     CONN_ATTRS = ("_read_db", "_db")
@@ -173,7 +173,7 @@ class DatabaseService(DatabaseRetentionMixin, DatabaseSizeFailsafeMixin, Service
         """Return the dedicated read-only database connection.
 
         Uses a separate WAL snapshot so reads never block the write worker. Once pages are being served, read
-        through ``TelemetryQueryService.execute()``: a read there that gives up interrupts whatever this connection
+        through ``DatabaseQueryService.execute()``: a read there that gives up interrupts whatever this connection
         is running.
 
         Raises:

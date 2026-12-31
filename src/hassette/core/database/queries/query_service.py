@@ -1,4 +1,4 @@
-"""TelemetryQueryService: historical telemetry queries backed by DatabaseService."""
+"""DatabaseQueryService: historical telemetry queries backed by DatabaseService."""
 
 import asyncio
 import contextlib
@@ -8,19 +8,19 @@ from typing import TYPE_CHECKING, Any, ClassVar
 import aiosqlite
 from hassette_wire import LogLevel
 
+from hassette.core.database.queries.blocking_queries import BlockingQueriesMixin
+from hassette.core.database.queries.call_queries import CallQueriesMixin
+from hassette.core.database.queries.counter_queries import CounterQueriesMixin
+from hassette.core.database.queries.diagnostics_queries import DiagnosticsQueriesMixin
+from hassette.core.database.queries.execution_queries import ExecutionQueriesMixin
+from hassette.core.database.queries.helpers import fetch_all_as_dicts, row_to_dict, run_read_cleanup
+from hassette.core.database.queries.log_queries import LogQueriesMixin
+from hassette.core.database.queries.registration_queries import RegistrationQueriesMixin
+from hassette.core.database.queries.summary_queries import SummaryQueriesMixin
+from hassette.core.database.queries.timeline_queries import TimelineQueriesMixin
 from hassette.core.database.service import DatabaseService
 from hassette.core.database.sql import STORAGE_ERRORS
-from hassette.core.database.telemetry.blocking_queries import BlockingQueriesMixin
-from hassette.core.database.telemetry.call_queries import CallQueriesMixin
-from hassette.core.database.telemetry.counter_queries import CounterQueriesMixin
-from hassette.core.database.telemetry.diagnostics_queries import DiagnosticsQueriesMixin
-from hassette.core.database.telemetry.execution_queries import ExecutionQueriesMixin
-from hassette.core.database.telemetry.helpers import fetch_all_as_dicts, row_to_dict, run_read_cleanup
-from hassette.core.database.telemetry.log_queries import LogQueriesMixin
-from hassette.core.database.telemetry.registration_queries import RegistrationQueriesMixin
-from hassette.core.database.telemetry.summary_queries import SummaryQueriesMixin
-from hassette.core.database.telemetry.timeline_queries import TimelineQueriesMixin
-from hassette.exceptions import TelemetryUnavailableError
+from hassette.exceptions import DatabaseUnavailableError
 from hassette.resources.base import Resource
 from hassette.resources.lifecycle import mark_ready
 
@@ -32,7 +32,7 @@ TURN_WAIT_MULTIPLIER = 3
 couple of reads that each hit their limit, and short enough that a page behind a pile-up gets an error."""
 
 
-class TelemetryQueryService(
+class DatabaseQueryService(
     BlockingQueriesMixin,
     CallQueriesMixin,
     CounterQueriesMixin,
@@ -76,11 +76,11 @@ class TelemetryQueryService(
             mode = row[0] if row else "unknown"
         if mode != "wal":
             raise RuntimeError(
-                f"TelemetryQueryService requires WAL journal mode on the read connection, "
+                f"DatabaseQueryService requires WAL journal mode on the read connection, "
                 f"got {mode!r}. Snapshot isolation for multi-query reads is not guaranteed."
             )
 
-        mark_ready(self, reason="TelemetryQueryService initialized")
+        mark_ready(self, reason="DatabaseQueryService initialized")
 
     @property
     def _db(self) -> aiosqlite.Connection:
@@ -96,7 +96,7 @@ class TelemetryQueryService(
         Not reentrant: a read that starts another inside its turn waits for itself.
 
         Raises:
-            TelemetryUnavailableError: The wait or the read took too long, or storage failed.
+            DatabaseUnavailableError: The wait or the read took too long, or storage failed.
         """
         limit = self.hassette.config.database.read_timeout_seconds
         try:
@@ -111,7 +111,7 @@ class TelemetryQueryService(
             finally:
                 self._read_lock.release()
         except STORAGE_ERRORS as exc:
-            raise TelemetryUnavailableError(str(exc)) from exc
+            raise DatabaseUnavailableError(str(exc)) from exc
 
     @contextlib.asynccontextmanager
     async def open_cursor(
@@ -136,7 +136,7 @@ class TelemetryQueryService(
 
     @contextlib.asynccontextmanager
     async def execute(self, query: str, params: dict[str, Any] | None = None) -> AsyncIterator[aiosqlite.Cursor]:
-        """Execute a query in a turn of its own, translating storage errors to TelemetryUnavailableError.
+        """Execute a query in a turn of its own, translating storage errors to DatabaseUnavailableError.
 
         `read_turn`'s translation wraps this `yield`, so a storage-tuple exception raised by the
         caller's `async with self.execute(...) as cursor:` body (e.g. from `cursor.fetchall()`) is
@@ -152,13 +152,13 @@ class TelemetryQueryService(
         """Verify the database file can be read, without waiting for the reads in progress.
 
         Raises:
-            TelemetryUnavailableError: The file couldn't be read, or not within the read time limit.
+            DatabaseUnavailableError: The file couldn't be read, or not within the read time limit.
         """
         try:
             async with asyncio.timeout(self.hassette.config.database.read_timeout_seconds):
                 await self.hassette.database_service.check_readable()
         except STORAGE_ERRORS as exc:
-            raise TelemetryUnavailableError(str(exc)) from exc
+            raise DatabaseUnavailableError(str(exc)) from exc
 
     async def get_all_app_manifests(self) -> list[dict[str, Any]]:
         """Return every persisted app manifest row.

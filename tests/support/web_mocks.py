@@ -61,8 +61,8 @@ def trusted_proxy_set(*addresses: str) -> TrustedProxySet:
 
 
 def wire_telemetry_stubs(hassette: MagicMock) -> None:
-    """Wire empty-return async stubs for all TelemetryQueryService methods."""
-    ts = hassette._telemetry_query_service
+    """Wire empty-return async stubs for all DatabaseQueryService methods."""
+    ts = hassette._database_query_service
     ts.get_listener_summary = AsyncMock(return_value=[])
     ts.get_job_summary = AsyncMock(return_value=[])
     ts.get_app_health_aggregates = AsyncMock(return_value=AppHealthAggregates.empty())
@@ -94,7 +94,7 @@ def wire_telemetry_stubs(hassette: MagicMock) -> None:
     ts.get_log_records_by_execution = AsyncMock(return_value=([], False))
     ts.get_api_writes_by_execution = AsyncMock(return_value=([], False))
     ts.check_execution_predates_retention_cutoff = AsyncMock(return_value=False)
-    hassette.telemetry_query_service = ts
+    hassette.database_query_service = ts
 
 
 def wire_root_fields(hassette: MagicMock) -> None:

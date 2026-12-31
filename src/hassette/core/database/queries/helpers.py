@@ -10,7 +10,7 @@ import aiosqlite
 from hassette_wire import CausingWrite, ExecutionTrigger, HandlerRef, QueryAuthor, QuerySourceTier
 
 from hassette.bus.bus import WAIT_FOR_HANDLER_METHOD
-from hassette.core.database.telemetry.insert_params import TRIGGER_COLUMNS
+from hassette.core.database.queries.insert_params import TRIGGER_COLUMNS
 from hassette.types.types import (
     APP_SOURCE_TIER,
     FRAMEWORK_APP_KEY,

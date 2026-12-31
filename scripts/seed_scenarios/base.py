@@ -17,15 +17,15 @@ from typing import Any, Literal
 from hassette_wire import ExecutionStatus, LogAuthor, LogLevel, SourceTier
 from whenever import Instant
 
-from hassette.core.database.service import LOG_RECORD_COLUMNS
-from hassette.core.database.telemetry.helpers import LISTENER_MISS_NO_FILTER
-from hassette.core.database.telemetry.insert_params import (
+from hassette.core.database.queries.helpers import LISTENER_MISS_NO_FILTER
+from hassette.core.database.queries.insert_params import (
     TRIGGER_COLUMNS,
     execution_insert_params,
     job_insert_params,
     listener_insert_params,
 )
-from hassette.core.database.telemetry.insert_params import build_insert_sql as build_framework_insert_sql
+from hassette.core.database.queries.insert_params import build_insert_sql as build_framework_insert_sql
+from hassette.core.database.service import LOG_RECORD_COLUMNS
 from hassette.core.execution_record import ExecutionRecord
 from hassette.core.registration import ListenerRegistration, ScheduledJobRegistration
 from hassette.pipeline_counters import SLICE_SECONDS, PipelineCounter

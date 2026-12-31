@@ -18,7 +18,7 @@ SHOWN_COUNTERS = {counter.id: counter for counter in PipelineCounter if counter.
 @router.get(
     "/diagnostics/counters",
     response_model=CounterHistoryResponse,
-    responses=problem_responses(ProblemCode.TELEMETRY_UNAVAILABLE),
+    responses=problem_responses(ProblemCode.DATABASE_UNAVAILABLE),
 )
 async def get_counter_history(
     hassette: HassetteDep,

@@ -1,4 +1,4 @@
-"""Pydantic models for listener (handler) telemetry DB query results."""
+"""Pydantic models for listener (handler) DB query results."""
 
 import json
 

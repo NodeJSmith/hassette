@@ -131,7 +131,7 @@ def wire_app_manifest_lookups(hassette, manifests: list[AppManifestInfo]) -> Non
     - ``registry.get_manifest`` / stub ``AppManifest`` objects: needed by
       ``/apps/{key}/config`` and ``/apps/{key}/source``, which read the registry's in-memory
       manifest directly for config schema resolution and source file paths.
-    - ``telemetry_query_service.get_all_app_manifests`` / ``get_app_manifest``: the DB spine
+    - ``database_query_service.get_all_app_manifests`` / ``get_app_manifest``: the DB spine
       that ``/apps`` (list) and ``/apps/{key}`` (detail) now query instead
       of the in-memory registry (design/specs/087-db-manifest-union). ``registry.manifests``
       is populated (non-empty) so ``overlay_runtime_state()`` takes the "in current config"
@@ -187,8 +187,8 @@ def wire_app_manifest_lookups(hassette, manifests: list[AppManifestInfo]) -> Non
         )
         for manifest in manifests
     }
-    hassette._telemetry_query_service.get_all_app_manifests = AsyncMock(return_value=list(db_rows_by_key.values()))
-    hassette._telemetry_query_service.get_app_manifest = AsyncMock(side_effect=db_rows_by_key.get)
+    hassette._database_query_service.get_all_app_manifests = AsyncMock(return_value=list(db_rows_by_key.values()))
+    hassette._database_query_service.get_app_manifest = AsyncMock(side_effect=db_rows_by_key.get)
 
     # overlay_runtime_state() takes the "in current config" branch only when
     # registry.manifests.get(app_key) is not None, then calls registry.build_manifest_info()

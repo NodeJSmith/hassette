@@ -18,8 +18,8 @@ from hassette.commands import ExecuteJob, InvokeHandler
 from hassette.context import CURRENT_EXECUTION, CURRENT_EXECUTION_ID, use
 from hassette.core import execution_pipeline, execution_record_builder
 from hassette.core.block_io_guard import MonkeypatchEvent
+from hassette.core.database.queries.repository import DatabaseRepository
 from hassette.core.database.service import DatabaseService
-from hassette.core.database.telemetry.repository import TelemetryRepository
 from hassette.core.database.write_queue import build_queue_unavailable_error
 from hassette.core.execution_context import ExecutionContext, ExecutionMarker, ExecutionTokens
 from hassette.core.execution_pipeline import RetryableBatch, count_flush_timeout_drops
@@ -104,7 +104,7 @@ class CommandExecutor(Service):
 
     def __init__(self, hassette: "Hassette", *, parent: "Resource | None" = None) -> None:
         super().__init__(hassette, parent=parent)
-        self.record_queue = asyncio.Queue(maxsize=hassette.config.database.telemetry_write_queue_max)
+        self.record_queue = asyncio.Queue(maxsize=hassette.config.database.record_queue_max)
         self.registration_ids = RegistrationIds(hassette.pipeline_counters)
         self.capacity_warn_pacer = WarnPacer()
         self.unowned_warn_pacer = WarnPacer()
@@ -118,12 +118,12 @@ class CommandExecutor(Service):
         """
 
     @property
-    def repository(self) -> TelemetryRepository:
+    def repository(self) -> DatabaseRepository:
         """Repository for all telemetry SQL writes, built on each access from the root's current database service.
 
         Each access returns a new object, so a test double replaces the property rather than patching one result.
         """
-        return TelemetryRepository(self.hassette.database_service)
+        return DatabaseRepository(self.hassette.database_service)
 
     @property
     def config_log_level(self) -> LogLevel:
@@ -586,7 +586,7 @@ class CommandExecutor(Service):
     async def upsert_app_manifest(self, manifest: "AppManifest") -> int:
         """Upsert an app manifest into the app_manifests table.
 
-        Delegates to ``TelemetryRepository.upsert_app_manifest`` via ``DatabaseService.submit``.
+        Delegates to ``DatabaseRepository.upsert_app_manifest`` via ``DatabaseService.submit``.
         Callers are expected to isolate failures per-manifest (see
         ``AppLifecycleService.persist_manifests``) — this method does not swallow errors itself.
 
@@ -611,7 +611,7 @@ class CommandExecutor(Service):
     ) -> None:
         """Persist a schedule-status transition and the job's timing for a scheduled_jobs row.
 
-        Delegates to ``TelemetryRepository.mark_job_status`` via ``DatabaseService.submit``.
+        Delegates to ``DatabaseRepository.mark_job_status`` via ``DatabaseService.submit``.
 
         Args:
             db_id: The ``id`` of the ``scheduled_jobs`` row to update.
@@ -628,7 +628,7 @@ class CommandExecutor(Service):
     async def clear_stale_job_timing(self, live_job_ids: list[int]) -> None:
         """Clear the timing columns of every scheduled_jobs row not registered this session.
 
-        Delegates to ``TelemetryRepository.clear_stale_job_timing`` via ``DatabaseService.submit``.
+        Delegates to ``DatabaseRepository.clear_stale_job_timing`` via ``DatabaseService.submit``.
 
         Args:
             live_job_ids: ``id`` of every job registered this session. Empty clears every row.
@@ -646,7 +646,7 @@ class CommandExecutor(Service):
         """Reconcile listener and job registrations for an app after initialization.
 
         Retires every non-live listener, and deletes or retires non-live jobs by whether they
-        have execution history. Delegates to ``TelemetryRepository.reconcile_registrations``
+        have execution history. Delegates to ``DatabaseRepository.reconcile_registrations``
         via ``DatabaseService.submit``.
 
         Callers must wait for the database before collecting the live IDs. Nothing here may yield to the event

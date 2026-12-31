@@ -9,6 +9,8 @@ from typing import Any
 
 import aiosqlite
 
+from hassette.core.database.queries.helpers import SQL_SOURCE_TIER_APP
+from hassette.core.database.queries.lifecycle_rows import CLEANUP_KIND, CleanupDetails
 from hassette.core.database.retention_targets import (
     FAILSAFE_TABLES,
     RUNS_AND_CALLS_PRIORITY,
@@ -22,8 +24,6 @@ from hassette.core.database.sql import (
     reclaim_free_pages,
     write_transaction,
 )
-from hassette.core.database.telemetry.helpers import SQL_SOURCE_TIER_APP
-from hassette.core.database.telemetry.lifecycle_rows import CLEANUP_KIND, CleanupDetails
 from hassette.utils.aiosqlite_utils import CHECKPOINT_TRUNCATE_SQL, checkpoint_blocked
 
 if typing.TYPE_CHECKING:
@@ -215,7 +215,7 @@ class DatabaseSizeFailsafeMixin:
         on an ``auto_vacuum = INCREMENTAL`` database (every database the current migration runner
         creates); old ``auto_vacuum = NONE`` files keep their free pages on disk, which is fine
         because the limit is on live data. Unlike the app store's ``clear()``, this doesn't use a full
-        ``VACUUM``: that rewrites the whole telemetry database while holding the write queue.
+        ``VACUUM``: that rewrites the whole database while holding the write queue.
 
         Each step is isolated and its outcome never feeds back into the failsafe's decision. A
         blocked WAL checkpoint (a long-lived reader) is expected and logged without a traceback.

@@ -20,7 +20,7 @@ LOGGER = getLogger(__name__)
 router = APIRouter(prefix="/scheduler", tags=["scheduler"])
 
 
-@router.get("/jobs", response_model=list[JobSummary], responses=problem_responses(ProblemCode.TELEMETRY_UNAVAILABLE))
+@router.get("/jobs", response_model=list[JobSummary], responses=problem_responses(ProblemCode.DATABASE_UNAVAILABLE))
 async def all_jobs(
     telemetry: TelemetryDep,
     scheduler_service: SchedulerDep,
@@ -31,7 +31,7 @@ async def all_jobs(
 
     ``schedule_status``/``schedule_status_reason`` and, for ``SCHEDULED`` jobs, live timing
     (``next_run``, ``fire_at``, ``jitter``) are joined from the live scheduler registry by
-    ``db_id``. If the telemetry DB can't be read, the route answers ``telemetry_unavailable``.
+    ``db_id``. If the DB can't be read, the route answers ``database_unavailable``.
 
     The registry snapshot is taken once — not per app — to avoid fan-out overhead.
     """

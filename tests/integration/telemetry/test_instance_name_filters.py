@@ -2,7 +2,7 @@
 
 import time
 
-from hassette.core.database.telemetry.query_service import TelemetryQueryService
+from hassette.core.database.queries.query_service import DatabaseQueryService
 from tests.integration.telemetry.helpers import (
     BASE_TS,
     DbFixture,
@@ -29,7 +29,7 @@ async def two_named_instances(db: DbFixture) -> tuple[int, int]:
     return upstairs, downstairs
 
 
-async def test_listener_summary_filters_by_name_not_index(query_service: TelemetryQueryService, db: DbFixture) -> None:
+async def test_listener_summary_filters_by_name_not_index(query_service: DatabaseQueryService, db: DbFixture) -> None:
     await two_named_instances(db)
 
     row = await only_row(query_service.get_listener_summary("test_app", "upstairs"))
@@ -37,7 +37,7 @@ async def test_listener_summary_filters_by_name_not_index(query_service: Telemet
     assert row.handler_method == "on_upstairs"
 
 
-async def test_job_summary_filters_by_name_not_index(query_service: TelemetryQueryService, db: DbFixture) -> None:
+async def test_job_summary_filters_by_name_not_index(query_service: DatabaseQueryService, db: DbFixture) -> None:
     db_svc, _ = db
     await insert_job(db_svc, instance_name="upstairs", job_name="nightly")
     await insert_job(db_svc, instance_name="downstairs", job_name="hourly")
@@ -47,7 +47,7 @@ async def test_job_summary_filters_by_name_not_index(query_service: TelemetryQue
     assert row.job_name == "nightly"
 
 
-async def test_health_aggregates_filter_by_name(query_service: TelemetryQueryService, db: DbFixture) -> None:
+async def test_health_aggregates_filter_by_name(query_service: DatabaseQueryService, db: DbFixture) -> None:
     await two_named_instances(db)
 
     upstairs = await query_service.get_app_health_aggregates("test_app", "upstairs")
@@ -57,7 +57,7 @@ async def test_health_aggregates_filter_by_name(query_service: TelemetryQuerySer
     assert (every_instance.total_invocations, every_instance.handler_errors) == (2, 1)
 
 
-async def test_recent_activity_filters_by_name(query_service: TelemetryQueryService, db: DbFixture) -> None:
+async def test_recent_activity_filters_by_name(query_service: DatabaseQueryService, db: DbFixture) -> None:
     db_svc, session_id = db
     await two_named_instances(db)
     job_id = await insert_job(db_svc, instance_name="upstairs")
@@ -70,7 +70,7 @@ async def test_recent_activity_filters_by_name(query_service: TelemetryQueryServ
 
 
 async def test_a_name_with_no_rows_answers_empty_rather_than_another_instance(
-    query_service: TelemetryQueryService, db: DbFixture
+    query_service: DatabaseQueryService, db: DbFixture
 ) -> None:
     """An index with no configured name resolves to a display label, which no stored row can hold."""
     await two_named_instances(db)
@@ -79,7 +79,7 @@ async def test_a_name_with_no_rows_answers_empty_rather_than_another_instance(
     assert (await query_service.get_app_health_aggregates("test_app", "myapp_7")).total_invocations == 0
 
 
-async def test_framework_rows_answer_without_a_name_filter(query_service: TelemetryQueryService, db: DbFixture) -> None:
+async def test_framework_rows_answer_without_a_name_filter(query_service: DatabaseQueryService, db: DbFixture) -> None:
     db_svc, session_id = db
     listener = await insert_listener(
         db_svc, instance_name="__hassette__", app_key=FRAMEWORK_KEY, handler_method="on_event", source_tier="framework"
@@ -94,7 +94,7 @@ async def test_framework_rows_answer_without_a_name_filter(query_service: Teleme
 
 
 async def test_retired_listeners_leave_summaries_but_their_runs_still_count(
-    query_service: TelemetryQueryService, db: DbFixture
+    query_service: DatabaseQueryService, db: DbFixture
 ) -> None:
     """One row per handler after an upgrade or rename; health over a window reflects what ran in it."""
     db_svc, session_id = db
@@ -111,7 +111,7 @@ async def test_retired_listeners_leave_summaries_but_their_runs_still_count(
 
 
 async def test_app_wide_health_counts_a_renamed_instances_old_name(
-    query_service: TelemetryQueryService, db: DbFixture
+    query_service: DatabaseQueryService, db: DbFixture
 ) -> None:
     """After a rename, app-wide health covers both names in the window; one instance covers only its own name."""
     db_svc, session_id = db

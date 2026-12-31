@@ -14,9 +14,9 @@ import pytest
 from hassette_client import (
     AppNotFoundError,
     AuthenticationError,
+    DatabaseUnavailableError,
     HassetteClient,
     NotFoundError,
-    TelemetryUnavailableError,
     UnexpectedResponseError,
     check_server_version,
 )
@@ -114,7 +114,7 @@ async def test_action_round_trips(session: aiohttp.ClientSession, server_url: st
 
 
 async def test_unknown_app_raises_app_not_found(session: aiohttp.ClientSession, server_url, mock_hassette) -> None:
-    mock_hassette.telemetry_query_service.get_app_manifest.return_value = None
+    mock_hassette.database_query_service.get_app_manifest.return_value = None
 
     with pytest.raises(AppNotFoundError) as exc_info:
         await HassetteClient(session, server_url).get_app("no_such_app")
@@ -125,25 +125,25 @@ async def test_unknown_app_raises_app_not_found(session: aiohttp.ClientSession, 
 async def test_app_health_of_unknown_app_raises_app_not_found(
     session: aiohttp.ClientSession, server_url, mock_hassette
 ) -> None:
-    mock_hassette.telemetry_query_service.get_app_manifest.return_value = None
+    mock_hassette.database_query_service.get_app_manifest.return_value = None
 
     with pytest.raises(AppNotFoundError):
         await HassetteClient(session, server_url).get_app_health("no_such_app")
 
 
-async def test_degraded_telemetry_raises_telemetry_unavailable(
+async def test_degraded_telemetry_raises_database_unavailable(
     session: aiohttp.ClientSession, server_url: str, mock_hassette
 ) -> None:
-    mock_hassette.telemetry_query_service.get_all_app_manifests = telemetry_error()
+    mock_hassette.database_query_service.get_all_app_manifests = telemetry_error()
 
-    with pytest.raises(TelemetryUnavailableError):
+    with pytest.raises(DatabaseUnavailableError):
         await HassetteClient(session, server_url).get_apps()
 
 
 async def test_telemetry_status_returns_its_model_when_degraded(
     session: aiohttp.ClientSession, server_url: str, mock_hassette
 ) -> None:
-    mock_hassette.telemetry_query_service.check_health = telemetry_error()
+    mock_hassette.database_query_service.check_health = telemetry_error()
 
     status = await HassetteClient(session, server_url).get_telemetry_status()
 

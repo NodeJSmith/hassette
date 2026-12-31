@@ -65,7 +65,7 @@ and bootstrap of the new one — so it needs headroom for a loaded CI runner. Sh
 SHORT_SHUTDOWN_TIMEOUT_SECONDS = 0.1
 """Short ``shutdown_timeout_seconds`` for tests that want a hanging hook cut off at its bound quickly."""
 
-DB_HASSETTE_TELEMETRY_WRITE_QUEUE_MAX = 500
+DB_HASSETTE_RECORD_QUEUE_MAX = 500
 """``make_mock_hassette`` database queue-max override — smaller than the production default (1000) for test speed."""
 
 DB_HASSETTE_DATABASE_MAX_SIZE_MB = 0

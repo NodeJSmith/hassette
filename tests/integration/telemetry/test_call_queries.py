@@ -8,8 +8,8 @@ import pytest
 from hassette_wire import CallTargetKind
 
 from hassette.api.writes import SERVICE_TARGET_KEYS
+from hassette.core.database.queries.query_service import DatabaseQueryService
 from hassette.core.database.service import DatabaseService
-from hassette.core.database.telemetry.query_service import TelemetryQueryService
 
 from .helpers import DbFixture, commit_returning_id, insert_job, insert_listener
 
@@ -84,7 +84,7 @@ class TestTargetRows:
 
 class TestCalledTargets:
     async def test_counts_and_order_within_the_time_range(
-        self, query_service: TelemetryQueryService, db: DbFixture
+        self, query_service: DatabaseQueryService, db: DbFixture
     ) -> None:
         db_svc, _ = db
         await insert_write(db_svc, "w1", {"entity_id": ["light.a"]}, sent_ts=10.0)
@@ -101,7 +101,7 @@ class TestCalledTargets:
 
 class TestCallsByTarget:
     async def test_newest_first_counting_each_call_once(
-        self, query_service: TelemetryQueryService, db: DbFixture
+        self, query_service: DatabaseQueryService, db: DbFixture
     ) -> None:
         db_svc, _ = db
         await insert_write(db_svc, "both", {"entity_id": ["light.a", "light.b"]}, sent_ts=10.0)
@@ -120,14 +120,14 @@ class TestCallsByTarget:
         in_range, in_range_total = await query_service.get_calls_by_target(targets, since=25.0, limit=10)
         assert ([c.call.write_id for c in in_range], in_range_total) == (["area"], 1)
 
-    async def test_no_targets_matches_nothing(self, query_service: TelemetryQueryService, db: DbFixture) -> None:
+    async def test_no_targets_matches_nothing(self, query_service: DatabaseQueryService, db: DbFixture) -> None:
         db_svc, _ = db
         await insert_write(db_svc, "w1", {"entity_id": ["light.a"]}, sent_ts=1.0)
 
         assert await query_service.get_calls_by_target([], since=None, limit=10) == ([], 0)
 
     async def test_each_call_names_the_run_that_made_it(
-        self, query_service: TelemetryQueryService, db: DbFixture
+        self, query_service: DatabaseQueryService, db: DbFixture
     ) -> None:
         db_svc, session_id = db
         listener_id = await insert_listener(db_svc, app_key=APP_KEY, handler_method="on_motion")
@@ -153,7 +153,7 @@ class TestCallsByTarget:
         assert job.trigger_type == "interval"
         assert (unrecorded.execution, unrecorded.handler) == (None, None)
 
-    async def test_another_apps_run_is_left_off(self, query_service: TelemetryQueryService, db: DbFixture) -> None:
+    async def test_another_apps_run_is_left_off(self, query_service: DatabaseQueryService, db: DbFixture) -> None:
         db_svc, session_id = db
         listener_id = await insert_listener(db_svc, app_key="other_app")
         await insert_run(db_svc, session_id, "theirs", listener_id=listener_id)
@@ -166,7 +166,7 @@ class TestCallsByTarget:
 
 @pytest.mark.parametrize("since", [None, 0.0], ids=["all-history", "windowed"])
 async def test_empty_database(
-    query_service: TelemetryQueryService,
+    query_service: DatabaseQueryService,
     db: DbFixture,  # noqa: ARG001
     since: float | None,
 ) -> None:

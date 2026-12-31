@@ -143,8 +143,8 @@ class TestListing:
         running: MagicMock,
         known_app,
     ) -> None:
-        running.telemetry_query_service.get_app_manifest.return_value = (
-            running.telemetry_query_service.get_all_app_manifests.return_value[0]
+        running.database_query_service.get_app_manifest.return_value = (
+            running.database_query_service.get_all_app_manifests.return_value[0]
         )
 
         data = await get_json(client, APP_PATH)

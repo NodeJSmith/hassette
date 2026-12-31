@@ -18,7 +18,7 @@ from hassette.clock import Clock
 from hassette.commands import InvokeHandler
 from hassette.conversion import STATE_REGISTRY
 from hassette.core.bus_service import BusService
-from hassette.core.database.telemetry.query_service import TelemetryQueryService
+from hassette.core.database.queries.query_service import DatabaseQueryService
 from hassette.core.execution_record import ExecutionRecord
 from hassette.core.registration import ListenerRegistration, ScheduledJobRegistration
 from hassette.core.scheduler_service import SchedulerService
@@ -588,13 +588,13 @@ def make_bypassed_service[ResourceT: Resource](cls: type[ResourceT], hassette: A
     return svc
 
 
-def make_query_service(hassette: Any) -> TelemetryQueryService:
-    """A ``TelemetryQueryService`` that reads through ``hassette.database_service``, which the caller sets up.
+def make_query_service(hassette: Any) -> DatabaseQueryService:
+    """A ``DatabaseQueryService`` that reads through ``hassette.database_service``, which the caller sets up.
 
     Skips ``__init__``, whose ``Resource`` setup these query tests have no use for, so ``_read_lock`` is
     set here; keep it in step with the real constructor.
     """
-    service = make_bypassed_service(TelemetryQueryService, hassette)
+    service = make_bypassed_service(DatabaseQueryService, hassette)
     service._read_lock = asyncio.Lock()
     return service
 

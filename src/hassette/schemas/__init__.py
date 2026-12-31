@@ -9,7 +9,7 @@ Import policy: within ``hassette``, ``schemas`` may import only from the layers 
 third-party (pydantic), and stdlib (``importlib.metadata``) imports are fine. Type-only imports under
 ``TYPE_CHECKING`` are exempt, since they create no runtime layer edge (e.g. ``app_snapshots``' ``CommittedEntity``).
 
-Telemetry DB query results are typed models rather than raw ``dict`` returns, which prevents
+Database query results are typed models rather than raw ``dict`` returns, which prevents
 the "column rename -> silent template failure" class of bugs.
 
 Modules:

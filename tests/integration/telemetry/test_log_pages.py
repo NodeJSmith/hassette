@@ -7,8 +7,8 @@ from typing import Any
 import pytest
 from hassette_wire import LogAuthor, LogCountGroup, LogEntry, QueryLogSort
 
+from hassette.core.database.queries.query_service import DatabaseQueryService
 from hassette.core.database.service import DatabaseService
-from hassette.core.database.telemetry.query_service import TelemetryQueryService
 from hassette.exceptions import InvalidLogCursorError
 
 from .helpers import DbFixture, insert_execution, insert_job, insert_listener
@@ -52,7 +52,7 @@ async def insert_line(
     await db_svc.db.commit()
 
 
-async def read_all_pages(query_service: TelemetryQueryService, **filters: Any) -> list[str]:
+async def read_all_pages(query_service: DatabaseQueryService, **filters: Any) -> list[str]:
     """Follow ``next_cursor`` to the end and return every message in the order served."""
     messages: list[str] = []
     cursor = None
@@ -93,7 +93,7 @@ async def insert_mixed_lines(db_svc: DatabaseService) -> None:
 )
 @pytest.mark.parametrize("limit", [1, 2, 3, 100])
 async def test_pages_reach_every_line_in_sort_order(
-    db: DbFixture, query_service: TelemetryQueryService, sort: QueryLogSort, expected: str, limit: int
+    db: DbFixture, query_service: DatabaseQueryService, sort: QueryLogSort, expected: str, limit: int
 ) -> None:
     await insert_mixed_lines(db[0])
 
@@ -102,7 +102,7 @@ async def test_pages_reach_every_line_in_sort_order(
 
 @pytest.mark.parametrize("limit", [1, 2, 100])
 async def test_handler_sort_orders_by_method_name_and_puts_unattributed_last(
-    db: DbFixture, query_service: TelemetryQueryService, limit: int
+    db: DbFixture, query_service: DatabaseQueryService, limit: int
 ) -> None:
     db_svc, _ = db
     # "aaa.Zed.alpha" must sort as "alpha", ahead of "Zed.beta".
@@ -120,7 +120,7 @@ async def test_handler_sort_orders_by_method_name_and_puts_unattributed_last(
 
 @pytest.mark.parametrize("sort", ["newest", "oldest", "level", "app", "handler"])
 async def test_lines_written_while_paging_stay_off_later_pages(
-    db: DbFixture, query_service: TelemetryQueryService, sort: QueryLogSort
+    db: DbFixture, query_service: DatabaseQueryService, sort: QueryLogSort
 ) -> None:
     db_svc, _ = db
     await insert_mixed_lines(db_svc)
@@ -144,12 +144,12 @@ async def test_lines_written_while_paging_stay_off_later_pages(
 
 
 @pytest.mark.parametrize("cursor", ["not base64!", "bm90IGpzb24=", "WyJuZXdlc3QiXQ=="])
-async def test_rejects_a_cursor_it_did_not_issue(query_service: TelemetryQueryService, cursor: str) -> None:
+async def test_rejects_a_cursor_it_did_not_issue(query_service: DatabaseQueryService, cursor: str) -> None:
     with pytest.raises(InvalidLogCursorError):
         await query_service.get_log_page(cursor=cursor)
 
 
-async def test_rejects_a_cursor_from_another_sort(db: DbFixture, query_service: TelemetryQueryService) -> None:
+async def test_rejects_a_cursor_from_another_sort(db: DbFixture, query_service: DatabaseQueryService) -> None:
     await insert_mixed_lines(db[0])
     _, cursor, _ = await query_service.get_log_page(sort="level", limit=1)
 
@@ -157,7 +157,7 @@ async def test_rejects_a_cursor_from_another_sort(db: DbFixture, query_service: 
         await query_service.get_log_page(sort="newest", cursor=cursor)
 
 
-async def test_filters_by_time_window_levels_and_owner(db: DbFixture, query_service: TelemetryQueryService) -> None:
+async def test_filters_by_time_window_levels_and_owner(db: DbFixture, query_service: DatabaseQueryService) -> None:
     await insert_mixed_lines(db[0])
 
     window = await read_all_pages(query_service, since=BASE_TS + 2, until=BASE_TS + 3, author="all")
@@ -169,7 +169,7 @@ async def test_filters_by_time_window_levels_and_owner(db: DbFixture, query_serv
     assert unowned == ["none-info-2"]
 
 
-async def test_filters_by_handler_method(db: DbFixture, query_service: TelemetryQueryService) -> None:
+async def test_filters_by_handler_method(db: DbFixture, query_service: DatabaseQueryService) -> None:
     db_svc, _ = db
     await add_job_run(db, "run-one", method="App.one")
     await add_job_run(db, "run-two", method="App.two")
@@ -195,7 +195,7 @@ async def test_filters_by_handler_method(db: DbFixture, query_service: Telemetry
     ],
 )
 async def test_search_covers_message_stack_traceback_and_handler_literally(
-    db: DbFixture, query_service: TelemetryQueryService, search: str, expected: list[str]
+    db: DbFixture, query_service: DatabaseQueryService, search: str, expected: list[str]
 ) -> None:
     db_svc, _ = db
     await add_job_run(db, "run-dim", method="App.dim_the_hall")
@@ -213,7 +213,7 @@ async def test_search_covers_message_stack_traceback_and_handler_literally(
 
 
 async def test_line_names_its_handler_after_the_handler_is_removed(
-    db: DbFixture, query_service: TelemetryQueryService
+    db: DbFixture, query_service: DatabaseQueryService
 ) -> None:
     db_svc, session_id = db
     listener_id = await insert_listener(db_svc, name="hall motion", handler_method="app.App.on_motion")
@@ -238,7 +238,7 @@ async def test_line_names_its_handler_after_the_handler_is_removed(
     assert entries[1].handler is None
 
 
-async def test_counts_group_by_every_filter_dimension(db: DbFixture, query_service: TelemetryQueryService) -> None:
+async def test_counts_group_by_every_filter_dimension(db: DbFixture, query_service: DatabaseQueryService) -> None:
     db_svc, _ = db
     await add_job_run(db, "run-one", method="App.one")
     await insert_line(db_svc, "first", ts=BASE_TS + 1, execution_id="run-one")
@@ -261,7 +261,7 @@ async def test_counts_group_by_every_filter_dimension(db: DbFixture, query_servi
     assert snapshot_id == 5
 
 
-async def test_counts_stop_at_up_to_id_and_follow_search(db: DbFixture, query_service: TelemetryQueryService) -> None:
+async def test_counts_stop_at_up_to_id_and_follow_search(db: DbFixture, query_service: DatabaseQueryService) -> None:
     db_svc, _ = db
     await insert_line(db_svc, "kitchen one")
     await insert_line(db_svc, "hall")

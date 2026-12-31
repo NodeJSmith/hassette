@@ -23,7 +23,7 @@ import uuid_utils
 from hassette_wire import ApiWriteKind, ApiWriteOutcome
 
 from hassette.context import CURRENT_EXECUTION_ID
-from hassette.core.database.telemetry.repository import TelemetryRepository
+from hassette.core.database.queries.repository import DatabaseRepository
 from hassette.core.execution_record_builder import format_display_value
 from hassette.exceptions import (
     CommandNotSentError,
@@ -153,12 +153,12 @@ class ApiWriteRecorder:
         self.drop_warn_pacer = WarnPacer()
 
     @property
-    def repository(self) -> TelemetryRepository:
+    def repository(self) -> DatabaseRepository:
         """Repository for ``api_writes`` rows, built on each access from the root's current database service.
 
         Each access returns a new object, so a test double replaces the property rather than patching one result.
         """
-        return TelemetryRepository(self.hassette.database_service)
+        return DatabaseRepository(self.hassette.database_service)
 
     def begin(
         self,

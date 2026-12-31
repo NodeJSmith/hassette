@@ -1,7 +1,7 @@
 """CI: write golden response fixtures from HEAD's web API, for ``tools/check_client_compat.py``.
 
 Each seed scenario (``scripts/seed_db.py``) is served by HEAD's real FastAPI app over a stub
-``Hassette``: telemetry comes from the seeded database through a real ``TelemetryQueryService``, and
+``Hassette``: telemetry comes from the seeded database through a real ``DatabaseQueryService``, and
 live state (apps, scheduler, config) from the e2e mock fixtures. ``tools/client_compat_live_state.py``
 adds what neither has (more app states, a logged failed execution, blocking stacks). The requests are in
 ``tools/client_compat_requests.py``; what they must cover is in ``tools/client_compat_coverage.py``, and
@@ -69,12 +69,12 @@ from client_compat_requests import (  # noqa: E402
     APP_GRID_DEGRADED_REQUEST,
     AUTH_TOKEN,
     BOOTSTRAP_NOT_RELEASED_REQUEST,
+    DATABASE_UNAVAILABLE_REQUEST,
     HEALTH_READY_UNAVAILABLE_REQUEST,
     INTERNAL_ERROR_REQUEST,
     PROBLEM_REQUESTS,
     RELOAD_CONFIG_INVALID_REQUEST,
     TELEMETRY_STATUS_UNAVAILABLE_REQUEST,
-    TELEMETRY_UNAVAILABLE_REQUEST,
     FixtureRequest,
     success_requests,
 )
@@ -85,7 +85,7 @@ from packaging.version import Version  # noqa: E402
 from seed_db import generate_scenario  # noqa: E402
 from seed_scenarios import SCENARIOS  # noqa: E402
 
-from hassette.core.database.telemetry.query_service import TelemetryQueryService  # noqa: E402
+from hassette.core.database.queries.query_service import DatabaseQueryService  # noqa: E402
 from hassette.web.app import create_fastapi_app  # noqa: E402
 from hassette.web.errors import CODE_STATUS, PROBLEM_MEDIA_TYPE  # noqa: E402
 from hassette.web.middleware import API_PREFIX  # noqa: E402
@@ -272,7 +272,7 @@ def build_app(read_db: aiosqlite.Connection, tweak: StubTweak | None = None) -> 
     # The real one opens the database file. Reading read_db instead means closing it fails the health check too.
     hassette.database_service.check_readable = partial(read_db.execute, "SELECT 1")
     hassette.config.database.read_timeout_seconds = READ_TIMEOUT_SECONDS
-    hassette.telemetry_query_service = TelemetryQueryService(hassette)
+    hassette.database_query_service = DatabaseQueryService(hassette)
     if tweak is not None:
         tweak(hassette)
     return create_fastapi_app(hassette, auth_token=AUTH_TOKEN)
@@ -372,7 +372,7 @@ async def serve_stub_variants(read_db: aiosqlite.Connection) -> list[Exchange]:
 async def serve_with_telemetry_closed(client: AsyncClient, read_db: aiosqlite.Connection) -> list[Exchange]:
     """Close ``read_db``, which is what makes telemetry unavailable, then send the requests that need that."""
     await read_db.close()
-    return await send_all(client, (TELEMETRY_UNAVAILABLE_REQUEST, TELEMETRY_STATUS_UNAVAILABLE_REQUEST))
+    return await send_all(client, (DATABASE_UNAVAILABLE_REQUEST, TELEMETRY_STATUS_UNAVAILABLE_REQUEST))
 
 
 def type_for(request: FixtureRequest, release_types: Mapping[tuple[str, str], TypeSpec]) -> TypeSpec | None:

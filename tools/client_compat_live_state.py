@@ -26,8 +26,8 @@ from hassette.config.state import PendingRestart, RejectedLoad
 from hassette.exceptions import (
     AppBlockedError,
     AppBootstrapNotReleasedError,
+    DatabaseUnavailableError,
     ReloadConfigInvalidError,
-    TelemetryUnavailableError,
 )
 from hassette.integration.declarations import (
     UNAVAILABLE_STATE,
@@ -240,8 +240,8 @@ def fail_activity_buckets(hassette: MagicMock) -> None:
     ``app_grid`` calls ``get_per_app_activity_buckets`` only when ``since`` is set, so a request needs
     ``since`` to reach the failure.
     """
-    hassette.telemetry_query_service.get_per_app_activity_buckets = AsyncMock(
-        side_effect=TelemetryUnavailableError("activity buckets unavailable")
+    hassette.database_query_service.get_per_app_activity_buckets = AsyncMock(
+        side_effect=DatabaseUnavailableError("activity buckets unavailable")
     )
 
 

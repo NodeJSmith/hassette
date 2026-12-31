@@ -9,13 +9,13 @@ from fastapi import APIRouter, Query
 from hassette_wire import ExecutionDetailResponse, FailureRepeatResponse, LogEntry, ProblemCode
 
 from hassette.const.misc import SECONDS_PER_DAY
-from hassette.exceptions import TelemetryUnavailableError
+from hassette.exceptions import DatabaseUnavailableError
 from hassette.schemas.query_constants import EXECUTION_DETAIL_DEFAULT_LIMIT
 from hassette.web.dependencies import AuthorQuery, HassetteDep, SinceQuery, TelemetryDep
 from hassette.web.errors import WebApiError, problem_responses
 
 if TYPE_CHECKING:
-    from hassette.core.database.telemetry.query_service import TelemetryQueryService
+    from hassette.core.database.queries.query_service import DatabaseQueryService
 
 router = APIRouter(prefix="/executions", tags=["executions"])
 
@@ -34,7 +34,7 @@ def extract_uuidv7_timestamp_s(parsed: uuid_utils.UUID) -> float | None:
     return parsed.timestamp / 1000.0 if parsed.version == 7 else None
 
 
-async def check_retention_expired_uuid4(telemetry: "TelemetryQueryService", execution_id: str, cutoff: float) -> bool:
+async def check_retention_expired_uuid4(telemetry: "DatabaseQueryService", execution_id: str, cutoff: float) -> bool:
     """Fall back to DB query for non-UUIDv7 execution IDs (historical UUIDv4 IDs).
 
     Optional enrichment: the records are already in hand, so a telemetry failure here degrades
@@ -42,7 +42,7 @@ async def check_retention_expired_uuid4(telemetry: "TelemetryQueryService", exec
     """
     try:
         return await telemetry.check_execution_predates_retention_cutoff(execution_id, cutoff)
-    except TelemetryUnavailableError:
+    except DatabaseUnavailableError:
         LOGGER.warning("Failed to check retention for %s — assuming not expired", execution_id, exc_info=True)
         return False
 
@@ -50,7 +50,7 @@ async def check_retention_expired_uuid4(telemetry: "TelemetryQueryService", exec
 @router.get(
     "/{execution_id}",
     response_model=ExecutionDetailResponse,
-    responses=problem_responses(ProblemCode.TELEMETRY_UNAVAILABLE),
+    responses=problem_responses(ProblemCode.DATABASE_UNAVAILABLE),
 )
 async def get_execution_detail(
     execution_id: str,
@@ -102,7 +102,7 @@ async def get_execution_detail(
 @router.get(
     "/{execution_id}/repeats",
     response_model=FailureRepeatResponse,
-    responses=problem_responses(ProblemCode.TELEMETRY_UNAVAILABLE),
+    responses=problem_responses(ProblemCode.DATABASE_UNAVAILABLE),
 )
 async def get_failure_repeat(
     execution_id: str,

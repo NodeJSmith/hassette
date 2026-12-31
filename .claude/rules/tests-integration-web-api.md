@@ -18,7 +18,7 @@ paths:
 ## Shared helpers (this directory's conftest.py)
 
 - `get_json(client, url, *, expect_status=200)` — GET, assert the status, return the decoded body. Replaces the `response = await client.get(...)` / `assert response.status_code == ...` / `data = response.json()` triple. Tests needing the `Response` itself (headers, `.text`, cookies) still call `client.get` directly.
-- `telemetry_error(message=DB_LOCKED_MSG)` — an `AsyncMock` raising `TelemetryUnavailableError`; assign it onto the query-service method under test so the method name stays greppable at the call site.
+- `telemetry_error(message=DB_LOCKED_MSG)` — an `AsyncMock` raising `DatabaseUnavailableError`; assign it onto the query-service method under test so the method name stays greppable at the call site.
 - `DB_LOCKED_MSG` — the stand-in storage failure message DB-degradation tests raise.
 - `seed_grid_apps(mock_hassette, *app_keys)` — make the app grid's DB spine return one manifest row per app key.
 - `HEALTH_PATH`, `APP_HEALTH_PATH`, `APP_GRID_PATH`, `APP_PATH`, `APPS_PATH`, `TELEMETRY_STATUS_PATH`, `CONFIG_PATH`, `AUTH_SESSION_PATH` — route paths hit by tests in more than one file; import these rather than redefining the literal locally.

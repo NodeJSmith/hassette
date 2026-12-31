@@ -12,8 +12,8 @@ import pytest
 from hassette.core.database.service import DatabaseService
 from hassette.core.database.write_queue import WriteFifo
 from tests.support.helpers import (
+    DB_HASSETTE_RECORD_QUEUE_MAX,
     DB_HASSETTE_SHUTDOWN_TIMEOUT_SECONDS,
-    DB_HASSETTE_TELEMETRY_WRITE_QUEUE_MAX,
 )
 from tests.support.mock_hassette import make_mock_hassette
 
@@ -25,7 +25,7 @@ def mock_hassette_fresh(tmp_path: Path) -> AsyncMock:
         sealed=False,
         data_dir=tmp_path,
         set_ready=False,
-        database={"telemetry_write_queue_max": DB_HASSETTE_TELEMETRY_WRITE_QUEUE_MAX},
+        database={"record_queue_max": DB_HASSETTE_RECORD_QUEUE_MAX},
         lifecycle={"shutdown_timeout_seconds": DB_HASSETTE_SHUTDOWN_TIMEOUT_SECONDS},
     )
 

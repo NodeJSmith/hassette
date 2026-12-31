@@ -141,7 +141,7 @@ def build_mock_hassette(*, is_ready: bool = True, auth_enabled: bool = False) ->
     # Wire realistic config stub so GET /config returns valid data.
     wire_config(hassette, auth_enabled=auth_enabled)
 
-    hassette.telemetry_query_service = hassette._telemetry_query_service
+    hassette.database_query_service = hassette._database_query_service
 
     return hassette
 
@@ -234,15 +234,15 @@ def ensure_spa_built():
 def make_log_records_from_buffer(handler: RecordingLogCaptureHandler):
     """Return an async function that serves log records from the capture handler buffer.
 
-    Replaces ``TelemetryQueryService.get_log_records`` in E2E tests so the seeded
+    Replaces ``DatabaseQueryService.get_log_records`` in E2E tests so the seeded
     LogCaptureHandler data is returned by the REST API (which queries the DB
     in production, but we don't run a real DB in E2E).
 
-    Filter semantics must match the SQL in ``TelemetryQueryService.get_log_records()``
+    Filter semantics must match the SQL in ``DatabaseQueryService.get_log_records()``
     (exact equality per column, not range-based).
     """
 
-    # Stands in for TelemetryQueryService.get_log_records, so its filter params must match the real
+    # Stands in for DatabaseQueryService.get_log_records, so its filter params must match the real
     # method's.
     async def _get_log_records(
         *,
@@ -354,7 +354,7 @@ def make_log_page_from_buffer(handler: RecordingLogCaptureHandler):
 
 def wire_log_queries(hassette, handler: RecordingLogCaptureHandler) -> None:
     """Serve every log endpoint from the seeded capture buffer."""
-    telemetry = hassette.telemetry_query_service
+    telemetry = hassette.database_query_service
     telemetry.get_log_records = make_log_records_from_buffer(handler)
     telemetry.get_log_page, telemetry.get_log_counts = make_log_page_from_buffer(handler)
 

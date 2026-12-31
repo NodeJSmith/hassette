@@ -12,7 +12,7 @@ router = APIRouter(prefix="/diagnostics", tags=["diagnostics"])
 @router.get(
     "/history",
     response_model=DiagnosticsHistoryResponse,
-    responses=problem_responses(ProblemCode.TELEMETRY_UNAVAILABLE),
+    responses=problem_responses(ProblemCode.DATABASE_UNAVAILABLE),
 )
 async def get_diagnostics_history(
     telemetry: TelemetryDep, since: SinceQuery = None, until: UntilQuery = None

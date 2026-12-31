@@ -22,10 +22,10 @@ from hassette.config import HassetteConfig
 from hassette.core.api_resource import ApiResource
 from hassette.core.command_executor import CommandExecutor, job_owner_bucket
 from hassette.core.core import Hassette
+from hassette.core.database.queries.lifecycle_rows import LifecycleChange
+from hassette.core.database.queries.query_service import DatabaseQueryService
 from hassette.core.database.service import DatabaseService
 from hassette.core.database.session_manager import SessionManager
-from hassette.core.database.telemetry.lifecycle_rows import LifecycleChange
-from hassette.core.database.telemetry.query_service import TelemetryQueryService
 from hassette.core.file_watcher import FileWatcherService
 from hassette.core.integration_service import CommitCounts, IntegrationService
 from hassette.core.integration_store import InstanceKey, StoredRow
@@ -195,8 +195,8 @@ class HarnessHassette(Hassette):
     def _build_state_proxy(self) -> StateProxy:
         return self.add_child(HarnessStateProxy)
 
-    def _build_telemetry_query_service(self) -> TelemetryQueryService:
-        return self.add_child(HarnessTelemetryQueryService)
+    def _build_database_query_service(self) -> DatabaseQueryService:
+        return self.add_child(HarnessDatabaseQueryService)
 
     def _build_web_api_service(self) -> WebApiService:
         return self.add_child(HarnessWebApiService)
@@ -594,7 +594,7 @@ def placeholder_declaration(key: str) -> Declaration:
     return Declaration(key=key, platform=IntegrationPlatform.SENSOR, name=key)
 
 
-class HarnessTelemetryQueryService(TelemetryQueryService):
+class HarnessDatabaseQueryService(DatabaseQueryService):
     """Telemetry-query double: ready without touching the database, which the harness doesn't open."""
 
     async def on_initialize(self) -> None:

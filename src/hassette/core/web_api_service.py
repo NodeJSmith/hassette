@@ -11,7 +11,7 @@ from fastapi import FastAPI
 from hassette_wire import LogLevel
 
 from hassette.config.helpers import is_addon_runtime
-from hassette.core.database.telemetry.query_service import TelemetryQueryService
+from hassette.core.database.queries.query_service import DatabaseQueryService
 from hassette.core.runtime_query_service import RuntimeQueryService
 from hassette.core.scheduler_service import SchedulerService
 from hassette.exceptions import FatalError
@@ -84,7 +84,7 @@ class _ShieldedStartupServer(uvicorn.Server):
 class WebApiService(Service):
     """Runs the FastAPI/uvicorn server for the web API and healthcheck."""
 
-    depends_on: ClassVar[list[type[Resource]]] = [RuntimeQueryService, TelemetryQueryService, SchedulerService]
+    depends_on: ClassVar[list[type[Resource]]] = [RuntimeQueryService, DatabaseQueryService, SchedulerService]
     required: ClassVar[bool] = True
 
     host: str
@@ -164,7 +164,7 @@ class WebApiService(Service):
                 mode="single",
             )
 
-        # RuntimeQueryService, TelemetryQueryService, and SchedulerService are guaranteed ready
+        # RuntimeQueryService, DatabaseQueryService, and SchedulerService are guaranteed ready
         # by depends_on auto-wait.
         mark_ready(self, reason="Web API service initialized")
 

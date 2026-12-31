@@ -15,10 +15,10 @@ import pytest
 from hassette.bus.listeners import Listener
 from hassette.core import listener_miss_recorder as recorder_module
 from hassette.core.bus_service import BusService
+from hassette.core.database.queries.helpers import LISTENER_MISS_NO_FILTER
+from hassette.core.database.queries.query_service import DatabaseQueryService
+from hassette.core.database.queries.repository import DatabaseRepository
 from hassette.core.database.service import DatabaseService
-from hassette.core.database.telemetry.helpers import LISTENER_MISS_NO_FILTER
-from hassette.core.database.telemetry.query_service import TelemetryQueryService
-from hassette.core.database.telemetry.repository import TelemetryRepository
 from hassette.core.listener_miss_recorder import ListenerMissRecorder, ListenerMissRow
 from hassette.core.sync_executor import SyncExecutor
 from hassette.event_handling import predicates as P
@@ -59,7 +59,7 @@ def make_row(listener_id: int, **overrides: Any) -> ListenerMissRow:
 
 
 async def upsert(db_svc: DatabaseService, *rows: ListenerMissRow) -> None:
-    await db_svc.submit(TelemetryRepository(db_svc).upsert_listener_misses(list(rows)))
+    await db_svc.submit(DatabaseRepository(db_svc).upsert_listener_misses(list(rows)))
 
 
 async def fetch_misses(db_svc: DatabaseService) -> list[dict[str, Any]]:
@@ -145,7 +145,7 @@ class TestReconcileRetiresNonLiveListeners:
         listener_id = await insert_listener(db_svc, app_key=DEFAULT_TEST_APP_KEY)
         await upsert(db_svc, make_row(listener_id))
 
-        await db_svc.submit(TelemetryRepository(db_svc).reconcile_registrations(DEFAULT_TEST_APP_KEY, [], []))
+        await db_svc.submit(DatabaseRepository(db_svc).reconcile_registrations(DEFAULT_TEST_APP_KEY, [], []))
 
         assert await self.fetch_retired_at(db_svc, listener_id) is not None
         assert [row["listener_id"] for row in await fetch_misses(db_svc)] == [listener_id]
@@ -154,7 +154,7 @@ class TestReconcileRetiresNonLiveListeners:
     async def test_misses_flushed_after_reconcile_land_on_the_retired_listener(self, db: DbFixture, once: bool) -> None:
         """A never-run listener removed before its first flush has no history in the database yet."""
         db_svc, _ = db
-        repo = TelemetryRepository(db_svc)
+        repo = DatabaseRepository(db_svc)
         listener_id = await register_listener_row(repo, make_listener_registration(once=once, name="gone"))
 
         await db_svc.submit(repo.reconcile_registrations(DEFAULT_TEST_APP_KEY, [], []))
@@ -275,7 +275,7 @@ class TestBusServiceLifecycle:
 
 class TestRead:
     async def test_newest_last_drop_first_with_since_and_limit(
-        self, db: DbFixture, query_service: TelemetryQueryService
+        self, db: DbFixture, query_service: DatabaseQueryService
     ) -> None:
         db_svc, _ = db
         listener_id = await insert_listener(db_svc)
@@ -294,7 +294,7 @@ class TestRead:
         assert [m.reason for m in since] == ["busy", "throttled"]
 
     async def test_trigger_carries_the_last_event_and_caused_by(
-        self, db: DbFixture, query_service: TelemetryQueryService
+        self, db: DbFixture, query_service: DatabaseQueryService
     ) -> None:
         db_svc, session_id = db
         listener_id = await insert_listener(db_svc)

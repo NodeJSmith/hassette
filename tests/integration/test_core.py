@@ -19,9 +19,9 @@ from hassette.core.app_lifecycle.bootstrap_coordinator import AppBootstrapCoordi
 from hassette.core.app_lifecycle.handler import AppHandler
 from hassette.core.bus_service import BusService
 from hassette.core.command_executor import CommandExecutor
+from hassette.core.database.queries.query_service import DatabaseQueryService
 from hassette.core.database.service import DatabaseService
 from hassette.core.database.session_manager import SessionManager
-from hassette.core.database.telemetry.query_service import TelemetryQueryService
 from hassette.core.event_stream_service import EventStreamService
 from hassette.core.file_watcher import FileWatcherService
 from hassette.core.integration_service import IntegrationService
@@ -72,7 +72,7 @@ def test_constructor_registers_background_services(hassette_instance: Hassette) 
         AppBootstrapCoordinator,
         AppHandler,
         RuntimeQueryService,
-        TelemetryQueryService,
+        DatabaseQueryService,
         WebApiService,
         Bus,
         Scheduler,

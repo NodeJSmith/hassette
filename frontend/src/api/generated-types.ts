@@ -75,7 +75,7 @@ export interface paths {
          * Get Apps
          * @description Return every app in the current config, plus a removed one while an instance is flagged needs-restart.
          *
-         *     The app spine is queried from the ``app_manifests`` DB table (``telemetry_unavailable`` on
+         *     The app spine is queried from the ``app_manifests`` DB table (``database_unavailable`` on
          *     failure) and overlaid with live runtime state via
          *     ``RuntimeQueryService.overlay_listed_manifest_rows()``, which leaves out the other removed apps
          *     (see ``listed_apps``). ``GET /apps/{app_key}`` still answers for any of them.
@@ -102,7 +102,7 @@ export interface paths {
          *
          *     Queries the ``app_manifests`` DB table directly instead of the in-memory registry, so an
          *     app with historical telemetry but no loaded manifest returns 200 instead of 404. A DB
-         *     failure answers ``telemetry_unavailable``; a genuinely unknown ``app_key`` answers
+         *     failure answers ``database_unavailable``; a genuinely unknown ``app_key`` answers
          *     ``app_not_found``.
          */
         get: operations["get_app_api_apps__app_key__get"];
@@ -802,7 +802,7 @@ export interface paths {
         };
         /**
          * Telemetry Status
-         * @description Health check for the telemetry database.
+         * @description Health check for the database.
          *
          *     Reads a row of history from the database file, without waiting for reads in progress.
          *     Returns 503 with ``degraded: true`` when the database is
@@ -897,7 +897,7 @@ export interface paths {
          *
          *     ``schedule_status``/``schedule_status_reason``, ``jitter``, and, for ``SCHEDULED`` jobs, live timing
          *     (``next_run``, ``fire_at``) are joined from the live scheduler registry by
-         *     ``db_id``. If the telemetry DB can't be read, the route answers ``telemetry_unavailable``.
+         *     ``db_id``. If the DB can't be read, the route answers ``database_unavailable``.
          */
         get: operations["app_jobs_api_telemetry_app__app_key__jobs_get"];
         put?: never;
@@ -1105,11 +1105,11 @@ export interface paths {
          * App Grid
          * @description Every app ``GET /apps`` lists, joined with its activity, for the Apps grid.
          *
-         *     The app spine is queried from the ``app_manifests`` DB table (``telemetry_unavailable`` on
+         *     The app spine is queried from the ``app_manifests`` DB table (``database_unavailable`` on
          *     failure) and overlaid with live runtime state via
          *     ``RuntimeQueryService.overlay_listed_manifest_rows()``, which leaves out removed apps (see ``listed_apps``).
          *     Each telemetry enrichment below is one all-apps lookup that fills one ``AppActivity`` part. A query that raises
-         *     ``TelemetryUnavailableError`` leaves its part ``None`` in every row and the response continues at
+         *     ``DatabaseUnavailableError`` leaves its part ``None`` in every row and the response continues at
          *     200, with one summary warning naming the failed parts; any other error is a bug and returns 500
          *     — see ``.claude/rules/web-api.md``. ``activity_buckets`` and ``last_error`` only run for a
          *     window, so they are ``None`` when ``since`` is ``None``. ``newest_run`` and ``last_action`` ignore it.
@@ -1139,7 +1139,7 @@ export interface paths {
          *
          *     ``schedule_status``/``schedule_status_reason`` and, for ``SCHEDULED`` jobs, live timing
          *     (``next_run``, ``fire_at``, ``jitter``) are joined from the live scheduler registry by
-         *     ``db_id``. If the telemetry DB can't be read, the route answers ``telemetry_unavailable``.
+         *     ``db_id``. If the DB can't be read, the route answers ``database_unavailable``.
          *
          *     The registry snapshot is taken once — not per app — to avoid fan-out overhead.
          */
@@ -3509,7 +3509,7 @@ export interface components {
          *     status, is a breaking change and is flagged as one; adding a code is not.
          * @enum {string}
          */
-        ProblemCode: "invalid_app_key" | "app_not_found" | "instance_not_found" | "bootstrap_not_released" | "app_blocked" | "reload_config_invalid" | "needs_restart" | "action_failed" | "telemetry_unavailable" | "home_assistant_unavailable" | "source_not_found" | "path_traversal" | "source_unavailable" | "invalid_token" | "not_authenticated" | "job_not_registered" | "instance_not_running" | "entity_not_declared" | "validation_failed" | "body_too_large" | "not_found" | "method_not_allowed" | "http_error" | "internal_error";
+        ProblemCode: "invalid_app_key" | "app_not_found" | "instance_not_found" | "bootstrap_not_released" | "app_blocked" | "reload_config_invalid" | "needs_restart" | "action_failed" | "database_unavailable" | "home_assistant_unavailable" | "source_not_found" | "path_traversal" | "source_unavailable" | "invalid_token" | "not_authenticated" | "job_not_registered" | "instance_not_running" | "entity_not_declared" | "validation_failed" | "body_too_large" | "not_found" | "method_not_allowed" | "http_error" | "internal_error";
         /**
          * ProblemDetail
          * @description RFC 9457 problem details body returned, as ``application/problem+json``, for every web API error.
@@ -3955,7 +3955,7 @@ export interface components {
         };
         /**
          * TelemetryStatusResponse
-         * @description Health check response for the telemetry database.
+         * @description Health check response for the database.
          */
         TelemetryStatusResponse: {
             /** Degraded */
@@ -4512,7 +4512,7 @@ export interface operations {
                     "application/json": components["schemas"]["AppListResponse"];
                 };
             };
-            /** @description `telemetry_unavailable`: the telemetry store could not be read */
+            /** @description `database_unavailable`: the database could not be read */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -4570,7 +4570,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetail"];
                 };
             };
-            /** @description `telemetry_unavailable`: the telemetry store could not be read */
+            /** @description `database_unavailable`: the database could not be read */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -5514,7 +5514,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetail"];
                 };
             };
-            /** @description `telemetry_unavailable`: the telemetry store could not be read */
+            /** @description `database_unavailable`: the database could not be read */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -5572,7 +5572,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetail"];
                 };
             };
-            /** @description `telemetry_unavailable`: the telemetry store could not be read */
+            /** @description `database_unavailable`: the database could not be read */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -5624,7 +5624,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetail"];
                 };
             };
-            /** @description `telemetry_unavailable`: the telemetry store could not be read */
+            /** @description `database_unavailable`: the database could not be read */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -5704,7 +5704,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetail"];
                 };
             };
-            /** @description `telemetry_unavailable`: the telemetry store could not be read */
+            /** @description `database_unavailable`: the database could not be read */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -5746,7 +5746,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetail"];
                 };
             };
-            /** @description `telemetry_unavailable`: the telemetry store could not be read */
+            /** @description `database_unavailable`: the database could not be read */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -5809,7 +5809,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetail"];
                 };
             };
-            /** @description `telemetry_unavailable`: the telemetry store could not be read */
+            /** @description `database_unavailable`: the database could not be read */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -5857,7 +5857,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetail"];
                 };
             };
-            /** @description `telemetry_unavailable`: the telemetry store could not be read */
+            /** @description `database_unavailable`: the database could not be read */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -5899,7 +5899,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetail"];
                 };
             };
-            /** @description `telemetry_unavailable`: the telemetry store could not be read */
+            /** @description `database_unavailable`: the database could not be read */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -5943,7 +5943,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetail"];
                 };
             };
-            /** @description `telemetry_unavailable`: the telemetry store could not be read */
+            /** @description `database_unavailable`: the database could not be read */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -5987,7 +5987,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetail"];
                 };
             };
-            /** @description `telemetry_unavailable`: the telemetry store could not be read */
+            /** @description `database_unavailable`: the database could not be read */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -6032,7 +6032,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetail"];
                 };
             };
-            /** @description `telemetry_unavailable`: the telemetry store could not be read */
+            /** @description `database_unavailable`: the database could not be read */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -6096,7 +6096,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetail"];
                 };
             };
-            /** @description `telemetry_unavailable`: the telemetry store could not be read */
+            /** @description `database_unavailable`: the database could not be read */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -6246,7 +6246,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetail"];
                 };
             };
-            /** @description `telemetry_unavailable`: the telemetry store could not be read */
+            /** @description `database_unavailable`: the database could not be read */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -6293,7 +6293,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetail"];
                 };
             };
-            /** @description `telemetry_unavailable`: the telemetry store could not be read */
+            /** @description `database_unavailable`: the database could not be read */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -6341,7 +6341,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetail"];
                 };
             };
-            /** @description `telemetry_unavailable`: the telemetry store could not be read */
+            /** @description `database_unavailable`: the database could not be read */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -6388,7 +6388,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetail"];
                 };
             };
-            /** @description `telemetry_unavailable`: the telemetry store could not be read */
+            /** @description `database_unavailable`: the database could not be read */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -6433,7 +6433,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetail"];
                 };
             };
-            /** @description `telemetry_unavailable`: the telemetry store could not be read */
+            /** @description `database_unavailable`: the database could not be read */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -6478,7 +6478,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetail"];
                 };
             };
-            /** @description `telemetry_unavailable`: the telemetry store could not be read */
+            /** @description `database_unavailable`: the database could not be read */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -6518,7 +6518,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetail"];
                 };
             };
-            /** @description `telemetry_unavailable`: the telemetry store could not be read */
+            /** @description `database_unavailable`: the database could not be read */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -6558,7 +6558,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetail"];
                 };
             };
-            /** @description `telemetry_unavailable`: the telemetry store could not be read */
+            /** @description `database_unavailable`: the database could not be read */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -6601,7 +6601,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetail"];
                 };
             };
-            /** @description `telemetry_unavailable`: the telemetry store could not be read */
+            /** @description `database_unavailable`: the database could not be read */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -6644,7 +6644,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetail"];
                 };
             };
-            /** @description `telemetry_unavailable`: the telemetry store could not be read */
+            /** @description `database_unavailable`: the database could not be read */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -6687,7 +6687,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetail"];
                 };
             };
-            /** @description `telemetry_unavailable`: the telemetry store could not be read */
+            /** @description `database_unavailable`: the database could not be read */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -6730,7 +6730,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetail"];
                 };
             };
-            /** @description `telemetry_unavailable`: the telemetry store could not be read */
+            /** @description `database_unavailable`: the database could not be read */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -6770,7 +6770,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetail"];
                 };
             };
-            /** @description `telemetry_unavailable`: the telemetry store could not be read */
+            /** @description `database_unavailable`: the database could not be read */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -6810,7 +6810,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetail"];
                 };
             };
-            /** @description `telemetry_unavailable`: the telemetry store could not be read */
+            /** @description `database_unavailable`: the database could not be read */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -6852,7 +6852,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetail"];
                 };
             };
-            /** @description `telemetry_unavailable`: the telemetry store could not be read */
+            /** @description `database_unavailable`: the database could not be read */
             503: {
                 headers: {
                     [name: string]: unknown;

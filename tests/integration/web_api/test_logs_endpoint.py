@@ -10,7 +10,7 @@ import pytest
 import uuid_utils
 
 from hassette.core.database.migration_runner import run_migrations
-from hassette.core.database.telemetry.log_queries import LOG_RECORD_SELECT
+from hassette.core.database.queries.log_queries import LOG_RECORD_SELECT
 from hassette.exceptions import InvalidLogCursorError
 from hassette.logging_ import LogPersistenceHandler
 from hassette.pipeline_counters import PipelineCounters
@@ -42,7 +42,7 @@ class TestLogsEndpoints:
     async def test_get_logs_recent_returns_list(
         self, client: "AsyncClient", mock_hassette: MagicMock, sample_records: list[dict]
     ) -> None:
-        mock_hassette.telemetry_query_service.get_log_records = AsyncMock(return_value=sample_records)
+        mock_hassette.database_query_service.get_log_records = AsyncMock(return_value=sample_records)
         response = await client.get(LOGS_RECENT_PATH)
         assert response.status_code == 200
         data = response.json()
@@ -60,7 +60,7 @@ class TestLogsEndpoints:
         ]
         records[1]["timestamp"] = 2.0
         records[2]["timestamp"] = 2.0
-        mock_hassette.telemetry_query_service.get_log_records = AsyncMock(return_value=records)
+        mock_hassette.database_query_service.get_log_records = AsyncMock(return_value=records)
 
         response = await client.get(LOGS_RECENT_PATH)
 
@@ -76,7 +76,7 @@ class TestLogsEndpoints:
         self, client: "AsyncClient", mock_hassette: MagicMock, sample_records: list[dict]
     ) -> None:
         """New fields (execution_id, instance_name, author) are in the response."""
-        mock_hassette.telemetry_query_service.get_log_records = AsyncMock(return_value=sample_records[:1])
+        mock_hassette.database_query_service.get_log_records = AsyncMock(return_value=sample_records[:1])
         response = await client.get(LOGS_RECENT_PATH)
         assert response.status_code == 200
         entry = response.json()[0]
@@ -87,7 +87,7 @@ class TestLogsEndpoints:
     async def test_get_logs_recent_accepts_execution_id_param(
         self, client: "AsyncClient", mock_hassette: MagicMock
     ) -> None:
-        mock_hassette.telemetry_query_service.get_log_records = AsyncMock(return_value=[])
+        mock_hassette.database_query_service.get_log_records = AsyncMock(return_value=[])
         response = await client.get(f"{LOGS_RECENT_PATH}?execution_id=abc-123")
         assert response.status_code == 200
 
@@ -123,7 +123,7 @@ class TestLogsEndpoints:
         response = await client.get("/api/logs/recent?instance_name=instance_1")
         assert response.status_code == 422
         assert response.json()["code"] == "validation_failed"
-        mock_hassette.telemetry_query_service.get_log_records.assert_not_called()
+        mock_hassette.database_query_service.get_log_records.assert_not_called()
 
     async def test_get_logs_recent_defaults_to_all_instances(
         self, client: "AsyncClient", mock_hassette: MagicMock
@@ -158,7 +158,7 @@ class TestCustomLevelRecords:
     async def assert_routes_return_level(
         self, client: "AsyncClient", mock_hassette: MagicMock, row: dict[str, Any], expected: str
     ) -> None:
-        telemetry = mock_hassette.telemetry_query_service
+        telemetry = mock_hassette.database_query_service
         telemetry.get_log_records = AsyncMock(return_value=[row])
         telemetry.get_log_records_by_execution = AsyncMock(return_value=([row], False))
 
@@ -200,7 +200,7 @@ async def get_recent_logs_forwarded_kwargs(
 ) -> dict[str, Any]:
     """GET /logs/recent with ``query`` and return the kwargs the route forwarded to ``get_log_records``."""
     get_log_records = AsyncMock(return_value=[])
-    mock_hassette.telemetry_query_service.get_log_records = get_log_records
+    mock_hassette.database_query_service.get_log_records = get_log_records
     response = await client.get(f"{LOGS_RECENT_PATH}{query}")
     assert response.status_code == 200
     assert get_log_records.await_args is not None
@@ -219,7 +219,7 @@ class TestLogPageAndCounts:
     ) -> None:
         row = make_log_record(1, "ERROR", "Service call failed", app_key="my_app")
         get_log_page = AsyncMock(return_value=([row], "next", 7))
-        mock_hassette.telemetry_query_service.get_log_page = get_log_page
+        mock_hassette.database_query_service.get_log_page = get_log_page
 
         body = await get_json(
             client,
@@ -254,7 +254,7 @@ class TestLogPageAndCounts:
             "count": 3,
             "latest_timestamp": 4.0,
         }
-        mock_hassette.telemetry_query_service.get_log_counts = AsyncMock(return_value=([group], 9))
+        mock_hassette.database_query_service.get_log_counts = AsyncMock(return_value=([group], 9))
 
         body = await get_json(client, "/api/logs/counts?after_id=6")
 
@@ -271,7 +271,7 @@ class TestLogPageAndCounts:
         ],
     )
     async def test_rejects_bad_parameters(self, client: "AsyncClient", mock_hassette: MagicMock, path: str) -> None:
-        mock_hassette.telemetry_query_service.get_log_page = AsyncMock(side_effect=InvalidLogCursorError("bad"))
+        mock_hassette.database_query_service.get_log_page = AsyncMock(side_effect=InvalidLogCursorError("bad"))
 
         response = await client.get(path)
 

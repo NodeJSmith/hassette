@@ -6,7 +6,7 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 from hassette_wire import TimelineLoss
 
-from hassette.exceptions import InvalidTimelineCursorError, TelemetryUnavailableError
+from hassette.exceptions import DatabaseUnavailableError, InvalidTimelineCursorError
 
 from .conftest import get_json, telemetry_error
 
@@ -22,7 +22,7 @@ def telemetry(mock_hassette: MagicMock) -> MagicMock:
     mock_hassette.state_proxy.states = {
         "light.kitchen": {"entity_id": "light.kitchen", "attributes": {"friendly_name": "Ceiling Lamp"}}
     }
-    service = mock_hassette.telemetry_query_service
+    service = mock_hassette.database_query_service
     service.get_timeline_losses = AsyncMock(return_value=[TimelineLoss(name="Runs not saved", count=2)])
     service.get_removed_before = AsyncMock(return_value=50.0)
     service.get_timeline = AsyncMock(return_value=([], "next"))
@@ -50,7 +50,7 @@ async def test_response_carries_the_cursor_losses_and_heartbeat_interval(
 async def test_losses_that_cannot_be_read_are_unknown_and_not_none_lost(
     client: "AsyncClient", telemetry: MagicMock
 ) -> None:
-    telemetry.get_timeline_losses.side_effect = TelemetryUnavailableError("locked")
+    telemetry.get_timeline_losses.side_effect = DatabaseUnavailableError("locked")
 
     data = await get_json(client, f"{PATH}?since=1&until=2")
 
@@ -105,7 +105,7 @@ async def test_unavailable_database_is_a_503(client: "AsyncClient", telemetry: M
 
     data = await get_json(client, path, expect_status=503)
 
-    assert data["code"] == "telemetry_unavailable"
+    assert data["code"] == "database_unavailable"
 
 
 @pytest.mark.parametrize("path", [PATH, COUNTS_PATH, "/api/bus/listeners"])

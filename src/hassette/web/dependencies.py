@@ -14,7 +14,7 @@ from hassette.web.errors import WebApiError
 
 if TYPE_CHECKING:
     from hassette import Hassette
-    from hassette.core.database.telemetry.query_service import TelemetryQueryService
+    from hassette.core.database.queries.query_service import DatabaseQueryService
     from hassette.core.runtime_query_service import RuntimeQueryService
     from hassette.core.scheduler_service import SchedulerService
 
@@ -102,9 +102,9 @@ def get_runtime(request: Request) -> "RuntimeQueryService":
     return get_hassette(request).runtime_query_service
 
 
-def get_telemetry(request: Request) -> "TelemetryQueryService":
-    """Return the service that queries the persisted telemetry database."""
-    return get_hassette(request).telemetry_query_service
+def get_telemetry(request: Request) -> "DatabaseQueryService":
+    """Return the service that queries the persisted database."""
+    return get_hassette(request).database_query_service
 
 
 def get_scheduler(request: Request) -> "SchedulerService":
@@ -120,13 +120,13 @@ def get_resolved_auth_token(request: Request) -> str | None:
 # Shared dependency type aliases — import these instead of re-defining locally.
 HassetteDep = Annotated["Hassette", Depends(get_hassette)]
 RuntimeDep = Annotated["RuntimeQueryService", Depends(get_runtime)]
-TelemetryDep = Annotated["TelemetryQueryService", Depends(get_telemetry)]
+TelemetryDep = Annotated["DatabaseQueryService", Depends(get_telemetry)]
 SchedulerDep = Annotated["SchedulerService", Depends(get_scheduler)]
 AuthDep = Annotated[str | None, Depends(get_resolved_auth_token)]
 
 
 class TelemetryFilterKwargs(TypedDict):
-    """Keyword arguments accepted by every per-app ``TelemetryQueryService`` filter method."""
+    """Keyword arguments accepted by every per-app ``DatabaseQueryService`` filter method."""
 
     instance_name: str | None
     since: float | None
@@ -147,7 +147,7 @@ class TelemetryFilters:
     source_tier: SourceTierQuery = APP_SOURCE_TIER
 
     def query_kwargs(self) -> TelemetryFilterKwargs:
-        """Splat into a ``TelemetryQueryService`` method that accepts these three filters."""
+        """Splat into a ``DatabaseQueryService`` method that accepts these three filters."""
         return {
             "instance_name": self.instance_name,
             "since": self.since,

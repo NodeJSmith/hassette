@@ -4,9 +4,9 @@ Time-window filtering is client-driven: endpoints accept an optional ``since``
 query parameter (Unix epoch float).  Pass a ``since`` value to restrict results
 to records with ``execution_start_ts >= since``, or omit it for all-time aggregates.
 
-Required telemetry queries are deliberately not wrapped in ``try``: a ``TelemetryUnavailableError``
-propagates to ``telemetry_unavailable_handler`` in ``hassette.web.errors``, which answers the
-``telemetry_unavailable`` problem each route declares. Only queries a route can answer without
+Required telemetry queries are deliberately not wrapped in ``try``: a ``DatabaseUnavailableError``
+propagates to ``database_unavailable_handler`` in ``hassette.web.errors``, which answers the
+``database_unavailable`` problem each route declares. Only queries a route can answer without
 (enrichment, and the ``/status`` probe) catch it inline.
 """
 
@@ -42,7 +42,7 @@ from hassette_wire import (
     requested_activity_parts,
 )
 
-from hassette.exceptions import TelemetryUnavailableError
+from hassette.exceptions import DatabaseUnavailableError
 from hassette.pipeline_counters import PipelineCounter, execution_drop_totals
 from hassette.schemas.query_constants import DEFAULT_QUERY_LIMIT, DEFAULT_SPARKLINE_BUCKETS
 from hassette.schemas.summary_models import AppHealthAggregates, AppHealthSummary
@@ -92,7 +92,7 @@ async def telemetry_status(
     telemetry: TelemetryDep,
     response: Response,
 ) -> TelemetryStatusResponse:
-    """Health check for the telemetry database.
+    """Health check for the database.
 
     Reads a row of history from the database file, without waiting for reads in progress.
     Returns 503 with ``degraded: true`` when the database is
@@ -103,7 +103,7 @@ async def telemetry_status(
     """
     try:
         await telemetry.check_health()
-    except TelemetryUnavailableError:
+    except DatabaseUnavailableError:
         LOGGER.warning("Telemetry health check failed", exc_info=True)
         response.status_code = HTTPStatus.SERVICE_UNAVAILABLE
         return TelemetryStatusResponse(degraded=True)
@@ -122,7 +122,7 @@ async def telemetry_status(
 @router.get(
     "/app/{app_key}/health",
     response_model=AppHealth,
-    responses=problem_responses(ProblemCode.TELEMETRY_UNAVAILABLE, ProblemCode.APP_NOT_FOUND),
+    responses=problem_responses(ProblemCode.DATABASE_UNAVAILABLE, ProblemCode.APP_NOT_FOUND),
 )
 async def app_health(
     app_key: AppKeyPath,
@@ -145,7 +145,7 @@ async def app_health(
 @router.get(
     "/app/{app_key}/listeners",
     response_model=list[ListenerSummary],
-    responses=problem_responses(ProblemCode.TELEMETRY_UNAVAILABLE),
+    responses=problem_responses(ProblemCode.DATABASE_UNAVAILABLE),
 )
 async def app_listeners(
     app_key: AppKeyPath,
@@ -160,7 +160,7 @@ async def app_listeners(
 @router.get(
     "/app/{app_key}/activity",
     response_model=list[ActivityFeedEntry],
-    responses=problem_responses(ProblemCode.TELEMETRY_UNAVAILABLE),
+    responses=problem_responses(ProblemCode.DATABASE_UNAVAILABLE),
 )
 async def app_activity(
     app_key: AppKeyPath,
@@ -183,7 +183,7 @@ async def app_activity(
 @router.get(
     "/app/{app_key}/jobs",
     response_model=list[JobSummary],
-    responses=problem_responses(ProblemCode.TELEMETRY_UNAVAILABLE),
+    responses=problem_responses(ProblemCode.DATABASE_UNAVAILABLE),
 )
 async def app_jobs(
     app_key: AppKeyPath,
@@ -195,7 +195,7 @@ async def app_jobs(
 
     ``schedule_status``/``schedule_status_reason``, ``jitter``, and, for ``SCHEDULED`` jobs, live timing
     (``next_run``, ``fire_at``) are joined from the live scheduler registry by
-    ``db_id``. If the telemetry DB can't be read, the route answers ``telemetry_unavailable``.
+    ``db_id``. If the DB can't be read, the route answers ``database_unavailable``.
     """
     db_jobs = list(await telemetry.get_job_summary(app_key=app_key, **filters.query_kwargs()))
     return enrich_jobs_with_live(db_jobs, scheduler_service.get_all_jobs())
@@ -204,7 +204,7 @@ async def app_jobs(
 @router.get(
     "/app/{app_key}/last-runs",
     response_model=list[AppRun],
-    responses=problem_responses(ProblemCode.TELEMETRY_UNAVAILABLE),
+    responses=problem_responses(ProblemCode.DATABASE_UNAVAILABLE),
 )
 async def app_last_runs(
     app_key: AppKeyPath, telemetry: TelemetryDep, instance_name: InstanceNameQuery = None, since: SinceQuery = None
@@ -216,7 +216,7 @@ async def app_last_runs(
 @router.get(
     "/app/{app_key}/blocking",
     response_model=BlockingFindingsResponse,
-    responses=problem_responses(ProblemCode.TELEMETRY_UNAVAILABLE),
+    responses=problem_responses(ProblemCode.DATABASE_UNAVAILABLE),
 )
 async def app_blocking_findings(
     app_key: AppKeyPath,
@@ -235,7 +235,7 @@ async def app_blocking_findings(
 @router.get(
     "/blocking/findings",
     response_model=BlockingFindingsResponse,
-    responses=problem_responses(ProblemCode.TELEMETRY_UNAVAILABLE),
+    responses=problem_responses(ProblemCode.DATABASE_UNAVAILABLE),
 )
 async def all_blocking_findings(telemetry: TelemetryDep, since: SinceQuery = None) -> BlockingFindingsResponse:
     """Blocking findings for every app and instance, in one response."""
@@ -245,7 +245,7 @@ async def all_blocking_findings(telemetry: TelemetryDep, since: SinceQuery = Non
 @router.get(
     "/blocking/unattributed",
     response_model=UnattributedBlockingResponse,
-    responses=problem_responses(ProblemCode.TELEMETRY_UNAVAILABLE),
+    responses=problem_responses(ProblemCode.DATABASE_UNAVAILABLE),
 )
 async def unattributed_blocking(telemetry: TelemetryDep, since: SinceQuery = None) -> UnattributedBlockingResponse:
     """Loop stalls credited to no app (displaced or framework)."""
@@ -253,7 +253,7 @@ async def unattributed_blocking(telemetry: TelemetryDep, since: SinceQuery = Non
 
 
 @router.get(
-    "/executions", response_model=list[Execution], responses=problem_responses(ProblemCode.TELEMETRY_UNAVAILABLE)
+    "/executions", response_model=list[Execution], responses=problem_responses(ProblemCode.DATABASE_UNAVAILABLE)
 )
 async def list_executions(
     telemetry: TelemetryDep,
@@ -272,7 +272,7 @@ async def list_executions(
 @router.get(
     "/listener/{listener_id}/executions",
     response_model=list[Execution],
-    responses=problem_responses(ProblemCode.TELEMETRY_UNAVAILABLE),
+    responses=problem_responses(ProblemCode.DATABASE_UNAVAILABLE),
 )
 async def listener_executions(
     listener_id: int,
@@ -287,7 +287,7 @@ async def listener_executions(
 @router.get(
     "/listener/{listener_id}/misses",
     response_model=list[ListenerMiss],
-    responses=problem_responses(ProblemCode.TELEMETRY_UNAVAILABLE),
+    responses=problem_responses(ProblemCode.DATABASE_UNAVAILABLE),
 )
 async def listener_misses(
     listener_id: int,
@@ -302,7 +302,7 @@ async def listener_misses(
 @router.get(
     "/job/{job_id}/executions",
     response_model=list[Execution],
-    responses=problem_responses(ProblemCode.TELEMETRY_UNAVAILABLE),
+    responses=problem_responses(ProblemCode.DATABASE_UNAVAILABLE),
 )
 async def job_executions(
     job_id: int,
@@ -317,7 +317,7 @@ async def job_executions(
 @router.get(
     "/execution/{execution_id}",
     response_model=Execution | None,
-    responses=problem_responses(ProblemCode.TELEMETRY_UNAVAILABLE),
+    responses=problem_responses(ProblemCode.DATABASE_UNAVAILABLE),
 )
 async def get_execution(
     execution_id: str,
@@ -370,13 +370,13 @@ class GridEnrichments:
 
 
 async def query_or_none[ResultT](label: str, query: Awaitable[ResultT]) -> ResultT | None:
-    """Await an enrichment query, or answer ``None`` if it raises ``TelemetryUnavailableError``.
+    """Await an enrichment query, or answer ``None`` if it raises ``DatabaseUnavailableError``.
 
     ``label`` names the query in the warning logged (with its traceback) on that failure.
     """
     try:
         return await query
-    except TelemetryUnavailableError:
+    except DatabaseUnavailableError:
         LOGGER.warning("Failed to fetch %s for the app grid", label, exc_info=True)
         return None
 
@@ -384,7 +384,7 @@ async def query_or_none[ResultT](label: str, query: Awaitable[ResultT]) -> Resul
 @router.get(
     "/app-grid",
     response_model=AppGridResponse,
-    responses=problem_responses(ProblemCode.TELEMETRY_UNAVAILABLE),
+    responses=problem_responses(ProblemCode.DATABASE_UNAVAILABLE),
 )
 async def app_grid(
     runtime: RuntimeDep,
@@ -393,11 +393,11 @@ async def app_grid(
 ) -> AppGridResponse:
     """Every app ``GET /apps`` lists, joined with its activity, for the Apps grid.
 
-    The app spine is queried from the ``app_manifests`` DB table (``telemetry_unavailable`` on
+    The app spine is queried from the ``app_manifests`` DB table (``database_unavailable`` on
     failure) and overlaid with live runtime state via
     ``RuntimeQueryService.overlay_listed_manifest_rows()``, which leaves out removed apps (see ``listed_apps``).
     Each telemetry enrichment below is one all-apps lookup that fills one ``AppActivity`` part. A query that raises
-    ``TelemetryUnavailableError`` leaves its part ``None`` in every row and the response continues at
+    ``DatabaseUnavailableError`` leaves its part ``None`` in every row and the response continues at
     200, with one summary warning naming the failed parts; any other error is a bug and returns 500
     — see ``.claude/rules/web-api.md``. ``activity_buckets`` and ``last_error`` only run for a
     window, so they are ``None`` when ``since`` is ``None``. ``newest_run`` and ``last_action`` ignore it.

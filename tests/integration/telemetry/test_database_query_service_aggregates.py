@@ -1,4 +1,4 @@
-"""Integration tests for TelemetryQueryService — aggregate and cross-cutting queries.
+"""Integration tests for DatabaseQueryService — aggregate and cross-cutting queries.
 
 Covers get_all_app_summaries, per-instance vs per-app health agreement,
 cross-session/retired-row behaviour and retention cleanup, source-tier filtering,
@@ -10,7 +10,7 @@ import time
 import pytest
 
 from hassette.const.misc import SECONDS_PER_DAY, SECONDS_PER_HOUR
-from hassette.core.database.telemetry.query_service import TelemetryQueryService
+from hassette.core.database.queries.query_service import DatabaseQueryService
 from hassette.schemas.summary_models import AppHealthSummary
 from hassette.web.telemetry_helpers import build_app_health
 
@@ -31,9 +31,7 @@ from .helpers import (
 
 
 class TestGetAllAppSummaries:
-    async def test_get_all_app_summaries_returns_dict(
-        self, query_service: TelemetryQueryService, db: DbFixture
-    ) -> None:
+    async def test_get_all_app_summaries_returns_dict(self, query_service: DatabaseQueryService, db: DbFixture) -> None:
         """Two apps with listeners and jobs — returns dict[str, AppHealthSummary]."""
         db_svc, session_id = db
 
@@ -76,14 +74,12 @@ class TestGetAllAppSummaries:
         assert app_b.aggregates.total_executions == 0
         assert app_b.aggregates.job_errors == 0
 
-    async def test_get_all_app_summaries_empty_db(self, query_service: TelemetryQueryService, db: DbFixture) -> None:
+    async def test_get_all_app_summaries_empty_db(self, query_service: DatabaseQueryService, db: DbFixture) -> None:
         """No listeners or jobs — returns empty dict."""
         result = await query_service.get_all_app_summaries()
         assert result == {}
 
-    async def test_get_all_app_summaries_since_scoped(
-        self, query_service: TelemetryQueryService, db: DbFixture
-    ) -> None:
+    async def test_get_all_app_summaries_since_scoped(self, query_service: DatabaseQueryService, db: DbFixture) -> None:
         """Since filter restricts invocation/execution counts to records after the threshold."""
         db_svc, session_id = db
         since_ts = BASE_TS + 5.0
@@ -109,7 +105,7 @@ class TestGetAllAppSummaries:
         assert summary.aggregates.job_errors == 0
 
     async def test_get_all_app_summaries_multi_instance_activity_aggregation(
-        self, query_service: TelemetryQueryService, db: DbFixture
+        self, query_service: DatabaseQueryService, db: DbFixture
     ) -> None:
         """Multi-instance app: activity sums across all instances; handler_count is distinct identities across all."""
         db_svc, session_id = db
@@ -145,7 +141,7 @@ class TestGetAllAppSummaries:
         assert summary.aggregates.handler_avg_duration_ms == pytest.approx(35.0)
 
     async def test_get_all_app_summaries_asymmetric_instances_handler_count(
-        self, query_service: TelemetryQueryService, db: DbFixture
+        self, query_service: DatabaseQueryService, db: DbFixture
     ) -> None:
         """Asymmetric instances: handler_count is the union of distinct identities, not instance 0's set.
 
@@ -165,7 +161,7 @@ class TestGetAllAppSummaries:
         assert result["app_z"].handler_count == 3
 
     async def test_get_all_app_summaries_multi_instance_job_aggregation(
-        self, query_service: TelemetryQueryService, db: DbFixture
+        self, query_service: DatabaseQueryService, db: DbFixture
     ) -> None:
         """Multi-instance app: job activity sums across all instances; job_count is distinct job names across all."""
         db_svc, session_id = db
@@ -197,7 +193,7 @@ class TestGetAllAppSummaries:
         assert summary.aggregates.job_errors == 2
 
     async def test_get_all_app_summaries_single_instance_equivalence(
-        self, query_service: TelemetryQueryService, db: DbFixture
+        self, query_service: DatabaseQueryService, db: DbFixture
     ) -> None:
         """Single-instance app: counts, sums, and averages cover that one instance's rows."""
         db_svc, session_id = db
@@ -222,7 +218,7 @@ class TestGetAllAppSummaries:
         assert summary.aggregates.handler_avg_duration_ms == pytest.approx(20.0, abs=0.001)
 
     async def test_get_all_app_summaries_multi_instance_since_scoped(
-        self, query_service: TelemetryQueryService, db: DbFixture
+        self, query_service: DatabaseQueryService, db: DbFixture
     ) -> None:
         """Multi-instance data with since filter: only records after threshold count."""
         db_svc, session_id = db
@@ -283,7 +279,7 @@ class TestAppHealthAcrossScopes:
     """Per-instance and per-app health share one definition; only the instance set differs."""
 
     async def test_single_instance_app_health_agrees_across_scopes(
-        self, query_service: TelemetryQueryService, db: DbFixture
+        self, query_service: DatabaseQueryService, db: DbFixture
     ) -> None:
         """When only one instance ran, both scopes build the same AppHealth over the same window.
 
@@ -333,7 +329,7 @@ class TestAppHealthAcrossScopes:
         assert per_app.last_activity_ts == pytest.approx(BASE_TS + 15.0)
 
     async def test_removed_handler_counts_toward_health_but_not_handler_count(
-        self, query_service: TelemetryQueryService, db: DbFixture
+        self, query_service: DatabaseQueryService, db: DbFixture
     ) -> None:
         """handler_count describes what is registered; health describes what ran."""
         db_svc, session_id = db
@@ -351,7 +347,7 @@ class TestAppHealthAcrossScopes:
         assert summary.aggregates.handler_errors == 1
 
     async def test_scopes_agree_after_a_registration_changes_tier(
-        self, query_service: TelemetryQueryService, db: DbFixture
+        self, query_service: DatabaseQueryService, db: DbFixture
     ) -> None:
         """Both scopes select executions by the execution's tier, not the registration's current tier."""
         db_svc, session_id = db
@@ -367,7 +363,7 @@ class TestAppHealthAcrossScopes:
         assert per_app.handler_errors == 1
 
     async def test_job_average_is_none_when_every_job_run_was_skipped(
-        self, query_service: TelemetryQueryService, db: DbFixture
+        self, query_service: DatabaseQueryService, db: DbFixture
     ) -> None:
         """Skipped runs count as executions but not toward the job average, in both scopes."""
         db_svc, session_id = db
@@ -382,9 +378,7 @@ class TestAppHealthAcrossScopes:
             assert agg.total_executions == 2
             assert agg.job_avg_duration_ms is None
 
-    async def test_averages_are_none_when_nothing_ran(
-        self, query_service: TelemetryQueryService, db: DbFixture
-    ) -> None:
+    async def test_averages_are_none_when_nothing_ran(self, query_service: DatabaseQueryService, db: DbFixture) -> None:
         """A registered handler and job with no executions yield no averages, not 0ms."""
         db_svc, _ = db
         await insert_listener(db_svc, app_key="app_idle")
@@ -399,7 +393,7 @@ class TestAppHealthAcrossScopes:
 
 class TestCrossSessionAndRetiredRows:
     async def test_all_time_aggregates_across_sessions(
-        self, query_service: TelemetryQueryService, db: DbFixture
+        self, query_service: DatabaseQueryService, db: DbFixture
     ) -> None:
         """All-time query (no session_id) spans multiple sessions.
 
@@ -435,7 +429,7 @@ class TestCrossSessionAndRetiredRows:
         assert row.successful == 4
         assert row.failed == 1
 
-    async def test_listener_summary_excludes_retired(self, query_service: TelemetryQueryService, db: DbFixture) -> None:
+    async def test_listener_summary_excludes_retired(self, query_service: DatabaseQueryService, db: DbFixture) -> None:
         """Retired listeners leave summaries, as retired jobs do, while their runs still count in health."""
         db_svc, session_id = db
 
@@ -537,7 +531,7 @@ class TestCrossSessionAndRetiredRows:
 
 class TestGetAllAppSummariesSourceTier:
     async def test_get_all_app_summaries_excludes_hassette(
-        self, query_service: TelemetryQueryService, db: DbFixture
+        self, query_service: DatabaseQueryService, db: DbFixture
     ) -> None:
         """Framework actors (__hassette__) are excluded from get_all_app_summaries."""
         db_svc, session_id = db
@@ -562,7 +556,7 @@ class TestGetAllAppSummariesSourceTier:
         assert "my_app" in result
 
     async def test_get_all_app_summaries_activity_filtered_by_app_tier(
-        self, query_service: TelemetryQueryService, db: DbFixture
+        self, query_service: DatabaseQueryService, db: DbFixture
     ) -> None:
         """Framework invocations don't inflate app-tier counts in get_all_app_summaries."""
         db_svc, session_id = db
@@ -595,7 +589,7 @@ class TestGetAllAppSummariesSourceTier:
 
 class TestOneHourInvocationWindow:
     async def test_summary_total_invocations_counts_app_tier_handlers_in_last_hour(
-        self, query_service: TelemetryQueryService, db: DbFixture
+        self, query_service: DatabaseQueryService, db: DbFixture
     ) -> None:
         """With since = now - 1h, total_invocations is the per-app count `hassette app` shows as Invoc/1h.
 
@@ -624,7 +618,7 @@ class TestOneHourInvocationWindow:
 
 
 class TestDiFailureFlag:
-    async def test_di_failure_flag_query(self, query_service: TelemetryQueryService, db: DbFixture) -> None:
+    async def test_di_failure_flag_query(self, query_service: DatabaseQueryService, db: DbFixture) -> None:
         """is_di_failure=1 records are counted as di_failures in get_listener_summary."""
         db_svc, session_id = db
         listener_id = await insert_listener(db_svc, handler_method="on_di")
@@ -644,7 +638,7 @@ class TestDiFailureFlag:
         assert row.di_failures == 2
         assert row.failed == 3
 
-    async def test_di_failure_flag_not_string_match(self, query_service: TelemetryQueryService, db: DbFixture) -> None:
+    async def test_di_failure_flag_not_string_match(self, query_service: DatabaseQueryService, db: DbFixture) -> None:
         """Records with error_type LIKE 'Dependency%' but is_di_failure=0 are NOT counted."""
         db_svc, session_id = db
         listener_id = await insert_listener(db_svc, handler_method="on_test")
@@ -665,7 +659,7 @@ class TestDiFailureFlag:
 
 class TestGetSlowHandlersSourceTier:
     async def test_get_slow_handlers_source_tier_filter(
-        self, query_service: TelemetryQueryService, db: DbFixture
+        self, query_service: DatabaseQueryService, db: DbFixture
     ) -> None:
         """source_tier='app' (default) excludes framework slow handlers."""
         db_svc, session_id = db

@@ -419,12 +419,12 @@ def _without_defaults(node: Any) -> Any:
 @router.get(
     "",
     response_model=AppListResponse,
-    responses=problem_responses(ProblemCode.TELEMETRY_UNAVAILABLE),
+    responses=problem_responses(ProblemCode.DATABASE_UNAVAILABLE),
 )
 async def get_apps(runtime: RuntimeDep, telemetry: TelemetryDep) -> AppListResponse:
     """Return every app in the current config, plus a removed one while an instance is flagged needs-restart.
 
-    The app spine is queried from the ``app_manifests`` DB table (``telemetry_unavailable`` on
+    The app spine is queried from the ``app_manifests`` DB table (``database_unavailable`` on
     failure) and overlaid with live runtime state via
     ``RuntimeQueryService.overlay_listed_manifest_rows()``, which leaves out the other removed apps
     (see ``listed_apps``). ``GET /apps/{app_key}`` still answers for any of them.
@@ -442,7 +442,7 @@ async def get_apps(runtime: RuntimeDep, telemetry: TelemetryDep) -> AppListRespo
 @router.get(
     "/{app_key}",
     response_model=AppSummary,
-    responses=problem_responses(*APP_KEY_CODES, ProblemCode.TELEMETRY_UNAVAILABLE, ProblemCode.APP_NOT_FOUND),
+    responses=problem_responses(*APP_KEY_CODES, ProblemCode.DATABASE_UNAVAILABLE, ProblemCode.APP_NOT_FOUND),
     dependencies=[Depends(require_valid_app_key)],
 )
 async def get_app(app_key: str, runtime: RuntimeDep, telemetry: TelemetryDep) -> AppSummary:
@@ -450,7 +450,7 @@ async def get_app(app_key: str, runtime: RuntimeDep, telemetry: TelemetryDep) ->
 
     Queries the ``app_manifests`` DB table directly instead of the in-memory registry, so an
     app with historical telemetry but no loaded manifest returns 200 instead of 404. A DB
-    failure answers ``telemetry_unavailable``; a genuinely unknown ``app_key`` answers
+    failure answers ``database_unavailable``; a genuinely unknown ``app_key`` answers
     ``app_not_found``.
     """
     db_row = await telemetry.get_app_manifest(app_key)

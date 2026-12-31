@@ -1,4 +1,4 @@
-"""Errors raised by Hassette's on-disk stores: the telemetry database, app stores and the entity state database."""
+"""Errors raised by Hassette's on-disk stores: the database, app stores and the entity state database."""
 
 from pathlib import Path
 from typing import Literal
@@ -55,8 +55,8 @@ INSTANCE_REFUSAL_SUGGESTION = (
 """The ``suggestion`` a one-instance refusal carries (an entity state document that doesn't parse)."""
 
 
-class TelemetryUnavailableError(HassetteError):
-    """The telemetry store could not satisfy a read (down, slow, or closed)."""
+class DatabaseUnavailableError(HassetteError):
+    """The database could not satisfy a read (down, slow, or closed)."""
 
 
 class InvalidLogCursorError(HassetteError):

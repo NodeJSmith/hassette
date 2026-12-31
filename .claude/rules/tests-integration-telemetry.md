@@ -8,7 +8,7 @@ paths:
 ## Available fixtures (this directory's conftest.py)
 
 - `db` — initialized `DatabaseService` + seeded session row, from `tests/integration/conftest.py`
-- `query_service` — `TelemetryQueryService` wired to `db_hassette.database_service` (built by `make_query_service` in `tests/support/factories.py`; use that directly over a database you opened yourself)
+- `query_service` — `DatabaseQueryService` wired to `db_hassette.database_service` (built by `make_query_service` in `tests/support/factories.py`; use that directly over a database you opened yourself)
 
 ## Shared helpers
 

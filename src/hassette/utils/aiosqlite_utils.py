@@ -14,7 +14,7 @@ from hassette.exceptions.storage import StoreKind, StoreRefusedError
 LOGGER = logging.getLogger(__name__)
 
 SQLITE_BUSY_TIMEOUT_MS = 5000
-"""SQLite busy_timeout (ms) for every hassette connection: the telemetry database, the app stores, and
+"""SQLite busy_timeout (ms) for every hassette connection: the database, the app stores, and
 database snapshots."""
 
 SQLITE_BUSY_TIMEOUT_SECONDS = SQLITE_BUSY_TIMEOUT_MS / 1000

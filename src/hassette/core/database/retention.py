@@ -9,6 +9,10 @@ from typing import Any
 import aiosqlite
 
 from hassette.const.misc import SECONDS_PER_DAY
+from hassette.core.database.queries.reconcile_sql import (
+    build_prune_removed_app_manifests_query,
+    build_retire_unconfigured_instances_query,
+)
 from hassette.core.database.retention_targets import (
     RETENTION_TABLES,
     RetentionTarget,
@@ -20,10 +24,6 @@ from hassette.core.database.sql import (
     STORAGE_ERRORS,
     reclaim_free_pages,
     write_transaction,
-)
-from hassette.core.database.telemetry.reconcile_sql import (
-    build_prune_removed_app_manifests_query,
-    build_retire_unconfigured_instances_query,
 )
 from hassette.schemas.app_config_shape import configured_instance_names
 

@@ -1,9 +1,9 @@
-"""Integration tests for TelemetryQueryService.get_job_summary()."""
+"""Integration tests for DatabaseQueryService.get_job_summary()."""
 
 import pytest
 from hassette_wire import JobSummary
 
-from hassette.core.database.telemetry.query_service import TelemetryQueryService
+from hassette.core.database.queries.query_service import DatabaseQueryService
 
 from .helpers import (
     BASE_TS,
@@ -19,7 +19,7 @@ from .helpers import (
 
 
 class TestGetJobSummary:
-    async def test_get_job_summary_aggregates(self, query_service: TelemetryQueryService, db: DbFixture) -> None:
+    async def test_get_job_summary_aggregates(self, query_service: DatabaseQueryService, db: DbFixture) -> None:
         """2 jobs, mixed results — correct aggregate totals."""
         db_svc, session_id = db
 
@@ -49,7 +49,7 @@ class TestGetJobSummary:
         assert row2.failed == 0
 
     async def test_get_job_summary_error_fields_populated_when_error_exists(
-        self, query_service: TelemetryQueryService, db: DbFixture
+        self, query_service: DatabaseQueryService, db: DbFixture
     ) -> None:
         """A job with at least one error execution returns last_error_message, last_error_type, last_error_ts."""
         db_svc, session_id = db
@@ -86,7 +86,7 @@ class TestGetJobSummary:
         assert row.last_error_ts == pytest.approx(base_ts + 10.0)
 
     async def test_get_job_summary_error_fields_none_when_only_successes(
-        self, query_service: TelemetryQueryService, db: DbFixture
+        self, query_service: DatabaseQueryService, db: DbFixture
     ) -> None:
         """A job with only successful executions has None for all error fields."""
         db_svc, session_id = db
@@ -99,7 +99,7 @@ class TestGetJobSummary:
         assert_no_last_error(row)
 
     async def test_get_job_summary_last_error_execution_id(
-        self, query_service: TelemetryQueryService, db: DbFixture
+        self, query_service: DatabaseQueryService, db: DbFixture
     ) -> None:
         """last_error_execution_id is the timed-out execution's id, even after a later success."""
         db_svc, session_id = db
@@ -122,7 +122,7 @@ class TestGetJobSummary:
         assert row.last_error_execution_id == "exec-failed"
 
     async def test_get_job_summary_error_fields_none_when_no_executions(
-        self, query_service: TelemetryQueryService, db: DbFixture
+        self, query_service: DatabaseQueryService, db: DbFixture
     ) -> None:
         """A job with no executions has None for all error fields AND duration fields."""
         db_svc, _session_id = db
@@ -135,7 +135,7 @@ class TestGetJobSummary:
         assert row.max_duration_ms is None
 
     async def test_get_job_summary_min_max_duration_correct(
-        self, query_service: TelemetryQueryService, db: DbFixture
+        self, query_service: DatabaseQueryService, db: DbFixture
     ) -> None:
         """A job with multiple executions at different durations returns correct min and max."""
         db_svc, session_id = db
@@ -151,7 +151,7 @@ class TestGetJobSummary:
         assert row.avg_duration_ms == pytest.approx((50.0 + 200.0 + 10.0) / 3)
 
     async def test_get_job_summary_skipped_runs_count_only_toward_total_duration(
-        self, query_service: TelemetryQueryService, db: DbFixture
+        self, query_service: DatabaseQueryService, db: DbFixture
     ) -> None:
         """Skipped runs are left out of the average, min and max duration, but not the total."""
         db_svc, session_id = db
@@ -170,7 +170,7 @@ class TestGetJobSummary:
         assert row.total_duration_ms == pytest.approx(1300.0)
 
     async def test_get_job_summary_last_error_picks_up_timed_out(
-        self, query_service: TelemetryQueryService, db: DbFixture
+        self, query_service: DatabaseQueryService, db: DbFixture
     ) -> None:
         """A timed-out execution is surfaced as the last error."""
         db_svc, session_id = db
@@ -194,7 +194,7 @@ class TestGetJobSummary:
         assert row.last_error_ts == pytest.approx(base_ts + 5.0)
 
     async def test_get_job_summary_last_error_none_when_error_predates_since(
-        self, query_service: TelemetryQueryService, db: DbFixture
+        self, query_service: DatabaseQueryService, db: DbFixture
     ) -> None:
         """Error outside the since window returns None for error fields."""
         db_svc, session_id = db
@@ -217,7 +217,7 @@ class TestGetJobSummary:
 
 
 class TestGetJobSummarySinceScoped:
-    async def test_get_job_summary_since_scoped(self, query_service: TelemetryQueryService, db: DbFixture) -> None:
+    async def test_get_job_summary_since_scoped(self, query_service: DatabaseQueryService, db: DbFixture) -> None:
         """Since filter restricts job execution counts to records after the threshold."""
         db_svc, session_id = db
 
@@ -248,7 +248,7 @@ class TestJobSummaryLastErrorRowCoherence:
     """Verify that last_error_* fields all come from the same job_executions row."""
 
     async def test_multiple_errors_returns_most_recent(
-        self, query_service: TelemetryQueryService, db: DbFixture
+        self, query_service: DatabaseQueryService, db: DbFixture
     ) -> None:
         """Multiple errors at different timestamps — all error columns from the most recent row."""
         db_svc, session_id = db
@@ -266,7 +266,7 @@ class TestJobSummaryLastErrorRowCoherence:
             trailing_success_ts=base_ts + 20.0,
         )
 
-    async def test_single_error_returned(self, query_service: TelemetryQueryService, db: DbFixture) -> None:
+    async def test_single_error_returned(self, query_service: DatabaseQueryService, db: DbFixture) -> None:
         """Single error execution — all error columns are populated from that row."""
         db_svc, session_id = db
         job_id = await insert_job(db_svc, job_name="single_err_job")
@@ -279,7 +279,7 @@ class TestJobSummaryLastErrorRowCoherence:
             ],
         )
 
-    async def test_no_errors_returns_none(self, query_service: TelemetryQueryService, db: DbFixture) -> None:
+    async def test_no_errors_returns_none(self, query_service: DatabaseQueryService, db: DbFixture) -> None:
         """No errors — all last_error_* fields are None."""
         db_svc, session_id = db
         job_id = await insert_job(db_svc, job_name="clean_job")
@@ -290,7 +290,7 @@ class TestJobSummaryLastErrorRowCoherence:
         row = await only_row(query_service.get_job_summary("test_app", "instance_0"))
         assert_no_last_error(row)
 
-    async def test_since_filter_scopes_error_cte(self, query_service: TelemetryQueryService, db: DbFixture) -> None:
+    async def test_since_filter_scopes_error_cte(self, query_service: DatabaseQueryService, db: DbFixture) -> None:
         """Error before the since window is excluded; error inside the window is returned."""
         db_svc, session_id = db
         job_id = await insert_job(db_svc, job_name="windowed_job")
@@ -305,7 +305,7 @@ class TestJobSummaryLastErrorRowCoherence:
         )
 
     async def test_since_filter_excludes_all_errors_returns_none(
-        self, query_service: TelemetryQueryService, db: DbFixture
+        self, query_service: DatabaseQueryService, db: DbFixture
     ) -> None:
         """All errors before since window — last_error_* fields are None."""
         db_svc, session_id = db

@@ -3,7 +3,7 @@
 Split out of ``test_database_service.py`` (see that file's docstring and
 .claude/rules/tests-unit-core.md) once the write-queue/submit tests there grew the file past
 house-lint's HSL102 threshold. These tests call the retention helpers directly, without a seeded
-telemetry database; the end-to-end retention cleanup tests (which also cover the parent-guard skip
+database; the end-to-end retention cleanup tests (which also cover the parent-guard skip
 streak through ``_do_run_retention_cleanup``) live in ``test_log_records_retention.py``.
 """
 

@@ -19,9 +19,9 @@ if typing.TYPE_CHECKING:
     from .app_lifecycle.handler import AppHandler
     from .bus_service import BusService
     from .command_executor import CommandExecutor
+    from .database.queries.query_service import DatabaseQueryService
     from .database.service import DatabaseService
     from .database.session_manager import SessionManager
-    from .database.telemetry.query_service import TelemetryQueryService
     from .event_stream_service import EventStreamService
     from .integration_service import IntegrationService
     from .logging_service import LoggingService
@@ -51,7 +51,7 @@ class HassetteAccessorsMixin:
     _integration_service: "IntegrationService"
     _api_write_recorder: "ApiWriteRecorder"
     _runtime_query_service: "RuntimeQueryService"
-    _telemetry_query_service: "TelemetryQueryService"
+    _database_query_service: "DatabaseQueryService"
     _app_handler: "AppHandler"
     _app_bootstrap_coordinator: "AppBootstrapCoordinator"
     _websocket_service: "WebsocketService"
@@ -169,9 +169,9 @@ class HassetteAccessorsMixin:
         return self._runtime_query_service
 
     @property
-    def telemetry_query_service(self) -> "TelemetryQueryService":
-        """TelemetryQueryService instance for historical DB-backed telemetry queries."""
-        return self._telemetry_query_service
+    def database_query_service(self) -> "DatabaseQueryService":
+        """DatabaseQueryService instance for historical DB-backed telemetry queries."""
+        return self._database_query_service
 
     @property
     def app_handler(self) -> "AppHandler":
