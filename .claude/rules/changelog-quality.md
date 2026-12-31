@@ -118,6 +118,8 @@ BREAKING CHANGE: This release renames the scheduler's public job type and its re
 
 ## Pre-release changelog review
 
+**For a new minor release, prune the upgrade page too.** Check `docs/pages/operating/upgrading.md` against "The Upgrade Page" in `doc-rules.md`. The prune goes in its own PR to `main`, so the stable docs carry it. Merge that PR before you push the curated changelog: any merge to `main` can regenerate the release branch and discard what you pushed.
+
 Before merging a release-please PR, review the generated changelog and manually edit the **CHANGELOG.md file** on the release-please branch to:
 
 1. **Remove internal entries** — prior art research, CI changes, test infrastructure, refactors with no user-visible behavior change
