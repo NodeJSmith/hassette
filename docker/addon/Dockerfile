@@ -30,7 +30,7 @@ USER root
 
 COPY docker/addon/ /app/docker/addon/
 
-# hassette's owned state (hassette-state.db and each app's store) lives in the add-on config folder, which users
+# hassette's owned state (hassette-state.db, hassette-auth.db and each app's store) lives in the add-on config folder, which users
 # reach through Samba or the editor add-ons, so a refused file can be fixed by hand; /data is private to the add-on
 # (design/specs/167-addon-state-in-config/design.md, D1, D3). An ENV here, unlike an export in run.sh, also reaches
 # backup_pre.sh, which Supervisor runs with `docker exec`. run.sh and backup_pre.sh read the variable, never a

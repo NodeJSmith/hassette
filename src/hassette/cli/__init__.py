@@ -5,6 +5,7 @@ from typing import Annotated, Literal
 
 from cyclopts import App, Group, Parameter
 
+from hassette.cli.commands.account import cmd_account_create, cmd_account_set_password
 from hassette.cli.commands.app import (
     cmd_app,
     cmd_app_activity,
@@ -21,6 +22,7 @@ from hassette.cli.commands.blocking import cmd_blocking
 from hassette.cli.commands.job import cmd_job, cmd_job_trigger
 from hassette.cli.commands.listener import cmd_listener
 from hassette.cli.commands.log import cmd_execution, cmd_log
+from hassette.cli.commands.login import cmd_login, cmd_logout
 from hassette.cli.commands.misc import cmd_config
 from hassette.cli.commands.run import cmd_run
 from hassette.cli.commands.status import cmd_dashboard, cmd_status, cmd_telemetry
@@ -71,6 +73,15 @@ def normalize_zsh_completion(script: str, prog_name: str) -> str:
 run_app = App(name="run", help="Start the Hassette framework server.")
 app.command(run_app)
 
+login_app = App(name="login", help="Sign in to a Hassette server and save the login on this computer.")
+app.command(login_app)
+
+logout_app = App(name="logout", help="Delete a saved login, and revoke its token if `hassette login` made it.")
+app.command(logout_app)
+
+account_app = App(name="account", help="Create the web UI's account or reset its password, on the server itself.")
+app.command(account_app)
+
 status_app = App(name="status", help="Show system status.")
 app.command(status_app)
 
@@ -107,6 +118,10 @@ dashboard_app = App(name="dashboard", help="Show app dashboard grid.")
 app.command(dashboard_app)
 
 run_app.default(cmd_run)
+login_app.default(cmd_login)
+logout_app.default(cmd_logout)
+account_app.command(cmd_account_create, name="create")
+account_app.command(cmd_account_set_password, name="set-password")
 status_app.default(cmd_status)
 telemetry_app.default(cmd_telemetry)
 dashboard_app.default(cmd_dashboard)
@@ -162,10 +177,6 @@ def launcher(
         str | None,
         Parameter(name=["--server-url", "-s"], help="Base URL of a remote Hassette instance to connect to."),
     ] = None,
-    token_file: Annotated[
-        Path | None,
-        Parameter(name=["--token-file"], help="Path to a file containing the bearer credential to attach."),
-    ] = None,
     verify_ssl: Annotated[
         bool | None,
         Parameter(
@@ -182,7 +193,6 @@ def launcher(
         config_file=config_file,
         env_file=env_file,
         server_url=server_url,
-        token_file=token_file,
         verify_ssl=verify_ssl,
     )
 

@@ -7,7 +7,7 @@ The response models come from `hassette-wire`, the package that defines every re
 ## Before you start
 
 - A running Hassette server. Its web API listens on port `8126` unless `web_api.port` says otherwise.
-- A web API token, unless the server trusts your machine as a proxy. [Web API token](../cli/configuration.md#web-api-token) covers where to find it.
+- An API token, unless the server trusts your machine as a proxy. [API Tokens](sign-in.md#api-tokens) shows how to create one.
 - Python 3.12 or newer. The client is async: you call its methods with `await`, inside a function that `asyncio.run()` starts.
 
 ```bash
@@ -37,7 +37,7 @@ Most examples further down are fragments: they run inside `main()` and use its `
 `HassetteClient(session, base_url, *, token=None, request_timeout=10.0)` takes:
 
 - `base_url`: the server's root URL. A path prefix is kept, so `https://example.com/hassette` works behind a reverse proxy that serves Hassette under a sub-path. Leave out any `user:password@`: `aiohttp` turns it into Basic authentication, and combined with a token every request raises `ValueError`.
-- `token`: the web API token. With `None` (the default), requests carry no `Authorization` header. A server that lists your machine in `web_api.trusted_proxies` admits those requests anyway (see [Opening the Web UI](index.md#opening-the-web-ui)). Any string is sent as given, including an empty one (such as from an unset environment variable), which the server rejects with a 401 instead of falling back to that trust.
+- `token`: an [API token](sign-in.md#api-tokens). With `None` (the default), requests carry no `Authorization` header. A server that lists your machine in `web_api.trusted_proxies` admits those requests anyway (see [Trusted Proxies](sign-in.md#trusted-proxies)). Any string is sent as given, including an empty one (such as from an unset environment variable), which the server rejects with a 401 instead of falling back to that trust.
 - `request_timeout`: seconds allowed for each request, including reading the whole response. It must be a positive, finite number. `reload_all()` and `reload_changed()` wait at least five minutes by default, though they still give up on connecting after `request_timeout`.
 
 `token` and `request_timeout` are keyword-only.
@@ -327,4 +327,4 @@ This example parses a `get_health()` response saved as `health.json`, then print
 
 - [API Error Responses](api-errors.md) lists every problem code and the endpoints that return it.
 - [Configure Health Checks](health-endpoints.md) covers what the health endpoints report.
-- [CLI Configuration](../cli/configuration.md) covers the web API token and reverse-proxy setups.
+- [Sign-in and API Tokens](sign-in.md) covers tokens and trusted proxies.

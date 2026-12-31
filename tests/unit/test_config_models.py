@@ -297,5 +297,4 @@ class TestCliConfig:
         cfg = CliConfig()
         assert cfg.server_url is None
         assert cfg.verify_ssl is True
-        assert cfg.token_file is None
         assert cfg.auth_token is None

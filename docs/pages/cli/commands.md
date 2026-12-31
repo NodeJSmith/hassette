@@ -2,7 +2,7 @@
 
 All commands except [`hassette run`](#hassette-run) support `--json` for structured output and `--debug` for verbose error details. `hassette --version` (or `-v`) prints the installed version. [Configuration & Scripting](configuration.md#output-modes) covers output modes in detail.
 
-Every command except `run` queries a running instance — start the server with `hassette run` first. Each command wraps a REST endpoint, noted per command for scripting and direct HTTP access.
+Every command except `run` and `account` queries a running instance: start the server with `hassette run`, then [log in](#hassette-login) once. Each command wraps a REST endpoint, noted per command for scripting and direct HTTP access.
 
 Several commands take `--app <key>`. The app key is the `[hassette.apps.<key>]` section name from `hassette.toml`, and an instance is one running copy of an app class — [`hassette app`](#hassette-app) lists both.
 
@@ -45,6 +45,40 @@ See [Restricting Which Apps Run](../core-concepts/apps/index.md#restricting-whic
 | 70 | Hassette stopped, but exited without waiting for work that was still running. | A task that ignored its cancellation for 5 seconds after shutdown, a thread that never returned, or an exit handler that hung. The log names each one in an ERROR. See [How shutdown is bounded](../operating/index.md#how-shutdown-is-bounded). |
 
 Under systemd, `RestartPreventExitStatus=78` keeps a config error from restart-looping. See [Exit Codes](../core-concepts/configuration/index.md#exit-codes).
+
+## `hassette login`
+
+Signs in to a Hassette server and saves the login on this computer, so later commands can use it. The server you last logged in to becomes the default for commands without `--server-url`, unless `cli.server_url` is set. [Signing In](configuration.md#signing-in) explains what is saved.
+
+```console
+$ hassette login http://nas:8126
+Username: jess
+Password:
+Logged in to http://nas:8126. Commands without --server-url now go there.
+```
+
+| Argument or flag | Description |
+|---|---|
+| `[URL]` | The server's address. Without it, the server a plain command would use. |
+| `--username` | The account's username. Without it, the command asks. |
+| `--with-token` | Saves an API token made in the web UI, instead of signing in with a username and password. |
+
+With no terminal, the password or token is read from standard input. `--username` is then required, unless you pass `--with-token`.
+
+## `hassette logout`
+
+Deletes a saved login, for `[URL]` or the server a plain command would use. If `hassette login` made the token, it is revoked too. When the server can't be reached, the login is still deleted, and a warning says that the token still works there.
+
+## `hassette account`
+
+Manages the web UI's account from the server itself. These commands open Hassette's files directly, so they need no login and work whether or not Hassette is running. Run them as the user Hassette runs as, with the same config.
+
+| Command | What it does |
+|---|---|
+| `hassette account create --username <name>` | Creates the account. Fails if there is one. |
+| `hassette account set-password` | Sets a new password and signs out every browser. API tokens keep working. Fails if there is no account. |
+
+Both ask for the password twice, or read it from standard input when there's no terminal, and both print the file they changed.
 
 ## `hassette status`
 
@@ -637,7 +671,6 @@ These flags apply to every command and can go before or after the subcommand nam
 | `--json`          | n/a           | Outputs results as JSON.                                                                       |
 | `--debug`         | n/a           | Shows the full HTTP response on CLI errors.                                                    |
 | `--server-url`    | `-s`          | Base URL of a remote Hassette instance to connect to. See [Discovery Order](configuration.md#discovery-order). |
-| `--token-file`    | n/a           | Path to a file containing the bearer credential to attach. See [Web API Token](configuration.md#web-api-token). |
 | `--no-verify-ssl` | n/a           | Disables TLS certificate verification for the resolved target.                                |
 
 ### --since format { #--since-format }

@@ -45,6 +45,9 @@ ADDON_BACKUP_EXCLUDE = (
     "hassette-state.db",
     "hassette-state.db-wal",
     "hassette-state.db-shm",
+    "hassette-auth.db",
+    "hassette-auth.db-wal",
+    "hassette-auth.db-shm",
     "*/store/store.db",
     "*/store/store.db-wal",
     "*/store/store.db-shm",
@@ -309,9 +312,10 @@ def tag_cache_dir(directory: Path) -> None:
 
 @pytest.fixture
 def data_dir(tmp_path: Path) -> Path:
-    """A data_dir with the state DB, a one-segment and a two-segment store key, and ``hassette.db``."""
+    """A data_dir with the state and account DBs, a one-segment and a two-segment store key, and ``hassette.db``."""
     root = tmp_path / "data"
     create_db(root / "hassette-state.db", rows=1)
+    create_db(root / "hassette-auth.db", rows=5)
     create_db(root / "lights" / "store" / "store.db", rows=2)
     create_db(root / "climate" / "upstairs" / "store" / "store.db", rows=3)
     create_db(root / "hassette.db", rows=4)
@@ -326,7 +330,7 @@ def excluded_from_addon_backup(path: PurePosixPath) -> bool:
 def test_addon_backup_excludes_every_live_owned_file_and_no_snapshot(data_dir: Path) -> None:
     """A live file in a backup can be torn mid-write; a snapshot dropped from one leaves the backup with no state."""
     owned = owned_files_to_snapshot(data_dir)
-    assert len(owned) == 3, "the fixture's state DB and two stores"
+    assert len(owned) == 4, "the fixture's state DB, account DB and two stores"
     host_dir = SUPERVISOR_CONFIG_FOLDER / "data"
 
     for file in owned:
@@ -357,6 +361,7 @@ def test_snapshot_enumerates_the_state_db_and_every_store_at_any_depth(data_dir:
 
     assert {file.live.relative_to(data_dir).as_posix() for file in owned} == {
         "hassette-state.db",
+        "hassette-auth.db",
         "lights/store/store.db",
         "climate/upstairs/store/store.db",
     }
@@ -391,7 +396,7 @@ def test_a_tag_file_without_the_signature_does_not_prune(data_dir: Path) -> None
     assert "lights/store/store.db" in lives
 
 
-def test_restore_recognizes_only_the_two_snapshot_names(data_dir: Path) -> None:
+def test_restore_recognizes_only_known_snapshot_names(data_dir: Path) -> None:
     """An app's own ``*.snapshot.db`` is never restored over its neighbour."""
     (data_dir / "lights" / "store" / "store.snapshot.db").write_bytes(b"snapshot")
     (data_dir / "lights" / "store" / "readings.snapshot.db").write_bytes(b"an app's own file")
@@ -401,6 +406,7 @@ def test_restore_recognizes_only_the_two_snapshot_names(data_dir: Path) -> None:
 
     assert owned == [
         OwnedFile(data_dir / "hassette-state.db", data_dir / "hassette-state.snapshot.db"),
+        OwnedFile(data_dir / "hassette-auth.db", data_dir / "hassette-auth.snapshot.db"),
         OwnedFile(data_dir / "lights" / "store" / "store.db", data_dir / "lights" / "store" / "store.snapshot.db"),
     ]
 
@@ -417,12 +423,13 @@ def test_snapshot_then_restore_brings_back_every_owned_file_and_not_telemetry(
     assert main(["restore", str(data_dir)]) == 0
 
     assert row_count(data_dir / "hassette-state.db") == 1
+    assert row_count(data_dir / "hassette-auth.db") == 5
     assert row_count(data_dir / "lights" / "store" / "store.db") == 2
     assert row_count(data_dir / "climate" / "upstairs" / "store" / "store.db") == 3
     assert not (data_dir / "hassette.db").exists()
     assert not (data_dir / "hassette.snapshot.db").exists()
     out = capsys.readouterr().out
-    assert out.count(": restored from the snapshot taken ") == 3
+    assert out.count(": restored from the snapshot taken ") == 4
 
 
 def test_restore_is_per_file_so_an_interrupted_restore_finishes_on_the_next_start(data_dir: Path) -> None:
@@ -579,7 +586,7 @@ def test_a_store_dir_removed_mid_walk_is_skipped(data_dir: Path, monkeypatch: py
 
     lives = snapshotted_lives(data_dir)
 
-    assert lives == {"hassette-state.db", "climate/upstairs/store/store.db"}
+    assert lives == {"hassette-state.db", "hassette-auth.db", "climate/upstairs/store/store.db"}
 
 
 def test_a_snapshot_time_that_cant_be_read_still_reports_the_restore(

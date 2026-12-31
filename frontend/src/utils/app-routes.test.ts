@@ -26,7 +26,7 @@ describe("usesTimeRange", () => {
 describe("NAV_PAGES", () => {
   it("contains expected top-level pages", () => {
     const labels = NAV_PAGES.map((p) => p.label);
-    expect(labels).toEqual(["Apps", "Logs", "Config", "Diagnostics"]);
+    expect(labels).toEqual(["Apps", "Logs", "Config", "Diagnostics", "Account"]);
   });
 
   it("does not include internal pages", () => {

@@ -24,12 +24,15 @@ from hassette.core.runtime_query_service import WS_CLIENT_QUEUE_MAX, RuntimeQuer
 from hassette.schemas.app_snapshots import AppStatusSnapshot
 from hassette.schemas.ws_queue import WsClientSignal
 from hassette.testing import wait_for
-from hassette.testing.config import TEST_SESSION_TTL, WEB_API_TEST_TOKEN
+from hassette.testing.config import WEB_API_TEST_TOKEN
 from hassette.web.app import create_fastapi_app
-from hassette.web.auth.session import SESSION_COOKIE_NAME, mint_session_cookie
+from hassette.web.auth import REJECTED
+from hassette.web.auth.service import WebAuth
+from hassette.web.auth.session import SESSION_COOKIE_NAME
 from hassette.web.auth.trusted_proxies import resolve_trusted_proxies
 from hassette.web.middleware import FAILED_AUTH_THRESHOLD
 from hassette.web.routes.ws import (
+    WS_POLICY_VIOLATION_CLOSE_CODE,
     WS_TOO_SLOW_CLOSE_REASON,
     WS_TRY_AGAIN_LATER_CLOSE_CODE,
     WsConnectionState,
@@ -39,6 +42,7 @@ from hassette.web.routes.ws import (
 )
 from tests.support.helpers import assert_failed_auth_warn_count, capture_failed_auth_warn
 from tests.support.uvicorn import start_uvicorn_server, stop_uvicorn_server
+from tests.support.web_auth import start_session
 from tests.support.web_manifest_helpers import make_app_instance_info
 from tests.support.web_mocks import create_hassette_stub, create_mock_runtime_query_service
 
@@ -412,7 +416,7 @@ class TestWebSocketEdgeCases:
         assert scope.cancel_called
 
     async def test_unauthorized_connection_is_denied_before_accept(self) -> None:
-        """When `authorize_ws()` returns False, the endpoint sends a 401 denial, counts it, and never accepts.
+        """When `authorize_ws()` rejects, the endpoint sends a 401 denial, counts it, and never accepts.
 
         Fast, mocked unit-level counterpart to
         `TestWebSocketAuthorization.test_unauthenticated_connection_rejected_before_accept`,
@@ -429,7 +433,7 @@ class TestWebSocketEdgeCases:
         mock_ws.client = None
         tracker = mock_ws.app.state.failed_auth = MagicMock()
 
-        with patch("hassette.web.routes.ws.authorize_ws", return_value=False):
+        with patch("hassette.web.routes.ws.authorize_ws", return_value=REJECTED):
             await websocket_endpoint(mock_ws)
 
         [response] = mock_ws.send_denial_response.await_args.args
@@ -455,7 +459,6 @@ def auth_hassette() -> MagicMock:
         auth_enabled=True,
         states={"light.kitchen": {"entity_id": "light.kitchen", "state": "on"}},
     )
-    hassette.config.web_api.session_ttl = TEST_SESSION_TTL
     create_mock_runtime_query_service(hassette)
     return hassette
 
@@ -485,14 +488,14 @@ def serve_ws_app(app: FastAPI) -> Iterator[str]:
 
 
 @pytest.fixture
-def live_auth_server(auth_hassette: MagicMock) -> Iterator[str]:
+def live_auth_server(auth_hassette: MagicMock, web_auth: WebAuth) -> Iterator[str]:
     """A live WS server with auth enabled and no trusted proxies -- every caller needs a credential."""
-    with serve_ws_app(create_fastapi_app(auth_hassette, auth_token=WEB_API_TEST_TOKEN)) as url:
+    with serve_ws_app(create_fastapi_app(auth_hassette, auth=web_auth)) as url:
         yield url
 
 
 @pytest.fixture
-async def live_trusted_peer_server(auth_hassette: MagicMock) -> AsyncIterator[str]:
+async def live_trusted_peer_server(auth_hassette: MagicMock, web_auth: WebAuth) -> AsyncIterator[str]:
     """A live WS server whose `trusted_proxies` matches the loopback test client.
 
     The client dials `ws://127.0.0.1:<port>`, so uvicorn reports `127.0.0.1` as the raw ASGI peer
@@ -504,7 +507,7 @@ async def live_trusted_peer_server(auth_hassette: MagicMock) -> AsyncIterator[st
     directly, so the entry parses the same way it would from operator config.
     """
     trusted = await resolve_trusted_proxies((LOOPBACK_PEER_IP,))
-    app = create_fastapi_app(auth_hassette, auth_token=WEB_API_TEST_TOKEN, trusted_proxies=trusted)
+    app = create_fastapi_app(auth_hassette, auth=web_auth, trusted_proxies=trusted)
     with serve_ws_app(app) as url:
         yield url
 
@@ -542,10 +545,10 @@ class TestWebSocketAuthorization:
         assert json.loads(exc_info.value.response.body)["code"] == ProblemCode.NOT_AUTHENTICATED
 
     async def test_ws_and_http_failures_share_one_failed_auth_count(
-        self, auth_hassette: MagicMock, caplog: pytest.LogCaptureFixture
+        self, auth_hassette: MagicMock, web_auth: WebAuth, caplog: pytest.LogCaptureFixture
     ) -> None:
         """Rejected handshakes count toward the same coalesced WARN as REST's 401s from the same source."""
-        app = create_fastapi_app(auth_hassette, auth_token=WEB_API_TEST_TOKEN)
+        app = create_fastapi_app(auth_hassette, auth=web_auth)
         with serve_ws_app(app) as url, capture_failed_auth_warn(caplog):
             for _ in range(FAILED_AUTH_THRESHOLD - 1):
                 with pytest.raises(websockets.exceptions.InvalidStatus):
@@ -558,8 +561,8 @@ class TestWebSocketAuthorization:
 
         assert_failed_auth_warn_count(caplog, 1)
 
-    async def test_valid_session_cookie_is_accepted(self, live_auth_server: str) -> None:
-        cookie_value = mint_session_cookie(WEB_API_TEST_TOKEN)
+    async def test_valid_session_cookie_is_accepted(self, live_auth_server: str, web_auth: WebAuth) -> None:
+        cookie_value = await start_session(web_auth)
         await assert_connects(live_auth_server, {"Cookie": f"{SESSION_COOKIE_NAME}={cookie_value}"})
 
     async def test_valid_bearer_header_is_accepted(self, live_auth_server: str) -> None:
@@ -690,3 +693,48 @@ class TestNonReadingClientAgainstLiveServer:
         finally:
             client.close()
             stop_uvicorn_server(server, thread)
+
+
+class TestRevokedConnection:
+    """Revoking a token or session closes the connections it opened, against the real backend (spec 193, D14)."""
+
+    async def test_revoking_a_token_closes_only_its_connections(self, live_auth_server: str, web_auth: WebAuth) -> None:
+        cookie = {"Cookie": f"{SESSION_COOKIE_NAME}={await start_session(web_auth)}"}
+        bearer = {"Authorization": f"Bearer {WEB_API_TEST_TOKEN}"}
+        token = await web_auth.store.find_token(WEB_API_TEST_TOKEN)
+        assert token is not None
+
+        async with (
+            websockets.connect(live_auth_server, additional_headers=bearer) as revoked,
+            websockets.connect(live_auth_server, additional_headers=cookie) as kept,
+        ):
+            await revoked.recv()
+            await kept.recv()
+            await wait_for(lambda: len(web_auth.connections.closers) == 2, desc="both connections to be tracked")
+
+            await web_auth.revoke_token(token)
+
+            with pytest.raises(websockets.ConnectionClosed) as exc_info:
+                await asyncio.wait_for(revoked.recv(), timeout=5)
+            assert exc_info.value.rcvd is not None
+            assert exc_info.value.rcvd.code == WS_POLICY_VIOLATION_CLOSE_CODE
+            await kept.send(json.dumps({"type": "ping"}))
+            assert json.loads(await asyncio.wait_for(kept.recv(), timeout=5)) == {"type": "pong"}
+
+    async def test_revoked_during_the_handshake_is_closed_too(self, live_auth_server: str, web_auth: WebAuth) -> None:
+        """The token goes between being accepted and being tracked, when closing its connections finds none."""
+        bearer = {"Authorization": f"Bearer {WEB_API_TEST_TOKEN}"}
+        with patch.object(web_auth.store, "still_valid", AsyncMock(return_value=False)):
+            async with websockets.connect(live_auth_server, additional_headers=bearer) as ws:
+                await ws.recv()
+                with pytest.raises(websockets.ConnectionClosed):
+                    await asyncio.wait_for(ws.recv(), timeout=5)
+
+    async def test_an_unusable_account_database_is_a_503(self, live_auth_server: str, web_auth: WebAuth) -> None:
+        web_auth.store.force_close()
+        bearer = {"Authorization": f"Bearer {WEB_API_TEST_TOKEN}"}
+
+        with pytest.raises(websockets.InvalidStatus) as exc_info:
+            await websockets.connect(live_auth_server, additional_headers=bearer)
+
+        assert exc_info.value.response.status_code == 503

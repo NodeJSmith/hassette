@@ -1,6 +1,6 @@
 /** Typed API endpoint functions for all Hassette REST endpoints. */
 
-import { apiFetch, apiPost, apiPut, BASE_URL } from "./client";
+import { apiDelete, apiFetch, apiPost, apiPut, BASE_URL } from "./client";
 import type { ConfigRecord, SchemaNode } from "./config-view-types";
 import type { components, operations } from "./generated-types";
 
@@ -53,6 +53,10 @@ export type DiagnosticsHistory = components["schemas"]["DiagnosticsHistoryRespon
 export type Freeze = components["schemas"]["Freeze"];
 export type CounterHistory = components["schemas"]["CounterHistoryResponse"];
 export type CounterTotal = components["schemas"]["CounterTotal"];
+export type AuthStatus = components["schemas"]["AuthStatusResponse"];
+export type Account = components["schemas"]["AccountResponse"];
+export type ApiToken = components["schemas"]["ApiTokenInfo"];
+export type CreatedToken = components["schemas"]["CreatedTokenResponse"];
 export type CounterSlice = components["schemas"]["CounterSlice"];
 
 /** App-relative; resolve it with `resolveWsUrl` (`lib/base-path.ts`). */
@@ -255,3 +259,17 @@ export const setDebugCapture = (appKey: string, instanceName: string | undefined
       : `${appPath(appKey)}/instances/${encodeURIComponent(instanceName)}/debug`;
   return apiPut<components["schemas"]["DebugCaptureResponse"]>(path, body);
 };
+
+/** Whether the server has its account. The only one of these that a signed-out browser may ask. */
+export const getAuthStatus = () => apiFetch<AuthStatus>("/auth/status");
+export const createAccount = (body: components["schemas"]["SetupRequest"]) => apiPost("/auth/setup", body);
+export const signIn = (body: components["schemas"]["SessionRequest"]) => apiPost("/auth/session", body);
+export const signOut = () => apiDelete("/auth/session");
+export const getAccount = () => apiFetch<Account>("/auth/account");
+export const changePassword = (body: components["schemas"]["PasswordChangeRequest"]) =>
+  apiPut("/auth/account/password", body);
+export const getApiTokens = () => apiFetch<ApiToken[]>("/auth/tokens");
+export const createApiToken = (name: string) => apiPost<CreatedToken>("/auth/tokens", { name });
+export const revokeApiToken = (id: number) => apiDelete(`/auth/tokens/${id}`);
+/** Gives Home Assistant a new token for the add-on, then revokes the old one. */
+export const replaceAddonToken = () => apiPost("/auth/addon-token/replace");

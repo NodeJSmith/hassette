@@ -302,6 +302,14 @@ def render_detail_dict(data: dict[str, Any], title: str, json_mode: bool, defaul
     _render_detail_panel(data, title, default_keys=default_keys)
 
 
+def report(message: str, data: dict[str, Any], *, json_mode: bool) -> None:
+    """Print what a command did: ``message``, or ``data`` as one JSON document."""
+    if json_mode:
+        _write_json(json.dumps(data, indent=JSON_INDENT))
+    else:
+        stdout_console.print(message, highlight=False, markup=False, soft_wrap=True)
+
+
 def _write_json(document: str) -> None:
     """Write one serialized JSON document to stdout, newline-terminated, and flush."""
     sys.stdout.write(document + "\n")

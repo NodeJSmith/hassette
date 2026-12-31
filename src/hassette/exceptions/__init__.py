@@ -33,7 +33,6 @@ from hassette.exceptions.base import (
     UndefinedUserConfigError,
 )
 from hassette.exceptions.connection import (
-    AuthTokenWriteError,
     CommandNotSentError,
     CommandRejectedError,
     EntityNotFoundError,
@@ -72,6 +71,7 @@ from hassette.exceptions.state import (
     UnableToConvertStateError,
 )
 from hassette.exceptions.storage import (
+    AuthStoreUnavailableError,
     DatabaseUnavailableError,
     InvalidLogCursorError,
     InvalidTimelineCursorError,
@@ -85,7 +85,7 @@ __all__ = [
     "AppBlockedError",
     "AppBootstrapNotReleasedError",
     "AppRemovedError",
-    "AuthTokenWriteError",
+    "AuthStoreUnavailableError",
     "BaseUrlRequiredError",
     "CannotOverrideFinalError",
     "CommandNotSentError",

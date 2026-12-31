@@ -75,6 +75,20 @@ The release notes are on the [GitHub Releases page](https://github.com/NodeJSmit
 
 This page covers recent releases, plus the older changes that still stop a setup from starting. For the full steps of older releases, see [this page as of 0.73.0](https://github.com/NodeJSmith/hassette/blob/v0.73.0/docs/pages/operating/upgrading.md).
 
+## Upgrading to 0.74
+
+### Sign In With an Account Instead of the Token {#account-instead-of-the-token}
+
+The generated token in `.web_api_token` no longer works. You create an account for the web UI, and an API token for each script.
+
+1. Delete these settings, which stop Hassette at startup with the [unknown-key error](#unknown-keys): `auth_token`, `token_file` and `session_ttl` under `[hassette.web_api]`, and `token_file` under `[hassette.cli]`. Delete the matching environment variables too, such as `HASSETTE__WEB_API__AUTH_TOKEN`.
+2. Start Hassette and [create the account](../web-ui/sign-in.md#create-the-account) with the setup code it prints.
+3. On the **Account** page, [create an API token](../web-ui/sign-in.md#api-tokens) for each script. Give one to the Home Assistant integration when it asks to re-authenticate.
+4. For the command line, unset `HASSETTE__CLI__AUTH_TOKEN` if you set it, then run [`hassette login`](../cli/configuration.md#signing-in). A script that used `--token-file` sets `HASSETTE__CLI__AUTH_TOKEN` instead.
+5. Delete the old `.web_api_token` file.
+
+**In the Home Assistant add-on**, the sidebar and a paired integration keep working with no steps. A script that used the add-on's token keeps working until you choose **Replace** on the Account page. To log in through the direct port, [create an account](../getting-started/addon/configuration.md#account-and-api-tokens) from the sidebar first.
+
 ## Upgrading to 0.73
 
 ### Settings to Remove or Rename

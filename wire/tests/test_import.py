@@ -19,6 +19,11 @@ NOT_EXPORTED_NAMES = {
     "LenientValue",
     "LivenessStatus",
     "LOGGER",
+    # Field constraints shared by the auth request models; they show up as the fields of those.
+    "NewPassword",
+    "Password",
+    "TokenName",
+    "Username",
 }
 
 

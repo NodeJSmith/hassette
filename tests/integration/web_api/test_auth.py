@@ -1,29 +1,27 @@
 """Integration tests for the default-deny auth middleware.
 
-Covers the generic deny/exempt/bypass behavior across the endpoint categories the design names
-(mutation endpoints, source-disclosure endpoints, config), the `/api/` prefix scope, sliding
-session-cookie renewal, coalesced failed-auth counting, and the `POST /api/auth/session` login
-exchange itself, reachable with zero prior credential -- plus the full assembled bearer token,
-session cookie, trusted-proxy (peer and hostname), spoofed-header rejection, session TTL, and
-CORS-preflight coverage.
+Covers the generic deny/exempt/bypass behavior across endpoint categories (mutation, source-disclosure, config), the
+`/api/` prefix scope, cookie renewal, coalesced failed-auth counting, and API token, session cookie, trusted-proxy (peer
+and hostname), spoofed-header and CORS-preflight behavior. `test_auth_routes.py` covers the auth routes themselves.
 
-The failed-auth counting test against the login path drives the real `POST /api/auth/session`
-handler with a wrong token to prove the counting *mechanism* (any outgoing 401 from an exempt
-route is counted, not just the middleware's own reject branch) -- the login handler is exempt from
-`DefaultDenyMiddleware`'s default-deny but still issues its own 401 for an invalid token.
+The failed-auth counting test against the login path drives the real `POST /api/auth/session` handler with a wrong
+password to prove the counting *mechanism* (any outgoing 401 from an exempt route is counted, not just the middleware's
+own reject branch).
 """
 
 import logging
-import time
 from typing import Literal
 from unittest.mock import AsyncMock, patch
 
 import pytest
 from httpx2 import ASGITransport, AsyncClient, Response
 
-from hassette.testing.config import TEST_SESSION_TTL, WEB_API_TEST_TOKEN
+from hassette.exceptions.storage import AuthStoreUnavailableError
+from hassette.testing.config import WEB_API_TEST_TOKEN
 from hassette.web.app import create_fastapi_app
-from hassette.web.auth.session import SESSION_COOKIE_NAME, mint_session_cookie, verify_session_cookie
+from hassette.web.auth.service import WebAuth
+from hassette.web.auth.session import SESSION_COOKIE_NAME
+from hassette.web.auth.store import LAST_USED_SAVE_SECONDS, SESSION_LIFETIME_SECONDS
 from hassette.web.auth.trusted_proxies import refresh_trusted_proxies, resolve_trusted_proxies
 from hassette.web.middleware import FAILED_AUTH_THRESHOLD
 from tests.support.helpers import (
@@ -32,6 +30,7 @@ from tests.support.helpers import (
     make_addrinfo,
     patch_loop_getaddrinfo,
 )
+from tests.support.web_auth import patch_now, sign_in_body, start_session
 from tests.support.web_mocks import create_hassette_stub, create_mock_runtime_query_service
 
 from .conftest import APPS_PATH, AUTH_SESSION_PATH, CONFIG_PATH, make_log_record
@@ -57,13 +56,6 @@ _WRONG_TOKEN = "wrong-token"
 """Credential that never matches `WEB_API_TEST_TOKEN`, for every fail-closed assertion."""
 
 
-async def _mint_cookie_at(token: str, seconds_ago: int) -> str:
-    """Mint a session cookie as if it were minted `seconds_ago` seconds in the past."""
-    stale_timestamp = int(time.time()) - seconds_ago
-    with patch("hassette.web.auth.session._current_timestamp", return_value=stale_timestamp):
-        return mint_session_cookie(token)
-
-
 async def _request_from_peer(
     auth_hassette,
     peer: str,
@@ -82,7 +74,7 @@ async def _request_from_peer(
     against it, and issues one `method` request to `path`. Extracted because this exact
     build-app/wrap-transport/open-client/issue-request sequence repeated near-verbatim across the
     trusted-proxy, sliding-renewal, and cookie-secure-flag tests, differing only in the peer IP,
-    the `trusted_proxies`/`auth_token` app kwargs, and the request itself.
+    the `trusted_proxies`/`auth` app kwargs, and the request itself.
 
     `trusted_proxies` takes an already-resolved set (not raw hostnames/IPs) -- resolution differs
     enough across callers (plain IP/CIDR, mocked-DNS hostname, post-refresh) that it stays in each
@@ -99,17 +91,21 @@ async def _request_from_peer(
         return await getattr(client, method)(path, **request_kwargs)
 
 
-async def _trusted_peer_get_config(auth_hassette, headers: dict[str, str] | None = None) -> Response:
-    """`GET /api/config` from a peer inside `trusted_proxies`, against an app with a real token.
+@pytest.fixture
+def trusted_peer_get_config(auth_hassette, web_auth: WebAuth):
+    """`GET /api/config` from a peer inside `trusted_proxies`, against an app that also has a real API token.
 
-    Both halves matter: the peer matches, *and* `auth_token` is configured -- so a request that
-    presents a credential has something real to be validated against, rather than the
-    no-token apps `TestTrustedProxyPeerAuth` builds.
+    Both halves matter: the peer matches, *and* a token exists, so a request that presents a credential has something
+    real to be validated against, rather than the token-less apps `TestTrustedProxyPeerAuth` builds.
     """
-    trusted = await resolve_trusted_proxies((_TRUSTED_PEER_IP,))
-    return await _request_from_peer(
-        auth_hassette, _TRUSTED_PEER_IP, trusted_proxies=trusted, headers=headers, auth_token=WEB_API_TEST_TOKEN
-    )
+
+    async def get(headers: dict[str, str] | None = None) -> Response:
+        trusted = await resolve_trusted_proxies((_TRUSTED_PEER_IP,))
+        return await _request_from_peer(
+            auth_hassette, _TRUSTED_PEER_IP, trusted_proxies=trusted, headers=headers, auth=web_auth
+        )
+
+    return get
 
 
 class TestDefaultDenyNoCredential:
@@ -132,7 +128,7 @@ class TestDefaultDenyNoCredential:
 
 
 class TestExemptRoutes:
-    """The three exemptions bypass the trusted-peer/bearer/cookie checks entirely."""
+    """The exemptions bypass the trusted-peer/bearer/cookie checks entirely."""
 
     async def test_health_live_reachable_with_no_credential(self, auth_client: AsyncClient) -> None:
         resp = await auth_client.get("/api/health/live")
@@ -143,35 +139,12 @@ class TestExemptRoutes:
         assert resp.status_code != 401
 
     async def test_auth_session_reachable_with_no_credential(self, auth_client: AsyncClient) -> None:
-        # A correct-token request with zero prior credential succeeds -- proving the route is
-        # reachable *and* functional, not just "not rejected by the middleware".
-        resp = await auth_client.post(AUTH_SESSION_PATH, json={"token": WEB_API_TEST_TOKEN})
+        resp = await auth_client.post(AUTH_SESSION_PATH, json=sign_in_body())
         assert resp.status_code == 200
         assert SESSION_COOKIE_NAME in resp.cookies
 
-
-class TestAuthSessionRoute:
-    """`POST /api/auth/session` validates the presented token and mints a session cookie."""
-
-    async def test_correct_token_mints_verifiable_cookie(self, auth_client: AsyncClient) -> None:
-        resp = await auth_client.post(AUTH_SESSION_PATH, json={"token": WEB_API_TEST_TOKEN})
-
-        assert resp.status_code == 200
-        cookie_value = resp.cookies.get(SESSION_COOKIE_NAME)
-        assert cookie_value is not None
-        assert verify_session_cookie(cookie_value, WEB_API_TEST_TOKEN, TEST_SESSION_TTL) is not None
-
-    async def test_incorrect_token_returns_401(self, auth_client: AsyncClient) -> None:
-        resp = await auth_client.post(AUTH_SESSION_PATH, json={"token": _WRONG_TOKEN})
-
-        assert resp.status_code == 401
-        assert SESSION_COOKIE_NAME not in resp.cookies
-
-    async def test_minted_cookie_authenticates_subsequent_request(self, auth_client: AsyncClient) -> None:
-        login_resp = await auth_client.post(AUTH_SESSION_PATH, json={"token": WEB_API_TEST_TOKEN})
-        assert login_resp.status_code == 200
-
-        resp = await auth_client.get(CONFIG_PATH)
+    async def test_auth_status_reachable_with_no_credential(self, auth_client: AsyncClient) -> None:
+        resp = await auth_client.get("/api/auth/status")
         assert resp.status_code == 200
 
 
@@ -227,44 +200,76 @@ class TestMiddlewareScope:
 
 
 class TestSlidingRenewal:
-    """A cookie past its half-life is renewed; a fresh one, or a non-cookie credential, is not."""
+    """Each saved use of a session sets its cookie again, so a browser in regular use is never signed out."""
 
-    async def test_stale_cookie_gets_renewed(self, auth_client: AsyncClient) -> None:
-        # Past half of TEST_SESSION_TTL (1800s) but still under the full TTL (3600s).
-        stale_cookie = await _mint_cookie_at(WEB_API_TEST_TOKEN, seconds_ago=2000)
-        auth_client.cookies.set(SESSION_COOKIE_NAME, stale_cookie)
+    async def test_cookie_is_renewed_when_its_use_is_saved(self, auth_client: AsyncClient, web_auth: WebAuth) -> None:
+        with patch_now(offset=-LAST_USED_SAVE_SECONDS):
+            session_id = await start_session(web_auth)
+        auth_client.cookies.set(SESSION_COOKIE_NAME, session_id)
 
-        resp = await auth_client.get(CONFIG_PATH)
+        first = await auth_client.get(CONFIG_PATH)
+        second = await auth_client.get(CONFIG_PATH)
+
+        assert first.cookies.get(SESSION_COOKIE_NAME) == session_id
+        assert f"Max-Age={SESSION_LIFETIME_SECONDS}" in first.headers["set-cookie"]
+        assert "set-cookie" not in second.headers, "used again within the hour"
+
+    async def test_signing_out_is_not_undone_by_a_renewal(self, auth_client: AsyncClient, web_auth: WebAuth) -> None:
+        with patch_now(offset=-LAST_USED_SAVE_SECONDS):
+            session_id = await start_session(web_auth)
+        auth_client.cookies.set(SESSION_COOKIE_NAME, session_id)
+
+        resp = await auth_client.delete(AUTH_SESSION_PATH)
+
+        assert resp.headers.get_list("set-cookie") == [resp.headers["set-cookie"]]
+        assert "Max-Age=0" in resp.headers["set-cookie"]
+
+    async def test_a_use_that_cannot_be_saved_still_gets_in(self, auth_client: AsyncClient, web_auth: WebAuth) -> None:
+        with patch_now(offset=-LAST_USED_SAVE_SECONDS):
+            session_id = await start_session(web_auth)
+        auth_client.cookies.set(SESSION_COOKIE_NAME, session_id)
+
+        with patch.object(web_auth.store, "write", side_effect=AuthStoreUnavailableError("disk full")):
+            resp = await auth_client.get(CONFIG_PATH)
 
         assert resp.status_code == 200
-        new_value = resp.cookies.get(SESSION_COOKIE_NAME)
-        assert new_value is not None
-        assert new_value != stale_cookie
-        assert verify_session_cookie(new_value, WEB_API_TEST_TOKEN, TEST_SESSION_TTL) is not None
+        assert "set-cookie" not in resp.headers
 
-    async def test_fresh_cookie_is_not_renewed(self, auth_client: AsyncClient) -> None:
-        fresh_cookie = await _mint_cookie_at(WEB_API_TEST_TOKEN, seconds_ago=10)
-        auth_client.cookies.set(SESSION_COOKIE_NAME, fresh_cookie)
-
-        resp = await auth_client.get(CONFIG_PATH)
-
-        assert resp.status_code == 200
-        assert resp.cookies.get(SESSION_COOKIE_NAME) is None
-
-    async def test_bearer_authenticated_request_is_not_renewed(self, auth_client: AsyncClient) -> None:
+    async def test_bearer_authenticated_request_sets_no_cookie(self, auth_client: AsyncClient) -> None:
         resp = await auth_client.get(CONFIG_PATH, headers={"Authorization": f"Bearer {WEB_API_TEST_TOKEN}"})
 
         assert resp.status_code == 200
-        assert resp.cookies.get(SESSION_COOKIE_NAME) is None
+        assert "set-cookie" not in resp.headers
 
-    async def test_trusted_proxy_authenticated_request_is_not_renewed(self, auth_hassette) -> None:
-        trusted = await resolve_trusted_proxies((_TRUSTED_PEER_IP,))
-        resp = await _request_from_peer(
-            auth_hassette, _TRUSTED_PEER_IP, trusted_proxies=trusted, auth_token=WEB_API_TEST_TOKEN
-        )
 
-        assert resp.status_code == 200
-        assert resp.cookies.get(SESSION_COOKIE_NAME) is None
+class TestUnusableAccountDatabase:
+    """A credential the store can't check gets a 503, which the Home Assistant integration recovers from by itself.
+
+    A 401 would make it stop polling and ask the user for a new token.
+    """
+
+    @pytest.fixture
+    def broken_client(self, auth_client: AsyncClient, web_auth: WebAuth) -> AsyncClient:
+        web_auth.store.force_close()
+        return auth_client
+
+    async def test_api_token_gets_a_503(self, broken_client: AsyncClient) -> None:
+        resp = await broken_client.get(CONFIG_PATH, headers={"Authorization": f"Bearer {WEB_API_TEST_TOKEN}"})
+        assert (resp.status_code, resp.json()["code"]) == (503, "auth_store_unavailable")
+
+    async def test_session_gets_a_503(self, broken_client: AsyncClient) -> None:
+        broken_client.cookies.set(SESSION_COOKIE_NAME, "whatever")
+        resp = await broken_client.get(CONFIG_PATH)
+        assert (resp.status_code, resp.json()["code"]) == (503, "auth_store_unavailable")
+
+    async def test_signing_in_and_status_get_a_503(self, broken_client: AsyncClient) -> None:
+        signed_in = await broken_client.post(AUTH_SESSION_PATH, json=sign_in_body())
+        status = await broken_client.get("/api/auth/status")
+        assert (signed_in.status_code, status.status_code) == (503, 503)
+
+    async def test_trusted_proxy_still_gets_in(self, trusted_peer_get_config, web_auth: WebAuth) -> None:
+        web_auth.store.force_close()
+        assert (await trusted_peer_get_config()).status_code == 200
 
 
 class TestFailedAuthCounting:
@@ -283,23 +288,23 @@ class TestFailedAuthCounting:
         assert_failed_auth_warn_count(caplog, 1)
 
     async def test_burst_against_login_route_produces_one_coalesced_warn(
-        self, auth_hassette, caplog: pytest.LogCaptureFixture
+        self, auth_hassette, caplog: pytest.LogCaptureFixture, web_auth: WebAuth
     ) -> None:
         """The counter keys off the outgoing 401, not off this middleware's own reject branch --
         an exempt route's own handler-issued 401 must be counted by the same rule.
 
         `POST /api/auth/session` is exempt from `DefaultDenyMiddleware`'s default-deny (it must be
-        reachable with zero prior credential), so this drives the real handler with a wrong token --
+        reachable with zero prior credential), so this drives the real handler with a wrong password --
         it rejects with its own 401 rather than the middleware's -- to prove the counting mechanism
         applies there too.
         """
-        app = create_fastapi_app(auth_hassette, auth_token=WEB_API_TEST_TOKEN)
+        app = create_fastapi_app(auth_hassette, auth=web_auth)
 
         transport = ASGITransport(app=app)
         with capture_failed_auth_warn(caplog):
             async with AsyncClient(transport=transport, base_url="http://test") as client:
                 for _ in range(FAILED_AUTH_THRESHOLD):
-                    resp = await client.post(AUTH_SESSION_PATH, json={"token": _WRONG_TOKEN})
+                    resp = await client.post(AUTH_SESSION_PATH, json=sign_in_body("wrong"))
                     assert resp.status_code == 401
 
         assert_failed_auth_warn_count(caplog, 1)
@@ -314,14 +319,13 @@ class TestMutationSuccessLogging:
     def mutation_hassette(self):
         """`auth_enabled=True` plus `app_action_mocks=True` so start/stop/reload succeed."""
         hassette = create_hassette_stub(auth_enabled=True, app_action_mocks=True)
-        hassette.config.web_api.session_ttl = TEST_SESSION_TTL
         create_mock_runtime_query_service(hassette)
         return hassette
 
     async def test_start_app_logs_action_and_source_ip(
-        self, mutation_hassette, caplog: pytest.LogCaptureFixture
+        self, mutation_hassette, caplog: pytest.LogCaptureFixture, web_auth: WebAuth
     ) -> None:
-        app = create_fastapi_app(mutation_hassette, auth_token=WEB_API_TEST_TOKEN)
+        app = create_fastapi_app(mutation_hassette, auth=web_auth)
         transport = ASGITransport(app=app, client=(_MUTATION_PEER_IP, _FAKE_CLIENT_PORT))
 
         with caplog.at_level(logging.INFO, logger="hassette.web.routes.apps"):
@@ -351,9 +355,9 @@ class TestMutationSuccessLogging:
                 assert any("Started app my_app" in m and _MUTATION_PEER_IP in m for m in messages)
 
     async def test_log_level_change_logs_action_and_source_ip(
-        self, mutation_hassette, caplog: pytest.LogCaptureFixture
+        self, mutation_hassette, caplog: pytest.LogCaptureFixture, web_auth: WebAuth
     ) -> None:
-        app = create_fastapi_app(mutation_hassette, auth_token=WEB_API_TEST_TOKEN)
+        app = create_fastapi_app(mutation_hassette, auth=web_auth)
         transport = ASGITransport(app=app, client=(_UNTRUSTED_PEER_IP, _FAKE_CLIENT_PORT))
 
         with caplog.at_level(logging.INFO, logger="hassette.web.routes.logs"):
@@ -390,23 +394,30 @@ class TestBearerTokenAuth:
 
 
 class TestSessionCookieAuth:
-    """A correct session cookie, minted directly (not via the login route), authenticates a
-    gated route.
-    """
+    """A session cookie authenticates a gated route until 30 days after its last use."""
 
-    async def test_correct_cookie_returns_200(self, auth_client: AsyncClient) -> None:
-        cookie_value = mint_session_cookie(WEB_API_TEST_TOKEN)
-        auth_client.cookies.set(SESSION_COOKIE_NAME, cookie_value)
+    @pytest.mark.parametrize(
+        ("age", "status"),
+        [(0, 200), (SESSION_LIFETIME_SECONDS - 60, 200), (SESSION_LIFETIME_SECONDS + 60, 401)],
+        ids=["new", "nearly-expired", "expired"],
+    )
+    async def test_session_age(self, auth_client: AsyncClient, web_auth: WebAuth, age: int, status: int) -> None:
+        with patch_now(offset=-age):
+            session_id = await start_session(web_auth)
+        auth_client.cookies.set(SESSION_COOKIE_NAME, session_id)
 
-        resp = await auth_client.get(CONFIG_PATH)
+        assert (await auth_client.get(CONFIG_PATH)).status_code == status
 
-        assert resp.status_code == 200
+    async def test_an_api_token_is_not_a_session_cookie(self, auth_client: AsyncClient) -> None:
+        auth_client.cookies.set(SESSION_COOKIE_NAME, WEB_API_TEST_TOKEN)
+
+        assert (await auth_client.get(CONFIG_PATH)).status_code == 401
 
 
 class TestTrustedProxyPeerAuth:
     """A request whose ASGI peer matches a `trusted_proxies` IP or CIDR entry is authenticated
-    with no credential at all. No `auth_token` is configured on these apps -- the whole point
-    is that the trusted-peer path never needs one.
+    with no credential at all. These apps have no account database -- the whole point is that the
+    trusted-peer path never needs one.
     """
 
     async def test_ip_entry_peer_returns_200_with_no_credential(self, auth_hassette) -> None:
@@ -439,44 +450,46 @@ class TestPresentedCredentialPrecedence:
     match short-circuits before the token is ever compared.
     """
 
-    async def test_correct_bearer_token_from_trusted_peer_returns_200(self, auth_hassette) -> None:
-        resp = await _trusted_peer_get_config(auth_hassette, headers={"Authorization": f"Bearer {WEB_API_TEST_TOKEN}"})
+    async def test_correct_bearer_token_from_trusted_peer_returns_200(self, trusted_peer_get_config) -> None:
+        resp = await trusted_peer_get_config(headers={"Authorization": f"Bearer {WEB_API_TEST_TOKEN}"})
 
         assert resp.status_code == 200
 
-    async def test_wrong_bearer_token_from_trusted_peer_returns_401(self, auth_hassette) -> None:
-        resp = await _trusted_peer_get_config(auth_hassette, headers={"Authorization": f"Bearer {_WRONG_TOKEN}"})
+    async def test_wrong_bearer_token_from_trusted_peer_returns_401(self, trusted_peer_get_config) -> None:
+        resp = await trusted_peer_get_config(headers={"Authorization": f"Bearer {_WRONG_TOKEN}"})
 
         assert resp.status_code == 401
 
-    async def test_unrecognized_scheme_from_trusted_peer_returns_401(self, auth_hassette) -> None:
+    async def test_unrecognized_scheme_from_trusted_peer_returns_401(self, trusted_peer_get_config) -> None:
         """A malformed header fails closed too, not just a wrong token: a surprising 401 to a
         misconfigured client beats a bypass a trusted peer could exploit.
         """
-        resp = await _trusted_peer_get_config(auth_hassette, headers={"Authorization": f"Basic {WEB_API_TEST_TOKEN}"})
+        resp = await trusted_peer_get_config(headers={"Authorization": f"Basic {WEB_API_TEST_TOKEN}"})
 
         assert resp.status_code == 401
 
-    async def test_empty_bearer_value_from_trusted_peer_returns_401(self, auth_hassette) -> None:
-        resp = await _trusted_peer_get_config(auth_hassette, headers={"Authorization": "Bearer "})
+    async def test_empty_bearer_value_from_trusted_peer_returns_401(self, trusted_peer_get_config) -> None:
+        resp = await trusted_peer_get_config(headers={"Authorization": "Bearer "})
 
         assert resp.status_code == 401
 
-    async def test_no_authorization_header_from_trusted_peer_returns_200(self, auth_hassette) -> None:
+    async def test_no_authorization_header_from_trusted_peer_returns_200(self, trusted_peer_get_config) -> None:
         """The existing no-credential peer-trust path is untouched -- this is what keeps a browser
         behind a forward-auth proxy from having to pass Hassette's own login screen as well.
         """
-        resp = await _trusted_peer_get_config(auth_hassette)
+        resp = await trusted_peer_get_config()
 
         assert resp.status_code == 200
 
-    async def test_wrong_bearer_token_does_not_fall_back_to_valid_cookie(self, auth_client: AsyncClient) -> None:
+    async def test_wrong_bearer_token_does_not_fall_back_to_valid_cookie(
+        self, auth_client: AsyncClient, web_auth: WebAuth
+    ) -> None:
         """A presented header is authoritative over a valid session cookie too, not only over peer
         trust. Browsers never send `Authorization` unprompted, so this combination only arises from
         a deliberate client -- and a deliberate client sending a bad token should be told, not
         silently authenticated by a leftover cookie.
         """
-        auth_client.cookies.set(SESSION_COOKIE_NAME, mint_session_cookie(WEB_API_TEST_TOKEN))
+        auth_client.cookies.set(SESSION_COOKIE_NAME, await start_session(web_auth))
 
         resp = await auth_client.get(CONFIG_PATH, headers={"Authorization": f"Bearer {_WRONG_TOKEN}"})
 
@@ -531,28 +544,6 @@ class TestSpoofedForwardedForRejected:
         assert resp.status_code == 401
 
 
-class TestSessionCookieTtlIntegration:
-    """A cookie minted more than `session_ttl` seconds ago is rejected on the next request; one
-    minted within the TTL is accepted.
-    """
-
-    async def test_cookie_past_full_ttl_returns_401(self, auth_client: AsyncClient) -> None:
-        expired_cookie = await _mint_cookie_at(WEB_API_TEST_TOKEN, seconds_ago=TEST_SESSION_TTL + 100)
-        auth_client.cookies.set(SESSION_COOKIE_NAME, expired_cookie)
-
-        resp = await auth_client.get(CONFIG_PATH)
-
-        assert resp.status_code == 401
-
-    async def test_cookie_within_ttl_returns_200(self, auth_client: AsyncClient) -> None:
-        fresh_cookie = await _mint_cookie_at(WEB_API_TEST_TOKEN, seconds_ago=100)
-        auth_client.cookies.set(SESSION_COOKIE_NAME, fresh_cookie)
-
-        resp = await auth_client.get(CONFIG_PATH)
-
-        assert resp.status_code == 200
-
-
 class TestCookieSecureFlag:
     """A trusted peer with `X-Forwarded-Proto: https` gets a `Secure`-flagged cookie from
     `POST /api/auth/session`; a non-trusted peer with the same spoofed header does not.
@@ -567,16 +558,18 @@ class TestCookieSecureFlag:
             pytest.param(_UNTRUSTED_PEER_IP, False, id="untrusted-peer-ignores-spoofed-header"),
         ],
     )
-    async def test_secure_flag_set_only_for_trusted_peer(self, auth_hassette, peer: str, expect_secure: bool) -> None:
+    async def test_secure_flag_set_only_for_trusted_peer(
+        self, auth_hassette, peer: str, expect_secure: bool, web_auth: WebAuth
+    ) -> None:
         trusted = await resolve_trusted_proxies((_TRUSTED_PEER_IP,))
         resp = await _request_from_peer(
             auth_hassette,
             peer,
             trusted_proxies=trusted,
-            auth_token=WEB_API_TEST_TOKEN,
+            auth=web_auth,
             method="post",
             path=AUTH_SESSION_PATH,
-            json={"token": WEB_API_TEST_TOKEN},
+            json=sign_in_body(),
             headers={"X-Forwarded-Proto": "https"},
         )
 

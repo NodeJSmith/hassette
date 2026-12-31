@@ -12,16 +12,11 @@ from http import HTTPStatus
 from typing import Any, NoReturn
 
 import httpx2 as httpx
+from hassette_wire import ProblemCode
 from rich.markup import escape
 
 import hassette.cli.output as cli_output
-from hassette.cli.target import (
-    CLI_AUTH_TOKEN_ENV,
-    SOURCE_CLI_TOKEN_FILE,
-    SOURCE_TOKEN_FILE_FLAG,
-    credential_source_names,
-)
-from hassette.web.auth.tokens import TOKEN_FILENAME
+from hassette.cli.target import CLI_AUTH_TOKEN_ENV, credential_source_names
 
 EXIT_FAILURE = 1
 """Exit code for an HTTP error, a malformed response, or a usage error."""
@@ -29,22 +24,12 @@ EXIT_FAILURE = 1
 EXIT_NETWORK_ERROR = 2
 """Exit code when the server could not be reached at all."""
 
-CLI_AUTH_DOCS_URL = "https://hassette.readthedocs.io/en/stable/pages/cli/configuration/#web-api-token"
-"""Where an operator hitting a 401 goes next. The web API credential is a separate concept from
-the Home Assistant long-lived token, and nothing in a 401 hints that a second token even exists
-unless the message says so."""
+CLI_AUTH_DOCS_URL = "https://hassette.readthedocs.io/en/stable/pages/cli/configuration/#signing-in"
+"""Where an operator hitting a 401 goes next. Signing in to Hassette is separate from the Home Assistant
+long-lived token, and nothing in a 401 hints at that unless the message says so."""
 
-CLI_AUTH_REMEDIES = f"{SOURCE_TOKEN_FILE_FLAG}, {SOURCE_CLI_TOKEN_FILE}, or {CLI_AUTH_TOKEN_ENV}"
-"""The credential-supplying knobs that apply to any target, loopback or not.
-
-Built from the same identifiers the resolvers use so a renamed setting cannot leave this
-remedy naming a knob that no longer exists."""
-
-SERVER_TOKEN_LOCATION = f"<data_dir>/{TOKEN_FILENAME} on the server's host (or web_api.token_file, if set)"
-"""Where a server keeps the token it generated, as a template rather than a resolved path.
-
-The CLI never reads that file itself, because this machine's ``data_dir`` need not be the
-target server's (a Docker container has its own), so resolving it here would name the wrong file."""
+CLI_AUTH_REMEDIES = f"run `hassette login`, or set {CLI_AUTH_TOKEN_ENV} to an API token from the web UI's Account page"
+"""How to give the CLI a credential that the target accepts."""
 
 
 @dataclass(frozen=True)
@@ -57,8 +42,8 @@ class ErrorContext:
         display_url: The target URL as shown to the operator.
         is_loopback: The target is on this machine; suppresses the ``Target:`` line and selects
             the 401 wording.
-        insecure_from_config: TLS verification is off because of ``cli.verify_ssl`` in config,
-            not an explicit flag on this invocation — a silent, durable opt-out worth warning about.
+        insecure_source: What turned TLS verification off, when it wasn't an explicit flag on this
+            invocation — a silent, durable opt-out worth warning about. ``None`` otherwise.
         credential_source_label: Where the attached credential came from, or ``None`` when no
             credential was attached.
     """
@@ -67,14 +52,14 @@ class ErrorContext:
     debug_mode: bool
     display_url: str
     is_loopback: bool
-    insecure_from_config: bool
+    insecure_source: str | None
     credential_source_label: str | None
 
     def print_tls_warning(self) -> None:
         """Print the "TLS verification is disabled" warning for the current ``display_url``."""
         cli_output.stderr_console.print(
             f"[bold yellow]Warning:[/bold yellow] TLS verification is disabled for {self.display_url} "
-            "(cli.verify_ssl = false in config).",
+            f"({self.insecure_source}).",
             highlight=False,
         )
 
@@ -88,8 +73,8 @@ class ErrorContext:
         Two branches, in the order they are tested:
 
         - a credential resolved: names the source and says it was rejected
-        - none resolved: lists the chain that came up empty and says where the server keeps its
-          token; a remote target also gets the remote-side ``trusted_proxies`` remedy
+        - none resolved: lists the chain that came up empty; a remote target also gets the
+          remote-side ``trusted_proxies`` remedy
 
         Returns:
             The parenthetical appended to the server's own 401 detail.
@@ -99,14 +84,14 @@ class ErrorContext:
             # remedy is the same either way. The proxy clause is remote-only on noise grounds,
             # not because loopback rules a proxy out — a local forward-auth gateway on a
             # loopback port is possible, but it is rare next to the dominant local case (a
-            # stale or wrong instance token), and the sentence above stays true either way
+            # revoked or wrong instance token), and the sentence above stays true either way
             # since it never claims Hassette itself was the rejecter.
             # Joined rather than concatenated so the spacing between clauses is visible in the
             # source: with += the correct output depends on every fragment carrying a trailing
             # space, which nothing in the code signals and a formatter could silently strip.
             sentences = [
                 f"the credential sent came from {self.credential_source_label}, and it was rejected.",
-                f"Point the CLI at the target's own credential with {CLI_AUTH_REMEDIES}.",
+                f"It may have been revoked, or belong to another server. To fix it, {CLI_AUTH_REMEDIES}.",
             ]
             if not self.is_loopback:
                 sentences.append(
@@ -116,18 +101,11 @@ class ErrorContext:
             sentences.append(f"See {CLI_AUTH_DOCS_URL}")
             return " ".join(sentences)
         # Nothing resolved — distinguish this from "token was wrong" so the operator isn't left
-        # guessing why an unauthenticated request failed. Phrased as an outcome rather than a
-        # claim about configuration: a configured cli.token_file that is missing, unreadable, or
-        # empty falls through to the next source silently, so "unset" and "configured but
-        # unusable" are indistinguishable from here.
+        # guessing why an unauthenticated request failed.
         sentences = [
-            f"no credential was attached — none of the CLI's credential sources ({credential_source_names()}) "
-            "resolved to a usable value. If one of those is configured, check that the file exists, "
-            "is readable, and is not empty.",
-            f"The server keeps its token in {SERVER_TOKEN_LOCATION}; point {SOURCE_CLI_TOKEN_FILE} at that "
-            f"file, or put its contents in {CLI_AUTH_TOKEN_ENV}.",
-            "A server with web_api.auth_token set never writes that file; put the configured value in "
-            f"{CLI_AUTH_TOKEN_ENV} instead.",
+            f"no credential was sent: none of the CLI's credential sources ({credential_source_names()}) has one for "
+            "this server.",
+            f"To sign in, {CLI_AUTH_REMEDIES}.",
         ]
         if not self.is_loopback:
             sentences.append(
@@ -140,15 +118,18 @@ class ErrorContext:
     def handle_http_error(self, response: httpx.Response) -> NoReturn:
         """Print HTTP error and exit with code 1."""
         outcomes = None
+        code = None
         try:
             problem = response.json()
             detail = problem.get("detail") or response.text
             # An app action's problem body names what it did to each instance; --json passes that through.
             outcomes = problem.get("outcomes")
+            code = problem.get("code")
         except (ValueError, AttributeError):
             detail = response.text
 
-        if response.status_code == HTTPStatus.UNAUTHORIZED:
+        # A wrong password at `hassette login` is a 401 too, but says so itself.
+        if response.status_code == HTTPStatus.UNAUTHORIZED and code != ProblemCode.INVALID_CREDENTIALS:
             detail = f"{detail} ({self.auth_failure_hint()})"
         elif 300 <= response.status_code < 400:
             detail = (
@@ -263,7 +244,7 @@ class ErrorContext:
         single source of truth.
         """
         target = self.display_url if not self.is_loopback else None
-        tls_verified = False if self.insecure_from_config else None
+        tls_verified = False if self.insecure_source is not None else None
         return target, tls_verified
 
 
@@ -280,7 +261,7 @@ def emit_usage_error(message: str, *, json_mode: bool = False) -> NoReturn:
     if json_mode:
         _write_json_error(None, message)
     else:
-        # escape(): a usage error interpolates values the operator controls — a --token-file
+        # escape(): a usage error interpolates values the operator controls — a file
         # path, an --app key, an --instance name. Rich reads square brackets as markup, so an
         # unescaped "[/bold]" in any of them raises MarkupError instead of printing the error.
         cli_output.stderr_console.print(f"[bold red]Usage error:[/bold red] {escape(message)}", highlight=False)

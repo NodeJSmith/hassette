@@ -29,7 +29,16 @@ PROBLEM_MEDIA_TYPE = "application/problem+json"
 
 GENERIC_CODES: frozenset[ProblemCode] = frozenset(
     {
-        ProblemCode.INVALID_TOKEN,
+        ProblemCode.INVALID_CREDENTIALS,
+        ProblemCode.INVALID_SETUP_CODE,
+        ProblemCode.SIGN_IN_PAUSED,
+        ProblemCode.ACCOUNT_EXISTS,
+        ProblemCode.NO_ACCOUNT,
+        ProblemCode.API_TOKEN_NOT_ALLOWED,
+        ProblemCode.API_TOKEN_NOT_FOUND,
+        ProblemCode.ADDON_TOKEN_NOT_REVOCABLE,
+        ProblemCode.ADDON_ANNOUNCE_FAILED,
+        ProblemCode.AUTH_STORE_UNAVAILABLE,
         ProblemCode.NOT_AUTHENTICATED,
         ProblemCode.VALIDATION_FAILED,
         ProblemCode.BODY_TOO_LARGE,

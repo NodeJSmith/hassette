@@ -30,7 +30,6 @@ class TestCLIContextDefaults:
         assert ctx.json_mode is False
         assert ctx.debug_mode is False
         assert ctx.server_url is None
-        assert ctx.token_file is None
         assert ctx.verify_ssl is None
 
 

@@ -94,7 +94,7 @@ Most of what you know carries over: `listen_state` becomes `self.bus.on_state_ch
 
 ## Web UI
 
-The web UI runs by default at `http://<host>:8126/` (`http://localhost:8126/` on the machine running Hassette). It shows each app's status and health, the history of every handler and scheduled job down to single executions, live logs, and the resolved configuration. You can start, stop and reload apps and trigger jobs from it. It's protected by a token Hassette generates on first start; the [Web UI docs](https://hassette.readthedocs.io/en/stable/pages/web-ui/) show where to find it.
+The web UI runs by default at `http://<host>:8126/` (`http://localhost:8126/` on the machine running Hassette). It shows each app's status and health, the history of every handler and scheduled job down to single executions, live logs, and the resolved configuration. You can start, stop and reload apps and trigger jobs from it. You create a username and password on the first visit, and API tokens for scripts after that; the [sign-in docs](https://hassette.readthedocs.io/en/stable/pages/web-ui/sign-in/) cover both.
 
 <p align="center">
   <img src="https://raw.githubusercontent.com/NodeJSmith/hassette/main/docs/_static/web_ui_apps.png" alt="Hassette Web UI — Apps page" />

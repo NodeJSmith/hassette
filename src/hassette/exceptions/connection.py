@@ -1,7 +1,5 @@
 """Errors from talking to Home Assistant over the WebSocket and REST APIs, and from Hassette's web API server."""
 
-from pathlib import Path
-
 from hassette.exceptions.base import HassetteError
 
 WS_NOT_CONNECTED_MESSAGE = "WebSocket connection is not established"
@@ -116,25 +114,6 @@ class InvalidAuthError(HassetteError):
     """
 
     suggestion = "Verify your long-lived access token in Home Assistant under Profile -> Security."
-
-
-class AuthTokenWriteError(HassetteError):
-    """Raised when a freshly generated web API auth token could not be persisted to disk.
-
-    Deliberately a plain :class:`HassetteError`, not :class:`FatalError` — an auth failure must not crash
-    ``WebApiService``. Startup fails loudly here rather than silently falling back to an ephemeral in-memory token:
-    every process restart would otherwise mint a fresh token and invalidate whatever credential the operator was just
-    given.
-
-    Attributes:
-        path: The token file path that could not be written.
-        original_error: The underlying ``OSError`` that caused the failure.
-    """
-
-    def __init__(self, path: Path, original_error: OSError) -> None:
-        self.path = path
-        self.original_error = original_error
-        super().__init__(f"Could not write web API auth token to {path}: {original_error}")
 
 
 class TrustedProxyConfigError(HassetteError):

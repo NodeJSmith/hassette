@@ -11,7 +11,6 @@ Wraps ``httpx2.Client`` (synchronous) with:
 
 import json
 from http import HTTPStatus
-from pathlib import Path
 from typing import Any, Literal, NoReturn, TypeVar, overload
 from urllib.parse import quote
 
@@ -22,6 +21,7 @@ from hassette_wire import (
     AppAction,
     AppInstance,
     AppListResponse,
+    ProblemCode,
     ReloadRequest,
     ReloadResponse,
 )
@@ -31,7 +31,7 @@ from rich.markup import escape
 import hassette.cli.output as cli_output
 from hassette.cli.client_errors import ErrorContext, emit_usage_error
 from hassette.cli.context import CLIContext
-from hassette.cli.target import resolve_cli_auth_token, resolve_server_target
+from hassette.cli.target import Connection, resolve_connection
 from hassette.config.config import HassetteConfig
 from hassette.config.state import describe_rejection
 from hassette.exceptions import ConfigError, FatalError
@@ -111,11 +111,11 @@ class HassetteCLIClient:
         timeout: float = DEFAULT_TIMEOUT,
         *,
         server_url_flag: str | None = None,
-        token_file_flag: Path | None = None,
         verify_ssl_flag: bool | None = None,
+        connection: Connection | None = None,
     ) -> None:
         # Set before any resolution runs so a FatalError raised below (bad --server-url,
-        # unreadable --token-file, a non-header-safe credential) renders via error_usage()
+        # damaged saved logins, a non-header-safe credential) renders via error_usage()
         # in the right format instead of a bare traceback.
         self.json_mode = json_mode
         self.debug_mode = debug_mode
@@ -123,10 +123,12 @@ class HassetteCLIClient:
         self._success_echoed = False
 
         try:
-            target = resolve_server_target(config, server_url_flag=server_url_flag, verify_ssl_flag=verify_ssl_flag)
-            credential = resolve_cli_auth_token(config, target, token_file_flag=token_file_flag)
+            connection = connection or resolve_connection(
+                config, server_url_flag=server_url_flag, verify_ssl_flag=verify_ssl_flag
+            )
         except FatalError as exc:
             self.error_usage(str(exc))
+        target, credential = connection.target, connection.credential
 
         self.base_url = target.base_url
         self.display_url = target.display_url
@@ -136,10 +138,7 @@ class HassetteCLIClient:
             debug_mode=debug_mode,
             display_url=target.display_url,
             is_loopback=target.is_loopback,
-            # verify_ssl ended up False without an explicit --no-verify-ssl/--verify-ssl flag on
-            # this invocation, so it came from cli.verify_ssl in config — a silent, durable
-            # opt-out rather than a conscious per-invocation choice.
-            insecure_from_config=not target.verify_ssl and verify_ssl_flag is None,
+            insecure_source=connection.insecure_source,
             credential_source_label=credential.source if credential is not None else None,
         )
         headers = {"Authorization": f"Bearer {credential.token}"} if credential is not None else {}
@@ -150,21 +149,6 @@ class HassetteCLIClient:
     def close(self) -> None:
         """Close the underlying HTTP client and release its pooled connections."""
         self._client.close()
-
-    @overload
-    def get(
-        self, path: str, model: type[dict], params: dict[str, Any] | None = None, *, tolerate_503: bool = False
-    ) -> dict[str, Any]: ...
-
-    @overload
-    def get(
-        self, path: str, model: type[list], params: dict[str, Any] | None = None, *, tolerate_503: bool = False
-    ) -> list[Any]: ...
-
-    @overload
-    def get(
-        self, path: str, model: type[T], params: dict[str, Any] | None = None, *, tolerate_503: bool = False
-    ) -> T: ...
 
     def _send(
         self,
@@ -201,6 +185,21 @@ class HassetteCLIClient:
         except httpx.RequestError as exc:
             self.errors.handle_network_error(f"Network error: {exc}")
         return response
+
+    @overload
+    def get(
+        self, path: str, model: type[dict], params: dict[str, Any] | None = None, *, tolerate_503: bool = False
+    ) -> dict[str, Any]: ...
+
+    @overload
+    def get(
+        self, path: str, model: type[list], params: dict[str, Any] | None = None, *, tolerate_503: bool = False
+    ) -> list[Any]: ...
+
+    @overload
+    def get(
+        self, path: str, model: type[T], params: dict[str, Any] | None = None, *, tolerate_503: bool = False
+    ) -> T: ...
 
     def get(
         self,
@@ -264,15 +263,15 @@ class HassetteCLIClient:
             # the parse exception propagate as a raw traceback.
             self.errors.handle_malformed_response(response, exc)
 
-    def post(self, path: str, model: type[M], *, timeout_hint: str = "") -> M:
+    def post(self, path: str, model: type[M], *, body: BaseModel | None = None, timeout_hint: str = "") -> M:
         """Perform a POST request to a mutation endpoint, deserialize, and handle errors.
 
-        For routes that take no request body or query params (one app's start/stop/reload,
-        job trigger) and respond with a single wire model on success.
+        For routes that take no query params and respond with a single wire model on success.
 
         Args:
             path: API path of the mutation endpoint, relative to the resolved server URL.
             model: The wire model the endpoint returns on success.
+            body: The request body, sent as JSON; none for most routes.
             timeout_hint: Added to the error when the request times out.
 
         Raises:
@@ -280,7 +279,7 @@ class HassetteCLIClient:
                 successful-looking response whose body is not valid JSON or doesn't match
                 ``model`` (code 1).
         """
-        return self._parse_mutation(self._send("POST", path, timeout_hint=timeout_hint), model)
+        return self._parse_mutation(self._send("POST", path, body=body, timeout_hint=timeout_hint), model)
 
     def put(self, path: str, model: type[M], body: BaseModel) -> M:
         """Perform a PUT request that sets a state, deserialize, and handle errors like :meth:`post`.
@@ -291,6 +290,27 @@ class HassetteCLIClient:
             body: The request body, sent as JSON.
         """
         return self._parse_mutation(self._send("PUT", path, body=body), model)
+
+    def try_delete(self, path: str) -> str | None:
+        """Best-effort DELETE that never exits. Returns why it failed, or ``None`` when it worked."""
+        try:
+            response = self._client.delete(path, timeout=self.timeout)
+        except httpx.RequestError as exc:
+            return f"request failed: {exc}"
+        return None if response.is_success else f"HTTP {response.status_code}"
+
+    def try_revoke_own_token(self, path: str) -> str | None:
+        """:meth:`try_delete` for the token this client sends, which is also done when hassette no longer knows it.
+
+        Only hassette's own 401 says that. A proxy in front of it can answer one too.
+        """
+        try:
+            response = self._client.delete(path, timeout=self.timeout)
+        except httpx.RequestError as exc:
+            return f"request failed: {exc}"
+        if response.is_success or problem_code(response) == ProblemCode.NOT_AUTHENTICATED:
+            return None
+        return f"HTTP {response.status_code}"
 
     def _parse_mutation(self, response: httpx.Response, model: type[M]) -> M:
         """Exit on an error status or a malformed body, else return the parsed ``model``."""
@@ -471,12 +491,20 @@ class HassetteCLIClient:
         self._success_echoed = True
         if not self.is_loopback:
             cli_output.stderr_console.print(f"[dim]Target:[/dim] {self.display_url}", highlight=False)
-        if self.errors.insecure_from_config:
+        if self.errors.insecure_source is not None:
             self.errors.print_tls_warning()
 
     def error_usage(self, message: str) -> NoReturn:
         """Print a usage error and exit non-zero."""
         emit_usage_error(message, json_mode=self.json_mode)
+
+
+def problem_code(response: httpx.Response) -> str | None:
+    """The ``code`` of a hassette problem body, or ``None`` when the response isn't one."""
+    try:
+        return response.json().get("code")
+    except (ValueError, AttributeError):
+        return None
 
 
 def load_client_config(ctx: CLIContext) -> HassetteConfig:
@@ -501,14 +529,12 @@ def load_client_config_without_files(ctx: CLIContext, problem: ConfigError) -> H
 def make_client(ctx: CLIContext, *, tolerate_invalid_config: bool = False) -> HassetteCLIClient:
     """Create a CLI client from the default config (no HA token required).
 
-    The single place that unpacks a :class:`CLIContext` into the keyword arguments
-    :func:`hassette.cli.target.resolve_server_target` and
-    :func:`hassette.cli.target.resolve_cli_auth_token` accept.
+    Unpacks a :class:`CLIContext` into the keyword arguments :func:`resolve_connection` accepts.
 
     Args:
         ctx: The CLI context for this invocation, carrying output mode, config file
             override paths, and the remote-target flags (``--server-url``,
-            ``--token-file``, ``--no-verify-ssl``/``--verify-ssl``).
+            ``--no-verify-ssl``/``--verify-ssl``).
         tolerate_invalid_config: Connect even when the local config files are invalid, warning on stderr and
             using the environment, flags and defaults instead. Only for a command that reads: the files may
             name a different server than the one this then reaches.
@@ -524,6 +550,5 @@ def make_client(ctx: CLIContext, *, tolerate_invalid_config: bool = False) -> Ha
         json_mode=ctx.json_mode,
         debug_mode=ctx.debug_mode,
         server_url_flag=ctx.server_url,
-        token_file_flag=ctx.token_file,
         verify_ssl_flag=ctx.verify_ssl,
     )

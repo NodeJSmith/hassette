@@ -14,10 +14,12 @@ from hassette.config.classes import AppManifest
 from hassette.core.app_lifecycle.registry import AppRegistry
 from hassette.exceptions import DatabaseUnavailableError
 from hassette.schemas.app_snapshots import AppInstanceInfo, AppStatusSnapshot
-from hassette.testing.config import TEST_ISO_TIMESTAMP, TEST_SESSION_TTL, WEB_API_TEST_TOKEN
+from hassette.testing.config import TEST_ISO_TIMESTAMP
 from hassette.web.app import create_fastapi_app
+from hassette.web.auth.service import WebAuth
 from hassette.web.spa import BASE_MARKER
 from tests.support.problem_codes import checking_handler
+from tests.support.web_auth import make_web_auth
 from tests.support.web_manifest_helpers import make_app_instance_info, make_manifest_db_row
 from tests.support.web_mocks import create_hassette_stub, create_mock_runtime_query_service
 
@@ -109,23 +111,25 @@ async def client(app):
 
 
 @pytest.fixture
-def auth_hassette():
-    """A `create_hassette_stub()` with `auth_enabled=True` and a real `session_ttl`.
+def web_auth(tmp_path: Path) -> Iterator[WebAuth]:
+    """An open account database with the test account and ``WEB_API_TEST_TOKEN`` (see ``tests/support/web_auth.py``)."""
+    auth = make_web_auth(tmp_path)
+    yield auth
+    auth.store.force_close()
 
-    `create_hassette_stub()` doesn't set `session_ttl` on the MagicMock stub -- this fixture sets
-    it directly so `verify_session_cookie`/`should_renew_session_cookie` (which do arithmetic
-    against it) don't operate on an auto-generated `MagicMock` attribute.
-    """
+
+@pytest.fixture
+def auth_hassette():
+    """A `create_hassette_stub()` with `auth_enabled=True`."""
     hassette = create_hassette_stub(auth_enabled=True)
-    hassette.config.web_api.session_ttl = TEST_SESSION_TTL
     create_mock_runtime_query_service(hassette)
     return hassette
 
 
 @pytest.fixture
-def auth_app(auth_hassette, problem_code_violations):  # noqa: ARG001
-    """FastAPI app built with a known token, so bearer/cookie assertions have a concrete value."""
-    return create_fastapi_app(auth_hassette, auth_token=WEB_API_TEST_TOKEN)
+def auth_app(auth_hassette, web_auth, problem_code_violations):  # noqa: ARG001
+    """FastAPI app that checks credentials against ``web_auth``."""
+    return create_fastapi_app(auth_hassette, auth=web_auth)
 
 
 @pytest.fixture

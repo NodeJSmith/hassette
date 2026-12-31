@@ -1,10 +1,9 @@
 """Request-body size ceiling for the Hassette Web API.
 
 Uvicorn has no maximum-body-size setting and Starlette buffers a whole body before a handler
-sees it, so without this middleware the one credential-free JSON route
-(``POST /api/auth/session`` — see ``web/middleware.py``'s ``EXEMPT_ROUTES``) performs
-attacker-controlled allocation before any token comparison happens: an arbitrarily large body
-reaches the handler before the token is ever compared.
+sees it, so without this middleware the credential-free JSON routes (signing in and setup, see
+``web/middleware.py``'s ``EXEMPT_ROUTES``) perform attacker-controlled allocation before anything
+is checked: an arbitrarily large body reaches the handler before the password is ever compared.
 
 This is a raw ASGI middleware rather than a
 :class:`~starlette.middleware.base.BaseHTTPMiddleware` on purpose: it has to wrap ``receive`` to
@@ -32,8 +31,8 @@ LOGGER = getLogger(__name__)
 MAX_REQUEST_BODY_BYTES = 64 * 1024
 """Ceiling on a single request body, in bytes.
 
-Set well above the largest legitimate body, a session-token exchange whose token is capped at
-``MAX_SESSION_TOKEN_LENGTH``. Small enough that the pre-authentication allocation on
+Set well above the largest legitimate body, a setup request whose password is capped at
+``MAX_PASSWORD_LENGTH``. Small enough that the pre-authentication allocation on
 ``POST /api/auth/session`` cannot become memory pressure, loose enough that no real request comes
 close.
 """

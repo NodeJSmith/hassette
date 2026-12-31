@@ -87,6 +87,7 @@ nav:
           - Overview: pages/core-concepts/configuration/index.md
   - Web UI:
       - Overview: pages/web-ui/index.md
+      - Sign-in and API Tokens: pages/web-ui/sign-in.md
       - Debug a Failing Handler: pages/web-ui/debug-handler.md
       - Execution Detail: pages/web-ui/execution-detail.md
       - Read and Filter Logs: pages/web-ui/logs.md

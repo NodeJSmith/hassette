@@ -24,7 +24,6 @@ class CLIContext:
     env_file: Path | None = None
     """``--env-file``: the one ``.env`` file to read instead of searching."""
     server_url: str | None = None
-    token_file: Path | None = None
     verify_ssl: bool | None = None
     """Tri-state on purpose: ``None`` means "flag not passed, defer to config" — this is what
     lets ``resolve_server_target`` distinguish an explicit ``--no-verify-ssl`` from an unset flag.

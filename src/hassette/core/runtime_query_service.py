@@ -39,7 +39,7 @@ from hassette.pipeline_counters import PipelineCounter
 from hassette.resources.base import Resource
 from hassette.resources.lifecycle import mark_ready
 from hassette.schemas.app_snapshots import AppInstanceInfo, AppListingSnapshot, AppManifestInfo
-from hassette.schemas.ws_queue import WsClientSignal, WsQueueItem
+from hassette.schemas.ws_queue import WsClientSignal, WsQueueItem, replace_backlog
 from hassette.types.enums import Topic
 from hassette.utils import get_version
 from hassette.utils.exception_utils import exception_message, extract_exception_fields, failure_type_name
@@ -563,19 +563,6 @@ class RuntimeQueryService(Resource):
                 WS_CLIENT_QUEUE_MAX,
                 len(self._ws_clients),
             )
-
-
-def replace_backlog(queue: asyncio.Queue[WsQueueItem], signal: WsClientSignal) -> None:
-    """Discard everything waiting in ``queue`` and leave ``signal`` as its only item.
-
-    Emptying the queue first is what guarantees the signal fits, so it arrives even when the queue was full.
-    """
-    while True:
-        try:
-            queue.get_nowait()
-        except asyncio.QueueEmpty:
-            break
-    queue.put_nowait(signal)
 
 
 def envelope(event_type: str, data: Any) -> dict[str, Any]:

@@ -1508,13 +1508,103 @@
         }
       }
     },
+    "/api/auth/status": {
+      "get": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Get Status",
+        "description": "Say whether the server has its account, so a signed-out browser knows which page to show. Needs no credential.",
+        "operationId": "get_status_api_auth_status_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthStatusResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/auth/setup": {
+      "post": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Set Up",
+        "description": "Create the server's account and sign this browser in. Needs no credential, but does need the setup code.",
+        "operationId": "set_up_api_auth_setup_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetupRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthActionResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`invalid_setup_code`: the setup code isn't the one in the startup log",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "x-problem-codes": [
+              "invalid_setup_code"
+            ]
+          },
+          "409": {
+            "description": "`account_exists`: the server already has its account",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "x-problem-codes": [
+              "account_exists"
+            ]
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/auth/session": {
       "post": {
         "tags": [
           "auth"
         ],
         "summary": "Create Session",
-        "description": "Exchange a bearer token for an `HttpOnly`/`SameSite=Strict` session cookie.\n\nExempt from ``DefaultDenyMiddleware``'s default-deny by path (see\n``web/middleware.py``'s ``EXEMPT_ROUTES``) -- this handler performs its own\nbody-based token validation instead, since it's the one endpoint that must be\nreachable with zero prior credential (see design.md's Functional Requirements and\nthe Edge Case \"POST /api/auth/session with a correct token but no existing cookie\").",
+        "description": "Sign in with a username and password, in exchange for an `HttpOnly`/`SameSite=Strict` session cookie.",
         "operationId": "create_session_api_auth_session_post",
         "requestBody": {
           "content": {
@@ -1532,13 +1622,13 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/SessionResponse"
+                  "$ref": "#/components/schemas/AuthActionResponse"
                 }
               }
             }
           },
           "401": {
-            "description": "`invalid_token`: the token is wrong",
+            "description": "`invalid_credentials`: the username or password is wrong",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1547,7 +1637,20 @@
               }
             },
             "x-problem-codes": [
-              "invalid_token"
+              "invalid_credentials"
+            ]
+          },
+          "429": {
+            "description": "`sign_in_paused`: too many wrong passwords; `Retry-After` says how long to wait",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "x-problem-codes": [
+              "sign_in_paused"
             ]
           },
           "422": {
@@ -1559,6 +1662,440 @@
                 }
               }
             }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Delete Session",
+        "description": "Sign out: end the session whose cookie this request carries. Does nothing without one.",
+        "operationId": "delete_session_api_auth_session_delete",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthActionResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/auth/account": {
+      "get": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Get Account",
+        "description": "Return the account's username, and what this caller can do with it.",
+        "operationId": "get_account_api_auth_account_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`api_token_not_allowed`: an API token can't manage the account or other tokens",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "x-problem-codes": [
+              "api_token_not_allowed"
+            ]
+          }
+        }
+      }
+    },
+    "/api/auth/account/password": {
+      "put": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Change Password",
+        "description": "Change the password. Every other signed-in browser is signed out, and API tokens keep working.",
+        "operationId": "change_password_api_auth_account_password_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PasswordChangeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthActionResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`invalid_credentials`: the username or password is wrong",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "x-problem-codes": [
+              "invalid_credentials"
+            ]
+          },
+          "403": {
+            "description": "`api_token_not_allowed`: an API token can't manage the account or other tokens",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "x-problem-codes": [
+              "api_token_not_allowed"
+            ]
+          },
+          "409": {
+            "description": "`no_account`: the server has no account yet",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "x-problem-codes": [
+              "no_account"
+            ]
+          },
+          "429": {
+            "description": "`sign_in_paused`: too many wrong passwords; `Retry-After` says how long to wait",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "x-problem-codes": [
+              "sign_in_paused"
+            ]
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/auth/tokens": {
+      "get": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "List Tokens",
+        "description": "List the API tokens, oldest first, without their values.",
+        "operationId": "list_tokens_api_auth_tokens_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ApiTokenInfo"
+                  },
+                  "type": "array",
+                  "title": "Response List Tokens Api Auth Tokens Get"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`api_token_not_allowed`: an API token can't manage the account or other tokens",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "x-problem-codes": [
+              "api_token_not_allowed"
+            ]
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Create Token",
+        "description": "Create an API token with full access and no expiry. This response is the only time its value is shown.",
+        "operationId": "create_token_api_auth_tokens_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateTokenRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreatedTokenResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`api_token_not_allowed`: an API token can't manage the account or other tokens",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "x-problem-codes": [
+              "api_token_not_allowed"
+            ]
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/auth/tokens/current": {
+      "delete": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Revoke Current Token",
+        "description": "Revoke the API token this request was sent with, as `hassette logout` does.",
+        "operationId": "revoke_current_token_api_auth_tokens_current_delete",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthActionResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`api_token_not_found`: no API token has this id",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "x-problem-codes": [
+              "api_token_not_found"
+            ]
+          },
+          "409": {
+            "description": "`addon_token_not_revocable`: the add-on's own token can be replaced, but not revoked",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "x-problem-codes": [
+              "addon_token_not_revocable"
+            ]
+          }
+        }
+      }
+    },
+    "/api/auth/tokens/{token_id}": {
+      "delete": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Revoke Token",
+        "description": "Revoke an API token at once, closing any live connection it opened.",
+        "operationId": "revoke_token_api_auth_tokens__token_id__delete",
+        "parameters": [
+          {
+            "name": "token_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Token Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthActionResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`api_token_not_allowed`: an API token can't manage the account or other tokens",
+            "x-problem-codes": [
+              "api_token_not_allowed"
+            ],
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`api_token_not_found`: no API token has this id",
+            "x-problem-codes": [
+              "api_token_not_found"
+            ],
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`addon_token_not_revocable`: the add-on's own token can be replaced, but not revoked",
+            "x-problem-codes": [
+              "addon_token_not_revocable"
+            ],
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/auth/addon-token/replace": {
+      "post": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Replace Addon Token",
+        "description": "Give Home Assistant a new token for the add-on, and revoke the old one once it has it.",
+        "operationId": "replace_addon_token_api_auth_addon_token_replace_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthActionResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`api_token_not_allowed`: an API token can't manage the account or other tokens",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "x-problem-codes": [
+              "api_token_not_allowed"
+            ]
+          },
+          "404": {
+            "description": "`api_token_not_found`: no API token has this id",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "x-problem-codes": [
+              "api_token_not_found"
+            ]
+          },
+          "502": {
+            "description": "`addon_announce_failed`: Supervisor didn't accept the new add-on token, so the old one still works",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "x-problem-codes": [
+              "addon_announce_failed"
+            ]
           }
         }
       }
@@ -4949,6 +5486,40 @@
   },
   "components": {
     "schemas": {
+      "AccountResponse": {
+        "properties": {
+          "username": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Username",
+            "description": "The account's username, or null when the server has no account yet."
+          },
+          "signed_in": {
+            "type": "boolean",
+            "title": "Signed In",
+            "description": "Whether this caller is signed in with a session, so there is something to sign out of."
+          },
+          "current_password_required": {
+            "type": "boolean",
+            "title": "Current Password Required",
+            "description": "Whether changing the password asks for the current one. False through a trusted proxy, and while\nsign-in is turned off."
+          }
+        },
+        "type": "object",
+        "required": [
+          "username",
+          "signed_in",
+          "current_password_required"
+        ],
+        "title": "AccountResponse",
+        "description": "Response for ``GET /api/auth/account``: the account, and how this caller reaches it."
+      },
       "ActionResponse": {
         "properties": {
           "app_key": {
@@ -5088,6 +5659,50 @@
         ],
         "title": "ActivityFeedEntry",
         "description": "A single activity entry for the cross-app recent activity feed."
+      },
+      "ApiTokenInfo": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "created_at": {
+            "type": "number",
+            "title": "Created At",
+            "description": "When it was created, in Unix seconds."
+          },
+          "last_used_at": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Used At",
+            "description": "When it was last used, to within an hour, in Unix seconds. Null when it never was."
+          },
+          "replaceable": {
+            "type": "boolean",
+            "title": "Replaceable",
+            "description": "Whether this is the token the add-on pairs with Home Assistant with. It can be replaced but not revoked."
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "created_at",
+          "last_used_at",
+          "replaceable"
+        ],
+        "title": "ApiTokenInfo",
+        "description": "One API token as the token list shows it. The token itself is shown only when it's created."
       },
       "ApiWrite": {
         "properties": {
@@ -6105,6 +6720,40 @@
         "title": "AppSummary",
         "description": "What an app is: its config identity, lifecycle status and instances.\n\nServed by ``GET /api/apps`` (in ``AppListResponse``) and ``GET /api/apps/{app_key}``, and\nnested as ``app`` in each ``AppGridEntry``. Activity over a time window lives in\n``AppActivity``, never here."
       },
+      "AuthActionResponse": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "const": "ok",
+            "title": "Status",
+            "default": "ok"
+          }
+        },
+        "type": "object",
+        "title": "AuthActionResponse",
+        "description": "Response for an auth request that has nothing to return beyond having worked."
+      },
+      "AuthStatusResponse": {
+        "properties": {
+          "account_exists": {
+            "type": "boolean",
+            "title": "Account Exists",
+            "description": "Whether the server has its account, so the page is sign-in rather than setup."
+          },
+          "setup_code_required": {
+            "type": "boolean",
+            "title": "Setup Code Required",
+            "description": "Whether creating the account needs the code from the startup log. False once the account exists, through a\ntrusted proxy, and while sign-in is turned off."
+          }
+        },
+        "type": "object",
+        "required": [
+          "account_exists",
+          "setup_code_required"
+        ],
+        "title": "AuthStatusResponse",
+        "description": "Response for ``GET /api/auth/status``, which needs no credential: which page a signed-out browser shows."
+      },
       "BackpressurePolicy": {
         "type": "string",
         "enum": [
@@ -6769,6 +7418,41 @@
         ],
         "title": "CounterTotal",
         "description": "One counter, what it means, and how far it went up in the requested range."
+      },
+      "CreateTokenRequest": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "title": "CreateTokenRequest",
+        "description": "Request body for ``POST /api/auth/tokens``."
+      },
+      "CreatedTokenResponse": {
+        "properties": {
+          "token": {
+            "type": "string",
+            "title": "Token",
+            "description": "The token. The server keeps only its hash, so this is the one time it's shown."
+          },
+          "info": {
+            "$ref": "#/components/schemas/ApiTokenInfo"
+          }
+        },
+        "type": "object",
+        "required": [
+          "token",
+          "info"
+        ],
+        "title": "CreatedTokenResponse",
+        "description": "Response for ``POST /api/auth/tokens``."
       },
       "DebugCaptureRequest": {
         "properties": {
@@ -9055,6 +9739,35 @@
         "title": "NeedsRestart",
         "description": "Why an app instance needs a hassette restart: a teardown left work that may still be running.\n\nPython can't stop a coroutine that ignores cancellation, so the only recovery is restarting hassette. Until\nthen the instance reports ``failed``. Nested in ``AppInstance`` and in the ``app_status_changed`` WS event."
       },
+      "PasswordChangeRequest": {
+        "properties": {
+          "new_password": {
+            "type": "string",
+            "maxLength": 1024,
+            "minLength": 8,
+            "title": "New Password"
+          },
+          "current_password": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 1024
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Current Password",
+            "description": "Needed from a signed-in browser, and ignored from a trusted proxy."
+          }
+        },
+        "type": "object",
+        "required": [
+          "new_password"
+        ],
+        "title": "PasswordChangeRequest",
+        "description": "Request body for ``PUT /api/auth/account/password``."
+      },
       "PendingRestartSetting": {
         "properties": {
           "key": {
@@ -9111,7 +9824,16 @@
           "source_not_found",
           "path_traversal",
           "source_unavailable",
-          "invalid_token",
+          "invalid_credentials",
+          "invalid_setup_code",
+          "sign_in_paused",
+          "account_exists",
+          "no_account",
+          "api_token_not_allowed",
+          "api_token_not_found",
+          "addon_token_not_revocable",
+          "addon_announce_failed",
+          "auth_store_unavailable",
           "not_authenticated",
           "job_not_registered",
           "instance_not_running",
@@ -9561,32 +10283,25 @@
       },
       "SessionRequest": {
         "properties": {
-          "token": {
+          "username": {
             "type": "string",
-            "maxLength": 4096,
-            "title": "Token",
-            "description": "Bearer token to exchange for a session cookie.\n\nThe server rejects a value longer than the field's maximum length with a 422."
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Username"
+          },
+          "password": {
+            "type": "string",
+            "maxLength": 1024,
+            "title": "Password"
           }
         },
         "type": "object",
         "required": [
-          "token"
+          "username",
+          "password"
         ],
         "title": "SessionRequest",
-        "description": "Request body for ``POST /api/auth/session``: exchanges a bearer token for a session cookie."
-      },
-      "SessionResponse": {
-        "properties": {
-          "status": {
-            "type": "string",
-            "const": "ok",
-            "title": "Status",
-            "default": "ok"
-          }
-        },
-        "type": "object",
-        "title": "SessionResponse",
-        "description": "Response for ``POST /api/auth/session`` when the token is accepted.\n\nThe session cookie arrives in the ``Set-Cookie`` response header; this body only confirms\nsuccess."
+        "description": "Request body for ``POST /api/auth/session``: signs a browser in."
       },
       "SettingSource": {
         "properties": {
@@ -9622,6 +10337,42 @@
         ],
         "title": "SettingSource",
         "description": "Where one setting's value comes from."
+      },
+      "SetupRequest": {
+        "properties": {
+          "username": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Username"
+          },
+          "password": {
+            "type": "string",
+            "maxLength": 1024,
+            "minLength": 8,
+            "title": "Password"
+          },
+          "setup_code": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Setup Code",
+            "description": "The code printed in the startup log. Needed only when ``GET /api/auth/status`` says so."
+          }
+        },
+        "type": "object",
+        "required": [
+          "username",
+          "password"
+        ],
+        "title": "SetupRequest",
+        "description": "Request body for ``POST /api/auth/setup``: creates the server's one account."
       },
       "StackFrame": {
         "properties": {

@@ -17,7 +17,6 @@ from fastapi import FastAPI
 from playwright.sync_api import Page, Request, Response, WebSocket, expect
 
 from hassette.core.runtime_query_service import RuntimeQueryService
-from hassette.testing.config import TEST_SESSION_TTL, WEB_API_TEST_TOKEN
 from hassette.web.app import create_fastapi_app
 from tests.e2e.conftest import build_mock_hassette, serve_ws
 from tests.support.ingress_proxy import INGRESS_PATH, ingress_proxy
@@ -38,7 +37,6 @@ FONT_LOADED_JS = (
 @pytest.fixture
 def mock_hassette_ingress(ensure_spa_built: None) -> MagicMock:  # noqa: ARG001
     hassette = build_mock_hassette(is_ready=True, auth_enabled=True)
-    hassette.config.web_api.session_ttl = TEST_SESSION_TTL
     return hassette
 
 
@@ -52,9 +50,7 @@ def fastapi_app_ingress(
     mock_hassette_ingress: MagicMock,
     runtime_query_service_ingress: RuntimeQueryService,  # noqa: ARG001
 ) -> FastAPI:
-    return create_fastapi_app(
-        mock_hassette_ingress, auth_token=WEB_API_TEST_TOKEN, trusted_proxies=trusted_proxy_set(LOOPBACK)
-    )
+    return create_fastapi_app(mock_hassette_ingress, trusted_proxies=trusted_proxy_set(LOOPBACK))
 
 
 @pytest.fixture

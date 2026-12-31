@@ -5,10 +5,9 @@ the auth decision itself to :func:`~hassette.web.auth.resolve_auth_outcome`, sha
 :func:`~hassette.web.auth.authorize_ws` so the HTTP and WebSocket halves of the gate cannot drift:
 a presented ``Authorization`` header is validated and fails closed, and trusted-peer match
 (:func:`~hassette.web.auth.trusted_proxies.is_trusted_peer`) then session cookie
-(:func:`~hassette.web.auth.session.verify_session_cookie`) apply only when no header was presented.
+(:class:`~hassette.web.auth.store.AuthStore`) apply only when no header was presented.
 
-Three routes bypass the auth decision entirely: ``GET /api/health/live``,
-``GET /api/health/ready``, and ``POST /api/auth/session``. Two response-side behaviors apply
+:data:`EXEMPT_ROUTES` bypass the auth decision entirely. Two response-side behaviors apply
 regardless of which branch let a request through: sliding session-cookie renewal and coalesced
 failed-auth counting — this is why the middleware is a
 :class:`~starlette.middleware.base.BaseHTTPMiddleware` rather than a raw ASGI middleware, per
@@ -30,14 +29,12 @@ from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoin
 from starlette.requests import HTTPConnection, Request
 from starlette.responses import JSONResponse, Response
 
-from hassette.web.auth import resolve_auth_outcome
-from hassette.web.auth.session import set_session_cookie, should_renew_session_cookie
-from hassette.web.auth.tokens import get_auth_token
-from hassette.web.auth.trusted_proxies import (
-    TrustedProxySet,
-    get_trusted_proxies,
-)
-from hassette.web.errors import problem_response
+from hassette.exceptions.storage import AuthStoreUnavailableError
+from hassette.web.auth import TRUSTED, resolve_auth_outcome
+from hassette.web.auth.service import get_web_auth
+from hassette.web.auth.session import SESSION_COOKIE_NAME, set_session_cookie, sets_session_cookie
+from hassette.web.auth.trusted_proxies import get_trusted_proxies
+from hassette.web.errors import auth_store_unavailable_response, problem_response
 from hassette.web.utils import peer_address_or_unknown
 
 LOGGER = getLogger(__name__)
@@ -62,10 +59,12 @@ EXEMPT_ROUTES = frozenset(
     {
         ("GET", f"{API_PREFIX}/health/live"),
         ("GET", f"{API_PREFIX}/health/ready"),
+        ("GET", f"{API_PREFIX}/auth/status"),
+        ("POST", f"{API_PREFIX}/auth/setup"),
         ("POST", f"{API_PREFIX}/auth/session"),
     }
 )
-"""The only three routes that bypass the trusted-peer/bearer/cookie checks entirely.
+"""The only routes that bypass the trusted-peer/bearer/cookie checks entirely.
 
 Deliberately excludes ``/api/docs`` and ``/api/openapi.json``, so the API schema is not readable without auth.
 """
@@ -80,10 +79,9 @@ FAILED_AUTH_WINDOW_SECONDS = 300
 MAX_TRACKED_SOURCES = 1024
 """Upper bound on distinct source addresses held by :class:`FailedAuthTracker` at once.
 
-The tracker is a logging aid, not a control (rate limiting is an explicit Non-Goal — see
-design.md Non-Goals), so discarding the least-recently-touched source under pressure is
-preferable to unbounded growth driven by an unauthenticated peer that varies its source address
-across requests (e.g. sweeping an IPv6 /64).
+The tracker is a logging aid, not a control (``PasswordGate`` is what limits wrong passwords), so
+discarding the least-recently-touched source under pressure is preferable to unbounded growth driven
+by an unauthenticated peer that varies its source address across requests (e.g. sweeping an IPv6 /64).
 """
 
 
@@ -128,7 +126,7 @@ class FailedAuthTracker:
 
     Emits exactly one WARN the moment a source's in-window attempt count *reaches* the threshold —
     not one per attempt, and not a repeat for every attempt past it. The counter never rejects or
-    throttles anything; rate limiting is an explicit Non-Goal (design.md Non-Goals).
+    throttles anything; ``PasswordGate`` limits wrong passwords.
     """
 
     def __init__(self, clock: Callable[[], float] = time.monotonic) -> None:
@@ -251,37 +249,36 @@ class DefaultDenyMiddleware(BaseHTTPMiddleware):
 
         # Auth disabled: every request passes through with no side effects (no failure counting, no cookie renewal).
         if not web_api_config.auth_enabled:
+            request.state.auth_outcome = TRUSTED
             return await call_next(request)
 
         route_key = (request.method, request.url.path)
         if route_key in EXEMPT_ROUTES:
-            # The trusted-peer/bearer/cookie checks are bypassed entirely for these three routes —
-            # they're reachable with zero prior credential. No sliding renewal either (the
-            # middleware never authenticated this request via a cookie, so there's nothing to
-            # renew), but failed-auth counting still applies to the outgoing status — this is what
-            # makes POST /api/auth/session's own handler-issued 401 countable.
+            # Reachable with zero prior credential, so there's no session to renew either. Failed-auth counting still
+            # applies to the outgoing status, which is what counts a sign-in's or setup's own 401.
             return self._count_failed_auth(request, await call_next(request))
 
-        trusted_proxies = get_trusted_proxies(request.app.state)
-        resolved_token = get_auth_token(request.app.state)
-
-        outcome = resolve_auth_outcome(request, trusted_proxies, resolved_token, web_api_config.session_ttl)
+        try:
+            outcome = await resolve_auth_outcome(request)
+        except AuthStoreUnavailableError:
+            return auth_store_unavailable_response()
 
         if not outcome.authenticated:
             failed_auth_tracker(request).record(peer_address_or_unknown(request))
             return unauthorized_response()
+        request.state.auth_outcome = outcome
+
+        # Saved before the route runs, since the route may be the one that ends this credential.
+        credential = outcome.credential
+        saved_use = credential is not None and await get_web_auth(request.app.state).store.save_last_used(credential)
 
         response = await call_next(request)
 
-        # Sliding renewal — only for a request authenticated via session cookie.
-        if outcome.session_issued_at is not None and resolved_token is not None:
-            _renew_session_cookie_if_due(
-                request,
-                response,
-                outcome.session_issued_at,
-                resolved_token,
-                trusted_proxies,
-                web_api_config.session_ttl,
+        # The browser drops the cookie a fixed time after it was set, so each saved use sets it again. A route that
+        # signs out has already cleared it.
+        if saved_use and credential is not None and credential.kind == "session" and not sets_session_cookie(response):
+            set_session_cookie(
+                response, request, request.cookies[SESSION_COOKIE_NAME], get_trusted_proxies(request.app.state)
             )
 
         return self._count_failed_auth(request, response)
@@ -296,19 +293,3 @@ class DefaultDenyMiddleware(BaseHTTPMiddleware):
         if response.status_code == HTTPStatus.UNAUTHORIZED:
             failed_auth_tracker(request).record(peer_address_or_unknown(request))
         return response
-
-
-def _renew_session_cookie_if_due(
-    request: Request,
-    response: Response,
-    session_issued_at: int,
-    resolved_token: str,
-    trusted_proxies: TrustedProxySet,
-    session_ttl: int,
-) -> None:
-    """Re-issue the session cookie on ``response`` when the one that authenticated ``request`` is due."""
-    if not should_renew_session_cookie(session_issued_at, session_ttl):
-        return
-    # A second, independent read of the peer address: resolve_auth_outcome consulted it to decide
-    # auth, set_session_cookie reads it again to decide the cookie's Secure flag.
-    set_session_cookie(response, request, resolved_token, session_ttl, trusted_proxies)

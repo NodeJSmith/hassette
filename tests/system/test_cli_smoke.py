@@ -30,7 +30,8 @@ from hassette.cli.client import HassetteCLIClient
 from hassette.config.config import HassetteConfig
 from hassette.config.models import AppsConfig, LifecycleConfig
 from hassette.config.web_models import CliConfig, WebApiConfig
-from hassette.web.auth.tokens import TOKEN_FILENAME
+from hassette.testing.config import WEB_API_TEST_TOKEN
+from tests.support.web_auth import seed_api_token
 
 from .conftest import (
     HA_TOKEN,
@@ -65,6 +66,7 @@ def _web_config_with_bus_app(ha_url: str, tmp_path: Path) -> tuple[SystemTestCon
     """
     port = free_port()
     data_dir = tmp_path / "data"
+    seed_api_token(data_dir, WEB_API_TEST_TOKEN)
 
     config = SystemTestConfig(
         base_url=ha_url,
@@ -72,8 +74,7 @@ def _web_config_with_bus_app(ha_url: str, tmp_path: Path) -> tuple[SystemTestCon
         data_dir=data_dir,
         apps=AppsConfig.model_validate({"directory": SYSTEM_APPS_DIR, **app_entries(SYSTEM_APPS_DIR)}),
         web_api=WebApiConfig(port=port),
-        # The server generates this token on start; the CLI reads it only through a cli.* source.
-        cli=CliConfig(token_file=data_dir / TOKEN_FILENAME),
+        cli=CliConfig(auth_token=SecretStr(WEB_API_TEST_TOKEN)),
         lifecycle=LifecycleConfig(startup_timeout_seconds=HASSETTE_STARTUP_TIMEOUT_SECONDS),
     )
     return config, f"http://127.0.0.1:{port}"

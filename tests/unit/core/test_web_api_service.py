@@ -1,10 +1,12 @@
 """Unit tests for WebApiService uvicorn configuration, startup guards, and shutdown."""
 
 import asyncio
+import contextlib
 import ipaddress
 import logging
 import socket
-from collections.abc import Iterator
+import threading
+from collections.abc import AsyncIterator, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
 from typing import Any, cast
@@ -19,12 +21,26 @@ from hassette.config.web_models import WebApiConfig
 from hassette.core.core import Hassette
 from hassette.core.scheduler_service import SchedulerService
 from hassette.core.web_api_service import WebApiService
-from hassette.exceptions import FatalError
+from hassette.exceptions import AuthStoreUnavailableError, FatalError
 from hassette.task_bucket import install_loop_hooks
-from hassette.web.auth.tokens import TOKEN_FILENAME
+from hassette.web.auth.addon import AddonPairing
+from hassette.web.auth.store import AUTH_DB_FILENAME, AuthStore, Credential
 from hassette.web.auth.trusted_proxies import EMPTY_TRUSTED_PROXY_SET
 from tests.conftest import TestConfig as HassetteTestConfig  # aliased so pytest does not collect it
 from tests.support.helpers import HANG_GUARD_TIMEOUT_SECONDS, make_addrinfo, patch_loop_getaddrinfo
+
+_created_services: list[WebApiService] = []
+"""Every service the running test built; ``stop_created_services`` winds them down."""
+
+
+@pytest.fixture(autouse=True)
+async def stop_created_services() -> AsyncIterator[None]:
+    """End the background work and close the account database that ``on_initialize()`` starts and opens."""
+    yield
+    while _created_services:
+        service = _created_services.pop()
+        await service.task_bucket.cancel_all(timeout=HANG_GUARD_TIMEOUT_SECONDS)
+        await service.auth.store.close()
 
 
 def _make_web_api_service(
@@ -40,7 +56,13 @@ def _make_web_api_service(
     # isolates WebApiService's own wiring logic from Scheduler's internals, covered by the scheduler suites.
     with patch("hassette.core.web_api_service.Scheduler") as mock_scheduler_cls:
         mock_scheduler_cls.return_value.run_every = MagicMock()
-        return WebApiService(hassette)
+        service = WebApiService(hassette)
+    _created_services.append(service)
+    # A sync fixture has no running loop, and its tests start no background work.
+    with contextlib.suppress(RuntimeError):
+        hassette._loop = asyncio.get_running_loop()
+        hassette._loop_thread_id = threading.get_ident()
+    return service
 
 
 @pytest.fixture
@@ -143,7 +165,7 @@ class TestUvicornConfig:
         config_call = mock_uvicorn.Config.call_args
         assert config_call.kwargs["access_log"] is expected
 
-    async def test_serve_passes_resolved_credentials_to_app_factory(self, unused_tcp_port_factory, tmp_path) -> None:
+    async def test_serve_passes_auth_state_to_app_factory(self, unused_tcp_port_factory, tmp_path) -> None:
         service = _make_web_api_service(unused_tcp_port_factory, tmp_path, host="127.0.0.1")
 
         await service.on_initialize()
@@ -156,7 +178,7 @@ class TestUvicornConfig:
 
         mock_create_app.assert_called_once_with(
             service.hassette,
-            auth_token=service._resolved_auth_token,
+            auth=service.auth,
             trusted_proxies=service._trusted_proxies,
         )
 
@@ -390,33 +412,107 @@ class TestTrustedProxyRefreshScheduling:
         assert service._trusted_proxies == "sentinel-refreshed"
 
 
-class TestTokenResolution:
-    async def test_resolves_and_stores_auth_token(self, unused_tcp_port_factory, tmp_path) -> None:
-        service = _make_web_api_service(unused_tcp_port_factory, tmp_path, host="127.0.0.1")
-
-        await service.on_initialize()
-
-        assert service._resolved_auth_token
-        assert isinstance(service._resolved_auth_token, str)
-        assert (tmp_path / TOKEN_FILENAME).exists()
-
-    async def test_auth_disabled_skips_token_and_trusted_proxy_resolution(
-        self, unused_tcp_port_factory, tmp_path
+class TestAccountDatabase:
+    async def test_prints_a_setup_code_only_while_there_is_no_account(
+        self, unused_tcp_port_factory, tmp_path, capsys: pytest.CaptureFixture[str], caplog: pytest.LogCaptureFixture
     ) -> None:
-        """Neither DefaultDenyMiddleware nor authorize_ws consult the resolved token or
-        trusted_proxies when auth_enabled=False (both bypass entirely) — resolving/writing them
-        would be pure overhead for a run that never uses them.
-        """
+        """The code goes only to stdout: a token holder can read the stored logs, and could claim the account."""
+        first = _make_web_api_service(unused_tcp_port_factory, tmp_path, host="127.0.0.1")
+        await first.on_initialize()
+        assert first.auth.setup_code is not None
+        assert first.auth.setup_code in capsys.readouterr().out
+        assert first.auth.setup_code not in caplog.text
+        await first.auth.store.create_account("jess", "hash")
+        await first.auth.store.close()
+
+        second = _make_web_api_service(unused_tcp_port_factory, tmp_path, host="127.0.0.1")
+        await second.on_initialize()
+        await second.auth.store.close()
+
+        assert second.auth.setup_code is None
+        assert "setup code" not in capsys.readouterr().out
+
+    async def test_auth_disabled_opens_the_database_and_nothing_else(
+        self, unused_tcp_port_factory, tmp_path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """The Account page works with sign-in off, but no code is needed and no proxy is consulted."""
         service = _make_web_api_service(
             unused_tcp_port_factory, tmp_path, host="127.0.0.1", auth_enabled=False, trusted_proxies=("10.0.0.5",)
         )
 
         await service.on_initialize()
 
-        assert service._resolved_auth_token is None
-        assert not (tmp_path / TOKEN_FILENAME).exists()
+        assert not await service.auth.account_exists()
+        assert service.auth.setup_code is None
+        assert "setup code" not in capsys.readouterr().out
         assert service._trusted_proxies is EMPTY_TRUSTED_PROXY_SET
         cast("MagicMock", service.scheduler).run_every.assert_not_called()
+
+    async def test_an_unusable_database_is_logged_and_startup_goes_on(
+        self, unused_tcp_port_factory, tmp_path, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        path = tmp_path / AUTH_DB_FILENAME
+        path.write_bytes(b"garbage" * 200)
+        service = _make_web_api_service(unused_tcp_port_factory, tmp_path, host="127.0.0.1")
+
+        await service.on_initialize()
+
+        assert service.is_ready()
+        [error] = [record for record in caplog.records if record.levelno == logging.ERROR]
+        assert str(path) in error.getMessage()
+        assert service.auth.setup_code is None
+
+    async def test_a_failure_after_opening_closes_the_database(
+        self, unused_tcp_port_factory, tmp_path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        """An open one without the add-on's token would answer a paired integration with a 401, and it would stop."""
+        monkeypatch.setenv("HASSETTE_DOCKER_RUNTIME", "addon")
+        service = _make_web_api_service(unused_tcp_port_factory, tmp_path, host="127.0.0.1")
+
+        with patch.object(AddonPairing, "prepare_token", side_effect=AuthStoreUnavailableError("disk full")):
+            await service.on_initialize()
+
+        with pytest.raises(AuthStoreUnavailableError):
+            await service.auth.store.find_token("the integration's token")
+        assert service.auth.addon is None
+        assert "disk full" in caplog.text
+
+    async def test_a_reset_from_another_process_is_noticed(
+        self, unused_tcp_port_factory, tmp_path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr("hassette.core.web_api_service.PASSWORD_RESET_POLL_SECONDS", 0.01)
+        service = _make_web_api_service(unused_tcp_port_factory, tmp_path, host="127.0.0.1")
+        await service.on_initialize()
+        await service.auth.store.create_account("jess", "old")
+        closed = asyncio.Event()
+
+        with service.auth.connections.track(Credential("session", 1), closed.set):
+            command = AuthStore(tmp_path / AUTH_DB_FILENAME)
+            await command.open()
+            await command.reset_password("new")
+            await command.close()
+            await asyncio.wait_for(closed.wait(), timeout=HANG_GUARD_TIMEOUT_SECONDS)
+
+    async def test_the_addon_is_announced_once_it_serves(
+        self, unused_tcp_port_factory, tmp_path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setenv("HASSETTE_DOCKER_RUNTIME", "addon")
+        monkeypatch.setattr("hassette.web.auth.addon.LEGACY_TOKEN_FILE", tmp_path / "missing")
+        service = _make_web_api_service(unused_tcp_port_factory, tmp_path, host="127.0.0.1")
+        await service.on_initialize()
+        assert service.auth.addon is not None
+        announced = asyncio.Event()
+
+        async def announce() -> None:
+            assert port_is_bound(service.port)
+            announced.set()
+
+        with patch.object(service.auth.addon, "announce_current", side_effect=announce):
+            serve_task = asyncio.create_task(service.serve())
+            await asyncio.wait_for(announced.wait(), timeout=HANG_GUARD_TIMEOUT_SECONDS)
+            serve_task.cancel()
+            with pytest.raises(asyncio.CancelledError):
+                await serve_task
 
 
 class TestSchedulerServiceDependency:

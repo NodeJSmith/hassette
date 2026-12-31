@@ -421,25 +421,6 @@
             "label": "Check the server's certificate"
           }
         },
-        "token_file": {
-          "anyOf": [
-            {
-              "format": "path",
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "description": "A file holding the token the hassette command sends.\n\nAbsolute, or relative to the config file that sets it. Applies to any target. To query the instance on\nthis machine, point it at that server's ``web_api.token_file``\n(default ``<data_dir>/.web_api_token``); the CLI never reads that setting itself. A server with\n``web_api.auth_token`` set never writes that file, so put that value in ``auth_token`` instead.",
-          "title": "Token File",
-          "ui": {
-            "group": "cli",
-            "label": "Command line token file",
-            "unset": "Not set"
-          }
-        },
         "auth_token": {
           "anyOf": [
             {
@@ -452,7 +433,7 @@
             }
           ],
           "default": null,
-          "description": "The token the hassette command sends.\n\nStored as a :class:`~pydantic.SecretStr` so the value is masked in logs, string representations, and the ``GET\n/api/config`` response. Unwrap with ``auth_token.get_secret_value()`` only at the point of use. Applies to any\ntarget; the CLI never sends ``web_api.auth_token``.",
+          "description": "The API token the hassette command sends, for scripts and containers.\n\nA person at a terminal runs ``hassette login`` instead, which refuses while this is set.\n\nStored as a :class:`~pydantic.SecretStr` so the value is masked in logs, string representations, and the ``GET\n/api/config`` response. Unwrap with ``auth_token.get_secret_value()`` only at the point of use. Applies to any\ntarget.",
           "title": "Auth Token",
           "ui": {
             "group": "cli",
@@ -1316,7 +1297,7 @@
         },
         "auth_enabled": {
           "default": true,
-          "description": "Whether the web API needs a token or a signed-in browser.\n\nA valid ``Authorization: Bearer <token>`` header, a valid session cookie, or a request whose\npeer matches ``trusted_proxies`` all satisfy this check. ``GET /api/health/live``,\n``GET /api/health/ready``, and ``POST /api/auth/session`` are always reachable regardless of\nthis setting. Defaults to ``True`` so a fresh install is protected with zero configuration.\n\nDisabling this requires ``host`` to be a loopback address \u2014 Hassette refuses to start with\n``auth_enabled=False`` on a non-loopback ``host``, since that combination would serve an\nunauthenticated API to any network peer that can reach the port.",
+          "description": "Whether the web API needs a signed-in browser or an API token.\n\nA valid ``Authorization: Bearer <token>`` header, a valid session cookie, or a request whose\npeer matches ``trusted_proxies`` all satisfy this check. The two health probes, signing in,\ncreating the account, and asking whether there is one are always reachable regardless of this\nsetting. Defaults to ``True`` so a fresh install is protected with zero configuration.\n\nDisabling this requires ``host`` to be a loopback address \u2014 Hassette refuses to start with\n``auth_enabled=False`` on a non-loopback ``host``, since that combination would serve an\nunauthenticated API to any network peer that can reach the port.",
           "title": "Auth Enabled",
           "type": "boolean",
           "ui": {
@@ -1324,48 +1305,9 @@
             "label": "Require sign-in"
           }
         },
-        "auth_token": {
-          "anyOf": [
-            {
-              "format": "password",
-              "type": "string",
-              "writeOnly": true
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "description": "The token that signs a browser or a script in.\n\nStored as a :class:`~pydantic.SecretStr` so the value is masked in logs, string\nrepresentations, and the ``GET /api/config`` response. Unwrap with\n``auth_token.get_secret_value()`` only at the point of use (comparing the ``Authorization``\nheader, minting a session cookie).\n\nWhen ``None`` at startup, ``WebApiService`` resolves one in this order: an existing token file\nat ``token_file``, or a freshly generated ``secrets.token_urlsafe(32)`` value written there.\nThis field carries either an explicit operator-configured value or the value resolved during\nstartup \u2014 it is not itself responsible for token generation.",
-          "title": "Auth Token",
-          "ui": {
-            "group": "web",
-            "label": "Web sign-in token",
-            "unset": "Not set"
-          }
-        },
-        "token_file": {
-          "anyOf": [
-            {
-              "format": "path",
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "description": "The file where Hassette keeps the token it makes when you don't set one.\n\nAbsolute, or relative to the config file that sets it.\nDefaults to ``<data_dir>/.web_api_token``.\n\nIgnored when ``auth_token`` is configured, which wins over the file; Hassette logs a warning\nwhen both are set. Not to be confused with ``cli.token_file``, the credential the CLI *sends*\nto a target.",
-          "title": "Token File",
-          "ui": {
-            "group": "web",
-            "label": "Web sign-in token file",
-            "unset": "In the data folder"
-          }
-        },
         "trusted_proxies": {
           "default": [],
-          "description": "Addresses that can open the web UI without a token, such as a proxy with its own sign-in.\n\nEach entry is an IP, CIDR, or hostname compared against the raw ASGI ``scope[\"client\"]`` peer\naddress \u2014 never ``X-Forwarded-For`` or any other client-suppliable header. Intended for a\nforward-auth gateway sitting in front of Hassette (a Home Assistant add-on's ingress, or a\nself-managed reverse proxy with its own login) so that gateway's own authentication can stand\nin for Hassette's. Hostname entries are resolved via DNS at startup and re-resolved\nperiodically. A hostname that doesn't resolve yet (a Compose sibling that hasn't started)\ndoesn't block startup: it trusts no peer until a later refresh resolves it. A malformed entry\nor one matching the entire address space (``0.0.0.0/0``, ``::/0``) fails startup. Entry parsing\nand matching are implemented separately from this field declaration.\n\nA matching peer skips the bearer-token/session-cookie check only for requests that send no\n``Authorization`` header. A request carrying that header is validated against ``auth_token``\nregardless of its peer, and a wrong or malformed header is rejected rather than falling back to\nthis list \u2014 so one host can serve gateway-authenticated browsers and token-authenticated API\nclients at the same time.",
+          "description": "Addresses that can open the web UI without signing in, such as a proxy with its own sign-in.\n\nEach entry is an IP, CIDR, or hostname compared against the raw ASGI ``scope[\"client\"]`` peer\naddress \u2014 never ``X-Forwarded-For`` or any other client-suppliable header. Intended for a\nforward-auth gateway sitting in front of Hassette (a Home Assistant add-on's ingress, or a\nself-managed reverse proxy with its own login) so that gateway's own authentication can stand\nin for Hassette's. Hostname entries are resolved via DNS at startup and re-resolved\nperiodically. A hostname that doesn't resolve yet (a Compose sibling that hasn't started)\ndoesn't block startup: it trusts no peer until a later refresh resolves it. A malformed entry\nor one matching the entire address space (``0.0.0.0/0``, ``::/0``) fails startup. Entry parsing\nand matching are implemented separately from this field declaration.\n\nA matching peer skips the bearer-token/session-cookie check only for requests that send no\n``Authorization`` header. A request carrying that header is checked as an API token\nregardless of its peer, and a wrong or malformed header is rejected rather than falling back to\nthis list \u2014 so one host can serve gateway-authenticated browsers and token-authenticated API\nclients at the same time.\n\nA matching peer also controls the account: it can create it, change its password, and make API tokens.",
           "items": {
             "type": "string"
           },
@@ -1375,18 +1317,6 @@
             "group": "web",
             "label": "Addresses that skip sign-in",
             "unset": "None"
-          }
-        },
-        "session_ttl": {
-          "default": 3600,
-          "description": "How long one sign-in cookie lasts, renewed while you keep using the web UI.\n\nA cookie whose remaining lifetime has fallen below half of this TTL is replaced with a freshly minted cookie\non the next request it authenticates (sliding renewal), so an actively used dashboard is never interrupted\nmid-session. This is the only revocation lever in the design: a leaked cookie stops working within\n``session_ttl`` seconds of the moment it was minted, without requiring the operator to rotate ``auth_token``\n(which would invalidate every session and script at once).",
-          "exclusiveMinimum": 0,
-          "title": "Session Ttl",
-          "type": "integer",
-          "ui": {
-            "group": "web",
-            "label": "Sign-in length",
-            "unit": "seconds"
           }
         }
       },
