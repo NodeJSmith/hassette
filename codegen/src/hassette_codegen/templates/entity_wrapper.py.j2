@@ -32,7 +32,7 @@ class {{ domain_title }}Entity(BaseEntity[{{ domain_title }}State, {{ state_valu
     @property
     def sync(self) -> "{{ domain_title }}EntitySyncFacade":
         """Return the typed synchronous facade for this entity."""
-        return self._get_or_create_sync({{ domain_title }}EntitySyncFacade)
+        return {{ domain_title }}EntitySyncFacade(entity=self)
 {% for service in services %}
 {% if service.params %}
 

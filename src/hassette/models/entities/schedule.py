@@ -14,7 +14,7 @@ class ScheduleEntity(BaseEntity[ScheduleState, StringStateValue]):
     @property
     def sync(self) -> "ScheduleEntitySyncFacade":
         """Return the typed synchronous facade for this entity."""
-        return self._get_or_create_sync(ScheduleEntitySyncFacade)
+        return ScheduleEntitySyncFacade(entity=self)
 
     async def get_schedule(self) -> ServiceResponse:
         """Retrieves the configured time ranges of one or multiple schedules."""

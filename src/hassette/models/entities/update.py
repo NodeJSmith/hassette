@@ -13,7 +13,7 @@ class UpdateEntity(BaseEntity[UpdateState, StringStateValue]):
     @property
     def sync(self) -> "UpdateEntitySyncFacade":
         """Return the typed synchronous facade for this entity."""
-        return self._get_or_create_sync(UpdateEntitySyncFacade)
+        return UpdateEntitySyncFacade(entity=self)
 
     async def install(
         self,

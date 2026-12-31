@@ -14,7 +14,8 @@ Covers:
       exist for the lock domain in HA).
 """
 
-from typing import TYPE_CHECKING
+import copy
+from typing import TYPE_CHECKING, cast
 from unittest.mock import MagicMock
 
 import pytest
@@ -28,6 +29,8 @@ from hassette.models.states import ClimateState, CoverState, LockState
 from tests.unit.conftest import entity_session, make_api, make_domain_entity, make_light_entity
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from hassette import Hassette
     from hassette.api.api import Api
 
@@ -180,18 +183,6 @@ def test_light_sync_inherits_base_entity_sync_facade() -> None:
         assert isinstance(entity.sync, BaseEntitySyncFacade)
 
 
-# .sync caching: same instance returned on repeated access
-
-
-def test_sync_property_caches_facade_instance() -> None:
-    """The .sync property caches the facade — repeated access returns the same object."""
-    api = make_api()
-    with entity_session(make_light_entity(api)) as entity:
-        first = entity.sync
-        second = entity.sync
-        assert first is second
-
-
 # Serviceless domain: LockEntity does NOT expose turn_on/turn_off/toggle
 #
 # Lock has no lock.turn_on / lock.turn_off / lock.toggle services in HA.
@@ -220,3 +211,43 @@ def test_lock_sync_does_not_have_base_service_methods(method: str) -> None:
     api = make_api()
     with entity_session(make_lock_entity(api)) as entity:
         assert not hasattr(entity.sync, method), f"LockEntitySyncFacade should not have {method}"
+
+
+# Copies and equality
+
+
+def test_the_sync_facade_of_a_copy_acts_on_the_copy() -> None:
+    entity, _ = make_cover_entity(make_api())
+    assert entity.sync.entity is entity
+
+    copied = entity.model_copy()
+
+    assert copied.sync.entity is copied
+
+
+def test_reading_sync_leaves_equality_alone() -> None:
+    api = make_api()
+    entity, _ = make_cover_entity(api)
+    same = entity.model_copy(deep=True)
+    assert entity == same
+
+    _ = entity.sync
+
+    assert entity == same
+
+
+@pytest.mark.parametrize("deep_copy", [copy.deepcopy, lambda entity: entity.model_copy(deep=True)])
+def test_a_deep_copy_shares_the_api_and_owns_its_state(deep_copy: "Callable[[CoverEntity], CoverEntity]") -> None:
+    class UncopyableApi:
+        def __deepcopy__(self, memo: object) -> object:
+            raise TypeError("cannot pickle '_asyncio.Task' object")
+
+    entity, _ = make_cover_entity(make_api())
+    api = cast("Api", UncopyableApi())
+    entity._api = api
+
+    copied = deep_copy(entity)
+
+    assert copied.api is api
+    assert copied.state == entity.state
+    assert copied.state is not entity.state

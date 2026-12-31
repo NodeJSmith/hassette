@@ -13,7 +13,7 @@ class CoverEntity(BaseEntity[CoverState, StringStateValue]):
     @property
     def sync(self) -> "CoverEntitySyncFacade":
         """Return the typed synchronous facade for this entity."""
-        return self._get_or_create_sync(CoverEntitySyncFacade)
+        return CoverEntitySyncFacade(entity=self)
 
     async def open_cover(
         self,

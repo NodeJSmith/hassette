@@ -13,7 +13,7 @@ class LockEntity(BaseEntity[LockState, StringStateValue]):
     @property
     def sync(self) -> "LockEntitySyncFacade":
         """Return the typed synchronous facade for this entity."""
-        return self._get_or_create_sync(LockEntitySyncFacade)
+        return LockEntitySyncFacade(entity=self)
 
     async def lock(
         self,

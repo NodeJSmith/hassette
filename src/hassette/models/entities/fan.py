@@ -17,7 +17,7 @@ class FanEntity(BaseEntity[FanState, BoolStateValue]):
     @property
     def sync(self) -> "FanEntitySyncFacade":
         """Return the typed synchronous facade for this entity."""
-        return self._get_or_create_sync(FanEntitySyncFacade)
+        return FanEntitySyncFacade(entity=self)
 
     async def set_preset_mode(
         self,
