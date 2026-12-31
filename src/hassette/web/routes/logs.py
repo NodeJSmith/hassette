@@ -61,7 +61,7 @@ def validate_log_level(level: str | None) -> str | None:
 @router.get(
     "/logs/recent",
     response_model=list[LogEntry],
-    responses=problem_responses(ProblemCode.TELEMETRY_UNAVAILABLE),
+    responses=problem_responses(ProblemCode.DATABASE_UNAVAILABLE),
 )
 async def get_logs(
     telemetry: TelemetryDep,
@@ -99,7 +99,7 @@ async def get_logs(
 @router.get(
     "/logs",
     response_model=LogPage,
-    responses=problem_responses(ProblemCode.TELEMETRY_UNAVAILABLE),
+    responses=problem_responses(ProblemCode.DATABASE_UNAVAILABLE),
 )
 async def get_log_page(
     telemetry: TelemetryDep,
@@ -154,7 +154,7 @@ async def get_log_page(
 @router.get(
     "/logs/counts",
     response_model=LogCounts,
-    responses=problem_responses(ProblemCode.TELEMETRY_UNAVAILABLE),
+    responses=problem_responses(ProblemCode.DATABASE_UNAVAILABLE),
 )
 async def get_log_counts(
     telemetry: TelemetryDep,

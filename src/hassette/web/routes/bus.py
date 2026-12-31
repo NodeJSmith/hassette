@@ -13,7 +13,7 @@ router = APIRouter(tags=["bus"])
 @router.get(
     "/bus/listeners",
     response_model=list[ListenerSummary],
-    responses=problem_responses(ProblemCode.TELEMETRY_UNAVAILABLE),
+    responses=problem_responses(ProblemCode.DATABASE_UNAVAILABLE),
 )
 async def get_listener_metrics(
     telemetry: TelemetryDep,

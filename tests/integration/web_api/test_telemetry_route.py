@@ -49,7 +49,7 @@ async def get_enriched_job_row(
     Every enrichment test here drives the same shape: one persisted row, zero or one matching
     live job, one GET, one row back.
     """
-    mock_hassette.telemetry_query_service.get_job_summary = AsyncMock(return_value=[db_summary])
+    mock_hassette.database_query_service.get_job_summary = AsyncMock(return_value=[db_summary])
     mock_hassette.scheduler_service.get_all_jobs = MagicMock(return_value=list(live_jobs))
 
     rows = await get_json(client, path)

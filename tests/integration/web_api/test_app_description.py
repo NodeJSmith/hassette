@@ -34,8 +34,8 @@ def seed_registry(mock_hassette: MagicMock, tmp_path: Path, description: str | N
 
     # The API serves the DB row's description; the manifest holds the same value, as after a real upsert.
     row = make_manifest_db_row(app_key=APP_KEY, display_name=manifest.display_name, description=description)
-    mock_hassette.telemetry_query_service.get_all_app_manifests = AsyncMock(return_value=[row])
-    mock_hassette.telemetry_query_service.get_app_manifest = AsyncMock(return_value=row)
+    mock_hassette.database_query_service.get_all_app_manifests = AsyncMock(return_value=[row])
+    mock_hassette.database_query_service.get_app_manifest = AsyncMock(return_value=row)
 
 
 @pytest.mark.parametrize("description", [DESCRIPTION, None])
@@ -59,7 +59,7 @@ async def test_description_served_by_app_list_and_detail(
 
 async def test_db_only_app_serves_its_persisted_description(client: "AsyncClient", mock_hassette: MagicMock) -> None:
     """An app removed from config still serves the description its app_manifests row last recorded."""
-    mock_hassette.telemetry_query_service.get_app_manifest = AsyncMock(
+    mock_hassette.database_query_service.get_app_manifest = AsyncMock(
         return_value=make_manifest_db_row(app_key=APP_KEY, display_name="Porch Light", description=DESCRIPTION)
     )
 

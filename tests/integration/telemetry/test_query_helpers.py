@@ -3,8 +3,8 @@
 import pytest
 from hassette_wire import QuerySourceTier
 
-from hassette.core.database.telemetry.helpers import source_tier_clause
-from hassette.core.database.telemetry.query_service import TelemetryQueryService
+from hassette.core.database.queries.helpers import source_tier_clause
+from hassette.core.database.queries.query_service import DatabaseQueryService
 
 from .helpers import (
     BASE_TS,
@@ -54,7 +54,7 @@ class TestSourceTierClause:
 
 class TestGetAllAppSummariesFrameworkTier:
     async def test_get_all_app_summaries_framework_tier(
-        self, query_service: TelemetryQueryService, db: DbFixture
+        self, query_service: DatabaseQueryService, db: DbFixture
     ) -> None:
         """source_tier='framework' selects active_framework_listeners and active_framework_scheduled_jobs."""
         db_svc, session_id = db
@@ -88,7 +88,7 @@ class TestGetAllAppSummariesFrameworkTier:
         assert "my_app" not in result
 
     async def test_get_all_app_summaries_framework_tier_non_hassette_app_key(
-        self, query_service: TelemetryQueryService, db: DbFixture
+        self, query_service: DatabaseQueryService, db: DbFixture
     ) -> None:
         """source_tier='framework' shows framework-tier records for non-__hassette__ app_key."""
         db_svc, session_id = db
@@ -116,7 +116,7 @@ class TestLiveRegistrationsAgree:
     )
     async def test_summary_lists_match_app_counts(
         self,
-        query_service: TelemetryQueryService,
+        query_service: DatabaseQueryService,
         db: DbFixture,
         source_tier: QuerySourceTier,
         live_tiers: set[str],

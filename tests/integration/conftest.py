@@ -34,8 +34,8 @@ from tests.integration.state_proxy_helpers import build_state_proxy
 from tests.support.harness import preserve_config, send_and_wait
 from tests.support.helpers import (
     DB_HASSETTE_DATABASE_MAX_SIZE_MB,
+    DB_HASSETTE_RECORD_QUEUE_MAX,
     DB_HASSETTE_SHUTDOWN_TIMEOUT_SECONDS,
-    DB_HASSETTE_TELEMETRY_WRITE_QUEUE_MAX,
     cleanup_hassette_streams,
 )
 from tests.support.mock_hassette import make_mock_hassette
@@ -108,7 +108,7 @@ def db_hassette(premigrated_db_path: Path, sync_executor: SyncExecutor) -> Async
         set_ready=False,
         sealed=False,
         database={
-            "telemetry_write_queue_max": DB_HASSETTE_TELEMETRY_WRITE_QUEUE_MAX,
+            "record_queue_max": DB_HASSETTE_RECORD_QUEUE_MAX,
             "max_size_mb": DB_HASSETTE_DATABASE_MAX_SIZE_MB,
         },
         lifecycle={"shutdown_timeout_seconds": DB_HASSETTE_SHUTDOWN_TIMEOUT_SECONDS},

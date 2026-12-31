@@ -1,4 +1,4 @@
-"""TelemetryRepository: write SQL for registration, execution and other telemetry rows."""
+"""DatabaseRepository: write SQL for registration, execution and other telemetry rows."""
 
 import sqlite3
 import time
@@ -9,8 +9,7 @@ import aiosqlite
 from hassette_wire import ScheduleStatus, ScheduleStatusReason
 
 from hassette.config.classes import AppManifest
-from hassette.core.database.sql import STORAGE_ERRORS, write_transaction
-from hassette.core.database.telemetry.insert_params import (
+from hassette.core.database.queries.insert_params import (
     EXECUTION_INSERT_SQL,
     JOB_UPSERT_SQL,
     LISTENER_UPSERT_SQL,
@@ -24,11 +23,12 @@ from hassette.core.database.telemetry.insert_params import (
     listener_insert_params,
     manifest_insert_params,
 )
-from hassette.core.database.telemetry.reconcile_sql import (
+from hassette.core.database.queries.reconcile_sql import (
     build_clear_stale_job_timing_query,
     build_delete_stale_jobs_query,
     build_retire_query,
 )
+from hassette.core.database.sql import STORAGE_ERRORS, write_transaction
 from hassette.core.execution_record import ExecutionRecord
 from hassette.core.registration import ListenerRegistration, ScheduledJobRegistration
 from hassette.pipeline_counters import PipelineCounter, UnsavedSlice
@@ -39,8 +39,8 @@ if TYPE_CHECKING:
     from hassette_wire import ApiWriteOutcome
 
     from hassette.core.api_write_recorder import ApiWriteRow
+    from hassette.core.database.queries.lifecycle_rows import LifecycleChange
     from hassette.core.database.service import DatabaseService
-    from hassette.core.database.telemetry.lifecycle_rows import LifecycleChange
     from hassette.core.listener_miss_recorder import ListenerMissRow
     from hassette.core.registration_ids import RegistrationIds
 
@@ -89,7 +89,7 @@ _COUNTER_SLICE_UPSERT_SQL = """
 """
 
 
-class TelemetryRepository:
+class DatabaseRepository:
     """Runs the writes that record telemetry rows; ``insert_params`` derives most of the INSERT and upsert SQL.
 
     Covers listener and job registrations, executions, app manifests, blocking events, API writes, listener

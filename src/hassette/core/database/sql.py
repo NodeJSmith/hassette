@@ -13,7 +13,7 @@ import aiosqlite
 STORAGE_ERRORS = (sqlite3.Error, OSError, ValueError, TimeoutError)
 """Exceptions that mean the database failed, rather than a bug in the code using it.
 
-Reads turn them into ``TelemetryUnavailableError``; best-effort writes and maintenance log them and carry on.
+Reads turn them into ``DatabaseUnavailableError``; best-effort writes and maintenance log them and carry on.
 """
 
 SQL_BEGIN = "BEGIN"

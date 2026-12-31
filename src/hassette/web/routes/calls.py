@@ -12,7 +12,7 @@ from hassette.web.utils import friendly_name
 
 if TYPE_CHECKING:
     from hassette import Hassette
-    from hassette.core.database.telemetry.query_service import TelemetryQueryService
+    from hassette.core.database.queries.query_service import DatabaseQueryService
 
 router = APIRouter(prefix="/calls", tags=["calls"])
 
@@ -25,7 +25,7 @@ SearchQuery = Annotated[
 ]
 
 
-@router.get("", response_model=TargetCallsResponse, responses=problem_responses(ProblemCode.TELEMETRY_UNAVAILABLE))
+@router.get("", response_model=TargetCallsResponse, responses=problem_responses(ProblemCode.DATABASE_UNAVAILABLE))
 async def get_target_calls(
     hassette: HassetteDep,
     telemetry: TelemetryDep,
@@ -51,7 +51,7 @@ async def get_target_calls(
 
 
 @router.get(
-    "/targets", response_model=list[CalledTarget], responses=problem_responses(ProblemCode.TELEMETRY_UNAVAILABLE)
+    "/targets", response_model=list[CalledTarget], responses=problem_responses(ProblemCode.DATABASE_UNAVAILABLE)
 )
 async def get_called_targets(
     hassette: HassetteDep,
@@ -64,7 +64,7 @@ async def get_called_targets(
 
 
 async def find_called_targets(
-    hassette: "Hassette", telemetry: "TelemetryQueryService", *, since: float | None, search: str | None
+    hassette: "Hassette", telemetry: "DatabaseQueryService", *, since: float | None, search: str | None
 ) -> list[CalledTarget]:
     """Name every called target from Home Assistant's current states and keep those matching ``search``.
 

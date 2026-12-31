@@ -370,8 +370,8 @@ class ServiceUnavailableError(ServerError):
     """
 
 
-class TelemetryUnavailableError(ServiceUnavailableError):
-    """503 ``telemetry_unavailable``: the telemetry store couldn't be read."""
+class DatabaseUnavailableError(ServiceUnavailableError):
+    """503 ``database_unavailable``: the database couldn't be read."""
 
 
 CODE_ERRORS: Mapping[ProblemCode, type[HassetteHTTPError]] = {
@@ -383,7 +383,7 @@ CODE_ERRORS: Mapping[ProblemCode, type[HassetteHTTPError]] = {
     ProblemCode.APP_BLOCKED: AppBlockedError,
     ProblemCode.NEEDS_RESTART: NeedsRestartError,
     ProblemCode.ACTION_FAILED: ActionFailedError,
-    ProblemCode.TELEMETRY_UNAVAILABLE: TelemetryUnavailableError,
+    ProblemCode.DATABASE_UNAVAILABLE: DatabaseUnavailableError,
     ProblemCode.SOURCE_NOT_FOUND: SourceNotFoundError,
     ProblemCode.PATH_TRAVERSAL: PathTraversalError,
     ProblemCode.SOURCE_UNAVAILABLE: SourceUnavailableError,

@@ -1,4 +1,4 @@
-"""Integration tests for scripts/seed_db.py -- the deterministic telemetry DB seeder.
+"""Integration tests for scripts/seed_db.py -- the deterministic DB seeder.
 
 Covers, per design/specs/017-seed-db/design.md: the healthy scenario producing a non-empty
 SQLite file, running a scenario twice producing identical query results, a dangling

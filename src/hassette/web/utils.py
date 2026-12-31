@@ -16,7 +16,7 @@ if TYPE_CHECKING:
     from collections.abc import Mapping
 
     from hassette import Hassette
-    from hassette.core.database.telemetry.query_service import TelemetryQueryService
+    from hassette.core.database.queries.query_service import DatabaseQueryService
     from hassette.events import HassStateDict
     from hassette.scheduler.classes import Job
     from hassette.web.dependencies import TelemetryFilters
@@ -89,7 +89,7 @@ def enrich_jobs_with_live(
 
 
 async def listener_summaries(
-    telemetry: "TelemetryQueryService",
+    telemetry: "DatabaseQueryService",
     hassette: "Hassette",
     app_key: str | None,
     filters: "TelemetryFilters",

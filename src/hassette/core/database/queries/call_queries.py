@@ -6,14 +6,14 @@ from typing import TYPE_CHECKING, Any
 
 from hassette_wire import TargetCall
 
-from hassette.core.database.telemetry.execution_queries import (
+from hassette.core.database.queries.execution_queries import (
     API_WRITE_COLUMNS,
     RUN_REGISTRATION_COLUMNS,
     RUN_REGISTRATION_JOINS,
     api_write_from_row,
     execution_from_row,
 )
-from hassette.core.database.telemetry.helpers import (
+from hassette.core.database.queries.helpers import (
     SQL_NO_FILTER,
     fetch_all_as_dicts,
     handler_ref,
@@ -71,10 +71,10 @@ def target_calls_query(since_sql: str) -> str:
 
 
 class CallQueriesMixin:
-    """By-target call queries, mixed into TelemetryQueryService."""
+    """By-target call queries, mixed into DatabaseQueryService."""
 
     if TYPE_CHECKING:
-        # Provided by TelemetryQueryService; declared for type narrowing within the mixin.
+        # Provided by DatabaseQueryService; declared for type narrowing within the mixin.
         execute: "Callable[..., AbstractAsyncContextManager[aiosqlite.Cursor]]"
 
     async def get_called_targets(self, *, since: float | None) -> list[dict[str, Any]]:

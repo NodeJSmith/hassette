@@ -2,9 +2,9 @@
 
 import pytest
 
-from hassette.core.database.telemetry.helpers import SQL_REFUSED_OUTCOMES
-from hassette.core.database.telemetry.query_service import TelemetryQueryService
-from hassette.core.database.telemetry.repository import TelemetryRepository
+from hassette.core.database.queries.helpers import SQL_REFUSED_OUTCOMES
+from hassette.core.database.queries.query_service import DatabaseQueryService
+from hassette.core.database.queries.repository import DatabaseRepository
 from tests.support.factories import make_listener_registration
 
 from .helpers import (
@@ -42,7 +42,7 @@ async def seed_runs(db: DbFixture) -> tuple[int, int]:
     return listener, job
 
 
-async def test_each_run_counts_its_calls_and_refused_calls(query_service: TelemetryQueryService, db: DbFixture) -> None:
+async def test_each_run_counts_its_calls_and_refused_calls(query_service: DatabaseQueryService, db: DbFixture) -> None:
     listener, job = await seed_runs(db)
 
     handler_runs = await query_service.get_executions(listener_id=listener)
@@ -57,7 +57,7 @@ async def test_each_run_counts_its_calls_and_refused_calls(query_service: Teleme
 
 @pytest.mark.parametrize(("since", "expected"), [(None, 5), (BASE_TS + 50, 4)], ids=["all", "since"])
 async def test_summaries_count_refused_calls_of_the_runs_in_the_window(
-    query_service: TelemetryQueryService, db: DbFixture, since: float | None, expected: int
+    query_service: DatabaseQueryService, db: DbFixture, since: float | None, expected: int
 ) -> None:
     await seed_runs(db)
 
@@ -68,7 +68,7 @@ async def test_summaries_count_refused_calls_of_the_runs_in_the_window(
     assert job.refused_call_count == 1
 
 
-async def test_a_handler_with_no_calls_counts_none(query_service: TelemetryQueryService, db: DbFixture) -> None:
+async def test_a_handler_with_no_calls_counts_none(query_service: DatabaseQueryService, db: DbFixture) -> None:
     await insert_listener(db[0], app_key=APP)
 
     listener = await only_row(query_service.get_listener_summary(app_key=APP))
@@ -78,9 +78,9 @@ async def test_a_handler_with_no_calls_counts_none(query_service: TelemetryQuery
 
 
 async def test_filters_survive_registration_and_re_registration(
-    query_service: TelemetryQueryService, db: DbFixture
+    query_service: DatabaseQueryService, db: DbFixture
 ) -> None:
-    repository = TelemetryRepository(db[0])
+    repository = DatabaseRepository(db[0])
 
     for filters in (("→ on",), ("→ on", "Porch.is_dark")):
         await repository.register_listener(make_listener_registration(app_key=APP, filters=filters), row_id=1)

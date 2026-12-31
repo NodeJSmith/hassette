@@ -6,7 +6,7 @@ import pytest
 from hassette_wire import ResourceStatus
 
 from hassette.core.core import Hassette
-from hassette.core.database.telemetry.lifecycle_rows import LifecycleChange, ServiceDetails
+from hassette.core.database.queries.lifecycle_rows import LifecycleChange, ServiceDetails
 from hassette.resources.lifecycle import handle_failed, handle_running, handle_starting
 from tests.support.mock_hassette import make_mock_hassette
 from tests.unit.resources.conftest import ConcreteResource

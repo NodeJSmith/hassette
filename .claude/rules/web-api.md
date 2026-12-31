@@ -1,7 +1,7 @@
 ---
 paths:
   - "src/hassette/web/**"
-  - "src/hassette/core/database/telemetry/**"
+  - "src/hassette/core/database/queries/**"
 ---
 
 # Hassette Web API — Python Conventions
@@ -73,18 +73,18 @@ A route or response field the client starts depending on also needs an API schem
 
 ## Telemetry Error Handling Pattern
 
-Storage exceptions (`STORAGE_ERRORS` in `core/database/sql.py`) are **translated at the `TelemetryQueryService` boundary** into `TelemetryUnavailableError` (defined in `hassette.exceptions`).  The HTTP layer catches only that narrow domain type — never raw storage exceptions.
+Storage exceptions (`STORAGE_ERRORS` in `core/database/sql.py`) are **translated at the `DatabaseQueryService` boundary** into `DatabaseUnavailableError` (defined in `hassette.exceptions`).  The HTTP layer catches only that narrow domain type — never raw storage exceptions.
 
-- `TelemetryQueryService.execute()` wraps its body in `try/except STORAGE_ERRORS` and re-raises as `TelemetryUnavailableError`.
+- `DatabaseQueryService.execute()` wraps its body in `try/except STORAGE_ERRORS` and re-raises as `DatabaseUnavailableError`.
 - `get_all_app_summaries` in `summary_queries.py` reads through `_read_summary_snapshot`, a manual transaction that bypasses `execute()` — it carries the same translation wrapper.
-- A non-DB `ValueError` raised inside a handler body (e.g. from `model_validate`, a key error, application logic) **is not** `TelemetryUnavailableError` and will propagate as HTTP 500.  This is the intended behavior.
+- A non-DB `ValueError` raised inside a handler body (e.g. from `model_validate`, a key error, application logic) **is not** `DatabaseUnavailableError` and will propagate as HTTP 500.  This is the intended behavior.
 
 ### Required queries: let the error propagate
 
-When a route can't answer without a telemetry query, don't catch `TelemetryUnavailableError`. `telemetry_unavailable_handler` in `errors.py` turns it into a `telemetry_unavailable` problem (503) and logs a warning with the request path. The route declares the code with `responses=problem_responses(ProblemCode.TELEMETRY_UNAVAILABLE)` (composed with its other codes, if any). The handler answers through `http_exception_handler` as a `WebApiError`, so the autouse `problem_code_violations` fixture in `tests/integration/web_api/conftest.py` fails a route that lets it escape undeclared.
+When a route can't answer without a telemetry query, don't catch `DatabaseUnavailableError`. `database_unavailable_handler` in `errors.py` turns it into a `database_unavailable` problem (503) and logs a warning with the request path. The route declares the code with `responses=problem_responses(ProblemCode.DATABASE_UNAVAILABLE)` (composed with its other codes, if any). The handler answers through `http_exception_handler` as a `WebApiError`, so the autouse `problem_code_violations` fixture in `tests/integration/web_api/conftest.py` fails a route that lets it escape undeclared.
 
 ```python
-@router.get("/foo", response_model=list[Foo], responses=problem_responses(ProblemCode.TELEMETRY_UNAVAILABLE))
+@router.get("/foo", response_model=list[Foo], responses=problem_responses(ProblemCode.DATABASE_UNAVAILABLE))
 async def foo(telemetry: TelemetryDep) -> list[Foo]:
     return await telemetry.get_foo(...)
 ```
@@ -93,12 +93,12 @@ No fallback value, no `response.status_code`, no `try`. Post-query work (`live_e
 
 ### Optional queries and probes: catch inline
 
-Catch `TelemetryUnavailableError` yourself only when the route still has a useful answer without the query:
+Catch `DatabaseUnavailableError` yourself only when the route still has a useful answer without the query:
 
 - **Enrichment (partial data at 200):** the route answers from other data and a failed enrichment query degrades to a safe default (e.g. the execution-logs route's UUIDv4 retention check). Log a warning with `exc_info` and keep going. A route whose rows carry nullable enrichment parts (`app_grid`'s `AppActivity`) reports a failed enrichment as its `null` part instead, and logs one summary warning naming the failed parts.
 - **Probes:** `/api/telemetry/status` catches the health-check failure and answers its own `TelemetryStatusResponse(degraded=True)` with a 503 (see "Not problem bodies" above). Don't add another probe-shaped route without the same reason.
 
-To find every inline site, grep `src/hassette/web/` for `TelemetryUnavailableError`.
+To find every inline site, grep `src/hassette/web/` for `DatabaseUnavailableError`.
 
 ## SPA Shell and Base Path
 

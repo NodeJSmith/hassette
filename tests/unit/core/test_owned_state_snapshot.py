@@ -309,7 +309,7 @@ def tag_cache_dir(directory: Path) -> None:
 
 @pytest.fixture
 def data_dir(tmp_path: Path) -> Path:
-    """A data_dir with the state DB, a one-segment and a two-segment store key, and the telemetry DB."""
+    """A data_dir with the state DB, a one-segment and a two-segment store key, and ``hassette.db``."""
     root = tmp_path / "data"
     create_db(root / "hassette-state.db", rows=1)
     create_db(root / "lights" / "store" / "store.db", rows=2)
@@ -339,7 +339,7 @@ def test_addon_backup_excludes_every_live_owned_file_and_no_snapshot(data_dir: P
 
 @pytest.mark.parametrize("name", ["hassette.db", "hassette.db-wal", "hassette.db-shm", "uv_cache"])
 def test_addon_backup_excludes_telemetry_and_the_uv_cache(name: str) -> None:
-    """Both stay in the add-on's private /data: the telemetry database has no snapshot, and the cache refills."""
+    """Both stay in the add-on's private /data: the database has no snapshot, and the cache refills."""
     assert excluded_from_addon_backup(SUPERVISOR_DATA_FOLDER / name)
 
 

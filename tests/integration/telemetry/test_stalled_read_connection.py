@@ -10,8 +10,8 @@ from unittest.mock import MagicMock
 import aiosqlite
 import pytest
 
-from hassette.core.database.telemetry.query_service import TelemetryQueryService
-from hassette.exceptions import TelemetryUnavailableError
+from hassette.core.database.queries.query_service import DatabaseQueryService
+from hassette.exceptions import DatabaseUnavailableError
 from tests.support.helpers import HANG_GUARD_TIMEOUT_SECONDS
 
 from .helpers import BASE_TS, DbFixture, insert_invocation, insert_listener
@@ -57,7 +57,7 @@ async def stall_worker(
 
 
 async def test_summary_snapshot_times_out_without_waiting_for_its_rollback(
-    query_service: TelemetryQueryService,
+    query_service: DatabaseQueryService,
     db: DbFixture,
     db_hassette: MagicMock,
     stall_worker: StallWorker,
@@ -68,7 +68,7 @@ async def test_summary_snapshot_times_out_without_waiting_for_its_rollback(
     db_svc, _ = db
     stalled = stall_worker()
 
-    with pytest.raises(TelemetryUnavailableError):
+    with pytest.raises(DatabaseUnavailableError):
         await query_service.get_all_app_summaries(since=BASE_TS, source_tier="app")
 
     assert not stalled.done()
@@ -81,7 +81,7 @@ async def test_summary_snapshot_times_out_without_waiting_for_its_rollback(
 
 
 async def test_summary_snapshot_times_out_without_waiting_for_its_cursor_close(
-    query_service: TelemetryQueryService,
+    query_service: DatabaseQueryService,
     db: DbFixture,
     db_hassette: MagicMock,
     stall_worker: StallWorker,
@@ -101,7 +101,7 @@ async def test_summary_snapshot_times_out_without_waiting_for_its_cursor_close(
 
     monkeypatch.setattr(aiosqlite.Cursor, "fetchall", stall_before_first_fetch)
 
-    with pytest.raises(TelemetryUnavailableError):
+    with pytest.raises(DatabaseUnavailableError):
         await query_service.get_all_app_summaries(since=BASE_TS, source_tier="app")
 
     assert not stalls[0].done()
@@ -114,7 +114,7 @@ async def test_summary_snapshot_times_out_without_waiting_for_its_cursor_close(
 
 
 async def test_execute_times_out_without_waiting_for_its_cursor_close(
-    query_service: TelemetryQueryService, stall_worker: StallWorker
+    query_service: DatabaseQueryService, stall_worker: StallWorker
 ) -> None:
     """A stall that begins after the cursor opens is bounded too, not only one during the statement itself."""
     stalls: list[asyncio.Task[None]] = []
@@ -125,14 +125,14 @@ async def test_execute_times_out_without_waiting_for_its_cursor_close(
             await asyncio.sleep(0)  # the stall's first step queues it ahead of the fetch
             await cursor.fetchall()
 
-    with pytest.raises(TelemetryUnavailableError):
+    with pytest.raises(DatabaseUnavailableError):
         await read_with_stall_after_open()
 
     assert not stalls[0].done()
 
 
 async def test_grid_enrichments_read_correctly_when_run_concurrently(
-    query_service: TelemetryQueryService, db: DbFixture
+    query_service: DatabaseQueryService, db: DbFixture
 ) -> None:
     """Statements interleaved with the summary snapshot on one connection match the same reads run in sequence."""
     db_svc, session_id = db

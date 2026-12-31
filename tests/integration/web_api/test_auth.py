@@ -340,7 +340,7 @@ class TestMutationSuccessLogging:
                 # The same record surfaces via GET /api/logs/recent once the real LoggingService
                 # persistence pipeline has written it -- proves this is the kind of record the
                 # dashboard's log view can show, not just a bare logger call.
-                mutation_hassette.telemetry_query_service.get_log_records = AsyncMock(
+                mutation_hassette.database_query_service.get_log_records = AsyncMock(
                     return_value=[make_log_record(1, message=message)]
                 )
                 logs_resp = await client.get(

@@ -1,4 +1,4 @@
-"""Blocking-event read queries, mixed into TelemetryQueryService."""
+"""Blocking-event read queries, mixed into DatabaseQueryService."""
 
 import asyncio
 from pathlib import PurePath
@@ -6,13 +6,13 @@ from typing import TYPE_CHECKING, Any
 
 from hassette_wire import BlockingFinding, BlockingFindingsResponse, UnattributedBlockingResponse
 
-from hassette.core.database.telemetry.blocking_findings import (
+from hassette.core.database.queries.blocking_findings import (
     all_apps_classifier,
     classifier_for_apps,
     group_findings,
     summarize_unattributed,
 )
-from hassette.core.database.telemetry.helpers import (
+from hassette.core.database.queries.helpers import (
     SQL_HANDLER_REF_COLUMNS,
     SQL_REGISTRATION_JOINS,
     SQL_SOURCE_TIER_APP,
@@ -80,10 +80,10 @@ _UNATTRIBUTED_RECENT_QUERY = f"""
 
 
 class BlockingQueriesMixin:
-    """Blocking-event findings and counts, mixed into TelemetryQueryService."""
+    """Blocking-event findings and counts, mixed into DatabaseQueryService."""
 
     if TYPE_CHECKING:
-        # Provided by TelemetryQueryService; declared for type narrowing within the mixin.
+        # Provided by DatabaseQueryService; declared for type narrowing within the mixin.
         hassette: "Hassette"
         execute: "Callable[..., AbstractAsyncContextManager[aiosqlite.Cursor]]"
 

@@ -82,7 +82,7 @@ PARTS: Mapping[HassettePart, Part] = {
     ),
     HassettePart.HISTORY: Part(
         services=PartServices(
-            names=("DatabaseService", "SessionManager", "TelemetryQueryService"),
+            names=("DatabaseService", "SessionManager", "DatabaseQueryService"),
             does="Saves runs, calls and restarts.",
             if_broken="Runs and calls may not be saved.",
         ),

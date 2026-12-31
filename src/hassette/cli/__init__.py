@@ -100,7 +100,7 @@ app.command(timeline_app)
 config_app = App(name="config", help="Show current configuration.")
 app.command(config_app)
 
-telemetry_app = App(name="telemetry", help="Show telemetry status.")
+telemetry_app = App(name="telemetry", help="Show database status.")
 app.command(telemetry_app)
 
 dashboard_app = App(name="dashboard", help="Show app dashboard grid.")

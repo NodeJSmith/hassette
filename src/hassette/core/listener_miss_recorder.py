@@ -23,8 +23,8 @@ from dataclasses import dataclass, replace
 from functools import partial
 
 from hassette.const.misc import SECONDS_PER_HOUR
-from hassette.core.database.telemetry.helpers import LISTENER_MISS_NO_FILTER
-from hassette.core.database.telemetry.repository import TelemetryRepository
+from hassette.core.database.queries.helpers import LISTENER_MISS_NO_FILTER
+from hassette.core.database.queries.repository import DatabaseRepository
 from hassette.core.execution_record_builder import summarize_trigger
 from hassette.event_handling.predicates import summarize_top_level
 from hassette.pipeline_counters import PipelineCounter
@@ -196,7 +196,7 @@ class ListenerMissRecorder:
         try:
             rows = [build_row(entry) for entry in entries.values()]
             database = self.hassette.database_service
-            await database.submit(TelemetryRepository(database).upsert_listener_misses(rows))
+            await database.submit(DatabaseRepository(database).upsert_listener_misses(rows))
         except asyncio.CancelledError as exc:
             self.count_loss(len(entries), exc)
             raise  # task cancellation must propagate

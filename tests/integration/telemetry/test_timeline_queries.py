@@ -12,10 +12,10 @@ from hassette_wire import TimelineEntry, TimelineSessionStart, TimelineShow
 
 from hassette.bus.bus import WAIT_FOR_HANDLER_METHOD
 from hassette.core.database.failsafe import record_cleanup
+from hassette.core.database.queries.lifecycle_rows import CleanupDetails
+from hassette.core.database.queries.query_service import DatabaseQueryService
+from hassette.core.database.queries.repository import DatabaseRepository
 from hassette.core.database.service import DatabaseService
-from hassette.core.database.telemetry.lifecycle_rows import CleanupDetails
-from hassette.core.database.telemetry.query_service import TelemetryQueryService
-from hassette.core.database.telemetry.repository import TelemetryRepository
 from hassette.exceptions import InvalidTimelineCursorError
 from hassette.pipeline_counters import PipelineCounter, PipelineCounters
 from hassette.schemas.timeline_filters import TimelineFilters
@@ -172,14 +172,14 @@ def labels(entries: list[TimelineEntry]) -> list[str]:
     ]
 
 
-async def read(service: TelemetryQueryService, *, limit: int = 100, **filters: Any) -> list[str]:
+async def read(service: DatabaseQueryService, *, limit: int = 100, **filters: Any) -> list[str]:
     entries, _ = await service.get_timeline(TimelineFilters(**filters), limit=limit)
     return labels(entries)
 
 
 @pytest.mark.usefixtures("seeded")
 class TestTimeline:
-    async def test_without_an_app_lists_runs_and_framework_rows(self, query_service: TelemetryQueryService) -> None:
+    async def test_without_an_app_lists_runs_and_framework_rows(self, query_service: DatabaseQueryService) -> None:
         assert await read(query_service) == [
             "garage",
             "failed",
@@ -196,10 +196,10 @@ class TestTimeline:
             "session_start@10",
         ]
 
-    async def test_with_an_app_adds_its_near_misses_and_writes(self, query_service: TelemetryQueryService) -> None:
+    async def test_with_an_app_adds_its_near_misses_and_writes(self, query_service: DatabaseQueryService) -> None:
         assert await read(query_service, app_key=APP) == APP_ROWS
 
-    async def test_pages_join_without_gaps_or_repeats(self, query_service: TelemetryQueryService) -> None:
+    async def test_pages_join_without_gaps_or_repeats(self, query_service: DatabaseQueryService) -> None:
         seen: list[str] = []
         cursor = None
         for _ in APP_ROWS:
@@ -210,9 +210,7 @@ class TestTimeline:
 
         assert seen == APP_ROWS
 
-    async def test_pages_split_rows_that_share_a_time(
-        self, query_service: TelemetryQueryService, db: DbFixture
-    ) -> None:
+    async def test_pages_split_rows_that_share_a_time(self, query_service: DatabaseQueryService, db: DbFixture) -> None:
         db_svc, _ = db
         for name in ("a", "b"):
             await insert_lifecycle(db_svc, 2, 200.0, "app", "running", app_key=name, instance_name="main")
@@ -227,28 +225,26 @@ class TestTimeline:
         assert cursor is None
 
     async def test_time_range_keeps_a_near_miss_hour_that_overlaps_it(
-        self, query_service: TelemetryQueryService
+        self, query_service: DatabaseQueryService
     ) -> None:
         rows = await read(query_service, app_key=APP, since=101.0, until=103.0)
 
         assert rows == ["near_miss@106", "called", "write@102.5", "refused-poll", "by-hand"]
         assert await read(query_service, app_key=APP, since=60.0, until=70.0) == ["near_miss@106"]
 
-    async def test_restart_carries_how_the_previous_process_ended(self, query_service: TelemetryQueryService) -> None:
+    async def test_restart_carries_how_the_previous_process_ended(self, query_service: DatabaseQueryService) -> None:
         entries, _ = await query_service.get_timeline(TimelineFilters(include=("session_start",)), limit=10)
 
         latest, first = (entry for entry in entries if isinstance(entry, TimelineSessionStart))
         assert (latest.previous_stopped_at, latest.previous_end, latest.down_seconds) == (50.0, "unclean", 30.0)
         assert (first.previous_stopped_at, first.previous_end, first.down_seconds) == (None, None, None)
 
-    async def test_hiding_routine_runs_keeps_refused_and_manual_ones(
-        self, query_service: TelemetryQueryService
-    ) -> None:
+    async def test_hiding_routine_runs_keeps_refused_and_manual_ones(self, query_service: DatabaseQueryService) -> None:
         rows = await read(query_service, app_key=APP, include=("run",), routine=False)
 
         assert rows == ["failed", "called", "refused-poll", "by-hand"]
 
-    async def test_handler_narrows_runs_and_keeps_framework_rows(self, query_service: TelemetryQueryService) -> None:
+    async def test_handler_narrows_runs_and_keeps_framework_rows(self, query_service: DatabaseQueryService) -> None:
         rows = await read(query_service, app_key=APP, handlers=("Porch.on_motion",))
 
         assert rows == ["near_miss@106", "failed", "called", "app@91", "connection@90", "session_start@80",
@@ -267,7 +263,7 @@ class TestTimeline:
         ],
     )
     async def test_show_lists_only_matching_rows(
-        self, query_service: TelemetryQueryService, show: tuple[str, ...], expected: list[str]
+        self, query_service: DatabaseQueryService, show: tuple[str, ...], expected: list[str]
     ) -> None:
         assert await read(query_service, app_key=APP, show=show, routine=False) == expected
 
@@ -282,13 +278,13 @@ class TestTimeline:
         ],
     )
     async def test_search(
-        self, query_service: TelemetryQueryService, search: str, named: tuple[str, ...], expected: list[str]
+        self, query_service: DatabaseQueryService, search: str, named: tuple[str, ...], expected: list[str]
     ) -> None:
         assert await read(query_service, app_key=APP, search=search, named_entities=named) == expected
 
     @pytest.mark.parametrize("search", ["about to call", "turn_on_lamp"])
     async def test_search_reads_a_runs_log_lines_and_their_stacks(
-        self, db: DbFixture, query_service: TelemetryQueryService, search: str
+        self, db: DbFixture, query_service: DatabaseQueryService, search: str
     ) -> None:
         db_svc, _ = db
         cursor = await db_svc.db.execute(
@@ -299,12 +295,12 @@ class TestTimeline:
 
         assert await read(query_service, app_key=APP, search=search) == ["called"]
 
-    async def test_miss_reason_narrows_near_misses(self, query_service: TelemetryQueryService) -> None:
+    async def test_miss_reason_narrows_near_misses(self, query_service: DatabaseQueryService) -> None:
         rows = await read(query_service, include=("near_miss",), miss_reasons=("filter",))
 
         assert rows == ["near_miss@106"]
 
-    async def test_counts(self, query_service: TelemetryQueryService) -> None:
+    async def test_counts(self, query_service: DatabaseQueryService) -> None:
         handlers, restarts = await query_service.get_timeline_counts(TimelineFilters(app_key=APP))
 
         by_method = {row.handler_method: row for row in handlers}
@@ -314,12 +310,12 @@ class TestTimeline:
         assert (motion.kind, motion.runs, motion.failed, motion.called, motion.near_misses) == ("handler", 2, 1, 1, 3)
         assert restarts == 1
 
-    async def test_bad_cursor_is_refused(self, query_service: TelemetryQueryService) -> None:
+    async def test_bad_cursor_is_refused(self, query_service: DatabaseQueryService) -> None:
         with pytest.raises(InvalidTimelineCursorError):
             await query_service.get_timeline(TimelineFilters(), limit=1, cursor="nonsense")
 
     async def test_losses_cover_saved_and_unsaved_counts_in_the_range(
-        self, query_service: TelemetryQueryService, db: DbFixture, db_hassette: MagicMock
+        self, query_service: DatabaseQueryService, db: DbFixture, db_hassette: MagicMock
     ) -> None:
         db_svc, session_id = db
         db_hassette.try_session_id.return_value = session_id
@@ -327,7 +323,7 @@ class TestTimeline:
         counters.increment(PipelineCounter.API_WRITE_RECORD_DROPPED, 2)
         counters.increment(PipelineCounter.LOG_QUEUE_OVERFLOW)
         counters.increment(PipelineCounter.WS_CLIENT_CLOSED_TOO_SLOW)
-        await TelemetryRepository(db_svc).upsert_counter_slices(session_id, counters.unsaved())
+        await DatabaseRepository(db_svc).upsert_counter_slices(session_id, counters.unsaved())
         counters.mark_saved(counters.unsaved())
         counters.increment(PipelineCounter.API_WRITE_RECORD_DROPPED)
         db_hassette.pipeline_counters = counters
@@ -340,7 +336,7 @@ class TestTimeline:
         assert await query_service.get_timeline_losses(until=now - 3600) == []
 
     async def test_removed_history_counts_only_when_it_reaches_the_range(
-        self, query_service: TelemetryQueryService, db: DbFixture
+        self, query_service: DatabaseQueryService, db: DbFixture
     ) -> None:
         db_svc, _ = db
         assert await query_service.get_removed_before() is None
@@ -354,13 +350,11 @@ class TestTimeline:
 
     @pytest.mark.parametrize("filters", [{"show": ("near_miss",)}, {"include": ("near_miss",)}])
     async def test_near_misses_without_an_app(
-        self, query_service: TelemetryQueryService, filters: dict[str, Any]
+        self, query_service: DatabaseQueryService, filters: dict[str, Any]
     ) -> None:
         assert await read(query_service, **filters) == ["near_miss@107", "near_miss@106"]
 
-    async def test_wait_for_drops_are_not_near_misses(
-        self, query_service: TelemetryQueryService, db: DbFixture
-    ) -> None:
+    async def test_wait_for_drops_are_not_near_misses(self, query_service: DatabaseQueryService, db: DbFixture) -> None:
         db_svc, _ = db
         waiter = await insert_listener(db_svc, app_key=APP, handler_method=WAIT_FOR_HANDLER_METHOD)
         await insert_miss(db_svc, waiter, 60.0, 108.0, "filter")
@@ -370,7 +364,7 @@ class TestTimeline:
         assert WAIT_FOR_HANDLER_METHOD not in [row.handler_method for row in handlers]
 
     async def test_service_rows_are_listed_whichever_app_is_picked(
-        self, query_service: TelemetryQueryService, db: DbFixture
+        self, query_service: DatabaseQueryService, db: DbFixture
     ) -> None:
         db_svc, _ = db
         await insert_lifecycle(db_svc, 2, 200.0, "service", "failed", details={"service": "BusService"})
@@ -380,7 +374,7 @@ class TestTimeline:
 
 @pytest.mark.usefixtures("seeded")
 async def test_show_refused_lists_a_call_made_outside_any_run(
-    query_service: TelemetryQueryService, db: DbFixture
+    query_service: DatabaseQueryService, db: DbFixture
 ) -> None:
     db_svc, _ = db
     await insert_write(db_svc, 200, None, outcome="rejected")
@@ -396,7 +390,7 @@ async def test_show_refused_lists_a_call_made_outside_any_run(
 
 @pytest.mark.usefixtures("seeded")
 async def test_show_refused_lists_the_call_of_a_run_that_started_before_the_range(
-    query_service: TelemetryQueryService, db: DbFixture
+    query_service: DatabaseQueryService, db: DbFixture
 ) -> None:
     db_svc, _ = db
     await insert_write(db_svc, 300, "refused-poll", outcome="rejected")
@@ -408,7 +402,7 @@ async def test_show_refused_lists_the_call_of_a_run_that_started_before_the_rang
 
 @pytest.mark.usefixtures("seeded")
 async def test_show_refused_lists_a_call_another_apps_run_made_through_this_app(
-    query_service: TelemetryQueryService, db: DbFixture
+    query_service: DatabaseQueryService, db: DbFixture
 ) -> None:
     db_svc, _ = db
     await insert_write(db_svc, 300, "refused-poll", outcome="rejected", app_key="other_app")
@@ -434,7 +428,7 @@ async def failing(db: DbFixture) -> None:
 
 @pytest.mark.usefixtures("failing")
 class TestFoldedFailures:
-    async def test_lists_the_newest_with_how_many_it_stands_for(self, query_service: TelemetryQueryService) -> None:
+    async def test_lists_the_newest_with_how_many_it_stands_for(self, query_service: DatabaseQueryService) -> None:
         filters = TimelineFilters(app_key=APP, include=["run"], fold_failures=True)
 
         entries, _ = await query_service.get_timeline(filters, limit=10)
@@ -443,7 +437,7 @@ class TestFoldedFailures:
         repeats = [entry.repeats.model_dump() if entry.type == "run" and entry.repeats else None for entry in entries]
         assert repeats == [None, None, {"count": 3, "first_ts": 101.0}, None]
 
-    async def test_the_count_is_the_same_on_a_later_page(self, query_service: TelemetryQueryService) -> None:
+    async def test_the_count_is_the_same_on_a_later_page(self, query_service: DatabaseQueryService) -> None:
         filters = TimelineFilters(app_key=APP, include=["run"], fold_failures=True)
         _, cursor = await query_service.get_timeline(filters, limit=2)
 
@@ -464,12 +458,12 @@ class TestFoldedFailures:
         ],
     )
     async def test_folds_within_the_other_filters(
-        self, query_service: TelemetryQueryService, filters: dict[str, Any], listed: list[str]
+        self, query_service: DatabaseQueryService, filters: dict[str, Any], listed: list[str]
     ) -> None:
         assert await read(query_service, app_key=APP, include=["run"], fold_failures=True, **filters) == listed
 
     async def test_a_failure_listed_for_its_refused_call_is_not_folded(
-        self, query_service: TelemetryQueryService, db: DbFixture
+        self, query_service: DatabaseQueryService, db: DbFixture
     ) -> None:
         await insert_write(db[0], 101.5, "Boom-101", outcome="rejected")
 
@@ -478,7 +472,7 @@ class TestFoldedFailures:
         ]
 
     async def test_an_older_failure_with_a_refused_call_is_listed_beside_the_newest(
-        self, query_service: TelemetryQueryService, db: DbFixture
+        self, query_service: DatabaseQueryService, db: DbFixture
     ) -> None:
         await insert_write(db[0], 101.5, "Boom-101", outcome="rejected")
         filters = TimelineFilters(app_key=APP, include=["run", "write"], show=["failed", "refused"], fold_failures=True)
@@ -501,7 +495,7 @@ class TestFoldedFailures:
     )
     async def test_steps_through_the_identical_ones(
         self,
-        query_service: TelemetryQueryService,
+        query_service: DatabaseQueryService,
         nth: int | None,
         since: float | None,
         found: tuple[str, int, int],
@@ -513,7 +507,7 @@ class TestFoldedFailures:
 
     @pytest.mark.parametrize("execution_id", ["fine", "missing"])
     async def test_a_run_that_did_not_fail_has_none(
-        self, query_service: TelemetryQueryService, execution_id: str
+        self, query_service: DatabaseQueryService, execution_id: str
     ) -> None:
         assert await query_service.get_failure_repeat(execution_id, nth=None, since=None) is None
 
@@ -523,7 +517,7 @@ class TestFoldedFailures:
     [(["failed", "timed_out"], "idx_exec_status_time"), (["refused"], "idx_aw_refused")],
 )
 async def test_looking_for_problems_does_not_read_every_run(
-    query_service: TelemetryQueryService,
+    query_service: DatabaseQueryService,
     db: DbFixture,
     show: list[TimelineShow],
     index: str,

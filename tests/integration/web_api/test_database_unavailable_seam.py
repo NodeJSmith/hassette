@@ -1,12 +1,12 @@
-"""Tests for the TelemetryUnavailableError storage→domain translation seam (#1108b / #1114).
+"""Tests for the DatabaseUnavailableError storage→domain translation seam (#1108b / #1114).
 
-- Only TelemetryUnavailableError maps to 503: a non-DB ValueError raised in a handler body
+- Only DatabaseUnavailableError maps to 503: a non-DB ValueError raised in a handler body
   propagates as HTTP 500.
 
 The app grid's degradation to 200-partial on an enrichment storage error is pinned in
 ``test_validation.py`` (``TestAppGridDbErrorFallback``) and ``test_app_grid.py``.
 
-The ``telemetry_unavailable`` problem body each data route answers with, and the probe's status
+The ``database_unavailable`` problem body each data route answers with, and the probe's status
 body, are pinned per route in ``test_problem_details.py``.
 """
 
@@ -26,13 +26,13 @@ class TestNonTelemetryErrorsStay500:
     ) -> None:
         """ValueError raised by application logic (not the DB) must produce HTTP 500.
 
-        Only TelemetryUnavailableError maps to 503, so a non-DB ValueError reaches the
+        Only DatabaseUnavailableError maps to 503, so a non-DB ValueError reaches the
         unhandled-exception handler instead.
 
         Uses raise_app_exceptions=False so the 500 is returned as a response rather than
         re-raised in the test process.
         """
-        mock_hassette.telemetry_query_service.get_log_records = AsyncMock(
+        mock_hassette.database_query_service.get_log_records = AsyncMock(
             side_effect=ValueError("not a db error — bad app logic")
         )
         app = create_fastapi_app(mock_hassette)

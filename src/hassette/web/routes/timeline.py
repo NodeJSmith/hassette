@@ -13,7 +13,7 @@ from hassette_wire import (
     TimelineShow,
 )
 
-from hassette.exceptions import InvalidTimelineCursorError, TelemetryUnavailableError
+from hassette.exceptions import DatabaseUnavailableError, InvalidTimelineCursorError
 from hassette.schemas.query_constants import TIMELINE_DEFAULT_LIMIT
 from hassette.schemas.timeline_filters import TimelineFilters
 from hassette.web.dependencies import (
@@ -54,7 +54,7 @@ MissReasonQuery = Annotated[
 ]
 
 
-@router.get("", response_model=TimelineResponse, responses=problem_responses(ProblemCode.TELEMETRY_UNAVAILABLE))
+@router.get("", response_model=TimelineResponse, responses=problem_responses(ProblemCode.DATABASE_UNAVAILABLE))
 async def get_timeline(
     hassette: HassetteDep,
     telemetry: TelemetryDep,
@@ -130,7 +130,7 @@ async def get_timeline(
     try:
         losses = await telemetry.get_timeline_losses(since=since, until=until)
         removed_before = await telemetry.get_removed_before(since=since)
-    except TelemetryUnavailableError:
+    except DatabaseUnavailableError:
         LOGGER.warning("Can't read what history was lost or removed in the timeline's range", exc_info=True)
         losses = removed_before = None
     return TimelineResponse(
@@ -145,7 +145,7 @@ async def get_timeline(
 @router.get(
     "/counts",
     response_model=TimelineCountsResponse,
-    responses=problem_responses(ProblemCode.TELEMETRY_UNAVAILABLE),
+    responses=problem_responses(ProblemCode.DATABASE_UNAVAILABLE),
 )
 async def get_timeline_counts(
     telemetry: TelemetryDep,

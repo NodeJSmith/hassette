@@ -16,7 +16,7 @@ from hassette_wire import (
     RefusedCalls,
 )
 
-from hassette.core.database.telemetry.helpers import (
+from hassette.core.database.queries.helpers import (
     CAUSED_BY_SUBQUERY,
     SQL_FAILED_STATUSES,
     SQL_HANDLER_REF_COLUMNS,
@@ -39,7 +39,7 @@ from hassette.core.database.telemetry.helpers import (
     source_tier_clause,
     trigger_from_row,
 )
-from hassette.core.database.telemetry.insert_params import TRIGGER_COLUMNS
+from hassette.core.database.queries.insert_params import TRIGGER_COLUMNS
 from hassette.schemas.query_constants import APP_RUN_CALL_LIMIT, DEFAULT_QUERY_LIMIT, DEFAULT_SPARKLINE_BUCKETS
 from hassette.types.types import APP_SOURCE_TIER
 
@@ -172,10 +172,10 @@ class RunCalls(NamedTuple):
 
 
 class ExecutionQueriesMixin:
-    """Execution-table query methods, mixed into TelemetryQueryService."""
+    """Execution-table query methods, mixed into DatabaseQueryService."""
 
     if TYPE_CHECKING:
-        # Provided by TelemetryQueryService; declared for type narrowing within the mixin.
+        # Provided by DatabaseQueryService; declared for type narrowing within the mixin.
         execute: "Callable[..., AbstractAsyncContextManager[aiosqlite.Cursor]]"
 
     async def get_executions(

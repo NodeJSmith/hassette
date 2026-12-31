@@ -1,4 +1,4 @@
-"""Retention-cleanup fixtures for tests/unit/core/: an in-memory telemetry DB and a real
+"""Retention-cleanup fixtures for tests/unit/core/: an in-memory DB and a real
 ``DatabaseService`` wired to it.
 
 Also holds the shared arrange/act helpers for retention and size-failsafe tests (row seeding, per-cycle
@@ -25,8 +25,8 @@ import pytest
 from hassette.core.database.service import DatabaseService
 from hassette.utils.aiosqlite_utils import connect_daemon
 from tests.support.helpers import (
+    DB_HASSETTE_RECORD_QUEUE_MAX,
     DB_HASSETTE_SHUTDOWN_TIMEOUT_SECONDS,
-    DB_HASSETTE_TELEMETRY_WRITE_QUEUE_MAX,
     SIZE_FAILSAFE_TRIGGER_MB,
 )
 from tests.support.mock_hassette import make_mock_hassette
@@ -54,7 +54,7 @@ def mock_hassette_for_db(tmp_path: Path) -> MagicMock:
         data_dir=tmp_path,
         set_ready=False,
         database={
-            "telemetry_write_queue_max": DB_HASSETTE_TELEMETRY_WRITE_QUEUE_MAX,
+            "record_queue_max": DB_HASSETTE_RECORD_QUEUE_MAX,
             "retention_days": RETENTION_DAYS,
             "framework_retention_days": FRAMEWORK_RETENTION_DAYS,
         },

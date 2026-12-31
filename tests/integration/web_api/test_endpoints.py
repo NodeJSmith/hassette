@@ -530,7 +530,7 @@ class TestAppInstanceEndpoints:
 class TestGetAppEndpoint:
     async def test_get_app_returns_single_app(self, client: "AsyncClient", mock_hassette) -> None:
         """A DB-only app (no matching in-memory manifest) returns 200, not 404."""
-        mock_hassette.telemetry_query_service.get_app_manifest = AsyncMock(
+        mock_hassette.database_query_service.get_app_manifest = AsyncMock(
             return_value=make_manifest_db_row(app_key="my_app", display_name="My App")
         )
 
@@ -545,7 +545,7 @@ class TestGetAppEndpoint:
 
     async def test_get_app_returns_404_for_unknown_app(self, client: "AsyncClient", mock_hassette) -> None:
         """A genuinely unknown app_key (no DB row at all) still 404s."""
-        mock_hassette.telemetry_query_service.get_app_manifest = AsyncMock(return_value=None)
+        mock_hassette.database_query_service.get_app_manifest = AsyncMock(return_value=None)
 
         response = await client.get("/api/apps/unknown_app")
         assert response.status_code == 404
@@ -556,7 +556,7 @@ class TestGetAppEndpoint:
 
     async def test_get_app_returns_503_when_db_unavailable(self, client: "AsyncClient", mock_hassette) -> None:
         """A DB failure on the spine query itself returns 503, not 404."""
-        mock_hassette.telemetry_query_service.get_app_manifest = telemetry_error(message="db down")
+        mock_hassette.database_query_service.get_app_manifest = telemetry_error(message="db down")
 
         response = await client.get(APP_PATH)
         assert response.status_code == 503
@@ -565,7 +565,7 @@ class TestGetAppEndpoint:
 class TestAppListEndpoint:
     async def test_get_apps_omits_apps_removed_from_config(self, client: "AsyncClient", mock_hassette) -> None:
         """A DB-only app (removed from config, nothing still tracked) is left out of the list and its counts."""
-        mock_hassette.telemetry_query_service.get_all_app_manifests = AsyncMock(
+        mock_hassette.database_query_service.get_all_app_manifests = AsyncMock(
             return_value=[make_manifest_db_row(app_key="orphan_app", display_name="Orphan App")]
         )
 
@@ -596,7 +596,7 @@ class TestAppListEndpoint:
         seed_failed(registry, manifest.app_key, "other_instance", RuntimeError("other instance blew up"))
         mock_hassette._app_handler.registry = registry
 
-        mock_hassette.telemetry_query_service.get_all_app_manifests = AsyncMock(
+        mock_hassette.database_query_service.get_all_app_manifests = AsyncMock(
             return_value=[make_manifest_db_row(app_key=manifest.app_key, display_name="Half Broken")]
         )
 
@@ -634,7 +634,7 @@ class TestBusEndpoints:
         assert response.json() == []
 
     async def test_get_bus_listeners_with_app_key_returns_empty_stub(self, client: "AsyncClient") -> None:
-        # TelemetryQueryService stubs return [] for all app_key queries
+        # DatabaseQueryService stubs return [] for all app_key queries
         response = await client.get(f"{BUS_LISTENERS_PATH}?app_key=my_app")
         assert response.status_code == 200
         assert response.json() == []
@@ -661,7 +661,7 @@ class TestBusEndpoints:
             last_error_type="ValueError",
             last_error_message="bad value",
         )
-        mock_hassette.telemetry_query_service.get_listener_summary = AsyncMock(return_value=[sample])
+        mock_hassette.database_query_service.get_listener_summary = AsyncMock(return_value=[sample])
 
         response = await client.get(f"{BUS_LISTENERS_PATH}?app_key=test_app")
         assert response.status_code == 200

@@ -2,7 +2,7 @@
 # The add-on's backup_pre hook (design/specs/165-addon-owned-state-snapshots/design.md). Supervisor runs it with
 # `docker exec` before a hot backup, and the backup excludes the live owned-state files (hassette-state.db and each
 # app's store.db), so this writes the consistent single-file snapshots the backup carries instead, each beside its
-# live file. run.sh restores them at start after a restore. The telemetry database is excluded with no snapshot.
+# live file. run.sh restores them at start after a restore. The database is excluded with no snapshot.
 #
 # Supervisor runs it with the image's environment, not run.sh's exports, so the data directory comes from the
 # add-on image's own HASSETTE__DATA_DIR ENV, as run.sh's restore step does (tests/unit/test_addon_image.py).

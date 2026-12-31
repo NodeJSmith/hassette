@@ -7,7 +7,7 @@ from typing import Any
 import pytest
 
 from hassette.bus.bus import WAIT_FOR_HANDLER_METHOD
-from hassette.core.database.telemetry.query_service import TelemetryQueryService
+from hassette.core.database.queries.query_service import DatabaseQueryService
 from hassette.schemas.query_constants import APP_RUN_CALL_LIMIT
 
 from .helpers import (
@@ -40,7 +40,7 @@ def run_ids(results: dict[str, Any]) -> dict[str, str]:
 
 class TestNewestRun:
     async def test_picks_the_latest_start_across_handlers_and_jobs(
-        self, query_service: TelemetryQueryService, db: DbFixture
+        self, query_service: DatabaseQueryService, db: DbFixture
     ) -> None:
         db_svc, session_id = db
         listener_id = await insert_listener(db_svc, app_key=APP, name="on_dusk")
@@ -62,7 +62,7 @@ class TestNewestRun:
         assert (run.trigger_type, run.trigger_label, run.trigger_detail) == ("interval", "", "60s")
         assert (run.calls, run.call_count) == ([], 0)
 
-    async def test_a_handler_run_has_no_job_trigger(self, query_service: TelemetryQueryService, db: DbFixture) -> None:
+    async def test_a_handler_run_has_no_job_trigger(self, query_service: DatabaseQueryService, db: DbFixture) -> None:
         listener_id = await insert_listener(db[0], app_key=APP, name="on_dusk")
         await insert_run(db, listener_id, "run", at=1)
 
@@ -73,14 +73,14 @@ class TestNewestRun:
         assert (run.trigger_type, run.trigger_label) == (None, None)
         assert run.execution.trigger is not None
 
-    async def test_skipped_runs_never_count(self, query_service: TelemetryQueryService, db: DbFixture) -> None:
+    async def test_skipped_runs_never_count(self, query_service: DatabaseQueryService, db: DbFixture) -> None:
         listener_id = await insert_listener(db[0], app_key=APP)
         await insert_run(db, listener_id, "ran", at=1, status="cancelled")
         await insert_run(db, listener_id, "skipped", at=2, status="skipped")
 
         assert run_ids(await query_service.get_per_app_newest_runs()) == {APP: "ran"}
 
-    async def test_a_removed_handler_still_counts(self, query_service: TelemetryQueryService, db: DbFixture) -> None:
+    async def test_a_removed_handler_still_counts(self, query_service: DatabaseQueryService, db: DbFixture) -> None:
         listener_id = await insert_listener(db[0], app_key=APP)
         await insert_run(db, listener_id, "run", at=1)
         await set_listener_removed_at(db[0], listener_id, BASE_TS + 5)
@@ -88,7 +88,7 @@ class TestNewestRun:
         assert run_ids(await query_service.get_per_app_newest_runs()) == {APP: "run"}
 
     async def test_a_finished_wait_is_not_a_run_of_the_app(
-        self, query_service: TelemetryQueryService, db: DbFixture
+        self, query_service: DatabaseQueryService, db: DbFixture
     ) -> None:
         """``bus.wait_for`` catches its event with a listener of its own, whose run starts after the waiting one."""
         waiting = await insert_listener(db[0], app_key=APP, name="announce")
@@ -100,7 +100,7 @@ class TestNewestRun:
 
         assert run_ids(await query_service.get_per_app_newest_runs()) == {APP: "announce-run"}
 
-    async def test_a_wait_whose_filter_raised_counts(self, query_service: TelemetryQueryService, db: DbFixture) -> None:
+    async def test_a_wait_whose_filter_raised_counts(self, query_service: DatabaseQueryService, db: DbFixture) -> None:
         """It's the author's ``where=`` that broke, and both runs must agree that it happened."""
         waiting = await insert_listener(db[0], app_key=APP, name="announce")
         wait = await insert_listener(db[0], app_key=APP, name="wait", handler_method=WAIT_FOR_HANDLER_METHOD)
@@ -111,7 +111,7 @@ class TestNewestRun:
         assert run_ids(await query_service.get_per_app_newest_runs()) == {APP: "broken-wait"}
         assert run_ids(await query_service.get_per_app_last_actions()) == {APP: "broken-wait"}
 
-    async def test_framework_runs_are_left_out(self, query_service: TelemetryQueryService, db: DbFixture) -> None:
+    async def test_framework_runs_are_left_out(self, query_service: DatabaseQueryService, db: DbFixture) -> None:
         db_svc, session_id = db
         app_listener, framework_listener = await insert_tiered_listeners(db_svc, app_key=APP)
         await insert_run(db, app_listener, "app-run", at=1)
@@ -131,7 +131,7 @@ class TestNewestRun:
 
 class TestLastAction:
     async def test_prefers_an_older_run_that_called_over_a_newer_idle_one(
-        self, query_service: TelemetryQueryService, db: DbFixture
+        self, query_service: DatabaseQueryService, db: DbFixture
     ) -> None:
         listener_id = await insert_listener(db[0], app_key=APP)
         await insert_run(db, listener_id, "acted", at=1)
@@ -141,14 +141,14 @@ class TestLastAction:
         assert run_ids(await query_service.get_per_app_last_actions()) == {APP: "acted"}
         assert run_ids(await query_service.get_per_app_newest_runs()) == {APP: "idle"}
 
-    async def test_an_idle_app_is_absent(self, query_service: TelemetryQueryService, db: DbFixture) -> None:
+    async def test_an_idle_app_is_absent(self, query_service: DatabaseQueryService, db: DbFixture) -> None:
         listener_id = await insert_listener(db[0], app_key=APP)
         await insert_run(db, listener_id, "idle", at=1)
 
         assert await query_service.get_per_app_last_actions() == {}
 
     async def test_overlapping_runs_compare_by_start_not_by_call(
-        self, query_service: TelemetryQueryService, db: DbFixture
+        self, query_service: DatabaseQueryService, db: DbFixture
     ) -> None:
         """A long run's late call is the app's newest call, but a later-started run is its last action."""
         listener_id = await insert_listener(db[0], app_key=APP)
@@ -161,7 +161,7 @@ class TestLastAction:
 
     @pytest.mark.parametrize("status", ["error", "timed_out"])
     async def test_a_failure_without_a_call_counts(
-        self, query_service: TelemetryQueryService, db: DbFixture, status: str
+        self, query_service: DatabaseQueryService, db: DbFixture, status: str
     ) -> None:
         listener_id = await insert_listener(db[0], app_key=APP)
         await insert_run(db, listener_id, "acted", at=1)
@@ -175,7 +175,7 @@ class TestLastAction:
 
     @pytest.mark.parametrize("outcome", [*REFUSED_OUTCOMES, "pending"])
     async def test_a_call_counts_whatever_its_outcome(
-        self, query_service: TelemetryQueryService, db: DbFixture, outcome: str
+        self, query_service: DatabaseQueryService, db: DbFixture, outcome: str
     ) -> None:
         listener_id = await insert_listener(db[0], app_key=APP)
         await insert_run(db, listener_id, "acted", at=1)
@@ -183,9 +183,7 @@ class TestLastAction:
 
         assert run_ids(await query_service.get_per_app_last_actions()) == {APP: "acted"}
 
-    async def test_a_cancelled_run_that_called_counts(
-        self, query_service: TelemetryQueryService, db: DbFixture
-    ) -> None:
+    async def test_a_cancelled_run_that_called_counts(self, query_service: DatabaseQueryService, db: DbFixture) -> None:
         listener_id = await insert_listener(db[0], app_key=APP)
         await insert_run(db, listener_id, "cancelled", at=1, status="cancelled")
         await insert_call(db[0], "w1", execution_id="cancelled", at=1)
@@ -193,7 +191,7 @@ class TestLastAction:
         assert run_ids(await query_service.get_per_app_last_actions()) == {APP: "cancelled"}
 
     async def test_calls_with_no_recorded_run_are_stepped_over(
-        self, query_service: TelemetryQueryService, db: DbFixture
+        self, query_service: DatabaseQueryService, db: DbFixture
     ) -> None:
         """Newer calls made outside a run, or by one still going, don't hide the last recorded action."""
         listener_id = await insert_listener(db[0], app_key=APP)
@@ -204,9 +202,7 @@ class TestLastAction:
 
         assert run_ids(await query_service.get_per_app_last_actions()) == {APP: "acted"}
 
-    async def test_another_apps_run_is_never_reported(
-        self, query_service: TelemetryQueryService, db: DbFixture
-    ) -> None:
+    async def test_another_apps_run_is_never_reported(self, query_service: DatabaseQueryService, db: DbFixture) -> None:
         """A run that calls through this app's ``Api`` belongs to the app whose handler ran."""
         own = await insert_listener(db[0], app_key=APP)
         other = await insert_listener(db[0], app_key="caller")
@@ -218,7 +214,7 @@ class TestLastAction:
         assert run_ids(await query_service.get_per_app_last_actions()) == {APP: "own"}
 
     async def test_calls_are_oldest_first_and_capped_with_the_full_count(
-        self, query_service: TelemetryQueryService, db: DbFixture
+        self, query_service: DatabaseQueryService, db: DbFixture
     ) -> None:
         listener_id = await insert_listener(db[0], app_key=APP)
         await insert_run(db, listener_id, "busy", at=0)
@@ -234,7 +230,7 @@ class TestLastAction:
         assert run.calls[0].target == {"entity_id": ["light.porch"]}
 
     async def test_each_app_gets_its_own_run_and_calls(
-        self, query_service: TelemetryQueryService, db: DbFixture
+        self, query_service: DatabaseQueryService, db: DbFixture
     ) -> None:
         for app_key in ("app_a", "app_b"):
             listener_id = await insert_listener(db[0], app_key=app_key)
@@ -249,7 +245,7 @@ class TestLastAction:
         }
 
     async def test_each_instance_gets_its_own_run_and_calls(
-        self, query_service: TelemetryQueryService, db: DbFixture
+        self, query_service: DatabaseQueryService, db: DbFixture
     ) -> None:
         """The app's own run is the latest of them, and a quiet instance isn't hidden behind a busy one."""
         for name, at in (("front", 1), ("back", 9)):
@@ -274,7 +270,7 @@ class TestLastAction:
 
 class TestRefusedCalls:
     async def test_counts_every_refused_outcome_and_no_other(
-        self, query_service: TelemetryQueryService, db: DbFixture
+        self, query_service: DatabaseQueryService, db: DbFixture
     ) -> None:
         for i, outcome in enumerate([*REFUSED_OUTCOMES, "success", "pending"]):
             await insert_call(db[0], outcome, execution_id=None, at=float(i), outcome=outcome)
@@ -286,7 +282,7 @@ class TestRefusedCalls:
         assert refused.latest.call.write_id == "not_sent"
 
     async def test_names_the_latest_calls_handler_and_every_affected_instance(
-        self, query_service: TelemetryQueryService, db: DbFixture
+        self, query_service: DatabaseQueryService, db: DbFixture
     ) -> None:
         listener_id = await insert_listener(db[0], app_key=APP, instance_name="back", name="water_if_dry")
         await insert_run(db, listener_id, "run", at=5)
@@ -307,7 +303,7 @@ class TestRefusedCalls:
 
     @pytest.mark.parametrize("execution_id", [None, "still-going"])
     async def test_a_call_with_no_recorded_run_counts_with_no_handler(
-        self, query_service: TelemetryQueryService, db: DbFixture, execution_id: str | None
+        self, query_service: DatabaseQueryService, db: DbFixture, execution_id: str | None
     ) -> None:
         await insert_call(db[0], "w1", execution_id=execution_id, at=1, outcome="rejected")
 
@@ -319,7 +315,7 @@ class TestRefusedCalls:
         assert refused.latest.call.execution_id == execution_id
 
     async def test_another_apps_handler_is_never_named(
-        self, query_service: TelemetryQueryService, db: DbFixture
+        self, query_service: DatabaseQueryService, db: DbFixture
     ) -> None:
         """A run that calls through this app's ``Api`` is another app's, so its handler isn't one of this app's."""
         other = await insert_listener(db[0], app_key="caller")
@@ -334,7 +330,7 @@ class TestRefusedCalls:
         assert latest.handler is None
 
     async def test_since_bounds_the_count_and_the_instances(
-        self, query_service: TelemetryQueryService, db: DbFixture
+        self, query_service: DatabaseQueryService, db: DbFixture
     ) -> None:
         await insert_call(db[0], "old", execution_id=None, at=1, outcome="rejected", instance_name="front")
         await insert_call(db[0], "new", execution_id=None, at=9, outcome="rejected", instance_name="back")
@@ -347,7 +343,7 @@ class TestRefusedCalls:
 
 class TestLastErrorSource:
     async def test_names_the_failing_handler_and_every_failing_instance(
-        self, query_service: TelemetryQueryService, db: DbFixture
+        self, query_service: DatabaseQueryService, db: DbFixture
     ) -> None:
         db_svc, session_id = db
         front = await insert_listener(db_svc, app_key=APP, instance_name="front", name="on_door")
@@ -368,7 +364,7 @@ class TestLastErrorSource:
         assert result.error.failure_count == 1
 
     async def test_keeps_each_failing_instances_latest_error_and_count(
-        self, query_service: TelemetryQueryService, db: DbFixture
+        self, query_service: DatabaseQueryService, db: DbFixture
     ) -> None:
         front = await insert_listener(db[0], app_key=APP, instance_name="front", name="on_door")
         back = await insert_listener(db[0], app_key=APP, instance_name="back", name="on_window")
@@ -387,7 +383,7 @@ class TestLastErrorSource:
         assert other.ts == pytest.approx(BASE_TS + 2)
 
     async def test_since_leaves_out_instances_that_failed_earlier(
-        self, query_service: TelemetryQueryService, db: DbFixture
+        self, query_service: DatabaseQueryService, db: DbFixture
     ) -> None:
         for name, at in (("front", 1), ("back", 9)):
             listener_id = await insert_listener(db[0], app_key=APP, instance_name=name)
@@ -400,7 +396,7 @@ class TestLastErrorSource:
 
 class TestLastRuns:
     async def test_one_per_method_and_instance_newest_first(
-        self, query_service: TelemetryQueryService, db: DbFixture
+        self, query_service: DatabaseQueryService, db: DbFixture
     ) -> None:
         """Two listeners sharing a method are one handler; the same method on another instance is another."""
         db_svc, session_id = db

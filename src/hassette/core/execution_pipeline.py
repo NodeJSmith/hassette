@@ -433,7 +433,7 @@ async def handle_fk_violation(
 
     Uses a single database_service.submit() call (one queue slot, one
     transaction) to process all records row-by-row, dropping each record that
-    still fails (see ``TelemetryRepository.persist_execution_batch_with_fk_fallback``).
+    still fails (see ``DatabaseRepository.persist_execution_batch_with_fk_fallback``).
 
     A queue-wait ``TimeoutError`` from ``submit()`` means the fallback write never ran, so the
     batch is retried through ``retry_or_drop()`` like any other retryable failure; its retry

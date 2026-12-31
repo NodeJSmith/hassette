@@ -12,10 +12,10 @@ from pathlib import Path
 import pytest
 from client_compat_coverage import EXCLUDED
 from client_compat_requests import (
+    DATABASE_UNAVAILABLE_REQUEST,
     HEALTH_READY_UNAVAILABLE_REQUEST,
     PROBLEM_REQUESTS,
     TELEMETRY_STATUS_UNAVAILABLE_REQUEST,
-    TELEMETRY_UNAVAILABLE_REQUEST,
     FixtureRequest,
 )
 from fastapi import FastAPI
@@ -136,8 +136,8 @@ def test_check_response_accepts_a_503_json_status_body_for_a_probe() -> None:
     "response",
     [
         Response(200, json={"ready": True}, headers={"content-type": "application/json"}),
-        problem_response(503, "telemetry_unavailable"),
-        Response(503, json={"code": "telemetry_unavailable"}, headers={"content-type": "application/json"}),
+        problem_response(503, "database_unavailable"),
+        Response(503, json={"code": "database_unavailable"}, headers={"content-type": "application/json"}),
     ],
 )
 def test_check_response_rejects_a_non_status_body_for_a_probe(response: Response) -> None:
@@ -153,7 +153,7 @@ async def test_generate_types_every_response_by_the_release_spec(
     assert generated.newer_than_release == []
     by_name = {fixture.request.name: fixture for fixture in generated.fixtures}
     variant_requests = [request for variant in STUB_VARIANTS for request in variant.requests]
-    for request in [*PROBLEM_REQUESTS, *variant_requests, TELEMETRY_UNAVAILABLE_REQUEST]:
+    for request in [*PROBLEM_REQUESTS, *variant_requests, DATABASE_UNAVAILABLE_REQUEST]:
         if request.problem_code is None:
             continue
         assert by_name[request.name].response_type == PROBLEM_TYPE_SPEC

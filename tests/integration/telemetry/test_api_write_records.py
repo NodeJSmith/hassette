@@ -13,9 +13,9 @@ import pytest
 
 from hassette.context import CURRENT_EXECUTION_ID
 from hassette.core.api_write_recorder import ApiWriteHandle, ApiWriteRecorder
+from hassette.core.database.queries.query_service import DatabaseQueryService
 from hassette.core.database.service import DatabaseService
 from hassette.core.database.session_manager import SessionManager
-from hassette.core.database.telemetry.query_service import TelemetryQueryService
 from tests.support.registration_rows import drain_db_writes
 
 from .helpers import DbFixture, commit_returning_id, insert_listener
@@ -136,7 +136,7 @@ class TestRowLifecycle:
 
 class TestExecutionRead:
     async def test_writes_by_execution_ordered_and_capped(
-        self, recorder: ApiWriteRecorder, db: DbFixture, query_service: TelemetryQueryService
+        self, recorder: ApiWriteRecorder, db: DbFixture, query_service: DatabaseQueryService
     ) -> None:
         db_svc, _ = db
         handles = [begin(recorder, operation=f"light.op_{i}") for i in range(3)]
@@ -155,7 +155,7 @@ class TestExecutionRead:
 
 class TestCausedBy:
     async def test_handler_run_names_the_write_whose_context_fired_it(
-        self, recorder: ApiWriteRecorder, db: DbFixture, query_service: TelemetryQueryService
+        self, recorder: ApiWriteRecorder, db: DbFixture, query_service: DatabaseQueryService
     ) -> None:
         db_svc, session_id = db
         await insert_handler_run(db_svc, session_id, "run-1", "ctx-1")
@@ -179,7 +179,7 @@ class TestCausedBy:
         assert (caused_by.kind, caused_by.operation) == ("call_service", "light.turn_on")
 
     async def test_repeated_context_matches_the_earliest_write_once(
-        self, recorder: ApiWriteRecorder, db: DbFixture, query_service: TelemetryQueryService
+        self, recorder: ApiWriteRecorder, db: DbFixture, query_service: DatabaseQueryService
     ) -> None:
         db_svc, session_id = db
         await insert_handler_run(db_svc, session_id, "run-2", "ctx-dup")

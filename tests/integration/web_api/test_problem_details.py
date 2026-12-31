@@ -64,7 +64,7 @@ class TelemetryRoute(NamedTuple):
     path: str
     """The request path. Any well-formed path parameter works: the query fails first."""
     operation: str
-    """The OpenAPI path template whose `x-problem-codes` must list `telemetry_unavailable`."""
+    """The OpenAPI path template whose `x-problem-codes` must list `database_unavailable`."""
 
 
 TELEMETRY_DATA_ROUTES = {
@@ -125,7 +125,7 @@ TELEMETRY_DATA_ROUTES = {
         "/api/executions/{execution_id}",
     ),
 }
-"""Every data route that can't answer without the telemetry store."""
+"""Every data route that can't answer without the database."""
 
 Arrange = Callable[[MagicMock, Path], None]
 
@@ -240,7 +240,7 @@ def directory_source_path(app_dir: Path) -> Path:
 
 def manifest_lookup(get_app_manifest: AsyncMock) -> Arrange:
     def arrange(mock_hassette: MagicMock, _: Path) -> None:
-        mock_hassette.telemetry_query_service.get_app_manifest = get_app_manifest
+        mock_hassette.database_query_service.get_app_manifest = get_app_manifest
 
     return arrange
 
@@ -262,10 +262,10 @@ def job_removed_before_submit(mock_hassette: MagicMock, _: Path) -> None:
 
 
 def failing_query(service_method: str) -> Arrange:
-    """Build an arrange step that makes ``service_method`` raise ``TelemetryUnavailableError``."""
+    """Build an arrange step that makes ``service_method`` raise ``DatabaseUnavailableError``."""
 
     def arrange(mock_hassette: MagicMock, _: Path) -> None:
-        setattr(mock_hassette.telemetry_query_service, service_method, telemetry_error())
+        setattr(mock_hassette.database_query_service, service_method, telemetry_error())
 
     return arrange
 
@@ -297,12 +297,12 @@ ROUTE_CASES = {
         "App 'my_app' not found",
         operation="/api/telemetry/app/{app_key}/health",
     ),
-    "app-health-aggregates-telemetry-unavailable": ProblemCase(
+    "app-health-aggregates-database-unavailable": ProblemCase(
         "GET",
         "/api/telemetry/app/my_app/health",
         503,
-        "telemetry_unavailable",
-        "Telemetry store unavailable",
+        "database_unavailable",
+        "Database unavailable",
         operation="/api/telemetry/app/{app_key}/health",
         arrange=app_health_aggregates_fail,
     ),
@@ -410,12 +410,12 @@ ROUTE_CASES = {
         "Invalid app_key: '1bad'",
         operation="/api/apps/{app_key}",
     ),
-    "manifest-telemetry-unavailable": ProblemCase(
+    "manifest-database-unavailable": ProblemCase(
         "GET",
         "/api/apps/my_app",
         503,
-        "telemetry_unavailable",
-        "Telemetry store unavailable",
+        "database_unavailable",
+        "Database unavailable",
         operation="/api/apps/{app_key}",
         arrange=manifest_lookup(telemetry_error()),
     ),
@@ -611,12 +611,12 @@ ROUTE_CASES = {
         request={"content": b'{"logger": "\xff"}', "headers": {"content-type": "application/json"}},
     ),
 } | {
-    f"{name}-telemetry-unavailable": ProblemCase(
+    f"{name}-database-unavailable": ProblemCase(
         "GET",
         route.path,
         503,
-        "telemetry_unavailable",
-        "Telemetry store unavailable",
+        "database_unavailable",
+        "Database unavailable",
         operation=route.operation,
         arrange=failing_query(route.query),
     )
@@ -710,7 +710,7 @@ class TestServerErrors:
 
     async def test_telemetry_probe_stays_a_status_body(self, client: AsyncClient, mock_hassette: MagicMock) -> None:
         """The telemetry-status probe's 503 is data, not an error: its own body and content type."""
-        mock_hassette.telemetry_query_service.check_health = telemetry_error()
+        mock_hassette.database_query_service.check_health = telemetry_error()
 
         response = await client.get("/api/telemetry/status")
 

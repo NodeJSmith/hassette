@@ -10,8 +10,8 @@ import pytest
 from hassette_wire import ActivityFeedEntry, QuerySourceTier
 
 from hassette.core.command_executor import CommandExecutor
+from hassette.core.database.queries.query_service import DatabaseQueryService
 from hassette.core.database.service import DatabaseService
-from hassette.core.database.telemetry.query_service import TelemetryQueryService
 from hassette.testing.config import DEFAULT_TEST_INSTANCE_NAME
 from tests.support.factories import TEST_SOURCE_LOCATION
 
@@ -384,7 +384,7 @@ async def fetch_blocking_events(db_svc: DatabaseService) -> list[dict[str, Any]]
 
 
 async def recent_activity(
-    query_service: TelemetryQueryService,
+    query_service: DatabaseQueryService,
     *,
     app_key: str = "test_app",
     instance_name: str | None = None,

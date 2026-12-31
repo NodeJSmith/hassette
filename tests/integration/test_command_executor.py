@@ -13,8 +13,8 @@ from hassette_wire import ExecutionStatus, SourceTier
 from hassette.commands import ExecuteJob
 from hassette.core import execution_pipeline
 from hassette.core.command_executor import CommandExecutor
+from hassette.core.database.queries.repository import DatabaseRepository
 from hassette.core.database.service import DatabaseService
-from hassette.core.database.telemetry.repository import TelemetryRepository
 from hassette.core.execution_pipeline import RetryableBatch
 from hassette.core.execution_record import ExecutionRecord
 from hassette.core.execution_record_builder import build_execution_record
@@ -41,7 +41,7 @@ from .conftest import (
 )
 
 SPIKE_SCALE_BURST = 8_000
-"""A registration burst larger than ``telemetry_write_queue_max``, so the burst test only passes if no write drops."""
+"""A registration burst larger than ``record_queue_max``, so the burst test only passes if no write drops."""
 
 
 def registered_listener_id(executor: CommandExecutor, registration: ListenerRegistration | None = None) -> int:
@@ -470,10 +470,10 @@ async def test_failed_row_write_keeps_the_id_and_reports_once(
 ) -> None:
     """A row write that fails on the worker is reported once, and the registration keeps its id."""
 
-    async def fail_write(_repo: TelemetryRepository, _registration: ListenerRegistration, _row_id: int) -> None:
+    async def fail_write(_repo: DatabaseRepository, _registration: ListenerRegistration, _row_id: int) -> None:
         raise RuntimeError("disk full")
 
-    monkeypatch.setattr(TelemetryRepository, "register_listener", fail_write)
+    monkeypatch.setattr(DatabaseRepository, "register_listener", fail_write)
     reg = make_listener_registration()
 
     listener_id = registered_listener_id(executor, reg)
@@ -520,7 +520,7 @@ async def test_registration_burst_past_capacity_drops_nothing_and_withdraws_no_a
 ) -> None:
     """A spike-scale burst of registration rows lands in full, and an awaited write issued behind it still runs."""
     db_service, _session_id = initialized_db
-    assert db_hassette.config.database.telemetry_write_queue_max < SPIKE_SCALE_BURST
+    assert db_hassette.config.database.record_queue_max < SPIKE_SCALE_BURST
 
     for i in range(SPIKE_SCALE_BURST):
         executor.register_listener(make_listener_registration(topic=f"burst.{i}"))
@@ -684,7 +684,7 @@ async def test_reconcile_registrations_forwards_instance_name(
 
     Registers a sibling instance's listener and confirms it survives reconciliation scoped
     to a different instance_name — this only passes if CommandExecutor actually forwards
-    the kwarg to TelemetryRepository.reconcile_registrations() via DatabaseService.submit(),
+    the kwarg to DatabaseRepository.reconcile_registrations() via DatabaseService.submit(),
     rather than dropping it.
     """
     db_service, _session_id = initialized_db

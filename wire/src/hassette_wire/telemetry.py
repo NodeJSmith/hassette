@@ -622,7 +622,7 @@ class AppGridResponse(BaseModel):
 
 
 class TelemetryStatusResponse(BaseModel):
-    """Health check response for the telemetry database."""
+    """Health check response for the database."""
 
     degraded: bool
     dropped_overflow: int = 0

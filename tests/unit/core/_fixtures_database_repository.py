@@ -1,4 +1,4 @@
-"""Telemetry DB fixtures for tests/unit/core/."""
+"""Database fixtures for tests/unit/core/."""
 
 import shutil
 import time
@@ -10,7 +10,7 @@ from unittest.mock import MagicMock
 import aiosqlite
 import pytest
 
-from hassette.core.database.telemetry.repository import TelemetryRepository
+from hassette.core.database.queries.repository import DatabaseRepository
 from tests.support.sql import insert_execution_row
 
 #: Listener name used by the once=True reconciliation tests.
@@ -169,7 +169,7 @@ CREATE TABLE app_manifests (
 
 
 @pytest.fixture
-async def telemetry_db(_migrated_db_template: Path, tmp_path: Path) -> AsyncIterator[aiosqlite.Connection]:
+async def hassette_db(_migrated_db_template: Path, tmp_path: Path) -> AsyncIterator[aiosqlite.Connection]:
     """Migrated SQLite connection with FK enforcement on."""
     dst = tmp_path / "hassette.db"
     shutil.copy2(_migrated_db_template, dst)
@@ -180,22 +180,22 @@ async def telemetry_db(_migrated_db_template: Path, tmp_path: Path) -> AsyncIter
 
 
 @pytest.fixture
-async def telemetry_repo(telemetry_db: aiosqlite.Connection) -> TelemetryRepository:
-    """TelemetryRepository backed by a migrated, on-disk SQLite connection."""
+async def database_repo(hassette_db: aiosqlite.Connection) -> DatabaseRepository:
+    """DatabaseRepository backed by a migrated, on-disk SQLite connection."""
     mock_db_service = MagicMock()
-    mock_db_service.db = telemetry_db
-    return TelemetryRepository(mock_db_service)
+    mock_db_service.db = hassette_db
+    return DatabaseRepository(mock_db_service)
 
 
 @pytest.fixture
-async def telemetry_session_id(telemetry_db: aiosqlite.Connection) -> int:
+async def db_session_id(hassette_db: aiosqlite.Connection) -> int:
     """Insert a session row and return its ID (needed for FK constraints)."""
     now = time.time()
-    cursor = await telemetry_db.execute(
+    cursor = await hassette_db.execute(
         "INSERT INTO sessions (started_at, last_heartbeat_at, status) VALUES (?, ?, 'running')",
         (now, now),
     )
-    await telemetry_db.commit()
+    await hassette_db.commit()
     assert cursor.lastrowid is not None
     return cursor.lastrowid
 

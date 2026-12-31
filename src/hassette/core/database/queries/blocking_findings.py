@@ -26,7 +26,7 @@ from hassette_wire import (
     UnattributedStall,
 )
 
-from hassette.core.database.telemetry.helpers import handler_ref
+from hassette.core.database.queries.helpers import handler_ref
 from hassette.utils.stack_frames import FrameClassifier, decode_frames
 
 LOGGER = getLogger(__name__)

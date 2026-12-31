@@ -41,8 +41,8 @@ class ProblemCode(StrEnum):
     ACTION_FAILED = "action_failed"
     """500: the start, stop, or reload failed on at least one instance it targeted."""
 
-    TELEMETRY_UNAVAILABLE = "telemetry_unavailable"
-    """503: the telemetry store could not be read."""
+    DATABASE_UNAVAILABLE = "database_unavailable"
+    """503: the database could not be read."""
 
     HOME_ASSISTANT_UNAVAILABLE = "home_assistant_unavailable"
     """503: the answer comes from Home Assistant, and it couldn't be read."""

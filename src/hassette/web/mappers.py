@@ -147,7 +147,7 @@ def reload_response_from(reloads: Sequence[AppReload], state: ConfigState) -> Re
 def app_summary_from(manifest: AppManifestInfo) -> AppSummary:
     """Convert an ``AppManifestInfo`` snapshot to ``AppSummary``."""
     # API-response layer. The fields overlap manifest_insert_params() in
-    # hassette.core.database.telemetry.insert_params (DB-params layer), but the two serve different consumers
+    # hassette.core.database.queries.insert_params (DB-params layer), but the two serve different consumers
     # and field subsets, so they stay separate.
     return AppSummary(
         app_key=manifest.app_key,
@@ -242,7 +242,7 @@ def listener_summary_from(
     :func:`event_name_from_topic`.
 
     Args:
-        row: The persisted listener summary from the telemetry DB.
+        row: The persisted listener summary from the DB.
         live_counts: Live execution counts keyed by listener ``db_id``, sourced from the bus's
             in-memory guards. A listener with no live guard (e.g. retired) defaults to
             ``NO_LIVE_COUNTS``.

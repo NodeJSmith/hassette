@@ -57,7 +57,7 @@ def make_executor(*, error_handler_timeout: float = 5.0) -> CommandExecutor:
     require_repository_double()
     hassette = MagicMock()
     hassette.pipeline_counters = PipelineCounters()
-    hassette.config.database.telemetry_write_queue_max = 1000
+    hassette.config.database.record_queue_max = 1000
     hassette.config.logging.command_executor = "DEBUG"
     hassette.config.lifecycle.error_handler_timeout_seconds = error_handler_timeout
     hassette.config.lifecycle.command_executor_capacity_warn_threshold = COMMAND_EXECUTOR_CAPACITY_WARN_THRESHOLD
@@ -133,7 +133,7 @@ def init_executor(queue_max: int = 10) -> CommandExecutor:
     executor.registration_ids = RegistrationIds(executor.hassette.pipeline_counters)
     executor.hassette.session_id = TEST_SESSION_ID
     executor.hassette.try_session_id.return_value = TEST_SESSION_ID
-    executor.hassette.config.database.telemetry_write_queue_max = queue_max
+    executor.hassette.config.database.record_queue_max = queue_max
     executor.hassette.config.lifecycle.command_executor_capacity_warn_threshold = (
         COMMAND_EXECUTOR_CAPACITY_WARN_THRESHOLD
     )

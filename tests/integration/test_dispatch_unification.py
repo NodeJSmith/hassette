@@ -16,8 +16,8 @@ from hassette_wire import ExecutionStatus, SourceTier
 
 from hassette.core.bus_service import BusService
 from hassette.core.command_executor import CommandExecutor
+from hassette.core.database.queries.repository import DatabaseRepository
 from hassette.core.database.service import DatabaseService
-from hassette.core.database.telemetry.repository import TelemetryRepository
 from tests.support.factories import make_mock_listener
 from tests.support.helpers import create_listener
 from tests.support.registration_rows import drain_db_writes
@@ -133,7 +133,7 @@ async def test_reconciliation_guard_rejects_hassette(
 ) -> None:
     """reconcile_registrations('__hassette__', ...) returns without deleting anything."""
     db_service, _ = initialized_db
-    repository = TelemetryRepository(db_service)
+    repository = DatabaseRepository(db_service)
 
     # Insert a framework listener row
     framework_listener_id = await insert_listener_row(
@@ -162,7 +162,7 @@ async def test_reconciliation_preserves_framework_actors(
 ) -> None:
     """Full reconciliation for an app key does NOT touch framework listener rows."""
     db_service, _ = initialized_db
-    repository = TelemetryRepository(db_service)
+    repository = DatabaseRepository(db_service)
 
     # Insert a framework listener row
     framework_id = await insert_listener_row(

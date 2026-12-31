@@ -33,12 +33,7 @@ from hassette_wire import (
 )
 
 from hassette.bus.bus import WAIT_FOR_HANDLER_METHOD
-from hassette.core.database.session_manager import (
-    SESSION_STATUS_FAILURE,
-    SESSION_STATUS_SUCCESS,
-    SESSION_STATUS_UNKNOWN,
-)
-from hassette.core.database.telemetry.execution_queries import (
+from hassette.core.database.queries.execution_queries import (
     API_WRITE_COLUMNS,
     RUN_REGISTRATION_COLUMNS,
     RUN_REGISTRATION_JOINS,
@@ -46,7 +41,7 @@ from hassette.core.database.telemetry.execution_queries import (
     api_write_from_row,
     app_run_from_row,
 )
-from hassette.core.database.telemetry.helpers import (
+from hassette.core.database.queries.helpers import (
     SQL_FAILED_STATUSES,
     SQL_KIND_HANDLER,
     SQL_KIND_JOB,
@@ -61,7 +56,12 @@ from hassette.core.database.telemetry.helpers import (
     counts_as_run,
     fetch_all_as_dicts,
 )
-from hassette.core.database.telemetry.registration_queries import LISTENER_MISS_SELECT_COLUMNS, listener_miss_from_row
+from hassette.core.database.queries.registration_queries import LISTENER_MISS_SELECT_COLUMNS, listener_miss_from_row
+from hassette.core.database.session_manager import (
+    SESSION_STATUS_FAILURE,
+    SESSION_STATUS_SUCCESS,
+    SESSION_STATUS_UNKNOWN,
+)
 from hassette.exceptions import InvalidTimelineCursorError
 from hassette.schemas.timeline_filters import SOURCE_RANKS, TimelineFilters
 
@@ -247,10 +247,10 @@ def session_end_kind(status: str | None) -> str | None:
 
 
 class TimelineQueriesMixin:
-    """Framework timeline queries, mixed into TelemetryQueryService."""
+    """Framework timeline queries, mixed into DatabaseQueryService."""
 
     if TYPE_CHECKING:
-        # Provided by TelemetryQueryService; declared for type narrowing within the mixin.
+        # Provided by DatabaseQueryService; declared for type narrowing within the mixin.
         execute: "Callable[..., AbstractAsyncContextManager[aiosqlite.Cursor]]"
         fetch_run_calls: "Callable[..., Any]"
         hassette: "Hassette"

@@ -2,7 +2,7 @@
 
 Every error body is ``application/problem+json`` carrying a :class:`~hassette_wire.ProblemCode`
 in its ``code`` member. Routes raise :class:`WebApiError`; FastAPI's own and Starlette's routing
-``HTTPException``s, request validation errors, ``TelemetryUnavailableError``, and unhandled
+``HTTPException``s, request validation errors, ``DatabaseUnavailableError``, and unhandled
 exceptions are converted by the handlers here; the two middleware responses call
 :func:`problem_response` directly. Nothing else in ``hassette.web`` builds an error body, and
 ``tests/unit/web/test_error_mechanism_guard.py`` enforces that.
@@ -26,7 +26,7 @@ from starlette.exceptions import HTTPException
 from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
 
-from hassette.exceptions import TelemetryUnavailableError
+from hassette.exceptions import DatabaseUnavailableError
 from hassette.utils.exception_utils import validation_summary
 
 LOGGER = getLogger(__name__)
@@ -42,7 +42,7 @@ CODE_STATUS: Mapping[ProblemCode, int] = {
     ProblemCode.RELOAD_CONFIG_INVALID: 409,
     ProblemCode.NEEDS_RESTART: 409,
     ProblemCode.ACTION_FAILED: 500,
-    ProblemCode.TELEMETRY_UNAVAILABLE: 503,
+    ProblemCode.DATABASE_UNAVAILABLE: 503,
     ProblemCode.HOME_ASSISTANT_UNAVAILABLE: 503,
     ProblemCode.SOURCE_NOT_FOUND: 404,
     ProblemCode.PATH_TRAVERSAL: 403,
@@ -91,7 +91,7 @@ CODE_DESCRIPTIONS: Mapping[ProblemCode, str] = {
     ProblemCode.RELOAD_CONFIG_INVALID: "the configuration on disk is invalid, so no app was reloaded",
     ProblemCode.NEEDS_RESTART: "a targeted instance needs a hassette restart; nothing was done to it (not retryable)",
     ProblemCode.ACTION_FAILED: "the action failed on at least one targeted instance",
-    ProblemCode.TELEMETRY_UNAVAILABLE: "the telemetry store could not be read",
+    ProblemCode.DATABASE_UNAVAILABLE: "the database could not be read",
     ProblemCode.HOME_ASSISTANT_UNAVAILABLE: "Home Assistant could not be read",
     ProblemCode.SOURCE_NOT_FOUND: "the app's source file does not exist",
     ProblemCode.PATH_TRAVERSAL: "the app's source path resolves outside its app directory",
@@ -161,8 +161,8 @@ FALLBACK_TITLE = "Error"
 FALLBACK_CODES: Mapping[int, ProblemCode] = {404: ProblemCode.NOT_FOUND, 405: ProblemCode.METHOD_NOT_ALLOWED}
 """Code for an ``HTTPException`` that isn't a :class:`WebApiError`. Any other status gets ``http_error``."""
 
-TELEMETRY_UNAVAILABLE_DETAIL = "Telemetry store unavailable"
-"""Constant ``detail`` for ``telemetry_unavailable``; storage error text never reaches the client."""
+DATABASE_UNAVAILABLE_DETAIL = "Database unavailable"
+"""Constant ``detail`` for ``database_unavailable``; storage error text never reaches the client."""
 
 INTERNAL_ERROR_DETAIL = "Internal Server Error"
 """Constant ``detail`` for unhandled exceptions; exception text never reaches the client."""
@@ -294,11 +294,11 @@ async def validation_exception_handler(request: Request, exc: RequestValidationE
     return problem_response(ProblemCode.VALIDATION_FAILED, validation_detail(exc.errors()))
 
 
-async def telemetry_unavailable_handler(request: Request, exc: TelemetryUnavailableError) -> Response:
-    """Convert a telemetry read failure that reached the route boundary to ``telemetry_unavailable``.
+async def database_unavailable_handler(request: Request, exc: DatabaseUnavailableError) -> Response:
+    """Convert a database read failure that reached the route boundary to ``database_unavailable``.
 
     Routes that can still answer without the failed query (partial data at 200, or a probe's own
-    503 status body) catch ``TelemetryUnavailableError`` themselves; anything that escapes means
+    503 status body) catch ``DatabaseUnavailableError`` themselves; anything that escapes means
     the request can't be served.
 
     Answers through :func:`http_exception_handler` as a route-raised :class:`WebApiError` rather
@@ -306,9 +306,9 @@ async def telemetry_unavailable_handler(request: Request, exc: TelemetryUnavaila
     wraps ``http_exception_handler`` (``tests/support/problem_codes.py``) also sees this code and
     fails any route that lets it escape without declaring it.
     """
-    LOGGER.warning("Telemetry unavailable on %s %s", request.method, request.url.path, exc_info=exc)
+    LOGGER.warning("Database unavailable on %s %s", request.method, request.url.path, exc_info=exc)
     return await http_exception_handler(
-        request, WebApiError(ProblemCode.TELEMETRY_UNAVAILABLE, TELEMETRY_UNAVAILABLE_DETAIL)
+        request, WebApiError(ProblemCode.DATABASE_UNAVAILABLE, DATABASE_UNAVAILABLE_DETAIL)
     )
 
 
@@ -331,7 +331,7 @@ def install_problem_handlers(app: FastAPI) -> None:
     """
     app.exception_handler(HTTPException)(http_exception_handler)
     app.exception_handler(RequestValidationError)(validation_exception_handler)
-    app.exception_handler(TelemetryUnavailableError)(telemetry_unavailable_handler)
+    app.exception_handler(DatabaseUnavailableError)(database_unavailable_handler)
     app.exception_handler(Exception)(unhandled_exception_handler)
 
 

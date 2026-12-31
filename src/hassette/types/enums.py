@@ -115,7 +115,7 @@ class Topic(StrEnum):
     """An app instance changed status, such as starting, running, stopping, or failing"""
 
     HASSETTE_EVENT_EXECUTION_COMPLETED = "hassette.event.execution_completed"
-    """Handler or job execution persisted to the telemetry database"""
+    """Handler or job execution persisted to the database"""
 
     HASSETTE_EVENT_INTEGRATION_COMMAND = "hassette.event.integration_command"
     """A press or toggle of an app-declared button or switch, sent to the declaring instance's handler"""

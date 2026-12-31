@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING, Any, assert_never
 
 from hassette_wire import QueryAuthor, QueryLogSort
 
-from hassette.core.database.telemetry.helpers import (
+from hassette.core.database.queries.helpers import (
     SQL_HANDLER_REF_COLUMNS,
     SQL_KIND_HANDLER,
     SQL_KIND_JOB,
@@ -184,10 +184,10 @@ def with_handler_ref(row: dict[str, Any]) -> dict[str, Any]:
 
 
 class LogQueriesMixin:
-    """Log query methods, mixed into TelemetryQueryService."""
+    """Log query methods, mixed into DatabaseQueryService."""
 
     if TYPE_CHECKING:
-        # Provided by TelemetryQueryService; declared for type narrowing within the mixin.
+        # Provided by DatabaseQueryService; declared for type narrowing within the mixin.
         execute: "Callable[..., AbstractAsyncContextManager[aiosqlite.Cursor]]"
 
     # The e2e test double in tests/e2e/conftest.py stands in for this method, so its filter params must

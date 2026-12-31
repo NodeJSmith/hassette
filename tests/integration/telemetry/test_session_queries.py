@@ -10,13 +10,13 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from hassette.core.database.telemetry.query_service import TelemetryQueryService
-from hassette.exceptions import TelemetryUnavailableError
+from hassette.core.database.queries.query_service import DatabaseQueryService
+from hassette.exceptions import DatabaseUnavailableError
 from tests.support.factories import make_query_service
 from tests.support.helpers import (
     DB_HASSETTE_DATABASE_MAX_SIZE_MB,
+    DB_HASSETTE_RECORD_QUEUE_MAX,
     DB_HASSETTE_SHUTDOWN_TIMEOUT_SECONDS,
-    DB_HASSETTE_TELEMETRY_WRITE_QUEUE_MAX,
 )
 from tests.support.mock_hassette import make_mock_hassette
 
@@ -27,7 +27,7 @@ SHORT_READ_TIMEOUT_SECONDS = 0.1
 
 
 class TestCheckHealth:
-    async def test_check_health_succeeds_on_live_db(self, query_service: TelemetryQueryService, db: DbFixture) -> None:
+    async def test_check_health_succeeds_on_live_db(self, query_service: DatabaseQueryService, db: DbFixture) -> None:
         """check_health() completes without raising when the database is live."""
         # Should not raise
         await query_service.check_health()
@@ -40,7 +40,7 @@ class TestReadTimeout:
             data_dir=premigrated_db_path.parent,
             set_ready=False,
             database={
-                "telemetry_write_queue_max": DB_HASSETTE_TELEMETRY_WRITE_QUEUE_MAX,
+                "record_queue_max": DB_HASSETTE_RECORD_QUEUE_MAX,
                 "max_size_mb": DB_HASSETTE_DATABASE_MAX_SIZE_MB,
                 "read_timeout_seconds": SHORT_READ_TIMEOUT_SECONDS,
             },
@@ -59,24 +59,24 @@ class TestReadTimeout:
     @pytest.fixture
     def short_timeout_query_service(
         self, short_timeout_hassette: MagicMock, short_timeout_db: DbFixture
-    ) -> TelemetryQueryService:
+    ) -> DatabaseQueryService:
         return make_query_service(short_timeout_hassette)
 
     async def test_execute_raises_timeout_error(
-        self, short_timeout_query_service: TelemetryQueryService, short_timeout_db: DbFixture
+        self, short_timeout_query_service: DatabaseQueryService, short_timeout_db: DbFixture
     ) -> None:
-        """execute() raises TelemetryUnavailableError when a query exceeds read_timeout_seconds."""
+        """execute() raises DatabaseUnavailableError when a query exceeds read_timeout_seconds."""
         db_svc, _ = short_timeout_db
 
         # Register a custom SQLite function that sleeps, forcing the query to exceed the 100ms timeout
         await db_svc.read_db.create_function("sleep_ms", 1, lambda ms: time.sleep(ms / 1000))
 
-        with pytest.raises(TelemetryUnavailableError):
+        with pytest.raises(DatabaseUnavailableError):
             async with short_timeout_query_service.execute("SELECT sleep_ms(300)") as cursor:
                 await cursor.fetchone()
 
     async def test_normal_query_succeeds_within_timeout(
-        self, short_timeout_query_service: TelemetryQueryService, short_timeout_db: DbFixture
+        self, short_timeout_query_service: DatabaseQueryService, short_timeout_db: DbFixture
     ) -> None:
         """A fast query completes within even a short timeout."""
         async with short_timeout_query_service.execute("SELECT 1") as cursor:

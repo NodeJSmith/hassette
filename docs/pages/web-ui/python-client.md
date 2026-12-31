@@ -153,7 +153,7 @@ Each error response from Hassette carries a [problem `code`](api-errors.md), a m
 | `RequestValidationError` | 422: the server rejected a parameter |
 | `ServerError` → `ActionFailedError`, `SourceUnavailableError` | 5xx |
 | `GatewayError` | 502 or 504 from a proxy in front of Hassette |
-| `ServiceUnavailableError` → `TelemetryUnavailableError` | 503 |
+| `ServiceUnavailableError` → `DatabaseUnavailableError` | 503 |
 
 Most scripts only need a few of these: `HassetteConnectionError` and `HassetteTimeoutError` for an unreachable server, `AuthenticationError` for a bad token, and the `AppNotFoundError` family for a mistyped key.
 

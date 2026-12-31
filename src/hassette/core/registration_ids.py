@@ -16,7 +16,7 @@ once and the rest of its dropped executions are only counted.
 import typing
 from logging import Logger
 
-from hassette.core.database.telemetry.insert_params import (
+from hassette.core.database.queries.insert_params import (
     job_insert_params,
     listener_insert_params,
     stored_instance_name,

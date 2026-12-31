@@ -1,8 +1,8 @@
-"""Integration tests for TelemetryQueryService.get_listener_summary()."""
+"""Integration tests for DatabaseQueryService.get_listener_summary()."""
 
 import pytest
 
-from hassette.core.database.telemetry.query_service import TelemetryQueryService
+from hassette.core.database.queries.query_service import DatabaseQueryService
 from hassette.schemas.listener_models import ListenerSummaryRow
 
 from .helpers import (
@@ -20,7 +20,7 @@ from .helpers import (
 
 
 class TestGetListenerSummary:
-    async def test_get_listener_summary_aggregates(self, query_service: TelemetryQueryService, db: DbFixture) -> None:
+    async def test_get_listener_summary_aggregates(self, query_service: DatabaseQueryService, db: DbFixture) -> None:
         """2 listeners, 3 invocations (2 success, 1 error) — correct aggregates."""
         db_svc, session_id = db
 
@@ -43,7 +43,7 @@ class TestGetListenerSummary:
         assert row.failed == 1
         assert row.avg_duration_ms == pytest.approx((10.0 + 20.0 + 5.0) / 3)
 
-    async def test_get_listener_summary_empty(self, query_service: TelemetryQueryService, db: DbFixture) -> None:
+    async def test_get_listener_summary_empty(self, query_service: DatabaseQueryService, db: DbFixture) -> None:
         """1 listener with no invocations — appears in results with zero counts."""
         db_svc, _session_id = db
         await insert_listener(db_svc, handler_method="on_idle")
@@ -54,7 +54,7 @@ class TestGetListenerSummary:
         assert row.failed == 0
 
     async def test_get_listener_summary_excludes_cancelled(
-        self, query_service: TelemetryQueryService, db: DbFixture
+        self, query_service: DatabaseQueryService, db: DbFixture
     ) -> None:
         """get_listener_summary excludes listeners with removed_at set (replace/cancel)."""
         db_svc, _session_id = db
@@ -66,7 +66,7 @@ class TestGetListenerSummary:
         assert {r.listener_id for r in scoped} == {live}
 
     async def test_get_listener_summary_global_excludes_cancelled(
-        self, query_service: TelemetryQueryService, db: DbFixture
+        self, query_service: DatabaseQueryService, db: DbFixture
     ) -> None:
         """get_listener_summary(app_key=None) excludes listeners with removed_at set."""
         db_svc, _session_id = db
@@ -77,7 +77,7 @@ class TestGetListenerSummary:
         all_rows = await query_service.get_listener_summary()
         assert {r.listener_id for r in all_rows} == {live}
 
-    async def test_get_listener_summary_since_scoped(self, query_service: TelemetryQueryService, db: DbFixture) -> None:
+    async def test_get_listener_summary_since_scoped(self, query_service: DatabaseQueryService, db: DbFixture) -> None:
         """2 invocations after since, 1 before — since filter returns only the 2 recent ones."""
         db_svc, session_id = db
 
@@ -97,7 +97,7 @@ class TestGetListenerSummary:
         assert row.failed == 0
 
     async def test_get_listener_summary_min_max_none_when_no_invocations(
-        self, query_service: TelemetryQueryService, db: DbFixture
+        self, query_service: DatabaseQueryService, db: DbFixture
     ) -> None:
         """Handler with no invocations returns None for min_duration_ms and max_duration_ms."""
         db_svc, _session_id = db
@@ -108,7 +108,7 @@ class TestGetListenerSummary:
         assert row.max_duration_ms is None
 
     async def test_get_listener_summary_min_max_correct_with_invocations(
-        self, query_service: TelemetryQueryService, db: DbFixture
+        self, query_service: DatabaseQueryService, db: DbFixture
     ) -> None:
         """Handler with invocations returns correct min and max duration."""
         db_svc, session_id = db
@@ -123,7 +123,7 @@ class TestGetListenerSummary:
         assert row.max_duration_ms == pytest.approx(100.0)
 
     async def test_get_listener_summary_last_error_traceback_populated(
-        self, query_service: TelemetryQueryService, db: DbFixture
+        self, query_service: DatabaseQueryService, db: DbFixture
     ) -> None:
         """Handler with errors includes last_error_traceback from the most recent error."""
         db_svc, session_id = db
@@ -161,7 +161,7 @@ class TestGetListenerSummary:
         assert row.last_error_ts == pytest.approx(base_ts + 10.0)
 
     async def test_get_listener_summary_last_error_traceback_none_when_no_errors(
-        self, query_service: TelemetryQueryService, db: DbFixture
+        self, query_service: DatabaseQueryService, db: DbFixture
     ) -> None:
         """Handler with no errors has None for last_error_traceback."""
         db_svc, session_id = db
@@ -175,7 +175,7 @@ class TestGetListenerSummary:
         assert row.last_error_ts is None
 
     async def test_get_listener_summary_last_error_execution_id(
-        self, query_service: TelemetryQueryService, db: DbFixture
+        self, query_service: DatabaseQueryService, db: DbFixture
     ) -> None:
         """last_error_execution_id is the failed execution's id, even after a later success."""
         db_svc, session_id = db
@@ -202,7 +202,7 @@ class TestListenerSummaryLastErrorRowCoherence:
     """Verify that last_error_* fields all come from the same invocation row (row coherence)."""
 
     async def test_multiple_errors_returns_most_recent(
-        self, query_service: TelemetryQueryService, db: DbFixture
+        self, query_service: DatabaseQueryService, db: DbFixture
     ) -> None:
         """Multiple errors at different timestamps — all three error columns come from the most recent row."""
         db_svc, session_id = db
@@ -221,7 +221,7 @@ class TestListenerSummaryLastErrorRowCoherence:
             trailing_success_ts=base_ts + 15.0,
         )
 
-    async def test_single_error_returned(self, query_service: TelemetryQueryService, db: DbFixture) -> None:
+    async def test_single_error_returned(self, query_service: DatabaseQueryService, db: DbFixture) -> None:
         """Single error — all error columns are populated from that row."""
         db_svc, session_id = db
         listener_id = await insert_listener(db_svc, handler_method="on_single_err")
@@ -242,7 +242,7 @@ class TestListenerSummaryLastErrorRowCoherence:
         assert row.last_error_message == "bad value"
         assert row.last_error_traceback == "tb line 1\ntb line 2"
 
-    async def test_no_errors_returns_none(self, query_service: TelemetryQueryService, db: DbFixture) -> None:
+    async def test_no_errors_returns_none(self, query_service: DatabaseQueryService, db: DbFixture) -> None:
         """No errors — all last_error_* fields are None."""
         db_svc, session_id = db
         listener_id = await insert_listener(db_svc, handler_method="on_clean")
@@ -253,7 +253,7 @@ class TestListenerSummaryLastErrorRowCoherence:
         row = await only_row(query_service.get_listener_summary("test_app", "instance_0"))
         assert_no_last_error(row)
 
-    async def test_since_filter_scopes_error_cte(self, query_service: TelemetryQueryService, db: DbFixture) -> None:
+    async def test_since_filter_scopes_error_cte(self, query_service: DatabaseQueryService, db: DbFixture) -> None:
         """Error before the since window is excluded; error inside the window is returned."""
         db_svc, session_id = db
         listener_id = await insert_listener(db_svc, handler_method="on_windowed")
@@ -268,7 +268,7 @@ class TestListenerSummaryLastErrorRowCoherence:
         )
 
     async def test_since_filter_excludes_all_errors_returns_none(
-        self, query_service: TelemetryQueryService, db: DbFixture
+        self, query_service: DatabaseQueryService, db: DbFixture
     ) -> None:
         """All errors before since window — last_error_* fields are None."""
         db_svc, session_id = db

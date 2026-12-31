@@ -12,8 +12,8 @@ import aiosqlite
 import pytest
 from hassette_wire import QuerySourceTier
 
-from hassette.core.database.telemetry.query_service import TelemetryQueryService
-from hassette.exceptions import TelemetryUnavailableError
+from hassette.core.database.queries.query_service import DatabaseQueryService
+from hassette.exceptions import DatabaseUnavailableError
 from hassette.utils.aiosqlite_utils import connect_daemon
 
 from .helpers import BASE_TS, DbFixture, insert_execution, insert_invocation, insert_job, insert_listener
@@ -93,7 +93,7 @@ def summary(
 
 
 @pytest.mark.usefixtures("db")
-async def test_empty_db_returns_no_summaries(query_service: TelemetryQueryService) -> None:
+async def test_empty_db_returns_no_summaries(query_service: DatabaseQueryService) -> None:
     for tier in ("app", "framework", "all"):
         assert await query_service.get_all_app_summaries(source_tier=tier) == {}
         assert await query_service.get_all_app_summaries(since=SINCE_TS, source_tier=tier) == {}
@@ -142,7 +142,7 @@ PINNED: list[tuple[QuerySourceTier, float | None, dict[str, dict[str, Any]]]] = 
 
 @pytest.mark.parametrize(("source_tier", "since", "expected"), PINNED)
 async def test_pinned_output(
-    query_service: TelemetryQueryService,
+    query_service: DatabaseQueryService,
     db: DbFixture,
     source_tier: QuerySourceTier,
     since: float | None,
@@ -153,12 +153,12 @@ async def test_pinned_output(
     assert {key: value.model_dump() for key, value in result.items()} == expected
 
 
-async def test_storage_error_raises_telemetry_unavailable(query_service: TelemetryQueryService, db: DbFixture) -> None:
-    """A storage failure inside the snapshot read surfaces as TelemetryUnavailableError and frees the lock."""
+async def test_storage_error_raises_database_unavailable(query_service: DatabaseQueryService, db: DbFixture) -> None:
+    """A storage failure inside the snapshot read surfaces as DatabaseUnavailableError and frees the lock."""
     db_svc, _ = db
     await db_svc.read_db.close()
     try:
-        with pytest.raises(TelemetryUnavailableError):
+        with pytest.raises(DatabaseUnavailableError):
             await query_service.get_all_app_summaries()
         assert not query_service._read_lock.locked()
     finally:
@@ -167,10 +167,10 @@ async def test_storage_error_raises_telemetry_unavailable(query_service: Telemet
         db_svc._read_db.row_factory = aiosqlite.Row
 
 
-async def test_failure_after_begin_rolls_back_snapshot(query_service: TelemetryQueryService, db: DbFixture) -> None:
-    """A query failing mid-snapshot raises TelemetryUnavailableError and leaves no transaction open."""
+async def test_failure_after_begin_rolls_back_snapshot(query_service: DatabaseQueryService, db: DbFixture) -> None:
+    """A query failing mid-snapshot raises DatabaseUnavailableError and leaves no transaction open."""
     await seed_dataset(db)
-    with pytest.raises(TelemetryUnavailableError):
+    with pytest.raises(DatabaseUnavailableError):
         await query_service._read_summary_snapshot([("SELECT 1", None), ("SELECT * FROM no_such_table", None)])
 
     assert not query_service._db.in_transaction

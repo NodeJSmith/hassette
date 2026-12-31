@@ -188,7 +188,7 @@ class TestReRegistrationClearsLegacyUnknown:
             ).fetchone()
             assert before == ("scheduled", "legacy_unknown")
 
-            # Mirrors TelemetryRepository.register_job()'s ON CONFLICT DO UPDATE shape: live
+            # Mirrors DatabaseRepository.register_job()'s ON CONFLICT DO UPDATE shape: live
             # re-registration always supplies schedule_status/schedule_status_reason explicitly,
             # which is what actually clears the migration's legacy_unknown placeholder.
             conn.execute(

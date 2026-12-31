@@ -72,10 +72,10 @@ from hassette.exceptions.state import (
     UnableToConvertStateError,
 )
 from hassette.exceptions.storage import (
+    DatabaseUnavailableError,
     InvalidLogCursorError,
     InvalidTimelineCursorError,
     StoreRefusedError,
-    TelemetryUnavailableError,
     WriteQueueUnavailableError,
 )
 
@@ -92,6 +92,7 @@ __all__ = [
     "CommandRejectedError",
     "ConfigError",
     "ConvertedTypeDoesNotMatchError",
+    "DatabaseUnavailableError",
     "DependencyError",
     "DependencyInjectionError",
     "DependencyResolutionError",
@@ -135,7 +136,6 @@ __all__ = [
     "ServeEndedError",
     "StateRegistryError",
     "StoreRefusedError",
-    "TelemetryUnavailableError",
     "TrustedProxyConfigError",
     "UnableToConvertAnnotatedStateError",
     "UnableToConvertStateError",

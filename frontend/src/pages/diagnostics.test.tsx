@@ -23,7 +23,7 @@ const withStatus = () =>
   server.use(http.get("/api/health", () => HttpResponse.json(createSystemStatus({ services: SERVICES }))));
 
 const unavailable = () =>
-  HttpResponse.json({ code: "telemetry_unavailable", detail: "Telemetry store unavailable" }, { status: 503 });
+  HttpResponse.json({ code: "database_unavailable", detail: "Database unavailable" }, { status: 503 });
 
 const withCounts = (count = 0) =>
   server.use(

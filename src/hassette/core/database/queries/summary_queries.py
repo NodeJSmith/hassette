@@ -5,7 +5,7 @@ from typing import TYPE_CHECKING, Any
 
 from hassette_wire import QuerySourceTier
 
-from hassette.core.database.telemetry.helpers import (
+from hassette.core.database.queries.helpers import (
     SQL_KIND_HANDLER,
     SQL_KIND_JOB,
     SQL_STATUS_ERROR,
@@ -32,10 +32,10 @@ if TYPE_CHECKING:
 
 
 class SummaryQueriesMixin:
-    """App-health summary query methods, mixed into TelemetryQueryService."""
+    """App-health summary query methods, mixed into DatabaseQueryService."""
 
     if TYPE_CHECKING:
-        # Provided by TelemetryQueryService; declared for type narrowing within the mixin.
+        # Provided by DatabaseQueryService; declared for type narrowing within the mixin.
         # This mixin takes a turn of several statements (the batched BEGIN DEFERRED read in
         # _read_summary_snapshot); the sibling mixins only need execute().
         hassette: "Hassette"

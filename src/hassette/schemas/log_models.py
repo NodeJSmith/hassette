@@ -9,7 +9,7 @@ from hassette.types.types import BlockingAttributionReason
 class BlockingEvent(BaseModel):
     """A single blocking event row from the ``blocking_events`` table.
 
-    Written by ``TelemetryRepository.insert_blocking_event`` for every detected
+    Written by ``DatabaseRepository.insert_blocking_event`` for every detected
     Tier 1 (watchdog) or Tier 2 (monkeypatch) event. ``app_key`` is nullable so
     unresolved (framework-attributed) owners are recorded, not dropped.
     """

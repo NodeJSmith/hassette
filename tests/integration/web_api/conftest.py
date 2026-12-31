@@ -12,7 +12,7 @@ import hassette.web.app as web_app  # module alias so `stub_spa` can monkeypatch
 import hassette.web.errors as web_errors  # module alias so the code check can wrap the handler
 from hassette.config.classes import AppManifest
 from hassette.core.app_lifecycle.registry import AppRegistry
-from hassette.exceptions import TelemetryUnavailableError
+from hassette.exceptions import DatabaseUnavailableError
 from hassette.schemas.app_snapshots import AppInstanceInfo, AppStatusSnapshot
 from hassette.testing.config import TEST_ISO_TIMESTAMP, TEST_SESSION_TTL, WEB_API_TEST_TOKEN
 from hassette.web.app import create_fastapi_app
@@ -160,7 +160,7 @@ def stub_spa(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 @pytest.fixture
 def known_app(mock_hassette) -> None:
     """Give `my_app` an `app_manifests` row, which routes that reject an unknown key look up."""
-    mock_hassette.telemetry_query_service.get_app_manifest.return_value = make_manifest_db_row("my_app")
+    mock_hassette.database_query_service.get_app_manifest.return_value = make_manifest_db_row("my_app")
 
 
 async def get_json(client: AsyncClient, url: str, *, expect_status: int = 200) -> Any:
@@ -178,13 +178,13 @@ async def get_json(client: AsyncClient, url: str, *, expect_status: int = 200) -
 
 
 def telemetry_error(message: str = DB_LOCKED_MSG) -> AsyncMock:
-    """A query-service stand-in that raises `TelemetryUnavailableError`.
+    """A query-service stand-in that raises `DatabaseUnavailableError`.
 
     Assign it onto the method under test, e.g.
-    `mock_hassette.telemetry_query_service.get_job_summary = telemetry_error()` — keeping the
+    `mock_hassette.database_query_service.get_job_summary = telemetry_error()` — keeping the
     method name at the call site so the arrange step stays greppable.
     """
-    return AsyncMock(side_effect=TelemetryUnavailableError(message))
+    return AsyncMock(side_effect=DatabaseUnavailableError(message))
 
 
 def seed_grid_apps(mock_hassette: MagicMock, *app_keys: str) -> None:
@@ -193,7 +193,7 @@ def seed_grid_apps(mock_hassette: MagicMock, *app_keys: str) -> None:
     The list routes leave out apps removed from config, so each key is also configured on a real
     ``AppRegistry`` (never started, so each lists as stopped). It replaces the stub's registry.
     """
-    mock_hassette.telemetry_query_service.get_all_app_manifests = AsyncMock(
+    mock_hassette.database_query_service.get_all_app_manifests = AsyncMock(
         return_value=[make_manifest_db_row(app_key=key) for key in app_keys]
     )
     registry = AppRegistry()

@@ -8,10 +8,10 @@ from hassette_wire import BlockingFindingsResponse, StackFrame
 
 from hassette.config import BlockingIODetectionConfig
 from hassette.config.classes import AppManifest
+from hassette.core.database.queries import blocking_queries
+from hassette.core.database.queries.query_service import DatabaseQueryService
+from hassette.core.database.queries.repository import DatabaseRepository
 from hassette.core.database.service import DatabaseService
-from hassette.core.database.telemetry import blocking_queries
-from hassette.core.database.telemetry.query_service import TelemetryQueryService
-from hassette.core.database.telemetry.repository import TelemetryRepository
 from hassette.schemas.log_models import BlockingEvent
 
 from .helpers import DbFixture, insert_execution, insert_invocation, insert_job, insert_listener
@@ -51,7 +51,7 @@ def db_svc(db: DbFixture) -> DatabaseService:
     return db[0]
 
 
-async def instance_zero_findings(query_service: TelemetryQueryService) -> BlockingFindingsResponse:
+async def instance_zero_findings(query_service: DatabaseQueryService) -> BlockingFindingsResponse:
     """``my_app`` instance 0's findings over all time."""
     return await query_service.get_blocking_findings(app_key="my_app", instance_name="instance_0", since=None)
 
@@ -76,7 +76,7 @@ async def insert_event(db_svc: DatabaseService, **overrides: Any) -> None:
         fields["instance_name"] = "instance_0"
     if fields["app_key"] is None:
         fields["source_tier"] = "framework"
-    await TelemetryRepository(db_svc).insert_blocking_event(BlockingEvent(**fields))
+    await DatabaseRepository(db_svc).insert_blocking_event(BlockingEvent(**fields))
 
 
 async def tag_execution(db_svc: DatabaseService, execution_row_id: int, execution_id: str) -> None:
@@ -86,7 +86,7 @@ async def tag_execution(db_svc: DatabaseService, execution_row_id: int, executio
 
 class TestBlockingFindings:
     async def test_groups_by_call_site_and_names_the_handlers(
-        self, query_service: TelemetryQueryService, db: DbFixture
+        self, query_service: DatabaseQueryService, db: DbFixture
     ) -> None:
         """Rows from a listener and a job at one call site → one finding naming both, via execution_id."""
         db_svc, session_id = db
@@ -112,7 +112,7 @@ class TestBlockingFindings:
         assert finding.latest_stack == [CALL_SITE, HANDLER]
 
     async def test_filters_by_app_instance_and_window(
-        self, query_service: TelemetryQueryService, db_svc: DatabaseService
+        self, query_service: DatabaseQueryService, db_svc: DatabaseService
     ) -> None:
         await insert_event(db_svc, detected_ts=2000.0)
         await insert_event(db_svc, detected_ts=500.0)  # before the window
@@ -124,7 +124,7 @@ class TestBlockingFindings:
         assert [(f.app_key, f.event_count) for f in result.findings] == [("my_app", 1)]
 
     async def test_every_instance_merges_one_call_site_and_names_the_instances(
-        self, query_service: TelemetryQueryService, db: DbFixture
+        self, query_service: DatabaseQueryService, db: DbFixture
     ) -> None:
         """The multi-instance parent overview: one finding per call site, listing each instance it came from."""
         db_svc, session_id = db
@@ -143,7 +143,7 @@ class TestBlockingFindings:
         assert [(f.event_count, [i.name for i in f.instances]) for f in one.findings] == [(1, ["bedroom"])]
 
     async def test_instance_refs_follow_the_name_across_a_reorder(
-        self, query_service: TelemetryQueryService, db: DbFixture
+        self, query_service: DatabaseQueryService, db: DbFixture
     ) -> None:
         """Rows sharing a name are one instance, whichever config position they were stored under."""
         db_svc, _ = db
@@ -158,7 +158,7 @@ class TestBlockingFindings:
         assert {i.name for i in finding.instances} == {"bedroom", "office"}
 
     async def test_rows_stored_without_a_name_merge_into_one_ref_sorted_last(
-        self, query_service: TelemetryQueryService, db_svc: DatabaseService
+        self, query_service: DatabaseQueryService, db_svc: DatabaseService
     ) -> None:
         await insert_event(db_svc, instance_name="office", detected_ts=3000.0)
         await insert_event(db_svc, instance_name=None, detected_ts=2000.0)
@@ -171,7 +171,7 @@ class TestBlockingFindings:
         assert [i.name for i in finding.instances] == ["office", None]
 
     async def test_all_apps_query_spans_apps_and_instances(
-        self, query_service: TelemetryQueryService, db_svc: DatabaseService
+        self, query_service: DatabaseQueryService, db_svc: DatabaseService
     ) -> None:
         await insert_event(db_svc)
         await insert_event(db_svc, instance_name="instance_1")
@@ -182,7 +182,7 @@ class TestBlockingFindings:
         assert sorted((f.app_key, f.event_count) for f in result.findings) == [("my_app", 2), ("other_app", 1)]
 
     async def test_unattributed_rows_are_never_credited_to_an_app(
-        self, query_service: TelemetryQueryService, db_svc: DatabaseService
+        self, query_service: DatabaseQueryService, db_svc: DatabaseService
     ) -> None:
         """A displaced row stays off the app's findings even when its stack holds the app's code."""
         await insert_event(db_svc, app_key=None, reason="displaced")
@@ -192,7 +192,7 @@ class TestBlockingFindings:
         assert result.findings == []
 
     async def test_chronic_call_site_does_not_hide_older_ones(
-        self, query_service: TelemetryQueryService, db_svc: DatabaseService, monkeypatch: pytest.MonkeyPatch
+        self, query_service: DatabaseQueryService, db_svc: DatabaseService, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         """The cap bounds call sites, not events: many recent events at one site keep older sites listed."""
         monkeypatch.setattr(blocking_queries, "BLOCKING_FINDING_LIMIT", 2)
@@ -211,7 +211,7 @@ class TestBlockingFindings:
         assert (newest.last_seen_ts, newest.max_stall_ms, newest.avg_stall_ms) == (4000.0, 400.0, 300.0)
 
     async def test_call_site_spread_over_many_stacks_keeps_complete_aggregates(
-        self, query_service: TelemetryQueryService, db_svc: DatabaseService, monkeypatch: pytest.MonkeyPatch
+        self, query_service: DatabaseQueryService, db_svc: DatabaseService, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         """The cap counts merged call sites, so a site whose stacks outnumber it is neither cut nor truncated."""
         monkeypatch.setattr(blocking_queries, "BLOCKING_FINDING_LIMIT", 2)
@@ -231,7 +231,7 @@ class TestBlockingFindings:
         assert (finding.event_count, finding.max_stall_ms, finding.avg_stall_ms) == (4, 400.0, 250.0)
 
     async def test_truncates_at_the_finding_cap_dropping_the_oldest(
-        self, query_service: TelemetryQueryService, db_svc: DatabaseService, monkeypatch: pytest.MonkeyPatch
+        self, query_service: DatabaseQueryService, db_svc: DatabaseService, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         monkeypatch.setattr(blocking_queries, "BLOCKING_FINDING_LIMIT", 1)
         await insert_event(db_svc, detected_ts=2000.0)
@@ -250,7 +250,7 @@ class TestRecurrenceGate:
         db_hassette.config.blocking_io.min_events = BlockingIODetectionConfig().min_events
 
     async def test_hides_a_one_off_lag_finding_until_it_recurs(
-        self, query_service: TelemetryQueryService, db_svc: DatabaseService
+        self, query_service: DatabaseQueryService, db_svc: DatabaseService
     ) -> None:
         await insert_event(db_svc, tier="monkeypatch", primitive="time.sleep", stall_duration_ms=None)
         await insert_event(db_svc, detected_ts=2000.0)
@@ -262,7 +262,7 @@ class TestRecurrenceGate:
         assert [(f.tier, f.event_count) for f in result.findings] == [("watchdog", 2), ("monkeypatch", 1)]
 
     async def test_cap_and_truncated_count_only_findings_past_the_gate(
-        self, query_service: TelemetryQueryService, db_svc: DatabaseService, monkeypatch: pytest.MonkeyPatch
+        self, query_service: DatabaseQueryService, db_svc: DatabaseService, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         """Gated-out one-off stalls neither take a cap slot nor mark the response truncated."""
         monkeypatch.setattr(blocking_queries, "BLOCKING_FINDING_LIMIT", 1)
@@ -277,7 +277,7 @@ class TestRecurrenceGate:
         assert (finding.call_site.lineno if finding.call_site else None, finding.event_count) == (98, 2)
 
     async def test_unattributed_stalls_are_never_gated(
-        self, query_service: TelemetryQueryService, db_svc: DatabaseService
+        self, query_service: DatabaseQueryService, db_svc: DatabaseService
     ) -> None:
         await insert_event(db_svc, app_key=None, reason="displaced")
 
@@ -288,7 +288,7 @@ class TestRecurrenceGate:
 
 class TestUnattributedBlocking:
     async def test_summarizes_only_unattributed_rows(
-        self, query_service: TelemetryQueryService, db_svc: DatabaseService
+        self, query_service: DatabaseQueryService, db_svc: DatabaseService
     ) -> None:
         await insert_event(db_svc, app_key=None, reason="displaced", stall_duration_ms=5000.0)
         await insert_event(db_svc, app_key=None, reason="framework", frames=None)
@@ -302,7 +302,7 @@ class TestUnattributedBlocking:
         assert sorted(app_frames, key=str) == [None, "helper.py"]
 
     async def test_counts_are_exact_beyond_the_recent_list(
-        self, query_service: TelemetryQueryService, db_svc: DatabaseService, monkeypatch: pytest.MonkeyPatch
+        self, query_service: DatabaseQueryService, db_svc: DatabaseService, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         monkeypatch.setattr(blocking_queries, "RECENT_UNATTRIBUTED_LIMIT", 2)
         for ts, stall in ((1000.0, 9000.0), (2000.0, 100.0), (3000.0, 200.0)):
@@ -317,7 +317,7 @@ class TestUnattributedBlocking:
 
 class TestBlockingEventCounts:
     async def test_counts_attributed_rows_per_app_in_window(
-        self, query_service: TelemetryQueryService, db_svc: DatabaseService
+        self, query_service: DatabaseQueryService, db_svc: DatabaseService
     ) -> None:
         await insert_event(db_svc, detected_ts=2000.0)
         await insert_event(db_svc, detected_ts=2000.0, instance_name="instance_1")
@@ -328,7 +328,7 @@ class TestBlockingEventCounts:
         assert await query_service.get_blocking_event_counts(since=None) == {"my_app": 3}
 
     async def test_counts_only_events_in_findings_past_the_recurrence_gate(
-        self, query_service: TelemetryQueryService, db_svc: DatabaseService, db_hassette: MagicMock
+        self, query_service: DatabaseQueryService, db_svc: DatabaseService, db_hassette: MagicMock
     ) -> None:
         """The badge sums event_count over the same gated findings the overview lists."""
         db_hassette.config.blocking_io.min_events = BlockingIODetectionConfig().min_events

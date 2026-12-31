@@ -14,9 +14,9 @@ the package? A new concrete variant not added to the union will be absent
 from the schema and unreachable by the frontend.
 
 ## Telemetry Failure Handling
-When a route queries telemetry, does it declare `ProblemCode.TELEMETRY_UNAVAILABLE`
+When a route queries telemetry, does it declare `ProblemCode.DATABASE_UNAVAILABLE`
 in `responses=problem_responses(...)` for every query it lets propagate? And does
-every inline `try/except TelemetryUnavailableError` guard a query the route can
+every inline `try/except DatabaseUnavailableError` guard a query the route can
 genuinely answer without (enrichment at 200, or a probe)? Catching a required
 query to return an empty or default body hides an outage from the caller (see
 `.claude/rules/web-api.md`).

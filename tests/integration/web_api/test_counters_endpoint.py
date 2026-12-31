@@ -25,7 +25,7 @@ async def test_lists_every_shown_counter_with_its_total(client: "AsyncClient", m
         slice_row(PipelineCounter.LOG_QUEUE_OVERFLOW, 3),
         slice_row(PipelineCounter.EXECUTION_FILTER_FRAMEWORK_SAMPLED, 9),
     ]
-    mock_hassette.telemetry_query_service.get_counter_slices = AsyncMock(return_value=rows)
+    mock_hassette.database_query_service.get_counter_slices = AsyncMock(return_value=rows)
 
     data = await get_json(client, f"{PATH}?since=1&until=5")
 
@@ -34,7 +34,7 @@ async def test_lists_every_shown_counter_with_its_total(client: "AsyncClient", m
     assert totals["log_queue_overflow"] == 5
     assert sum(totals.values()) == 5
     assert [row["count"] for row in data["slices"]] == [2, 3]
-    mock_hassette.telemetry_query_service.get_counter_slices.assert_awaited_once_with(
+    mock_hassette.database_query_service.get_counter_slices.assert_awaited_once_with(
         since=1.0, until=5.0, session_id=None
     )
 
@@ -44,7 +44,7 @@ async def test_current_session_asks_for_that_session(client: "AsyncClient", mock
 
     await get_json(client, f"{PATH}?current_session=true")
 
-    mock_hassette.telemetry_query_service.get_counter_slices.assert_awaited_once_with(
+    mock_hassette.database_query_service.get_counter_slices.assert_awaited_once_with(
         since=None, until=None, session_id=7
     )
 
@@ -57,4 +57,4 @@ async def test_current_session_before_there_is_one_reads_nothing(
     data = await get_json(client, f"{PATH}?current_session=true")
 
     assert data["slices"] == []
-    mock_hassette.telemetry_query_service.get_counter_slices.assert_not_awaited()
+    mock_hassette.database_query_service.get_counter_slices.assert_not_awaited()

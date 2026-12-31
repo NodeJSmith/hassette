@@ -22,13 +22,13 @@ from hassette_wire import (
     TimelineSessionStart,
 )
 
-from hassette.core.database.telemetry.blocking_findings import (
+from hassette.core.database.queries.blocking_findings import (
     all_apps_classifier,
     classifier_for_apps,
     decode_stacks,
     unattributed_reason,
 )
-from hassette.core.database.telemetry.helpers import (
+from hassette.core.database.queries.helpers import (
     SQL_HANDLER_REF_COLUMNS,
     SQL_REGISTRATION_JOINS,
     SQL_SOURCE_TIER_APP,
@@ -174,10 +174,10 @@ def pair_service_failures(rows: Sequence[Mapping[str, Any]], *, now: float) -> l
 
 
 class DiagnosticsQueriesMixin:
-    """Diagnostics history queries, mixed into TelemetryQueryService."""
+    """Diagnostics history queries, mixed into DatabaseQueryService."""
 
     if TYPE_CHECKING:
-        # Provided by TelemetryQueryService; declared for type narrowing within the mixin.
+        # Provided by DatabaseQueryService; declared for type narrowing within the mixin.
         execute: "Callable[..., AbstractAsyncContextManager[aiosqlite.Cursor]]"
         app_dirs: "Callable[[], dict[str, PurePath]]"
         timeline_session_starts: "Callable[..., Any]"

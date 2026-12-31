@@ -143,6 +143,17 @@ If you had turned only the web UI off, it's now served behind the same sign-in a
 
 `make_test_config()` no longer turns the web API off in tests. `AppTestHarness` still never opens a port, but a test that runs a real `Hassette` from this config now opens one. Pass `web_api={"host": "127.0.0.1", "port": ...}` with a free port. Remove any `web_api={"run": ...}`, which is now ignored without an error.
 
+## Database Settings and Errors Drop "Telemetry" From Their Names
+
+This applies when upgrading from 0.72 or earlier. Hassette's database holds more than run history, so names that called it telemetry now say what they are.
+
+- **`telemetry_write_queue_max`** under `[hassette.database]` is now `record_queue_max`, with the same meaning and default. A config that still sets the old name stops Hassette at startup with the [unknown-key error](#unknown-keys). The error suggests `write_queue_max`, but that's a different setting. Rename the line to `record_queue_max`, or change the `HASSETTE__DATABASE__TELEMETRY_WRITE_QUEUE_MAX` variable to `HASSETTE__DATABASE__RECORD_QUEUE_MAX`.
+- **`telemetry_unavailable`,** the error code the web API sends with a 503 when the database can't be read, is now `database_unavailable`. Change any code that checks for it.
+- **`TelemetryUnavailableError`** in `hassette-client` and `hassette.exceptions` is now `DatabaseUnavailableError`. An older client still raises its base class, `ServiceUnavailableError`, for the new code.
+- **The `hassette.TelemetryQueryService` logger** is now `hassette.DatabaseQueryService`. Change any log filter that names it.
+
+The `/api/telemetry/...` addresses and the `hassette telemetry` command keep their names.
+
 ## Time-Only `input_datetime` Helpers Have a `Time` Value
 
 This applies when upgrading from 0.72 or earlier. An `input_datetime` helper that holds only a time, such as an alarm set to 07:30, used to fail to convert. `self.states.input_datetime` raised an error when you asked for one and left it out of loops, and `self.states.get()` returned a plain `BaseState` with the text `"07:30:00"`. Now its `value` is a `Time` from the [`whenever`](https://whenever.readthedocs.io/) library. Helpers with a date still give a `ZonedDateTime`.

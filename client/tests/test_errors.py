@@ -39,7 +39,7 @@ CODE_STATUS: dict[ProblemCode, int] = {
     ProblemCode.APP_BLOCKED: 409,
     ProblemCode.NEEDS_RESTART: 409,
     ProblemCode.ACTION_FAILED: 500,
-    ProblemCode.TELEMETRY_UNAVAILABLE: 503,
+    ProblemCode.DATABASE_UNAVAILABLE: 503,
     ProblemCode.SOURCE_NOT_FOUND: 404,
     ProblemCode.PATH_TRAVERSAL: 403,
     ProblemCode.SOURCE_UNAVAILABLE: 500,

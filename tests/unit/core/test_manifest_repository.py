@@ -9,9 +9,9 @@ from unittest.mock import MagicMock
 
 import aiosqlite
 
-from hassette.core.database.telemetry.insert_params import manifest_insert_params
-from hassette.core.database.telemetry.query_service import TelemetryQueryService
-from hassette.core.database.telemetry.repository import TelemetryRepository
+from hassette.core.database.queries.insert_params import manifest_insert_params
+from hassette.core.database.queries.query_service import DatabaseQueryService
+from hassette.core.database.queries.repository import DatabaseRepository
 from tests.support.factories import make_query_service
 from tests.support.helpers import create_app_manifest
 
@@ -22,11 +22,11 @@ async def _table_columns(db: aiosqlite.Connection, table: str) -> set[str]:
     return {row["name"] for row in rows}
 
 
-def _make_manifest_query_service(telemetry_db: aiosqlite.Connection) -> TelemetryQueryService:
-    """Build a TelemetryQueryService with its read connection pointed at telemetry_db."""
+def _make_manifest_query_service(hassette_db: aiosqlite.Connection) -> DatabaseQueryService:
+    """Build a DatabaseQueryService with its read connection pointed at hassette_db."""
     stub = MagicMock()
     stub.config.database.read_timeout_seconds = 5.0
-    stub.database_service.read_db = telemetry_db
+    stub.database_service.read_db = hassette_db
     return make_query_service(stub)
 
 
@@ -49,7 +49,7 @@ def test_manifest_insert_params_produces_correct_dict(tmp_path: Path) -> None:
 
 
 async def test_manifest_insert_params_schema_parity(
-    telemetry_db: aiosqlite.Connection,
+    hassette_db: aiosqlite.Connection,
     tmp_path: Path,
 ) -> None:
     """manifest_insert_params() keys must match the app_manifests UPSERT column set.
@@ -62,25 +62,25 @@ async def test_manifest_insert_params_schema_parity(
     manifest = create_app_manifest("parity", tmp_path)
     params = manifest_insert_params(manifest)
 
-    table_cols = await _table_columns(telemetry_db, "app_manifests")
+    table_cols = await _table_columns(hassette_db, "app_manifests")
     expected_keys = table_cols - {"id", "created_at", "updated_at"}
     assert set(params) == expected_keys
 
 
 async def test_upsert_app_manifest_creates_new_row(
-    telemetry_repo: TelemetryRepository,
-    telemetry_db: aiosqlite.Connection,
+    database_repo: DatabaseRepository,
+    hassette_db: aiosqlite.Connection,
     tmp_path: Path,
 ) -> None:
     """upsert_app_manifest() inserts a new row and returns a valid positive integer ID."""
     manifest = create_app_manifest("new", tmp_path)
 
-    manifest_id = await telemetry_repo.upsert_app_manifest(manifest)
+    manifest_id = await database_repo.upsert_app_manifest(manifest)
 
     assert isinstance(manifest_id, int)
     assert manifest_id > 0
 
-    cursor = await telemetry_db.execute(
+    cursor = await hassette_db.execute(
         "SELECT app_key, class_name, display_name, filename FROM app_manifests WHERE id = ?", (manifest_id,)
     )
     row = await cursor.fetchone()
@@ -92,25 +92,25 @@ async def test_upsert_app_manifest_creates_new_row(
 
 
 async def test_upsert_app_manifest_updates_existing_row_preserves_id(
-    telemetry_repo: TelemetryRepository,
-    telemetry_db: aiosqlite.Connection,
+    database_repo: DatabaseRepository,
+    hassette_db: aiosqlite.Connection,
     tmp_path: Path,
 ) -> None:
     """Re-upserting the same app_key updates the row in place and preserves the row ID."""
     manifest = create_app_manifest("update", tmp_path)
-    first_id = await telemetry_repo.upsert_app_manifest(manifest)
+    first_id = await database_repo.upsert_app_manifest(manifest)
 
     manifest.display_name = "Renamed App"
-    second_id = await telemetry_repo.upsert_app_manifest(manifest)
+    second_id = await database_repo.upsert_app_manifest(manifest)
 
     assert second_id == first_id
 
-    cursor = await telemetry_db.execute("SELECT display_name FROM app_manifests WHERE id = ?", (first_id,))
+    cursor = await hassette_db.execute("SELECT display_name FROM app_manifests WHERE id = ?", (first_id,))
     row = await cursor.fetchone()
     assert row is not None
     assert row["display_name"] == "Renamed App"
 
-    cursor = await telemetry_db.execute(
+    cursor = await hassette_db.execute(
         "SELECT COUNT(*) AS count FROM app_manifests WHERE app_key = ?", (manifest.app_key,)
     )
     row = await cursor.fetchone()
@@ -119,32 +119,32 @@ async def test_upsert_app_manifest_updates_existing_row_preserves_id(
 
 
 async def test_upsert_app_manifest_persists_and_clears_description(
-    telemetry_repo: TelemetryRepository,
-    telemetry_db: aiosqlite.Connection,
+    database_repo: DatabaseRepository,
+    hassette_db: aiosqlite.Connection,
     tmp_path: Path,
 ) -> None:
     """The description is stored on insert, and a re-upsert without one clears it rather than keeping the old text."""
     manifest = create_app_manifest("described", tmp_path)
     manifest.description = "Turns on the porch light at sunset"
-    manifest_id = await telemetry_repo.upsert_app_manifest(manifest)
+    manifest_id = await database_repo.upsert_app_manifest(manifest)
 
-    cursor = await telemetry_db.execute("SELECT description FROM app_manifests WHERE id = ?", (manifest_id,))
+    cursor = await hassette_db.execute("SELECT description FROM app_manifests WHERE id = ?", (manifest_id,))
     row = await cursor.fetchone()
     assert row is not None
     assert row["description"] == "Turns on the porch light at sunset"
 
     manifest.description = None
-    await telemetry_repo.upsert_app_manifest(manifest)
+    await database_repo.upsert_app_manifest(manifest)
 
-    cursor = await telemetry_db.execute("SELECT description FROM app_manifests WHERE id = ?", (manifest_id,))
+    cursor = await hassette_db.execute("SELECT description FROM app_manifests WHERE id = ?", (manifest_id,))
     row = await cursor.fetchone()
     assert row is not None
     assert row["description"] is None
 
 
 async def test_upsert_app_manifest_refreshes_updated_at_on_conflict(
-    telemetry_repo: TelemetryRepository,
-    telemetry_db: aiosqlite.Connection,
+    database_repo: DatabaseRepository,
+    hassette_db: aiosqlite.Connection,
     tmp_path: Path,
 ) -> None:
     """updated_at is refreshed on conflict, not frozen at the first insert's value.
@@ -153,9 +153,9 @@ async def test_upsert_app_manifest_refreshes_updated_at_on_conflict(
     against the DO UPDATE SET clause silently omitting the explicit updated_at refresh.
     """
     manifest = create_app_manifest("touch", tmp_path)
-    manifest_id = await telemetry_repo.upsert_app_manifest(manifest)
+    manifest_id = await database_repo.upsert_app_manifest(manifest)
 
-    cursor = await telemetry_db.execute("SELECT updated_at FROM app_manifests WHERE id = ?", (manifest_id,))
+    cursor = await hassette_db.execute("SELECT updated_at FROM app_manifests WHERE id = ?", (manifest_id,))
     row = await cursor.fetchone()
     assert row is not None
     first_updated_at = row["updated_at"]
@@ -163,9 +163,9 @@ async def test_upsert_app_manifest_refreshes_updated_at_on_conflict(
     await asyncio.sleep(0.05)
 
     manifest.display_name = "Touched App"
-    await telemetry_repo.upsert_app_manifest(manifest)
+    await database_repo.upsert_app_manifest(manifest)
 
-    cursor = await telemetry_db.execute("SELECT updated_at FROM app_manifests WHERE id = ?", (manifest_id,))
+    cursor = await hassette_db.execute("SELECT updated_at FROM app_manifests WHERE id = ?", (manifest_id,))
     row = await cursor.fetchone()
     assert row is not None
     second_updated_at = row["updated_at"]
@@ -176,17 +176,17 @@ async def test_upsert_app_manifest_refreshes_updated_at_on_conflict(
 
 
 async def test_get_all_app_manifests_returns_all_rows(
-    telemetry_repo: TelemetryRepository,
-    telemetry_db: aiosqlite.Connection,
+    database_repo: DatabaseRepository,
+    hassette_db: aiosqlite.Connection,
     tmp_path: Path,
 ) -> None:
     """get_all_app_manifests() returns every persisted manifest row as a dict."""
     manifest_a = create_app_manifest("a", tmp_path)
     manifest_b = create_app_manifest("b", tmp_path)
-    await telemetry_repo.upsert_app_manifest(manifest_a)
-    await telemetry_repo.upsert_app_manifest(manifest_b)
+    await database_repo.upsert_app_manifest(manifest_a)
+    await database_repo.upsert_app_manifest(manifest_b)
 
-    query_service = _make_manifest_query_service(telemetry_db)
+    query_service = _make_manifest_query_service(hassette_db)
     rows = await query_service.get_all_app_manifests()
 
     app_keys = {row["app_key"] for row in rows}
@@ -194,15 +194,15 @@ async def test_get_all_app_manifests_returns_all_rows(
 
 
 async def test_get_app_manifest_returns_single_row_or_none(
-    telemetry_repo: TelemetryRepository,
-    telemetry_db: aiosqlite.Connection,
+    database_repo: DatabaseRepository,
+    hassette_db: aiosqlite.Connection,
     tmp_path: Path,
 ) -> None:
     """get_app_manifest() returns the matching row for a known app_key, None otherwise."""
     manifest = create_app_manifest("solo", tmp_path)
-    await telemetry_repo.upsert_app_manifest(manifest)
+    await database_repo.upsert_app_manifest(manifest)
 
-    query_service = _make_manifest_query_service(telemetry_db)
+    query_service = _make_manifest_query_service(hassette_db)
 
     found = await query_service.get_app_manifest(manifest.app_key)
     assert found is not None

@@ -4,7 +4,7 @@ Verifies that 'timed_out' is counted as a separate bucket in summaries
 and treated as a failure subtype in error-rate calculations.
 """
 
-from hassette.core.database.telemetry.query_service import TelemetryQueryService
+from hassette.core.database.queries.query_service import DatabaseQueryService
 
 from .helpers import (
     DbFixture,
@@ -17,7 +17,7 @@ from .helpers import (
 
 
 class TestListenerSummaryTimedOut:
-    async def test_listener_summary_counts_timed_out(self, query_service: TelemetryQueryService, db: DbFixture) -> None:
+    async def test_listener_summary_counts_timed_out(self, query_service: DatabaseQueryService, db: DbFixture) -> None:
         """Verify timed_out is a separate bucket in ListenerSummaryRow."""
         db_svc, session_id = db
         listener_id = await insert_listener(db_svc)
@@ -36,7 +36,7 @@ class TestListenerSummaryTimedOut:
 
 class TestListenerSummaryThreadLeaked:
     async def test_listener_summary_counts_thread_leaked(
-        self, query_service: TelemetryQueryService, db: DbFixture
+        self, query_service: DatabaseQueryService, db: DbFixture
     ) -> None:
         """thread_leaked aggregates leaked-worker invocations onto the listener summary (#1049 parity)."""
         db_svc, session_id = db
@@ -53,7 +53,7 @@ class TestListenerSummaryThreadLeaked:
         assert summaries[0].thread_leaked == 2
 
     async def test_all_listeners_summary_counts_thread_leaked(
-        self, query_service: TelemetryQueryService, db: DbFixture
+        self, query_service: DatabaseQueryService, db: DbFixture
     ) -> None:
         """thread_leaked also aggregates in the no-app-filter (global) listener summary (#1049 parity)."""
         db_svc, session_id = db
@@ -70,7 +70,7 @@ class TestListenerSummaryThreadLeaked:
 
 
 class TestJobSummaryTimedOut:
-    async def test_job_summary_counts_timed_out(self, query_service: TelemetryQueryService, db: DbFixture) -> None:
+    async def test_job_summary_counts_timed_out(self, query_service: DatabaseQueryService, db: DbFixture) -> None:
         """Verify timed_out is a separate bucket in JobSummary."""
         db_svc, session_id = db
         job_id = await insert_job(db_svc)
@@ -87,7 +87,7 @@ class TestJobSummaryTimedOut:
 
 
 class TestJobSummaryThreadLeaked:
-    async def test_job_summary_counts_thread_leaked(self, query_service: TelemetryQueryService, db: DbFixture) -> None:
+    async def test_job_summary_counts_thread_leaked(self, query_service: DatabaseQueryService, db: DbFixture) -> None:
         """thread_leaked_count aggregates leaked-worker executions onto the job summary (#1049)."""
         db_svc, session_id = db
         job_id = await insert_job(db_svc)
@@ -103,7 +103,7 @@ class TestJobSummaryThreadLeaked:
         assert summaries[0].thread_leaked == 2
 
     async def test_all_jobs_summary_counts_thread_leaked(
-        self, query_service: TelemetryQueryService, db: DbFixture
+        self, query_service: DatabaseQueryService, db: DbFixture
     ) -> None:
         """thread_leaked also aggregates in the no-app-filter (global) job summary (#1049)."""
         db_svc, session_id = db

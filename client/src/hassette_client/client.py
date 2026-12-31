@@ -121,7 +121,7 @@ class HassetteClient:
         """List every configured app with its instances and status.
 
         Raises:
-            TelemetryUnavailableError: The telemetry store couldn't be read.
+            DatabaseUnavailableError: The database couldn't be read.
         """
         return await self._transport.request("GET", "/api/apps", AppListResponse)
 
@@ -177,7 +177,7 @@ class HassetteClient:
         Raises:
             InvalidAppKeyError: ``app_key`` isn't a valid app key.
             AppNotFoundError: No app with this key is configured.
-            TelemetryUnavailableError: The telemetry store couldn't be read.
+            DatabaseUnavailableError: The database couldn't be read.
         """
         return await self._transport.request("GET", app_path(app_key), AppSummary)
 
@@ -387,7 +387,7 @@ class HassetteClient:
                 view: app-authored lines plus framework lines at WARNING and above.
 
         Raises:
-            TelemetryUnavailableError: The log store couldn't be read.
+            DatabaseUnavailableError: The log store couldn't be read.
         """
         params = {
             "limit": limit,
@@ -421,7 +421,7 @@ class HassetteClient:
                 view: app-authored lines plus framework lines at WARNING and above. Doesn't filter API writes.
 
         Raises:
-            TelemetryUnavailableError: The telemetry store couldn't be read.
+            DatabaseUnavailableError: The database couldn't be read.
         """
         path = f"/api/executions/{path_segment(execution_id)}"
         params = {"limit": limit, "author": author}
@@ -447,7 +447,7 @@ class HassetteClient:
             limit: The most calls to return. ``total`` in the response counts them all.
 
         Raises:
-            TelemetryUnavailableError: The telemetry store couldn't be read.
+            DatabaseUnavailableError: The database couldn't be read.
         """
         params = {
             "search": search,
@@ -467,7 +467,7 @@ class HassetteClient:
             since: Only calls sent at or after this Unix timestamp.
 
         Raises:
-            TelemetryUnavailableError: The telemetry store couldn't be read.
+            DatabaseUnavailableError: The database couldn't be read.
         """
         params = {"search": search, "since": since}
         return await self._transport.request("GET", "/api/calls/targets", list[CalledTarget], params=params)
@@ -513,7 +513,7 @@ class HassetteClient:
             cursor: The previous page's ``next_cursor``; send the same filters with it.
 
         Raises:
-            TelemetryUnavailableError: The telemetry store couldn't be read.
+            DatabaseUnavailableError: The database couldn't be read.
         """
         params = {
             "since": since,
@@ -543,7 +543,7 @@ class HassetteClient:
             current_session: Only what was counted since Hassette last started.
 
         Raises:
-            TelemetryUnavailableError: The telemetry store couldn't be read.
+            DatabaseUnavailableError: The database couldn't be read.
         """
         params = {"since": since, "until": until, "current_session": "true" if current_session else None}
         return await self._transport.request("GET", "/api/diagnostics/counters", CounterHistoryResponse, params=params)
@@ -559,7 +559,7 @@ class HassetteClient:
         """List bus listeners with their invocation statistics, across apps or for one.
 
         Raises:
-            TelemetryUnavailableError: The telemetry store couldn't be read.
+            DatabaseUnavailableError: The database couldn't be read.
         """
         params = {"app_key": app_key, **telemetry_filters(instance_name, since, source_tier)}
         return await self._transport.request("GET", "/api/bus/listeners", list[ListenerSummary], params=params)
@@ -569,7 +569,7 @@ class HassetteClient:
         return await self._transport.request("GET", "/api/config", ConfigSchemaResponse)
 
     async def get_telemetry_status(self) -> TelemetryStatusResponse:
-        """Check whether the telemetry store is healthy.
+        """Check whether the database is healthy.
 
         Returns the status model whether the server answers 200 or 503 (degraded); read its fields
         rather than catching an error.
@@ -589,7 +589,7 @@ class HassetteClient:
         """Get an app instance's handler and job health. ``app_key="__hassette__"`` reports the framework.
 
         Raises:
-            TelemetryUnavailableError: The telemetry store couldn't be read.
+            DatabaseUnavailableError: The database couldn't be read.
         """
         path = telemetry_app_path(app_key, "health")
         params = telemetry_filters(instance_name, since, source_tier)
@@ -606,7 +606,7 @@ class HassetteClient:
         """List an app instance's bus listeners with their invocation statistics.
 
         Raises:
-            TelemetryUnavailableError: The telemetry store couldn't be read.
+            DatabaseUnavailableError: The database couldn't be read.
         """
         path = telemetry_app_path(app_key, "listeners")
         params = telemetry_filters(instance_name, since, source_tier)
@@ -631,7 +631,7 @@ class HassetteClient:
             source_tier: ``"app"`` or ``"framework"`` executions only, or ``"all"``.
 
         Raises:
-            TelemetryUnavailableError: The telemetry store couldn't be read.
+            DatabaseUnavailableError: The database couldn't be read.
         """
         path = telemetry_app_path(app_key, "activity")
         params = {"limit": limit, **telemetry_filters(instance_name, since, source_tier)}
@@ -648,7 +648,7 @@ class HassetteClient:
         """List an app instance's scheduled jobs with their execution statistics.
 
         Raises:
-            TelemetryUnavailableError: The telemetry store couldn't be read.
+            DatabaseUnavailableError: The database couldn't be read.
         """
         path = telemetry_app_path(app_key, "jobs")
         params = telemetry_filters(instance_name, since, source_tier)
@@ -660,7 +660,7 @@ class HassetteClient:
         """Get the blocking findings attributed to an app's handlers and jobs.
 
         Raises:
-            TelemetryUnavailableError: The telemetry store couldn't be read.
+            DatabaseUnavailableError: The database couldn't be read.
         """
         path = telemetry_app_path(app_key, "blocking")
         params = telemetry_filters(instance_name, since)
@@ -670,7 +670,7 @@ class HassetteClient:
         """Get the blocking findings across every app.
 
         Raises:
-            TelemetryUnavailableError: The telemetry store couldn't be read.
+            DatabaseUnavailableError: The database couldn't be read.
         """
         path = "/api/telemetry/blocking/findings"
         return await self._transport.request("GET", path, BlockingFindingsResponse, params={"since": since})
@@ -679,7 +679,7 @@ class HassetteClient:
         """Get event-loop stalls that couldn't be attributed to a handler or job.
 
         Raises:
-            TelemetryUnavailableError: The telemetry store couldn't be read.
+            DatabaseUnavailableError: The database couldn't be read.
         """
         path = "/api/telemetry/blocking/unattributed"
         return await self._transport.request("GET", path, UnattributedBlockingResponse, params={"since": since})
@@ -695,7 +695,7 @@ class HassetteClient:
             since: Only executions at or after this Unix timestamp.
 
         Raises:
-            TelemetryUnavailableError: The telemetry store couldn't be read.
+            DatabaseUnavailableError: The database couldn't be read.
         """
         params = {"kind": kind, "limit": limit, "since": since}
         return await self._transport.request("GET", "/api/telemetry/executions", list[Execution], params=params)
@@ -706,7 +706,7 @@ class HassetteClient:
         """Get one bus listener's recent executions.
 
         Raises:
-            TelemetryUnavailableError: The telemetry store couldn't be read.
+            DatabaseUnavailableError: The database couldn't be read.
         """
         path = f"/api/telemetry/listener/{path_segment(listener_id)}/executions"
         return await self._transport.request("GET", path, list[Execution], params={"limit": limit, "since": since})
@@ -717,7 +717,7 @@ class HassetteClient:
         """Get one bus listener's near-misses: hourly rollups of events that reached it and didn't run it.
 
         Raises:
-            TelemetryUnavailableError: The telemetry store couldn't be read.
+            DatabaseUnavailableError: The database couldn't be read.
         """
         path = f"/api/telemetry/listener/{path_segment(listener_id)}/misses"
         return await self._transport.request("GET", path, list[ListenerMiss], params={"limit": limit, "since": since})
@@ -728,7 +728,7 @@ class HassetteClient:
         """Get one scheduled job's recent executions.
 
         Raises:
-            TelemetryUnavailableError: The telemetry store couldn't be read.
+            DatabaseUnavailableError: The database couldn't be read.
         """
         path = f"/api/telemetry/job/{path_segment(job_id)}/executions"
         return await self._transport.request("GET", path, list[Execution], params={"limit": limit, "since": since})
@@ -737,7 +737,7 @@ class HassetteClient:
         """Get one execution, or ``None`` if no execution has this ID.
 
         Raises:
-            TelemetryUnavailableError: The telemetry store couldn't be read.
+            DatabaseUnavailableError: The database couldn't be read.
         """
         path = f"/api/telemetry/execution/{path_segment(execution_id)}"
         return await self._transport.request("GET", path, Execution | None)
@@ -746,7 +746,7 @@ class HassetteClient:
         """Get every app with its status and activity summary, as the dashboard's app grid shows them.
 
         Raises:
-            TelemetryUnavailableError: The telemetry store couldn't be read.
+            DatabaseUnavailableError: The database couldn't be read.
         """
         return await self._transport.request("GET", "/api/telemetry/app-grid", AppGridResponse, params={"since": since})
 
@@ -756,7 +756,7 @@ class HassetteClient:
         """List scheduled jobs across every app with their execution statistics.
 
         Raises:
-            TelemetryUnavailableError: The telemetry store couldn't be read.
+            DatabaseUnavailableError: The database couldn't be read.
         """
         params = {"since": since, "source_tier": source_tier}
         return await self._transport.request("GET", "/api/scheduler/jobs", list[JobSummary], params=params)

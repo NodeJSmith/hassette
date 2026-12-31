@@ -39,14 +39,14 @@ async def assert_forwarded_to_service(
     """
     await get_json(client, path)
 
-    call_kwargs = getattr(mock_hassette.telemetry_query_service, service_method).call_args.kwargs
+    call_kwargs = getattr(mock_hassette.database_query_service, service_method).call_args.kwargs
     assert {key: call_kwargs[key] for key in expected} == expected
 
 
 @pytest.mark.usefixtures("known_app")
 class TestTelemetryAppHealth:
     async def test_returns_metrics_with_classification(self, client: "AsyncClient", mock_hassette) -> None:
-        mock_hassette.telemetry_query_service.get_app_health_aggregates = AsyncMock(
+        mock_hassette.database_query_service.get_app_health_aggregates = AsyncMock(
             return_value=AppHealthAggregates(
                 total_invocations=100,
                 handler_errors=5,
@@ -74,7 +74,7 @@ class TestTelemetryAppHealth:
 
     async def test_health_status_critical_for_high_error_rate(self, client: "AsyncClient", mock_hassette) -> None:
         """20 failures of 100 → 80% success → 'critical'; success derives from the clamped error rate."""
-        mock_hassette.telemetry_query_service.get_app_health_aggregates = AsyncMock(
+        mock_hassette.database_query_service.get_app_health_aggregates = AsyncMock(
             return_value=AppHealthAggregates(
                 total_invocations=80,
                 handler_errors=10,
@@ -105,7 +105,7 @@ class TestTelemetryAppHealth:
     async def test_no_instance_means_every_instance(self, client: "AsyncClient", mock_hassette) -> None:
         await get_json(client, APP_HEALTH_PATH)
 
-        call_kwargs = mock_hassette.telemetry_query_service.get_app_health_aggregates.call_args
+        call_kwargs = mock_hassette.database_query_service.get_app_health_aggregates.call_args
         assert call_kwargs.kwargs.get("instance_name") is None
 
     async def test_a_name_no_row_carries_is_passed_through_rather_than_rejected(
@@ -113,20 +113,20 @@ class TestTelemetryAppHealth:
     ) -> None:
         await get_json(client, f"{APP_HEALTH_PATH}?instance_name=retired_name")
 
-        call_kwargs = mock_hassette.telemetry_query_service.get_app_health_aggregates.call_args
+        call_kwargs = mock_hassette.database_query_service.get_app_health_aggregates.call_args
         assert call_kwargs.kwargs.get("instance_name") == "retired_name"
 
     async def test_instance_name_param_is_forwarded(self, client: "AsyncClient", mock_hassette) -> None:
         await get_json(client, f"{APP_HEALTH_PATH}?instance_name=instance_1")
 
-        mock_hassette.telemetry_query_service.get_app_health_aggregates.assert_called_once()
-        call_kwargs = mock_hassette.telemetry_query_service.get_app_health_aggregates.call_args
+        mock_hassette.database_query_service.get_app_health_aggregates.assert_called_once()
+        call_kwargs = mock_hassette.database_query_service.get_app_health_aggregates.call_args
         assert call_kwargs.kwargs.get("instance_name") == "instance_1"
 
 
 class TestTelemetryListeners:
     async def test_returns_summaries_with_handler_descriptions(self, client: "AsyncClient", mock_hassette) -> None:
-        mock_hassette.telemetry_query_service.get_listener_summary = AsyncMock(
+        mock_hassette.database_query_service.get_listener_summary = AsyncMock(
             return_value=[
                 make_listener_summary_row(
                     **LISTENER_DEFAULTS,
@@ -150,7 +150,7 @@ class TestTelemetryListeners:
 
     async def test_returns_mode_and_live_counts(self, client: "AsyncClient", mock_hassette) -> None:
         """The endpoint surfaces persisted mode and live suppressed/dropped counts."""
-        mock_hassette.telemetry_query_service.get_listener_summary = AsyncMock(
+        mock_hassette.database_query_service.get_listener_summary = AsyncMock(
             return_value=[
                 make_listener_summary_row(
                     **LISTENER_DEFAULTS,
@@ -184,7 +184,7 @@ class TestTelemetryListeners:
 
     async def test_listener_with_no_live_guard_reports_zero_counts(self, client: "AsyncClient", mock_hassette) -> None:
         """A listener absent from the live snapshot (retired) reports zero counts."""
-        mock_hassette.telemetry_query_service.get_listener_summary = AsyncMock(
+        mock_hassette.database_query_service.get_listener_summary = AsyncMock(
             return_value=[make_listener_summary_row(**LISTENER_DEFAULTS, listener_id=7, mode=ExecutionMode.RESTART)]
         )
         mock_hassette.bus_service.live_execution_counts = MagicMock(return_value={})
@@ -227,7 +227,7 @@ class TestTelemetryBlocking:
 
 class TestTelemetryExecutions:
     async def test_list_executions_returns_all(self, client: "AsyncClient", mock_hassette) -> None:
-        mock_hassette.telemetry_query_service.get_executions = AsyncMock(
+        mock_hassette.database_query_service.get_executions = AsyncMock(
             return_value=[
                 make_execution(kind="handler", listener_id=1, execution_start_ts=MOCK_TS, duration_ms=42.5),
                 make_execution(kind="job", job_id=7, execution_start_ts=1234567891.0, duration_ms=100.0),
@@ -241,7 +241,7 @@ class TestTelemetryExecutions:
         assert data[1]["kind"] == "job"
 
     async def test_list_executions_kind_filter_forwarded(self, client: "AsyncClient", mock_hassette) -> None:
-        mock_hassette.telemetry_query_service.get_executions = AsyncMock(return_value=[])
+        mock_hassette.database_query_service.get_executions = AsyncMock(return_value=[])
 
         await assert_forwarded_to_service(
             client,
@@ -252,7 +252,7 @@ class TestTelemetryExecutions:
         )
 
     async def test_listener_executions_returns_handler_executions(self, client: "AsyncClient", mock_hassette) -> None:
-        mock_hassette.telemetry_query_service.get_executions = AsyncMock(
+        mock_hassette.database_query_service.get_executions = AsyncMock(
             return_value=[make_execution(kind="handler", listener_id=1, execution_start_ts=MOCK_TS, duration_ms=42.5)]
         )
 
@@ -261,22 +261,22 @@ class TestTelemetryExecutions:
         assert len(data) == 1
         assert data[0]["duration_ms"] == 42.5
         assert data[0]["kind"] == "handler"
-        call_kwargs = mock_hassette.telemetry_query_service.get_executions.call_args.kwargs
+        call_kwargs = mock_hassette.database_query_service.get_executions.call_args.kwargs
         assert call_kwargs["listener_id"] == 1
 
     async def test_listener_misses_returns_rollups(self, client: "AsyncClient", mock_hassette) -> None:
-        mock_hassette.telemetry_query_service.get_listener_misses = AsyncMock(return_value=[make_listener_miss()])
+        mock_hassette.database_query_service.get_listener_misses = AsyncMock(return_value=[make_listener_miss()])
 
         data = await get_json(client, "/api/telemetry/listener/1/misses?since=1700000005.0&limit=10")
 
         assert [(row["reason"], row["filter"], row["count"]) for row in data] == [("filter", "→ on", 3)]
         assert data[0]["trigger"]["entity_id"] == "light.kitchen"
-        call = mock_hassette.telemetry_query_service.get_listener_misses.call_args
+        call = mock_hassette.database_query_service.get_listener_misses.call_args
         assert call.args == (1,)
         assert call.kwargs == {"since": pytest.approx(1700000005.0), "limit": 10}
 
     async def test_job_executions_returns_job_executions(self, client: "AsyncClient", mock_hassette) -> None:
-        mock_hassette.telemetry_query_service.get_executions = AsyncMock(
+        mock_hassette.database_query_service.get_executions = AsyncMock(
             return_value=[make_execution(kind="job", job_id=1, execution_start_ts=MOCK_TS, duration_ms=100.0)]
         )
 
@@ -285,7 +285,7 @@ class TestTelemetryExecutions:
         assert len(data) == 1
         assert data[0]["status"] == "success"
         assert data[0]["kind"] == "job"
-        call_kwargs = mock_hassette.telemetry_query_service.get_executions.call_args.kwargs
+        call_kwargs = mock_hassette.database_query_service.get_executions.call_args.kwargs
         assert call_kwargs["job_id"] == 1
 
 
@@ -404,13 +404,13 @@ class TestBusListenersSinceParam:
     ) -> None:
         """?app_key= (empty string) must not fall through to the all-apps path."""
         # Wire a non-empty return so we can tell if the all-apps path was taken
-        mock_hassette.telemetry_query_service.get_listener_summary = AsyncMock(return_value=[])
+        mock_hassette.database_query_service.get_listener_summary = AsyncMock(return_value=[])
 
         await get_json(client, "/api/bus/listeners?app_key=")
 
         # An empty app_key is not None — the unified method is called with app_key=""
         # (which finds nothing in the DB), NOT with app_key=None (full-table scan).
-        call_kwargs = mock_hassette.telemetry_query_service.get_listener_summary.call_args.kwargs
+        call_kwargs = mock_hassette.database_query_service.get_listener_summary.call_args.kwargs
         assert call_kwargs["app_key"] == ""
         # Confirm app_key is not None — it did NOT go through the all-apps branch
         assert call_kwargs["app_key"] is not None
@@ -441,19 +441,19 @@ class TestExecutionListEndpoints:
             make_execution(kind=kind, **id_fields, execution_start_ts=float(1000 + i), duration_ms=float(10 + i))
             for i in range(5)
         ]
-        mock_hassette.telemetry_query_service.get_executions = AsyncMock(return_value=executions[:2])
+        mock_hassette.database_query_service.get_executions = AsyncMock(return_value=executions[:2])
 
         data = await get_json(client, f"{path_prefix}/executions?limit=2")
 
         assert len(data) == 2
-        call_kwargs = mock_hassette.telemetry_query_service.get_executions.call_args.kwargs
+        call_kwargs = mock_hassette.database_query_service.get_executions.call_args.kwargs
         assert call_kwargs["limit"] == 2
         assert call_kwargs[id_kwarg] == 1
 
     @pytest.mark.parametrize("path", ["/api/telemetry/listener/99/executions", "/api/telemetry/job/99/executions"])
     async def test_empty_result(self, client: "AsyncClient", mock_hassette: MagicMock, path: str) -> None:
         """An id with no executions returns an empty list."""
-        mock_hassette.telemetry_query_service.get_executions = AsyncMock(return_value=[])
+        mock_hassette.database_query_service.get_executions = AsyncMock(return_value=[])
 
         assert await get_json(client, path) == []
 
@@ -471,7 +471,7 @@ class TestExecutionListEndpoints:
     ) -> None:
         """Results are returned in descending execution_start_ts order (newest first)."""
         id_fields: dict[str, Any] = {id_kwarg: 1}
-        mock_hassette.telemetry_query_service.get_executions = AsyncMock(
+        mock_hassette.database_query_service.get_executions = AsyncMock(
             return_value=[
                 make_execution(kind=kind, **id_fields, execution_start_ts=ts, duration_ms=10.0)
                 for ts in [1000003.0, 1000002.0, 1000001.0]
@@ -490,7 +490,7 @@ class TestGetExecutionById:
 
     async def test_found(self, client: "AsyncClient", mock_hassette: MagicMock) -> None:
         """Returns the execution record when found."""
-        mock_hassette.telemetry_query_service.get_execution_by_id = AsyncMock(
+        mock_hassette.database_query_service.get_execution_by_id = AsyncMock(
             return_value=make_execution(
                 kind="handler",
                 listener_id=5,
@@ -506,10 +506,10 @@ class TestGetExecutionById:
         assert data["kind"] == "handler"
         assert data["listener_id"] == 5
         assert data["duration_ms"] == 42.5
-        mock_hassette.telemetry_query_service.get_execution_by_id.assert_awaited_once_with("abc-123")
+        mock_hassette.database_query_service.get_execution_by_id.assert_awaited_once_with("abc-123")
 
     async def test_not_found(self, client: "AsyncClient", mock_hassette: MagicMock) -> None:
         """Returns null when execution does not exist."""
-        mock_hassette.telemetry_query_service.get_execution_by_id = AsyncMock(return_value=None)
+        mock_hassette.database_query_service.get_execution_by_id = AsyncMock(return_value=None)
 
         assert await get_json(client, "/api/telemetry/execution/nonexistent-id") is None

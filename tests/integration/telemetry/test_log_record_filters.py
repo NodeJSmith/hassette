@@ -10,8 +10,8 @@ import time
 import pytest
 from hassette_wire import LogAuthor
 
+from hassette.core.database.queries.query_service import DatabaseQueryService
 from hassette.core.database.service import DatabaseService
-from hassette.core.database.telemetry.query_service import TelemetryQueryService
 
 from .helpers import DbFixture, insert_listener
 
@@ -53,7 +53,7 @@ async def insert_log_record(
 
 
 class TestGetLogRecordsFilters:
-    async def test_filter_by_execution_id(self, db: DbFixture, query_service: TelemetryQueryService) -> None:
+    async def test_filter_by_execution_id(self, db: DbFixture, query_service: DatabaseQueryService) -> None:
         db_svc, _ = db
         await insert_log_record(db_svc, execution_id="exec-aaa", message="match")
         await insert_log_record(db_svc, execution_id="exec-bbb", message="other")
@@ -65,7 +65,7 @@ class TestGetLogRecordsFilters:
         assert results[0]["message"] == "match"
         assert results[0]["execution_id"] == "exec-aaa"
 
-    async def test_author_all_applies_no_filter(self, db: DbFixture, query_service: TelemetryQueryService) -> None:
+    async def test_author_all_applies_no_filter(self, db: DbFixture, query_service: DatabaseQueryService) -> None:
         db_svc, _ = db
         await insert_log_record(db_svc, author="framework", message="fw")
         await insert_log_record(db_svc, author="app", message="app")
@@ -76,7 +76,7 @@ class TestGetLogRecordsFilters:
 
     @pytest.mark.parametrize("author", ["app", "framework"])
     async def test_filter_by_author(
-        self, db: DbFixture, query_service: TelemetryQueryService, author: LogAuthor
+        self, db: DbFixture, query_service: DatabaseQueryService, author: LogAuthor
     ) -> None:
         db_svc, _ = db
         await insert_log_record(db_svc, author="framework", level="ERROR", message="framework")
@@ -87,7 +87,7 @@ class TestGetLogRecordsFilters:
         assert [(r["message"], r["author"]) for r in results] == [(author, author)]
 
     async def test_default_keeps_app_lines_and_framework_warnings(
-        self, db: DbFixture, query_service: TelemetryQueryService
+        self, db: DbFixture, query_service: DatabaseQueryService
     ) -> None:
         """No author: every app line, plus framework lines at WARNING and above."""
         db_svc, _ = db
@@ -108,7 +108,7 @@ class TestGetLogRecordsFilters:
             "framework CRITICAL",
         }
 
-    async def test_default_filters_before_the_limit(self, db: DbFixture, query_service: TelemetryQueryService) -> None:
+    async def test_default_filters_before_the_limit(self, db: DbFixture, query_service: DatabaseQueryService) -> None:
         """Hidden framework lines never use up the row cap, even when they are the newest rows."""
         db_svc, _ = db
         now = time.time()
@@ -120,7 +120,7 @@ class TestGetLogRecordsFilters:
 
         assert [r["message"] for r in results] == ["older app line"]
 
-    async def test_filter_by_level(self, db: DbFixture, query_service: TelemetryQueryService) -> None:
+    async def test_filter_by_level(self, db: DbFixture, query_service: DatabaseQueryService) -> None:
         db_svc, _ = db
         await insert_log_record(db_svc, level="ERROR", message="err")
         await insert_log_record(db_svc, level="INFO", message="info")
@@ -132,7 +132,7 @@ class TestGetLogRecordsFilters:
         assert results[0]["message"] == "err"
         assert results[0]["level"] == "ERROR"
 
-    async def test_filter_by_time(self, db: DbFixture, query_service: TelemetryQueryService) -> None:
+    async def test_filter_by_time(self, db: DbFixture, query_service: DatabaseQueryService) -> None:
         db_svc, _ = db
         old_ts = 1_000_000.0
         new_ts = 2_000_000.0
@@ -147,7 +147,7 @@ class TestGetLogRecordsFilters:
         before = await query_service.get_log_records(until=1_500_000.0)
         assert [row["message"] for row in before] == ["old"]
 
-    async def test_filter_by_app_key(self, db: DbFixture, query_service: TelemetryQueryService) -> None:
+    async def test_filter_by_app_key(self, db: DbFixture, query_service: DatabaseQueryService) -> None:
         db_svc, _ = db
         await insert_log_record(db_svc, app_key="app_a", message="a")
         await insert_log_record(db_svc, app_key="app_b", message="b")
@@ -157,7 +157,7 @@ class TestGetLogRecordsFilters:
         assert len(results) == 1
         assert results[0]["message"] == "a"
 
-    async def test_filter_by_instance_name(self, db: DbFixture, query_service: TelemetryQueryService) -> None:
+    async def test_filter_by_instance_name(self, db: DbFixture, query_service: DatabaseQueryService) -> None:
         db_svc, _ = db
         await insert_log_record(db_svc, app_key="multi", instance_name="instance_0", message="zero")
         await insert_log_record(db_svc, app_key="multi", instance_name="instance_1", message="one")
@@ -168,7 +168,7 @@ class TestGetLogRecordsFilters:
         assert [(r["message"], r["instance_name"]) for r in filtered] == [("one", "instance_1")]
         assert {r["message"] for r in unfiltered} == {"zero", "one"}
 
-    async def test_combined_filters(self, db: DbFixture, query_service: TelemetryQueryService) -> None:
+    async def test_combined_filters(self, db: DbFixture, query_service: DatabaseQueryService) -> None:
         db_svc, _ = db
         await insert_log_record(db_svc, app_key="my_app", level="ERROR", execution_id="exec-1", message="target")
         await insert_log_record(db_svc, app_key="my_app", level="INFO", execution_id="exec-1", message="wrong level")
@@ -180,7 +180,7 @@ class TestGetLogRecordsFilters:
         assert results[0]["message"] == "target"
 
     async def test_joins_execution_kind_from_executions_table(
-        self, db: DbFixture, query_service: TelemetryQueryService
+        self, db: DbFixture, query_service: DatabaseQueryService
     ) -> None:
         """Log records JOIN executions to get execution_kind, listener_id, job_id."""
         db_svc, session_id = db
@@ -202,7 +202,7 @@ class TestGetLogRecordsFilters:
         assert results[0]["execution_kind"] == "handler"
         assert results[0]["listener_id"] == listener_id
 
-    async def test_no_filters_returns_all(self, db: DbFixture, query_service: TelemetryQueryService) -> None:
+    async def test_no_filters_returns_all(self, db: DbFixture, query_service: DatabaseQueryService) -> None:
         db_svc, _ = db
         await insert_log_record(db_svc, message="one")
         await insert_log_record(db_svc, message="two")

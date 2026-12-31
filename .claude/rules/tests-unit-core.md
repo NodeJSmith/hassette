@@ -8,7 +8,7 @@ paths:
 Fixtures below are defined in family-scoped `_fixtures_*.py` modules in this directory
 (`_fixtures_app_lifecycle.py`, `_fixtures_app_registry.py`, `_fixtures_command_executor.py`,
 `_fixtures_bus_scheduler.py`, `_fixtures_blocking_io.py`,
-`_fixtures_telemetry.py`, `_fixtures_websocket.py`) and re-exported from `conftest.py`. Import from
+`_fixtures_database_repository.py`, `_fixtures_websocket.py`) and re-exported from `conftest.py`. Import from
 `.conftest`.
 
 **Exception:** `_fixtures_database_service.py` is *not* re-exported from `conftest.py`. It defines
@@ -33,7 +33,7 @@ to keep its generic `db` fixture name out of the directory-wide namespace.
 - `lifecycle_service` — `AppLifecycleService` built from the mocks above
 - `real_registry_service` — `AppLifecycleService` over a real `AppRegistry` (mocked hassette and factory), for tests of registry state such as stop ordering and needs-restart records, and of emitted app-state events (seed state with `seed_running`/`seed_failed`, or `registry.set_status`); the registry decides which writes emit
 - `serving_service` — `real_registry_service` with its passes running (`serving_passes` in `tests/support/app_pass_runner.py`), so awaiting a start, stop or reload returns; without it the request waits forever. Passes on real app files and TOML are tested in `tests/integration/test_app_pass*.py`
-- `telemetry_db`, `telemetry_repo`, `telemetry_session_id` — SQLite-backed telemetry test chain
+- `hassette_db`, `database_repo`, `db_session_id` — SQLite-backed telemetry test chain
 - `websocket_service` — `WebsocketService` on a mocked hassette stub
 
 ## Shared helpers and constants (module-level, not fixtures)
@@ -62,7 +62,7 @@ to keep its generic `db` fixture name out of the directory-wide namespace.
 - `assert_job_count(db, job_id, expected, message)` — assert the number of `scheduled_jobs` rows with that id
 - `fetch_job_field(db, job_id, field)` — read one column from a `scheduled_jobs` row (handles reserved-word columns like `group` by quoting the column name)
 - `insert_committed_execution(db, session_id, **kw)` — insert and commit an `executions` row (1ms, now)
-- `ONCE_LISTENER_NAME` — listener name shared by the once=True tests in `test_telemetry_repository_reconcile.py` and `test_telemetry_repository_registration.py`
+- `ONCE_LISTENER_NAME` — listener name shared by the once=True tests in `test_database_repository_reconcile.py` and `test_database_repository_registration.py`
 
 ## Key conventions
 

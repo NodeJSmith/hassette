@@ -3,7 +3,7 @@
 import re
 from pathlib import Path
 
-from hassette.core.database.telemetry.helpers import SQL_REFUSED_OUTCOMES
+from hassette.core.database.queries.helpers import SQL_REFUSED_OUTCOMES
 
 FRONTEND_RUN_DESCRIPTION = Path(__file__).parents[2] / "frontend" / "src" / "utils" / "run-description.ts"
 REFUSED_SET_LITERAL = re.compile(r"const REFUSED_OUTCOMES\b[^=]*=\s*new Set\(\[(?P<items>[^\]]*)\]\)")

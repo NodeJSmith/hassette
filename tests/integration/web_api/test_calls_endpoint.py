@@ -24,7 +24,7 @@ def telemetry(mock_hassette: MagicMock) -> MagicMock:
     mock_hassette.state_proxy.states = {
         "light.kitchen": {"entity_id": "light.kitchen", "attributes": {"friendly_name": "Ceiling Lamp"}}
     }
-    service = mock_hassette.telemetry_query_service
+    service = mock_hassette.database_query_service
     service.get_called_targets = AsyncMock(
         return_value=[
             target_row("entity", "light.kitchen", call_count=7),
@@ -104,4 +104,4 @@ async def test_unavailable_database_is_a_503(client: "AsyncClient", telemetry: M
 
     data = await get_json(client, path, expect_status=503)
 
-    assert data["code"] == "telemetry_unavailable"
+    assert data["code"] == "database_unavailable"

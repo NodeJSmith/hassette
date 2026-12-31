@@ -217,10 +217,10 @@ class TestCmdAppActionRouting:
         """--instance still succeeds when /api/apps 503s (telemetry outage).
 
         The app list lookup is a best-effort name check — the mutating action itself
-        has no telemetry dependency, so a degraded telemetry DB must not block it.
+        has no telemetry dependency, so a degraded DB must not block it.
         """
         client = cli_client_factory.build_with_routes(
-            _instance_action_routes(action, apps_status=503, apps_detail="Telemetry store unavailable")
+            _instance_action_routes(action, apps_status=503, apps_detail="Database unavailable")
         )
         parsed = runner.json_output(client, cmd, "my_app", instance="inst1", **extra)
         assert parsed["message"] == f"Instance 'inst1' of 'my_app' {verb}"
@@ -389,7 +389,7 @@ class TestCmdAppStop:
                 "stop",
                 requested="nope",
                 apps_status=503,
-                apps_detail="Telemetry store unavailable",
+                apps_detail="Database unavailable",
                 action_status=404,
                 action_detail="Instance not found",
             )

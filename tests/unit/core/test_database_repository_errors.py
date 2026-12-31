@@ -1,4 +1,4 @@
-"""Unit tests for TelemetryRepository — error handling, FK fallback, rollback, and structural checks."""
+"""Unit tests for DatabaseRepository — error handling, FK fallback, rollback, and structural checks."""
 
 import sqlite3
 import time
@@ -10,8 +10,8 @@ import aiosqlite
 import pytest
 from hassette_wire import ExecutionStatus
 
-from hassette.core.database.telemetry.insert_params import LISTENER_UPSERT_SQL
-from hassette.core.database.telemetry.repository import TelemetryRepository
+from hassette.core.database.queries.insert_params import LISTENER_UPSERT_SQL
+from hassette.core.database.queries.repository import DatabaseRepository
 from hassette.core.execution_record import ExecutionRecord
 from hassette.pipeline_counters import PipelineCounter, PipelineCounters
 from hassette.schemas.log_models import BlockingEvent
@@ -37,11 +37,11 @@ async def forward_execute(
 
 
 async def test_reconcile_rollback_on_exception(
-    telemetry_repo: TelemetryRepository,
-    telemetry_db: aiosqlite.Connection,
+    database_repo: DatabaseRepository,
+    hassette_db: aiosqlite.Connection,
 ) -> None:
     """reconcile_registrations() rolls back the transaction on unexpected errors."""
-    original_execute = telemetry_db.execute
+    original_execute = hassette_db.execute
     call_count = 0
 
     async def failing_execute(sql, params=None):
@@ -52,15 +52,15 @@ async def test_reconcile_rollback_on_exception(
         return await forward_execute(original_execute, sql, params)
 
     with (
-        patch.object(telemetry_db, "execute", side_effect=failing_execute),
+        patch.object(hassette_db, "execute", side_effect=failing_execute),
         pytest.raises(RuntimeError, match="simulated DB error"),
     ):
-        await telemetry_repo.reconcile_registrations(DEFAULT_TEST_APP_KEY, [], [])
+        await database_repo.reconcile_registrations(DEFAULT_TEST_APP_KEY, [], [])
 
 
 async def test_failed_rollback_is_logged_and_original_error_reraised(
-    telemetry_repo: TelemetryRepository,
-    telemetry_db: aiosqlite.Connection,
+    database_repo: DatabaseRepository,
+    hassette_db: aiosqlite.Connection,
 ) -> None:
     """A rollback that fails with a storage error is logged, and the write's own error still propagates."""
 
@@ -71,53 +71,49 @@ async def test_failed_rollback_is_logged_and_original_error_reraised(
         raise sqlite3.OperationalError("simulated rollback failure")
 
     with (
-        patch.object(telemetry_db, "executemany", side_effect=failing_executemany),
-        patch.object(telemetry_db, "rollback", side_effect=failing_rollback),
+        patch.object(hassette_db, "executemany", side_effect=failing_executemany),
+        patch.object(hassette_db, "rollback", side_effect=failing_rollback),
         pytest.raises(RuntimeError, match="simulated executemany failure"),
     ):
-        await telemetry_repo.persist_execution_batch([make_execution_record()])
+        await database_repo.persist_execution_batch([make_execution_record()])
 
-    await telemetry_db.rollback()
-    telemetry_repo._db_service.logger.exception.assert_called_once()  # pyright: ignore[reportAttributeAccessIssue]
+    await hassette_db.rollback()
+    database_repo._db_service.logger.exception.assert_called_once()  # pyright: ignore[reportAttributeAccessIssue]
 
 
 async def test_persist_execution_batch_with_fk_fallback_success_path(
-    telemetry_repo: TelemetryRepository,
-    telemetry_db: aiosqlite.Connection,
-    telemetry_session_id: int,
+    database_repo: DatabaseRepository,
+    hassette_db: aiosqlite.Connection,
+    db_session_id: int,
 ) -> None:
     """persist_execution_batch_with_fk_fallback() inserts records when no FK violations occur."""
-    listener_id = await register_listener_row(telemetry_repo, make_listener_registration())
-    job_id = await register_job_row(telemetry_repo, make_job_registration())
+    listener_id = await register_listener_row(database_repo, make_listener_registration())
+    job_id = await register_job_row(database_repo, make_job_registration())
 
     now = time.time()
-    handler_rec = make_execution_record(
-        listener_id=listener_id, session_id=telemetry_session_id, execution_start_ts=now
-    )
+    handler_rec = make_execution_record(listener_id=listener_id, session_id=db_session_id, execution_start_ts=now)
     job_rec = ExecutionRecord(
         kind="job",
         job_id=job_id,
-        session_id=telemetry_session_id,
+        session_id=db_session_id,
         execution_start_ts=now,
         duration_ms=10.0,
         status=ExecutionStatus.SUCCESS,
     )
 
-    dropped = await telemetry_repo.persist_execution_batch_with_fk_fallback(
-        [handler_rec, job_rec], await registration_ids_for(telemetry_repo)
+    dropped = await database_repo.persist_execution_batch_with_fk_fallback(
+        [handler_rec, job_rec], await registration_ids_for(database_repo)
     )
 
     assert dropped == []
 
-    cursor = await telemetry_db.execute(
-        "SELECT listener_id, kind FROM executions WHERE listener_id = ?", (listener_id,)
-    )
+    cursor = await hassette_db.execute("SELECT listener_id, kind FROM executions WHERE listener_id = ?", (listener_id,))
     row = await cursor.fetchone()
     assert row is not None
     assert row[0] == listener_id
     assert row[1] == "handler"
 
-    cursor = await telemetry_db.execute("SELECT job_id, kind FROM executions WHERE job_id = ?", (job_id,))
+    cursor = await hassette_db.execute("SELECT job_id, kind FROM executions WHERE job_id = ?", (job_id,))
     row = await cursor.fetchone()
     assert row is not None
     assert row[0] == job_id
@@ -125,9 +121,9 @@ async def test_persist_execution_batch_with_fk_fallback_success_path(
 
 
 async def test_persist_execution_batch_with_fk_fallback_drops_on_listener_fk_violation(
-    telemetry_repo: TelemetryRepository,
-    telemetry_db: aiosqlite.Connection,
-    telemetry_session_id: int,
+    database_repo: DatabaseRepository,
+    hassette_db: aiosqlite.Connection,
+    db_session_id: int,
 ) -> None:
     """persist_execution_batch_with_fk_fallback() drops handler record with bad listener_id.
 
@@ -135,47 +131,47 @@ async def test_persist_execution_batch_with_fk_fallback_drops_on_listener_fk_vio
     """
     now = time.time()
     record = make_execution_record(
-        listener_id=NONEXISTENT_FK_ID, session_id=telemetry_session_id, execution_start_ts=now, duration_ms=5.0
+        listener_id=NONEXISTENT_FK_ID, session_id=db_session_id, execution_start_ts=now, duration_ms=5.0
     )
 
-    dropped = await telemetry_repo.persist_execution_batch_with_fk_fallback(
-        [record], await registration_ids_for(telemetry_repo)
+    dropped = await database_repo.persist_execution_batch_with_fk_fallback(
+        [record], await registration_ids_for(database_repo)
     )
 
     assert dropped == [record]
 
-    cursor = await telemetry_db.execute("SELECT COUNT(*) FROM executions")
+    cursor = await hassette_db.execute("SELECT COUNT(*) FROM executions")
     row = await cursor.fetchone()
     assert row is not None
     assert row[0] == 0, "Row should be dropped — its listener/job row is missing"
 
 
 async def test_persist_execution_batch_with_fk_fallback_mixed_batch_returns_only_dropped(
-    telemetry_repo: TelemetryRepository,
-    telemetry_db: aiosqlite.Connection,
-    telemetry_session_id: int,
+    database_repo: DatabaseRepository,
+    hassette_db: aiosqlite.Connection,
+    db_session_id: int,
 ) -> None:
     """In a batch with one valid and one FK-violating record, the valid row commits and only the bad one is returned."""
-    listener_id = await register_listener_row(telemetry_repo, make_listener_registration())
+    listener_id = await register_listener_row(database_repo, make_listener_registration())
     now = time.time()
-    kept = make_execution_record(listener_id=listener_id, session_id=telemetry_session_id, execution_start_ts=now)
-    bad = make_execution_record(listener_id=NONEXISTENT_FK_ID, session_id=telemetry_session_id, execution_start_ts=now)
+    kept = make_execution_record(listener_id=listener_id, session_id=db_session_id, execution_start_ts=now)
+    bad = make_execution_record(listener_id=NONEXISTENT_FK_ID, session_id=db_session_id, execution_start_ts=now)
 
-    dropped = await telemetry_repo.persist_execution_batch_with_fk_fallback(
-        [kept, bad], await registration_ids_for(telemetry_repo)
+    dropped = await database_repo.persist_execution_batch_with_fk_fallback(
+        [kept, bad], await registration_ids_for(database_repo)
     )
 
     assert dropped == [bad]
 
-    cursor = await telemetry_db.execute("SELECT listener_id FROM executions")
+    cursor = await hassette_db.execute("SELECT listener_id FROM executions")
     rows = await cursor.fetchall()
     assert [r[0] for r in rows] == [listener_id]
 
 
 async def test_persist_execution_batch_with_fk_fallback_drops_on_job_fk_violation(
-    telemetry_repo: TelemetryRepository,
-    telemetry_db: aiosqlite.Connection,
-    telemetry_session_id: int,
+    database_repo: DatabaseRepository,
+    hassette_db: aiosqlite.Connection,
+    db_session_id: int,
 ) -> None:
     """persist_execution_batch_with_fk_fallback() drops job record with bad job_id.
 
@@ -185,39 +181,39 @@ async def test_persist_execution_batch_with_fk_fallback_drops_on_job_fk_violatio
     record = ExecutionRecord(
         kind="job",
         job_id=NONEXISTENT_FK_ID,
-        session_id=telemetry_session_id,
+        session_id=db_session_id,
         execution_start_ts=now,
         duration_ms=10.0,
         status=ExecutionStatus.SUCCESS,
     )
 
-    dropped = await telemetry_repo.persist_execution_batch_with_fk_fallback(
-        [record], await registration_ids_for(telemetry_repo)
+    dropped = await database_repo.persist_execution_batch_with_fk_fallback(
+        [record], await registration_ids_for(database_repo)
     )
 
     assert dropped == [record]
 
-    cursor = await telemetry_db.execute("SELECT COUNT(*) FROM executions")
+    cursor = await hassette_db.execute("SELECT COUNT(*) FROM executions")
     row = await cursor.fetchone()
     assert row is not None
     assert row[0] == 0, "Row should be dropped — its listener/job row is missing"
 
 
 async def test_persist_execution_batch_with_fk_fallback_counts_repeat_drops_for_one_missing_row(
-    telemetry_repo: TelemetryRepository,
-    telemetry_session_id: int,
+    database_repo: DatabaseRepository,
+    db_session_id: int,
 ) -> None:
     """Several records for one missing listener row are all dropped; every drop is counted, only the first logged."""
     now = time.time()
     records = [
         make_execution_record(
-            listener_id=NONEXISTENT_FK_ID, session_id=telemetry_session_id, execution_start_ts=now, duration_ms=5.0
+            listener_id=NONEXISTENT_FK_ID, session_id=db_session_id, execution_start_ts=now, duration_ms=5.0
         )
         for _ in range(3)
     ]
-    registration_ids = await registration_ids_for(telemetry_repo)
+    registration_ids = await registration_ids_for(database_repo)
 
-    dropped = await telemetry_repo.persist_execution_batch_with_fk_fallback(records, registration_ids)
+    dropped = await database_repo.persist_execution_batch_with_fk_fallback(records, registration_ids)
 
     assert dropped == records
     assert registration_ids.reported_missing == {("listener_id", NONEXISTENT_FK_ID)}
@@ -225,16 +221,16 @@ async def test_persist_execution_batch_with_fk_fallback_counts_repeat_drops_for_
 
 
 async def test_persist_execution_batch_with_fk_fallback_does_not_retry_a_non_fk_integrity_error(
-    telemetry_repo: TelemetryRepository,
-    telemetry_db: aiosqlite.Connection,
-    telemetry_session_id: int,
+    database_repo: DatabaseRepository,
+    hassette_db: aiosqlite.Connection,
+    db_session_id: int,
 ) -> None:
     """A non-FK IntegrityError drops the record without reporting a missing registration row."""
-    listener_id = await register_listener_row(telemetry_repo, make_listener_registration())
+    listener_id = await register_listener_row(database_repo, make_listener_registration())
     record = make_execution_record(
-        listener_id=listener_id, session_id=telemetry_session_id, execution_start_ts=time.time(), duration_ms=5.0
+        listener_id=listener_id, session_id=db_session_id, execution_start_ts=time.time(), duration_ms=5.0
     )
-    original_execute = telemetry_db.execute
+    original_execute = hassette_db.execute
     insert_calls = 0
 
     async def patched_execute(sql, params=None):
@@ -244,9 +240,9 @@ async def test_persist_execution_batch_with_fk_fallback_does_not_retry_a_non_fk_
             raise sqlite3.IntegrityError("NOT NULL constraint failed")
         return await forward_execute(original_execute, sql, params)
 
-    registration_ids = await registration_ids_for(telemetry_repo)
-    with patch.object(telemetry_db, "execute", side_effect=patched_execute):
-        dropped = await telemetry_repo.persist_execution_batch_with_fk_fallback([record], registration_ids)
+    registration_ids = await registration_ids_for(database_repo)
+    with patch.object(hassette_db, "execute", side_effect=patched_execute):
+        dropped = await database_repo.persist_execution_batch_with_fk_fallback([record], registration_ids)
 
     assert dropped == [record]
     assert insert_calls == 1, "a dropped record is not retried"
@@ -254,28 +250,26 @@ async def test_persist_execution_batch_with_fk_fallback_does_not_retry_a_non_fk_
 
 
 async def test_persist_execution_batch_with_fk_fallback_empty_list(
-    telemetry_repo: TelemetryRepository,
+    database_repo: DatabaseRepository,
 ) -> None:
     """persist_execution_batch_with_fk_fallback() with empty list returns no dropped records."""
-    dropped = await telemetry_repo.persist_execution_batch_with_fk_fallback(
-        [], await registration_ids_for(telemetry_repo)
+    dropped = await database_repo.persist_execution_batch_with_fk_fallback(
+        [], await registration_ids_for(database_repo)
     )
     assert dropped == []
 
 
 async def test_persist_execution_batch_with_fk_fallback_rollback_on_exception(
-    telemetry_repo: TelemetryRepository,
-    telemetry_db: aiosqlite.Connection,
-    telemetry_session_id: int,
+    database_repo: DatabaseRepository,
+    hassette_db: aiosqlite.Connection,
+    db_session_id: int,
 ) -> None:
     """persist_execution_batch_with_fk_fallback() rolls back on unexpected errors."""
     now = time.time()
-    record = make_execution_record(
-        listener_id=None, session_id=telemetry_session_id, execution_start_ts=now, duration_ms=5.0
-    )
+    record = make_execution_record(listener_id=None, session_id=db_session_id, execution_start_ts=now, duration_ms=5.0)
 
-    registration_ids = await registration_ids_for(telemetry_repo)
-    original_execute = telemetry_db.execute
+    registration_ids = await registration_ids_for(database_repo)
+    original_execute = hassette_db.execute
 
     async def patched_execute(sql, params=None):
         if "BEGIN" in sql:
@@ -283,32 +277,32 @@ async def test_persist_execution_batch_with_fk_fallback_rollback_on_exception(
         return await forward_execute(original_execute, sql, params)
 
     with (
-        patch.object(telemetry_db, "execute", side_effect=patched_execute),
+        patch.object(hassette_db, "execute", side_effect=patched_execute),
         pytest.raises(RuntimeError, match="simulated connection failure"),
     ):
-        await telemetry_repo.persist_execution_batch_with_fk_fallback([record], registration_ids)
+        await database_repo.persist_execution_batch_with_fk_fallback([record], registration_ids)
 
 
 async def test_persist_execution_batch_rollback_on_exception(
-    telemetry_repo: TelemetryRepository,
-    telemetry_db: aiosqlite.Connection,
-    telemetry_session_id: int,
+    database_repo: DatabaseRepository,
+    hassette_db: aiosqlite.Connection,
+    db_session_id: int,
 ) -> None:
     """persist_execution_batch() rolls back and re-raises on unexpected error."""
-    listener_id = await register_listener_row(telemetry_repo, make_listener_registration())
+    listener_id = await register_listener_row(database_repo, make_listener_registration())
     now = time.time()
-    record = make_execution_record(listener_id=listener_id, session_id=telemetry_session_id, execution_start_ts=now)
+    record = make_execution_record(listener_id=listener_id, session_id=db_session_id, execution_start_ts=now)
 
     async def failing_executemany(_sql, _params):
         raise RuntimeError("simulated executemany failure")
 
     with (
-        patch.object(telemetry_db, "executemany", side_effect=failing_executemany),
+        patch.object(hassette_db, "executemany", side_effect=failing_executemany),
         pytest.raises(RuntimeError, match="simulated executemany failure"),
     ):
-        await telemetry_repo.persist_execution_batch([record])
+        await database_repo.persist_execution_batch([record])
 
-    cursor = await telemetry_db.execute("SELECT COUNT(*) FROM executions")
+    cursor = await hassette_db.execute("SELECT COUNT(*) FROM executions")
     row = await cursor.fetchone()
     assert row is not None
     assert row[0] == 0, "No rows should be committed after rollback"
@@ -332,26 +326,26 @@ def make_blocking_event() -> BlockingEvent:  # factory-local: no shared Blocking
 
 
 async def test_insert_blocking_event_drops_row_on_storage_error(
-    telemetry_repo: TelemetryRepository,
-    telemetry_db: aiosqlite.Connection,
+    database_repo: DatabaseRepository,
+    hassette_db: aiosqlite.Connection,
 ) -> None:
     """insert_blocking_event() drops the row instead of raising when the DB write fails."""
 
     async def failing_execute(_sql, _params=None):
         raise sqlite3.OperationalError("database is locked")
 
-    with patch.object(telemetry_db, "execute", side_effect=failing_execute):
-        await telemetry_repo.insert_blocking_event(make_blocking_event())
+    with patch.object(hassette_db, "execute", side_effect=failing_execute):
+        await database_repo.insert_blocking_event(make_blocking_event())
 
-    cursor = await telemetry_db.execute("SELECT COUNT(*) FROM blocking_events")
+    cursor = await hassette_db.execute("SELECT COUNT(*) FROM blocking_events")
     row = await cursor.fetchone()
     assert row is not None
     assert row[0] == 0
 
 
 async def test_insert_blocking_event_propagates_programming_errors(
-    telemetry_repo: TelemetryRepository,
-    telemetry_db: aiosqlite.Connection,
+    database_repo: DatabaseRepository,
+    hassette_db: aiosqlite.Connection,
 ) -> None:
     """insert_blocking_event() lets a non-storage error propagate rather than dropping it silently."""
 
@@ -359,13 +353,13 @@ async def test_insert_blocking_event_propagates_programming_errors(
         raise RuntimeError("programming error")
 
     with (
-        patch.object(telemetry_db, "execute", side_effect=failing_execute),
+        patch.object(hassette_db, "execute", side_effect=failing_execute),
         pytest.raises(RuntimeError, match="programming error"),
     ):
-        await telemetry_repo.insert_blocking_event(make_blocking_event())
+        await database_repo.insert_blocking_event(make_blocking_event())
 
 
-async def test_on_conflict_target_matches_index(telemetry_db: aiosqlite.Connection) -> None:
+async def test_on_conflict_target_matches_index(hassette_db: aiosqlite.Connection) -> None:
     """Structural test: idx_listeners_natural columns exactly match ON CONFLICT target.
 
     Queries sqlite_master for idx_listeners_natural and asserts:
@@ -373,7 +367,7 @@ async def test_on_conflict_target_matches_index(telemetry_db: aiosqlite.Connecti
     (b) the upsert's ON CONFLICT target is exactly (app_key, instance_name, name, topic)
     """
     # (a) Verify the index SQL from sqlite_master
-    cursor = await telemetry_db.execute(
+    cursor = await hassette_db.execute(
         "SELECT sql FROM sqlite_master WHERE type='index' AND name='idx_listeners_natural'"
     )
     row = await cursor.fetchone()
@@ -399,14 +393,14 @@ async def test_on_conflict_target_matches_index(telemetry_db: aiosqlite.Connecti
 
 
 async def test_a_call_answer_the_database_refuses_is_counted_as_an_unknown_result(
-    telemetry_repo: TelemetryRepository, telemetry_db: aiosqlite.Connection
+    database_repo: DatabaseRepository, hassette_db: aiosqlite.Connection
 ) -> None:
     """The run still lists the call, so it must not be counted among the calls that weren't saved."""
     counters = PipelineCounters()
-    telemetry_repo._db_service.hassette.pipeline_counters = counters
+    database_repo._db_service.hassette.pipeline_counters = counters
 
-    with patch.object(telemetry_db, "execute", side_effect=sqlite3.OperationalError("disk I/O error")):
-        await telemetry_repo.update_api_write_outcome(
+    with patch.object(hassette_db, "execute", side_effect=sqlite3.OperationalError("disk I/O error")):
+        await database_repo.update_api_write_outcome(
             "w1", outcome="success", context_id=None, error_code=None, error_message=None, resolved_ts=1.0
         )
 

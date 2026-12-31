@@ -8,7 +8,7 @@ from logging import Logger
 import anyio
 
 from hassette.core.app_lifecycle.common import MANIFEST_UPSERT_TIMEOUT_SECONDS
-from hassette.core.database.telemetry.lifecycle_rows import record_block_change
+from hassette.core.database.queries.lifecycle_rows import record_block_change
 from hassette.types.enums import BlockReason
 
 if typing.TYPE_CHECKING:

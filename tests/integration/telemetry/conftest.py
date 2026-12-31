@@ -5,7 +5,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from hassette.core.database.telemetry.query_service import TelemetryQueryService
+from hassette.core.database.queries.query_service import DatabaseQueryService
 from tests.support.factories import make_query_service
 
 from .helpers import DbFixture, open_db_with_session
@@ -27,6 +27,6 @@ async def db(db_hassette: MagicMock) -> AsyncIterator[DbFixture]:
 
 
 @pytest.fixture
-def query_service(db_hassette: MagicMock, db: DbFixture) -> TelemetryQueryService:  # noqa: ARG001
-    """A TelemetryQueryService reading the database the ``db`` fixture opened."""
+def query_service(db_hassette: MagicMock, db: DbFixture) -> DatabaseQueryService:  # noqa: ARG001
+    """A DatabaseQueryService reading the database the ``db`` fixture opened."""
     return make_query_service(db_hassette)

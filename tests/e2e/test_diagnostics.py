@@ -8,7 +8,7 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 from playwright.sync_api import Page, expect
 
-from hassette.exceptions import TelemetryUnavailableError
+from hassette.exceptions import DatabaseUnavailableError
 
 pytestmark = pytest.mark.e2e
 
@@ -32,9 +32,9 @@ def test_details_tab_has_its_own_address(page: Page, live_server_ws: str) -> Non
 def test_says_what_is_wrong_when_the_database_cannot_be_read(
     page: Page, live_server_ws: str, mock_hassette: MagicMock, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    broken = AsyncMock(side_effect=TelemetryUnavailableError("file is not a database"))
-    monkeypatch.setattr(mock_hassette.telemetry_query_service, "get_restarts", broken)
-    monkeypatch.setattr(mock_hassette.telemetry_query_service, "get_freezes", broken)
+    broken = AsyncMock(side_effect=DatabaseUnavailableError("file is not a database"))
+    monkeypatch.setattr(mock_hassette.database_query_service, "get_restarts", broken)
+    monkeypatch.setattr(mock_hassette.database_query_service, "get_freezes", broken)
 
     page.goto(live_server_ws + "/diagnostics")
 

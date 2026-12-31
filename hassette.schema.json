@@ -545,11 +545,11 @@
             "label": "Database write queue"
           }
         },
-        "telemetry_write_queue_max": {
+        "record_queue_max": {
           "default": 1000,
           "description": "How many run records can wait to be saved before new ones are dropped.",
           "minimum": 1,
-          "title": "Telemetry Write Queue Max",
+          "title": "Record Queue Max",
           "type": "integer",
           "ui": {
             "group": "History",

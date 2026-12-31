@@ -1,4 +1,4 @@
-"""Reads of the history Hassette lost or removed, mixed into ``TelemetryQueryService``.
+"""Reads of the history Hassette lost or removed, mixed into ``DatabaseQueryService``.
 
 What was lost is in the pipeline counter slices, saved or not. The app runs and calls the size limit removed are in the
 cleanup rows; it keeps no record of the other rows it removes.
@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING
 
 from hassette_wire import CounterSlice, TimelineLoss
 
-from hassette.core.database.telemetry.helpers import fetch_all_as_dicts, since_clause
+from hassette.core.database.queries.helpers import fetch_all_as_dicts, since_clause
 from hassette.pipeline_counters import TIMELINE_SUBJECTS, CounterSubject, PipelineCounter
 
 if TYPE_CHECKING:
@@ -25,7 +25,7 @@ class CounterQueriesMixin:
     """Queries for what was lost (counter slices) and what the size limit removed (cleanup rows)."""
 
     if TYPE_CHECKING:
-        # Provided by TelemetryQueryService; declared for type narrowing within the mixin.
+        # Provided by DatabaseQueryService; declared for type narrowing within the mixin.
         execute: "Callable[..., AbstractAsyncContextManager[aiosqlite.Cursor]]"
         hassette: "Hassette"
 
