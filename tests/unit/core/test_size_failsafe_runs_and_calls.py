@@ -158,6 +158,23 @@ async def test_the_calls_of_a_run_that_is_not_saved_yet_are_kept(
     assert await kept(db) == ([], [f"still-running@{now - 60}"])
 
 
+async def test_kept_calls_do_not_hold_up_the_runs_after_them(
+    db: aiosqlite.Connection, mock_hassette_for_db: MagicMock, retention_service: DatabaseService
+) -> None:
+    """A whole batch of the oldest calls belongs to a run still going."""
+    set_failsafe_caps(retention_service)
+    now = time.time()
+    await insert_call(db, now - 90, "still-running")
+    await insert_call(db, now - 80, "still-running")
+    for age in (70, 60, 50):
+        await insert_run(db, f"saved{age}", now - age, now - age + 1)
+    await db.commit()
+
+    await run_size_failsafe(retention_service, mock_hassette_for_db, live_size=one_batch())
+
+    assert (await kept(db))[0] == ["saved50"]
+
+
 async def test_a_batch_that_deletes_nothing_records_nothing(
     db: aiosqlite.Connection, mock_hassette_for_db: MagicMock, retention_service: DatabaseService
 ) -> None:

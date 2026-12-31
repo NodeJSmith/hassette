@@ -86,7 +86,8 @@ async def delete_runs_and_calls(
         batch_limit: How many runs, and how many calls, the cutoff may cover.
         cleanup_row_id: The row an earlier batch of the same cleanup wrote, which is moved on instead of adding one.
     """
-    cutoff = await runs_and_calls_cutoff(db, batch_limit)
+    grace_cutoff = time.time() - UNSAVED_RUN_GRACE_SECONDS
+    cutoff = await runs_and_calls_cutoff(db, batch_limit, grace_cutoff)
     if cutoff is None:
         return RunsAndCallsBatch(cleanup_row_id=cleanup_row_id)
     old_runs = f"source_tier = {SQL_SOURCE_TIER_APP} AND execution_start_ts <= ?"
@@ -99,7 +100,7 @@ async def delete_runs_and_calls(
     of_no_run = await db.execute(
         "DELETE FROM api_writes WHERE sent_ts <= :cutoff AND (execution_id IS NULL OR sent_ts <= :grace_cutoff) "
         "AND NOT EXISTS (SELECT 1 FROM executions e WHERE e.execution_id = api_writes.execution_id)",
-        {"cutoff": cutoff, "grace_cutoff": time.time() - UNSAVED_RUN_GRACE_SECONDS},
+        {"cutoff": cutoff, "grace_cutoff": grace_cutoff},
     )
     calls = of_old_runs.rowcount + of_no_run.rowcount
     if runs.rowcount or calls:
@@ -107,21 +108,29 @@ async def delete_runs_and_calls(
     return RunsAndCallsBatch(runs=runs.rowcount, calls=calls, cleanup_row_id=cleanup_row_id)
 
 
-async def runs_and_calls_cutoff(db: aiosqlite.Connection, batch_limit: int) -> float | None:
-    """The time up to which one batch deletes, or ``None`` when there are no app runs or calls."""
+async def runs_and_calls_cutoff(db: aiosqlite.Connection, batch_limit: int, grace_cutoff: float) -> float | None:
+    """The time up to which one batch deletes, or ``None`` when there are no app runs or calls to delete.
+
+    Calls after ``grace_cutoff`` whose run isn't saved are kept, so they don't count here.
+    """
     runs = f"SELECT execution_start_ts AS ts FROM executions WHERE source_tier = {SQL_SOURCE_TIER_APP}"
-    calls = "SELECT sent_ts AS ts FROM api_writes"
+    calls = (
+        "SELECT sent_ts AS ts FROM api_writes w WHERE execution_id IS NULL OR sent_ts <= :grace_cutoff "
+        "OR EXISTS (SELECT 1 FROM executions e WHERE e.execution_id = w.execution_id)"
+    )
     cutoff = await fetch_time(
         db,
         f"SELECT MIN(ts) FROM (SELECT * FROM ({runs} ORDER BY ts LIMIT 1 OFFSET :skip) "
         f"UNION ALL SELECT * FROM ({calls} ORDER BY ts LIMIT 1 OFFSET :skip))",
-        {"skip": batch_limit - 1},
+        {"skip": batch_limit - 1, "grace_cutoff": grace_cutoff},
     )
     if cutoff is not None:
         return cutoff
     # Fewer than a batch of each: take them all.
     return await fetch_time(
-        db, f"SELECT MAX(ts) FROM (SELECT MAX(ts) AS ts FROM ({runs}) UNION ALL SELECT MAX(ts) FROM ({calls}))", {}
+        db,
+        f"SELECT MAX(ts) FROM (SELECT MAX(ts) AS ts FROM ({runs}) UNION ALL SELECT MAX(ts) FROM ({calls}))",
+        {"grace_cutoff": grace_cutoff},
     )
 
 
