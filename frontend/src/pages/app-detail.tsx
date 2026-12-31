@@ -260,6 +260,7 @@ export function AppDetailPage({ params }: Props) {
       lastRun: latestRunner ?? null,
       stopped: stoppedReason(manifest, state),
       range,
+      removedBefore: failed.data?.removed_before ?? null,
     },
     name,
     nowMs,

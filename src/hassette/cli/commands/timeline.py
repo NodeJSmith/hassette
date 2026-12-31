@@ -195,6 +195,10 @@ def timeline_notes(response: TimelineResponse, *, until: float | None, with_near
     elif response.losses:
         counted = ", ".join(f"{loss.name}: {loss.count}" for loss in response.losses)
         notes.append(f"Some history was lost in this range, from any app, so rows may be missing. {counted}.")
+    if response.removed_before is not None:
+        notes.append(
+            f"History before {fmt_date_clock(response.removed_before)} was removed to stay under the size limit."
+        )
     if with_near_misses and (until is None or until > now_epoch() - MISS_FLUSH_SECONDS):
         notes.append(UNFLUSHED_NOTE)
     return notes

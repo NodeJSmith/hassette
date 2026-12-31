@@ -1,4 +1,7 @@
-"""Reads of the pipeline counter slices, saved or not, mixed into ``TelemetryQueryService``."""
+"""Reads of the history Hassette lost or removed, mixed into ``TelemetryQueryService``.
+
+What was lost is in the pipeline counter slices, saved or not. What the size limit removed is in the cleanup rows.
+"""
 
 from collections import Counter
 from typing import TYPE_CHECKING
@@ -92,6 +95,14 @@ class CounterQueriesMixin:
             if subject in TIMELINE_SUBJECTS:
                 totals[subject] += item.count
         return [TimelineLoss(name=subject.name, count=count) for subject, count in totals.items()]
+
+    async def get_removed_before(self, *, since: float | None = None) -> float | None:
+        """The time up to which the size limit removed app runs and calls, or ``None`` if it didn't reach ``since``."""
+        sql = "SELECT MAX(json_extract(details, '$.runs_before')) FROM lifecycle_events WHERE kind = 'cleanup'"
+        async with self.execute(sql, {}) as cursor:
+            row = await cursor.fetchone()
+        removed_before = None if row is None else row[0]
+        return None if removed_before is None or (since is not None and removed_before < since) else removed_before
 
 
 def merge_slices(saved: list[CounterSlice], unsaved: list[CounterSlice]) -> list[CounterSlice]:

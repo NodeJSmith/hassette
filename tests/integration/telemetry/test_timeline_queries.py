@@ -9,7 +9,9 @@ import pytest
 from hassette_wire import TimelineEntry, TimelineSessionStart
 
 from hassette.bus.bus import WAIT_FOR_HANDLER_METHOD
+from hassette.core.database.failsafe import record_cleanup
 from hassette.core.database.service import DatabaseService
+from hassette.core.database.telemetry.lifecycle_rows import CleanupDetails
 from hassette.core.database.telemetry.query_service import TelemetryQueryService
 from hassette.core.database.telemetry.repository import TelemetryRepository
 from hassette.exceptions import InvalidTimelineCursorError
@@ -334,6 +336,19 @@ class TestTimeline:
         slices = await query_service.get_counter_slices(since=now - 60)
         assert sum(item.count for item in slices if item.counter == "api_write_record_dropped") == 3
         assert await query_service.get_timeline_losses(until=now - 3600) == []
+
+    async def test_removed_history_counts_only_when_it_reaches_the_range(
+        self, query_service: TelemetryQueryService, db: DbFixture
+    ) -> None:
+        db_svc, _ = db
+        assert await query_service.get_removed_before() is None
+        row_id = await record_cleanup(db_svc.db, CleanupDetails(runs_before=100.0), None)
+        assert row_id is not None
+        await record_cleanup(db_svc.db, CleanupDetails(runs_before=103.0), row_id)
+
+        assert await query_service.get_removed_before() == 103.0
+        assert await query_service.get_removed_before(since=102.0) == 103.0
+        assert await query_service.get_removed_before(since=104.0) is None
 
     @pytest.mark.parametrize("filters", [{"show": ("near_miss",)}, {"include": ("near_miss",)}])
     async def test_near_misses_without_an_app(

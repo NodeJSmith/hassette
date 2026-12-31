@@ -26,33 +26,31 @@ from ._fixtures_retention import (
 __all__ = ["db", "mock_hassette_for_db", "retention_service"]  # re-exposed as fixtures
 
 
-async def test_size_failsafe_advances_write_progress_once_per_successful_delete(
+async def test_size_failsafe_advances_write_progress_once_per_finished_batch(
     retention_service: DatabaseService,
     mock_hassette_for_db: MagicMock,
     db: aiosqlite.Connection,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Every DELETE that executes advances the counter by exactly one; a DELETE that raises does not."""
+    """Every batch that finishes advances the counter by exactly one; a batch that raises does not."""
     set_failsafe_caps(retention_service, max_iterations=10)
     now = time.time()
     await insert_tiered_execution(db, now - 10, SOURCE_TIER_FRAMEWORK)
     await insert_tiered_executions(db, [now - i for i in range(5)], SOURCE_TIER_APP)
     await db.commit()
 
-    original_execute = db.execute
+    delete_batch = retention_service.delete_failsafe_batch
     outcomes: list[bool] = []
 
-    async def counting_execute(sql: str, *args: Any, **kwargs: Any) -> Any:
-        if not sql.strip().startswith("DELETE"):
-            return await original_execute(sql, *args, **kwargs)
-        if args and args[0] and SOURCE_TIER_FRAMEWORK in args[0]:
+    async def counting_batch(group: Any, *args: Any) -> Any:
+        if group[0].source_tier == SOURCE_TIER_FRAMEWORK:
             outcomes.append(False)
             raise sqlite3.OperationalError("simulated failure")
-        result = await original_execute(sql, *args, **kwargs)
+        result = await delete_batch(group, *args)
         outcomes.append(True)
         return result
 
-    monkeypatch.setattr(db, "execute", counting_execute)
+    monkeypatch.setattr(retention_service, "delete_failsafe_batch", counting_batch)
     before = retention_service.write_queue.progress_count  # pyright: ignore[reportPrivateUsage]
 
     await run_size_failsafe(retention_service, mock_hassette_for_db)

@@ -74,10 +74,12 @@ interface Setup {
   manifest?: AppManifest;
   listeners?: ListenerData[];
   entries?: TimelineEntry[];
+  /** How far back the size limit removed history, in Unix seconds. */
+  removedBefore?: number;
 }
 
 /** Serves the app and its timeline, and records the query of every timeline request. */
-function setup({ manifest, listeners = [listener], entries = [goodRun, failedRun] }: Setup = {}) {
+function setup({ manifest, listeners = [listener], entries = [goodRun, failedRun], removedBefore }: Setup = {}) {
   const requests: URLSearchParams[] = [];
   server.use(
     http.get("/api/apps/:app_key", () => HttpResponse.json(manifest ?? createAppSummary({ instance_count: 1 }))),
@@ -91,7 +93,13 @@ function setup({ manifest, listeners = [listener], entries = [goodRun, failedRun
       if (show.includes("failed"))
         found = entries.filter((e) => e.type === "run" && e.run.execution.status === "error");
       else if (show.includes("refused")) found = [];
-      return HttpResponse.json({ entries: found, next_cursor: null, losses: [], heartbeat_interval_seconds: 30 });
+      return HttpResponse.json({
+        entries: found,
+        next_cursor: null,
+        losses: [],
+        removed_before: removedBefore ?? null,
+        heartbeat_interval_seconds: 30,
+      });
     }),
     http.get("/api/timeline/counts", () =>
       HttpResponse.json({
@@ -172,6 +180,20 @@ describe("AppDetailPage", () => {
     expect(await screen.findByText("No handlers or scheduled jobs")).toBeDefined();
     expect(await screen.findByText("Hassette restarted")).toBeDefined();
     expect(within(screen.getByTestId("activity")).queryByTestId("nothing-matches")).toBeNull();
+  });
+
+  it.each([
+    { left: "nothing", entries: [] },
+    { left: "a run", entries: [goodRun] },
+  ])("says the size limit removed older history when $left is left", async ({ entries }) => {
+    setup({ entries, removedBefore: NOW - 3600 });
+    renderPage();
+    const activity = await screen.findByTestId("activity");
+    expect(await within(activity).findAllByText(/^History before .+ was removed to stay under the size/)).toHaveLength(
+      1,
+    );
+    expect(screen.queryByText(/Nothing ran/)).toBeNull();
+    expect(screen.getByTestId("headline").textContent).toContain("No failures since ");
   });
 
   it("opens and closes a run in place", async () => {

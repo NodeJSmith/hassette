@@ -233,6 +233,9 @@ class TimelineResponse(BaseModel):
     losses: list[TimelineLoss] | None
     """Records Hassette lost in the requested range that the timeline would have listed. Losses aren't counted per
     app, so with an ``app_key`` they may be another app's. ``None`` when they couldn't be read."""
+    removed_before: float | None = None
+    """Hassette removed runs and calls up to this time, for every app, to stay under ``database.max_size_mb``. ``None``
+    when none were removed from the requested range, or when ``losses`` is ``None`` and this couldn't be read either."""
     heartbeat_interval_seconds: float
     """The configured ``database.heartbeat_interval_seconds``. An earlier process may have run with another."""
 

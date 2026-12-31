@@ -522,7 +522,7 @@ hassette timeline --around 2026-05-22T05:00:00             # 15 minutes either s
 hassette timeline --around 2h --window 5m --app porch      # around two hours ago, one app
 ```
 
-A process that ended without stopping (a crash, a kill or a power loss) is shown at its last heartbeat. The crash itself came up to one [`database.heartbeat_interval_seconds`](../core-concepts/configuration/index.md) later, and the command says so. It also says when the running Hassette has dropped records since it started, and when older rows in the range didn't fit.
+A process that ended without stopping (a crash, a kill or a power loss) is shown at its last heartbeat. The crash itself came up to one [`database.heartbeat_interval_seconds`](../core-concepts/configuration/index.md) later, and the command says so. It also says when records in the range were lost or removed to stay under the size limit, and when older rows didn't fit.
 
 ### Flags
 
@@ -533,7 +533,7 @@ A process that ended without stopping (a crash, a kill or a power loss) is shown
 | `--app <key>`         | Only this app, with its near misses and writes. |
 | `--instance <name>`   | With `--app`, only this instance. |
 | `--limit <n>`         | The most rows to list, newest kept. Defaults to 500, the most the server returns. |
-| `--json`              | Outputs the response as JSON: `entries` (newest first), `next_cursor`, `losses` (what was lost in the range, or `null` when that couldn't be read) and `heartbeat_interval_seconds`. |
+| `--json`              | Outputs the response as JSON: `entries` (newest first), `next_cursor`, `losses` (what was lost in the range, or `null` when that couldn't be read), `removed_before` (how far back the [size limit](../core-concepts/database-telemetry.md#how-retention-works) removed runs and calls, when that reaches into the range) and `heartbeat_interval_seconds`. |
 
 **API endpoint:** `GET /api/timeline`. It also filters by entry type, handler, result and search text, and pages with `cursor`; `GET /api/timeline/counts` totals each handler's runs by result.
 

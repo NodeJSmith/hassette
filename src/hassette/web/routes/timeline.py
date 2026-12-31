@@ -129,13 +129,15 @@ async def get_timeline(
         raise WebApiError(ProblemCode.VALIDATION_FAILED, str(exc)) from exc
     try:
         losses = await telemetry.get_timeline_losses(since=since, until=until)
+        removed_before = await telemetry.get_removed_before(since=since)
     except TelemetryUnavailableError:
-        LOGGER.warning("Can't read what was lost in the timeline's range", exc_info=True)
-        losses = None
+        LOGGER.warning("Can't read what history was lost or removed in the timeline's range", exc_info=True)
+        losses = removed_before = None
     return TimelineResponse(
         entries=entries,
         next_cursor=next_cursor,
         losses=losses,
+        removed_before=removed_before,
         heartbeat_interval_seconds=hassette.config.database.heartbeat_interval_seconds,
     )
 

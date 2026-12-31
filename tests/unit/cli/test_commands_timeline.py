@@ -69,6 +69,11 @@ def test_says_when_losses_could_not_be_checked(cli_client_factory: CLIClientFact
     assert "couldn't check whether any history was lost" in " ".join(runner.stderr(client, cmd_timeline).split())
 
 
+def test_says_when_the_size_limit_removed_history(cli_client_factory: CLIClientFactory) -> None:
+    client = client_answering(cli_client_factory, response(removed_before=100.0))
+    assert "was removed to stay under the size limit" in " ".join(runner.stderr(client, cmd_timeline).split())
+
+
 def test_instance_without_app_is_a_usage_error(cli_client_factory: CLIClientFactory) -> None:
     client = client_answering(cli_client_factory)
 

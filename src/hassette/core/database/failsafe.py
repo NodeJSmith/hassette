@@ -1,23 +1,34 @@
 """Size-limit failsafe for ``DatabaseService``, as a mixin."""
 
 import sqlite3
+import time
 import typing
+from collections.abc import Mapping
+from dataclasses import dataclass
 from typing import Any
 
 import aiosqlite
 
-from hassette.core.database.retention_targets import _FAILSAFE_TABLES, RetentionTarget, build_filter_where
+from hassette.core.database.retention_targets import (
+    _FAILSAFE_TABLES,
+    RUNS_AND_CALLS_PRIORITY,
+    RetentionTarget,
+    build_filter_where,
+)
 from hassette.core.database.sql import (
     CLEANUP_PROGRESS_LOG_INTERVAL,
+    SQL_BEGIN,
     get_live_data_mb,
     reclaim_free_pages,
+    safe_rollback,
 )
-from hassette.core.database.telemetry.helpers import STORAGE_ERRORS
+from hassette.core.database.telemetry.helpers import SQL_SOURCE_TIER_APP, STORAGE_ERRORS
+from hassette.core.database.telemetry.lifecycle_rows import CLEANUP_KIND, CleanupDetails
 from hassette.utils.aiosqlite_utils import CHECKPOINT_TRUNCATE_SQL, checkpoint_blocked
 
 if typing.TYPE_CHECKING:
     import logging
-    from collections.abc import Callable, Coroutine
+    from collections.abc import Callable, Coroutine, Sequence
 
     from hassette import Hassette
     from hassette.core.database.write_queue import WriteQueue
@@ -43,6 +54,99 @@ async def _execute_failsafe_delete(
         [*params, batch_limit],
     )
     return cursor.rowcount or 0
+
+
+@dataclass(frozen=True, slots=True)
+class RunsAndCallsBatch:
+    """What one ``delete_runs_and_calls`` batch did."""
+
+    runs: int = 0
+    calls: int = 0
+    cleanup_row_id: int | None = None
+    """The cleanup row that records it; pass it to the next batch. ``None`` when nothing was left to delete, or
+    there has never been a session for the row to belong to."""
+
+
+async def delete_runs_and_calls(
+    db: aiosqlite.Connection, *, batch_limit: int, cleanup_row_id: int | None
+) -> RunsAndCallsBatch:
+    """Delete the oldest app runs with their calls, and record how far back that reached.
+
+    Takes everything up to the time of the ``batch_limit``-th oldest run or call, whichever is earlier, so neither
+    kind is removed faster than its age. A deleted run's later calls go with it.
+
+    The caller owns the transaction, which keeps the rows and the record of their removal in step.
+
+    Args:
+        db: The write connection, with a transaction open.
+        batch_limit: How many runs, and how many calls, the cutoff may cover.
+        cleanup_row_id: The row an earlier batch of the same cleanup wrote, which is moved on instead of adding one.
+    """
+    cutoff = await runs_and_calls_cutoff(db, batch_limit)
+    if cutoff is None:
+        return RunsAndCallsBatch(cleanup_row_id=cleanup_row_id)
+    old_runs = f"source_tier = {SQL_SOURCE_TIER_APP} AND execution_start_ts <= ?"
+    of_old_runs = await db.execute(
+        f"DELETE FROM api_writes WHERE execution_id IN (SELECT execution_id FROM executions WHERE {old_runs})",
+        (cutoff,),
+    )
+    runs = await db.execute(f"DELETE FROM executions WHERE {old_runs}", (cutoff,))
+    # Made outside any run, or by one that was never saved.
+    of_no_run = await db.execute(
+        "DELETE FROM api_writes WHERE sent_ts <= ? AND NOT EXISTS "
+        "(SELECT 1 FROM executions e WHERE e.execution_id = api_writes.execution_id)",
+        (cutoff,),
+    )
+    return RunsAndCallsBatch(
+        runs=runs.rowcount,
+        calls=of_old_runs.rowcount + of_no_run.rowcount,
+        cleanup_row_id=await record_cleanup(db, CleanupDetails(runs_before=cutoff), cleanup_row_id),
+    )
+
+
+async def runs_and_calls_cutoff(db: aiosqlite.Connection, batch_limit: int) -> float | None:
+    """The time up to which one batch deletes, or ``None`` when there are no app runs or calls."""
+    runs = f"SELECT execution_start_ts AS ts FROM executions WHERE source_tier = {SQL_SOURCE_TIER_APP}"
+    calls = "SELECT sent_ts AS ts FROM api_writes"
+    cutoff = await fetch_time(
+        db,
+        f"SELECT MIN(ts) FROM (SELECT * FROM ({runs} ORDER BY ts LIMIT 1 OFFSET :skip) "
+        f"UNION ALL SELECT * FROM ({calls} ORDER BY ts LIMIT 1 OFFSET :skip))",
+        {"skip": batch_limit - 1},
+    )
+    if cutoff is not None:
+        return cutoff
+    # Fewer than a batch of each: take them all.
+    return await fetch_time(
+        db, f"SELECT MAX(ts) FROM (SELECT MAX(ts) AS ts FROM ({runs}) UNION ALL SELECT MAX(ts) FROM ({calls}))", {}
+    )
+
+
+async def fetch_time(db: aiosqlite.Connection, sql: str, params: Mapping[str, object]) -> float | None:
+    """Return the one value ``sql`` selects."""
+    cursor = await db.execute(sql, params)
+    row = await cursor.fetchone()
+    await cursor.close()
+    return None if row is None else row[0]
+
+
+async def record_cleanup(db: aiosqlite.Connection, details: CleanupDetails, row_id: int | None) -> int | None:
+    """Write a cleanup's ``lifecycle_events`` row, or move ``row_id`` on to ``details``. Returns the row's id.
+
+    Belongs to the newest session, which at startup is the previous process's.
+    """
+    params = {"details": details.model_dump_json(), "ts": time.time()}
+    if row_id is not None:
+        await db.execute(
+            "UPDATE lifecycle_events SET details = :details, ts = :ts WHERE id = :id", {**params, "id": row_id}
+        )
+        return row_id
+    cursor = await db.execute(
+        "INSERT INTO lifecycle_events (session_id, kind, to_status, details, ts) "
+        "SELECT id, :kind, 'removed', :details, :ts FROM sessions ORDER BY id DESC LIMIT 1",
+        {**params, "kind": CLEANUP_KIND},
+    )
+    return cursor.lastrowid if cursor.rowcount > 0 else None
 
 
 class WalCheckpointBlockedError(sqlite3.OperationalError):
@@ -118,6 +222,29 @@ class DatabaseSizeFailsafeMixin:
         except STORAGE_ERRORS:
             self.logger.exception("Size failsafe: WAL checkpoint failed after deleting rows")
 
+    async def delete_failsafe_batch(
+        self, group: "Sequence[RetentionTarget]", batch_limit: int, cleanup_row_id: int | None
+    ) -> tuple[Mapping[str, int], int | None]:
+        """Delete one batch of a tier's oldest rows.
+
+        Returns:
+            The rows deleted by ``failsafe_label``, and the id of this cleanup's row, if it has one.
+        """
+        if group[0].priority != RUNS_AND_CALLS_PRIORITY:
+            (target,) = group
+            return {target.failsafe_label: await _execute_failsafe_delete(self.db, target, batch_limit=batch_limit)}, (
+                cleanup_row_id
+            )
+        runs_target, calls_target = group
+        try:
+            await self.db.execute(SQL_BEGIN)
+            batch = await delete_runs_and_calls(self.db, batch_limit=batch_limit, cleanup_row_id=cleanup_row_id)
+            await self.db.commit()
+        except Exception:
+            await safe_rollback(self.db, self, "the size failsafe")
+            raise
+        return {runs_target.failsafe_label: batch.runs, calls_target.failsafe_label: batch.calls}, batch.cleanup_row_id
+
     async def _check_size_failsafe(self) -> None:
         """Delete oldest records while live data exceeds the configured size limit.
 
@@ -129,11 +256,11 @@ class DatabaseSizeFailsafeMixin:
 
         Iterates _FAILSAFE_TABLES grouped by priority (lower priority number = deleted
         first) -- targets marked ``failsafe_exempt`` are never touched here, no matter how far
-        over the limit the database is. Within each priority tier, all tables in the group are
-        deleted together per iteration; a target's ``source_tier`` and ``level`` filters (when set) are applied
-        inside the inner SELECT so each tier's own oldest-N rows are deleted, not the
-        globally-oldest N rows filtered down afterward. The process stops as soon as live data
-        falls within the limit.
+        over the limit the database is. App runs and their calls share a tier and are deleted
+        together, by ``delete_runs_and_calls()``; every other tier is one target. Its ``source_tier``
+        and ``level`` filters (when set) are applied inside the inner SELECT so each tier's own
+        oldest-N rows are deleted, not the globally-oldest N rows filtered down afterward. The
+        process stops as soon as live data falls within the limit.
 
         ``max_iterations`` is a single budget shared across the whole run, not a per-tier
         allowance -- each tier only gets whatever iterations remain after higher-priority
@@ -189,6 +316,7 @@ class DatabaseSizeFailsafeMixin:
         any_tier_incomplete = False
         iterations_used = 0
         size_read_failed = False  # ends the run, but still shrink and report below
+        cleanup_row_id: int | None = None
         for priority in priorities:
             group = [t for t in _FAILSAFE_TABLES if t.priority == priority]
             group_label = ", ".join(t.failsafe_label for t in group)
@@ -206,44 +334,27 @@ class DatabaseSizeFailsafeMixin:
                         live_mb,
                         max_size_mb,
                     )
-                group_deleted = 0
-                group_failed = False
-                for target in group:
-                    try:
-                        n = await _execute_failsafe_delete(db, target, batch_limit=batch_limit)
-                    except STORAGE_ERRORS:
-                        # No rollback here — this connection is opened with isolation_level=None
-                        # (autocommit), and unlike the age-based retention path, this loop never
-                        # issues an explicit BEGIN, so there is no open transaction to roll back.
-                        # Any earlier deletes in this iteration already committed on execute.
-                        self.logger.exception(
-                            "Size failsafe failed for %s (live data %.1f MB > %.1f MB limit)",
-                            target.failsafe_label,
-                            live_mb,
-                            max_size_mb,
-                        )
-                        group_failed = True
-                        continue
-                    self.write_queue.record_progress()  # the DELETE autocommitted on execute
-                    total_deleted_by_label[target.failsafe_label] += n
-                    group_deleted += n
-
-                if group_deleted > 0:
-                    # Each DELETE autocommits (isolation_level=None, no explicit BEGIN), so rows
-                    # removed this iteration are gone for good even if a DELETE on another target
-                    # in this group failed. The iteration still counts against the shared budget,
-                    # otherwise a lower-priority tier would receive undiminished budget for work
-                    # that already happened.
-                    iterations_used += 1
-
-                if group_failed:
-                    # This priority tier had a DELETE failure — stop retrying it and
-                    # move on to the next tier instead of aborting the whole failsafe run. The
-                    # next cleanup cycle retries this tier from scratch.
+                try:
+                    deleted, cleanup_row_id = await self.delete_failsafe_batch(group, batch_limit, cleanup_row_id)
+                except STORAGE_ERRORS:
+                    # Stop retrying this tier and move on to the next instead of aborting the whole
+                    # failsafe run. The next cleanup cycle retries it from scratch. Nothing of the
+                    # failed batch was deleted.
+                    self.logger.exception(
+                        "Size failsafe failed for %s (live data %.1f MB > %.1f MB limit)",
+                        group_label,
+                        live_mb,
+                        max_size_mb,
+                    )
                     any_tier_incomplete = True
                     break
+                self.write_queue.record_progress()  # the batch is committed
+                for label, count in deleted.items():
+                    total_deleted_by_label[label] += count
 
-                if group_deleted == 0:
+                if any(deleted.values()):
+                    iterations_used += 1
+                else:
                     # An empty tier (already fully drained by an earlier cycle) costs nothing —
                     # only a batch that actually deletes rows spends the shared budget. Without
                     # this, an always-empty higher-priority tier would spend one iteration every
@@ -280,8 +391,7 @@ class DatabaseSizeFailsafeMixin:
                         finally:
                             await stale_cursor.close()
                     except STORAGE_ERRORS:
-                        # No rollback here either — the probe is a plain SELECT, and (as above)
-                        # this loop never opens a transaction to roll back in the first place.
+                        # No rollback: the probe is a plain SELECT, outside any transaction.
                         self.logger.exception(
                             "Size failsafe stale-row probe failed for %s (live data %.1f MB > %.1f MB limit)",
                             target.failsafe_label,

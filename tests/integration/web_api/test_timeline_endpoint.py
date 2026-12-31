@@ -24,6 +24,7 @@ def telemetry(mock_hassette: MagicMock) -> MagicMock:
     }
     service = mock_hassette.telemetry_query_service
     service.get_timeline_losses = AsyncMock(return_value=[TimelineLoss(name="Runs not saved", count=2)])
+    service.get_removed_before = AsyncMock(return_value=50.0)
     service.get_timeline = AsyncMock(return_value=([], "next"))
     service.get_timeline_counts = AsyncMock(return_value=([], 3))
     return service
@@ -40,6 +41,7 @@ async def test_response_carries_the_cursor_losses_and_heartbeat_interval(
         "entries": [],
         "next_cursor": "next",
         "losses": [{"name": "Runs not saved", "count": 2}],
+        "removed_before": 50.0,
         "heartbeat_interval_seconds": 30.0,
     }
     telemetry.get_timeline.assert_awaited_once()
@@ -52,7 +54,7 @@ async def test_losses_that_cannot_be_read_are_unknown_and_not_none_lost(
 
     data = await get_json(client, f"{PATH}?since=1&until=2")
 
-    assert data["losses"] is None
+    assert (data["losses"], data["removed_before"]) == (None, None)
     telemetry.get_timeline_losses.assert_awaited_once_with(since=1.0, until=2.0)
 
 

@@ -450,6 +450,7 @@ def wire_timeline(hassette, runs: list[TimelineRun]) -> None:
     hassette._telemetry_query_service.get_timeline = AsyncMock(side_effect=get_timeline)
     hassette._telemetry_query_service.get_timeline_counts = AsyncMock(return_value=([], 0))
     hassette._telemetry_query_service.get_timeline_losses = AsyncMock(return_value=[])
+    hassette._telemetry_query_service.get_removed_before = AsyncMock(return_value=None)
     hassette._telemetry_query_service.get_execution_by_id = AsyncMock(side_effect=get_execution)
 
 

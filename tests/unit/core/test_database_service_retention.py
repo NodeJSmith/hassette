@@ -78,8 +78,8 @@ def test_retention_tables_priority_ordering() -> None:
         < by_label["listener misses"].priority
         < by_label["framework executions"].priority
         < by_label["blocking events"].priority
-        < by_label["api writes"].priority
         < by_label["app executions"].priority
+        == by_label["api writes"].priority
         < by_label["log records"].priority
         < by_label["lifecycle events"].priority
     )
@@ -106,8 +106,8 @@ def test_failsafe_tables_excludes_exempt_targets() -> None:
         "listener misses",
         "framework executions",
         "blocking events",
-        "api writes",
         "app executions",
+        "api writes",
     ]
 
 

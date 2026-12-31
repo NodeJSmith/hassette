@@ -38,6 +38,7 @@ import {
   type RunEntry,
   withPinned,
 } from "./app-detail-activity-model";
+import { removedHistoryText } from "./app-detail-model";
 import { FailureRepeats, QuickRepeats } from "./app-detail-repeats";
 import { OpenedMiss, OpenedRun } from "./app-detail-run";
 
@@ -423,6 +424,8 @@ export function Activity({
     if (entry.routine > 0) routine.set(entry.handler_method, (routine.get(entry.handler_method) ?? 0) + entry.routine);
   }
   const losses = timeline.data?.pages[0]?.losses;
+  const removedBefore = timeline.data?.pages[0]?.removed_before ?? null;
+  const removed = removedBefore === null ? null : removedHistoryText(removedBefore, nowMs);
   const found = rows.some((row) => row.kind !== "note") || (show.includes("restart") && rows.length > 0);
 
   const attributes = watchedAttributes(lines);
@@ -438,7 +441,7 @@ export function Activity({
         {/* Unfiltered, a list of only starts and restarts speaks for itself. */}
         {!found && (!unfiltered || rows.length === 0) && (
           <NothingMatches>
-            {unfiltered ? "Nothing ran in this time range." : "Nothing matches in this time range."}
+            {unfiltered ? (removed ?? "Nothing ran in this time range.") : "Nothing matches in this time range."}
           </NothingMatches>
         )}
         {rowsByDay(rows, nowMs).map(([day, dayRows]) => (
@@ -466,6 +469,12 @@ export function Activity({
           >
             {timeline.isFetchingNextPage ? "Loading…" : "Show older"}
           </button>
+        )}
+        {/* The end of the list, where an older run would be. */}
+        {removed && !timeline.hasNextPage && (rows.length > 0 || !unfiltered) && (
+          <p className="mt-3 mb-0 text-[15px] text-[var(--look-ink-dim)]" data-testid="activity-removed">
+            {removed}
+          </p>
         )}
       </>
     );

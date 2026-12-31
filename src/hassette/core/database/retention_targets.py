@@ -32,6 +32,13 @@ if typing.TYPE_CHECKING:
     from hassette.config.config import HassetteConfig
 
 
+RUNS_AND_CALLS_PRIORITY = 4
+"""The tier holding app runs and their calls to Home Assistant.
+
+The size failsafe deletes a run and its calls together (``delete_runs_and_calls`` in ``failsafe.py``), since a run kept
+without them would read as having made none. Runs come first for the same reason: the age pass deletes them apart."""
+
+
 class TableClass(StrEnum):
     """What a ``hassette.db`` table holds, which decides how its rows may be deleted.
 
@@ -159,24 +166,24 @@ _RETENTION_TABLES: list[RetentionTarget] = [
         failsafe_label="blocking events",
     ),
     RetentionTarget(
-        table="api_writes",
-        timestamp_col="sent_ts",
-        priority=4,
-        retention_days_getter=lambda cfg: cfg.database.retention_days,
-        failsafe_label="api writes",
-    ),
-    RetentionTarget(
         table="executions",
         timestamp_col="execution_start_ts",
-        priority=5,
+        priority=RUNS_AND_CALLS_PRIORITY,
         retention_days_getter=lambda cfg: cfg.database.retention_days,
         failsafe_label="app executions",
         source_tier="app",
     ),
     RetentionTarget(
+        table="api_writes",
+        timestamp_col="sent_ts",
+        priority=RUNS_AND_CALLS_PRIORITY,
+        retention_days_getter=lambda cfg: cfg.database.retention_days,
+        failsafe_label="api writes",
+    ),
+    RetentionTarget(
         table="log_records",
         timestamp_col="timestamp",
-        priority=6,
+        priority=5,
         retention_days_getter=lambda cfg: cfg.logging.log_retention_days,
         failsafe_label="log records",
         failsafe_exempt=True,
@@ -184,7 +191,7 @@ _RETENTION_TABLES: list[RetentionTarget] = [
     RetentionTarget(
         table="lifecycle_events",
         timestamp_col="ts",
-        priority=7,
+        priority=6,
         retention_days_getter=lambda cfg: cfg.database.retention_days,
         failsafe_label="lifecycle events",
         failsafe_exempt=True,
@@ -192,7 +199,7 @@ _RETENTION_TABLES: list[RetentionTarget] = [
     RetentionTarget(
         table="counter_slices",
         timestamp_col="last_ts",
-        priority=8,
+        priority=7,
         retention_days_getter=lambda cfg: cfg.database.retention_days,
         failsafe_label="counter slices",
         failsafe_exempt=True,

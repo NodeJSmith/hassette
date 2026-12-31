@@ -4184,6 +4184,12 @@ export interface components {
              */
             losses: components["schemas"]["TimelineLoss"][] | null;
             /**
+             * Removed Before
+             * @description Hassette removed runs and calls up to this time, for every app, to stay under ``database.max_size_mb``. ``None``
+             *     when none were removed from the requested range, or when ``losses`` is ``None`` and this couldn't be read either.
+             */
+            removed_before?: number | null;
+            /**
              * Heartbeat Interval Seconds
              * @description The configured ``database.heartbeat_interval_seconds``. An earlier process may have run with another.
              */

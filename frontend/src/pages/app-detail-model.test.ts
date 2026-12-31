@@ -34,6 +34,7 @@ const headline = (input: Partial<HeadlineInput>) =>
       lastRun: null,
       stopped: null,
       range: "in the last 24 hours",
+      removedBefore: null,
       ...input,
     },
     name,
@@ -103,6 +104,22 @@ describe("headlineFor", () => {
 
     expect(text).toMatchObject({ tone: "good", title: "No failures in the last 24 hours." });
     expect(sentenceText(text.detail)).toBe("It's stopped. copy_offsite was the last to run, at 10:05:33 AM.");
+  });
+});
+
+describe("headlineFor with history removed", () => {
+  const removedBefore = TS - 3600;
+
+  it("claims no failures only since what's left begins, and not that nothing ran", () => {
+    const text = headline({ removedBefore });
+    expect(text.title).toMatch(/^No failures since .+\.$/);
+    expect(text.detail.join("")).toMatch(/^History before .+ was removed to stay under the size limit\.$/);
+  });
+
+  it("still says what ran last", () => {
+    const text = headline({ removedBefore, lastRun: { name: "water", ts: TS } });
+    expect(text.detail[text.detail.length - 1]).toMatch(/^ History before /);
+    expect(text.detail[0]).toEqual({ code: "water" });
   });
 });
 
