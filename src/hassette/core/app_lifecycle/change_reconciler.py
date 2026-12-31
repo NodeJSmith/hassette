@@ -361,7 +361,7 @@ class AppChangeReconcilerMixin:
         ``autostart = false`` never stops anything. It only keeps an instance that isn't tracked from starting.
         """
         manifest = self.registry.get_manifest(app_key)
-        if manifest is None or not self._may_run(app_key, instance_name):
+        if manifest is None or not self.may_run(app_key, instance_name):
             return False
         if (intent := self.registry.intents.get(app_key, instance_name)) is not None:
             return intent is Intent.RUN
@@ -420,7 +420,7 @@ class AppChangeReconcilerMixin:
             if entry is None:
                 if action is Action.STOP:
                     plan.outcomes.unchanged(name, ALREADY_STOPPED_REASON)
-                elif action is Action.RELOAD and self._may_run(plan.app_key, name):
+                elif action is Action.RELOAD and self.may_run(plan.app_key, name):
                     plan.outcomes.left_stopped(name, LEFT_STOPPED_REASON if stopped_by_hand else NOT_RUNNING_REASON)
             else:
                 # A failure left behind by a hand stop stays visible until someone acts on it.
@@ -448,9 +448,9 @@ class AppChangeReconcilerMixin:
 
     def _stopped_by_hand(self, app_key: str, name: str) -> bool:
         """Whether a hand stop is why the instance shouldn't run, and not the ``--app`` filter or the config."""
-        return self.registry.intents.get(app_key, name) is Intent.STOPPED and self._may_run(app_key, name)
+        return self.registry.intents.get(app_key, name) is Intent.STOPPED and self.may_run(app_key, name)
 
-    def _may_run(self, app_key: str, name: str) -> bool:
+    def may_run(self, app_key: str, name: str) -> bool:
         """Whether a start would run the instance: it is configured, and the ``--app`` filter lets its app run."""
         return not self.registry.is_blocked(app_key) and name in self.registry.configured_names(app_key)
 
