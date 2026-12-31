@@ -98,7 +98,7 @@ This applies when upgrading from 0.72 or earlier. When `hassette.db` was written
 This applies when upgrading from 0.72 or earlier. Hassette updates the format of `hassette.db` on the first start, before any app runs. With a large history on a slow machine, that start can take noticeably longer than usual.
 
 - **If startup stops because the upgrade timed out,** raise `migration_timeout_seconds` under `[hassette.database]` (default 120) and start again. Nothing is lost.
-- **The history can take more room afterwards.** It barely grows if it's mostly runs and logs, but can grow by 20% or more if your apps make many calls that each name several entities. A database that goes over `max_size_mb` (default 500) loses its [oldest records](../core-concepts/database.md#by-size) until it fits. If `hassette.db` is under 400 MB, there's room. If it's larger, or you can't check, as in the add-on, set `max_size_mb = 650` under `[hassette.database]` before you upgrade to keep them.
+- **The history can take more room afterwards.** It barely grows if it's mostly runs and logs, but can grow by 20% or more if your apps make many calls that each name several entities. A database that goes over `max_size_mb` (default 500) loses its [oldest records](../core-concepts/database.md#by-size) until it fits. With the default limit, there's room if `hassette.db` is under 400 MB. If it's larger, or you can't check, as in the add-on, set `max_size_mb = 650` under `[hassette.database]` before you upgrade to keep them. If you've already set a limit of your own, raise it by about a third instead.
 
 ## Reloads Load Helper Edits and Restart Every App That Uses Them
 
