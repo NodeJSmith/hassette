@@ -349,14 +349,14 @@ def _build_config_response(
     )
 
 
-def _hassette_defaults(config: "HassetteConfig") -> dict[str, str | None]:
+def hassette_defaults_for(config: "HassetteConfig") -> dict[str, str | None]:
     """What the app settings that fall back to Hassette's own come to while an app leaves them unset."""
     logs = config.logging
     # The levels of the loggers an app instance owns: its lifecycle logger and those of its child resources.
-    owned = {logs.app_handler, logs.bus_service, logs.scheduler_service, logs.api, logs.state_proxy, logs.task_bucket}
+    levels = {logs.app_handler, logs.bus_service, logs.scheduler_service, logs.api, logs.state_proxy, logs.task_bucket}
     return {
         "log_level": logs.apps,
-        "framework_log_level": owned.pop() if len(owned) == 1 else None,
+        "framework_log_level": next(iter(levels)) if len(levels) == 1 else None,
         "blocking_io_behavior": str(config.blocking_io.behavior or DEFAULT_BLOCKING_IO_BEHAVIOR),
     }
 
@@ -637,7 +637,7 @@ async def get_app_config(app_key: str, hassette: HassetteDep) -> AppConfigRespon
             LOGGER.warning("Failed to generate config schema for %s", app_key, exc_info=True)
 
     instances = _instance_settings(hassette, app_key, manifest, app_config_cls)
-    return _build_config_response(app_key, manifest, config_schema, instances, _hassette_defaults(hassette.config))
+    return _build_config_response(app_key, manifest, config_schema, instances, hassette_defaults_for(hassette.config))
 
 
 @router.get(
