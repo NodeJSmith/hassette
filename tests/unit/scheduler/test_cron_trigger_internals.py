@@ -9,6 +9,7 @@ CronTrigger's own dunder/identity behavior and the iteration-bound fallback.
 from unittest.mock import patch
 
 import pytest
+from whenever import ZonedDateTime
 
 from hassette.scheduler.classes import CronTrigger
 
@@ -112,3 +113,62 @@ class TestCronTriggerMaxIterationsFallback:
             result = trigger.first_run_time(current_time)
 
         assert result.tz_id == TZ
+
+
+def runs_from(expression: str, start: ZonedDateTime, count: int) -> list[str]:
+    """The first ``count`` runs after ``start``, each as local time and offset."""
+    trigger = CronTrigger(expression)
+    runs = [trigger.first_run_time(start)]
+    while len(runs) < count:
+        runs.append(trigger.next_run_time(runs[-1], runs[-1]))
+    return [run.to_stdlib().strftime("%d %H:%M%z") for run in runs]
+
+
+class TestRepeatedHour:
+    """America/Chicago goes from CDT (-0500) back to CST (-0600) at 02:00 on 2026-11-01, so 01:00 to 02:00 repeats."""
+
+    START = zdt(2026, 11, 1, 0, 44, 30)
+
+    @pytest.mark.parametrize(
+        ("expression", "minutes"),
+        [("* * * * *", 1), ("*/15 * * * *", 15), ("0,15,30,45 * * * *", 15), ("0 * * * *", 60), ("@hourly", 60)],
+    )
+    def test_a_frequent_job_keeps_its_spacing(self, expression: str, minutes: int) -> None:
+        trigger = CronTrigger(expression)
+        run = trigger.first_run_time(self.START)
+        while run < zdt(2026, 11, 1, 3, 0):
+            following = trigger.next_run_time(run, run)
+            assert (following - run).total("minutes") == minutes, f"after {run}"
+            run = following
+
+    def test_a_job_limited_to_the_repeated_hour_runs_in_both_passes(self) -> None:
+        assert runs_from("*/30 1 * * *", self.START, 5) == [
+            "01 01:00-0500",
+            "01 01:30-0500",
+            "01 01:00-0600",
+            "01 01:30-0600",
+            "02 01:00-0600",
+        ]
+
+    @pytest.mark.parametrize("expression", ["30 1 * * *", "30 1 * * * 0"])
+    def test_a_job_set_for_one_time_runs_once(self, expression: str) -> None:
+        assert runs_from(expression, self.START, 2) == ["01 01:30-0600", "02 01:30-0600"]
+
+    def test_a_job_listing_its_times_runs_once_for_each(self) -> None:
+        assert runs_from("0,30 1 * * *", self.START, 3) == ["01 01:00-0600", "01 01:30-0600", "02 01:00-0600"]
+
+    def test_a_job_that_names_the_date_runs_in_both_passes(self) -> None:
+        """The first pass is found from a start months earlier, when the offset was already the later one."""
+        assert runs_from("*/30 1 1 11 *", zdt(2026, 1, 1), 3) == ["01 01:00-0500", "01 01:30-0500", "01 01:00-0600"]
+
+    def test_catching_up_from_before_the_change_finds_the_next_run(self) -> None:
+        now = zdt(2026, 11, 1, 0, 50).add(minutes=80)
+        run = CronTrigger("*/15 * * * *").next_run_time(zdt(2026, 10, 25, 9, 0), now)
+        assert run.to_stdlib().strftime("%H:%M%z") == "01:15-0600"
+
+    def test_the_skipped_hour_in_spring_has_no_gap(self) -> None:
+        assert runs_from("*/30 * * * *", zdt(2026, 3, 8, 1, 10), 3) == [
+            "08 01:30-0600",
+            "08 03:00-0500",
+            "08 03:30-0500",
+        ]
