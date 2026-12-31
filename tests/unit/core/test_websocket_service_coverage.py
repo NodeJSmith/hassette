@@ -23,11 +23,11 @@ import hassette.core.websocket.io as websocket_io_module
 from hassette.core.websocket.service import WebsocketService
 from hassette.exceptions import CommandNotSentError, CommandRejectedError, ResponseTimeoutError, WebsocketClosedError
 from hassette.testing import EventCapture
-from hassette.testing._ws_mocks import build_fake_ws, mark_websocket_service_connected
+from hassette.testing._ws_mocks import mark_websocket_service_connected
 from hassette.types import Topic
 from hassette.types.enums import ConnectionState
 from tests.support.helpers import HANG_GUARD_TIMEOUT_SECONDS
-from tests.support.websocket_mocks import awaited_future
+from tests.support.websocket_mocks import awaited_future, build_fake_ws
 
 from .conftest import cleanup_disconnected, last_sent_msg_id, run_cleanup
 

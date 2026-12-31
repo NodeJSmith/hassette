@@ -21,10 +21,9 @@ from hassette.core.websocket.reconnect import (
 from hassette.core.websocket.service import WebsocketService
 from hassette.exceptions import WebsocketClosedError
 from hassette.testing import EventCapture
-from hassette.testing._ws_mocks import run_connect_sequence
 from hassette.types import Topic
 from hassette.types.enums import ConnectionState
-from tests.support.websocket_mocks import stub_connect_sequence
+from tests.support.websocket_mocks import run_connect_sequence, stub_connect_sequence
 
 from .conftest import stub_refused_attempts
 
