@@ -134,15 +134,15 @@ class TestStartupTasksEnvFiles:
     def test_skips_loading_env_files_when_disabled(
         self, test_config: HassetteConfig, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        """run_startup_tasks() never calls load_dotenv when import_dot_env_files is False."""
-        load_dotenv_mock = Mock()
-        monkeypatch.setattr(startup_tasks_module, "load_dotenv", load_dotenv_mock)
+        """run_startup_tasks() never copies them when import_dot_env_files is False."""
+        copy_mock = Mock()
+        monkeypatch.setattr(startup_tasks_module, "copy_env_file", copy_mock)
 
         with preserve_config(test_config):
             test_config.import_dot_env_files = False
             run_startup_tasks(test_config, Mock())
 
-        load_dotenv_mock.assert_not_called()
+        copy_mock.assert_not_called()
 
 
 class TestStartupTasksAppWarnings:

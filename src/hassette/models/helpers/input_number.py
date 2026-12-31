@@ -8,8 +8,9 @@ commands. For the live runtime state of an ``input_number`` entity, use
 Note:
     HA's server-side schema enforces ``max > min`` and
     ``min <= initial <= max``. Hassette does not mirror this invariant on
-    ``Create*Params`` / ``Update*Params``: an update only carries the fields
-    it changes, so HA checks the record it merges them into. Errors surface
+    ``Create*Params`` / ``Update*Params``: an ``Update*Params`` holds only the
+    fields being changed. ``HelperClient.update`` merges them into the stored
+    item before sending it, and HA validates the merged result. Errors surface
     from HA via :class:`hassette.exceptions.CommandRejectedError`.
 """
 

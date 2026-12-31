@@ -654,14 +654,14 @@ describe("useWebSocket", () => {
       ws.simulateMessage({ type: "apps_changed", data: {}, timestamp: 1000 });
     });
 
-    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ["manifests"] });
-    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ["manifest"] });
-    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ["app-grid"] });
-    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ["system-status"] });
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ["manifests"] }, { cancelRefetch: false });
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ["manifest"] }, { cancelRefetch: false });
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ["app-grid"] }, { cancelRefetch: false });
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ["system-status"] }, { cancelRefetch: false });
     // The app page's tables: a started app registers handlers and jobs, a stopped one has none.
-    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ["app-listeners"] });
-    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ["app-jobs"] });
-    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ["last-runs"] });
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ["app-listeners"] }, { cancelRefetch: false });
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ["app-jobs"] }, { cancelRefetch: false });
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ["last-runs"] }, { cancelRefetch: false });
   });
 
   it("invalidates the system-status and config queries on config_read", () => {
@@ -672,8 +672,8 @@ describe("useWebSocket", () => {
       ws.simulateMessage({ type: "config_read", data: {}, timestamp: 1000 });
     });
 
-    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ["system-status"] });
-    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ["config"] });
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ["system-status"] }, { cancelRefetch: false });
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ["config"] }, { cancelRefetch: false });
   });
 
   it.each([true, false])("invalidates the system-status query on connectivity (connected=%s)", (connected) => {
@@ -685,7 +685,7 @@ describe("useWebSocket", () => {
     });
 
     expect(invalidateSpy).toHaveBeenCalledOnce();
-    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ["system-status"] });
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ["system-status"] }, { cancelRefetch: false });
   });
 
   it("drops invalid messages without updating state", () => {

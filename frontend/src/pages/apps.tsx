@@ -13,6 +13,7 @@ import { ErrorAlert } from "@/components/shared/error-alert";
 import { ReloadAllButton } from "@/components/shared/reload-all-button";
 import { ReloadChangedButton } from "@/components/shared/reload-changed-button";
 import { Spinner } from "@/components/shared/spinner";
+import { useDebounced } from "@/hooks/use-debounced";
 import { useDocumentTitle } from "@/hooks/use-document-title";
 import { useEntityNames } from "@/hooks/use-entity-names";
 import { useQueryInvalidator } from "@/hooks/use-query-invalidator";
@@ -92,6 +93,7 @@ export function AppsPage() {
   const state = APP_STATES.find((candidate) => candidate === qp.get("status")) ?? null;
   const sort: AppsSort = qp.get("sort") === "status" ? "status" : "name";
   const search = qp.get("search") ?? "";
+  const callSearch = useDebounced(search.trim());
 
   if (gridLoading) return <Spinner />;
 
@@ -193,9 +195,9 @@ export function AppsPage() {
               <NothingMatches>{query ? `No app matches “${search}”.` : "No apps match"}</NothingMatches>
             )}
           </div>
-          {query && (
+          {callSearch && (
             <TargetCallList
-              search={search.trim()}
+              search={callSearch}
               appNames={new Map(items.map((item) => [item.appKey, item.name]))}
               name={name}
               nowMs={nowMs}

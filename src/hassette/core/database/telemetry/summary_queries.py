@@ -1,6 +1,5 @@
 """App-level summary query methods."""
 
-import asyncio
 import contextlib
 from typing import TYPE_CHECKING, Any
 
@@ -11,7 +10,6 @@ from hassette.core.database.telemetry.helpers import (
     SQL_KIND_JOB,
     SQL_STATUS_ERROR,
     SQL_STATUS_TIMED_OUT,
-    STORAGE_ERRORS,
     active_registration_views,
     instance_clause,
     ran_duration_sql,
@@ -20,11 +18,11 @@ from hassette.core.database.telemetry.helpers import (
     since_clause,
     source_tier_clause,
 )
-from hassette.exceptions import TelemetryUnavailableError
 from hassette.schemas.summary_models import AppHealthAggregates, AppHealthSummary
 from hassette.types.types import APP_SOURCE_TIER, is_framework_key
 
 if TYPE_CHECKING:
+    import asyncio
     from collections.abc import Callable, Iterable, Sequence
     from contextlib import AbstractAsyncContextManager
 
@@ -38,11 +36,12 @@ class SummaryQueriesMixin:
 
     if TYPE_CHECKING:
         # Provided by TelemetryQueryService; declared for type narrowing within the mixin.
-        # This mixin reaches _db / _snapshot_lock directly (for the batched BEGIN DEFERRED read
-        # in _read_summary_snapshot); the sibling mixins only need execute().
+        # This mixin takes a turn of several statements (the batched BEGIN DEFERRED read in
+        # _read_summary_snapshot); the sibling mixins only need execute().
         hassette: "Hassette"
         _db: "aiosqlite.Connection"
-        _snapshot_lock: "asyncio.Lock"
+        read_turn: "Callable[[], AbstractAsyncContextManager[asyncio.Timeout]]"
+        open_cursor: "Callable[..., AbstractAsyncContextManager[aiosqlite.Cursor]]"
         execute: "Callable[..., AbstractAsyncContextManager[aiosqlite.Cursor]]"
 
     async def get_app_health_aggregates(
@@ -155,30 +154,20 @@ class SummaryQueriesMixin:
     ) -> "list[Iterable[aiosqlite.Row]]":
         """Run ``queries`` in order inside one ``BEGIN DEFERRED`` snapshot and return each one's rows.
 
-        Bypasses ``execute()`` so every read sees the same snapshot, and therefore applies the same
-        read timeout and ``STORAGE_ERRORS`` -> ``TelemetryUnavailableError`` translation itself.
+        One turn for all of them, so they share one time limit and no other read runs inside the transaction.
         """
         results: list[Iterable[aiosqlite.Row]] = []
-        try:
-            async with (
-                asyncio.timeout(self.hassette.config.database.read_timeout_seconds) as deadline,
-                self._snapshot_lock,
-            ):
-                try:
-                    await self._db.execute("BEGIN DEFERRED")
-                    for query, params in queries:
-                        cursor = await self._db.execute(query, params)
-                        try:
-                            results.append(await cursor.fetchall())
-                        finally:
-                            await run_read_cleanup(cursor.close(), deadline)
-                finally:
-                    # Always discard the read snapshot. Suppress broadly so a ROLLBACK failure
-                    # (e.g. no transaction is open) can never mask an exception from the queries.
-                    with contextlib.suppress(Exception):
-                        await run_read_cleanup(self._db.execute("ROLLBACK"), deadline)
-        except STORAGE_ERRORS as exc:
-            raise TelemetryUnavailableError(str(exc)) from exc
+        async with self.read_turn() as deadline:
+            try:
+                await self._db.execute("BEGIN DEFERRED")
+                for query, params in queries:
+                    async with self.open_cursor(query, params, deadline) as cursor:
+                        results.append(await cursor.fetchall())
+            finally:
+                # Always discard the read snapshot. Suppress broadly so a ROLLBACK failure
+                # (e.g. no transaction is open) can never mask an exception from the queries.
+                with contextlib.suppress(Exception):
+                    await run_read_cleanup(self._db.execute("ROLLBACK"), deadline)
         return results
 
 

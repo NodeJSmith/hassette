@@ -1,7 +1,7 @@
 """What an app instance is built from, and what the user last asked for by hand: a pass compares apps with these."""
 
 from collections import defaultdict
-from collections.abc import Collection
+from collections.abc import Collection, Mapping
 from dataclasses import dataclass, replace
 from enum import StrEnum
 from pathlib import Path
@@ -10,9 +10,14 @@ from typing import TYPE_CHECKING, Any
 from hassette.schemas.app_config_shape import configured_instance_names
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
-
     from hassette.config.classes import AppManifest
+
+
+type EnvValues = Mapping[str, object]
+"""What an instance's config entry, the environment and ``.env`` files give its settings, by field name.
+
+Not among its ``InstanceInputs``: only a refresh may act on an edited ``.env`` file, and passes that don't refresh
+compare inputs too."""
 
 
 @dataclass(frozen=True)
@@ -86,7 +91,7 @@ class HandIntents:
         record = records.get(instance_name) or records.get(None)
         return record.intent if record is not None else None
 
-    def drop_stale(self, manifests: "Mapping[str, AppManifest]") -> None:
+    def drop_stale(self, manifests: Mapping[str, "AppManifest"]) -> None:
         """Drop each record whose app or instance left the config, or whose app's ``enabled`` setting changed since."""
         for app_key, records in list(self._records.items()):
             manifest = manifests.get(app_key)

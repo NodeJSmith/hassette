@@ -107,6 +107,13 @@ _FAILURE_GROUP = (_RUN_APP_KEY, _RUN_INSTANCE, _RUN_METHOD, "e.kind", "e.status"
 _FAILURES_FROM = f"FROM executions e INDEXED BY idx_exec_status_time {RUN_REGISTRATION_JOINS}"
 """``_RUNS_FROM`` for a query that reads only failed runs: they're few, and SQLite's own pick reads every run."""
 
+_REFUSED_RUNS_FROM = f"""FROM (
+    SELECT DISTINCT execution_id FROM api_writes INDEXED BY idx_aw_refused WHERE outcome IN {SQL_REFUSED_OUTCOMES}
+) refused
+CROSS JOIN executions e ON e.execution_id = refused.execution_id {RUN_REGISTRATION_JOINS}"""
+"""``_RUNS_FROM`` for a query that reads only runs with a refused call: such calls are few, and the ``CROSS JOIN`` makes
+SQLite start from them instead of looking for one in every run."""
+
 _NOT_WAIT_FOR = counts_as_run("e")
 _NOT_WAIT_FOR_MISS = f"l.handler_method IS NOT '{WAIT_FOR_HANDLER_METHOD}'"
 
@@ -294,10 +301,12 @@ class TimelineQueriesMixin:
     ) -> list[tuple[int, TimelineRun]]:
         """The newest matching runs, each with its row id."""
         where = run_scope(filters, after)
-        if filters.show:
+        # Picked by the FROM (_REFUSED_RUNS_FROM), so it adds no condition here.
+        only_refused = set(filters.show) == {"refused"}
+        if filters.show and not only_refused:
             picked = [sql for show, sql in _RUN_SHOW_SQL.items() if show in filters.show]
             where.add(f"({' OR '.join(picked)})")
-        elif not filters.routine and filters.needle is None:
+        elif not filters.show and not filters.routine and filters.needle is None:
             where.add(f"NOT {_ROUTINE_RUN}")
         where.add_search(
             filters.needle,
@@ -333,7 +342,7 @@ class TimelineQueriesMixin:
         )
         select = f"""
             SELECT {RUN_REGISTRATION_COLUMNS}, {_RUN_APP_KEY} AS app_key, e.id AS entry_id
-            {_RUNS_FROM}
+            {_REFUSED_RUNS_FROM if only_refused else _RUNS_FROM}
         """
         newest: dict[int, RepeatedFailure] = {}
         folded = folded_statuses(filters)

@@ -6,14 +6,12 @@ from logging import getLogger
 from typing import TYPE_CHECKING
 from warnings import warn
 
-from pydantic import AliasChoices, AliasPath
-from pydantic.fields import FieldInfo
-
 from hassette.app.app_config import AppConfig
 from hassette.app.config_sources import app_setting_sources
 from hassette.app.loader import cached_load_error, load_app_class_from_manifest
 from hassette.core.app_lifecycle.common import CLASS_LOAD_FAILED_PREFIX, failure_reason
 from hassette.schemas.app_config_shape import INSTANCE_NAME_KEY, configs_by_name
+from hassette.utils.alias_utils import accepted_field_keys
 from hassette.utils.exception_utils import get_short_traceback
 
 SUGGESTION_CUTOFF = 0.5
@@ -227,37 +225,6 @@ def declares_own_fields(config_cls: type[AppConfig]) -> bool:
 def accepted_config_keys(config_cls: type[AppConfig]) -> list[str]:
     """Return the top-level keys ``config_cls`` actually populates its fields from.
 
-    A field with an alias is populated by that alias, not by its attribute name, unless the model
-    enables ``validate_by_name``; suggesting the attribute name there would point at another extra.
+    Suggesting the attribute name of a field that is only read by an alias would point at another extra.
     """
-    model_config = config_cls.model_config
-    # Pydantic's two switches: aliases are honored unless ``validate_by_alias=False``; attribute names are
-    # honored for aliased fields only when ``validate_by_name`` (or its older spelling ``populate_by_name``)
-    # is set; an explicit ``validate_by_name`` wins over the legacy flag. Turning aliases off makes the attribute
-    # name the only key that works.
-    by_alias = model_config.get("validate_by_alias", True)
-    by_name = model_config.get("validate_by_name", model_config.get("populate_by_name", False))
-
-    keys: list[str] = []
-    for name, field in config_cls.model_fields.items():
-        aliases = field_alias_keys(field) if by_alias else []
-        if not aliases:
-            keys.append(name)  # unaliased field, or aliases disabled: the attribute name is the key
-            continue
-        keys.extend(aliases)
-        if by_name:
-            keys.append(name)
-    return keys
-
-
-def field_alias_keys(field: FieldInfo) -> list[str]:
-    """Top-level config keys a field's validation alias (or plain alias) accepts."""
-    alias = field.validation_alias if field.validation_alias is not None else field.alias
-    choices = alias.choices if isinstance(alias, AliasChoices) else [alias]
-    keys: list[str] = []
-    for choice in choices:
-        if isinstance(choice, str):
-            keys.append(choice)
-        elif isinstance(choice, AliasPath) and isinstance(choice.path[0], str):
-            keys.append(choice.path[0])
-    return keys
+    return [key for name in config_cls.model_fields for key in accepted_field_keys(config_cls, name)]

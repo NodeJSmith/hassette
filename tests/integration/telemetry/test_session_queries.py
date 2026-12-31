@@ -8,12 +8,10 @@ from collections.abc import AsyncIterator
 from pathlib import Path
 from unittest.mock import MagicMock
 
-import aiosqlite
 import pytest
 
 from hassette.core.database.telemetry.query_service import TelemetryQueryService
 from hassette.exceptions import TelemetryUnavailableError
-from hassette.utils.aiosqlite_utils import connect_daemon
 from tests.support.factories import make_query_service
 from tests.support.helpers import (
     DB_HASSETTE_DATABASE_MAX_SIZE_MB,
@@ -33,19 +31,6 @@ class TestCheckHealth:
         """check_health() completes without raising when the database is live."""
         # Should not raise
         await query_service.check_health()
-
-    async def test_check_health_raises_on_closed_db(self, query_service: TelemetryQueryService, db: DbFixture) -> None:
-        """check_health() raises TelemetryUnavailableError when the read_db connection is closed."""
-        db_svc, _session_id = db
-        # Close the read connection to simulate a failed connection
-        await db_svc.read_db.close()
-        try:
-            with pytest.raises(TelemetryUnavailableError):
-                await query_service.check_health()
-        finally:
-            # Restore so fixture teardown doesn't crash
-            db_svc._read_db = await connect_daemon(db_svc._db_path, isolation_level=None)
-            db_svc._read_db.row_factory = aiosqlite.Row
 
 
 class TestReadTimeout:
@@ -95,4 +80,5 @@ class TestReadTimeout:
         self, short_timeout_query_service: TelemetryQueryService, short_timeout_db: DbFixture
     ) -> None:
         """A fast query completes within even a short timeout."""
-        await short_timeout_query_service.check_health()
+        async with short_timeout_query_service.execute("SELECT 1") as cursor:
+            assert await cursor.fetchone() is not None

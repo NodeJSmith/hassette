@@ -593,11 +593,11 @@ def make_bypassed_service(cls: type[ResourceT], hassette: Any) -> ResourceT:
 def make_query_service(hassette: Any) -> TelemetryQueryService:
     """A ``TelemetryQueryService`` that reads through ``hassette.database_service``, which the caller sets up.
 
-    Skips ``__init__``, whose ``Resource`` setup these query tests have no use for, so ``_snapshot_lock`` is
+    Skips ``__init__``, whose ``Resource`` setup these query tests have no use for, so ``_read_lock`` is
     set here; keep it in step with the real constructor.
     """
     service = make_bypassed_service(TelemetryQueryService, hassette)
-    service._snapshot_lock = asyncio.Lock()
+    service._read_lock = asyncio.Lock()
     return service
 
 

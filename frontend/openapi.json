@@ -3483,7 +3483,7 @@
           "telemetry"
         ],
         "summary": "Telemetry Status",
-        "description": "Health check for the telemetry database.\n\nRuns a representative query against the unified ``executions`` table.\nReturns 503 with ``degraded: true`` when the database is\nunavailable; 200 with ``degraded: false`` when healthy.\n\nA probe, so a failure answers with this status body rather than a problem body: the CLI\nand container health checks read it as data.",
+        "description": "Health check for the telemetry database.\n\nReads a row of history from the database file, without waiting for reads in progress.\nReturns 503 with ``degraded: true`` when the database is\nunavailable; 200 with ``degraded: false`` when healthy.\n\nA probe, so a failure answers with this status body rather than a problem body: the CLI\nand container health checks read it as data.",
         "operationId": "telemetry_status_api_telemetry_status_get",
         "responses": {
           "200": {

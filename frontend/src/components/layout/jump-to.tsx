@@ -15,6 +15,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Command, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import { useDebounced } from "@/hooks/use-debounced";
 import { useManifests } from "@/hooks/use-manifests";
 import { useScopedQuery } from "@/hooks/use-scoped-query";
 import { queryKeys } from "@/lib/query-keys";
@@ -106,6 +107,7 @@ function JumpSearch({ onClose, onAsk }: { onClose: () => void; onAsk: (item: Jum
   const [picked, setPicked] = useState("");
   const listRef = useRef<HTMLDivElement>(null);
   const search = query.trim();
+  const settled = useDebounced(search);
 
   const { data: manifests = [] } = useManifests();
   const appStatuses = useAppStore((s) => s.appStatus);
@@ -121,9 +123,9 @@ function JumpSearch({ onClose, onAsk }: { onClose: () => void; onAsk: (item: Jum
     staleTime: REGISTRATIONS_STALE_TIME_MS,
   });
   const targets = useScopedQuery(
-    queryKeys.calledTargets(search),
-    (since, signal) => getCalledTargets(search, since, signal),
-    { enabled: search !== "", waitForRestartEpoch: false },
+    queryKeys.calledTargets(settled),
+    (since, signal) => getCalledTargets(settled, since, signal),
+    { enabled: settled !== "", waitForRestartEpoch: false },
   );
 
   const groups = jumpGroups({
@@ -132,7 +134,8 @@ function JumpSearch({ onClose, onAsk }: { onClose: () => void; onAsk: (item: Jum
     appStatuses,
     listeners: listeners.data ?? [],
     jobs: jobs.data ?? [],
-    targets: search ? (targets.data ?? []) : [],
+    // Until the search settles, the targets in hand answer an earlier one.
+    targets: settled === search ? (targets.data ?? []) : [],
     range: RANGE_TEXT[preset],
     navigate,
   });

@@ -13,7 +13,7 @@ Hassette finds `hassette.toml` and `.env` in one of two ways, depending on wheth
 
 Each location contributes its `hassette.toml` and its `.env`. When more than one `hassette.toml` exists, they merge and a later file replaces any top-level key or whole `[table]` it sets (tables are not merged key by key). Each file's `hassette.local.toml` overlay is then merged on top, key by key — see [Local Overrides](#local-overrides).
 
-Settings resolution reads `.env` files in the same order, so a later `.env` file overrides a value an earlier one set. When `import_dot_env_files` is enabled (the default), each existing `.env` file is also loaded into `os.environ` at startup. That load has no guaranteed order and never overwrites a variable that's already set.
+Settings resolution, for Hassette and for your apps, reads `.env` files in the same order, so a later `.env` file overrides a value an earlier one set. When `import_dot_env_files` is enabled (the default), each existing `.env` file is also loaded into `os.environ` at startup. That load has no guaranteed order and never overwrites a variable that's already set.
 
 `--config-file / -c` and `--env-file / -e` replace the search list for their file with a single path, which must exist.
 

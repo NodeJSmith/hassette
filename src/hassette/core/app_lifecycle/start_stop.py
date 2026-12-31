@@ -2,7 +2,7 @@
 
 import asyncio
 import typing
-from collections.abc import Awaitable, Callable, Collection
+from collections.abc import Awaitable, Callable, Collection, Mapping
 from logging import Logger
 
 from hassette.core.app_lifecycle.common import (
@@ -22,7 +22,7 @@ if typing.TYPE_CHECKING:
     from hassette import AppConfig
     from hassette.app import App
     from hassette.core.app_lifecycle.bootstrap_coordinator import AppBootstrapCoordinator
-    from hassette.core.app_lifecycle.desired_state import InstanceInputs
+    from hassette.core.app_lifecycle.desired_state import EnvValues, InstanceInputs
     from hassette.core.app_lifecycle.factory import AppFactory
     from hassette.core.app_lifecycle.registry import AppRegistry
     from hassette.resources.shutdown_outcome import ShutdownOutcome
@@ -46,6 +46,7 @@ class AppStartStopMixin:
     initialize_instances: Callable[..., Awaitable[None]]
     shutdown_instances: "Callable[..., Awaitable[ShutdownOutcome]]"
     set_app_status: Callable[..., Awaitable[None]]
+    current_env_values: "Callable[[str], dict[str, EnvValues | None]]"
 
     async def start_app(self, app_key: str) -> "tuple[InstanceOutcome, ...]":
         """Start every instance of an app that isn't running, and keep it running until it is stopped by hand.
@@ -281,14 +282,20 @@ class AppStartStopMixin:
                 continue
             outcomes.refused(name, refusal)
             # What it was refused for, so the next pass doesn't refuse the same change again.
-            self.registry.set_inputs(app_key, name, inputs[name])
+            self.registry.set_inputs(app_key, name, inputs[name], self.current_env_values(app_key).get(name))
         if not to_create:
             return
 
         try:
             self.logger.debug("Creating instances %s of app %s", to_create, app_key)
+            # Loaded first because current_env_values() finds nothing for a class that isn't. Reading the values before
+            # the configs are built means an edit saved in between shows as a change at the next refresh.
+            self.factory.load_class(app_key, app_manifest)
+            env_values = self.current_env_values(app_key)
             results = self.factory.create_instances(app_key, app_manifest, to_create, outcomes=outcomes)
-            created = await self._record_created(app_key, results, inputs=inputs, outcomes=outcomes)
+            created = await self._record_created(
+                app_key, results, inputs=inputs, env_values=env_values, outcomes=outcomes
+            )
             live = self.registry.get_live_apps(app_key)
             starts_whole_app = (inputs.keys() | live.keys()) <= set(names)
             if starts_whole_app:
@@ -312,6 +319,7 @@ class AppStartStopMixin:
         results: "dict[str, App[AppConfig] | Exception]",
         *,
         inputs: "dict[str, InstanceInputs]",
+        env_values: "Mapping[str, EnvValues | None]",
         outcomes: ActionOutcomes,
     ) -> set[str]:
         """Write each factory result's status and inputs: NOT_STARTED registers a new ``App``, FAILED an exception.
@@ -332,13 +340,13 @@ class AppStartStopMixin:
         for name, result in results.items():
             if isinstance(result, Exception):
                 await self.set_app_status(app_key, name, FAILED, error=result)
-                self.registry.set_inputs(app_key, name, inputs[name])
+                self.registry.set_inputs(app_key, name, inputs[name], env_values.get(name))
             elif (refusal := self.registry.refusal_reason(app_key, name)) is not None:
                 outcomes.refused(name, refusal)
             else:
                 if result.debug_capture != (captured := self.registry.is_debug_captured(app_key, name)):
                     result.set_debug_capture(captured)
                 await self.set_app_status(app_key, name, NOT_STARTED, app=result)
-                self.registry.set_inputs(app_key, name, inputs[name])
+                self.registry.set_inputs(app_key, name, inputs[name], env_values.get(name))
                 registered.add(name)
         return registered
