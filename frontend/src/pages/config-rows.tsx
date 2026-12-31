@@ -7,19 +7,6 @@ import { AllowedValues, SettingNote, SettingRow, SettingText } from "../componen
 import { HASSETTE_PARTS, type HassettePart } from "../utils/hassette-parts";
 import { isOverride, type Setting, type SettingSource } from "./config-model";
 
-/** What each group holds, said on its closed row. */
-const GROUP_ABOUT: Record<Exclude<HassettePart, "Integration">, string> = {
-  "Home Assistant": "How Hassette connects to Home Assistant.",
-  "Events and handlers": "How handlers run, and which events are ignored.",
-  Scheduler: "How long a job can run, and when it counts as late.",
-  "App loading": "Where apps are, and when they reload.",
-  History: "How long runs and calls are kept.",
-  Logs: "How much is logged, and for how long it's kept.",
-  "Web UI and API": "How this site is served, and who can open it.",
-  "Command line": "How the hassette command reaches Hassette.",
-  "Hassette itself": "Its folders, timezone, and how it starts and stops.",
-};
-
 /** A long name from code wraps after a dot or an underscore rather than mid-word. */
 const breakable = (name: string) =>
   name.split(/(?<=[._])/).map((part, index) => (
@@ -123,7 +110,7 @@ export function ConfigGroups({ settings, openGroups, onToggleGroup, ...rows }: C
   const searching = rows.find !== "";
   return (
     <Panel>
-      {HASSETTE_PARTS.map((group) => {
+      {HASSETTE_PARTS.map(({ name: group, settingsAbout: about }) => {
         const held = settings.filter((setting) => setting.group === group);
         if (held.length === 0) return null;
         const noun = searching ? ["match", "matches"] : ["setting", "settings"];
@@ -139,9 +126,7 @@ export function ConfigGroups({ settings, openGroups, onToggleGroup, ...rows }: C
               <>
                 <span className="min-w-0">
                   <span className="block text-[17px] font-semibold">{group}</span>
-                  <span className="block text-pretty text-[var(--look-ink-dim)]">
-                    {group !== "Integration" && GROUP_ABOUT[group]}
-                  </span>
+                  <span className="block text-pretty text-[var(--look-ink-dim)]">{about}</span>
                 </span>
                 <span className="text-[15px] whitespace-nowrap text-[var(--look-ink-dim)]">
                   {held.length} {noun[held.length === 1 ? 0 : 1]}

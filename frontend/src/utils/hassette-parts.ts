@@ -1,19 +1,35 @@
 /**
- * Hassette's parts, named for what they do, in the order pages list them. The Config page groups settings by them
- * (`SettingGroup` in `hassette/config/setting_ui.py`), and Diagnostics groups services and counters by the same names
- * (`HassettePart` in `hassette_wire`). "Integration" holds no settings, and the last two hold no services.
+ * Hassette's parts, by what they do: the Config page groups settings by them, and Diagnostics groups services and
+ * counters. The server owns the list, its order and its words (`src/hassette/parts.py`).
  */
-export const HASSETTE_PARTS = [
-  "Home Assistant",
-  "Events and handlers",
-  "Scheduler",
-  "App loading",
-  "History",
-  "Logs",
-  "Integration",
-  "Web UI and API",
-  "Command line",
-  "Hassette itself",
-] as const;
 
-export type HassettePart = (typeof HASSETTE_PARTS)[number];
+import { FREEZES, PARTS, SERVICE_IF_BROKEN } from "./hassette-parts.generated";
+
+export { FREEZES };
+
+export type HassettePart = (typeof PARTS)[number]["name"];
+
+interface PartInfo {
+  name: HassettePart;
+  /** What Diagnostics says about the part's services; null for a part that has none. */
+  diagnostics: { does: string; ifBroken: string } | null;
+  /** What its settings decide; null for a part that has none. */
+  settingsAbout: string | null;
+  countsNote: string | null;
+}
+
+/** Every part, in the order pages list them. */
+export const HASSETTE_PARTS: readonly PartInfo[] = PARTS;
+
+/** The ones Diagnostics shows. Filtered from the generated list, whose exact types rule out a null `diagnostics`. */
+export const DIAGNOSTICS_PARTS = PARTS.filter((part) => part.diagnostics !== null);
+
+export const findDiagnosticsPart = (name: string | null | undefined) =>
+  DIAGNOSTICS_PARTS.find((part) => part.name === name);
+
+/** What a failed service means for apps. */
+export function ifBroken(service: string, part: string | null | undefined): string {
+  // Widened so that any service's name can look itself up.
+  const byService: Partial<Record<string, string>> = SERVICE_IF_BROKEN;
+  return byService[service] ?? findDiagnosticsPart(part)?.diagnostics.ifBroken ?? "";
+}

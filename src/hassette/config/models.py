@@ -13,7 +13,7 @@ from logging import getLogger
 from pathlib import Path
 from typing import Annotated, Any
 
-from hassette_wire import LogLevel
+from hassette_wire import HassettePart, LogLevel
 from pydantic import (
     BaseModel,
     BeforeValidator,
@@ -33,7 +33,7 @@ from hassette.config.helpers import (
     is_json_object,
     log_level_default_factory,
 )
-from hassette.config.setting_ui import SettingGroup, setting_ui
+from hassette.config.setting_ui import setting_ui
 from hassette.logging_ import RESERVED_EXTRA_LOGGER_NAMES, LogFormat
 from hassette.types.enums import BlockingIOBehavior
 from hassette.types.types import RawAppDict
@@ -101,14 +101,14 @@ class WebSocketConfig(ExcludeExtrasMixin, BaseModel):
     connection_timeout_seconds: int = Field(
         default=5,
         gt=0,
-        json_schema_extra=setting_ui(SettingGroup.HOME_ASSISTANT, "Connection time limit", unit="seconds"),
+        json_schema_extra=setting_ui(HassettePart.HOME_ASSISTANT, "Connection time limit", unit="seconds"),
     )
     """How long Hassette waits for the connection to Home Assistant to open."""
 
     heartbeat_interval_seconds: int = Field(
         default=30,
         gt=0,
-        json_schema_extra=setting_ui(SettingGroup.HOME_ASSISTANT, "Connection check interval", unit="seconds"),
+        json_schema_extra=setting_ui(HassettePart.HOME_ASSISTANT, "Connection check interval", unit="seconds"),
     )
     """How often Hassette pings Home Assistant to keep the connection open."""
 
@@ -117,11 +117,11 @@ class LoggingConfig(ExcludeExtrasMixin, BaseModel):
     """Logging level, format, queue, persistence, and per-service log-level settings."""
 
     log_level: LogLevelAnnotation = Field(
-        default=DEFAULT_LOG_LEVEL, json_schema_extra=setting_ui(SettingGroup.LOGS, "Log level")
+        default=DEFAULT_LOG_LEVEL, json_schema_extra=setting_ui(HassettePart.LOGS, "Log level")
     )
     """The least important kind of message Hassette logs."""
 
-    log_format: LogFormat = Field(default="auto", json_schema_extra=setting_ui(SettingGroup.LOGS, "Console log format"))
+    log_format: LogFormat = Field(default="auto", json_schema_extra=setting_ui(HassettePart.LOGS, "Console log format"))
     """How log lines look in the console.
 
     ``"auto"`` detects TTY vs pipe automatically. ``"console"`` forces colored human-readable output.
@@ -129,11 +129,11 @@ class LoggingConfig(ExcludeExtrasMixin, BaseModel):
     as the add-on's Log tab; ``"auto"`` never picks it. ``"json"`` forces one-JSON-object-per-line output.
     """
 
-    log_queue_max: int = Field(default=2000, ge=1, json_schema_extra=setting_ui(SettingGroup.LOGS, "Log queue size"))
+    log_queue_max: int = Field(default=2000, ge=1, json_schema_extra=setting_ui(HassettePart.LOGS, "Log queue size"))
     """How many log lines can wait to be written before new ones are dropped."""
 
     log_retention_days: int = Field(
-        default=30, ge=1, json_schema_extra=setting_ui(SettingGroup.LOGS, "Keep logs for", unit="days")
+        default=30, ge=1, json_schema_extra=setting_ui(HassettePart.LOGS, "Keep logs for", unit="days")
     )
     """How long saved log lines are kept.
 
@@ -142,7 +142,7 @@ class LoggingConfig(ExcludeExtrasMixin, BaseModel):
 
     database_service: LogLevelAnnotation = Field(
         default_factory=log_level_default_factory,
-        json_schema_extra=setting_ui(SettingGroup.LOGS, "Database log level", follows="logging.log_level"),
+        json_schema_extra=setting_ui(HassettePart.LOGS, "Database log level", follows="logging.log_level"),
     )
     """The log level for the database.
 
@@ -151,7 +151,7 @@ class LoggingConfig(ExcludeExtrasMixin, BaseModel):
 
     bus_service: LogLevelAnnotation = Field(
         default_factory=log_level_default_factory,
-        json_schema_extra=setting_ui(SettingGroup.LOGS, "Event bus log level", follows="logging.log_level"),
+        json_schema_extra=setting_ui(HassettePart.LOGS, "Event bus log level", follows="logging.log_level"),
     )
     """The log level for event delivery.
 
@@ -160,7 +160,7 @@ class LoggingConfig(ExcludeExtrasMixin, BaseModel):
 
     scheduler_service: LogLevelAnnotation = Field(
         default_factory=log_level_default_factory,
-        json_schema_extra=setting_ui(SettingGroup.LOGS, "Scheduler log level", follows="logging.log_level"),
+        json_schema_extra=setting_ui(HassettePart.LOGS, "Scheduler log level", follows="logging.log_level"),
     )
     """The log level for the scheduler.
 
@@ -169,7 +169,7 @@ class LoggingConfig(ExcludeExtrasMixin, BaseModel):
 
     app_handler: LogLevelAnnotation = Field(
         default_factory=log_level_default_factory,
-        json_schema_extra=setting_ui(SettingGroup.LOGS, "App loading log level", follows="logging.log_level"),
+        json_schema_extra=setting_ui(HassettePart.LOGS, "App loading log level", follows="logging.log_level"),
     )
     """The log level for app loading and the integration.
 
@@ -178,7 +178,7 @@ class LoggingConfig(ExcludeExtrasMixin, BaseModel):
 
     web_api: LogLevelAnnotation = Field(
         default_factory=log_level_default_factory,
-        json_schema_extra=setting_ui(SettingGroup.LOGS, "Web API log level", follows="logging.log_level"),
+        json_schema_extra=setting_ui(HassettePart.LOGS, "Web API log level", follows="logging.log_level"),
     )
     """The log level for the web UI and API.
 
@@ -188,7 +188,7 @@ class LoggingConfig(ExcludeExtrasMixin, BaseModel):
     websocket: LogLevelAnnotation = Field(
         default_factory=log_level_default_factory,
         json_schema_extra=setting_ui(
-            SettingGroup.LOGS, "Home Assistant connection log level", follows="logging.log_level"
+            HassettePart.LOGS, "Home Assistant connection log level", follows="logging.log_level"
         ),
     )
     """The log level for the Home Assistant connection.
@@ -198,7 +198,7 @@ class LoggingConfig(ExcludeExtrasMixin, BaseModel):
 
     file_watcher: LogLevelAnnotation = Field(
         default_factory=log_level_default_factory,
-        json_schema_extra=setting_ui(SettingGroup.LOGS, "File watching log level", follows="logging.log_level"),
+        json_schema_extra=setting_ui(HassettePart.LOGS, "File watching log level", follows="logging.log_level"),
     )
     """The log level for file watching.
 
@@ -207,7 +207,7 @@ class LoggingConfig(ExcludeExtrasMixin, BaseModel):
 
     task_bucket: LogLevelAnnotation = Field(
         default_factory=log_level_default_factory,
-        json_schema_extra=setting_ui(SettingGroup.LOGS, "Background task log level", follows="logging.log_level"),
+        json_schema_extra=setting_ui(HassettePart.LOGS, "Background task log level", follows="logging.log_level"),
     )
     """The log level for background tasks.
 
@@ -216,7 +216,7 @@ class LoggingConfig(ExcludeExtrasMixin, BaseModel):
 
     command_executor: LogLevelAnnotation = Field(
         default_factory=log_level_default_factory,
-        json_schema_extra=setting_ui(SettingGroup.LOGS, "Run recording log level", follows="logging.log_level"),
+        json_schema_extra=setting_ui(HassettePart.LOGS, "Run recording log level", follows="logging.log_level"),
     )
     """The log level for running and recording handlers and jobs.
 
@@ -225,7 +225,7 @@ class LoggingConfig(ExcludeExtrasMixin, BaseModel):
 
     apps: LogLevelAnnotation = Field(
         default_factory=log_level_default_factory,
-        json_schema_extra=setting_ui(SettingGroup.LOGS, "App log level", follows="logging.log_level"),
+        json_schema_extra=setting_ui(HassettePart.LOGS, "App log level", follows="logging.log_level"),
     )
     """The log level for apps that don't set their own.
 
@@ -234,7 +234,7 @@ class LoggingConfig(ExcludeExtrasMixin, BaseModel):
 
     state_proxy: LogLevelAnnotation = Field(
         default_factory=log_level_default_factory,
-        json_schema_extra=setting_ui(SettingGroup.LOGS, "State cache log level", follows="logging.log_level"),
+        json_schema_extra=setting_ui(HassettePart.LOGS, "State cache log level", follows="logging.log_level"),
     )
     """The log level for the cache of entity states.
 
@@ -244,7 +244,7 @@ class LoggingConfig(ExcludeExtrasMixin, BaseModel):
     api: LogLevelAnnotation = Field(
         default_factory=log_level_default_factory,
         json_schema_extra=setting_ui(
-            SettingGroup.LOGS, "Home Assistant requests log level", follows="logging.log_level"
+            HassettePart.LOGS, "Home Assistant requests log level", follows="logging.log_level"
         ),
     )
     """The log level for requests to Home Assistant.
@@ -253,7 +253,7 @@ class LoggingConfig(ExcludeExtrasMixin, BaseModel):
     """
 
     extra_loggers: tuple[Annotated[str, StringConstraints(min_length=1, pattern=r".*\S.*")], ...] = Field(
-        default_factory=tuple, json_schema_extra=setting_ui(SettingGroup.LOGS, "Extra loggers", unset="None")
+        default_factory=tuple, json_schema_extra=setting_ui(HassettePart.LOGS, "Extra loggers", unset="None")
     )
     """Other Python loggers whose messages Hassette logs as its own.
 
@@ -304,7 +304,7 @@ class LoggingConfig(ExcludeExtrasMixin, BaseModel):
         return value
 
     all_hass_events: bool = Field(
-        default=False, json_schema_extra=setting_ui(SettingGroup.LOGS, "Log every Home Assistant event")
+        default=False, json_schema_extra=setting_ui(HassettePart.LOGS, "Log every Home Assistant event")
     )
     """Whether debug logs include every event Home Assistant sends.
 
@@ -312,7 +312,7 @@ class LoggingConfig(ExcludeExtrasMixin, BaseModel):
     """
 
     all_hassette_events: bool = Field(
-        default=False, json_schema_extra=setting_ui(SettingGroup.LOGS, "Log every Hassette event")
+        default=False, json_schema_extra=setting_ui(HassettePart.LOGS, "Log every Hassette event")
     )
     """Whether debug logs include every event from Hassette and your apps.
 
@@ -324,7 +324,7 @@ class LifecycleConfig(ExcludeExtrasMixin, BaseModel):
     """Startup, shutdown, and per-operation timeout settings for the resource lifecycle."""
 
     startup_timeout_seconds: int = Field(
-        default=30, gt=0, json_schema_extra=setting_ui(SettingGroup.HASSETTE, "Startup time limit", unit="seconds")
+        default=30, gt=0, json_schema_extra=setting_ui(HassettePart.HASSETTE, "Startup time limit", unit="seconds")
     )
     """How long each stage of startup can take before Hassette gives up.
 
@@ -332,14 +332,14 @@ class LifecycleConfig(ExcludeExtrasMixin, BaseModel):
     """
 
     app_startup_timeout_seconds: int = Field(
-        default=20, gt=0, json_schema_extra=setting_ui(SettingGroup.APPS, "App startup time limit", unit="seconds")
+        default=20, gt=0, json_schema_extra=setting_ui(HassettePart.APPS, "App startup time limit", unit="seconds")
     )
     """How long an app can take to start before Hassette gives up on it."""
 
     shutdown_timeout_seconds: float = Field(
         default=SHUTDOWN_TIMEOUT_SECONDS,
         gt=0,
-        json_schema_extra=setting_ui(SettingGroup.HASSETTE, "Shutdown step time limit", unit="seconds"),
+        json_schema_extra=setting_ui(HassettePart.HASSETTE, "Shutdown step time limit", unit="seconds"),
     )
     """How long each shutdown step, including an app's on_shutdown, can run before it's cancelled.
 
@@ -349,7 +349,7 @@ class LifecycleConfig(ExcludeExtrasMixin, BaseModel):
     total_shutdown_timeout_seconds: float = Field(
         default=45,
         gt=FOUNDATION_SHUTDOWN_BUDGET_SECONDS,
-        json_schema_extra=setting_ui(SettingGroup.HASSETTE, "Total shutdown time limit", unit="seconds"),
+        json_schema_extra=setting_ui(HassettePart.HASSETTE, "Total shutdown time limit", unit="seconds"),
     )
     """The longest the whole shutdown of Hassette can take.
 
@@ -361,7 +361,7 @@ class LifecycleConfig(ExcludeExtrasMixin, BaseModel):
     sync_executor_max_workers: int = Field(
         default_factory=lambda: min(32, (os.cpu_count() or 1) + 4),
         ge=1,
-        json_schema_extra=setting_ui(SettingGroup.EVENTS, "Threads for sync handlers"),
+        json_schema_extra=setting_ui(HassettePart.EVENTS, "Threads for sync handlers"),
     )
     """How many sync handlers and jobs can run at the same time.
 
@@ -369,7 +369,7 @@ class LifecycleConfig(ExcludeExtrasMixin, BaseModel):
     """
 
     sync_executor_saturation_warn_threshold: float = Field(
-        default=0.75, ge=0.0, le=1.0, json_schema_extra=setting_ui(SettingGroup.EVENTS, "Busy threads warning level")
+        default=0.75, ge=0.0, le=1.0, json_schema_extra=setting_ui(HassettePart.EVENTS, "Busy threads warning level")
     )
     """The share of sync handler threads, from 0 to 1, that must be busy before Hassette logs a warning.
 
@@ -380,7 +380,7 @@ class LifecycleConfig(ExcludeExtrasMixin, BaseModel):
     sync_executor_saturation_warn_rate_limit_seconds: float = Field(
         default=30.0,
         gt=0,
-        json_schema_extra=setting_ui(SettingGroup.EVENTS, "Busy threads warning gap", unit="seconds"),
+        json_schema_extra=setting_ui(HassettePart.EVENTS, "Busy threads warning gap", unit="seconds"),
     )
     """The shortest time between two warnings about busy threads.
 
@@ -392,7 +392,7 @@ class LifecycleConfig(ExcludeExtrasMixin, BaseModel):
         default=0.75,
         ge=0.0,
         le=1.0,
-        json_schema_extra=setting_ui(SettingGroup.HISTORY, "Full run queue warning level"),
+        json_schema_extra=setting_ui(HassettePart.HISTORY, "Full run queue warning level"),
     )
     """The share of the run record queue, from 0 to 1, that must be full before Hassette logs a warning.
 
@@ -402,13 +402,13 @@ class LifecycleConfig(ExcludeExtrasMixin, BaseModel):
     command_executor_capacity_warn_rate_limit_seconds: float = Field(
         default=30.0,
         gt=0,
-        json_schema_extra=setting_ui(SettingGroup.HISTORY, "Full run queue warning gap", unit="seconds"),
+        json_schema_extra=setting_ui(HassettePart.HISTORY, "Full run queue warning gap", unit="seconds"),
     )
     """The shortest time between two warnings about a full run record queue."""
 
     event_handler_timeout_seconds: PositiveTimeoutOrNone = Field(
         default=600.0,
-        json_schema_extra=setting_ui(SettingGroup.EVENTS, "Handler time limit", unit="seconds", unset="No limit"),
+        json_schema_extra=setting_ui(HassettePart.EVENTS, "Handler time limit", unit="seconds", unset="No limit"),
     )
     """How long a handler can run before it's cancelled, unless it sets its own limit.
 
@@ -417,7 +417,7 @@ class LifecycleConfig(ExcludeExtrasMixin, BaseModel):
     """
 
     max_concurrent_dispatches: int = Field(
-        default=50, ge=1, json_schema_extra=setting_ui(SettingGroup.EVENTS, "Handlers running at once")
+        default=50, ge=1, json_schema_extra=setting_ui(HassettePart.EVENTS, "Handlers running at once")
     )
     """How many handlers can run at the same time before new events wait.
 
@@ -437,7 +437,7 @@ class LifecycleConfig(ExcludeExtrasMixin, BaseModel):
 
     error_handler_timeout_seconds: PositiveTimeoutOrNone = Field(
         default=5.0,
-        json_schema_extra=setting_ui(SettingGroup.EVENTS, "Error handler time limit", unit="seconds", unset="No limit"),
+        json_schema_extra=setting_ui(HassettePart.EVENTS, "Error handler time limit", unit="seconds", unset="No limit"),
     )
     """How long an error handler can run before it's cancelled.
 
@@ -445,12 +445,12 @@ class LifecycleConfig(ExcludeExtrasMixin, BaseModel):
     """
 
     run_sync_timeout_seconds: PositiveFloat = Field(
-        default=6.0, json_schema_extra=setting_ui(SettingGroup.EVENTS, "Blocking call time limit", unit="seconds")
+        default=6.0, json_schema_extra=setting_ui(HassettePart.EVENTS, "Blocking call time limit", unit="seconds")
     )
     """How long sync code waits for a call to Hassette before giving up."""
 
     task_cancellation_timeout_seconds: PositiveFloat = Field(
-        default=5.0, json_schema_extra=setting_ui(SettingGroup.HASSETTE, "Task cancel time limit", unit="seconds")
+        default=5.0, json_schema_extra=setting_ui(HassettePart.HASSETTE, "Task cancel time limit", unit="seconds")
     )
     """How long Hassette waits for background tasks to stop before moving on."""
 
@@ -474,7 +474,7 @@ class AppsConfig(ExcludeExtrasMixin, BaseModel):
     """
 
     warn_unconfigured: bool = Field(
-        default=True, json_schema_extra=setting_ui(SettingGroup.APPS, "Warn about unused apps")
+        default=True, json_schema_extra=setting_ui(HassettePart.APPS, "Warn about unused apps")
     )
     """Whether startup warns about app classes in the apps folder that your config doesn't use.
 
@@ -491,7 +491,7 @@ class AppsConfig(ExcludeExtrasMixin, BaseModel):
 
     # <config home>/apps during a config build (see hassette.config.build), else ./apps
     directory: Path = Field(
-        default_factory=default_apps_dir, json_schema_extra=setting_ui(SettingGroup.APPS, "Apps folder")
+        default_factory=default_apps_dir, json_schema_extra=setting_ui(HassettePart.APPS, "Apps folder")
     )
     """The folder Hassette loads your apps from.
 
@@ -571,13 +571,13 @@ class SchedulerConfig(ExcludeExtrasMixin, BaseModel):
     """Scheduler threshold and job-timeout settings."""
 
     behind_schedule_threshold_seconds: PositiveFloat = Field(
-        default=5.0, json_schema_extra=setting_ui(SettingGroup.SCHEDULER, "Late job warning after", unit="seconds")
+        default=5.0, json_schema_extra=setting_ui(HassettePart.SCHEDULER, "Late job warning after", unit="seconds")
     )
     """How late a job can start before Hassette logs that it's behind schedule."""
 
     job_timeout_seconds: PositiveTimeoutOrNone = Field(
         default=600.0,
-        json_schema_extra=setting_ui(SettingGroup.SCHEDULER, "Job time limit", unit="seconds", unset="No limit"),
+        json_schema_extra=setting_ui(HassettePart.SCHEDULER, "Job time limit", unit="seconds", unset="No limit"),
     )
     """How long a job can run before it's cancelled, unless it sets its own limit.
 
@@ -589,7 +589,7 @@ class SchedulerConfig(ExcludeExtrasMixin, BaseModel):
 class FileWatcherConfig(ExcludeExtrasMixin, BaseModel):
     """File watcher enable/disable setting."""
 
-    watch_files: bool = Field(default=True, json_schema_extra=setting_ui(SettingGroup.APPS, "Watch files"))
+    watch_files: bool = Field(default=True, json_schema_extra=setting_ui(HassettePart.APPS, "Watch files"))
     """Whether Hassette notices when app or config files change, in dev mode or with production reload on."""
 
 
@@ -602,7 +602,7 @@ class BlockingIODetectionConfig(ExcludeExtrasMixin, BaseModel):
     """
 
     behavior: BlockingIOBehavior | None = Field(
-        default=None, json_schema_extra=setting_ui(SettingGroup.EVENTS, "When code blocks Hassette", unset="Warn")
+        default=None, json_schema_extra=setting_ui(HassettePart.EVENTS, "When code blocks Hassette", unset="Warn")
     )
     """What happens when an app's code holds up everything else: ignore it, warn, or raise an error.
 
@@ -611,7 +611,7 @@ class BlockingIODetectionConfig(ExcludeExtrasMixin, BaseModel):
     ``filterwarnings("error")``.
     """
 
-    watchdog_enabled: bool = Field(default=True, json_schema_extra=setting_ui(SettingGroup.EVENTS, "Watch for freezes"))
+    watchdog_enabled: bool = Field(default=True, json_schema_extra=setting_ui(HassettePart.EVENTS, "Watch for freezes"))
     """Whether Hassette notices when it freezes because one piece of code holds everything up.
 
     Defaults to True.
@@ -620,7 +620,7 @@ class BlockingIODetectionConfig(ExcludeExtrasMixin, BaseModel):
     lag_threshold_seconds: float = Field(
         default=0.1,
         gt=0,
-        json_schema_extra=setting_ui(SettingGroup.EVENTS, "Freeze length that counts", unit="seconds"),
+        json_schema_extra=setting_ui(HassettePart.EVENTS, "Freeze length that counts", unit="seconds"),
     )
     """The shortest freeze that Hassette records.
 
@@ -628,7 +628,7 @@ class BlockingIODetectionConfig(ExcludeExtrasMixin, BaseModel):
     """
 
     min_events: int = Field(
-        default=2, ge=1, json_schema_extra=setting_ui(SettingGroup.EVENTS, "Freezes before a report")
+        default=2, ge=1, json_schema_extra=setting_ui(HassettePart.EVENTS, "Freezes before a report")
     )
     """How many times the same code must cause a freeze before it's reported.
 
@@ -637,7 +637,7 @@ class BlockingIODetectionConfig(ExcludeExtrasMixin, BaseModel):
     """
 
     capture_stack_on_block: bool = Field(
-        default=True, json_schema_extra=setting_ui(SettingGroup.EVENTS, "Record where a freeze happened")
+        default=True, json_schema_extra=setting_ui(HassettePart.EVENTS, "Record where a freeze happened")
     )
     """Whether Hassette saves what was running during a bad freeze.
 
@@ -646,7 +646,7 @@ class BlockingIODetectionConfig(ExcludeExtrasMixin, BaseModel):
 
     deep_detection_enabled: bool | None = Field(
         default=None,
-        json_schema_extra=setting_ui(SettingGroup.EVENTS, "Catch blocking calls as they happen", unset="Automatic"),
+        json_schema_extra=setting_ui(HassettePart.EVENTS, "Catch blocking calls as they happen", unset="Automatic"),
     )
     """Whether Hassette intercepts known blocking calls and names each one.
 
@@ -658,7 +658,7 @@ class BlockingIODetectionConfig(ExcludeExtrasMixin, BaseModel):
     """
 
     allow_deep_detection_in_prod: bool = Field(
-        default=False, json_schema_extra=setting_ui(SettingGroup.EVENTS, "Catch blocking calls in production")
+        default=False, json_schema_extra=setting_ui(HassettePart.EVENTS, "Catch blocking calls in production")
     )
     """Whether blocking calls are also intercepted when dev mode is off.
 

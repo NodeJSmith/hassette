@@ -2,6 +2,7 @@
 paths:
   - "frontend/src/**"
   - "src/hassette/config/setting_ui.py"
+  - "src/hassette/parts.py"
   - "src/hassette/pipeline_counters.py"
 ---
 

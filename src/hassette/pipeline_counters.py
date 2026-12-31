@@ -79,7 +79,7 @@ UNRECORDED_ANSWERS = CounterSubject(
     "The call was sent, but the run can't show whether it worked.",
 )
 FAILED_ERROR_HANDLERS = CounterSubject(
-    HassettePart.EVENTS_AND_HANDLERS,
+    HassettePart.EVENTS,
     "Error handlers that failed",
     "An app's own error handler raised an error or ran out of time.",
 )
@@ -103,6 +103,13 @@ UNSAVED_MISSES = CounterSubject(
 )
 UNSAVED_FREEZES = CounterSubject(HassettePart.HISTORY, "Freezes not saved", "The number of freezes may be too low.")
 UNSAVED_LOG_LINES = CounterSubject(HassettePart.LOGS, "Log lines not saved", "Some lines are missing from Logs.")
+FREEZES = CounterSubject(
+    HassettePart.EVENTS,
+    "Freezes",
+    "One slow piece of code held everything else up, events and jobs included.",
+)
+"""The words for the Diagnostics page's Freezes row, which sits among the counters. No counter has them, because
+freezes are saved one by one and the page counts those."""
 
 
 class PipelineCounter(Enum):

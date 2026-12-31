@@ -4,32 +4,17 @@ Every field of `HassetteConfig` and its nested models carries `setting_ui`, and 
 docstring is the one-sentence description the Config page shows.
 """
 
-from enum import StrEnum
-
+from hassette_wire import HassettePart
 from pydantic import JsonValue
 
 
-class SettingGroup(StrEnum):
-    """Hassette's parts, by what they do. The web UI lists the same names (``utils/hassette-parts.ts``)."""
-
-    HOME_ASSISTANT = "Home Assistant"
-    EVENTS = "Events and handlers"
-    SCHEDULER = "Scheduler"
-    APPS = "App loading"
-    HISTORY = "History"
-    LOGS = "Logs"
-    WEB = "Web UI and API"
-    CLI = "Command line"
-    HASSETTE = "Hassette itself"
-
-
 def setting_ui(
-    group: SettingGroup, label: str, *, unit: str | None = None, unset: str | None = None, follows: str | None = None
+    group: HassettePart, label: str, *, unit: str | None = None, unset: str | None = None, follows: str | None = None
 ) -> dict[str, JsonValue]:
     """Return the ``json_schema_extra`` for one setting.
 
     Args:
-        group: Where the setting is listed.
+        group: The part of Hassette it's listed under.
         label: Its plain name.
         unit: What follows a number: "30 days".
         unset: Stands for an empty value.

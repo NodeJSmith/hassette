@@ -2,17 +2,18 @@
 
 from pathlib import Path
 
+from hassette_wire import HassettePart
 from pydantic import BaseModel, Field, model_validator
 
 from hassette.config.classes import ExcludeExtrasMixin
-from hassette.config.setting_ui import SettingGroup, setting_ui
+from hassette.config.setting_ui import setting_ui
 
 
 class DatabaseConfig(ExcludeExtrasMixin, BaseModel):
     """Database storage, retention, write-queue, and operational-interval settings."""
 
     path: Path | None = Field(
-        default=None, json_schema_extra=setting_ui(SettingGroup.HISTORY, "Database file", unset="In the data folder")
+        default=None, json_schema_extra=setting_ui(HassettePart.HISTORY, "Database file", unset="In the data folder")
     )
     """The SQLite file where Hassette keeps run history and logs.
 
@@ -20,7 +21,7 @@ class DatabaseConfig(ExcludeExtrasMixin, BaseModel):
     """
 
     retention_days: int = Field(
-        default=30, ge=1, json_schema_extra=setting_ui(SettingGroup.HISTORY, "Keep history for", unit="days")
+        default=30, ge=1, json_schema_extra=setting_ui(HassettePart.HISTORY, "Keep history for", unit="days")
     )
     """How long the runs and calls of your apps are kept.
 
@@ -30,7 +31,7 @@ class DatabaseConfig(ExcludeExtrasMixin, BaseModel):
     framework_retention_days: int = Field(
         default=30,
         ge=1,
-        json_schema_extra=setting_ui(SettingGroup.HISTORY, "Keep Hassette's own history for", unit="days"),
+        json_schema_extra=setting_ui(HassettePart.HISTORY, "Keep Hassette's own history for", unit="days"),
     )
     """How long the runs of Hassette's internal handlers and jobs are kept.
 
@@ -38,7 +39,7 @@ class DatabaseConfig(ExcludeExtrasMixin, BaseModel):
     """
 
     max_size_mb: float = Field(
-        default=500, ge=0, json_schema_extra=setting_ui(SettingGroup.HISTORY, "History size limit", unit="MB")
+        default=500, ge=0, json_schema_extra=setting_ui(HassettePart.HISTORY, "History size limit", unit="MB")
     )
     """The most data the database holds before the oldest records are deleted.
 
@@ -51,7 +52,7 @@ class DatabaseConfig(ExcludeExtrasMixin, BaseModel):
     migration_timeout_seconds: int = Field(
         default=120,
         ge=10,
-        json_schema_extra=setting_ui(SettingGroup.HISTORY, "Database upgrade time limit", unit="seconds"),
+        json_schema_extra=setting_ui(HassettePart.HISTORY, "Database upgrade time limit", unit="seconds"),
     )
     """How long Hassette waits at startup for the database to be upgraded to a new version.
 
@@ -59,7 +60,7 @@ class DatabaseConfig(ExcludeExtrasMixin, BaseModel):
     """
 
     write_queue_max: int = Field(
-        default=2000, ge=1, json_schema_extra=setting_ui(SettingGroup.HISTORY, "Database write queue")
+        default=2000, ge=1, json_schema_extra=setting_ui(HassettePart.HISTORY, "Database write queue")
     )
     """How many database writes can wait their turn before optional ones are dropped.
 
@@ -67,12 +68,12 @@ class DatabaseConfig(ExcludeExtrasMixin, BaseModel):
     """
 
     telemetry_write_queue_max: int = Field(
-        default=1000, ge=1, json_schema_extra=setting_ui(SettingGroup.HISTORY, "Run record queue")
+        default=1000, ge=1, json_schema_extra=setting_ui(HassettePart.HISTORY, "Run record queue")
     )
     """How many run records can wait to be saved before new ones are dropped."""
 
     heartbeat_interval_seconds: int = Field(
-        default=30, ge=10, json_schema_extra=setting_ui(SettingGroup.HISTORY, "Database check interval", unit="seconds")
+        default=30, ge=10, json_schema_extra=setting_ui(HassettePart.HISTORY, "Database check interval", unit="seconds")
     )
     """How often Hassette checks that the database still works.
 
@@ -83,29 +84,29 @@ class DatabaseConfig(ExcludeExtrasMixin, BaseModel):
     retention_interval_seconds: int = Field(
         default=3600,
         ge=60,
-        json_schema_extra=setting_ui(SettingGroup.HISTORY, "Old record cleanup interval", unit="seconds"),
+        json_schema_extra=setting_ui(HassettePart.HISTORY, "Old record cleanup interval", unit="seconds"),
     )
     """How often records past their keep time are deleted."""
 
     size_failsafe_interval_seconds: int = Field(
         default=3600,
         ge=60,
-        json_schema_extra=setting_ui(SettingGroup.HISTORY, "Size limit check interval", unit="seconds"),
+        json_schema_extra=setting_ui(HassettePart.HISTORY, "Size limit check interval", unit="seconds"),
     )
     """How often Hassette checks the database against its size limit."""
 
     size_failsafe_max_iterations: int = Field(
-        default=10, ge=1, json_schema_extra=setting_ui(SettingGroup.HISTORY, "Size cleanup rounds")
+        default=10, ge=1, json_schema_extra=setting_ui(HassettePart.HISTORY, "Size cleanup rounds")
     )
     """The most rounds of deleting one size limit check runs."""
 
     size_failsafe_delete_batch: int = Field(
-        default=1000, ge=1, json_schema_extra=setting_ui(SettingGroup.HISTORY, "Size cleanup batch")
+        default=1000, ge=1, json_schema_extra=setting_ui(HassettePart.HISTORY, "Size cleanup batch")
     )
     """How many records each round of size limit cleanup deletes."""
 
     retention_delete_batch: int = Field(
-        default=1000, ge=1, json_schema_extra=setting_ui(SettingGroup.HISTORY, "Old record cleanup batch")
+        default=1000, ge=1, json_schema_extra=setting_ui(HassettePart.HISTORY, "Old record cleanup batch")
     )
     """How many records past their keep time are deleted at once.
 
@@ -113,7 +114,7 @@ class DatabaseConfig(ExcludeExtrasMixin, BaseModel):
     """
 
     retention_max_batches_per_target: int = Field(
-        default=100, ge=1, json_schema_extra=setting_ui(SettingGroup.HISTORY, "Old record cleanup rounds")
+        default=100, ge=1, json_schema_extra=setting_ui(HassettePart.HISTORY, "Old record cleanup rounds")
     )
     """The most batches of each kind of record one cleanup deletes, leaving the rest for the next one.
 
@@ -124,7 +125,7 @@ class DatabaseConfig(ExcludeExtrasMixin, BaseModel):
     write_submit_timeout_seconds: float = Field(
         default=60.0,
         ge=0.1,
-        json_schema_extra=setting_ui(SettingGroup.HISTORY, "Database write wait limit", unit="seconds"),
+        json_schema_extra=setting_ui(HassettePart.HISTORY, "Database write wait limit", unit="seconds"),
     )
     """How long a database write that something is waiting on can sit in the queue before it gives up.
 
@@ -134,26 +135,26 @@ class DatabaseConfig(ExcludeExtrasMixin, BaseModel):
     """
 
     max_consecutive_heartbeat_failures: int = Field(
-        default=3, ge=1, json_schema_extra=setting_ui(SettingGroup.HISTORY, "Failed database checks allowed")
+        default=3, ge=1, json_schema_extra=setting_ui(HassettePart.HISTORY, "Failed database checks allowed")
     )
     """How many database checks in a row can fail before Hassette treats the database as broken."""
 
     read_timeout_seconds: float = Field(
         default=10.0,
         ge=0.1,
-        json_schema_extra=setting_ui(SettingGroup.HISTORY, "Database read time limit", unit="seconds"),
+        json_schema_extra=setting_ui(HassettePart.HISTORY, "Database read time limit", unit="seconds"),
     )
     """How long a query of the history can take before it gives up."""
 
     max_flush_interval_seconds: float = Field(
         default=5.0,
         ge=0.1,
-        json_schema_extra=setting_ui(SettingGroup.HISTORY, "Longest wait to save a record", unit="seconds"),
+        json_schema_extra=setting_ui(HassettePart.HISTORY, "Longest wait to save a record", unit="seconds"),
     )
     """The longest a run record waits before it's written to the database."""
 
     framework_record_errors: bool = Field(
-        default=True, json_schema_extra=setting_ui(SettingGroup.HISTORY, "Always keep Hassette's failures")
+        default=True, json_schema_extra=setting_ui(HassettePart.HISTORY, "Always keep Hassette's failures")
     )
     """Whether every failed run of Hassette's internal handlers and jobs is saved.
 
@@ -163,7 +164,7 @@ class DatabaseConfig(ExcludeExtrasMixin, BaseModel):
     framework_record_slow_ms: float | None = Field(
         default=100.0,
         ge=0,
-        json_schema_extra=setting_ui(SettingGroup.HISTORY, "Keep Hassette's slow runs over", unit="ms", unset="Off"),
+        json_schema_extra=setting_ui(HassettePart.HISTORY, "Keep Hassette's slow runs over", unit="ms", unset="Off"),
     )
     """A run of an internal handler or job that takes longer than this is saved.
 
@@ -174,7 +175,7 @@ class DatabaseConfig(ExcludeExtrasMixin, BaseModel):
         default=0.0,
         ge=0.0,
         le=1.0,
-        json_schema_extra=setting_ui(SettingGroup.HISTORY, "Share of Hassette's routine runs kept"),
+        json_schema_extra=setting_ui(HassettePart.HISTORY, "Share of Hassette's routine runs kept"),
     )
     """The fraction, from 0 to 1, of quick and successful internal runs that are saved.
 

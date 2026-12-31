@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import Any
 from zoneinfo import ZoneInfo
 
+from hassette_wire import HassettePart
 from pydantic import (
     AliasChoices,
     Field,
@@ -33,12 +34,7 @@ from hassette.config.checks import (
     check_explicit_locations,
     check_unknown_keys,
 )
-from hassette.config.classes import (
-    AppManifest,
-    ExcludeExtrasMixin,
-    default_store_key,
-    unsafe_store_path_reason,
-)
+from hassette.config.classes import AppManifest, ExcludeExtrasMixin, default_store_key, unsafe_store_path_reason
 from hassette.config.database_models import DatabaseConfig
 from hassette.config.defaults import get_defaults_dict
 from hassette.config.helpers import filter_paths_to_unique_existing, get_dev_mode
@@ -61,7 +57,7 @@ from hassette.config.models import (
     WebSocketConfig,
 )
 from hassette.config.provenance import Provenance, SettingLayer
-from hassette.config.setting_ui import SettingGroup, setting_ui
+from hassette.config.setting_ui import setting_ui
 from hassette.config.sources import (
     FileDotEnvSettingsSource,
     HassetteTomlConfigSettingsSource,
@@ -184,7 +180,7 @@ class HassetteConfig(ExcludeExtrasMixin, BaseSettings):
     """CLI client connect target, TLS, and credential settings."""
 
     timezone: str | None = Field(
-        default=None, json_schema_extra=setting_ui(SettingGroup.HASSETTE, "Timezone", unset="The computer's own")
+        default=None, json_schema_extra=setting_ui(HassettePart.HASSETTE, "Timezone", unset="The computer's own")
     )
     """The timezone for schedules and for the times your apps see.
 
@@ -193,12 +189,12 @@ class HassetteConfig(ExcludeExtrasMixin, BaseSettings):
     """
 
     dev_mode: bool = Field(
-        default_factory=get_dev_mode, json_schema_extra=setting_ui(SettingGroup.HASSETTE, "Dev mode")
+        default_factory=get_dev_mode, json_schema_extra=setting_ui(HassettePart.HASSETTE, "Dev mode")
     )
     """Whether Hassette runs with its development helpers, such as reloading apps when files change."""
 
     base_url: str = Field(
-        default="http://127.0.0.1:8123", json_schema_extra=setting_ui(SettingGroup.HOME_ASSISTANT, "Address")
+        default="http://127.0.0.1:8123", json_schema_extra=setting_ui(HassettePart.HOME_ASSISTANT, "Address")
     )
     """Where Hassette finds Home Assistant.
 
@@ -207,7 +203,7 @@ class HassetteConfig(ExcludeExtrasMixin, BaseSettings):
     """
 
     verify_ssl: bool = Field(
-        default=True, json_schema_extra=setting_ui(SettingGroup.HOME_ASSISTANT, "Check Home Assistant's certificate")
+        default=True, json_schema_extra=setting_ui(HassettePart.HOME_ASSISTANT, "Check Home Assistant's certificate")
     )
     """Whether Hassette checks Home Assistant's SSL certificate, which you turn off for a self-signed one."""
 
@@ -215,7 +211,7 @@ class HassetteConfig(ExcludeExtrasMixin, BaseSettings):
         default=30.0,
         gt=0,
         allow_inf_nan=False,
-        json_schema_extra=setting_ui(SettingGroup.HOME_ASSISTANT, "Request time limit", unit="seconds"),
+        json_schema_extra=setting_ui(HassettePart.HOME_ASSISTANT, "Request time limit", unit="seconds"),
     )
     """How long each try of a request to Home Assistant can take.
 
@@ -227,7 +223,7 @@ class HassetteConfig(ExcludeExtrasMixin, BaseSettings):
     token: SecretStr | None = Field(
         default=None,
         validation_alias=AliasChoices("token", "hassette__token", "ha_token", "home_assistant_token"),
-        json_schema_extra=setting_ui(SettingGroup.HOME_ASSISTANT, "Home Assistant token", unset="Not set"),
+        json_schema_extra=setting_ui(HassettePart.HOME_ASSISTANT, "Home Assistant token", unset="Not set"),
     )
     """What Hassette signs in to Home Assistant with.
 
@@ -237,7 +233,7 @@ class HassetteConfig(ExcludeExtrasMixin, BaseSettings):
 
     # only used when constructed outside __init__: a build always supplies config_dir as an init source
     config_dir: Path = Field(
-        default_factory=default_config_dir, json_schema_extra=setting_ui(SettingGroup.HASSETTE, "Config folder")
+        default_factory=default_config_dir, json_schema_extra=setting_ui(HassettePart.HASSETTE, "Config folder")
     )
     """The first folder searched for hassette.toml and .env, and the only one when you set it.
 
@@ -248,56 +244,56 @@ class HassetteConfig(ExcludeExtrasMixin, BaseSettings):
 
     # reads the active ConfigBuild's environment (see hassette.config.build); the live env outside one
     data_dir: Path = Field(
-        default_factory=default_build_data_dir, json_schema_extra=setting_ui(SettingGroup.HASSETTE, "Data folder")
+        default_factory=default_build_data_dir, json_schema_extra=setting_ui(HassettePart.HASSETTE, "Data folder")
     )
     """The folder Hassette keeps its own data in.
 
     Absolute, or relative to the config file that sets it."""
 
     import_dot_env_files: bool = Field(
-        default=True, json_schema_extra=setting_ui(SettingGroup.HASSETTE, "Share .env values with apps")
+        default=True, json_schema_extra=setting_ui(HassettePart.HASSETTE, "Share .env values with apps")
     )
     """Whether the values in your .env files are also set as environment variables your apps can read."""
 
     hassette_event_buffer_size: int = Field(
-        default=1000, json_schema_extra=setting_ui(SettingGroup.EVENTS, "Event queue size")
+        default=1000, json_schema_extra=setting_ui(HassettePart.EVENTS, "Event queue size")
     )
     """How many events can wait to be delivered before whatever sends them has to wait."""
 
     default_store_ttl: int | None = Field(
         default=None,
         json_schema_extra=setting_ui(
-            SettingGroup.HASSETTE, "App data expires after", unit="seconds", unset="Never expires"
+            HassettePart.HASSETTE, "App data expires after", unit="seconds", unset="Never expires"
         ),
     )
     """How long values in an app's store are kept, unless the app says otherwise."""
 
     asyncio_debug_mode: bool = Field(
-        default=False, json_schema_extra=setting_ui(SettingGroup.HASSETTE, "Python asyncio debugging")
+        default=False, json_schema_extra=setting_ui(HassettePart.HASSETTE, "Python asyncio debugging")
     )
     """Whether Python's extra checks for asyncio code are on."""
 
     state_proxy_poll_interval_seconds: int = Field(
-        default=30, json_schema_extra=setting_ui(SettingGroup.HOME_ASSISTANT, "State refresh interval", unit="seconds")
+        default=30, json_schema_extra=setting_ui(HassettePart.HOME_ASSISTANT, "State refresh interval", unit="seconds")
     )
     """How often Hassette reads every entity's state from Home Assistant again."""
 
     bus_excluded_domains: tuple[str, ...] = Field(
-        default_factory=tuple, json_schema_extra=setting_ui(SettingGroup.EVENTS, "Ignored domains", unset="None")
+        default_factory=tuple, json_schema_extra=setting_ui(HassettePart.EVENTS, "Ignored domains", unset="None")
     )
     """Entity domains whose events no handler receives.
 
     Supports glob patterns, such as ``sensor`` or ``media_*``."""
 
     bus_excluded_entities: tuple[str, ...] = Field(
-        default_factory=tuple, json_schema_extra=setting_ui(SettingGroup.EVENTS, "Ignored entities", unset="None")
+        default_factory=tuple, json_schema_extra=setting_ui(HassettePart.EVENTS, "Ignored entities", unset="None")
     )
     """Entities whose events no handler receives.
 
     Takes entity IDs and glob patterns."""
 
     allow_reload_in_prod: bool = Field(
-        default=False, json_schema_extra=setting_ui(SettingGroup.APPS, "Reload apps in production")
+        default=False, json_schema_extra=setting_ui(HassettePart.APPS, "Reload apps in production")
     )
     """Whether apps reload when their files change while dev mode is off.
 
@@ -305,7 +301,7 @@ class HassetteConfig(ExcludeExtrasMixin, BaseSettings):
     """
 
     only_apps: tuple[str, ...] = Field(
-        default_factory=tuple, json_schema_extra=setting_ui(SettingGroup.APPS, "Only run these apps", unset="All apps")
+        default_factory=tuple, json_schema_extra=setting_ui(HassettePart.APPS, "Only run these apps", unset="All apps")
     )
     """The only apps Hassette runs, with every other one left out.
 

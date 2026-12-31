@@ -1,15 +1,14 @@
 /** What Hassette counted about itself, gathered into the rows and bursts the page shows. */
 
 import type { CounterSlice, CounterTotal } from "@/api/endpoints";
-
-import { type Part, PART_NAMES } from "./parts";
+import { findDiagnosticsPart, type HassettePart } from "@/utils/hassette-parts";
 
 /** A counter saves what it counted per 5 minutes, so slices this close together are one burst. */
 const BURST_GAP_SECONDS = 300;
 
 /** One row of Details: the counters that lose the same thing for different reasons, added up. */
 export interface CounterRow {
-  part: Part;
+  part: HassettePart;
   name: string;
   meaning: string;
   kind: CounterTotal["kind"];
@@ -54,7 +53,7 @@ export function counterRows(counters: CounterTotal[], slices: CounterSlice[]): C
   }
 
   // A server newer than this page can name a part it has no section for, and none of the views shows it.
-  const shown = [...byRow.values()].filter(([first]) => PART_NAMES.some((name) => name === first.part));
+  const shown = [...byRow.values()].filter(([first]) => findDiagnosticsPart(first.part));
   return shown.map((group) => {
     const [first] = group;
     const ids = new Set(group.map((counter) => counter.counter));
@@ -77,7 +76,7 @@ export function counterRows(counters: CounterTotal[], slices: CounterSlice[]): C
 export interface Loss {
   firstTs: number;
   lastTs: number;
-  rows: { part: Part; name: string; meaning: string; count: number }[];
+  rows: { part: HassettePart; name: string; meaning: string; count: number }[];
 }
 
 /** The lost records, as stretches of time across every counter, newest first. */

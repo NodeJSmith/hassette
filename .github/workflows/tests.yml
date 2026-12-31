@@ -47,6 +47,8 @@ jobs:
                         - 'noxfile.py'
                         - 'scripts/**'
                         - 'docker/**'
+                        # tests/unit/test_parts.py compares its table with the server's list
+                        - 'docs/pages/web-ui/diagnostics.md'
                         - '.github/workflows/docker-drift-check.yml'
                         - '.github/workflows/docs-inventory-drift.yml'
                         - '.github/workflows/ha-dev-canary.yml'
@@ -131,8 +133,8 @@ jobs:
             - name: Regenerate schemas
               run: uv run python scripts/export_schemas.py
 
-            - name: Check openapi.json and ws-schema.json are up to date
-              run: git diff --exit-code frontend/openapi.json frontend/ws-schema.json
+            - name: Check openapi.json, ws-schema.json and hassette-parts.generated.ts are up to date
+              run: git diff --exit-code frontend/openapi.json frontend/ws-schema.json frontend/src/utils/hassette-parts.generated.ts
 
             - name: Check generated-types.ts is up to date
               run: npm run types && git diff --exit-code -- src/api/generated-types.ts

@@ -2806,10 +2806,10 @@ export interface components {
         };
         /**
          * HassettePart
-         * @description One of the parts Hassette's own services are grouped into, by the name the web UI shows.
+         * @description One of Hassette's parts, by the name the web UI shows. Its services and its settings are grouped by them.
          * @enum {string}
          */
-        HassettePart: "Home Assistant" | "Events and handlers" | "Scheduler" | "App loading" | "History" | "Logs" | "Integration" | "Web UI and API";
+        HassettePart: "Home Assistant" | "Events and handlers" | "Scheduler" | "App loading" | "History" | "Logs" | "Integration" | "Web UI and API" | "Command line" | "Hassette itself";
         /**
          * InstanceDebugCapture
          * @description One instance's debug capture state after a ``PUT .../debug``.
