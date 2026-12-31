@@ -739,9 +739,7 @@ export interface paths {
         };
         /**
          * Get Counter History
-         * @description Return every loss and failure counter with its count and saved time slices for the range.
-         *
-         *     Counts are saved in the background, so the newest can take half a minute to show.
+         * @description Return every loss and failure counter with its count and time slices for the range.
          */
         get: operations["get_counter_history_api_diagnostics_counters_get"];
         put?: never;
@@ -1390,19 +1388,16 @@ export interface components {
             /**
              * @description The app's run that started last, whatever caused it and however it ended. Skipped runs don't count, since they
              *     never ran. Neither does Hassette's own listener behind a ``bus.wait_for``, unless the wait's ``where=`` raised.
-             *     Ignores the grid's window, and leaves out a run that's still
-             *     going, because a run is recorded when it ends. A ``once=True`` handler's runs are deleted when Hassette next
-             *     starts, so this can go back to an older run. ``None`` when the query failed or an older server didn't send
-             *     it.
+             *     Ignores the grid's window, and leaves out a run that's still going, because a run is recorded when it ends.
+             *     ``None`` when the query failed or an older server didn't send it.
              */
             newest_run?: components["schemas"]["AppRunResult"] | null;
             /**
              * @description The app's run that started last among those that made a call or failed. Includes a failed run that made no call,
              *     and a run whose calls were refused, never sent, or only fetched data. A call made through the ``Api`` of another
              *     app or instance doesn't count. Ignores the grid's window, and leaves out a run that's still going, because a run is
-             *     recorded when it ends. A ``once=True`` handler's runs are deleted when Hassette next starts, so this can go back to
-             *     an older run. A run whose call records were deleted or never stored counts as one that made no call. ``None`` when
-             *     the query failed or an older server didn't send it.
+             *     recorded when it ends. A run whose call records were deleted or never stored counts as one that made no call.
+             *     ``None`` when the query failed or an older server didn't send it.
              */
             last_action?: components["schemas"]["AppRunResult"] | null;
             /**
@@ -2171,7 +2166,7 @@ export interface components {
             counters: components["schemas"]["CounterTotal"][];
             /**
              * Slices
-             * @description The saved slices behind the counts, most recent first.
+             * @description The slices behind the counts, most recent first.
              */
             slices: components["schemas"]["CounterSlice"][];
         };
@@ -4129,6 +4124,19 @@ export interface components {
             near_misses: number;
         };
         /**
+         * TimelineLoss
+         * @description Records of one sort that Hassette lost, so the timeline may be missing them.
+         */
+        TimelineLoss: {
+            /**
+             * Name
+             * @description What was lost, as shown to users, such as ``Runs not saved``.
+             */
+            name: string;
+            /** Count */
+            count: number;
+        };
+        /**
          * TimelineNearMiss
          * @description One hour of one reason a listener dropped events (see ``ListenerMiss``).
          */
@@ -4167,13 +4175,18 @@ export interface components {
              */
             next_cursor?: string | null;
             /**
-             * Live Losses
-             * @description Records the running process dropped since it started, by ``stage.reason``, nonzero ones only. Any of them
-             *     may be a row the timeline is missing.
+             * Losses
+             * @description Records Hassette lost in the requested range that the timeline would have listed. Losses aren't counted per
+             *     app, so with an ``app_key`` they may be another app's. ``None`` when they couldn't be read.
              */
-            live_losses: {
-                [key: string]: number;
-            };
+            losses: components["schemas"]["TimelineLoss"][] | null;
+            /**
+             * Removed Before
+             * @description Hassette removed app runs and their calls up to this time, for every app, to stay under
+             *     ``database.max_size_mb``. It removes near misses and its own runs too, which this doesn't say. ``None`` when no app
+             *     runs or calls were removed from the requested range. Not known when ``losses`` is ``None``.
+             */
+            removed_before?: number | null;
             /**
              * Heartbeat Interval Seconds
              * @description The configured ``database.heartbeat_interval_seconds``. An earlier process may have run with another.
@@ -5453,6 +5466,8 @@ export interface operations {
                 /** @description Only records at this level. Without 'author', framework lines below WARNING stay excluded whatever level this asks for; pass author=all to see them. */
                 level?: string | null;
                 since?: number | null;
+                /** @description Only records at or before this time. */
+                until?: number | null;
                 execution_id?: string | null;
                 /** @description Filter log lines by who wrote them. Omit for the default view: app-authored lines plus framework lines at WARNING and above. 'all' returns every line; 'app' or 'framework' returns only that author's lines. */
                 author?: ("app" | "framework" | "all") | null;

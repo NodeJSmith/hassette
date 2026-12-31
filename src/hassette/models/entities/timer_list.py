@@ -14,7 +14,7 @@ class TimerListEntity(BaseEntity[TimerListState, NumericStateValue]):
     @property
     def sync(self) -> "TimerListEntitySyncFacade":
         """Return the typed synchronous facade for this entity."""
-        return self._get_or_create_sync(TimerListEntitySyncFacade)
+        return TimerListEntitySyncFacade(entity=self)
 
     async def create_timer(
         self,

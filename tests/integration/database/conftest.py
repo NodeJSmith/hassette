@@ -52,7 +52,7 @@ async def initialized_fresh_service(fresh_service: DatabaseService) -> AsyncIter
             "INSERT INTO sessions (started_at, last_heartbeat_at, status) VALUES (?, ?, 'running')",
             (now, now),
         )
-        cast("MagicMock", fresh_service.hassette).session_id = cursor.lastrowid
+        set_current_session(fresh_service, cursor.lastrowid)
         await fresh_service.db.commit()
         yield fresh_service
     finally:
@@ -70,11 +70,18 @@ async def initialized_service(service: DatabaseService) -> AsyncIterator[Databas
             "INSERT INTO sessions (started_at, last_heartbeat_at, status) VALUES (?, ?, 'running')",
             (now, now),
         )
-        cast("MagicMock", service.hassette).session_id = cursor.lastrowid
+        set_current_session(service, cursor.lastrowid)
         await service.db.commit()
         yield service
     finally:
         await service.on_shutdown()
+
+
+def set_current_session(service: DatabaseService, session_id: int | None) -> None:
+    """Make ``session_id`` the current session on the service's mock Hassette, through both of its accessors."""
+    hassette = cast("MagicMock", service.hassette)
+    hassette.session_id = session_id
+    hassette.try_session_id.return_value = session_id
 
 
 async def seed_app_executions(db: aiosqlite.Connection, session_id: int, *, age_offset: float = 100) -> None:

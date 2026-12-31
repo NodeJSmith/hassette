@@ -1,9 +1,7 @@
 """TelemetryRepository: write SQL for registration, execution and other telemetry rows."""
 
-import contextlib
 import sqlite3
 import time
-from collections.abc import AsyncIterator
 from logging import getLogger
 from typing import TYPE_CHECKING, Any
 
@@ -11,13 +9,12 @@ import aiosqlite
 from hassette_wire import ScheduleStatus, ScheduleStatusReason
 
 from hassette.config.classes import AppManifest
-from hassette.core.database.sql import SQL_BEGIN, LoggerOwner, safe_rollback
-from hassette.core.database.telemetry.execution_queries import TRIGGER_COLUMNS
-from hassette.core.database.telemetry.helpers import STORAGE_ERRORS
+from hassette.core.database.sql import STORAGE_ERRORS, write_transaction
 from hassette.core.database.telemetry.insert_params import (
     EXECUTION_INSERT_SQL,
     JOB_UPSERT_SQL,
     LISTENER_UPSERT_SQL,
+    TRIGGER_COLUMNS,
     api_write_insert_params,
     blocking_event_insert_params,
     build_insert_sql,
@@ -81,6 +78,7 @@ _LISTENER_MISS_UPSERT_SQL = f"""
         {_LISTENER_MISS_LAST_SET}
 """
 
+# merge_slices() in counter_queries.py combines saved and unsaved slices the same way.
 _COUNTER_SLICE_UPSERT_SQL = """
     INSERT INTO counter_slices (session_id, counter, slice_start, count, first_ts, last_ts)
     VALUES (:session_id, :counter, :slice_start, :count, :first_ts, :last_ts)
@@ -295,8 +293,7 @@ class TelemetryRepository:
         Every listener not in the live ID set gets ``retired_at`` set to the current time, ``once=True``
         or not. Listener rows are never deleted here: the near-miss recorder may still hold misses for a
         listener that hasn't flushed yet, so the database alone can't say whether it has history.
-        Retention deletes a retired listener once its executions and misses age out, and
-        ``SessionManager.cleanup_stale_once_listeners`` deletes a ``once=True`` listener that already ran.
+        Retention deletes a retired listener once its executions and misses age out.
 
         Jobs not in the live ID set are deleted when they have no execution history, and retired when
         they do.
@@ -334,8 +331,10 @@ class TelemetryRepository:
             )
             await db.execute(sql, params)
 
-    async def best_effort_write(self, sql: str, params: dict[str, Any], drop_message: str, *log_args: object) -> None:
-        """Execute and commit one write; a storage failure is logged at WARNING with a traceback and the write dropped.
+    async def best_effort_write(
+        self, sql: str, params: dict[str, Any], lost: PipelineCounter, drop_message: str, *log_args: object
+    ) -> None:
+        """Execute and commit one write; a storage failure is logged at WARNING, counted under ``lost``, and dropped.
 
         The single drop policy for telemetry rows that are not worth failing the caller over. ``drop_message`` and
         ``log_args`` are passed to the logger as a %-format string and its arguments.
@@ -345,6 +344,7 @@ class TelemetryRepository:
             await db.execute(sql, params)
             await db.commit()
         except STORAGE_ERRORS:
+            self._db_service.hassette.pipeline_counters.increment(lost)
             LOGGER.warning(drop_message, *log_args, exc_info=True)
 
     async def insert_blocking_event(self, event: BlockingEvent) -> None:
@@ -363,6 +363,7 @@ class TelemetryRepository:
         await self.best_effort_write(
             build_insert_sql("blocking_events", params),
             params,
+            PipelineCounter.BLOCKING_EVENT_WRITE_DROPPED,
             "Dropped blocking_events row (DB write failed) — tier=%s app=%s primitive=%s",
             event.tier,
             event.app_key,
@@ -379,6 +380,7 @@ class TelemetryRepository:
         await self.best_effort_write(
             build_insert_sql("api_writes", params),
             params,
+            PipelineCounter.API_WRITE_RECORD_DROPPED,
             "Dropped api_writes row (DB write failed) — app=%s kind=%s write=%s",
             row.app_key,
             row.kind,
@@ -414,6 +416,7 @@ class TelemetryRepository:
                 "error_message": error_message,
                 "resolved_ts": resolved_ts,
             },
+            PipelineCounter.API_WRITE_ANSWER_DROPPED,
             "Dropped api_writes outcome update (DB write failed) — write=%s outcome=%s",
             write_id,
             outcome,
@@ -515,6 +518,7 @@ class TelemetryRepository:
         await self.best_effort_write(
             build_insert_sql("lifecycle_events", params),
             params,
+            PipelineCounter.LIFECYCLE_ROWS_DROPPED,
             "Dropped lifecycle_events row (DB write failed) — kind=%s app=%s %s -> %s",
             change.kind,
             change.app_key,
@@ -526,23 +530,6 @@ class TelemetryRepository:
 def listener_miss_params(row: "ListenerMissRow") -> dict[str, object]:
     """The named SQL parameters of one ``listener_misses`` upsert row."""
     return {column: getattr(row, column) for column in _LISTENER_MISS_COLUMNS}
-
-
-@contextlib.asynccontextmanager
-async def write_transaction(db: aiosqlite.Connection, owner: LoggerOwner, context: str) -> AsyncIterator[None]:
-    """Run the body in one explicit transaction: commit on success, roll back and re-raise on any failure.
-
-    The explicit ``BEGIN`` is required because aiosqlite opens connections with ``isolation_level=None``
-    (autocommit): without it each ``execute()`` in the body commits on its own and the rollback is a no-op.
-    A failed rollback is logged through ``safe_rollback`` rather than replacing the original exception.
-    """
-    try:
-        await db.execute(SQL_BEGIN)
-        yield
-        await db.commit()
-    except Exception:  # any failure rolls back, then re-raises to the caller
-        await safe_rollback(db, owner, context)
-        raise
 
 
 def is_fk_violation(exc: sqlite3.IntegrityError) -> bool:

@@ -13,7 +13,7 @@ class ButtonEntity(BaseEntity[ButtonState, StringStateValue]):
     @property
     def sync(self) -> "ButtonEntitySyncFacade":
         """Return the typed synchronous facade for this entity."""
-        return self._get_or_create_sync(ButtonEntitySyncFacade)
+        return ButtonEntitySyncFacade(entity=self)
 
     async def press(self) -> None:
         """Presses a button."""

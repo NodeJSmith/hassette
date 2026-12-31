@@ -1,7 +1,7 @@
 from hassette.models.helpers import UpdateInputBooleanParams
 from hassette.testing import AppTestHarness
 
-from myapp import VacationModeApp
+from my_apps.vacation_mode import VacationModeApp
 
 
 async def test_changes_the_helper_the_app_created():

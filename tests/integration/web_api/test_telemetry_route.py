@@ -3,11 +3,10 @@
 Tests verify:
 - app_jobs enriches DB rows with live heap data when a live match exists
 - app_jobs leaves live fields None when no live match exists
-- app_jobs returns DB rows without enrichment when get_all_jobs() raises (graceful degradation)
 """
 
 from collections.abc import Sequence
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 from hassette_wire import ExecutionMode, JobSummary
@@ -51,7 +50,7 @@ async def get_enriched_job_row(
     live job, one GET, one row back.
     """
     mock_hassette.telemetry_query_service.get_job_summary = AsyncMock(return_value=[db_summary])
-    mock_hassette.scheduler_service.get_all_jobs = AsyncMock(return_value=list(live_jobs))
+    mock_hassette.scheduler_service.get_all_jobs = MagicMock(return_value=list(live_jobs))
 
     rows = await get_json(client, path)
 

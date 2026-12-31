@@ -185,7 +185,7 @@ export const handlers = [
 
   // GET /api/telemetry/status
   http.get("/api/timeline", () =>
-    HttpResponse.json({ entries: [], next_cursor: null, live_losses: {}, heartbeat_interval_seconds: 30 }),
+    HttpResponse.json({ entries: [], next_cursor: null, losses: [], heartbeat_interval_seconds: 30 }),
   ),
 
   http.get("/api/timeline/counts", () => HttpResponse.json({ handlers: [], restarts: 0 })),

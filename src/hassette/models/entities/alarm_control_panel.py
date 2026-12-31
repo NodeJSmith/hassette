@@ -13,7 +13,7 @@ class AlarmControlPanelEntity(BaseEntity[AlarmControlPanelState, StringStateValu
     @property
     def sync(self) -> "AlarmControlPanelEntitySyncFacade":
         """Return the typed synchronous facade for this entity."""
-        return self._get_or_create_sync(AlarmControlPanelEntitySyncFacade)
+        return AlarmControlPanelEntitySyncFacade(entity=self)
 
     async def alarm_disarm(
         self,

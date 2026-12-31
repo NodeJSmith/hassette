@@ -48,4 +48,4 @@ class CounterHistoryResponse(BaseModel):
     counters: list[CounterTotal]
     """Every loss and failure counter, those at zero included."""
     slices: list[CounterSlice]
-    """The saved slices behind the counts, most recent first."""
+    """The slices behind the counts, most recent first."""

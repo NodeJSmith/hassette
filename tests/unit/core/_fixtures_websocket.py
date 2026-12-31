@@ -45,9 +45,8 @@ async def run_cleanup(websocket_service: WebsocketService) -> None:
 
 
 async def cleanup_disconnected(websocket_service: WebsocketService) -> None:
-    """Run ``cleanup()`` on a service with no socket, session, or receive task attached."""
+    """Run ``cleanup()`` on a service with no socket or receive task attached."""
     websocket_service._ws = None
-    websocket_service._session = None
     websocket_service._recv_task = None
     await run_cleanup(websocket_service)
 

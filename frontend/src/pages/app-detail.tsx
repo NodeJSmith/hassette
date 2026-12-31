@@ -46,7 +46,7 @@ import { Activity, type ActivityFilters, isShow } from "./app-detail-activity";
 import type { RunEntry } from "./app-detail-activity-model";
 import { HandlerLines } from "./app-detail-handlers";
 import { AppDetailHeader } from "./app-detail-header";
-import { headlineFor, problemFrom } from "./app-detail-model";
+import { hasLosses, headlineFor, problemFrom } from "./app-detail-model";
 import { isSettled } from "./app-detail-opened-rows";
 import { appState, notWorkingOf, statusText, stoppedReason } from "./app-detail-status";
 
@@ -265,6 +265,8 @@ function AppDetail({ params }: Props) {
       lastRun: latestRunner ?? null,
       stopped: stoppedReason(manifest, state),
       range,
+      removedBefore: failed.data?.removed_before ?? null,
+      mayBeMissing: hasLosses(failed.data?.losses),
     },
     name,
     nowMs,

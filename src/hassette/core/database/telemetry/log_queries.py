@@ -197,6 +197,7 @@ class LogQueriesMixin:
         *,
         limit: int = RECENT_LOGS_DEFAULT_LIMIT,
         since: float | None = None,
+        until: float | None = None,
         app_key: str | None = None,
         level: str | None = None,
         execution_id: str | None = None,
@@ -211,6 +212,7 @@ class LogQueriesMixin:
         clauses, params = log_record_filter_clauses(
             # One execution's lines come from its own index, which a time bound would draw SQLite away from.
             since=since if execution_id is not None else time_floor(since),
+            until=until,
             app_key=app_key,
             levels=None if level is None else [level],
             execution_id=execution_id,

@@ -92,7 +92,7 @@ async def test_scheduler_on_error_from_init_hook_fires(app_cls: type[ErrorHandle
 
     async def run() -> None:
         async with AppTestHarness(app_cls, config=HOOK_APP_CONFIG) as harness:
-            job = await get_job_by_name(harness, "failing_job")
+            job = get_job_by_name(harness, "failing_job")
             assert job.next_run is not None
             await harness.set_time(job.next_run.add(seconds=1))
 

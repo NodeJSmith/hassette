@@ -3,6 +3,7 @@
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { ChevronRight } from "lucide-react";
 import type { ReactNode } from "react";
+import { Link } from "wouter";
 
 import { type AppRun, getTimeline, getTimelineCounts, type TimelineEntry, type TimelineShow } from "@/api/endpoints";
 import { Dot, type DotTone } from "@/components/new-look/dot";
@@ -33,6 +34,7 @@ import {
   type RunEntry,
   type ShownRun,
 } from "./app-detail-activity-model";
+import { hasLosses, removedHistoryText } from "./app-detail-model";
 import { isSettled, useOpenedRows } from "./app-detail-opened-rows";
 import { FailureRepeats, QuickRepeats } from "./app-detail-repeats";
 import { OpenedMiss, OpenedRun } from "./app-detail-run";
@@ -420,7 +422,11 @@ export function Activity({
   for (const entry of handlers) {
     if (entry.routine > 0) routine.set(entry.handler_method, (routine.get(entry.handler_method) ?? 0) + entry.routine);
   }
-  const losses = Object.values(timeline.data?.pages[0]?.live_losses ?? {}).reduce((total, n) => total + n, 0);
+  const losses = timeline.data?.pages[0]?.losses;
+  const removedBefore = timeline.data?.pages[0]?.removed_before ?? null;
+  const removed = removedBefore === null ? null : removedHistoryText(removedBefore, nowMs);
+  const mayBeMissing = hasLosses(losses);
+  const nothingRan = mayBeMissing ? "No runs found in this time range." : "Nothing ran in this time range.";
   const found = rows.some((row) => row.kind !== "note") || (show.includes("restart") && rows.length > 0);
 
   const attributes = watchedAttributes(lines);
@@ -438,7 +444,7 @@ export function Activity({
         {/* Unfiltered, a list of only starts and restarts speaks for itself. */}
         {!found && (!unfiltered || rows.length === 0) && (
           <NothingMatches>
-            {unfiltered ? "Nothing ran in this time range." : "Nothing matches in this time range."}
+            {unfiltered ? (removed ?? nothingRan) : "Nothing matches in this time range."}
           </NothingMatches>
         )}
         {rowsByDay(rows, nowMs).map(([day, dayRows]) => (
@@ -466,6 +472,12 @@ export function Activity({
           >
             {timeline.isFetchingNextPage ? "Loading…" : "Show older"}
           </button>
+        )}
+        {/* The end of the list, where an older run would be. */}
+        {removed && !timeline.hasNextPage && (rows.length > 0 || !unfiltered) && (
+          <p className="mt-3 mb-0 text-[15px] text-[var(--look-ink-dim)]" data-testid="activity-removed">
+            {removed}
+          </p>
         )}
       </>
     );
@@ -524,9 +536,12 @@ export function Activity({
           ))}
         </p>
       )}
-      {losses > 0 && (
-        <p className="mt-0 mb-2.5 text-[15px] text-[var(--look-ink-dim)]">
-          Some records have been lost since Hassette started, so rows may be missing.
+      {mayBeMissing && (
+        <p className="mt-0 mb-2.5 text-[15px] text-[var(--look-ink-dim)]" data-testid="activity-losses">
+          {losses === null
+            ? "Hassette couldn’t check whether any history was lost in this time range, so rows may be missing."
+            : "Some history was lost in this time range, for this app or another, so rows may be missing."}{" "}
+          <Link href="/diagnostics">See Diagnostics</Link>
         </p>
       )}
       {list}

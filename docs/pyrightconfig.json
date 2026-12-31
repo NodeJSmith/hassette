@@ -32,12 +32,12 @@
             "reportMissingImports": "none"
         },
         {
-            // Fictional my_app import for reader context
+            // Fictional my_apps.* import for reader context
             "root": "pages/core-concepts/states/snippets",
             "reportMissingImports": "none"
         },
         {
-            // Fictional myapp import for reader context
+            // Fictional my_apps.* import for reader context
             "root": "pages/core-concepts/api/snippets/managing-helpers",
             "reportMissingImports": "none"
         },

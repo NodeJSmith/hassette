@@ -225,8 +225,8 @@ when a handler runs on every motion event. Timer actions are typically one-off; 
 helper store. The harness derives the domain from the record's class, so no `domain`
 parameter is needed.
 
-The tests below run `VacationModeApp`, the app from [Create](#create). `myapp` stands for the
-module that defines the app. The tests are async, so pytest needs the setup in
+The tests below run `VacationModeApp`, the app from [Create](#create). `my_apps.vacation_mode`
+stands for the module that defines the app. The tests are async, so pytest needs the setup in
 [Write Your First Test](../../testing/index.md#install):
 
 ```python

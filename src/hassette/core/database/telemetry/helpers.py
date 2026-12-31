@@ -2,26 +2,21 @@
 
 import asyncio
 import contextlib
-import sqlite3
 from collections.abc import Coroutine, Mapping, Sequence
 from contextlib import AbstractAsyncContextManager
 from typing import Any, assert_never
 
 import aiosqlite
-from hassette_wire import HandlerRef, QueryAuthor, QuerySourceTier
+from hassette_wire import CausingWrite, ExecutionTrigger, HandlerRef, QueryAuthor, QuerySourceTier
 
 from hassette.bus.bus import WAIT_FOR_HANDLER_METHOD
+from hassette.core.database.telemetry.insert_params import TRIGGER_COLUMNS
 from hassette.types.types import (
     APP_SOURCE_TIER,
     FRAMEWORK_APP_KEY,
     FRAMEWORK_APP_KEY_PREFIX,
     WARNING_AND_ABOVE_LEVEL_NAMES,
 )
-
-# Storage-layer exceptions translated to TelemetryUnavailableError at the read boundary.
-# Named once here so both the execute() chokepoint and the get_all_app_summaries bypass
-# (which runs a manual BEGIN DEFERRED transaction) catch the identical set.
-STORAGE_ERRORS = (sqlite3.Error, OSError, ValueError, TimeoutError)
 
 # SQL literals for the ``executions`` columns the query mixins filter and label on. Each value
 # is pre-quoted (``SQL_KIND_JOB == "'job'"``) so it interpolates straight into f-string SQL.
@@ -40,6 +35,22 @@ SQL_REFUSED_OUTCOMES = "('rejected', 'connection_lost', 'unresolved', 'not_sent'
 The partial index ``idx_aw_refused`` (migration 035) repeats this list, and SQLite stops using it once the two
 differ, so a change here needs a migration that recreates the index; ``test_refused_calls_use_partial_index`` fails
 if they drift.
+"""
+
+CAUSED_BY_SUBQUERY = """(
+    SELECT json_object(
+        'app_key', w.app_key, 'instance_name', w.instance_name, 'execution_id', w.execution_id,
+        'kind', w.kind, 'operation', w.operation
+    )
+    FROM api_writes w
+    WHERE w.context_id = {alias}.trigger_context_id
+    ORDER BY w.sent_ts
+    LIMIT 1
+) AS caused_by"""
+"""The ``caused_by`` column, formatted with ``alias``: the table alias of rows carrying ``trigger_context_id``.
+
+The write whose context the row's event carries: at most one (the earliest sent), so a repeated context id
+never duplicates rows. Uses idx_aw_context. A row with no trigger_context_id reads NULL.
 """
 
 SQL_KIND_HANDLER = "'handler'"
@@ -399,3 +410,12 @@ def counts_as_run(alias: str) -> str:
     when they failed, which means the author's ``where=`` raised.
     """
     return f"(l.handler_method IS NOT '{WAIT_FOR_HANDLER_METHOD}' OR {alias}.status IN {SQL_FAILED_STATUSES})"
+
+
+def trigger_from_row(row: dict[str, Any]) -> ExecutionTrigger:
+    """Build the wire ``ExecutionTrigger`` from a row's ``trigger_*`` columns and its ``caused_by`` JSON object."""
+    caused_by = row.get("caused_by")
+    return ExecutionTrigger(
+        **{field: row[column] for column, field in TRIGGER_COLUMNS.items()},
+        caused_by=CausingWrite.model_validate_json(caused_by) if caused_by is not None else None,
+    )

@@ -665,7 +665,7 @@ class TestDrops:
         rec.recorder.logger = MagicMock()
 
         for _ in range(3):
-            rec.recorder.enqueue(MagicMock())
+            rec.recorder.enqueue(MagicMock(), lost=PipelineCounter.API_WRITE_RECORD_DROPPED)
 
         assert rec.api.hassette.pipeline_counters.get(PipelineCounter.API_WRITE_RECORD_DROPPED) == 3
         rec.recorder.logger.warning.assert_called_once()
@@ -673,7 +673,7 @@ class TestDrops:
     def test_queue_not_live_drops_quietly(self, rec: Recorded) -> None:
         rec.api.hassette.database_service.enqueue = MagicMock(side_effect=WriteQueueUnavailableError("not ready"))
 
-        rec.recorder.enqueue(MagicMock())
+        rec.recorder.enqueue(MagicMock(), lost=PipelineCounter.API_WRITE_RECORD_DROPPED)
 
         assert rec.api.hassette.pipeline_counters.get(PipelineCounter.API_WRITE_RECORD_DROPPED) == 1
 

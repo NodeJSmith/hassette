@@ -44,7 +44,7 @@ to keep its generic `db` fixture name out of the directory-wide namespace.
 - `make_manifest_obj(app_key, **kw)` — `SimpleNamespace` AppManifest stand-in for `AppRegistry` tests; shared by the `test_app_registry*.py` files
 - `make_app_instance(app_key, instance_name=None)` — `SimpleNamespace` App stand-in for `AppRegistry` tests; shared by the same files
 - `stub_refused_attempts(websocket_service, *, failures)` — make `run_connection` raise `ConnectionRefusedError` `failures` times, then return so `serve()` ends; returns the `AsyncMock` (assert `await_count` for the attempt total)
-- `run_cleanup(websocket_service)` — run `WebsocketService.cleanup()` with the parent `Service.cleanup` stubbed out; `cleanup_disconnected(websocket_service)` does the same after detaching `_ws`, `_session`, and `_recv_task`
+- `run_cleanup(websocket_service)` — run `WebsocketService.cleanup()` with the parent `Service.cleanup` stubbed out; `cleanup_disconnected(websocket_service)` does the same after detaching `_ws` and `_recv_task`
 - `HA_CONFIG` — a valid `get_config` reply with core state RUNNING; spread it and override `state` for gate tests
 - `run_core_running_gate(websocket_service)` — run `wait_for_core_running()` against a sleep standing in for the recv task, cancelling and awaiting it afterwards
 - `last_sent_msg_id(websocket_service)` — the `id` of the last frame sent through a `send_json` stubbed with `AsyncMock`; asserts it was awaited, so callers needn't narrow `await_args`

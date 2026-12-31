@@ -103,6 +103,8 @@ UNSAVED_MISSES = CounterSubject(
 )
 UNSAVED_FREEZES = CounterSubject(HassettePart.HISTORY, "Freezes not saved", "The number of freezes may be too low.")
 UNSAVED_LOG_LINES = CounterSubject(HassettePart.LOGS, "Log lines not saved", "Some lines are missing from Logs.")
+TIMELINE_SUBJECTS = frozenset({UNSAVED_RUNS, UNSAVED_CALLS, UNSAVED_CHANGES, UNSAVED_MISSES})
+"""The losses that can leave a row out of the timeline."""
 FREEZES = CounterSubject(
     HassettePart.EVENTS,
     "Freezes",
@@ -187,13 +189,19 @@ class PipelineCounter(Enum):
         "blocking_event_write",
         "dropped",
         CounterKind.LOSS,
-        CounterDescription(UNSAVED_FREEZES, TOO_MANY_WAITING),
+        CounterDescription(UNSAVED_FREEZES, DROPPED_BEFORE_SAVE),
     )
     API_WRITE_RECORD_DROPPED = (
         "api_write_record",
         "dropped",
         CounterKind.LOSS,
         CounterDescription(UNSAVED_CALLS, DROPPED_BEFORE_SAVE),
+    )
+    API_WRITE_ANSWER_DROPPED = (
+        "api_write_answer",
+        "dropped",
+        CounterKind.LOSS,
+        CounterDescription(UNRECORDED_ANSWERS, "The answer was dropped before it was saved"),
     )
     API_WRITE_TRACKING_EVICTED = (
         "api_write_tracking",

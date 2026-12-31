@@ -78,7 +78,7 @@ async def test_dispatch_time_reschedule_next_occurrence_before_run_completes() -
         app = harness.app
         app.run_gate.clear()  # block the job so it overruns
 
-        job = await get_job_by_name(harness, "overrun_job")
+        job = get_job_by_name(harness, "overrun_job")
 
         # Start dispatch without waiting for completion — job will block on gate
         dispatch_task = await dispatch_at_fire_time(harness, job)
@@ -88,7 +88,7 @@ async def test_dispatch_time_reschedule_next_occurrence_before_run_completes() -
 
         # At this point, the job is still running (gate is closed).
         # The next occurrence should already be on the heap.
-        all_queued = await scheduler_service_for(harness).get_all_jobs()
+        all_queued = scheduler_service_for(harness).get_all_jobs()
         assert any(j is job for j in all_queued), "Next occurrence should be on the heap before current run completes"
 
         # Unblock and clean up
@@ -113,7 +113,7 @@ async def test_non_overrunning_job_produces_same_fire_sequence() -> None:
             fire_times.append(date_utils.now())
 
     async with AppTestHarness(_QuickApp, config={"instance_name": "quick_app"}) as harness:
-        job = await get_job_by_name(harness, "quick_job")
+        job = get_job_by_name(harness, "quick_job")
 
         # Fire job at t=0, t=10, t=20 — all complete quickly
         t0 = job.next_run
@@ -122,7 +122,7 @@ async def test_non_overrunning_job_produces_same_fire_sequence() -> None:
         await wait_for(lambda: len(fire_times) == 1, timeout=HANG_GUARD_TIMEOUT_SECONDS, desc="first fire")
 
         # Re-get job after reschedule
-        job2 = await get_job_by_name(harness, "quick_job")
+        job2 = get_job_by_name(harness, "quick_job")
         assert job2.next_run is not None
 
         # Next fire should be ~10s after first fire, not 10s after completion
@@ -186,14 +186,14 @@ async def test_parallel_mode_runs_invocations_concurrently() -> None:
             concurrent_count[0] -= 1
 
     async with AppTestHarness(_ParallelApp, config={"instance_name": "parallel_app"}) as harness:
-        job = await get_job_by_name(harness, "parallel_job")
+        job = get_job_by_name(harness, "parallel_job")
 
         # Dispatch first fire (blocks on gate) — via create_task to allow concurrent
         dispatch1 = await dispatch_at_fire_time(harness, job)
         await wait_for(lambda: concurrent_count[0] == 1, timeout=HANG_GUARD_TIMEOUT_SECONDS, desc="first run started")
 
         # Job should now be running (concurrently); get next occurrence
-        next_job = await get_job_by_name(harness, "parallel_job")
+        next_job = get_job_by_name(harness, "parallel_job")
 
         # Dispatch second (overrunning) occurrence — should run concurrently (not suppress)
         dispatch2 = await dispatch_at_fire_time(harness, next_job)
@@ -266,7 +266,7 @@ async def test_queued_accepted_then_remove_does_not_hang() -> None:
 
     Without pending_done drain: guard.release() drops the queued factory without calling
     run_and_track(); the done-callback is never installed; ``await done`` in
-    run_job_with_guard hangs forever. With the fix, dequeue_job drains pending_done after
+    run_job_with_guard hangs forever. With the fix, remove_job drains pending_done after
     guard.release(), resolving done and letting the dispatch task return promptly.
     """
     first_started = asyncio.Event()
@@ -293,7 +293,7 @@ async def test_queued_accepted_then_remove_does_not_hang() -> None:
         )
 
         # Remove the job while dispatch2 is parked on QUEUED_ACCEPTED.
-        # dequeue_job → guard.release() drops the queued factory → drain_pending_done
+        # remove_job → guard.release() drops the queued factory → drain_pending_done
         # must resolve done so dispatch2 returns promptly (not hang).
         harness.app.scheduler.remove_job(job)
 
@@ -310,10 +310,10 @@ async def test_queued_accepted_then_remove_does_not_hang() -> None:
             await asyncio.wait_for(dispatch1, timeout=HANG_GUARD_TIMEOUT_SECONDS)
 
 
-# a repeated release waits for the run the first release cancelled
+# a repeated release leaves the cancelled run's dispatch open until that run ends
 
 
-async def test_repeated_release_waits_for_the_unwinding_run() -> None:
+async def test_repeated_release_leaves_the_unwinding_runs_dispatch_open() -> None:
     """A second release while the first release's cancelled run still unwinds keeps dispatch parked (#1099).
 
     The second release goes straight to the guard, since ``remove_job`` returns early for a dequeued job.
@@ -329,21 +329,19 @@ async def test_repeated_release_waits_for_the_unwinding_run() -> None:
 
     async with AppTestHarness(_UnwindApp, config={"instance_name": "unwind_app"}) as harness:
         job, dispatch, _next_job = await start_overrun(harness, "unwind_job", probe.started)
-        parked = list(job.pending_done)
-        assert parked, "the running dispatch parks a completion future"
 
         harness.app.scheduler.remove_job(job)
         await asyncio.wait_for(probe.cleanup_started.wait(), timeout=HANG_GUARD_TIMEOUT_SECONDS)
         job.guard.release(job.pending_done)
 
-        assert not any(f.done() for f in parked), "a repeated release resolved dispatch while the run was unwinding"
+        await asyncio.sleep(0)
+        assert not dispatch.done(), "a repeated release ended the dispatch while the run was unwinding"
         assert not probe.cleanup_ran.is_set()
 
         probe.cleanup_gate.set()
-        await asyncio.wait_for(asyncio.gather(*parked), timeout=HANG_GUARD_TIMEOUT_SECONDS)
-        assert probe.cleanup_ran.is_set()
         with contextlib.suppress(asyncio.CancelledError):
             await asyncio.wait_for(dispatch, timeout=HANG_GUARD_TIMEOUT_SECONDS)
+        assert probe.cleanup_ran.is_set()
 
 
 # restart mode cancels in-flight and starts fresh

@@ -112,7 +112,7 @@ $ hassette app
 - `last_action`: the most recent run that failed, or that made a service call or another change (such as firing an event or setting a state), even if the call was refused or never sent. Reading states or history doesn't count, and neither does a call made through another app's `self.api`. It's often older than `newest_run`, because many runs end up doing nothing.
 - `refused_calls`: how many calls Home Assistant rejected, or that got no answer or were never sent. It also holds the latest one, with its error, and the names of the instances that made them.
 
-`newest_run` and `last_action` go back as far as the [kept history](../core-concepts/database-telemetry.md), and never show a run that's still going. Runs of a `once=True` handler are deleted the next time Hassette starts, so after a restart either one can go back to an older run. Each holds `{"run": null}` when the app has no such run on record.
+`newest_run` and `last_action` go back as far as the [kept history](../core-concepts/database-telemetry.md), and never show a run that's still going. Each holds `{"run": null}` when the app has no such run on record.
 
 A part is `null` when the server couldn't compute it. Where the table shows a value from that part, the cell is blank rather than `0`, and a one-line warning on stderr names the missing parts. `newest_run`, `last_action` and `refused_calls` are also `null`, with no warning, when the server is older than the CLI and doesn't send them yet.
 
@@ -238,7 +238,7 @@ $ hassette app health bus_handler_app
 Health counts every run in the window, including runs of handlers and jobs removed since. `hassette dashboard` uses the same rule, so the two agree unless `--instance` or `--since` narrows `app health`.
 
 ??? note "Runs that drop out of health"
-    Health reads stored executions. Retention deletes old ones, and a restart deletes the previous session's `once=True` listeners along with their executions, so those runs stop counting.
+    Health reads stored executions. Retention deletes old ones, so those runs stop counting.
 
 `--instance` and `--since` scope the metrics window:
 
@@ -422,17 +422,27 @@ A line logged with an exception shows the exception's type and message, such as 
 
 By default, the list holds app-authored lines plus Hassette's own lines at `WARNING` and above. `--author all` adds the rest of Hassette's lines. The Author column marks Hassette's lines `framework`. `--author app` and `--author framework` show only one side.
 
-`--level error` shows only lines at that exact level, not that level and above. The level is case-insensitive, and an unknown level exits with the server's error. Hassette's own lines below `WARNING` stay hidden under `--level` too, so `--level info --author all` is needed to see its `INFO` lines.
+`--level error` shows only lines at that exact level, not that level and above. The level is case-insensitive, and an unknown level exits with the server's error. Hassette's own lines below `WARNING` stay hidden under `--level` too, so add `--author framework` or `--author all` to see its `INFO` lines.
 
-`--instance` is not supported on this command; the CLI exits with a usage error if provided. `--app` filters by app key.
+`--around` shows what was logged around a past moment, with the time of each line. It takes the same times as [`hassette timeline`](#hassette-timeline), so the two can be read side by side:
+
+```bash
+hassette log --around 2026-05-22T05:00:00                      # 15 minutes either side of 5 AM
+hassette log --around 2026-05-22T05:00:00 --window 1m --app porch
+```
+
+The list is newest first here too. If the window holds more lines than `--limit`, the oldest are left out and the command says where the list starts.
 
 ### Flags
 
 | Flag                   | Description                              |
 | ---------------------- | ---------------------------------------- |
 | `--app <key>`          | Filters to log entries from this app.    |
-| `--since <duration>`   | Time window filter.                      |
-| `--limit <n>`          | Maximum number of entries to return.     |
+| `--instance <name>`    | With `--app`, only this instance.        |
+| `--since <duration>`   | Time window filter. Can't be combined with `--around` or `--window`. |
+| `--around <time>`      | The moment to look around, in the [`--since` formats](#--since-format). |
+| `--window <duration>`  | How far either side of `--around` to look (15 minutes by default), or how far back from now without it. An older server that can't end a list at a past moment gets an error. |
+| `--limit <n>`          | Maximum number of entries to return. Defaults to 100, or with `--around` or `--window` to 2000, the most the server returns. |
 | `--author <author>`    | Filters by `app`, `framework`, or `all`. |
 | `--level <level>`      | Shows only lines at this level.          |
 | `--json`               | Outputs as JSON.                         |
@@ -522,7 +532,7 @@ hassette timeline --around 2026-05-22T05:00:00             # 15 minutes either s
 hassette timeline --around 2h --window 5m --app porch      # around two hours ago, one app
 ```
 
-A process that ended without stopping (a crash, a kill or a power loss) is shown at its last heartbeat. The crash itself came up to one [`database.heartbeat_interval_seconds`](../core-concepts/configuration/index.md) later, and the command says so. It also says when the running Hassette has dropped records since it started, and when older rows in the range didn't fit.
+A process that ended without stopping (a crash, a kill or a power loss) is shown at its last heartbeat. The crash itself came up to one [`database.heartbeat_interval_seconds`](../core-concepts/configuration/index.md) later, and the command says so. It also says when records in the range were lost or removed to stay under the size limit, and when older rows didn't fit. A run that failed, timed out or had a call refused ends with its execution ID, for [`hassette execution`](#hassette-execution).
 
 ### Flags
 
@@ -532,8 +542,8 @@ A process that ended without stopping (a crash, a kill or a power loss) is shown
 | `--window <duration>` | How far either side of `--around` to look, or how far back from now without it: `30s`, `15m` (the default), `2h`, `1d` or `1w`. |
 | `--app <key>`         | Only this app, with its near misses and writes. |
 | `--instance <name>`   | With `--app`, only this instance. |
-| `--limit <n>`         | The most rows to list, newest kept. Defaults to 500, the most the server returns. |
-| `--json`              | Outputs the response as JSON: `entries` (newest first), `next_cursor`, `live_losses` and `heartbeat_interval_seconds`. |
+| `--limit <n>`         | The most rows to list, newest kept. Defaults to 5000, which is also the most. When rows are left out, the command says where the list starts. |
+| `--json`              | Outputs the response as JSON: `entries` (newest first), `next_cursor`, `losses` (what was lost in the range, or `null` when that couldn't be read), `removed_before` (how far back the [size limit](../core-concepts/database-telemetry.md#how-retention-works) removed runs and calls, when that reaches into the range) and `heartbeat_interval_seconds`. |
 
 **API endpoint:** `GET /api/timeline`. It also filters by entry type, handler, result and search text, and pages with `cursor`; `GET /api/timeline/counts` totals each handler's runs by result.
 
@@ -596,10 +606,12 @@ These flags appear across multiple commands.
 
 | Flag                   | Format                       | Commands                                                     | Description                                                                                                                                 |
 | ---------------------- | ---------------------------- | ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| `--app <key>`          | string                       | `listener`, `job`, `log`, `blocking`                         | Filters results to a specific app key.                                                                                                      |
-| `--instance <name>`    | string                       | `listener`, `job`, `blocking`, `app health`, `app activity`, `app start`, `app stop`, `app reload`, `app debug` | Filters to (read commands) or targets (action commands) a specific app instance by name. Requires `--app` for `listener`/`job`/`blocking`; requires the positional `<key>` for all `app` subcommands.         |
+| `--app <key>`          | string                       | `listener`, `job`, `log`, `timeline`, `blocking`             | Filters results to a specific app key.                                                                                                      |
+| `--instance <name>`    | string                       | `listener`, `job`, `log`, `timeline`, `blocking`, `app health`, `app activity`, `app start`, `app stop`, `app reload`, `app debug` | Filters to (read commands) or targets (action commands) a specific app instance by name. Requires `--app` for `listener`/`job`/`log`/`timeline`/`blocking`; requires the positional `<key>` for all `app` subcommands.         |
 | `--since <duration>`   | relative or absolute         | `listener`, `job`, `log`, `blocking`, `app health`, `app activity` | Time window for filtering. See [`--since` format](#--since-format).                                                                         |
-| `--limit <n>`          | integer                      | `log`, `execution`, `app activity`, per-ID commands          | Maximum number of records to return.                                                                                                        |
+| `--limit <n>`          | integer                      | `log`, `timeline`, `execution`, `app activity`, per-ID commands | Maximum number of records to return.                                                                                                        |
+| `--around <time>`      | relative or absolute         | `log`, `timeline`                                            | The moment to look around. |
+| `--window <duration>`  | relative                     | `log`, `timeline`                                            | How far either side of `--around` to look (15 minutes by default), or how far back from now without it. |
 | `--source-tier <tier>` | `app`, `framework`, or `all` | `listener`, `job`, `app health`                              | Filters by source tier. `app` returns user automation records. `framework` returns internal Hassette component records. `all` returns both. |
 | `--author <author>`    | `app`, `framework`, or `all` | `log`, `execution`                                           | Filters log lines by who wrote them. `app` returns lines from app code. `framework` returns lines Hassette wrote. `all` returns both. Omitted, it returns app lines plus framework lines at WARNING and above. |
 | `--json`               | n/a                          | all commands                                                 | Outputs as JSON. See [Output Modes](configuration.md#output-modes).                                                                         |

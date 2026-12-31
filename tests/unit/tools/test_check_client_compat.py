@@ -284,7 +284,7 @@ async def test_main_passes_generated_fixtures_and_names_a_broken_one(
 ) -> None:
     fixtures = tmp_path / "fixtures"
     release_types = as_released(release_response_types(json.loads(HEAD_OPENAPI.read_text())))
-    generated = await generate(["healthy"], release_types, tmp_path)
+    generated = await generate(["healthy", "degraded"], release_types, tmp_path)
     write_fixtures(fixtures, generated, f"v{version('hassette-client')}")
     elsewhere = tmp_path / "elsewhere"
 
