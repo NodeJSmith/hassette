@@ -6,7 +6,6 @@ import time
 import traceback
 import typing
 from collections.abc import Awaitable, Callable, Coroutine
-from contextvars import Token
 from dataclasses import asdict, fields
 from typing import ClassVar
 
@@ -16,13 +15,13 @@ from hassette_wire import ExecutionStatus, LogLevel, ScheduleStatus, ScheduleSta
 
 from hassette.bus.error_context import BusErrorContext
 from hassette.commands import ExecuteJob, InvokeHandler
-from hassette.context import CURRENT_EXECUTION_ID, use
+from hassette.context import CURRENT_EXECUTION, CURRENT_EXECUTION_ID, use
 from hassette.core import execution_pipeline, execution_record_builder
 from hassette.core.block_io_guard import MonkeypatchEvent
 from hassette.core.database.service import DatabaseService
 from hassette.core.database.telemetry.repository import TelemetryRepository
 from hassette.core.database.write_queue import build_queue_unavailable_error
-from hassette.core.execution_context import ExecutionContext, ExecutionMarker
+from hassette.core.execution_context import ExecutionContext, ExecutionMarker, ExecutionTokens
 from hassette.core.execution_pipeline import RetryableBatch, count_flush_timeout_drops
 from hassette.core.execution_record import ExecutionRecord
 from hassette.core.hook_runs import HOOK_RUN
@@ -111,12 +110,11 @@ class CommandExecutor(Service):
         self.unowned_warn_pacer = WarnPacer()
         self._timeout_warn_timestamps = {}
         self.clock = time.monotonic
-        self.current_execution: ExecutionMarker | None = None
-        """Thread-visible marker of the execution currently on the loop thread, or None when idle.
+        self.bound_executions = 0
+        """How many handler and job executions are running.
 
-        Read by the off-loop blocking-IO watchdog (Tier 1) to attribute a loop freeze to the app
-        that caused it. Published via atomic attribute assignment in ``bind_execution_context`` and
-        cleared in ``unbind_execution_context``.
+        The blocking-IO watchdog reads it from its own thread, to report a freeze no app caused only while a handler
+        or job is running, whether or not it was waiting on the loop. Only the event loop changes it.
         """
 
     @property
@@ -353,47 +351,36 @@ class CommandExecutor(Service):
         """Enqueue a record, dropping and logging if the queue is full. Delegates to execution_pipeline."""
         execution_pipeline.enqueue_record(self, record)
 
-    def bind_execution_context(self, context: ExecutionContext) -> tuple[str, Token[str | None]]:
-        """Set CURRENT_EXECUTION_ID and bind structlog context vars for the duration of an execution."""
+    def bind_execution_context(self, context: ExecutionContext) -> tuple[str, ExecutionTokens]:
+        """Make ``context`` the current execution, for logs, API-write records and blocking-call attribution.
+
+        Returns the new execution's ID and the tokens ``unbind_execution_context`` needs.
+        """
         execution_id = str(uuid_utils.uuid7())
-        token = CURRENT_EXECUTION_ID.set(execution_id)
-        structlog.contextvars.bind_contextvars(**asdict(context))
-        # Capture the owning task identity so a cross-thread reader can confirm this marker
-        # names the task actually frozen on the loop, not a displaced one. This runs inside an
-        # execute_handler/execute_job task in production; guard the no-running-loop case so a
-        # direct synchronous call (tests) does not raise.
-        try:
-            current_task = asyncio.current_task()
-        except RuntimeError:
-            current_task = None
-        # Publish the thread-visible marker last, as a single atomic assignment, so the off-loop
-        # watchdog reads a fully-formed snapshot of the execution now holding the loop thread.
-        self.current_execution = ExecutionMarker(
+        marker = ExecutionMarker(
             app_key=context.app_key,
             instance_name=context.instance_name,
             execution_id=execution_id,
-            started_at=time.monotonic(),
-            task_id=id(current_task) if current_task is not None else None,
             listener_id=context.listener_id,
             job_id=context.job_id,
         )
-        return execution_id, token
+        tokens = ExecutionTokens(
+            execution_id=CURRENT_EXECUTION_ID.set(execution_id), marker=CURRENT_EXECUTION.set(marker)
+        )
+        structlog.contextvars.bind_contextvars(**asdict(context))
+        self.bound_executions += 1
+        return execution_id, tokens
 
-    def unbind_execution_context(self, token: Token[str | None]) -> None:
-        """Clear the execution marker and reset the ContextVar/structlog binding on exit.
-
-        Paired with ``bind_execution_context``. Clearing the marker first (to ``None`` = idle) is
-        deliberate: the off-loop watchdog reads only ``current_execution``, so a clear-first order
-        means it can never attribute a stale execution once this returns. ``CURRENT_EXECUTION_ID``
-        is thread-local, so its reset order relative to the marker is invisible to other threads.
-        """
-        self.current_execution = None
-        CURRENT_EXECUTION_ID.reset(token)
+    def unbind_execution_context(self, tokens: ExecutionTokens) -> None:
+        """Undo ``bind_execution_context`` when the execution ends."""
+        self.bound_executions -= 1
+        CURRENT_EXECUTION.reset(tokens.marker)
+        CURRENT_EXECUTION_ID.reset(tokens.execution_id)
         structlog.contextvars.unbind_contextvars(*(field.name for field in fields(ExecutionContext)))
 
     async def execute_handler(self, cmd: InvokeHandler) -> None:
         """Execute a listener handler invocation and queue the result record."""
-        execution_id, token = self.bind_execution_context(
+        execution_id, tokens = self.bind_execution_context(
             ExecutionContext(
                 app_key=cmd.listener.identity.app_key,
                 instance_name=cmd.listener.identity.instance_name,
@@ -419,11 +406,11 @@ class CommandExecutor(Service):
                 spawn_name="executor:bus_error_handler",
             )
         finally:
-            self.unbind_execution_context(token)
+            self.unbind_execution_context(tokens)
 
     async def execute_job(self, cmd: ExecuteJob) -> None:
         """Execute a scheduled job and queue the result record."""
-        execution_id, token = self.bind_execution_context(
+        execution_id, tokens = self.bind_execution_context(
             ExecutionContext(
                 app_key=cmd.job.app_key,
                 instance_name=cmd.job.instance_name,
@@ -450,7 +437,7 @@ class CommandExecutor(Service):
                 spawn_name="executor:scheduler_error_handler",
             )
         finally:
-            self.unbind_execution_context(token)
+            self.unbind_execution_context(tokens)
 
     def handle_failed_result(
         self,

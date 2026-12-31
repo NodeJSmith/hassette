@@ -94,13 +94,13 @@ LAYERS: dict[str, tuple[tuple[str, ...], ...]] = {
     # Each file sits on the lowest layer its imports allow, except the group just below ``core``: those are
     # wired up only by ``core`` or the server, so nothing else in ``core/`` should import them.
     "hassette.core": (
+        ("execution_context",),
         (
             "block_io_guard",
             "dispatch_tracker",
             "duration_hold_adapters",
             "event_filter",
             "event_stream_service",
-            "execution_context",
             "execution_record",
             "ha_core_config",
             "hook_runs",

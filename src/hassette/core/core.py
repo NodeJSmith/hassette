@@ -326,7 +326,7 @@ class Hassette(HassetteAccessorsMixin, Resource):
         loop_thread_id = threading.get_ident()
 
         # Install Tier 1 loop-responsiveness watchdog after the loop thread id is captured.
-        # Gated on watchdog_enabled (default True); the executor provides marker attribution.
+        # Gated on watchdog_enabled (default True); the executor says whether a stall no app caused is recorded.
         if self.config.blocking_io.watchdog_enabled:
             loop = self.loop
             self._loop_watchdog = LoopWatchdog(

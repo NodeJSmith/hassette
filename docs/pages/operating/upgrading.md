@@ -156,6 +156,16 @@ A function you pass for `entity_id`, or any other condition such as `C.IsOrConta
 
 [Identity Extractors](../core-concepts/bus/dependency-injection.md#identity-extractors) covers the three annotations.
 
+## Blocking Calls Are Credited to the App That Made Them
+
+This applies when upgrading from 0.72 or earlier. A blocking call was credited to an app only while its handler or job was the last one to have started. If another ran while yours was waiting, a later blocking call was often recorded against no app, and a freeze it caused might not be recorded at all. Calls in lifecycle hooks such as `on_initialize`, and in tasks your code started, were never credited. All of these now name the app.
+
+- **More findings per app:** `hassette blocking` and the Diagnostics page may show more freezes for an app, including some that weren't recorded before.
+- **`blocking_io_behavior`** now covers those calls too. An app set to `"ignore"` no longer gets warnings or records for them. If the global `blocking_io.behavior` is `"ignore"` and an app sets `"warn"` or `"error"`, that app now gets warnings it used to miss.
+- **Fewer warnings for a one-off freeze:** the first freeze from a line of an app's code logs at DEBUG, and a repeat warns. A freeze with no app warned every time.
+
+See [Blocking-Call Detection](../core-concepts/blocking-io-detection.md).
+
 ## Blocking Findings Say "handler", Not "listener"
 
 This applies when upgrading from 0.72 or earlier, to code that reads blocking findings from the web API, `hassette blocking --json` or `hassette-client`. Nothing changes for apps.
