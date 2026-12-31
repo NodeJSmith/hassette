@@ -13,7 +13,7 @@ class AutomationEntity(BaseEntity[AutomationState, BoolStateValue]):
     @property
     def sync(self) -> "AutomationEntitySyncFacade":
         """Return the typed synchronous facade for this entity."""
-        return self._get_or_create_sync(AutomationEntitySyncFacade)
+        return AutomationEntitySyncFacade(entity=self)
 
     async def turn_on(self) -> None:
         """Enables an automation."""

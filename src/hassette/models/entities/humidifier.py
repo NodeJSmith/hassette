@@ -13,7 +13,7 @@ class HumidifierEntity(BaseEntity[HumidifierState, BoolStateValue]):
     @property
     def sync(self) -> "HumidifierEntitySyncFacade":
         """Return the typed synchronous facade for this entity."""
-        return self._get_or_create_sync(HumidifierEntitySyncFacade)
+        return HumidifierEntitySyncFacade(entity=self)
 
     async def set_mode(
         self,

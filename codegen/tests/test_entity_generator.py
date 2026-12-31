@@ -200,8 +200,7 @@ class TestEntityWrapperGenerator:
     def test_sync_property_override_emitted(self) -> None:
         output = generate_wrapper_or_fail(_fan_turn_off_domain())
         assert 'def sync(self) -> "FanEntitySyncFacade":' in output
-        # Caching is delegated to the base helper; no per-file construction or cast.
-        assert "self._get_or_create_sync(FanEntitySyncFacade)" in output
+        assert "return FanEntitySyncFacade(entity=self)" in output
         assert "cast(" not in output
 
     def test_facade_methods_match_async_signatures(self) -> None:

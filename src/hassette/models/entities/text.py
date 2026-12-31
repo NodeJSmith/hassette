@@ -13,7 +13,7 @@ class TextEntity(BaseEntity[TextState, StringStateValue]):
     @property
     def sync(self) -> "TextEntitySyncFacade":
         """Return the typed synchronous facade for this entity."""
-        return self._get_or_create_sync(TextEntitySyncFacade)
+        return TextEntitySyncFacade(entity=self)
 
     async def set_value(
         self,
