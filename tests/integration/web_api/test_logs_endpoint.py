@@ -207,6 +207,12 @@ async def get_recent_logs_forwarded_kwargs(
     return dict(get_log_records.await_args.kwargs)
 
 
+async def test_recent_logs_can_end_at_a_past_moment(client: "AsyncClient", mock_hassette: MagicMock) -> None:
+    kwargs = await get_recent_logs_forwarded_kwargs(client, mock_hassette, "?since=1&until=2")
+
+    assert (kwargs["since"], kwargs["until"]) == (1.0, 2.0)
+
+
 class TestLogPageAndCounts:
     async def test_page_forwards_filters_and_returns_the_envelope(
         self, client: "AsyncClient", mock_hassette: MagicMock

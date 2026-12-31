@@ -496,15 +496,22 @@ Usage: hassette log [OPTIONS] [ARGS]
 Show recent log entries.
 
 ╭─ Parameters ─────────────────────────────────────────────────────────────────────────────────────╮
-│ APP --app        Filter by app key.                                                              │
-│ SINCE --since    Filter by time. Accepts relative (1h, 7d, 30m, 2w, 30s) or absolute             │
-│                  (2026-05-22, 2026-05-22T14:00:00) timestamps. Naive timestamps use local time.  │
-│ LIMIT --limit    Maximum number of results to return.                                            │
-│ AUTHOR --author  Filter log lines by who wrote them: 'app', 'framework', or 'all'. Omit for app  │
-│                  lines plus framework lines at WARNING and above. [choices: app, framework, all] │
-│ LEVEL --level    Show only log lines at this level (DEBUG, INFO, WARNING, ERROR, CRITICAL;       │
-│                  case-insensitive). Exact match, not a minimum. Hassette's own lines below       │
-│                  WARNING stay hidden unless --author is 'all'.                                   │
+│ APP --app            Filter by app key.                                                          │
+│ INSTANCE --instance  Filter by app instance name. Requires --app.                                │
+│ SINCE --since        Filter by time. Accepts relative (1h, 7d, 30m, 2w, 30s) or absolute         │
+│                      (2026-05-22, 2026-05-22T14:00:00) timestamps. Naive timestamps use local    │
+│                      time.                                                                       │
+│ AROUND --around      The moment to look around: a timestamp (2026-05-22T14:00:00, local time) or │
+│                      how long ago (2h). Omit to look back from now.                              │
+│ WINDOW --window      How far either side of --around to look, or how far back from now without   │
+│                      it, such as 30s, 15m (the default) or 2h.                                   │
+│ LIMIT --limit        Maximum number of results to return.                                        │
+│ AUTHOR --author      Filter log lines by who wrote them: 'app', 'framework', or 'all'. Omit for  │
+│                      app lines plus framework lines at WARNING and above. [choices: app,         │
+│                      framework, all]                                                             │
+│ LEVEL --level        Show only log lines at this level (DEBUG, INFO, WARNING, ERROR, CRITICAL;   │
+│                      case-insensitive). Exact match, not a minimum. Hassette's own lines below   │
+│                      WARNING stay hidden unless --author is 'all'.                               │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
 ╭─ Global Options ─────────────────────────────────────────────────────────────────────────────────╮
 │ --config-dir PATH             Directory to read hassette.toml and .env from, and the default     │

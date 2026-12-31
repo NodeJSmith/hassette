@@ -110,6 +110,7 @@ CALLS: dict[str, list[Callable[[HassetteClient], Awaitable[Any]]]] = {
             instance_name="instance_0",
             level="INFO",
             since=1.0,
+            until=2.0,
             execution_id="exec-1",
             author="all",
         )

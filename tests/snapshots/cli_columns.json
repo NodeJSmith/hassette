@@ -555,6 +555,57 @@
         "overflow": "ellipsis"
       }
     ],
+    "AROUND_LOG_COLUMNS": [
+      {
+        "field": "timestamp",
+        "formatter": "fmt_date_clock",
+        "header": "When",
+        "max_width": null,
+        "overflow": "ellipsis"
+      },
+      {
+        "field": "level",
+        "formatter": null,
+        "header": "Level",
+        "max_width": null,
+        "overflow": "ellipsis"
+      },
+      {
+        "field": "author",
+        "formatter": "fmt_log_author",
+        "header": "Author",
+        "max_width": null,
+        "overflow": "ellipsis"
+      },
+      {
+        "field": "app_key",
+        "formatter": null,
+        "header": "App",
+        "max_width": null,
+        "overflow": "ellipsis"
+      },
+      {
+        "field": "instance_name",
+        "formatter": null,
+        "header": "Instance",
+        "max_width": null,
+        "overflow": "ellipsis"
+      },
+      {
+        "field": "func_name",
+        "formatter": null,
+        "header": "Function",
+        "max_width": null,
+        "overflow": "ellipsis"
+      },
+      {
+        "field": "message",
+        "formatter": null,
+        "header": "Message",
+        "max_width": null,
+        "overflow": "fold"
+      }
+    ],
     "EXECUTION_LOG_COLUMNS": [
       {
         "field": "timestamp",

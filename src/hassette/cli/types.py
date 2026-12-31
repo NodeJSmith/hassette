@@ -12,6 +12,9 @@ from hassette.const.misc import SECONDS_PER_DAY, SECONDS_PER_HOUR, SECONDS_PER_M
 
 _RELATIVE_EXAMPLES = "1h, 7d, 30m, 2w, 30s"
 
+DEFAULT_WINDOW_SECONDS = 15 * SECONDS_PER_MINUTE
+"""``--window`` when it's left out."""
+
 SINCE_HELP = (
     f"Filter by time. Accepts relative ({_RELATIVE_EXAMPLES}) or absolute "
     "(2026-05-22, 2026-05-22T14:00:00) timestamps. Naive timestamps use local time."
@@ -126,9 +129,6 @@ InstanceArg = Annotated[
     ),
 ]
 
-# Hidden: log entries have no server-side instance filter; this flag only turns `--instance` into a usage error.
-LogInstanceArg = Annotated[str | None, Parameter(name=["--instance"], show=False)]
-
 # Action commands take a positional key and no `--app`, so `--instance` doesn't require `--app`.
 InstanceActionArg = Annotated[
     str | None,
@@ -175,3 +175,16 @@ WindowArg = Annotated[
         "15m (the default) or 2h.",
     ),
 ]
+
+
+def window_bounds(around: float | None, window: int | None) -> tuple[float, float | None]:
+    """The ``since`` and ``until`` for ``--around`` and ``--window``; ``until`` is ``None`` without ``--around``."""
+    reach = DEFAULT_WINDOW_SECONDS if window is None else window
+    if around is None:
+        return now_epoch() - reach, None
+    return around - reach, around + reach
+
+
+def left_out_hint(*, can_raise_limit: bool) -> str:
+    """How to see what a limit cut from a window."""
+    return f"{'Raise --limit, narrow' if can_raise_limit else 'Narrow'} --window or filter with --app."

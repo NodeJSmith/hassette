@@ -132,7 +132,7 @@ class TestGetLogRecordsFilters:
         assert results[0]["message"] == "err"
         assert results[0]["level"] == "ERROR"
 
-    async def test_filter_by_since(self, db: DbFixture, query_service: TelemetryQueryService) -> None:
+    async def test_filter_by_time(self, db: DbFixture, query_service: TelemetryQueryService) -> None:
         db_svc, _ = db
         old_ts = 1_000_000.0
         new_ts = 2_000_000.0
@@ -143,6 +143,9 @@ class TestGetLogRecordsFilters:
 
         assert len(results) == 1
         assert results[0]["message"] == "new"
+
+        before = await query_service.get_log_records(until=1_500_000.0)
+        assert [row["message"] for row in before] == ["old"]
 
     async def test_filter_by_app_key(self, db: DbFixture, query_service: TelemetryQueryService) -> None:
         db_svc, _ = db
