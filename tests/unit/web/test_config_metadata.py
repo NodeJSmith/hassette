@@ -40,7 +40,7 @@ class TestEverySettingIsPresented:
     """What the Config page needs from each setting, checked so a new one can't arrive without it."""
 
     def test_every_setting_has_a_group_and_a_name(self) -> None:
-        groups = {name.value for name in PARTS}
+        groups = {key.value for key in PARTS}
         missing = [
             key
             for key, node in _served_settings().items()
@@ -69,7 +69,7 @@ class TestEverySettingIsPresented:
 
     def test_the_parts_that_hold_settings_are_the_ones_described_as_holding_them(self) -> None:
         used = {node["ui"]["group"] for node in _served_settings().values()}
-        assert used == {name.value for name, part in PARTS.items() if part.settings_about is not None}
+        assert used == {key.value for key, part in PARTS.items() if part.settings_about is not None}
 
 
 class _AnnotatedModel(BaseModel):

@@ -5,14 +5,14 @@ import type { HeadlineTone } from "@/components/new-look/headline";
 import type { ConnectionStatus } from "@/state/store";
 import { clockTime } from "@/utils/day-time";
 import { nameList } from "@/utils/format";
-import { DIAGNOSTICS_PARTS, type HassettePart, ifBroken } from "@/utils/hassette-parts";
+import { DIAGNOSTICS_PARTS, ifBroken, type PartName } from "@/utils/hassette-parts";
 
 import type { CounterRow } from "./counters-model";
 import { countedText, timesText } from "./words";
 
 export interface Service {
   name: string;
-  part: HassettePart;
+  part: PartName;
   status: ResourceStatus;
   error: string | null;
   /** What the service last said about itself, such as why it can't connect. */
@@ -22,7 +22,7 @@ export interface Service {
 export type Level = "good" | "warn" | "bad";
 
 export interface PartHealth {
-  part: HassettePart;
+  part: PartName;
   level: Level;
   /** The word or two at the end of the row. */
   status: string;
@@ -78,7 +78,7 @@ function serviceLevel(status: ResourceStatus): Level {
   return BROKEN.has(status) ? "bad" : "warn";
 }
 
-function partHealth(part: HassettePart, does: string, input: HealthInput): PartHealth {
+function partHealth(part: PartName, does: string, input: HealthInput): PartHealth {
   const own = input.services.filter((service) => service.part === part);
   const services = own.map((service) => ({ name: service.name, level: serviceLevel(service.status) }));
   const failed = own.find((service) => BROKEN.has(service.status));

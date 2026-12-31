@@ -34,7 +34,7 @@ from .conftest import RunAsync, record_throughput
 PRODUCTION_DATABASE_CONFIG = DatabaseConfig()
 """Production batch settings: every ``DatabaseConfig`` field at its shipped default.
 
-The settings that shape a write here are ``record_queue_max`` (CommandExecutor queue
+The settings that shape a write here are ``execution_queue_max`` (CommandExecutor queue
 bound), ``write_queue_max`` (DatabaseService queue bound) and ``write_submit_timeout_seconds``;
 the batch size itself is ``execution_pipeline._BATCH_DRAIN_CAP``, which has no config knob.
 """
@@ -45,7 +45,7 @@ PRODUCTION_BATCH_SIZE = execution_pipeline._BATCH_DRAIN_CAP
 RECORDS_PER_ROUND = 5 * PRODUCTION_BATCH_SIZE
 """Records written per timed round: five full batches.
 
-Kept below ``record_queue_max`` times ``command_executor_capacity_warn_threshold``
+Kept below ``execution_queue_max`` times ``command_executor_capacity_warn_threshold``
 (750 at the defaults), so enqueueing a round never drops records or logs capacity warnings.
 """
 
@@ -101,7 +101,7 @@ def telemetry_writer(run_async: RunAsync, tmp_path: Path) -> Iterator[TelemetryW
         return db_service, executor, listener_id
 
     db_service, executor, listener_id = run_async(build())
-    assert executor.record_queue.maxsize == PRODUCTION_DATABASE_CONFIG.record_queue_max
+    assert executor.execution_queue.maxsize == PRODUCTION_DATABASE_CONFIG.execution_queue_max
     try:
         yield TelemetryWriter(executor=executor, session_id=executor.hassette.try_session_id(), listener_id=listener_id)
     finally:
@@ -127,7 +127,7 @@ def test_telemetry_write_throughput(
     async def write_round(records: list[ExecutionRecord]) -> None:
         for record in records:
             execution_pipeline.enqueue_record(executor, record)
-        while not executor.record_queue.empty():
+        while not executor.execution_queue.empty():
             await execution_pipeline.drain_and_persist(executor)
 
     benchmark.pedantic(lambda records: run_async(write_round(records)), setup=setup, rounds=ROUNDS, iterations=1)

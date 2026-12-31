@@ -51,7 +51,7 @@ from hassette.testing import make_test_config
 from hassette.types.enums import BlockingIOBehavior
 from tests.support.helpers import (
     DB_HASSETTE_DATABASE_MAX_SIZE_MB,
-    DB_HASSETTE_RECORD_QUEUE_MAX,
+    DB_HASSETTE_EXECUTION_QUEUE_MAX,
     DB_HASSETTE_SHUTDOWN_TIMEOUT_SECONDS,
 )
 from tests.support.registration_rows import drain_db_writes
@@ -88,7 +88,7 @@ def _make_ignore_hassette(premigrated_db_path: Path) -> MagicMock:
     config = make_test_config(
         data_dir=premigrated_db_path.parent,
         database={
-            "record_queue_max": DB_HASSETTE_RECORD_QUEUE_MAX,
+            "execution_queue_max": DB_HASSETTE_EXECUTION_QUEUE_MAX,
             "max_size_mb": DB_HASSETTE_DATABASE_MAX_SIZE_MB,
         },
         lifecycle={"shutdown_timeout_seconds": DB_HASSETTE_SHUTDOWN_TIMEOUT_SECONDS},

@@ -15,13 +15,13 @@ const setting = (group: string, label: string, extra: Record<string, unknown> = 
 const CONFIG_SCHEMA = {
   type: "object",
   properties: {
-    base_url: setting("Home Assistant", "Address", { description: "Where Hassette finds Home Assistant." }),
-    token: setting("Home Assistant", "Access token", { ui: { unset: "Not set" } }),
+    base_url: setting("home_assistant", "Address", { description: "Where Hassette finds Home Assistant." }),
+    token: setting("home_assistant", "Access token", { ui: { unset: "Not set" } }),
     database: {
       type: "object",
-      properties: { retention_days: setting("History", "Keep history for", { ui: { unit: "days" } }) },
+      properties: { retention_days: setting("history", "Keep history for", { ui: { unit: "days" } }) },
     },
-    web_api: { type: "object", properties: { port: setting("Web UI and API", "Port") } },
+    web_api: { type: "object", properties: { port: setting("web", "Port") } },
   },
 };
 

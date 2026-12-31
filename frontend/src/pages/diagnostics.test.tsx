@@ -15,8 +15,8 @@ import { OUTAGE_MIN_SECONDS, OUTAGE_SHOWN_SECONDS } from "../utils/outage";
 import { DiagnosticsPage } from "./diagnostics";
 
 const SERVICES = [
-  createServiceInfo({ name: "DatabaseService", part: "History" }),
-  createServiceInfo({ name: "FileWatcherService", part: "App loading" }),
+  createServiceInfo({ name: "DatabaseService", part: "history" }),
+  createServiceInfo({ name: "FileWatcherService", part: "apps" }),
 ];
 
 const withStatus = () =>
@@ -32,7 +32,7 @@ const withCounts = (count = 0) =>
         counters: [
           {
             counter: "lines",
-            part: "Logs",
+            part: "logs",
             name: "Log lines not saved",
             meaning: "Logs doesn't show these lines.",
             reason: "Too many lines were waiting in memory",
@@ -255,7 +255,7 @@ describe("DiagnosticsPage", () => {
             services: [
               createServiceInfo({
                 name: "FileWatcherService",
-                part: "App loading",
+                part: "apps",
                 status: "failed",
                 error: "inotify watch limit reached",
               }),

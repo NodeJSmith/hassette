@@ -1,14 +1,14 @@
 /** What Hassette counted about itself, gathered into the rows and bursts the page shows. */
 
 import type { CounterSlice, CounterTotal } from "@/api/endpoints";
-import { findDiagnosticsPart, type HassettePart } from "@/utils/hassette-parts";
+import { findDiagnosticsPartById, type PartName } from "@/utils/hassette-parts";
 
 /** A counter saves what it counted per 5 minutes, so slices this close together are one burst. */
 const BURST_GAP_SECONDS = 300;
 
 /** One row of Details: the counters that lose the same thing for different reasons, added up. */
 export interface CounterRow {
-  part: HassettePart;
+  part: PartName;
   name: string;
   meaning: string;
   kind: CounterTotal["kind"];
@@ -52,14 +52,15 @@ export function counterRows(counters: CounterTotal[], slices: CounterSlice[]): C
     byRow.set(key, [...(byRow.get(key) ?? []), counter]);
   }
 
-  // A server newer than this page can name a part it has no section for, and none of the views shows it.
-  const shown = [...byRow.values()].filter(([first]) => findDiagnosticsPart(first.part));
-  return shown.map((group) => {
+  return [...byRow.values()].flatMap((group) => {
     const [first] = group;
+    const part = findDiagnosticsPartById(first.part)?.name;
+    // A server newer than this page can name a part it has no section for, and none of the views shows it.
+    if (!part) return [];
     const ids = new Set(group.map((counter) => counter.counter));
     const own = slices.filter((slice) => ids.has(slice.counter)).map(toBurst);
     return {
-      part: first.part,
+      part,
       name: first.name,
       meaning: first.meaning,
       kind: first.kind,
@@ -76,7 +77,7 @@ export function counterRows(counters: CounterTotal[], slices: CounterSlice[]): C
 export interface Loss {
   firstTs: number;
   lastTs: number;
-  rows: { part: HassettePart; name: string; meaning: string; count: number }[];
+  rows: { part: PartName; name: string; meaning: string; count: number }[];
 }
 
 /** The lost records, as stretches of time across every counter, newest first. */

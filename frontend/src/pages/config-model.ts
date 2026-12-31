@@ -2,7 +2,7 @@
 
 import type { ConfigRecord, SchemaNode, UiHints } from "../api/config-view-types";
 import type { SystemConfig } from "../api/endpoints";
-import { HASSETTE_PARTS, type HassettePart } from "../utils/hassette-parts";
+import { HASSETTE_PARTS, type PartName } from "../utils/hassette-parts";
 import { allowedValues, NOT_SET_TEXT, sameValue, valueText } from "../utils/setting-value";
 
 export type SettingSource = SystemConfig["config_sources"][string];
@@ -11,7 +11,7 @@ export type PendingSetting = SystemConfig["pending_restart"][number];
 export interface Setting {
   /** The official name, as in `hassette.toml`: `logging.log_level`. */
   key: string;
-  group: HassettePart;
+  group: PartName;
   label: string;
   /** The one-sentence description: the first paragraph of the field's docstring. */
   about: string;
@@ -61,8 +61,8 @@ function* leaves(
   }
 }
 
-function toPart(group: string | undefined): HassettePart {
-  return HASSETTE_PARTS.find(({ name }) => name === group)?.name ?? "Hassette itself";
+function toPart(group: string | undefined): PartName {
+  return HASSETTE_PARTS.find(({ id }) => id === group)?.name ?? "Hassette itself";
 }
 
 /** The default to show under a changed value. That it wasn't set says nothing the reader needs. */

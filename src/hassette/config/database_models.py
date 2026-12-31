@@ -68,10 +68,13 @@ class DatabaseConfig(ExcludeExtrasMixin, BaseModel):
     Fire-and-forget writes are dropped while a queue is at capacity; awaited and never-drop writes join past it.
     """
 
-    record_queue_max: int = Field(
+    execution_queue_max: int = Field(
         default=1000, ge=1, json_schema_extra=setting_ui(HassettePart.HISTORY, "Run record queue")
     )
-    """How many run records can wait to be saved before new ones are dropped."""
+    """How many run records can wait to be saved before new ones are dropped.
+
+    It doesn't limit how many handlers and jobs run.
+    """
 
     heartbeat_interval_seconds: int = Field(
         default=30, ge=10, json_schema_extra=setting_ui(HassettePart.HISTORY, "Database check interval", unit="seconds")

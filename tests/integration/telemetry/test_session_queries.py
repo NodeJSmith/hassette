@@ -15,7 +15,7 @@ from hassette.exceptions import DatabaseUnavailableError
 from tests.support.factories import make_query_service
 from tests.support.helpers import (
     DB_HASSETTE_DATABASE_MAX_SIZE_MB,
-    DB_HASSETTE_RECORD_QUEUE_MAX,
+    DB_HASSETTE_EXECUTION_QUEUE_MAX,
     DB_HASSETTE_SHUTDOWN_TIMEOUT_SECONDS,
 )
 from tests.support.mock_hassette import make_mock_hassette
@@ -40,7 +40,7 @@ class TestReadTimeout:
             data_dir=premigrated_db_path.parent,
             set_ready=False,
             database={
-                "record_queue_max": DB_HASSETTE_RECORD_QUEUE_MAX,
+                "execution_queue_max": DB_HASSETTE_EXECUTION_QUEUE_MAX,
                 "max_size_mb": DB_HASSETTE_DATABASE_MAX_SIZE_MB,
                 "read_timeout_seconds": SHORT_READ_TIMEOUT_SECONDS,
             },
