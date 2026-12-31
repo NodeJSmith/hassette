@@ -112,7 +112,7 @@ class HandlerInvoker:
     """Completion futures of triggers that haven't started yet, for non-parallel modes.
 
     Each ``run_with_mode`` call (single/restart/queued) parks its outer dispatch task on a future. It
-    leaves this set when the handler starts, and that invocation's task resolves it. A queued trigger has
+    leaves this set once the invocation's task exists, and that task resolves it. A queued trigger has
     no such task until drain time, so its future would hang forever if the listener is released first.
     ``release_guard`` resolves what is left here so those dispatch tasks unwind and the bus's
     ``DispatchTracker`` settles."""
@@ -289,7 +289,7 @@ class HandlerInvoker:
     def release_guard(self) -> None:
         """Release the execution-mode guard: cancel the in-flight task and drop queued triggers.
 
-        Called when a listener is cancelled so no event/listener/app references leak. Dropped triggers'
+        Called when a listener is cancelled so no event/listener/app references leak. Queued triggers'
         dispatch tasks end at once and the cancelled run's ends once it has unwound, so the bus's
         ``DispatchTracker`` settles.
         """

@@ -92,7 +92,7 @@ class TestTriggerJobEndpoint:
         response = await post_trigger(client, mock_hassette, job=make_registered_job(trigger=None))
 
         assert response.status_code == 202
-        mock_hassette.scheduler_service.dequeue_job.assert_not_called()
+        mock_hassette.scheduler_service.remove_job.assert_not_called()
 
     async def test_submits_through_submit_job_regardless_of_guard_state(
         self, client: "AsyncClient", mock_hassette: MagicMock

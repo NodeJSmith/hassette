@@ -270,8 +270,9 @@ class ExecutionModeGuard:
         it lives in its owner's ``TaskBucket``, whose task-cancel stage settles it at shutdown.
 
         ``pending_done`` holds the completion futures of triggers that haven't started. None of them will
-        now, so their dispatches end at once. The cancelled run's own dispatch ends when that run has finished
-        unwinding, however many times the guard is released.
+        now, so a queued trigger's dispatch ends at once. The cancelled run's own dispatch ends when that run
+        has finished unwinding, however many times the guard is released, and so does the dispatch of a
+        ``restart`` trigger that was waiting for it.
 
         A run that is already being cancelled, such as one a restart is waiting on, isn't cancelled again, so a
         second cancellation can't cut its cleanup short. A handler that swallows its cancellation therefore keeps
@@ -289,7 +290,7 @@ class ExecutionModeGuard:
         running (#2650). For an async callback the caller is the tracked task itself; for a sync
         callback it is a facade task, recognized through ``CURRENT_INVOCATION``. Any other tracked
         run is cancelled as in ``release()``, unless it is already being cancelled. As in ``release()``,
-        dropped triggers' dispatches end at once and the run's own dispatch ends when the run does.
+        queued triggers' dispatches end at once and the run's own dispatch ends when the run does.
         """
         task = self.detach()
         if (

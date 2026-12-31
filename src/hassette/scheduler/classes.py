@@ -326,7 +326,7 @@ class Job:
     """Completion futures of triggers that haven't started yet, for non-parallel modes.
 
     Each ``run_job_with_guard`` call for single/restart/queued parks the outer dispatch task on a
-    future. It leaves this set when the invocation starts, and that invocation's task resolves it. A
+    future. It leaves this set once the invocation's task exists, and that task resolves it. A
     queued trigger has no such task until drain time, so its future would hang forever if the job is
     removed first. ``SchedulerService.remove_job`` passes the set to ``job.guard.release()``, which
     resolves what is left so those dispatch tasks unwind.

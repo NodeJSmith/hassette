@@ -266,7 +266,7 @@ async def test_queued_accepted_then_remove_does_not_hang() -> None:
 
     Without pending_done drain: guard.release() drops the queued factory without calling
     run_and_track(); the done-callback is never installed; ``await done`` in
-    run_job_with_guard hangs forever. With the fix, dequeue_job drains pending_done after
+    run_job_with_guard hangs forever. With the fix, remove_job drains pending_done after
     guard.release(), resolving done and letting the dispatch task return promptly.
     """
     first_started = asyncio.Event()
@@ -293,7 +293,7 @@ async def test_queued_accepted_then_remove_does_not_hang() -> None:
         )
 
         # Remove the job while dispatch2 is parked on QUEUED_ACCEPTED.
-        # dequeue_job → guard.release() drops the queued factory → drain_pending_done
+        # remove_job → guard.release() drops the queued factory → drain_pending_done
         # must resolve done so dispatch2 returns promptly (not hang).
         harness.app.scheduler.remove_job(job)
 
@@ -310,10 +310,10 @@ async def test_queued_accepted_then_remove_does_not_hang() -> None:
             await asyncio.wait_for(dispatch1, timeout=HANG_GUARD_TIMEOUT_SECONDS)
 
 
-# a repeated release waits for the run the first release cancelled
+# a repeated release leaves the cancelled run's dispatch open until that run ends
 
 
-async def test_repeated_release_waits_for_the_unwinding_run() -> None:
+async def test_repeated_release_leaves_the_unwinding_runs_dispatch_open() -> None:
     """A second release while the first release's cancelled run still unwinds keeps dispatch parked (#1099).
 
     The second release goes straight to the guard, since ``remove_job`` returns early for a dequeued job.

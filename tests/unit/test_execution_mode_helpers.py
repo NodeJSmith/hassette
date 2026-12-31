@@ -466,7 +466,7 @@ class TestRunThroughGuard:
         detached.cancel()
         drain_pending_done(pending_done)
 
-        # Both futures should now be resolved; second_task should complete.
+        # The drain ends the queued trigger's dispatch; the cancelled run's own task ends the other.
         assert primed.queued_task is not None
         await asyncio.wait_for(primed.queued_task, timeout=HANG_GUARD_TIMEOUT_SECONDS)
         await asyncio.wait_for(primed.running_task, timeout=HANG_GUARD_TIMEOUT_SECONDS)

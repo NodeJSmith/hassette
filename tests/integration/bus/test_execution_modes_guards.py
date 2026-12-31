@@ -508,7 +508,7 @@ async def test_queued_trigger_pending_done_resolved_on_release(
     record.release_first.set()
 
 
-async def test_repeated_release_waits_for_the_unwinding_run(
+async def test_repeated_release_leaves_the_unwinding_runs_dispatch_open(
     bus_harness: "tuple[HassetteHarness, Hassette, Bus]",
 ) -> None:
     """A second release while the first release's cancelled handler still unwinds keeps dispatch parked (#1099).
