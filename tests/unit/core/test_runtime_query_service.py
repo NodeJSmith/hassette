@@ -97,7 +97,7 @@ def mock_hassette():
     hassette._app_handler.registry.get_full_snapshot = Mock(return_value=AppFullSnapshot())
 
     # Mock scheduler service
-    hassette._scheduler_service.get_all_jobs = AsyncMock(return_value=[])
+    hassette._scheduler_service.get_all_jobs = Mock(return_value=[])
 
     return hassette
 

@@ -78,7 +78,7 @@ async def test_dispatch_time_reschedule_next_occurrence_before_run_completes() -
         app = harness.app
         app.run_gate.clear()  # block the job so it overruns
 
-        job = await get_job_by_name(harness, "overrun_job")
+        job = get_job_by_name(harness, "overrun_job")
 
         # Start dispatch without waiting for completion — job will block on gate
         dispatch_task = await dispatch_at_fire_time(harness, job)
@@ -88,7 +88,7 @@ async def test_dispatch_time_reschedule_next_occurrence_before_run_completes() -
 
         # At this point, the job is still running (gate is closed).
         # The next occurrence should already be on the heap.
-        all_queued = await scheduler_service_for(harness).get_all_jobs()
+        all_queued = scheduler_service_for(harness).get_all_jobs()
         assert any(j is job for j in all_queued), "Next occurrence should be on the heap before current run completes"
 
         # Unblock and clean up
@@ -113,7 +113,7 @@ async def test_non_overrunning_job_produces_same_fire_sequence() -> None:
             fire_times.append(date_utils.now())
 
     async with AppTestHarness(_QuickApp, config={"instance_name": "quick_app"}) as harness:
-        job = await get_job_by_name(harness, "quick_job")
+        job = get_job_by_name(harness, "quick_job")
 
         # Fire job at t=0, t=10, t=20 — all complete quickly
         t0 = job.next_run
@@ -122,7 +122,7 @@ async def test_non_overrunning_job_produces_same_fire_sequence() -> None:
         await wait_for(lambda: len(fire_times) == 1, timeout=HANG_GUARD_TIMEOUT_SECONDS, desc="first fire")
 
         # Re-get job after reschedule
-        job2 = await get_job_by_name(harness, "quick_job")
+        job2 = get_job_by_name(harness, "quick_job")
         assert job2.next_run is not None
 
         # Next fire should be ~10s after first fire, not 10s after completion
@@ -186,14 +186,14 @@ async def test_parallel_mode_runs_invocations_concurrently() -> None:
             concurrent_count[0] -= 1
 
     async with AppTestHarness(_ParallelApp, config={"instance_name": "parallel_app"}) as harness:
-        job = await get_job_by_name(harness, "parallel_job")
+        job = get_job_by_name(harness, "parallel_job")
 
         # Dispatch first fire (blocks on gate) — via create_task to allow concurrent
         dispatch1 = await dispatch_at_fire_time(harness, job)
         await wait_for(lambda: concurrent_count[0] == 1, timeout=HANG_GUARD_TIMEOUT_SECONDS, desc="first run started")
 
         # Job should now be running (concurrently); get next occurrence
-        next_job = await get_job_by_name(harness, "parallel_job")
+        next_job = get_job_by_name(harness, "parallel_job")
 
         # Dispatch second (overrunning) occurrence — should run concurrently (not suppress)
         dispatch2 = await dispatch_at_fire_time(harness, next_job)

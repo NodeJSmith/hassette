@@ -25,6 +25,7 @@ from hassette.resources.service import Service
 from hassette.resources.shutdown_deadline import clamp_to_shutdown_deadline
 from hassette.utils.aiosqlite_utils import (
     SQLITE_BUSY_TIMEOUT_MS,
+    SQLITE_BUSY_TIMEOUT_SECONDS,
     close_connection_pair,
     connect_daemon,
     delete_db_files,
@@ -180,7 +181,7 @@ class DatabaseService(DatabaseRetentionMixin, DatabaseSizeFailsafeMixin, Service
         Raises:
             sqlite3.Error: The file is missing, unreadable or not a database.
         """
-        conn = await connect_daemon(read_only_uri(self._db_path), uri=True, timeout=SQLITE_BUSY_TIMEOUT_MS / 1000)
+        conn = await connect_daemon(read_only_uri(self._db_path), uri=True, timeout=SQLITE_BUSY_TIMEOUT_SECONDS)
         try:
             async with conn.execute("SELECT 1 FROM executions LIMIT 1") as cursor:
                 await cursor.fetchone()

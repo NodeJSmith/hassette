@@ -72,7 +72,7 @@ async def test_job_replaces_itself_from_own_callback(mode: str) -> None:
         replacement = next(j for j in app.scheduler.list_jobs() if j.name == "hold")
         assert replacement is not original, "the job should have been replaced by a fresh registration"
         assert original._dequeued, "the old registration should be removed"
-        assert replacement in await scheduler_service.get_all_jobs(), "the replacement should be on the heap"
+        assert replacement in scheduler_service.get_all_jobs(), "the replacement should be on the heap"
 
         assert replacement.next_run is not None
         second_count = await asyncio.wait_for(
@@ -144,7 +144,7 @@ async def test_replacing_a_running_job_from_outside_cancels_its_run() -> None:
     """A replace issued from anywhere but the job's own run cancels the replaced job's in-flight run."""
     async with AppTestHarness(_ReplacedWhileRunningApp, config={"instance_name": "replaced_running_app"}) as harness:
         app = harness.app
-        original = await get_job_by_name(harness, "blocking")
+        original = get_job_by_name(harness, "blocking")
         dispatch = await dispatch_at_fire_time(harness, original)
         await asyncio.wait_for(app.probe.started.wait(), timeout=HANG_GUARD_TIMEOUT_SECONDS)
 

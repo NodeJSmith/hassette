@@ -62,7 +62,7 @@ from hassette.web.dependencies import (
 from hassette.web.errors import app_not_found, problem_responses
 from hassette.web.mappers import app_activity_stats_from, app_summary_from
 from hassette.web.telemetry_helpers import build_app_health
-from hassette.web.utils import enrich_jobs_with_live_data, listener_summaries
+from hassette.web.utils import enrich_jobs_with_live, listener_summaries
 
 LOGGER = getLogger(__name__)
 
@@ -199,7 +199,7 @@ async def app_jobs(
     ``db_id``. If the telemetry DB can't be read, the route answers ``telemetry_unavailable``.
     """
     db_jobs = list(await telemetry.get_job_summary(app_key=app_key, **filters.query_kwargs()))
-    return await enrich_jobs_with_live_data(db_jobs, scheduler_service)
+    return enrich_jobs_with_live(db_jobs, scheduler_service.get_all_jobs())
 
 
 @router.get(

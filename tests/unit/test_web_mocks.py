@@ -147,10 +147,10 @@ class TestBusSchedulerDatabase:
 
     async def test_scheduler_jobs_override(self):
         jobs = [object()]
-        assert await create_hassette_stub(scheduler_jobs=jobs).scheduler_service.get_all_jobs() == jobs
+        assert create_hassette_stub(scheduler_jobs=jobs).scheduler_service.get_all_jobs() == jobs
 
     async def test_database_submit_returns_empty(self):
         assert await create_hassette_stub().database_service.submit() == []
 
     async def test_scheduler_jobs_default_empty(self):
-        assert await create_hassette_stub().scheduler_service.get_all_jobs() == []
+        assert create_hassette_stub().scheduler_service.get_all_jobs() == []
