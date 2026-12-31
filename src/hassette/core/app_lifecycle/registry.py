@@ -244,10 +244,11 @@ class AppRegistry:
     def app_status(self, app_key: str, manifest: "AppManifest | None" = None) -> AppStatus:
         """The app-level rollup of ``app_key``'s status, the one rule every snapshot and ``StatusChange`` uses.
 
-        The first match wins: DISABLED, BLOCKED, DEGRADED (a failed instance and any live one), FAILED (failed, none
-        live), STARTING (any NOT_STARTED or STARTING), STOPPING (any STOPPING), RUNNING, then STOPPED (nothing
-        tracked). A flagged instance is stored as FAILED, so it counts as failed. Without a manifest (an app removed
-        from config) only the DISABLED and BLOCKED checks are skipped, so a removed app still stopping reads STOPPING.
+        The first match wins: DISABLED (off in the config, nothing tracked), BLOCKED, DEGRADED (a failed instance and
+        any live one), FAILED (failed, none live), STARTING (any NOT_STARTED or STARTING), STOPPING (any STOPPING),
+        RUNNING, then STOPPED (nothing tracked). A flagged instance is stored as FAILED, so it counts as failed.
+        Without a manifest (an app removed from config) only the DISABLED and BLOCKED checks are skipped, so a removed
+        app still stopping reads STOPPING.
 
         ``manifest`` defaults to the loaded manifest for ``app_key``.
         """
@@ -255,7 +256,7 @@ class AppRegistry:
         if manifest is None:
             manifest = self._manifests.get(app_key)
         if manifest is not None:
-            if not manifest.enabled:
+            if not manifest.enabled and not entries:
                 return AppStatus.DISABLED
             if app_key in self._blocked_apps:
                 return AppStatus.BLOCKED
@@ -401,7 +402,7 @@ class AppRegistry:
     def is_blocked(self, app_key: str) -> bool:
         """Whether ``app_key`` is currently blocked (e.g. excluded by the ``--app`` filter).
 
-        The filter beats every hand-made start. A disabled app outside it counts too, although its status stays
+        The filter beats every hand-made start. A disabled app outside it counts too, although its status is
         DISABLED, so starting one by hand can't get around the filter.
         """
         return app_key in self._blocked_apps or bool(self._only_apps and app_key not in self._only_apps)

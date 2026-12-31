@@ -164,7 +164,7 @@ export function useWebSocket(): void {
             break;
 
           case "apps_changed":
-            // Signal-only message (no payload) — a full app load/reload pass completed.
+            // Signal-only message (no payload): the apps config changed, or an app was started, stopped or reloaded.
             // Refetch every manifest-backed query instead of trusting whatever's cached.
             void queryClient.invalidateQueries({ queryKey: queryKeys.manifests() });
             void queryClient.invalidateQueries({ queryKey: queryKeys.manifest.prefix() });
@@ -175,6 +175,9 @@ export function useWebSocket(): void {
             // A reloaded app can register different handlers and jobs.
             void queryClient.invalidateQueries({ queryKey: queryKeys.listenersForJump() });
             void queryClient.invalidateQueries({ queryKey: queryKeys.jobsForJump() });
+            void queryClient.invalidateQueries({ queryKey: queryKeys.appListeners.all() });
+            void queryClient.invalidateQueries({ queryKey: queryKeys.appJobs.all() });
+            void queryClient.invalidateQueries({ queryKey: queryKeys.lastRuns.all() });
             break;
 
           case "config_read":

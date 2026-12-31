@@ -107,7 +107,15 @@ This applies when upgrading from 0.72 or earlier. An edited file is now loaded a
 
 ## Reload Leaves Stopped Apps Stopped
 
-This applies when upgrading from 0.72 or earlier. **Reload**, `hassette app reload <key>`, the web API's reload endpoints and `app_handler.reload_app()` used to start an app or instance you had stopped. They now leave it stopped and say so. A script that stops an app and reloads it to bring it back needs `hassette app start`, `POST /api/apps/{key}/start` or `start_app()` instead. See [How Long a Stop Lasts](../web-ui/manage-apps.md#how-long-a-stop-lasts).
+This applies when upgrading from 0.72 or earlier. **Reload**, `hassette app reload <key>`, the web API's reload endpoints and `app_handler.reload_app()` used to start a stopped app or instance: one you had stopped, or one that never started, as with `autostart = false`. They now leave it stopped. So does the reload button in Home Assistant. A failed one is still tried again. A script or automation that reloads an app to start it needs `hassette app start`, `POST /api/apps/{key}/start`, `start_app()` or, in Home Assistant, `switch.turn_on` instead. See [How Long a Stop Lasts](../web-ui/manage-apps.md#how-long-a-stop-lasts).
+
+## A Disabled App You Started Shows What It Is Doing
+
+This applies when upgrading from 0.72 or earlier. An app with `enabled = false` used to report `disabled` even while instances you had started by hand were running or had failed. It now reports `running`, `failed` or whatever it is doing, and `disabled` only when none of its instances is running or failed. This changes `status` in `GET /api/apps`, `hassette app --json` and the app's status sensor in Home Assistant. While such an app runs or has failed, its switch and reload button in Home Assistant work too. A script that looks for `disabled` to mean "turned off in the config" should read the app's `enabled` field from the web API or `hassette app --json`. The Home Assistant sensor has no attribute for it.
+
+## Starting, Stopping or Reloading an App Sends `app_load_completed`
+
+This applies when upgrading from 0.72 or earlier. Hassette used to send `hassette.event.app_load_completed` at startup and after a config or code change. It now also sends it after any start, stop or reload that changed an app. A handler you registered on that topic runs more often.
 
 ## Service Call Listeners Match Lists of Entities
 

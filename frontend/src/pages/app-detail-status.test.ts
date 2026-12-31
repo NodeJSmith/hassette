@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { TimelineEntry } from "../api/endpoints";
 import { appStatusKey } from "../state/store";
 import { createAppSummary, createInstance } from "../test/factories";
-import { appState, notWorkingOf, statusText } from "./app-detail-status";
+import { appState, notWorkingOf, statusText, stoppedReason } from "./app-detail-status";
 
 const NOW_MS = new Date(2026, 11, 29, 16, 16).getTime();
 const LIVE = { apps: {}, instances: {} };
@@ -32,6 +32,36 @@ describe("statusText", () => {
 
   it("claims no start time when none is on record", () => {
     expect(text([])).toBe("Running");
+  });
+});
+
+describe("statusText of several instances", () => {
+  it("says where a disabled app that was started by hand is turned off", () => {
+    const instances = ["a", "b"].map((instance_name) => createInstance({ instance_name, status: "running" }));
+    const off = createAppSummary({ enabled: false, status: "running", instances });
+    expect(statusText(off, appState(off, undefined, LIVE), [], NOW_MS)).toBe(
+      "All 2 running. Turned off in the config.",
+    );
+  });
+});
+
+describe("stoppedReason", () => {
+  const off = (status: "disabled" | "running" | "failed") =>
+    createAppSummary({
+      enabled: false,
+      status,
+      instances:
+        status === "disabled" ? [] : ["a", "b"].map((instance_name) => createInstance({ instance_name, status })),
+    });
+
+  it("says a disabled app is turned off", () => {
+    expect(stoppedReason(off("disabled"), appState(off("disabled"), undefined, LIVE))).toBe(
+      "Turned off in the config.",
+    );
+  });
+
+  it.each(["running", "failed"] as const)("gives no reason for a disabled app that is %s", (status) => {
+    expect(stoppedReason(off(status), appState(off(status), undefined, LIVE))).toBeNull();
   });
 });
 

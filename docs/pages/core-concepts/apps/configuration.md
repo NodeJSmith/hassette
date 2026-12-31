@@ -20,7 +20,7 @@ The app key (`presence` here) also names the app's [store directory](../store/in
 
 Every configured app needs an `instance_name`, including blocks with `enabled = false` or `autostart = false`. A block without one fails at config load.
 
-`enabled` and `autostart` are orthogonal. An app with `enabled = true` and `autostart = false` is registered and appears in the apps list, but Hassette does not start it at boot or on live config reload. It remains idle until started on demand via the UI or `POST /api/apps/{app_key}/start`. Once started, it stays running, and a live reload restarts it like any other app. Setting `autostart = false` on a running app doesn't stop it. An instance added to an `autostart = false` app starts on its own only when the whole app was started or reloaded by hand. Otherwise it waits to be started, even while its siblings run.
+`enabled` and `autostart` are orthogonal. An app with `enabled = true` and `autostart = false` is registered and appears in the apps list, but Hassette does not start it at boot or on live config reload. It remains idle until started on demand via the UI or `POST /api/apps/{app_key}/start`. Once started, it stays running, and a live reload restarts it like any other app. Setting `autostart = false` on a running app doesn't stop it. An instance added to an `autostart = false` app starts on its own only when the whole app was started by hand. Otherwise it waits to be started, even while its siblings run.
 
 ```toml
 [hassette.apps.heavy_processor]

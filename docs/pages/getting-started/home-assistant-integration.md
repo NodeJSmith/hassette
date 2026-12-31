@@ -7,7 +7,7 @@ The Hassette integration for Home Assistant turns each Hassette app into a Home 
 Each app gets a device named after its display name. The display name defaults to the app key, the `<key>` in its `[hassette.apps.<key>]` block. Set `display_name` to choose the name yourself. For an app keyed `motion_lights`, the integration creates:
 
 - **`switch.motion_lights`**: on while the app is `running` or `degraded`. Turn it off to stop the app, on to start it.
-- **`button.motion_lights_reload`**: stops the app and starts it again, on the code Hassette already loaded. An app you switched off [stays off](../web-ui/manage-apps.md#how-long-a-stop-lasts). To load an edited file, see [When Code Edits Take Effect](../web-ui/manage-apps.md#when-code-edits-take-effect).
+- **`button.motion_lights_reload`**: stops the app and starts it again, on the code Hassette already loaded. A stopped app, whether you switched it off or it never started, [stays off](../web-ui/manage-apps.md#how-long-a-stop-lasts). To load an edited file, see [When Code Edits Take Effect](../web-ui/manage-apps.md#when-code-edits-take-effect).
 - **`sensor.motion_lights_status`**: the app's current status.
 
 The integration also adds a `hassette.send` action, which sends a message from Home Assistant to your apps. See [Send Messages to Your Apps](#send-messages-to-your-apps).
@@ -116,7 +116,7 @@ This automation turns `switch.motion_lights` off at 23:00. Paste it into **Setti
 | `degraded` | Some instances run and at least one has failed. |
 | `failed` | The app failed. |
 | `stopped` | The app is stopped. |
-| `disabled` | The app has `enabled = false` in its config. |
+| `disabled` | The app has `enabled = false` in its config and none of its instances is running or failed. |
 | `blocked` | Hassette was started with `--app` and this app isn't in the list. |
 | `unknown` | Hassette reports a status newer than your installed integration understands. Update the integration. |
 
@@ -191,7 +191,7 @@ Add `trusted_proxies` to `hassette.toml`, restart Hassette, then submit the form
 ## Good to Know
 
 - **Polling.** The integration checks Hassette every 30 seconds. A switch flip or button press refreshes every entity as soon as Hassette answers. Changes made in the web UI or the CLI show on the next check.
-- **Disabled and blocked apps.** These apps keep their status sensor, but their switch and reload button are unavailable. Hassette can't start them from Home Assistant. Set `enabled = true`, or drop the `--app` filter, to control them again.
+- **Disabled and blocked apps.** These apps keep their status sensor, but their switch and reload button are unavailable, so you can't start them from Home Assistant. Set `enabled = true`, or drop the `--app` filter, to control them again. A disabled app you start from the web UI or the CLI reports what it is doing, and its switch and reload button work until it reports `disabled` again.
 - **Hassette unreachable or starting.** Entities become unavailable after two missed checks, about a minute. The integration retries on its own. They're also unavailable until Hassette connects to Home Assistant and starts its apps. If they stay unavailable, check that connection with `hassette status`.
 - **Removed apps.** Hassette stops listing an app once it leaves config, unless one of its instances needs a Hassette restart. Its entities stay, unavailable. Delete the device from its device page to clear it.
 - **Token changes.** Home Assistant asks you to re-authenticate: "hassette at {url} rejected the stored token. Enter its current web API token."

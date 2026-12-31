@@ -9,6 +9,7 @@ import { instanceStates, stateSentence } from "@/utils/instances";
 import { DOWN_STATUSES, STATUS_WORDS } from "@/utils/status";
 
 import type { NotWorking } from "./app-detail-model";
+import { NOT_RUNNING } from "./apps-model";
 
 /** The header's words, which say where a disabled app was turned off. */
 const HEADER_WORDS: Record<string, string> = { ...STATUS_WORDS, disabled: "Turned off in the config" };
@@ -50,8 +51,8 @@ export function notWorkingOf(manifest: AppManifest, state: AppState, live: LiveA
 
 /** Why an app that isn't broken isn't running. */
 export function stoppedReason(manifest: AppManifest, state: AppState): string | null {
+  if (!NOT_RUNNING.has(state.status)) return null;
   if (!manifest.enabled) return "Turned off in the config.";
-  if (state.status !== "stopped" && state.status !== "not_started") return null;
   return manifest.autostart === false ? "Not running: autostart is off." : "Stopped.";
 }
 
@@ -65,7 +66,7 @@ export function statusText(
   if (manifest.in_current_config === false) return "Not in the config";
   const words = HEADER_WORDS[state.status] ?? state.status;
   const names = state.instances.map((instance) => instance.instance_name);
-  if (names.length > 1) return severalText(state, changes, nowMs);
+  if (names.length > 1) return severalText(manifest, state, changes, nowMs);
   if (state.status !== "running") return words;
   return `${words}${since(names, changes, nowMs)}`;
 }
@@ -83,10 +84,10 @@ function since(names: readonly string[], changes: readonly TimelineEntry[], nowM
 }
 
 /** Several instances at once: how many run, and what the others are doing. */
-function severalText(state: AppState, changes: readonly TimelineEntry[], nowMs: number): string {
+function severalText(manifest: AppManifest, state: AppState, changes: readonly TimelineEntry[], nowMs: number): string {
   if (state.status === "blocked") return HEADER_WORDS.blocked;
   const running = state.all.filter((instance) => instance.status === "running" && !instance.needsRestart);
-  const off = state.status === "disabled" ? ` ${HEADER_WORDS.disabled}.` : "";
+  const off = manifest.enabled ? "" : ` ${HEADER_WORDS.disabled}.`;
   if (running.length === state.all.length) {
     const names = running.map((instance) => instance.name);
     return `All ${running.length} running${since(names, changes, nowMs)}${off && `.${off}`}`;

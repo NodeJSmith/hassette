@@ -149,7 +149,7 @@ function allInstanceActions({ appKey, instances, status, blocked }: ActionPlanIn
   const whole = `all ${total} instances of ${appKey}`;
   const running = instances.filter((instance) => instance.status === "running").map((instance) => instance.name);
   const startable = configured.filter((i) => !blocked && !i.needsRestart && CAN_START[i.status]).map((i) => i.name);
-  // A reload leaves what was stopped on purpose, and refuses what needs a restart.
+  // A reload leaves what is stopped, and refuses what needs a restart.
   const reloadable = configured.filter((i) => !i.needsRestart && i.status !== "stopped").map((i) => i.name);
   const actions: PlannedAction[] = [];
 

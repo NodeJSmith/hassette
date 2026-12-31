@@ -192,7 +192,7 @@ export interface paths {
          * Reload App
          * @description Restart the app's instances on the code already loaded, and report the result for each.
          *
-         *     An instance stopped by hand is left stopped, and its outcome has ``left_stopped`` set.
+         *     A stopped or never-started instance is left stopped, and its outcome has ``left_stopped`` set.
          */
         post: operations["reload_app_api_apps__app_key__reload_post"];
         delete?: never;
@@ -254,7 +254,7 @@ export interface paths {
          * Reload Instance
          * @description Restart one instance on the code already loaded, and report what the reload did to it.
          *
-         *     One stopped by hand is left stopped, and its outcome has ``left_stopped`` set.
+         *     A stopped or never-started one is left stopped, and its outcome has ``left_stopped`` set.
          */
         post: operations["reload_instance_api_apps__app_key__instances__instance_name__reload_post"];
         delete?: never;
@@ -2799,8 +2799,8 @@ export interface components {
             reason?: string | null;
             /**
              * Left Stopped
-             * @description Whether a reload left the instance stopped because it was stopped on purpose. Its ``result`` is
-             *     ``succeeded``, and nothing was started.
+             * @description Whether a reload left the instance stopped, because it was stopped on purpose or never started.
+             *     Its ``result`` is ``succeeded``, and nothing was started.
              * @default false
              */
             left_stopped: boolean;

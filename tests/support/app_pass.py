@@ -34,6 +34,20 @@ class {class_name}(App):
 """
 
 
+LOGGING_APP = """
+from hassette import App
+from tests.support.app_pass_probe import LOG
+
+
+class {class_name}(App):
+    async def on_initialize(self) -> None:
+        LOG.append(f"start {{self.instance_name}}")
+
+    async def on_shutdown(self) -> None:
+        LOG.append(f"stop {{self.instance_name}}")
+"""
+
+
 def new_helper_name() -> str:
     """A helper module name no other test uses, so a module left in ``sys.modules`` can't stand in for it."""
     return f"helper_{os.urandom(4).hex()}"

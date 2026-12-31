@@ -260,7 +260,7 @@ class RuntimeQueryService(Resource):
         self.build_and_broadcast(WS_EVENT_SERVICE_STATUS, payload)
 
     async def on_apps_changed(self) -> None:
-        """Broadcast a refetch signal after a full app load/reload pass.
+        """Broadcast a refetch signal when the apps config changed, or an app was started, stopped or reloaded.
 
         The triggering event (``HASSETTE_EVENT_APP_LOAD_COMPLETED``) carries no data — see
         ``AppsChangedData`` — so this handler declares no ``event`` parameter;

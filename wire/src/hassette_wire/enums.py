@@ -110,7 +110,7 @@ class AppStatus(StrEnum):
     """
 
     DISABLED = "disabled"
-    """The app is disabled in configuration and will not start."""
+    """The app is disabled in configuration and nothing of it runs. One started by hand reports what it is doing."""
 
     BLOCKED = "blocked"
     """The app was intentionally prevented from starting (see ``BlockReason``)."""

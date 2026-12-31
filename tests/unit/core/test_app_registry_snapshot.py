@@ -277,14 +277,13 @@ class TestAppRegistryGetFullSnapshot:
         assert stopped_info.instance_count == 1
         assert stopped_info.instances[0].status == ResourceStatus.STOPPED
 
-    def test_disabled_takes_priority_over_running(self) -> None:
-        """Even if an app has running instances, disabled=False should win."""
+    def test_a_disabled_app_started_by_hand_reads_running(self) -> None:
         reg = self.make_registry()
         reg.set_manifests({"my_app": make_manifest_obj("my_app", enabled=False)})
         seed_running(reg, "my_app", make_app_instance("my_app"))
         snap = reg.get_full_snapshot()
-        # Disabled takes priority
-        assert snap.manifests[0].status is AppStatus.DISABLED
+        assert snap.manifests[0].status is AppStatus.RUNNING
+        assert snap.manifests[0].enabled is False
 
     def test_snapshot_includes_autostart_field(self) -> None:
         """get_full_snapshot() sets autostart on each AppManifestInfo from the manifest."""

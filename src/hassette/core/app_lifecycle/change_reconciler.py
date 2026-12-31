@@ -16,6 +16,7 @@ from hassette.core.app_lifecycle.common import (
     LEFT_STOPPED_REASON,
     NEWER_CODE_NOTE,
     NOT_IN_CONFIG_REASON,
+    NOT_RUNNING_REASON,
     ActionOutcomes,
     log_refusals,
 )
@@ -257,8 +258,8 @@ class AppChangeReconcilerMixin:
             self._log_bootstrap()
         self._log_pass(plans.values(), work, refresh, code, bootstrap=bootstrap)
         changed = any(plan.changes_anything for plan in plans.values())
-        dashboard_out_of_date = refresh is not None and (refresh.differs or changed)
-        if starts_afresh or dashboard_out_of_date:
+        config_differs = refresh is not None and refresh.differs
+        if starts_afresh or config_differs or changed:
             await self.hassette.send_event(
                 HassetteSimpleEvent.from_topic(topic=Topic.HASSETTE_EVENT_APP_LOAD_COMPLETED)
             )
@@ -347,9 +348,12 @@ class AppChangeReconcilerMixin:
         if request.instance_name is not None and request.instance_name not in inputs:
             return
         intent = Intent.STOPPED if request.action is Action.STOP else Intent.RUN
-        intents = self.registry.intents
-        store = intents.record_reload if request.action is Action.RELOAD else intents.record
-        store(app_key, request.instance_name, IntentRecord(intent, manifest.enabled, inputs))
+        record = IntentRecord(intent, manifest.enabled, inputs)
+        if request.action is Action.RELOAD:
+            tracked = self.registry.tracked_names(app_key)
+            self.registry.intents.record_reload(app_key, request.instance_name, record, tracked)
+        else:
+            self.registry.intents.record(app_key, request.instance_name, record)
 
     def should_run(self, app_key: str, instance_name: str) -> bool:
         """Whether an instance should be running: the ``--app`` filter decides first, then the user, then config.
@@ -357,9 +361,7 @@ class AppChangeReconcilerMixin:
         ``autostart = false`` never stops anything. It only keeps an instance that isn't tracked from starting.
         """
         manifest = self.registry.get_manifest(app_key)
-        if manifest is None or self.registry.is_blocked(app_key):
-            return False
-        if instance_name not in self.registry.configured_names(app_key):
+        if manifest is None or not self.may_run(app_key, instance_name):
             return False
         if (intent := self.registry.intents.get(app_key, instance_name)) is not None:
             return intent is Intent.RUN
@@ -415,18 +417,17 @@ class AppChangeReconcilerMixin:
 
         if not wanted:
             stopped_by_hand = self._stopped_by_hand(plan.app_key, name)
-            left_stopped = action is Action.RELOAD and stopped_by_hand
             if entry is None:
                 if action is Action.STOP:
                     plan.outcomes.unchanged(name, ALREADY_STOPPED_REASON)
-                elif left_stopped:
-                    plan.outcomes.left_stopped(name, LEFT_STOPPED_REASON)
+                elif action is Action.RELOAD and self.may_run(plan.app_key, name):
+                    plan.outcomes.left_stopped(name, LEFT_STOPPED_REASON if stopped_by_hand else NOT_RUNNING_REASON)
             else:
                 # A failure left behind by a hand stop stays visible until someone acts on it.
                 keep_failure = not entry.holds_app and action is not Action.STOP and stopped_by_hand
                 if not keep_failure:
                     plan.stop.append(name)
-                elif left_stopped:
+                elif action is Action.RELOAD:
                     # The instance still shows FAILED, so say why.
                     plan.outcomes.left_stopped(name, f"{LEFT_STOPPED_REASON}; {entry.error_message}")
             return
@@ -447,11 +448,11 @@ class AppChangeReconcilerMixin:
 
     def _stopped_by_hand(self, app_key: str, name: str) -> bool:
         """Whether a hand stop is why the instance shouldn't run, and not the ``--app`` filter or the config."""
-        return (
-            self.registry.intents.get(app_key, name) is Intent.STOPPED
-            and not self.registry.is_blocked(app_key)
-            and name in self.registry.configured_names(app_key)
-        )
+        return self.registry.intents.get(app_key, name) is Intent.STOPPED and self.may_run(app_key, name)
+
+    def may_run(self, app_key: str, name: str) -> bool:
+        """Whether a start would run the instance: it is configured, and the ``--app`` filter lets its app run."""
+        return not self.registry.is_blocked(app_key) and name in self.registry.configured_names(app_key)
 
     async def _stop_planned(self, plans: Iterable[AppPlan], refresh: ConfigRefresh | None) -> None:
         """Run every stop in the pass concurrently, then clean up after what left the config.

@@ -85,10 +85,6 @@ describe("an app with one instance", () => {
     expect(line).toMatchObject({ state: "stopped", problem: null, earlier: ["3 runs failed", "2 calls refused"] });
   });
 
-  it("is running when it's off in the config but was started by hand", () => {
-    expect(item({}, { app: { status: "disabled", instances: [createInstance()] } }).line.state).toBe("running");
-  });
-
   it("prefers the last action over a newer run that made no calls", () => {
     const acted = { run: runBy("inst_0", "acted"), other_instances: [] };
     const idle = { run: runBy("inst_0", "idle"), other_instances: [] };

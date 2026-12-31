@@ -74,7 +74,7 @@ export interface AppItem {
   unchecked: boolean;
 }
 
-const NOT_RUNNING: ReadonlySet<Status> = new Set(["stopped", "disabled", "not_started"]);
+export const NOT_RUNNING: ReadonlySet<Status> = new Set(["stopped", "disabled", "not_started"]);
 
 /** One thing wrong: how it's flagged, what to say about it, and where to read more. */
 interface Cause {
@@ -242,10 +242,7 @@ function lineFor({ app, activity, status, instance, start, trouble }: LineInput)
 export function toAppItem({ app, activity }: AppGridEntry, live: LiveAppStatus): AppItem {
   const instances = app.instances ?? [];
   const statusOf = (instance: AppInstance) => instanceLiveStatus(live, app, instance);
-  const ownStatus = appLiveStatus(live, app);
-  // An app that's off in the config can still have been started by hand.
-  const startedByHand = ownStatus === "disabled" && instances.some((instance) => statusOf(instance) === "running");
-  const status: Status = startedByHand ? "running" : ownStatus;
+  const status: Status = appLiveStatus(live, app);
   const trouble = troubleIn(activity);
   const base = {
     appKey: app.app_key,
