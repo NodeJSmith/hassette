@@ -9,11 +9,39 @@ How to write Hassette documentation. `design-completeness.md` governs WHEN docs 
 
 ## Scope
 
-`design-completeness.md` lists the triggers for when documentation is required. That list is the minimum. Also document: exception types a user might catch, configuration options they might set, and behavioral patterns that would surprise them if undocumented. When a trigger fires, follow the rules below.
+`design-completeness.md` lists the triggers for when documentation is required. That list is the minimum. Also document: exception types a user might catch, configuration options they might set, and behavioral patterns that would surprise them if undocumented. When a trigger fires, follow the rules below. A trigger decides that the change gets documented; "What to Leave Out" decides how much detail the page carries.
 
 ## Every Section Answers a Reader Question
 
 Every section answers a question a reader of that page brings. A section that answers none is cut, not kept for completeness.
+
+## What to Leave Out
+
+Pages grow one true, harmless sentence at a time: each PR or review round adds a caveat, and nobody removes one. Before adding a detail, name the reader who would act differently for knowing it. If that reader is rare, the detail goes in the docstring, a code comment, or nowhere.
+
+- **Edge cases of edge cases.** Document the limit a reader will hit, not every type, timing or input that reaches it. "Only `SecretStr` and pydantic's other secret types are hidden" is enough without the list of containers that are hidden whole.
+- **Internals presented as behavior.** Row sizes, flush intervals and queue mechanics stay out unless the reader sets or observes them.
+- **What another page already explains.** One page owns each explanation. Elsewhere, give it a sentence at most and link.
+
+A review finding that something is undocumented isn't a reason to document it. It has to pass the same test. Real risks still get their warning (see [Design-Level Caveats](#design-level-caveats-get-a-warning-admonition-never-just-a-non-goals-line)), in a sentence or two.
+
+## No History
+
+Docs describe the current release, never how it got there. Don't say what Hassette used to do, what a setting or method was called before, which release changed it, or why an earlier design was dropped. Delete that text when you find it, and state the current behavior if the page doesn't already.
+
+- **Not this:** "Earlier versions masked fields whose name matched `token`. That heuristic is removed. Type a field `SecretStr` to mask it."
+- **This:** "Only `SecretStr` fields are masked."
+
+History has two homes: the release notes and the upgrade page. No other page gets a "Migrating from earlier versions" section or an "Upgrading from 0.N" note. Two things aren't history: comparing Hassette with AppDaemon in the migration guide, and what a reader on the current release still sees because of old data or files, stated as present behavior.
+
+## The Upgrade Page
+
+The release notes list every breaking change. `docs/pages/operating/upgrading.md` holds only the ones whose fix doesn't fit there: several steps, a decision to make first, or a before and after to compare. A change that fits in a release-note bullet doesn't get a section, and a section doesn't repeat behavior another page describes.
+
+- **Group by release**, newest first, under `## Upgrading to 0.N`. The heading says who it applies to, so sections don't.
+- **Prune old releases.** Keep the five newest minor releases, counting ones that have no section here. For anything older, the release notes only need to name the change, because the full steps stay on the page at an older tag. "Reading the Changelog" links to that tag. If its page lacks the steps you're removing, add a link to the last tag that has them.
+- **Keep what still breaks a setup.** A pruned change moves to "Upgrading From 0.N or Earlier" only if it still stops Hassette from starting, stops apps from loading, or silently falls back to a default. Raise 0.N to the release just before the oldest one kept, and say in the section which release made the change.
+- **Keep linked anchors.** Published release notes link to sections by anchor. Keep the anchor for as long as the section exists.
 
 ## Audience: User Docs vs Contributor Material
 
@@ -184,7 +212,7 @@ Use sparingly. An admonition should feel like a friend tapping you on the should
 |------|-------------|------|
 | `!!! tip` | A shortcut, convenience, or "you might not know this" moment | Helpful, saves time |
 | `!!! warning` | Something that will bite you if you miss it — security, data loss, silent failures | Direct, specific about the consequence |
-| `!!! note` | Context that's important but would break the flow inline — syntax quirks, version differences | Informational, brief |
+| `!!! note` | Context that's important but would break the flow inline — syntax quirks | Informational, brief |
 | `??? note "..."` | Collapsible deeper context — under the hood explanations, alternative approaches | Optional depth |
 
 Don't stack admonitions. If two warnings appear back-to-back, merge them or reconsider whether the prose needs restructuring. More than one admonition per screen height is too many.

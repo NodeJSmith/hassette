@@ -53,7 +53,6 @@ EXCLUDED: dict[str, str] = {
     "migration/snippets/scheduler_appdaemon.py": APPDAEMON_SNIPPET,
     "migration/snippets/bus_name_correct.py": LINES_ONLY,
     "migration/snippets/bus_name_missing.py": LINES_ONLY,
-    "migration/snippets/testing_api_recorder_get_calls.py": LINES_ONLY,
     "getting-started/docker/snippets/deps-app-using-package.py": "imports a third-party package to show installing it",
     "operating/snippets/embed_create_core.py": "starts Hassette when imported",
     "web-ui/snippets/python_client_basic.py": "calls a running Hassette when imported",
