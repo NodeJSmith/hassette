@@ -41,7 +41,7 @@ from .conftest import (
 )
 
 SPIKE_SCALE_BURST = 8_000
-"""A registration burst larger than ``record_queue_max``, so the burst test only passes if no write drops."""
+"""A registration burst larger than ``execution_queue_max``, so the burst test only passes if no write drops."""
 
 
 def registered_listener_id(executor: CommandExecutor, registration: ListenerRegistration | None = None) -> int:
@@ -64,7 +64,7 @@ def queue_record(
     ``execution_id`` stays None so a caller can queue several records without tripping the
     UNIQUE constraint on that column.
     """
-    executor.record_queue.put_nowait(
+    executor.execution_queue.put_nowait(
         make_execution_record(
             listener_id=listener_id,
             session_id=session_id,
@@ -301,7 +301,7 @@ async def test_flush_queue_on_shutdown(executor: CommandExecutor, initialized_db
     await execution_pipeline.flush_queue(executor)
 
     # Both records should be in DB, queue should be empty
-    assert executor.record_queue.empty()
+    assert executor.execution_queue.empty()
 
     assert await count_rows(db_service.db, "executions", listener_id=listener_id) == 2
 
@@ -320,7 +320,7 @@ async def test_shutdown_through_the_lifecycle_flushes_queued_records(
 
     await exc.shutdown()
 
-    assert exc.record_queue.empty()
+    assert exc.execution_queue.empty()
     assert await count_rows(db_service.db, "executions", listener_id=listener_id) == 3
     assert execution_drop_totals(exc.hassette.pipeline_counters).shutdown == 0
 
@@ -332,11 +332,11 @@ async def test_records_left_after_the_flush_are_counted_as_shutdown_drops(
     _db_service, session_id = initialized_db
     queue_record(executor, 1, session_id)
     retry = [make_execution_record(listener_id=1, session_id=session_id, execution_id=None) for _ in range(2)]
-    executor.record_queue.put_nowait(RetryableBatch(records=retry))
+    executor.execution_queue.put_nowait(RetryableBatch(records=retry))
 
     await executor.on_shutdown()
 
-    assert executor.record_queue.empty()
+    assert executor.execution_queue.empty()
     assert execution_drop_totals(executor.hassette.pipeline_counters).shutdown == 3
 
 
@@ -358,7 +358,7 @@ async def test_batch_in_flight_when_the_flush_is_cancelled_is_counted_as_shutdow
 
     flush = asyncio.create_task(execution_pipeline.flush_queue(executor))
     await asyncio.wait_for(entered.wait(), timeout=5)
-    assert executor.record_queue.empty()
+    assert executor.execution_queue.empty()
     flush.cancel()
     with pytest.raises(asyncio.CancelledError):
         await flush
@@ -520,7 +520,7 @@ async def test_registration_burst_past_capacity_drops_nothing_and_withdraws_no_a
 ) -> None:
     """A spike-scale burst of registration rows lands in full, and an awaited write issued behind it still runs."""
     db_service, _session_id = initialized_db
-    assert db_hassette.config.database.record_queue_max < SPIKE_SCALE_BURST
+    assert db_hassette.config.database.execution_queue_max < SPIKE_SCALE_BURST
 
     for i in range(SPIKE_SCALE_BURST):
         executor.register_listener(make_listener_registration(topic=f"burst.{i}"))

@@ -34,7 +34,7 @@ from tests.integration.state_proxy_helpers import build_state_proxy
 from tests.support.harness import preserve_config, send_and_wait
 from tests.support.helpers import (
     DB_HASSETTE_DATABASE_MAX_SIZE_MB,
-    DB_HASSETTE_RECORD_QUEUE_MAX,
+    DB_HASSETTE_EXECUTION_QUEUE_MAX,
     DB_HASSETTE_SHUTDOWN_TIMEOUT_SECONDS,
     cleanup_hassette_streams,
 )
@@ -108,7 +108,7 @@ def db_hassette(premigrated_db_path: Path, sync_executor: SyncExecutor) -> Async
         set_ready=False,
         sealed=False,
         database={
-            "record_queue_max": DB_HASSETTE_RECORD_QUEUE_MAX,
+            "execution_queue_max": DB_HASSETTE_EXECUTION_QUEUE_MAX,
             "max_size_mb": DB_HASSETTE_DATABASE_MAX_SIZE_MB,
         },
         lifecycle={"shutdown_timeout_seconds": DB_HASSETTE_SHUTDOWN_TIMEOUT_SECONDS},
@@ -191,8 +191,8 @@ def pop_execution_record(executor: CommandExecutor) -> ExecutionRecord:
     Asserts the queue is non-empty and the entry is an ``ExecutionRecord`` so callers can go
     straight to the field they care about.
     """
-    assert not executor.record_queue.empty()
-    record = executor.record_queue.get_nowait()
+    assert not executor.execution_queue.empty()
+    record = executor.execution_queue.get_nowait()
     assert isinstance(record, ExecutionRecord)
     return record
 

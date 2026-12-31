@@ -7,9 +7,11 @@ import { FREEZES, PARTS, SERVICE_IF_BROKEN } from "./hassette-parts.generated";
 
 export { FREEZES };
 
+/** What the pages call a part. The API names it by its `id` instead. */
 export type HassettePart = (typeof PARTS)[number]["name"];
 
 interface PartInfo {
+  id: string;
   name: HassettePart;
   /** What Diagnostics says about the part's services; null for a part that has none. */
   diagnostics: { does: string; ifBroken: string } | null;
@@ -26,6 +28,10 @@ export const DIAGNOSTICS_PARTS = PARTS.filter((part) => part.diagnostics !== nul
 
 export const findDiagnosticsPart = (name: string | null | undefined) =>
   DIAGNOSTICS_PARTS.find((part) => part.name === name);
+
+/** The part the API means by `id`, or undefined for one Diagnostics doesn't show or this page doesn't know. */
+export const findDiagnosticsPartById = (id: string | null | undefined) =>
+  DIAGNOSTICS_PARTS.find((part) => part.id === id);
 
 /** What a failed service means for apps. */
 export function ifBroken(service: string, part: string | null | undefined): string {

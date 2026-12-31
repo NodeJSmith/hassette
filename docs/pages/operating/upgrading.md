@@ -147,7 +147,7 @@ If you had turned only the web UI off, it's now served behind the same sign-in a
 
 This applies when upgrading from 0.72 or earlier. Hassette's database holds more than run history, so names that called it telemetry now say what they are.
 
-- **`telemetry_write_queue_max`** under `[hassette.database]` is now `record_queue_max`, with the same meaning and default. A config that still sets the old name stops Hassette at startup with the [unknown-key error](#unknown-keys). The error suggests `write_queue_max`, but that's a different setting. Rename the line to `record_queue_max`, or change the `HASSETTE__DATABASE__TELEMETRY_WRITE_QUEUE_MAX` variable to `HASSETTE__DATABASE__RECORD_QUEUE_MAX`.
+- **`telemetry_write_queue_max`** under `[hassette.database]` is now `execution_queue_max`, with the same meaning and default. A config that still sets the old name stops Hassette at startup with the [unknown-key error](#unknown-keys). The error suggests `write_queue_max`, but that's a different setting. Rename the line to `execution_queue_max`, or change the `HASSETTE__DATABASE__TELEMETRY_WRITE_QUEUE_MAX` variable to `HASSETTE__DATABASE__EXECUTION_QUEUE_MAX`.
 - **`telemetry_unavailable`,** the error code the web API sends with a 503 when the database can't be read, is now `database_unavailable`. Change any code that checks for it.
 - **`TelemetryUnavailableError`** in `hassette-client` and `hassette.exceptions` is now `DatabaseUnavailableError`. An older client still raises its base class, `ServiceUnavailableError`, for the new code.
 - **The `hassette.TelemetryQueryService` logger** is now `hassette.DatabaseQueryService`. Change any log filter that names it.

@@ -1,7 +1,7 @@
 /** What Hassette counted about itself, gathered into the rows and bursts the page shows. */
 
 import type { CounterSlice, CounterTotal } from "@/api/endpoints";
-import { findDiagnosticsPart, type HassettePart } from "@/utils/hassette-parts";
+import { findDiagnosticsPartById, type HassettePart } from "@/utils/hassette-parts";
 
 /** A counter saves what it counted per 5 minutes, so slices this close together are one burst. */
 const BURST_GAP_SECONDS = 300;
@@ -53,13 +53,15 @@ export function counterRows(counters: CounterTotal[], slices: CounterSlice[]): C
   }
 
   // A server newer than this page can name a part it has no section for, and none of the views shows it.
-  const shown = [...byRow.values()].filter(([first]) => findDiagnosticsPart(first.part));
-  return shown.map((group) => {
+  return [...byRow.values()].flatMap((group) => {
     const [first] = group;
+    const part = findDiagnosticsPartById(first.part)?.name;
+    // A server newer than this page can name a part it has no section for, and none of the views shows it.
+    if (!part) return [];
     const ids = new Set(group.map((counter) => counter.counter));
     const own = slices.filter((slice) => ids.has(slice.counter)).map(toBurst);
     return {
-      part: first.part,
+      part,
       name: first.name,
       meaning: first.meaning,
       kind: first.kind,

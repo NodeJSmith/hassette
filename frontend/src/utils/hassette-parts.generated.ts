@@ -3,6 +3,7 @@
 
 export const PARTS = [
   {
+    "id": "home_assistant",
     "name": "Home Assistant",
     "diagnostics": {
       "does": "Keeps the connection to Home Assistant, and the entity states.",
@@ -12,6 +13,7 @@ export const PARTS = [
     "countsNote": null
   },
   {
+    "id": "events",
     "name": "Events and handlers",
     "diagnostics": {
       "does": "Passes events to the handlers that match, and runs them.",
@@ -21,6 +23,7 @@ export const PARTS = [
     "countsNote": null
   },
   {
+    "id": "scheduler",
     "name": "Scheduler",
     "diagnostics": {
       "does": "Starts jobs when they're due.",
@@ -30,6 +33,7 @@ export const PARTS = [
     "countsNote": null
   },
   {
+    "id": "apps",
     "name": "App loading",
     "diagnostics": {
       "does": "Starts apps, and reloads them when a file changes.",
@@ -39,6 +43,7 @@ export const PARTS = [
     "countsNote": null
   },
   {
+    "id": "history",
     "name": "History",
     "diagnostics": {
       "does": "Saves runs, calls and restarts.",
@@ -48,6 +53,7 @@ export const PARTS = [
     "countsNote": "Records that couldn't be saved. What they describe still happened."
   },
   {
+    "id": "logs",
     "name": "Logs",
     "diagnostics": {
       "does": "Saves log lines.",
@@ -57,6 +63,7 @@ export const PARTS = [
     "countsNote": null
   },
   {
+    "id": "integration",
     "name": "Integration",
     "diagnostics": {
       "does": "Shows the entities your apps create in Home Assistant.",
@@ -66,6 +73,7 @@ export const PARTS = [
     "countsNote": null
   },
   {
+    "id": "web",
     "name": "Web UI and API",
     "diagnostics": {
       "does": "Serves this site and the command line.",
@@ -75,12 +83,14 @@ export const PARTS = [
     "countsNote": null
   },
   {
+    "id": "cli",
     "name": "Command line",
     "diagnostics": null,
     "settingsAbout": "How the hassette command reaches Hassette.",
     "countsNote": null
   },
   {
+    "id": "hassette",
     "name": "Hassette itself",
     "diagnostics": null,
     "settingsAbout": "Its folders, timezone, and how it starts and stops.",

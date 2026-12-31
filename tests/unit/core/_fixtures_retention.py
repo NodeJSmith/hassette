@@ -25,7 +25,7 @@ import pytest
 from hassette.core.database.service import DatabaseService
 from hassette.utils.aiosqlite_utils import connect_daemon
 from tests.support.helpers import (
-    DB_HASSETTE_RECORD_QUEUE_MAX,
+    DB_HASSETTE_EXECUTION_QUEUE_MAX,
     DB_HASSETTE_SHUTDOWN_TIMEOUT_SECONDS,
     SIZE_FAILSAFE_TRIGGER_MB,
 )
@@ -54,7 +54,7 @@ def mock_hassette_for_db(tmp_path: Path) -> MagicMock:
         data_dir=tmp_path,
         set_ready=False,
         database={
-            "record_queue_max": DB_HASSETTE_RECORD_QUEUE_MAX,
+            "execution_queue_max": DB_HASSETTE_EXECUTION_QUEUE_MAX,
             "retention_days": RETENTION_DAYS,
             "framework_retention_days": FRAMEWORK_RETENTION_DAYS,
         },

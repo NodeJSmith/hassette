@@ -58,7 +58,7 @@
           "description": "The timezone for schedules and for the times your apps see.\n\nWhen ``None`` (default), the system process timezone is used. Set this when the hassette process runs in a\ndifferent timezone than Home Assistant (e.g. a container on UTC while HA uses a local zone).",
           "title": "Timezone",
           "ui": {
-            "group": "Hassette itself",
+            "group": "hassette",
             "label": "Timezone",
             "unset": "The computer's own"
           }
@@ -68,7 +68,7 @@
           "title": "Dev Mode",
           "type": "boolean",
           "ui": {
-            "group": "Hassette itself",
+            "group": "hassette",
             "label": "Dev mode"
           }
         },
@@ -78,7 +78,7 @@
           "title": "Base Url",
           "type": "string",
           "ui": {
-            "group": "Home Assistant",
+            "group": "home_assistant",
             "label": "Address"
           }
         },
@@ -88,7 +88,7 @@
           "title": "Verify Ssl",
           "type": "boolean",
           "ui": {
-            "group": "Home Assistant",
+            "group": "home_assistant",
             "label": "Check Home Assistant's certificate"
           }
         },
@@ -99,7 +99,7 @@
           "title": "Rest Request Timeout Seconds",
           "type": "number",
           "ui": {
-            "group": "Home Assistant",
+            "group": "home_assistant",
             "label": "Request time limit",
             "unit": "seconds"
           }
@@ -119,7 +119,7 @@
           "description": "What Hassette signs in to Home Assistant with.\n\nA :class:`~pydantic.SecretStr`, so it is masked in logs and reprs. Unwrap with\n``token.get_secret_value()`` when the plaintext is required (e.g. HTTP or WebSocket authentication).",
           "title": "Token",
           "ui": {
-            "group": "Home Assistant",
+            "group": "home_assistant",
             "label": "Home Assistant token",
             "unset": "Not set"
           }
@@ -130,7 +130,7 @@
           "title": "Config Dir",
           "type": "string",
           "ui": {
-            "group": "Hassette itself",
+            "group": "hassette",
             "label": "Config folder"
           }
         },
@@ -140,7 +140,7 @@
           "title": "Data Dir",
           "type": "string",
           "ui": {
-            "group": "Hassette itself",
+            "group": "hassette",
             "label": "Data folder"
           }
         },
@@ -150,7 +150,7 @@
           "title": "Import Dot Env Files",
           "type": "boolean",
           "ui": {
-            "group": "Hassette itself",
+            "group": "hassette",
             "label": "Share .env values with apps"
           }
         },
@@ -160,7 +160,7 @@
           "title": "Hassette Event Buffer Size",
           "type": "integer",
           "ui": {
-            "group": "Events and handlers",
+            "group": "events",
             "label": "Event queue size"
           }
         },
@@ -177,7 +177,7 @@
           "description": "How long values in an app's store are kept, unless the app says otherwise.",
           "title": "Default Store Ttl",
           "ui": {
-            "group": "Hassette itself",
+            "group": "hassette",
             "label": "App data expires after",
             "unit": "seconds",
             "unset": "Never expires"
@@ -189,7 +189,7 @@
           "title": "Asyncio Debug Mode",
           "type": "boolean",
           "ui": {
-            "group": "Hassette itself",
+            "group": "hassette",
             "label": "Python asyncio debugging"
           }
         },
@@ -199,7 +199,7 @@
           "title": "State Proxy Poll Interval Seconds",
           "type": "integer",
           "ui": {
-            "group": "Home Assistant",
+            "group": "home_assistant",
             "label": "State refresh interval",
             "unit": "seconds"
           }
@@ -212,7 +212,7 @@
           "title": "Bus Excluded Domains",
           "type": "array",
           "ui": {
-            "group": "Events and handlers",
+            "group": "events",
             "label": "Ignored domains",
             "unset": "None"
           }
@@ -225,7 +225,7 @@
           "title": "Bus Excluded Entities",
           "type": "array",
           "ui": {
-            "group": "Events and handlers",
+            "group": "events",
             "label": "Ignored entities",
             "unset": "None"
           }
@@ -236,7 +236,7 @@
           "title": "Allow Reload In Prod",
           "type": "boolean",
           "ui": {
-            "group": "App loading",
+            "group": "apps",
             "label": "Reload apps in production"
           }
         },
@@ -248,7 +248,7 @@
           "title": "Only Apps",
           "type": "array",
           "ui": {
-            "group": "App loading",
+            "group": "apps",
             "label": "Only run these apps",
             "unset": "All apps"
           }
@@ -267,7 +267,7 @@
           "title": "Warn Unconfigured",
           "type": "boolean",
           "ui": {
-            "group": "App loading",
+            "group": "apps",
             "label": "Warn about unused apps"
           }
         },
@@ -277,7 +277,7 @@
           "title": "Directory",
           "type": "string",
           "ui": {
-            "group": "App loading",
+            "group": "apps",
             "label": "Apps folder"
           }
         }
@@ -310,7 +310,7 @@
           "default": null,
           "description": "What happens when an app's code holds up everything else: ignore it, warn, or raise an error.\n\nWhen ``None`` (default), the effective behavior is ``\"warn\"``. Per-app ``AppConfig.blocking_io_behavior``\noverrides this when set. Set to ``\"ignore\"`` to suppress detection globally, or ``\"error\"`` to escalate via\n``filterwarnings(\"error\")``.",
           "ui": {
-            "group": "Events and handlers",
+            "group": "events",
             "label": "When code blocks Hassette",
             "unset": "Warn"
           }
@@ -321,7 +321,7 @@
           "title": "Watchdog Enabled",
           "type": "boolean",
           "ui": {
-            "group": "Events and handlers",
+            "group": "events",
             "label": "Watch for freezes"
           }
         },
@@ -332,7 +332,7 @@
           "title": "Lag Threshold Seconds",
           "type": "number",
           "ui": {
-            "group": "Events and handlers",
+            "group": "events",
             "label": "Freeze length that counts",
             "unit": "seconds"
           }
@@ -344,7 +344,7 @@
           "title": "Min Events",
           "type": "integer",
           "ui": {
-            "group": "Events and handlers",
+            "group": "events",
             "label": "Freezes before a report"
           }
         },
@@ -354,7 +354,7 @@
           "title": "Capture Stack On Block",
           "type": "boolean",
           "ui": {
-            "group": "Events and handlers",
+            "group": "events",
             "label": "Record where a freeze happened"
           }
         },
@@ -371,7 +371,7 @@
           "description": "Whether Hassette intercepts known blocking calls and names each one.\n\nUnset, it's on in dev mode, or in production if you allow it there.\n\nWhen ``None`` (default), follows ``dev_mode``: enabled in dev, disabled in production unless\n``allow_deep_detection_in_prod`` is set. Set explicitly to ``True`` or ``False`` to override the dev_mode\ndefault.",
           "title": "Deep Detection Enabled",
           "ui": {
-            "group": "Events and handlers",
+            "group": "events",
             "label": "Catch blocking calls as they happen",
             "unset": "Automatic"
           }
@@ -382,7 +382,7 @@
           "title": "Allow Deep Detection In Prod",
           "type": "boolean",
           "ui": {
-            "group": "Events and handlers",
+            "group": "events",
             "label": "Catch blocking calls in production"
           }
         }
@@ -406,7 +406,7 @@
           "description": "The address of the Hassette that the hassette command talks to.\n\nA full base URL: scheme, host, port, and optional path prefix. When unset, the CLI derives its target from\n``web_api.host``/``web_api.port``.",
           "title": "Server Url",
           "ui": {
-            "group": "Command line",
+            "group": "cli",
             "label": "Server address",
             "unset": "This computer"
           }
@@ -417,7 +417,7 @@
           "title": "Verify Ssl",
           "type": "boolean",
           "ui": {
-            "group": "Command line",
+            "group": "cli",
             "label": "Check the server's certificate"
           }
         },
@@ -435,7 +435,7 @@
           "description": "A file holding the token the hassette command sends.\n\nAbsolute, or relative to the config file that sets it. Applies to any target. To query the instance on\nthis machine, point it at that server's ``web_api.token_file``\n(default ``<data_dir>/.web_api_token``); the CLI never reads that setting itself. A server with\n``web_api.auth_token`` set never writes that file, so put that value in ``auth_token`` instead.",
           "title": "Token File",
           "ui": {
-            "group": "Command line",
+            "group": "cli",
             "label": "Command line token file",
             "unset": "Not set"
           }
@@ -455,7 +455,7 @@
           "description": "The token the hassette command sends.\n\nStored as a :class:`~pydantic.SecretStr` so the value is masked in logs, string representations, and the ``GET\n/api/config`` response. Unwrap with ``auth_token.get_secret_value()`` only at the point of use. Applies to any\ntarget; the CLI never sends ``web_api.auth_token``.",
           "title": "Auth Token",
           "ui": {
-            "group": "Command line",
+            "group": "cli",
             "label": "Command line token",
             "unset": "Not set"
           }
@@ -481,7 +481,7 @@
           "description": "The SQLite file where Hassette keeps run history and logs.\n\nAbsolute, or relative to the config file that sets it. Defaults to data_dir / \"hassette.db\" when None.",
           "title": "Path",
           "ui": {
-            "group": "History",
+            "group": "history",
             "label": "Database file",
             "unset": "In the data folder"
           }
@@ -493,7 +493,7 @@
           "title": "Retention Days",
           "type": "integer",
           "ui": {
-            "group": "History",
+            "group": "history",
             "label": "Keep history for",
             "unit": "days"
           }
@@ -505,7 +505,7 @@
           "title": "Framework Retention Days",
           "type": "integer",
           "ui": {
-            "group": "History",
+            "group": "history",
             "label": "Keep Hassette's own history for",
             "unit": "days"
           }
@@ -517,7 +517,7 @@
           "title": "Max Size Mb",
           "type": "number",
           "ui": {
-            "group": "History",
+            "group": "history",
             "label": "History size limit",
             "unit": "MB"
           }
@@ -529,7 +529,7 @@
           "title": "Migration Timeout Seconds",
           "type": "integer",
           "ui": {
-            "group": "History",
+            "group": "history",
             "label": "Database upgrade time limit",
             "unit": "seconds"
           }
@@ -541,18 +541,18 @@
           "title": "Write Queue Max",
           "type": "integer",
           "ui": {
-            "group": "History",
+            "group": "history",
             "label": "Database write queue"
           }
         },
-        "record_queue_max": {
+        "execution_queue_max": {
           "default": 1000,
           "description": "How many run records can wait to be saved before new ones are dropped.",
           "minimum": 1,
-          "title": "Record Queue Max",
+          "title": "Execution Queue Max",
           "type": "integer",
           "ui": {
-            "group": "History",
+            "group": "history",
             "label": "Run record queue"
           }
         },
@@ -563,7 +563,7 @@
           "title": "Heartbeat Interval Seconds",
           "type": "integer",
           "ui": {
-            "group": "History",
+            "group": "history",
             "label": "Database check interval",
             "unit": "seconds"
           }
@@ -575,7 +575,7 @@
           "title": "Retention Interval Seconds",
           "type": "integer",
           "ui": {
-            "group": "History",
+            "group": "history",
             "label": "Old record cleanup interval",
             "unit": "seconds"
           }
@@ -587,7 +587,7 @@
           "title": "Size Failsafe Interval Seconds",
           "type": "integer",
           "ui": {
-            "group": "History",
+            "group": "history",
             "label": "Size limit check interval",
             "unit": "seconds"
           }
@@ -599,7 +599,7 @@
           "title": "Size Failsafe Max Iterations",
           "type": "integer",
           "ui": {
-            "group": "History",
+            "group": "history",
             "label": "Size cleanup rounds"
           }
         },
@@ -610,7 +610,7 @@
           "title": "Size Failsafe Delete Batch",
           "type": "integer",
           "ui": {
-            "group": "History",
+            "group": "history",
             "label": "Size cleanup batch"
           }
         },
@@ -621,7 +621,7 @@
           "title": "Retention Delete Batch",
           "type": "integer",
           "ui": {
-            "group": "History",
+            "group": "history",
             "label": "Old record cleanup batch"
           }
         },
@@ -632,7 +632,7 @@
           "title": "Retention Max Batches Per Target",
           "type": "integer",
           "ui": {
-            "group": "History",
+            "group": "history",
             "label": "Old record cleanup rounds"
           }
         },
@@ -643,7 +643,7 @@
           "title": "Write Submit Timeout Seconds",
           "type": "number",
           "ui": {
-            "group": "History",
+            "group": "history",
             "label": "Database write wait limit",
             "unit": "seconds"
           }
@@ -655,7 +655,7 @@
           "title": "Max Consecutive Heartbeat Failures",
           "type": "integer",
           "ui": {
-            "group": "History",
+            "group": "history",
             "label": "Failed database checks allowed"
           }
         },
@@ -666,7 +666,7 @@
           "title": "Read Timeout Seconds",
           "type": "number",
           "ui": {
-            "group": "History",
+            "group": "history",
             "label": "Database read time limit",
             "unit": "seconds"
           }
@@ -678,7 +678,7 @@
           "title": "Max Flush Interval Seconds",
           "type": "number",
           "ui": {
-            "group": "History",
+            "group": "history",
             "label": "Longest wait to save a record",
             "unit": "seconds"
           }
@@ -689,7 +689,7 @@
           "title": "Framework Record Errors",
           "type": "boolean",
           "ui": {
-            "group": "History",
+            "group": "history",
             "label": "Always keep Hassette's failures"
           }
         },
@@ -707,7 +707,7 @@
           "description": "A run of an internal handler or job that takes longer than this is saved.\n\nNone disables duration-based persistence.",
           "title": "Framework Record Slow Ms",
           "ui": {
-            "group": "History",
+            "group": "history",
             "label": "Keep Hassette's slow runs over",
             "unit": "ms",
             "unset": "Off"
@@ -721,7 +721,7 @@
           "title": "Framework Record Sample Rate",
           "type": "number",
           "ui": {
-            "group": "History",
+            "group": "history",
             "label": "Share of Hassette's routine runs kept"
           }
         }
@@ -738,7 +738,7 @@
           "title": "Watch Files",
           "type": "boolean",
           "ui": {
-            "group": "App loading",
+            "group": "apps",
             "label": "Watch files"
           }
         }
@@ -756,7 +756,7 @@
           "title": "Startup Timeout Seconds",
           "type": "integer",
           "ui": {
-            "group": "Hassette itself",
+            "group": "hassette",
             "label": "Startup time limit",
             "unit": "seconds"
           }
@@ -768,7 +768,7 @@
           "title": "App Startup Timeout Seconds",
           "type": "integer",
           "ui": {
-            "group": "App loading",
+            "group": "apps",
             "label": "App startup time limit",
             "unit": "seconds"
           }
@@ -780,7 +780,7 @@
           "title": "Shutdown Timeout Seconds",
           "type": "number",
           "ui": {
-            "group": "Hassette itself",
+            "group": "hassette",
             "label": "Shutdown step time limit",
             "unit": "seconds"
           }
@@ -792,7 +792,7 @@
           "title": "Total Shutdown Timeout Seconds",
           "type": "number",
           "ui": {
-            "group": "Hassette itself",
+            "group": "hassette",
             "label": "Total shutdown time limit",
             "unit": "seconds"
           }
@@ -803,7 +803,7 @@
           "title": "Sync Executor Max Workers",
           "type": "integer",
           "ui": {
-            "group": "Events and handlers",
+            "group": "events",
             "label": "Threads for sync handlers"
           }
         },
@@ -815,7 +815,7 @@
           "title": "Sync Executor Saturation Warn Threshold",
           "type": "number",
           "ui": {
-            "group": "Events and handlers",
+            "group": "events",
             "label": "Busy threads warning level"
           }
         },
@@ -826,7 +826,7 @@
           "title": "Sync Executor Saturation Warn Rate Limit Seconds",
           "type": "number",
           "ui": {
-            "group": "Events and handlers",
+            "group": "events",
             "label": "Busy threads warning gap",
             "unit": "seconds"
           }
@@ -839,7 +839,7 @@
           "title": "Command Executor Capacity Warn Threshold",
           "type": "number",
           "ui": {
-            "group": "History",
+            "group": "history",
             "label": "Full run queue warning level"
           }
         },
@@ -850,7 +850,7 @@
           "title": "Command Executor Capacity Warn Rate Limit Seconds",
           "type": "number",
           "ui": {
-            "group": "History",
+            "group": "history",
             "label": "Full run queue warning gap",
             "unit": "seconds"
           }
@@ -868,7 +868,7 @@
           "description": "How long a handler can run before it's cancelled, unless it sets its own limit.\n\n``None`` disables the default timeout. Individual listeners can override via ``timeout=`` or\n``timeout_disabled=True``.",
           "title": "Event Handler Timeout Seconds",
           "ui": {
-            "group": "Events and handlers",
+            "group": "events",
             "label": "Handler time limit",
             "unit": "seconds",
             "unset": "No limit"
@@ -881,7 +881,7 @@
           "title": "Max Concurrent Dispatches",
           "type": "integer",
           "ui": {
-            "group": "Events and handlers",
+            "group": "events",
             "label": "Handlers running at once"
           }
         },
@@ -898,7 +898,7 @@
           "description": "How long an error handler can run before it's cancelled.\n\n``None`` disables the default timeout.",
           "title": "Error Handler Timeout Seconds",
           "ui": {
-            "group": "Events and handlers",
+            "group": "events",
             "label": "Error handler time limit",
             "unit": "seconds",
             "unset": "No limit"
@@ -911,7 +911,7 @@
           "title": "Run Sync Timeout Seconds",
           "type": "number",
           "ui": {
-            "group": "Events and handlers",
+            "group": "events",
             "label": "Blocking call time limit",
             "unit": "seconds"
           }
@@ -923,7 +923,7 @@
           "title": "Task Cancellation Timeout Seconds",
           "type": "number",
           "ui": {
-            "group": "Hassette itself",
+            "group": "hassette",
             "label": "Task cancel time limit",
             "unit": "seconds"
           }
@@ -948,7 +948,7 @@
           "title": "Log Level",
           "type": "string",
           "ui": {
-            "group": "Logs",
+            "group": "logs",
             "label": "Log level"
           }
         },
@@ -964,7 +964,7 @@
           "title": "Log Format",
           "type": "string",
           "ui": {
-            "group": "Logs",
+            "group": "logs",
             "label": "Console log format"
           }
         },
@@ -975,7 +975,7 @@
           "title": "Log Queue Max",
           "type": "integer",
           "ui": {
-            "group": "Logs",
+            "group": "logs",
             "label": "Log queue size"
           }
         },
@@ -986,7 +986,7 @@
           "title": "Log Retention Days",
           "type": "integer",
           "ui": {
-            "group": "Logs",
+            "group": "logs",
             "label": "Keep logs for",
             "unit": "days"
           }
@@ -1004,7 +1004,7 @@
           "type": "string",
           "ui": {
             "follows": "logging.log_level",
-            "group": "Logs",
+            "group": "logs",
             "label": "Database log level"
           }
         },
@@ -1021,7 +1021,7 @@
           "type": "string",
           "ui": {
             "follows": "logging.log_level",
-            "group": "Logs",
+            "group": "logs",
             "label": "Event bus log level"
           }
         },
@@ -1038,7 +1038,7 @@
           "type": "string",
           "ui": {
             "follows": "logging.log_level",
-            "group": "Logs",
+            "group": "logs",
             "label": "Scheduler log level"
           }
         },
@@ -1055,7 +1055,7 @@
           "type": "string",
           "ui": {
             "follows": "logging.log_level",
-            "group": "Logs",
+            "group": "logs",
             "label": "App loading log level"
           }
         },
@@ -1072,7 +1072,7 @@
           "type": "string",
           "ui": {
             "follows": "logging.log_level",
-            "group": "Logs",
+            "group": "logs",
             "label": "Web API log level"
           }
         },
@@ -1089,7 +1089,7 @@
           "type": "string",
           "ui": {
             "follows": "logging.log_level",
-            "group": "Logs",
+            "group": "logs",
             "label": "Home Assistant connection log level"
           }
         },
@@ -1106,7 +1106,7 @@
           "type": "string",
           "ui": {
             "follows": "logging.log_level",
-            "group": "Logs",
+            "group": "logs",
             "label": "File watching log level"
           }
         },
@@ -1123,7 +1123,7 @@
           "type": "string",
           "ui": {
             "follows": "logging.log_level",
-            "group": "Logs",
+            "group": "logs",
             "label": "Background task log level"
           }
         },
@@ -1140,7 +1140,7 @@
           "type": "string",
           "ui": {
             "follows": "logging.log_level",
-            "group": "Logs",
+            "group": "logs",
             "label": "Run recording log level"
           }
         },
@@ -1157,7 +1157,7 @@
           "type": "string",
           "ui": {
             "follows": "logging.log_level",
-            "group": "Logs",
+            "group": "logs",
             "label": "App log level"
           }
         },
@@ -1174,7 +1174,7 @@
           "type": "string",
           "ui": {
             "follows": "logging.log_level",
-            "group": "Logs",
+            "group": "logs",
             "label": "State cache log level"
           }
         },
@@ -1191,7 +1191,7 @@
           "type": "string",
           "ui": {
             "follows": "logging.log_level",
-            "group": "Logs",
+            "group": "logs",
             "label": "Home Assistant requests log level"
           }
         },
@@ -1205,7 +1205,7 @@
           "title": "Extra Loggers",
           "type": "array",
           "ui": {
-            "group": "Logs",
+            "group": "logs",
             "label": "Extra loggers",
             "unset": "None"
           }
@@ -1216,7 +1216,7 @@
           "title": "All Hass Events",
           "type": "boolean",
           "ui": {
-            "group": "Logs",
+            "group": "logs",
             "label": "Log every Home Assistant event"
           }
         },
@@ -1226,7 +1226,7 @@
           "title": "All Hassette Events",
           "type": "boolean",
           "ui": {
-            "group": "Logs",
+            "group": "logs",
             "label": "Log every Hassette event"
           }
         }
@@ -1244,7 +1244,7 @@
           "title": "Behind Schedule Threshold Seconds",
           "type": "number",
           "ui": {
-            "group": "Scheduler",
+            "group": "scheduler",
             "label": "Late job warning after",
             "unit": "seconds"
           }
@@ -1262,7 +1262,7 @@
           "description": "How long a job can run before it's cancelled, unless it sets its own limit.\n\n``None`` disables the default timeout. Individual jobs can override via ``timeout=`` or\n``timeout_disabled=True``.",
           "title": "Job Timeout Seconds",
           "ui": {
-            "group": "Scheduler",
+            "group": "scheduler",
             "label": "Job time limit",
             "unit": "seconds",
             "unset": "No limit"
@@ -1281,7 +1281,7 @@
           "title": "Host",
           "type": "string",
           "ui": {
-            "group": "Web UI and API",
+            "group": "web",
             "label": "Listen address"
           }
         },
@@ -1293,7 +1293,7 @@
           "title": "Port",
           "type": "integer",
           "ui": {
-            "group": "Web UI and API",
+            "group": "web",
             "label": "Port"
           }
         },
@@ -1309,7 +1309,7 @@
           "title": "Cors Origins",
           "type": "array",
           "ui": {
-            "group": "Web UI and API",
+            "group": "web",
             "label": "Other sites allowed to call the API",
             "unset": "None"
           }
@@ -1320,7 +1320,7 @@
           "title": "Auth Enabled",
           "type": "boolean",
           "ui": {
-            "group": "Web UI and API",
+            "group": "web",
             "label": "Require sign-in"
           }
         },
@@ -1339,7 +1339,7 @@
           "description": "The token that signs a browser or a script in.\n\nStored as a :class:`~pydantic.SecretStr` so the value is masked in logs, string\nrepresentations, and the ``GET /api/config`` response. Unwrap with\n``auth_token.get_secret_value()`` only at the point of use (comparing the ``Authorization``\nheader, minting a session cookie).\n\nWhen ``None`` at startup, ``WebApiService`` resolves one in this order: an existing token file\nat ``token_file``, or a freshly generated ``secrets.token_urlsafe(32)`` value written there.\nThis field carries either an explicit operator-configured value or the value resolved during\nstartup \u2014 it is not itself responsible for token generation.",
           "title": "Auth Token",
           "ui": {
-            "group": "Web UI and API",
+            "group": "web",
             "label": "Web sign-in token",
             "unset": "Not set"
           }
@@ -1358,7 +1358,7 @@
           "description": "The file where Hassette keeps the token it makes when you don't set one.\n\nAbsolute, or relative to the config file that sets it.\nDefaults to ``<data_dir>/.web_api_token``.\n\nIgnored when ``auth_token`` is configured, which wins over the file; Hassette logs a warning\nwhen both are set. Not to be confused with ``cli.token_file``, the credential the CLI *sends*\nto a target.",
           "title": "Token File",
           "ui": {
-            "group": "Web UI and API",
+            "group": "web",
             "label": "Web sign-in token file",
             "unset": "In the data folder"
           }
@@ -1372,7 +1372,7 @@
           "title": "Trusted Proxies",
           "type": "array",
           "ui": {
-            "group": "Web UI and API",
+            "group": "web",
             "label": "Addresses that skip sign-in",
             "unset": "None"
           }
@@ -1384,7 +1384,7 @@
           "title": "Session Ttl",
           "type": "integer",
           "ui": {
-            "group": "Web UI and API",
+            "group": "web",
             "label": "Sign-in length",
             "unit": "seconds"
           }
@@ -1403,7 +1403,7 @@
           "title": "Connection Timeout Seconds",
           "type": "integer",
           "ui": {
-            "group": "Home Assistant",
+            "group": "home_assistant",
             "label": "Connection time limit",
             "unit": "seconds"
           }
@@ -1415,7 +1415,7 @@
           "title": "Heartbeat Interval Seconds",
           "type": "integer",
           "ui": {
-            "group": "Home Assistant",
+            "group": "home_assistant",
             "label": "Connection check interval",
             "unit": "seconds"
           }

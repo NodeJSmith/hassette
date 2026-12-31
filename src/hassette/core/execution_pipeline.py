@@ -1,8 +1,8 @@
 """Batch drain/retry/persist pipeline for CommandExecutor's telemetry write queue.
 
 Every function here takes ``executor: "CommandExecutor"`` as an explicit first argument and
-operates on its state (``record_queue``, ``clock``, etc.) and counts drops on ``Hassette.pipeline_counters``. Internal
-calls among these functions — and from ``CommandExecutor.serve()``/``_execute()`` into them —
+operates on its state (``execution_queue``, ``clock``, etc.) and counts drops on ``Hassette.pipeline_counters``.
+Internal calls among these functions — and from ``CommandExecutor.serve()``/``_execute()`` into them —
 are plain module-level calls (e.g. ``persist_batch(executor, ...)``); there is no corresponding
 ``CommandExecutor.persist_batch`` method. Tests that need to observe a substitute implementation
 patch the module attribute directly (e.g. ``monkeypatch.setattr(execution_pipeline,
@@ -87,8 +87,8 @@ def enqueue_record(executor: "CommandExecutor", record: ExecutionRecord) -> None
     if record.source_tier == "framework" and not should_persist_framework_record(executor, record):
         count_drop(executor, PipelineCounter.EXECUTION_FILTER_FRAMEWORK_SAMPLED)
         return
-    max_size = executor.record_queue.maxsize
-    current_size = executor.record_queue.qsize()
+    max_size = executor.execution_queue.maxsize
+    current_size = executor.execution_queue.qsize()
     lifecycle = executor.hassette.config.lifecycle
 
     # Capacity warning (rate-limited)
@@ -102,7 +102,7 @@ def enqueue_record(executor: "CommandExecutor", record: ExecutionRecord) -> None
             )
 
     try:
-        executor.record_queue.put_nowait(record)
+        executor.execution_queue.put_nowait(record)
     except asyncio.QueueFull:
         total = count_drop(executor, PipelineCounter.EXECUTION_WRITE_QUEUE_OVERFLOW)
         executor.logger.error(
@@ -153,7 +153,7 @@ async def drain_and_persist(
 
     for _ in range(_BATCH_DRAIN_CAP - 1 if first_item is not None else _BATCH_DRAIN_CAP):
         try:
-            item = executor.record_queue.get_nowait()
+            item = executor.execution_queue.get_nowait()
         except asyncio.QueueEmpty:
             break
         _classify(item)
@@ -200,7 +200,7 @@ async def wait_out_backoff(executor: "CommandExecutor", deferred: list[Retryable
     ``flush_queue()``.
     """
     delay = max(min(b.not_before for b in deferred) - time.monotonic(), 0.0)
-    get_fut = asyncio.create_task(executor.record_queue.get())
+    get_fut = asyncio.create_task(executor.execution_queue.get())
     shutdown_fut = asyncio.create_task(executor.shutdown_event.wait())
     try:
         await asyncio.wait([get_fut, shutdown_fut], timeout=delay, return_when=asyncio.FIRST_COMPLETED)
@@ -212,7 +212,7 @@ async def wait_out_backoff(executor: "CommandExecutor", deferred: list[Retryable
         woken_by = [get_fut.result()] if not get_fut.cancelled() and get_fut.exception() is None else []
         for item in [*woken_by, *deferred]:
             try:
-                executor.record_queue.put_nowait(item)
+                executor.execution_queue.put_nowait(item)
             except asyncio.QueueFull:
                 drop_count = len(item.records) if isinstance(item, RetryableBatch) else 1
                 total = count_drop(executor, PipelineCounter.EXECUTION_WRITE_QUEUE_OVERFLOW, drop_count)
@@ -238,7 +238,7 @@ async def flush_queue(executor: "CommandExecutor") -> None:
 
     while True:
         try:
-            item = executor.record_queue.get_nowait()
+            item = executor.execution_queue.get_nowait()
         except asyncio.QueueEmpty:
             break
 
@@ -366,7 +366,7 @@ async def retry_or_drop(
 
     ``shutdown=True`` skips the retry entirely and drops it as a shutdown loss instead:
     this call is on ``flush_queue()``'s one-shot shutdown drain, which runs exactly once and
-    never reads ``record_queue`` again afterward, so a re-enqueued batch would sit there
+    never reads ``execution_queue`` again afterward, so a re-enqueued batch would sit there
     forever — silently lost, and never counted.
 
     Args:
@@ -406,7 +406,7 @@ async def retry_or_drop(
     )
     try:
         await asyncio.sleep(0)  # yield event loop before retry to avoid starving fresh records
-        executor.record_queue.put_nowait(
+        executor.execution_queue.put_nowait(
             RetryableBatch(
                 records=list(records),
                 retry_count=retry_count + 1,

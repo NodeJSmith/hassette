@@ -303,7 +303,7 @@ class TestSchemaUpgradePreservesData:
 
 
 class TestHassetteConfigTelemetryQueueMax:
-    def test_record_queue_max_default(self) -> None:
-        """HassetteConfig.record_queue_max defaults to 1000."""
+    def test_execution_queue_max_default(self) -> None:
+        """HassetteConfig.execution_queue_max defaults to 1000."""
         config = HassetteConfig(token=TEST_TOKEN, _cli_parse_args=False)
-        assert config.database.record_queue_max == 1000
+        assert config.database.execution_queue_max == 1000

@@ -112,25 +112,25 @@ class TestEnqueueRecordFiltering:
         executor = _init_executor_with_filter_config(sample_rate=0.0)
         record = make_invocation(source_tier="app")
         enqueue_record(executor, record)
-        assert executor.record_queue.qsize() == 1
+        assert executor.execution_queue.qsize() == 1
 
     def test_framework_tier_routine_success_dropped(self):
         executor = _init_executor_with_filter_config(record_slow_ms=100.0, sample_rate=0.0)
         record = _make_framework_record(status=ExecutionStatus.SUCCESS, duration_ms=1.0)
         enqueue_record(executor, record)
-        assert executor.record_queue.qsize() == 0
+        assert executor.execution_queue.qsize() == 0
 
     def test_framework_tier_error_enqueued(self):
         executor = _init_executor_with_filter_config(record_slow_ms=100.0, sample_rate=0.0)
         record = _make_framework_record(status=ExecutionStatus.ERROR, duration_ms=1.0)
         enqueue_record(executor, record)
-        assert executor.record_queue.qsize() == 1
+        assert executor.execution_queue.qsize() == 1
 
     def test_framework_tier_slow_success_enqueued(self):
         executor = _init_executor_with_filter_config(record_slow_ms=100.0, sample_rate=0.0)
         record = _make_framework_record(status=ExecutionStatus.SUCCESS, duration_ms=200.0)
         enqueue_record(executor, record)
-        assert executor.record_queue.qsize() == 1
+        assert executor.execution_queue.qsize() == 1
 
     def test_filtered_records_increment_filtered_counter(self):
         executor = _init_executor_with_filter_config(record_slow_ms=None, sample_rate=0.0)

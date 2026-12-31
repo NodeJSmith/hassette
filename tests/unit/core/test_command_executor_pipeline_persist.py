@@ -115,7 +115,7 @@ async def test_flush_queue_handles_db_closed():
     executor = init_executor()
 
     inv = make_invocation(listener_id=5, session_id=1)
-    executor.record_queue.put_nowait(inv)
+    executor.execution_queue.put_nowait(inv)
 
     submit_attempts = 0
 
@@ -140,7 +140,7 @@ async def test_flush_queue_handles_db_closed():
     # proves nothing. Pin the persist attempt itself — this fails if flush_queue ever dequeues
     # and returns early, which is the regression the empty-queue check cannot see.
     assert submit_attempts == 1, "flush_queue must make its best-effort persist attempt"
-    assert executor.record_queue.empty()
+    assert executor.execution_queue.empty()
 
 
 async def test_flush_queue_empty_queue_returns_without_persisting(monkeypatch: pytest.MonkeyPatch):
@@ -168,7 +168,7 @@ async def test_flush_queue_flattens_retryable_batch_records(monkeypatch: pytest.
 
     inv = make_invocation(listener_id=5, session_id=1)
     batch = RetryableBatch(records=[inv], retry_count=2, not_before=time.monotonic() + 9999.0)
-    executor.record_queue.put_nowait(batch)
+    executor.execution_queue.put_nowait(batch)
 
     captured: list[ExecutionRecord] = []
 
@@ -189,7 +189,7 @@ async def test_flush_queue_records_dropped_shutdown_when_persist_raises_outside_
     executor = init_executor()
 
     inv = make_invocation(listener_id=5, session_id=1)
-    executor.record_queue.put_nowait(inv)
+    executor.execution_queue.put_nowait(inv)
 
     executor.hassette.try_session_id = MagicMock(side_effect=RuntimeError("session lookup failed"))  # pyright: ignore[reportAttributeAccessIssue]
 
@@ -202,7 +202,7 @@ async def test_flush_queue_counts_submit_timeout_as_dropped_not_requeued():
     """Regression: a submit() queue-timeout during the shutdown flush must be counted as
     dropped, not re-enqueued as a RetryableBatch.
 
-    flush_queue() drains record_queue exactly once and nothing reads it again afterward. Before
+    flush_queue() drains execution_queue exactly once and nothing reads it again afterward. Before
     persist_batch()/retry_or_drop() took a ``shutdown`` flag, a TimeoutError from submit() during
     this drain re-enqueued the batch the same way the steady-state drain does -- silently losing
     it (nothing left to consume the queue) without incrementing the shutdown counter either.
@@ -210,7 +210,7 @@ async def test_flush_queue_counts_submit_timeout_as_dropped_not_requeued():
     executor = init_executor()
 
     inv = make_invocation(listener_id=5, session_id=1)
-    executor.record_queue.put_nowait(inv)
+    executor.execution_queue.put_nowait(inv)
 
     async def timeout_submit(coro):
         coro.close()  # never actually ran -- matches what submit() itself guarantees on timeout
@@ -221,4 +221,4 @@ async def test_flush_queue_counts_submit_timeout_as_dropped_not_requeued():
     await execution_pipeline.flush_queue(executor)
 
     assert executor.hassette.pipeline_counters.get(PipelineCounter.EXECUTION_WRITE_SHUTDOWN) == 1
-    assert executor.record_queue.empty(), "a shutdown-flush timeout must not be re-enqueued"
+    assert executor.execution_queue.empty(), "a shutdown-flush timeout must not be re-enqueued"

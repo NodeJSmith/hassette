@@ -62,7 +62,7 @@ function* leaves(
 }
 
 function toPart(group: string | undefined): HassettePart {
-  return HASSETTE_PARTS.find(({ name }) => name === group)?.name ?? "Hassette itself";
+  return HASSETTE_PARTS.find(({ id }) => id === group)?.name ?? "Hassette itself";
 }
 
 /** The default to show under a changed value. That it wasn't set says nothing the reader needs. */

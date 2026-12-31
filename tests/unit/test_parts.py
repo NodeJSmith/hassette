@@ -31,5 +31,5 @@ def test_services_with_their_own_consequence_exist() -> None:
 def test_the_docs_describe_each_part_as_the_page_does() -> None:
     table = _DIAGNOSTICS_DOC.read_text().split("|------|--------------|\n")[1].split("\n\n")[0]
     assert table.splitlines() == [
-        f"| {name} | {part.services.does.removesuffix('.')} |" for name, part in PARTS.items() if part.services
+        f"| {part.name} | {part.services.does.removesuffix('.')} |" for part in PARTS.values() if part.services
     ]

@@ -57,7 +57,7 @@ def make_executor(*, error_handler_timeout: float = 5.0) -> CommandExecutor:
     require_repository_double()
     hassette = MagicMock()
     hassette.pipeline_counters = PipelineCounters()
-    hassette.config.database.record_queue_max = 1000
+    hassette.config.database.execution_queue_max = 1000
     hassette.config.logging.command_executor = "DEBUG"
     hassette.config.lifecycle.error_handler_timeout_seconds = error_handler_timeout
     hassette.config.lifecycle.command_executor_capacity_warn_threshold = COMMAND_EXECUTOR_CAPACITY_WARN_THRESHOLD
@@ -68,7 +68,7 @@ def make_executor(*, error_handler_timeout: float = 5.0) -> CommandExecutor:
     hassette.session_id = TEST_SESSION_ID
     hassette.try_session_id.return_value = TEST_SESSION_ID
     executor = CommandExecutor.__new__(CommandExecutor)
-    executor.record_queue = asyncio.Queue(maxsize=1000)
+    executor.execution_queue = asyncio.Queue(maxsize=1000)
     executor.capacity_warn_pacer = WarnPacer()
     executor.unowned_warn_pacer = WarnPacer()
     executor._timeout_warn_timestamps = {}
@@ -114,7 +114,7 @@ def init_executor(queue_max: int = 10) -> CommandExecutor:
     """Create and minimally init a CommandExecutor for write-pipeline tests.
 
     Unlike ``make_executor`` above (error-handler invocation tests), this variant sets up the
-    fields the write-pipeline needs directly: a bounded ``record_queue``, capacity-warning
+    fields the write-pipeline needs directly: a bounded ``execution_queue``, capacity-warning
     config, and a real ``ready_event`` so the module-level ``mark_ready()`` (called by
     ``serve()``) can operate on this bypassed instance. Shared by
     ``test_command_executor_pipeline_queue.py``, ``test_command_executor_pipeline_persist.py``,
@@ -122,7 +122,7 @@ def init_executor(queue_max: int = 10) -> CommandExecutor:
     """
     require_repository_double()
     executor = CommandExecutor.__new__(CommandExecutor)
-    executor.record_queue = asyncio.Queue(maxsize=queue_max)
+    executor.execution_queue = asyncio.Queue(maxsize=queue_max)
     executor.capacity_warn_pacer = WarnPacer()
     executor.unowned_warn_pacer = WarnPacer()
     executor._timeout_warn_timestamps = {}
@@ -133,7 +133,7 @@ def init_executor(queue_max: int = 10) -> CommandExecutor:
     executor.registration_ids = RegistrationIds(executor.hassette.pipeline_counters)
     executor.hassette.session_id = TEST_SESSION_ID
     executor.hassette.try_session_id.return_value = TEST_SESSION_ID
-    executor.hassette.config.database.record_queue_max = queue_max
+    executor.hassette.config.database.execution_queue_max = queue_max
     executor.hassette.config.lifecycle.command_executor_capacity_warn_threshold = (
         COMMAND_EXECUTOR_CAPACITY_WARN_THRESHOLD
     )

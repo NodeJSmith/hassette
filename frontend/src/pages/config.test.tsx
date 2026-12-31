@@ -125,9 +125,9 @@ describe("ConfigPage lists", () => {
       config_schema: {
         type: "object",
         properties: {
-          log_level: { ...level, ui: { group: "Logs", label: "Log level" } },
-          bus: { ...level, ui: { group: "Logs", label: "Bus log level", follows: "log_level" } },
-          api: { ...level, ui: { group: "Logs", label: "API log level", follows: "log_level" } },
+          log_level: { ...level, ui: { group: "logs", label: "Log level" } },
+          bus: { ...level, ui: { group: "logs", label: "Bus log level", follows: "log_level" } },
+          api: { ...level, ui: { group: "logs", label: "API log level", follows: "log_level" } },
         },
       },
       config_values: { log_level: "INFO", bus: "INFO", api: "INFO" },
