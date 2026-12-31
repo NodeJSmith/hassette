@@ -3,9 +3,13 @@
 import type { DiagnosticsHistory } from "@/api/endpoints";
 
 import { clockTime, dayName, whenInSentence } from "./day-time";
+import { MS_PER_SECOND } from "./format";
 
 /** A stop shorter than this is an ordinary restart or update, and a lost connection this short a brief drop. */
 export const OUTAGE_MIN_SECONDS = 300;
+
+/** How long after it ended an outage is still pointed out. Later it's only in Diagnostics' Activity. */
+export const OUTAGE_SHOWN_SECONDS = 24 * 60 * 60;
 
 /**
  * How often to ask again while the history says Home Assistant is still gone. The message that it's back can come
@@ -27,8 +31,11 @@ export interface Outage {
   untilStopped?: boolean;
 }
 
-/** The latest outage of either kind. One that is still going isn't here: every page already says so. */
-export function latestOutage({ restarts, outages: lostConnections }: DiagnosticsHistory): Outage | null {
+/**
+ * The latest outage of either kind, if it ended in the last day. One that is still going isn't here: every page already
+ * says so.
+ */
+export function latestOutage({ restarts, outages: lostConnections }: DiagnosticsHistory, nowMs: number): Outage | null {
   const long = (seconds: number | null | undefined): seconds is number => (seconds ?? 0) >= OUTAGE_MIN_SECONDS;
   const found: Outage[] = [
     ...restarts.flatMap(({ ts, down_seconds }) =>
@@ -47,7 +54,8 @@ export function latestOutage({ restarts, outages: lostConnections }: Diagnostics
         : [],
     ),
   ];
-  return found.sort((a, b) => b.to - a.to)[0] ?? null;
+  const latest = found.sort((a, b) => b.to - a.to)[0];
+  return latest && nowMs / MS_PER_SECOND - latest.to < OUTAGE_SHOWN_SECONDS ? latest : null;
 }
 
 /**

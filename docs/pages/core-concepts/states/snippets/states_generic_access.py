@@ -1,4 +1,4 @@
-from my_app import MyCustomState
+from my_apps.states import MyCustomState
 
 from hassette import App
 

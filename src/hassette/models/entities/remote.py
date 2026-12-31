@@ -17,7 +17,7 @@ class RemoteEntity(BaseEntity[RemoteState, BoolStateValue]):
     @property
     def sync(self) -> "RemoteEntitySyncFacade":
         """Return the typed synchronous facade for this entity."""
-        return self._get_or_create_sync(RemoteEntitySyncFacade)
+        return RemoteEntitySyncFacade(entity=self)
 
     async def turn_on(
         self,

@@ -4,8 +4,9 @@ from typing import TYPE_CHECKING
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
+from hassette_wire import TimelineLoss
 
-from hassette.exceptions import InvalidTimelineCursorError
+from hassette.exceptions import InvalidTimelineCursorError, TelemetryUnavailableError
 
 from .conftest import get_json, telemetry_error
 
@@ -22,7 +23,8 @@ def telemetry(mock_hassette: MagicMock) -> MagicMock:
         "light.kitchen": {"entity_id": "light.kitchen", "attributes": {"friendly_name": "Ceiling Lamp"}}
     }
     service = mock_hassette.telemetry_query_service
-    service.live_losses = MagicMock(return_value={"api_write_record.dropped": 2})
+    service.get_timeline_losses = AsyncMock(return_value=[TimelineLoss(name="Runs not saved", count=2)])
+    service.get_removed_before = AsyncMock(return_value=50.0)
     service.get_timeline = AsyncMock(return_value=([], "next"))
     service.get_timeline_counts = AsyncMock(return_value=([], 3))
     return service
@@ -38,10 +40,22 @@ async def test_response_carries_the_cursor_losses_and_heartbeat_interval(
     assert data == {
         "entries": [],
         "next_cursor": "next",
-        "live_losses": {"api_write_record.dropped": 2},
+        "losses": [{"name": "Runs not saved", "count": 2}],
+        "removed_before": 50.0,
         "heartbeat_interval_seconds": 30.0,
     }
     telemetry.get_timeline.assert_awaited_once()
+
+
+async def test_losses_that_cannot_be_read_are_unknown_and_not_none_lost(
+    client: "AsyncClient", telemetry: MagicMock
+) -> None:
+    telemetry.get_timeline_losses.side_effect = TelemetryUnavailableError("locked")
+
+    data = await get_json(client, f"{PATH}?since=1&until=2")
+
+    assert (data["losses"], data["removed_before"]) == (None, None)
+    telemetry.get_timeline_losses.assert_awaited_once_with(since=1.0, until=2.0)
 
 
 async def test_parameters_become_filters(client: "AsyncClient", telemetry: MagicMock) -> None:

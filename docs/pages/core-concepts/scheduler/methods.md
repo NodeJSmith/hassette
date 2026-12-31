@@ -104,6 +104,8 @@ Shared parameters apply.
 
 6-field expressions append seconds as a 6th field per the croniter library convention: `minute hour dom month dow second`.
 
+[When daylight saving starts or ends](triggers.md#when-daylight-saving-starts-or-ends) covers jobs set for the hour that repeats or is skipped.
+
 ```python
 --8<-- "pages/core-concepts/scheduler/snippets/scheduler_run_cron.py"
 ```

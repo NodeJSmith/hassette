@@ -72,7 +72,7 @@ export function DiagnosticsPage() {
   const startedAt =
     restartEpochSeconds ?? (status ? data.statusUpdatedAt / MS_PER_SECOND - status.uptime_seconds : null);
   const lostConnections = history?.outages ?? [];
-  const missedSpell = history && latestOutage(history);
+  const missedSpell = history && latestOutage(history, nowMs);
   const healthInput = {
     services: data.services,
     homeAssistantConnected: status?.websocket_connected ?? null,

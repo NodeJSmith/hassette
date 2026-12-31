@@ -8,7 +8,7 @@ import { MISSED } from "@/utils/outage";
 import { fileName } from "@/utils/setting-value";
 
 import { type CounterRow, losses } from "./counters-model";
-import { countedText, freezeText, lengthText } from "./words";
+import { countedText, freezeText, lengthText, spanText } from "./words";
 
 export interface ActivityEntry {
   key: string;
@@ -39,7 +39,7 @@ const PREVIOUS_END: Record<string, string> = {
 function restartEntries(restarts: DiagnosticsHistory["restarts"]): ActivityEntry[] {
   return restarts.map((restart) => {
     const down = restart.down_seconds;
-    const length = down === null || down === undefined ? null : lengthText(down);
+    const length = down === null || down === undefined ? null : spanText(restart.ts - down, restart.ts);
     const missed = length
       ? `${MISSED.hassetteDown} during that time.`
       : `${MISSED.hassetteDown} while Hassette was down.`;
@@ -57,7 +57,8 @@ function restartEntries(restarts: DiagnosticsHistory["restarts"]): ActivityEntry
 
 function outageEntries(outages: DiagnosticsHistory["outages"]): ActivityEntry[] {
   return outages.map((outage) => {
-    const length = typeof outage.duration_seconds === "number" ? lengthText(outage.duration_seconds) : null;
+    const { started_ts: from, duration_seconds: seconds } = outage;
+    const length = typeof seconds === "number" ? spanText(from, outage.ended_ts ?? from + seconds) : null;
     let text = length ? `Lost the connection for ${length}` : "Lost the connection";
     let meaning = length
       ? `${MISSED.homeAssistantLost} during that time.`

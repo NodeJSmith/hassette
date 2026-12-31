@@ -300,6 +300,20 @@ async def test_dispatch_drops_events_before_connected(
     websocket_service.hassette.send_event.assert_not_awaited()
 
 
+async def test_dispatch_drops_malformed_event_before_connected_without_an_error(
+    websocket_service: WebsocketService, caplog: pytest.LogCaptureFixture
+) -> None:
+    """An event frame whose ``event`` isn't an object is dropped before CONNECTED like any other event."""
+    websocket_service.hassette.send_event = AsyncMock()
+    websocket_service._connection_state = ConnectionState.CONNECTING
+
+    with caplog.at_level("WARNING"):
+        await websocket_service.dispatch({"type": "event", "event": "not an object"})
+
+    websocket_service.hassette.send_event.assert_not_awaited()
+    assert "Failed to dispatch" not in caplog.text
+
+
 async def test_homeassistant_started_before_connected_releases_the_running_gate(
     websocket_service: WebsocketService,
 ) -> None:

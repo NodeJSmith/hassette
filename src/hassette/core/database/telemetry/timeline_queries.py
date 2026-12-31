@@ -63,7 +63,6 @@ from hassette.core.database.telemetry.helpers import (
 )
 from hassette.core.database.telemetry.registration_queries import LISTENER_MISS_SELECT_COLUMNS, listener_miss_from_row
 from hassette.exceptions import InvalidTimelineCursorError
-from hassette.pipeline_counters import CounterKind
 from hassette.schemas.timeline_filters import SOURCE_RANKS, TimelineFilters
 
 if TYPE_CHECKING:
@@ -255,14 +254,6 @@ class TimelineQueriesMixin:
         execute: "Callable[..., AbstractAsyncContextManager[aiosqlite.Cursor]]"
         fetch_run_calls: "Callable[..., Any]"
         hassette: "Hassette"
-
-    def live_losses(self) -> dict[str, int]:
-        """Records this process dropped, by ``stage.reason``, nonzero counters only."""
-        return {
-            f"{counter.stage}.{counter.reason}": count
-            for counter, count in self.hassette.pipeline_counters.snapshot().items()
-            if count and counter.kind == CounterKind.LOSS
-        }
 
     async def get_timeline(
         self, filters: TimelineFilters, *, limit: int, cursor: str | None = None

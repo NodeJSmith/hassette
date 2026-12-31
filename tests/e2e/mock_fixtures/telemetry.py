@@ -7,7 +7,7 @@ reads top-to-bottom without jumping across the file.
 
 from collections.abc import Callable, Mapping
 from typing import TypeVar
-from unittest.mock import AsyncMock, MagicMock
+from unittest.mock import AsyncMock
 
 from hassette_wire import AppRun, Execution, ExecutionStatus, HandlerRef, JobSummary, ScheduleStatus, TimelineRun
 
@@ -449,7 +449,8 @@ def wire_timeline(hassette, runs: list[TimelineRun]) -> None:
     hassette._telemetry_query_service.get_last_runs = AsyncMock(side_effect=get_last_runs)
     hassette._telemetry_query_service.get_timeline = AsyncMock(side_effect=get_timeline)
     hassette._telemetry_query_service.get_timeline_counts = AsyncMock(return_value=([], 0))
-    hassette._telemetry_query_service.live_losses = MagicMock(return_value={})
+    hassette._telemetry_query_service.get_timeline_losses = AsyncMock(return_value=[])
+    hassette._telemetry_query_service.get_removed_before = AsyncMock(return_value=None)
     hassette._telemetry_query_service.get_execution_by_id = AsyncMock(side_effect=get_execution)
 
 

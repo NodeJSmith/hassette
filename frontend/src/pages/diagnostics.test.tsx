@@ -11,7 +11,7 @@ import {
 import { createTestQueryClient } from "../test/query-test-utils";
 import { renderWithAppState } from "../test/render-helpers";
 import { server } from "../test/server";
-import { OUTAGE_MIN_SECONDS } from "../utils/outage";
+import { OUTAGE_MIN_SECONDS, OUTAGE_SHOWN_SECONDS } from "../utils/outage";
 import { DiagnosticsPage } from "./diagnostics";
 
 const SERVICES = [
@@ -117,6 +117,17 @@ describe("DiagnosticsPage", () => {
     expect(getByTestId("headline").textContent).toContain(
       "Handlers didn’t see what changed in Home Assistant during that time.",
     );
+  });
+
+  it("goes back to normal a day after an outage, which Activity still lists", async () => {
+    const outage = createConnectionOutage(Date.now() / 1000 - OUTAGE_SHOWN_SECONDS, OUTAGE_MIN_SECONDS);
+    server.use(
+      http.get("/api/diagnostics/history", () => HttpResponse.json(createDiagnosticsHistory({ outages: [outage] }))),
+    );
+    const { findByText, getByRole } = render();
+
+    expect(await findByText(/^Lost the connection for/)).toBeDefined();
+    expect(getByRole("heading", { level: 1 }).textContent).toBe("Hassette is working normally.");
   });
 
   it.each([

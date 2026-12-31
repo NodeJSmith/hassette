@@ -29,7 +29,7 @@ The two most common operations are reading state and calling a service.
 
 [Api][hassette.api.api.Api] raises typed exceptions that say whether the command reached Home Assistant.
 
-- [`CommandNotSentError`][hassette.exceptions.CommandNotSentError] if the command never reached Home Assistant, because the WebSocket was disconnected or a REST request couldn't connect (refused, DNS or TLS failure). A REST connect that hangs until the timeout raises `ResponseTimeoutError` instead. The command did not apply.
+- [`CommandNotSentError`][hassette.exceptions.CommandNotSentError] if the command never reached Home Assistant, because the WebSocket was disconnected or a REST request couldn't connect (refused, DNS or TLS failure). The command did not apply. A REST connect that hangs until the timeout raises `ResponseTimeoutError` instead. A timeout after sending raises the same error, so the outcome counts as unknown.
 - [`OutcomeUnknownError`][hassette.exceptions.OutcomeUnknownError] if the command was sent but no answer arrived ([`ResponseTimeoutError`][hassette.exceptions.ResponseTimeoutError], [`ResponseLostError`][hassette.exceptions.ResponseLostError]). The command may or may not have applied.
 - [`CommandRejectedError`][hassette.exceptions.CommandRejectedError] if Home Assistant answered a WebSocket command with an error. Its `.code` holds HA's error code.
 - [`EntityNotFoundError`][hassette.exceptions.EntityNotFoundError] if a REST request answered 404, such as for an entity that does not exist.

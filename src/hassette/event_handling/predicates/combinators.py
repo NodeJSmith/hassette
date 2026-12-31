@@ -82,10 +82,16 @@ def _combine(combinator: type[CombinatorT], left: "Predicate", right: "Predicate
 
 @dataclass(frozen=True)
 class Guard(_PredicateOps, typing.Generic[EventT]):
-    """Wraps a predicate function to be used in combinators.
+    """Gives a plain callable the ``&``, ``|``, and ``~`` operators, and tells type checkers which event type it takes.
 
-    Allows for passing any callable as a predicate. Generic over EventT to allow type checkers to understand the
-    expected event type.
+    `AllOf`, `AnyOf`, and `Not` accept any callable without it. An unwrapped callable also works with ``&`` and ``|``
+    when the other operand is a predicate object, but not with ``~`` or alongside another plain callable.
+
+    Examples:
+        ```python
+        P.Guard(is_weekend) & P.StateTo("on")
+        ~P.Guard(is_weekend)
+        ```
     """
 
     fn: "Predicate[EventT]"

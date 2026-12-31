@@ -94,7 +94,7 @@ def test_get_or_set_ttl_zero_returns_json_form_without_storing(sync_store: SyncS
 def test_set_with_positive_ttl_expires_after_deadline(sync_store: SyncStore) -> None:
     """A value stored with a positive TTL is returned before expiry and absent after."""
     base_time = 1_000_000.0
-    with patch("hassette.store.sync.time") as mock_time:
+    with patch("hassette.store._helpers.time") as mock_time:
         mock_time.time.return_value = base_time
         sync_store.set("key", "value", ttl=60)
 
@@ -117,7 +117,7 @@ def test_expired_entry_cleanup_keeps_same_value_rewritten_in_between(sync_store:
         sync_store.set(key, "value", ttl=60)
         original_delete_expired(key, value_blob, expires_at)
 
-    with patch("hassette.store.sync.time") as mock_time:
+    with patch("hassette.store._helpers.time") as mock_time:
         mock_time.time.return_value = base_time
         sync_store.set("key", "value", ttl=60)
 
@@ -132,7 +132,7 @@ def test_default_ttl_applies_when_no_per_call_ttl(async_store: AsyncStore) -> No
     """SyncStore uses the instance default_ttl when no per-call TTL is given."""
     sync = SyncStore(async_store.db_path, default_ttl=30)
     base_time = 1_000_000.0
-    with patch("hassette.store.sync.time") as mock_time:
+    with patch("hassette.store._helpers.time") as mock_time:
         mock_time.time.return_value = base_time
         sync.set("key", "value")
 

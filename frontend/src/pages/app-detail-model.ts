@@ -1,9 +1,9 @@
 /** What App Detail's headline says: the app not working, else its latest failed run, else its latest refused call. */
 
-import type { ApiWrite, TimelineEntry } from "@/api/endpoints";
+import type { ApiWrite, TimelineEntry, TimelineResponse } from "@/api/endpoints";
 import type { HeadlineTone } from "@/components/new-look/headline";
 import { refusalReason, unnamedCaller } from "@/components/new-look/run-text";
-import { whenWords } from "@/utils/day-time";
+import { whenInSentence, whenWords } from "@/utils/day-time";
 import { lastDotSegment, sentenceEnd } from "@/utils/format";
 import { calledParts, type EntityName, isRefused, type Sentence } from "@/utils/run-description";
 
@@ -29,6 +29,10 @@ export interface HeadlineInput {
   stopped: string | null;
   /** The time range in words, such as "in the last 24 hours". */
   range: string;
+  /** History up to this time was removed from the range, so nothing can be said about what ran before it. */
+  removedBefore: number | null;
+  /** Runs may be missing from the range: some history was lost, or whether it was couldn't be read. */
+  mayBeMissing: boolean;
 }
 
 export interface HeadlineText {
@@ -81,8 +85,18 @@ function failedCount({ total, failed }: { total: number; failed: number }): stri
   return `${failed} of ${total} runs failed.`;
 }
 
+/** Whether rows may be missing from a timeline page: it lists losses, or they couldn't be read. */
+export function hasLosses(losses: TimelineResponse["losses"] | undefined): boolean {
+  return losses === null || (losses !== undefined && losses.length > 0);
+}
+
+/** Says that the size limit removed what a list or a headline would otherwise seem to cover. */
+export function removedHistoryText(removedBefore: number, nowMs: number): string {
+  return `History before ${whenInSentence(removedBefore, nowMs)} was removed to stay under the size limit.`;
+}
+
 export function headlineFor(input: HeadlineInput, name: EntityName, nowMs: number): HeadlineText {
-  const { notWorking, problem, runs, lastRun, stopped, range } = input;
+  const { notWorking, problem, runs, lastRun, stopped, range, removedBefore, mayBeMissing } = input;
   if (notWorking) {
     const { title, message, errorType } = notWorking;
     return { tone: "bad", title, detail: errorSentence(errorType, message && sentenceEnd(message)) };
@@ -111,6 +125,10 @@ export function headlineFor(input: HeadlineInput, name: EntityName, nowMs: numbe
   }
   const detail: Sentence = stopped ? [`${stopped} `] : [];
   if (lastRun) detail.push({ code: lastRun.name }, ` was the last to run, ${whenWords(lastRun.ts, nowMs)}.`);
-  else detail.push("Nothing ran in this time range.");
-  return { tone: "good", title: `No failures ${range}.`, detail };
+  else if (mayBeMissing) detail.push("No runs found, but some may be missing.");
+  else if (removedBefore === null) detail.push("Nothing ran in this time range.");
+  const none = mayBeMissing ? "No failures found" : "No failures";
+  if (removedBefore === null) return { tone: "good", title: `${none} ${range}.`, detail };
+  detail.push(`${lastRun || mayBeMissing ? " " : ""}${removedHistoryText(removedBefore, nowMs)}`);
+  return { tone: "good", title: `${none} since ${whenInSentence(removedBefore, nowMs)}.`, detail };
 }

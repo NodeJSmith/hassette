@@ -275,6 +275,30 @@ describe("AppsPage", () => {
       expect(asked).toBe(2);
     });
 
+    it("stays hidden once closed, until a later one", async () => {
+      onTestFinished(() => localStorage.clear());
+      const now = Date.now() / 1000;
+      let outages = [createConnectionOutage(now - 3600, OUTAGE_MIN_SECONDS)];
+      server.use(http.get("/api/diagnostics/history", () => HttpResponse.json(createDiagnosticsHistory({ outages }))));
+      serveApps(createGridEntryFor("a"));
+      const first = renderPage();
+      await userEvent.click(within(await first.findByTestId("outage")).getByRole("button", { name: "Hide" }));
+      expect(first.queryByTestId("outage")).toBeNull();
+      first.unmount();
+
+      // An earlier outage doesn't show up in its place.
+      outages = [...outages, createConnectionOutage(now - 7200, OUTAGE_MIN_SECONDS)];
+      const queryClient = createTestQueryClient();
+      const again = renderWithAppState(<AppsPage />, { ...STATE_WITH_RESTART_EPOCH, queryClient });
+      await again.findByTestId("app-row-a");
+      await vi.waitFor(() => expect(queryClient.isFetching()).toBe(0));
+      expect(again.queryByTestId("outage")).toBeNull();
+
+      outages = [createConnectionOutage(now, OUTAGE_MIN_SECONDS), ...outages];
+      await act(() => queryClient.invalidateQueries({ queryKey: queryKeys.outages() }));
+      expect(await again.findByTestId("outage")).toBeDefined();
+    });
+
     it("leaves out an ordinary restart", async () => {
       serveRestart(OUTAGE_MIN_SECONDS - 1);
       serveApps(createGridEntryFor("a"));

@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { DiagnosticsHistory } from "@/api/endpoints";
 import { createConnectionOutage as lost, createDiagnosticsHistory } from "@/test/factories";
 
-import { latestOutage, OUTAGE_MIN_SECONDS, outageText } from "./outage";
+import { latestOutage, OUTAGE_MIN_SECONDS, OUTAGE_SHOWN_SECONDS, outageText } from "./outage";
 
 const at = (day: number, hour: number, minute = 0) => new Date(2026, 11, day, hour, minute).getTime() / 1000;
 const restart = (ts: number, down_seconds: number | null) => ({
@@ -12,7 +12,8 @@ const restart = (ts: number, down_seconds: number | null) => ({
   session_id: ts,
   down_seconds,
 });
-const latest = (overrides: Partial<DiagnosticsHistory>) => latestOutage(createDiagnosticsHistory(overrides));
+const latest = (overrides: Partial<DiagnosticsHistory>, now = 5000) =>
+  latestOutage(createDiagnosticsHistory(overrides), now * 1000);
 
 describe("latestOutage", () => {
   it("is the newest stop long enough to matter", () => {
@@ -49,6 +50,18 @@ describe("latestOutage", () => {
     const stillDown = lost(3000, OUTAGE_MIN_SECONDS, { ending: "still_down", ended_ts: null });
     const unknown = lost(2000, OUTAGE_MIN_SECONDS, { duration_seconds: null, rows_missing: true });
     expect(latest({ outages: [stillDown, unknown] })).toBeNull();
+  });
+});
+
+describe("latestOutage a day later", () => {
+  const ended = 1_000_000;
+
+  it.each([
+    ["restart", { restarts: [restart(ended, OUTAGE_MIN_SECONDS)] }],
+    ["lost connection", { outages: [lost(ended, OUTAGE_MIN_SECONDS)] }],
+  ])("lets go of a %s that ended 24 hours ago", (_, history) => {
+    expect(latest(history, ended + OUTAGE_SHOWN_SECONDS - 1)).not.toBeNull();
+    expect(latest(history, ended + OUTAGE_SHOWN_SECONDS)).toBeNull();
   });
 });
 
