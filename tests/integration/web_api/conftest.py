@@ -67,7 +67,6 @@ def mock_hassette():
     """Create a mock Hassette instance for the FastAPI app."""
     instance = make_app_instance_info(app_key="my_app")
     return create_hassette_stub(
-        run_web_ui=False,
         states={
             "light.kitchen": {
                 "entity_id": "light.kitchen",
@@ -141,7 +140,7 @@ def stub_spa(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     """Create minimal stub SPA files in a private tmp directory and point `_SPA_DIR` at it.
 
     `create_fastapi_app()` only mounts `/assets` and registers the SPA catch-all when
-    `_SPA_DIR.exists()` is True at call time. A checkout may have no built frontend, and then
+    `_SPA_DIR` holds a servable build at call time. A checkout may have no built frontend, and then
     `GET /` and `GET /assets/*` would 404 (no route at all) without this fixture.
 
     Writing to the real `src/hassette/web/static/spa/` instead would replace the checkout's own SPA

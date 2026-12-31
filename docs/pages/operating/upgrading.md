@@ -131,6 +131,14 @@ This applies when upgrading from 0.72 or earlier. Hassette used to send `hassett
 
 This applies when upgrading from 0.72 or earlier. `ui_hot_reload` under `[hassette.web_api]` was meant for working on the web UI itself and had stopped doing anything. A config that still sets it stops Hassette at startup with the [unknown-key error](#unknown-keys), even when it's `false`. Delete the line, or the `HASSETTE__WEB_API__UI_HOT_RELOAD` variable. Automatic app reloads don't use this setting, so they work as before.
 
+## The Web API and Web UI Are Always On
+
+This applies when upgrading from 0.72 or earlier. The `run` and `run_ui` settings under `[hassette.web_api]` are gone, so the web API and web UI can't be turned off. A config that still sets either one stops Hassette at startup with the [unknown-key error](#unknown-keys), even when it's `true`. Delete the lines, or the `HASSETTE__WEB_API__RUN` and `HASSETTE__WEB_API__RUN_UI` variables.
+
+If you had turned the web API off, Hassette now listens on port 8126 on every network interface and requires a sign-in. To keep it reachable only from the same machine, set `host = "127.0.0.1"` under `[hassette.web_api]`.
+
+In tests, `make_test_config()` no longer sets `web_api`. Remove any `web_api={"run": ...}` you pass to it. `AppTestHarness` still never opens a port.
+
 ## Time-Only `input_datetime` Helpers Have a `Time` Value
 
 This applies when upgrading from 0.72 or earlier. An `input_datetime` helper that holds only a time, such as an alarm set to 07:30, used to fail to convert. `self.states.input_datetime` raised an error when you asked for one and left it out of loops, and `self.states.get()` returned a plain `BaseState` with the text `"07:30:00"`. Now its `value` is a `Time` from the [`whenever`](https://whenever.readthedocs.io/) library. Helpers with a date still give a `ZonedDateTime`.

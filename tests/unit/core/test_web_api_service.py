@@ -259,7 +259,8 @@ class TestServerFailure:
             with caplog.at_level(logging.ERROR), pytest.raises(RuntimeError, match="crash"):
                 await web_api_service.serve()
 
-        assert caplog.records == []
+        # Only the service's own records: a checkout with no frontend build also logs that the web UI is missing.
+        assert [record for record in caplog.records if record.name == web_api_service.logger.name] == []
 
 
 async def collect_log_messages(service: WebApiService) -> dict[str, list[str]]:

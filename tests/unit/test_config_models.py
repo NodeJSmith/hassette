@@ -181,8 +181,6 @@ class TestWebApiConfig:
     def test_defaults(self):
         """WebApiConfig constructs with all defaults."""
         cfg = WebApiConfig()
-        assert cfg.run is True
-        assert cfg.run_ui is True
         assert cfg.host == "0.0.0.0"
         assert cfg.port == DEFAULT_WEB_API_PORT
         assert cfg.cors_origins == ("http://localhost:3000", "http://localhost:5173")

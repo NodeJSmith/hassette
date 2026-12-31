@@ -30,7 +30,7 @@ async def insert_manifest_row(db: DbFixture, app_key: str) -> None:
 @pytest.fixture
 async def client(query_service: TelemetryQueryService) -> AsyncIterator[AsyncClient]:
     """A client whose routes read the real telemetry database and a real registry that knows no apps."""
-    hassette = create_hassette_stub(run_web_ui=False)
+    hassette = create_hassette_stub()
     hassette.telemetry_query_service = query_service
     hassette.app_handler.registry = AppRegistry()
     create_mock_runtime_query_service(hassette)

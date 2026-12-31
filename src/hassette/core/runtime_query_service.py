@@ -127,14 +127,7 @@ class RuntimeQueryService(Resource):
         return self.hassette.config.logging.web_api
 
     async def on_initialize(self) -> None:
-        """Subscribe to the bus events the web UI streams and wire the log capture broadcast.
-
-        Marks the service ready without subscribing when the web API is disabled.
-        """
-        if not self.hassette.config.web_api.run:
-            mark_ready(self, reason="Web API disabled")
-            return
-
+        """Subscribe to the bus events the web UI streams and wire the log capture broadcast."""
         # BusService, StateProxy, and LoggingService are guaranteed ready by depends_on auto-wait.
         # AppHandler is not a dependency — its registry may still be pre-bootstrap here.
 

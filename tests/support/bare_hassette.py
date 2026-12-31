@@ -51,9 +51,7 @@ def bare_config(
         # is on by default now that the default-deny middleware actually enforces it. Pinning host to
         # loopback alongside disabling auth matches the project's startup guard (a non-loopback host
         # with auth disabled refuses to start).
-        web_api=WebApiConfig(
-            **{"run": True, "port": port, "auth_enabled": False, "host": "127.0.0.1", **web_api_overrides}
-        ),
+        web_api=WebApiConfig(**{"port": port, "auth_enabled": False, "host": "127.0.0.1", **web_api_overrides}),
         apps=AppsConfig.model_validate(
             {
                 "directory": TEST_APPS_PATH,

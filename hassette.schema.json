@@ -1273,28 +1273,8 @@
       "type": "object"
     },
     "WebApiConfig": {
-      "description": "Web API and UI server host, port, buffer, and feature-flag settings.",
+      "description": "Settings for the web server behind the web API and web UI, which always runs.",
       "properties": {
-        "run": {
-          "default": true,
-          "description": "Whether Hassette serves its web API, which the health check and web UI need.",
-          "title": "Run",
-          "type": "boolean",
-          "ui": {
-            "group": "Web UI and API",
-            "label": "Run the web server"
-          }
-        },
-        "run_ui": {
-          "default": true,
-          "description": "Whether the web server also serves the web UI.\n\nOnly used when run is True.",
-          "title": "Run Ui",
-          "type": "boolean",
-          "ui": {
-            "group": "Web UI and API",
-            "label": "Serve the web UI"
-          }
-        },
         "host": {
           "default": "0.0.0.0",
           "description": "The network address the web server listens on.",

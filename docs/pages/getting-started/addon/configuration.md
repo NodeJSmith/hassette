@@ -67,8 +67,6 @@ Nothing in this table needs setting: the add-on handles it. It sets these as env
 | `token` | Supervisor's token | The proxy authenticates with it, so there is no token to paste. |
 | `web_api.host` | `0.0.0.0` | The sidebar, health check and discovery rely on this address. |
 | `web_api.port` | `8126` | Ingress, the health check and discovery use this port. |
-| `web_api.run` | `true` | The sidebar, health check and discovery need the web server. |
-| `web_api.run_ui` | `true` | The sidebar entry serves the UI. |
 | `web_api.auth_enabled` | `true` | The direct port always requires the web API token. |
 | `web_api.trusted_proxies` | `["172.30.32.2"]` | Supervisor's ingress gateway. Sidebar requests from it skip the token check. |
 | `web_api.token_file` | `/config/.web_api_token` | Samba and the editors can see the config folder, so you can read the token. |

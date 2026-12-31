@@ -71,7 +71,7 @@ def _web_config_with_bus_app(ha_url: str, tmp_path: Path) -> tuple[SystemTestCon
         token=SecretStr(HA_TOKEN),
         data_dir=data_dir,
         apps=AppsConfig.model_validate({"directory": SYSTEM_APPS_DIR, **app_entries(SYSTEM_APPS_DIR)}),
-        web_api=WebApiConfig(run=True, port=port),
+        web_api=WebApiConfig(port=port),
         # The server generates this token on start; the CLI reads it only through a cli.* source.
         cli=CliConfig(token_file=data_dir / TOKEN_FILENAME),
         lifecycle=LifecycleConfig(startup_timeout_seconds=HASSETTE_STARTUP_TIMEOUT_SECONDS),
@@ -234,7 +234,7 @@ def test_wrong_port_exits_with_code_2(tmp_path: Path) -> None:
         token=SecretStr("dummy"),
         data_dir=tmp_path / "data",
         apps=AppsConfig(directory=tmp_path / "apps"),
-        web_api=WebApiConfig(run=False, port=19999),
+        web_api=WebApiConfig(port=19999),
         lifecycle=LifecycleConfig(startup_timeout_seconds=HASSETTE_STARTUP_TIMEOUT_SECONDS),
     )
     with _cli_client(config) as client, pytest.raises(SystemExit) as exc_info:

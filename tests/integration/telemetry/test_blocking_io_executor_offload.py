@@ -92,7 +92,6 @@ def _make_ignore_hassette(premigrated_db_path: Path) -> MagicMock:
             "max_size_mb": DB_HASSETTE_DATABASE_MAX_SIZE_MB,
         },
         lifecycle={"shutdown_timeout_seconds": DB_HASSETTE_SHUTDOWN_TIMEOUT_SECONDS},
-        web_api={"run": True},
     )
     mock_hassette = MagicMock()
     mock_hassette.config = config

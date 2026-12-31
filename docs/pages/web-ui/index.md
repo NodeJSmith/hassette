@@ -6,7 +6,7 @@ The web UI shows app health, handler invocation history (a handler is a function
 
 ## Enabling and Accessing
 
-The web UI is enabled by default. Open your browser to:
+The web UI is always on. Open your browser to:
 
 ```
 http://<host>:8126/
@@ -86,12 +86,6 @@ The default bind address is `0.0.0.0:8126`. The `host` and `port` fields under `
     traffic through a reverse proxy](../cli/configuration.md#letting-cli-traffic-through-a-reverse-proxy)
     for the additional route that lets both coexist.
 
-The UI can be disabled independently while the REST API stays active:
-
-```toml title="hassette.toml"
---8<-- "pages/web-ui/snippets/disable-ui.toml"
-```
-
 !!! note "First run"
     A fresh Hassette install shows empty tables and zero counts until automations
     run and handlers fire. As your apps react to Home Assistant activity, the
@@ -168,8 +162,6 @@ start a new session.
 
     | Setting | Type | Default | Description |
     |---------|------|---------|-------------|
-    | `[hassette.web_api] run` | bool | `true` | Enables the web API service (REST API + UI backend) |
-    | `[hassette.web_api] run_ui` | bool | `true` | Serves the web UI (requires `run = true`) |
     | `[hassette.web_api] host` | string | `"0.0.0.0"` | Bind host |
     | `[hassette.web_api] port` | int | `8126` | Bind port |
     | `[hassette.web_api] auth_enabled` | bool | `true` | Requires a credential for every `/api/*` route except the two health endpoints, `POST /api/auth/session`, and requests from a `trusted_proxies` peer that send no `Authorization` header |

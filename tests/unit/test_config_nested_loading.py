@@ -68,11 +68,6 @@ class TestHassetteConfigNested:
         config = isolated_config_cls()
         assert config.logging.log_level == "INFO"
 
-    def test_web_api_run_default(self, isolated_config_cls):
-        """config.web_api.run returns True by default."""
-        config = isolated_config_cls()
-        assert config.web_api.run is True
-
     def test_app_warn_unconfigured_default(self, isolated_config_cls):
         """config.apps.warn_unconfigured returns True by default."""
         config = isolated_config_cls()

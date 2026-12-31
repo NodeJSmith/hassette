@@ -102,10 +102,7 @@ def premigrated_db_path(_migrated_db_template: Path, tmp_path: Path) -> Path:
 
 @pytest.fixture
 def db_hassette(premigrated_db_path: Path, sync_executor: SyncExecutor) -> AsyncMock:
-    """Provide a mock Hassette with real validated config pointing to a pre-migrated DB.
-
-    Note: telemetry/conftest.py defines a variant with web_api={"run": True} for telemetry tests.
-    """
+    """Provide a mock Hassette with real validated config pointing to a pre-migrated DB."""
     hassette = make_mock_hassette(
         data_dir=premigrated_db_path.parent,
         set_ready=False,

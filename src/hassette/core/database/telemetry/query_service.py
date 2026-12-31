@@ -65,16 +65,10 @@ class TelemetryQueryService(
     async def on_initialize(self) -> None:
         """Verify the read connection uses WAL journal mode, then mark the service ready.
 
-        Marks ready immediately without touching the database when the web API is disabled.
-
         Raises:
             RuntimeError: If the read connection is not in WAL mode, since multi-query
                 snapshot reads depend on it.
         """
-        if not self.hassette.config.web_api.run:
-            mark_ready(self, reason="Web API disabled")
-            return
-
         # DatabaseService is guaranteed ready by depends_on auto-wait.
 
         async with self._db.execute("PRAGMA journal_mode") as cursor:

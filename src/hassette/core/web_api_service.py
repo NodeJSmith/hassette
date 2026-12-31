@@ -114,17 +114,11 @@ class WebApiService(Service):
         """Validate the bind/auth combination and prepare auth state before serving.
 
         When auth is enabled, resolves the auth token and trusted proxies and schedules the
-        periodic trusted-proxy refresh. Marks the service ready without doing either when the web
-        API is disabled.
+        periodic trusted-proxy refresh.
 
         Raises:
             FatalError: If auth is disabled while binding to a non-loopback host.
         """
-        if not self.hassette.config.web_api.run:
-            self.logger.warning("Web API service disabled by configuration")
-            mark_ready(self, reason="Web API disabled")
-            return
-
         web_api_config = self.hassette.config.web_api
         is_loopback = is_loopback_host(web_api_config.host)
 
@@ -197,16 +191,11 @@ class WebApiService(Service):
     async def serve(self) -> None:
         """Build the FastAPI app and run uvicorn on the configured host and port until shutdown.
 
-        When the web API is disabled, waits for shutdown without starting a server. On
-        cancellation, asks a started server to shut down before re-raising.
+        On cancellation, asks a started server to shut down before re-raising.
 
         Raises:
             FatalError: If uvicorn cannot bind to the configured host and port.
         """
-        if not self.hassette.config.web_api.run:
-            await self.shutdown_event.wait()  # stay alive so handle_stop() doesn't undo mark_ready
-            return
-
         app = create_fastapi_app(
             self.hassette,
             auth_token=self._resolved_auth_token,

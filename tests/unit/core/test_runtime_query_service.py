@@ -51,7 +51,6 @@ def mock_hassette():
     """Create a mock Hassette instance with required attributes."""
     hassette = make_mock_hassette(
         sealed=False,
-        web_api={"run": True},
         lifecycle={"startup_timeout_seconds": 5},
     )
 

@@ -96,7 +96,7 @@ def create_fastapi_app(
     auth_token: str | None = None,
     trusted_proxies: TrustedProxySet | None = None,
 ) -> FastAPI:
-    """Build the FastAPI app serving the web API and WebSocket, plus the SPA when the UI is enabled.
+    """Build the FastAPI app serving the web API and WebSocket, plus the SPA when its build is servable.
 
     Args:
         hassette: The running instance, stored on ``app.state`` for route dependencies.
@@ -154,14 +154,14 @@ def create_fastapi_app(
     app.include_router(telemetry_router, prefix=API_PREFIX)
     app.include_router(scheduler_router, prefix=API_PREFIX)
 
-    # SPA serving (Preact). A bad build (no index.html or assets/, unreadable, or marker-less) logs ERROR inside
-    # load_spa_shell and mounts no SPA routes, so a stale build costs the UI but never the API.
-    shell = load_spa_shell(_SPA_DIR) if hassette.config.web_api.run_ui and _SPA_DIR.exists() else None
+    # SPA serving (Preact). A missing or bad build (no index.html or assets/, unreadable, or marker-less) logs ERROR
+    # inside load_spa_shell and mounts no SPA routes, so it costs the UI but never the API.
+    shell = load_spa_shell(_SPA_DIR)
     if shell is not None:
         app.mount("/assets", StaticFiles(directory=str(_SPA_DIR / SPA_ASSETS_DIR)), name="spa-assets")
         index_file = (_SPA_DIR / SPA_INDEX_FILE).resolve()
 
-        # Out of the schema: an HTML route, and the OpenAPI document must not depend on run_ui.
+        # Out of the schema: an HTML route, and the OpenAPI document must not depend on the SPA build.
         @app.get(f"/{{path:{SPA_PATH_CONVERTOR}}}", include_in_schema=False)
         async def spa_catch_all(path: str, request: Request) -> Response:  # pyright: ignore[reportUnusedFunction]
             """Serve the SPA shell, with this request's ``<base href>``, for client-side routing.

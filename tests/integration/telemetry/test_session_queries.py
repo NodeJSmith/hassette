@@ -45,7 +45,6 @@ class TestReadTimeout:
                 "read_timeout_seconds": SHORT_READ_TIMEOUT_SECONDS,
             },
             lifecycle={"shutdown_timeout_seconds": DB_HASSETTE_SHUTDOWN_TIMEOUT_SECONDS},
-            web_api={"run": True},
         )
 
     @pytest.fixture

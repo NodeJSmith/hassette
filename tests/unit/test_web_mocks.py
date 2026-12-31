@@ -41,8 +41,6 @@ class TestRootFields:
 class TestConfig:
     def test_config_attributes_follow_arguments(self):
         h = create_hassette_stub(
-            run_web_api=False,
-            run_web_ui=False,
             cors_origins=("http://a",),
             auth_enabled=True,
             log_level="DEBUG",
@@ -52,8 +50,6 @@ class TestConfig:
         cfg = h.config
         assert cfg.dev_mode is False
         assert cfg.allow_reload_in_prod is True
-        assert cfg.web_api.run is False
-        assert cfg.web_api.run_ui is False
         assert cfg.web_api.port == DEFAULT_WEB_API_PORT
         assert cfg.web_api.cors_origins == ("http://a",)
         assert cfg.web_api.auth_enabled is True

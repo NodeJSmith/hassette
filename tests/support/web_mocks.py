@@ -122,8 +122,6 @@ def wire_root_fields(hassette: MagicMock) -> None:
 def wire_config(
     hassette: MagicMock,
     *,
-    run_web_api: bool,
-    run_web_ui: bool,
     cors_origins: tuple[str, ...],
     auth_enabled: bool,
     log_level: str,
@@ -146,8 +144,6 @@ def wire_config(
     config.data_dir = STUB_DATA_DIR
     config.config_dir = STUB_CONFIG_DIR
     # web_api group
-    config.web_api.run = run_web_api
-    config.web_api.run_ui = run_web_ui
     config.web_api.host = STUB_HOST
     config.web_api.port = DEFAULT_WEB_API_PORT
     config.web_api.cors_origins = cors_origins
@@ -181,8 +177,6 @@ def wire_config(
         "data_dir": STUB_DATA_DIR,
         "config_dir": STUB_CONFIG_DIR,
         "web_api": {
-            "run": run_web_api,
-            "run_ui": run_web_ui,
             "host": STUB_HOST,
             "port": DEFAULT_WEB_API_PORT,
             "cors_origins": list(cors_origins),
@@ -340,8 +334,6 @@ def wire_database(hassette: MagicMock) -> None:
 def create_hassette_stub(
     *,
     # Config
-    run_web_api: bool = True,
-    run_web_ui: bool = True,
     cors_origins: tuple[str, ...] = STUB_CORS_ORIGINS,
     auth_enabled: bool = False,
     log_level: str = "INFO",
@@ -392,8 +384,6 @@ def create_hassette_stub(
     wire_root_fields(hassette)
     wire_config(
         hassette,
-        run_web_api=run_web_api,
-        run_web_ui=run_web_ui,
         cors_origins=cors_origins,
         auth_enabled=auth_enabled,
         log_level=log_level,

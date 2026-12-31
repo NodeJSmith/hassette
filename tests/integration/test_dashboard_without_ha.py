@@ -201,7 +201,7 @@ class TestInitialStateSyncBeforeApps:
 
         config = TestConfig(
             data_dir=tmp_path / "data",
-            web_api=WebApiConfig(run=True, port=unused_tcp_port_factory()),
+            web_api=WebApiConfig(port=unused_tcp_port_factory()),
             apps=AppsConfig.model_validate(
                 {
                     "directory": app_dir,

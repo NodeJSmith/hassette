@@ -28,7 +28,6 @@ def create_stub_hassette() -> MagicMock:
     """Build a MagicMock that satisfies ``create_fastapi_app`` without a live Home Assistant connection."""
     stub = MagicMock()
     stub.config.web_api.cors_origins = ()
-    stub.config.web_api.run_ui = False  # no SPA serving needed for schema export
     return stub
 
 

@@ -74,7 +74,6 @@ def mock_hassette():
         ),
     ]
     return create_hassette_stub(
-        run_web_ui=False,
         cors_origins=(),
         states={"light.kitchen": {"entity_id": "light.kitchen", "state": "on"}},
         old_snapshot=AppStatusSnapshot(instances=(*running, *failed)),
@@ -452,7 +451,6 @@ class TestWebSocketEdgeCases:
 def auth_hassette() -> MagicMock:
     """A `create_hassette_stub()` with `auth_enabled=True` and a known token, for live-server tests."""
     hassette = create_hassette_stub(
-        run_web_ui=False,
         cors_origins=(),
         auth_enabled=True,
         states={"light.kitchen": {"entity_id": "light.kitchen", "state": "on"}},

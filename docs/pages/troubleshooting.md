@@ -291,16 +291,6 @@ See also: [Custom States](core-concepts/states/custom-states.md#troubleshooting)
 
 **Running in Docker.** Ensure `docker-compose.yml` includes `ports: ["8126:8126"]`.
 
-**Disabled in config.** Check `hassette.toml`:
-
-```toml
-[hassette.web_api]
-run = true
-run_ui = true
-```
-
-Both must be `true`. `run = false` disables the entire web API, including the health check. `run_ui = false` disables the dashboard while keeping the API and health check active.
-
 See also: [Web UI](web-ui/index.md).
 
 ## Docker-Specific Issues
