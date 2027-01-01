@@ -6,23 +6,18 @@ from typing import Any, Protocol
 from hassette_wire import ResourceStatus
 
 from hassette.resources.shutdown_outcome import ShutdownOutcome
-from hassette.types.types import CoroLikeT
 
 if typing.TYPE_CHECKING:
     from hassette.types.enums import ResourceRole
 
 
 class _TaskBucketP(Protocol):
-    def spawn(self, coro: CoroLikeT, *, name: str | None = None) -> asyncio.Task: ...
-    def cancel_all_sync(self) -> None: ...
-    async def cancel_all(self, *, timeout: float | None = None) -> "tuple[str, ...]": ...
     def reset_for_restart(self) -> None: ...
     def tracks(self, task: asyncio.Task[Any]) -> bool: ...
 
 
 class _LifecycleConfigP(Protocol):
     shutdown_timeout_seconds: float
-    task_cancellation_timeout_seconds: float
 
 
 class _HassetteConfigP(Protocol):
@@ -31,7 +26,6 @@ class _HassetteConfigP(Protocol):
 
 class _HassetteP(Protocol):
     config: _HassetteConfigP
-    shutdown_event: asyncio.Event
     loop: asyncio.AbstractEventLoop
     loop_thread_id: int | None
 
@@ -58,7 +52,6 @@ if typing.TYPE_CHECKING:
         async def initialize(self, *args, **kwargs) -> None: ...
         async def _initialize_body(self) -> None: ...
         async def _shutdown_body(self) -> ShutdownOutcome: ...
-        def _force_terminal(self) -> None: ...
 else:
 
     class _LifecycleHostP:  # runtime stub (empty)
@@ -261,8 +254,5 @@ class LifecycleMixin(_LifecycleHostP):
         Raises:
             TimeoutError: If the timeout is reached before the instance is ready.
         """
-        if timeout is None:
+        async with asyncio.timeout(timeout):
             await self.ready_event.wait()
-        else:
-            async with asyncio.timeout(timeout):
-                await self.ready_event.wait()

@@ -67,9 +67,9 @@ async def start_children_and_wait(resource: "Resource", timeout: float | None = 
     result = await wait_for_wave(attempts, timeout=effective_timeout, shutdown_event=resource.hassette.shutdown_event)
     if result.outcome is WaveOutcome.OK:
         return
-    child_statuses = describe_children(resource)
     if result.outcome is WaveOutcome.FAILED:
         raise children_failed_error(resource, result)
+    child_statuses = describe_children(resource)
     if result.outcome is WaveOutcome.SHUTDOWN:
         reason = f"shutdown during wait after {effective_timeout}s; child statuses: {child_statuses}"
     else:

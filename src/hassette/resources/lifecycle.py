@@ -42,7 +42,7 @@ def is_top_level(resource: LifecycleMixin) -> bool:
 def create_service_status_event(
     resource: LifecycleMixin,
     status: ResourceStatus,
-    exception: Exception | BaseException | None = None,
+    exception: BaseException | None = None,
 ) -> HassetteServiceEvent:
     """Build a service-status event from the resource's current state.
 

@@ -14,7 +14,6 @@ This module defines only the data shape and pure merge helpers. Lifecycle coordi
 ``hassette.resources.lifecycle``. The design is ``design/specs/141-shutdown-outcome/design.md`` (D1, D2).
 """
 
-from collections.abc import Iterable
 from dataclasses import dataclass
 from enum import IntEnum
 
@@ -95,6 +94,6 @@ def merge_outcomes(*outcomes: ShutdownOutcome) -> ShutdownOutcome:
     )
 
 
-def incomplete_outcome(reason: str, still_running: Iterable[str] = ()) -> ShutdownOutcome:
+def incomplete_outcome(reason: str, still_running: tuple[str, ...] = ()) -> ShutdownOutcome:
     """An ``INCOMPLETE`` outcome with its reason, for the producers that record one."""
-    return ShutdownOutcome(ShutdownResult.INCOMPLETE, tuple(still_running), reason)
+    return ShutdownOutcome(ShutdownResult.INCOMPLETE, still_running, reason)
