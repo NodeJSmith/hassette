@@ -101,7 +101,7 @@ class AppRegistry:
 
     Single source of truth for app state with snapshot generation for web UI.
 
-    Per-instance state is one ``InstanceEntry`` per instance name, and ``set_status`` is its only writer
+    Per-instance state is one ``InstanceEntry`` per instance name. Only ``set_status`` and ``set_inputs`` write it
     (``clear_all`` aside). Every ``AppInstanceInfo`` for a tracked instance is built through
     ``resolve_instance_info`` or ``resolve_instance_infos``.
 
