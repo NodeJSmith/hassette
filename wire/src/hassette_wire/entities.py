@@ -15,7 +15,10 @@ class EntityHistoryState(BaseModel):
 
 
 class EntityHistoryResponse(BaseModel):
-    """An entity's states around a moment, read from Home Assistant when asked."""
+    """An entity's states around a moment, read from Home Assistant when asked.
+
+    Served by ``GET /api/entities/{entity_id}/history``. Exists only for the web UI and may change with it.
+    """
 
     model_config = ConfigDict(use_attribute_docstrings=True)
 

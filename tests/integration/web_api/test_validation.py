@@ -7,6 +7,7 @@ import pytest
 
 from hassette.pipeline_counters import PipelineCounter
 from hassette.schemas.query_constants import MAX_LOG_LIMIT, MAX_QUERY_LIMIT
+from hassette.web.dependencies import SQLITE_MAX_INTEGER, SQLITE_MIN_INTEGER
 
 from .conftest import APP_GRID_PATH, TELEMETRY_STATUS_PATH, get_json, seed_grid_apps, telemetry_error
 
@@ -201,3 +202,37 @@ class TestLimitParameterValidation:
         mock_hassette.database_query_service.get_listener_misses = AsyncMock(return_value=[])
         response = await client.get(f"{path}?limit={limit}")
         assert response.status_code == 200
+
+
+class TestIntegerParameterValidation:
+    """Verify integers SQLite can't hold return 422 naming the parameter, rather than failing at the query."""
+
+    @pytest.mark.parametrize(
+        ("path", "parameter"),
+        [
+            ("/api/logs/counts?after_id={value}", "after_id"),
+            ("/api/logs/counts?up_to_id={value}", "up_to_id"),
+            ("/api/executions/run-1/repeats?nth={value}", "nth"),
+            ("/api/telemetry/listener/{value}/executions", "listener_id"),
+            ("/api/telemetry/listener/{value}/misses", "listener_id"),
+            ("/api/telemetry/job/{value}/executions", "job_id"),
+        ],
+    )
+    @pytest.mark.parametrize("value", [SQLITE_MAX_INTEGER + 1, SQLITE_MIN_INTEGER - 1])
+    async def test_out_of_range_integer_returns_422(
+        self, client: "AsyncClient", path: str, parameter: str, value: int
+    ) -> None:
+        response = await client.get(path.format(value=value))
+
+        assert response.status_code == 422
+        body = response.json()
+        assert body["code"] == "validation_failed"
+        assert parameter in body["detail"]
+
+    @pytest.mark.parametrize("row_id", [SQLITE_MIN_INTEGER, -1, SQLITE_MAX_INTEGER])
+    async def test_row_id_sqlite_can_hold_is_accepted(
+        self, client: "AsyncClient", mock_hassette: MagicMock, row_id: int
+    ) -> None:
+        mock_hassette.database_query_service.get_executions = AsyncMock(return_value=[])
+
+        assert await get_json(client, f"/api/telemetry/job/{row_id}/executions") == []

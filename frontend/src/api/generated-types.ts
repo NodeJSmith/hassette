@@ -1358,6 +1358,8 @@ export interface components {
         /**
          * AccountResponse
          * @description Response for ``GET /api/auth/account``: the account, and how this caller reaches it.
+         *
+         *     Exists only for the web UI and may change with it.
          */
         AccountResponse: {
             /**
@@ -1464,6 +1466,8 @@ export interface components {
         /**
          * ApiTokenInfo
          * @description One API token as the token list shows it. The token itself is shown only when it's created.
+         *
+         *     Exists only for the web UI and `hassette login`, and may change with them.
          */
         ApiTokenInfo: {
             /** Id */
@@ -2047,6 +2051,8 @@ export interface components {
         /**
          * AuthActionResponse
          * @description Response for an auth request that has nothing to return beyond having worked.
+         *
+         *     Exists only for the web UI and `hassette login`, and may change with them.
          */
         AuthActionResponse: {
             /**
@@ -2059,6 +2065,8 @@ export interface components {
         /**
          * AuthStatusResponse
          * @description Response for ``GET /api/auth/status``, which needs no credential: which page a signed-out browser shows.
+         *
+         *     Exists only for the web UI and `hassette login`, and may change with them.
          */
         AuthStatusResponse: {
             /**
@@ -2468,6 +2476,8 @@ export interface components {
         /**
          * CreateTokenRequest
          * @description Request body for ``POST /api/auth/tokens``.
+         *
+         *     Exists only for the web UI and `hassette login`, and may change with them.
          */
         CreateTokenRequest: {
             /** Name */
@@ -2476,6 +2486,8 @@ export interface components {
         /**
          * CreatedTokenResponse
          * @description Response for ``POST /api/auth/tokens``.
+         *
+         *     Exists only for the web UI and `hassette login`, and may change with them.
          */
         CreatedTokenResponse: {
             /**
@@ -2603,6 +2615,8 @@ export interface components {
         /**
          * DiagnosticsHistoryResponse
          * @description What happened to Hassette in the requested range. Every list is newest first.
+         *
+         *     Served by ``GET /api/diagnostics/history``. Exists only for the web UI and may change with it.
          */
         DiagnosticsHistoryResponse: {
             /**
@@ -2660,6 +2674,8 @@ export interface components {
         /**
          * EntityHistoryResponse
          * @description An entity's states around a moment, read from Home Assistant when asked.
+         *
+         *     Served by ``GET /api/entities/{entity_id}/history``. Exists only for the web UI and may change with it.
          */
         EntityHistoryResponse: {
             /** Entity Id */
@@ -2692,6 +2708,8 @@ export interface components {
         /**
          * EntityNamesResponse
          * @description Response for ``GET /api/entities/names``: what Home Assistant calls each entity.
+         *
+         *     Exists only for the web UI and may change with it.
          */
         EntityNamesResponse: {
             /**
@@ -2925,6 +2943,8 @@ export interface components {
         /**
          * FailureRepeatResponse
          * @description One of the identical failures a run belongs to.
+         *
+         *     Served by ``GET /api/executions/{execution_id}/repeats``. Exists only for the web UI and may change with it.
          */
         FailureRepeatResponse: {
             entry: components["schemas"]["TimelineRun"];
@@ -3578,6 +3598,8 @@ export interface components {
         /**
          * LogCounts
          * @description Log record counts by every dimension a log view filters on, served by ``GET /api/logs/counts``.
+         *
+         *     Exists only for the web UI and may change with it.
          */
         LogCounts: {
             /**
@@ -3684,6 +3706,8 @@ export interface components {
         /**
          * LogPage
          * @description One page of log records, served by ``GET /api/logs``.
+         *
+         *     Exists only for the web UI and may change with it; ``GET /api/logs/recent`` is the route for other programs.
          */
         LogPage: {
             /** Entries */
@@ -3729,6 +3753,8 @@ export interface components {
         /**
          * PasswordChangeRequest
          * @description Request body for ``PUT /api/auth/account/password``.
+         *
+         *     Exists only for the web UI and may change with it.
          */
         PasswordChangeRequest: {
             /** New Password */
@@ -4025,6 +4051,8 @@ export interface components {
         /**
          * SessionRequest
          * @description Request body for ``POST /api/auth/session``: signs a browser in.
+         *
+         *     Exists only for the web UI and `hassette login`, and may change with them.
          */
         SessionRequest: {
             /** Username */
@@ -4052,6 +4080,8 @@ export interface components {
         /**
          * SetupRequest
          * @description Request body for ``POST /api/auth/setup``: creates the server's one account.
+         *
+         *     Exists only for the web UI and may change with it.
          */
         SetupRequest: {
             /** Username */
@@ -4351,7 +4381,9 @@ export interface components {
         };
         /**
          * TimelineCountsResponse
-         * @description Per-handler totals for the timeline's filters.
+         * @description Per-handler totals for the timeline's filters, served by ``GET /api/timeline/counts``.
+         *
+         *     Exists only for the web UI and may change with it.
          */
         TimelineCountsResponse: {
             /** Handlers */

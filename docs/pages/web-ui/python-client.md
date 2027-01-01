@@ -52,7 +52,7 @@ The client's HTTP requests never follow redirects. Hassette's API doesn't redire
 
 ## Methods
 
-Each API route a program needs has one method. Routes that serve only the web UI have none. Each method returns a `hassette-wire` model, or a list of them. `get_execution()` returns `None` when no execution has that ID.
+Each API route meant for programs has a method. [Routes without a method](#routes-without-a-method) lists the rest. Each method returns a `hassette-wire` model, or a list of them. `get_execution()` returns `None` when no execution has that ID.
 
 | Method | Route |
 |---|---|
@@ -111,6 +111,34 @@ An entity's `available` is `False` only while its app has [marked it unavailable
 Filters such as `since`, `limit`, `instance_name` and `source_tier` are keyword-only and use the server's own parameter names. `since` is a Unix timestamp in seconds. A filter you leave as `None` isn't sent, so the server applies its own default. For `instance_name` that means every instance of the app, and a name no row carries answers empty rather than an error. For `get_recent_logs()` and `get_execution_detail()`, an unsent `author` leaves out Hassette's own lines below WARNING. On `get_recent_logs()` that holds even when `level` asks for `INFO` or `DEBUG`. Pass `author="all"` to include them.
 
 A method returning a list fails as a whole when any one item doesn't match its model, so a schema change shows up as an error rather than as missing rows.
+
+### Routes without a method
+
+An API route with no client method exists only for the web UI, and may change whenever the web UI does. `hassette-wire` still exports the models for these routes, because it defines the whole API. A request or response model that only these routes use says so in its docstring, which also covers the models nested inside it.
+
+`GET /api/logs` and `GET /api/logs/counts` are on this list, so they aren't meant for other programs. `get_recent_logs()` is the supported way to read the log. It returns the newest matching lines, up to `limit`, and has no paging or totals. `since` and `until` narrow the range.
+
+| Route | What it's for | What a program uses instead |
+|---|---|---|
+| `GET /api/logs` | Paging through the log | `get_recent_logs()` |
+| `GET /api/logs/counts` | Filter counts on the Logs page | No total; `get_recent_logs()` returns the lines, up to `limit` |
+| `GET /api/timeline/counts` | Totals in the timeline's filter menus | No totals; `get_timeline()` returns the entries a page at a time, and `cursor` gets the next page |
+| `GET /api/executions/{execution_id}/repeats` | Stepping through a repeated failure | `get_timeline()` without `fold_failures`, which lists every failure |
+| `GET /api/telemetry/app/{app_key}/last-runs` | The last run of each handler and job | When each last ran, skipped runs included: `last_invoked_at` from `get_app_listeners()` and `last_executed_at` from `get_app_jobs()` |
+| `GET /api/diagnostics/history` | Restarts, lost connections, service failures and freezes in a time range | `get_timeline()` for everything but freezes. `get_blocking_findings()` and `get_unattributed_blocking()` summarize freezes, and may leave out one that happened once |
+| `GET /api/entities/names` | Showing entity names | `friendly_name` in Home Assistant's states |
+| `GET /api/entities/{entity_id}/history` | An entity's states around a moment | Home Assistant's own history API |
+| `GET /api/auth/status` | Whether to show the login or setup page | Nothing; an API token works either way |
+| `POST /api/auth/setup` | Creating the account | `hassette account create` on the server |
+| `POST /api/auth/session` | Logging a browser in | The client's `token`, sent on every request |
+| `DELETE /api/auth/session` | Logging a browser out | Nothing; the client has no session |
+| `GET /api/auth/account` | The Account page | Nothing; an API token can't manage the account |
+| `PUT /api/auth/account/password` | Changing the password | Nothing; an API token can't manage the account |
+| `GET /api/auth/tokens` | Listing API tokens | Nothing; an API token can't manage tokens |
+| `POST /api/auth/tokens` | Creating an API token | Nothing; an API token can't manage tokens |
+| `DELETE /api/auth/tokens/{token_id}` | Revoking an API token | Nothing; an API token can't manage tokens |
+| `DELETE /api/auth/tokens/current` | Revoking a login's token | `hassette logout`, for a token `hassette login` made |
+| `POST /api/auth/addon-token/replace` | Replacing the add-on's token | Nothing; an API token can't manage tokens |
 
 ## Handling errors
 

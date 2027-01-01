@@ -18,6 +18,10 @@ Class names follow the role a type plays, so a new type's name follows from the 
 - ``ProblemDetail`` keeps its RFC 9457 name.
 - No wire class reuses a public ``hassette`` name.
 
+Some routes exist only for the web UI. ``hassette-client`` has no method for them, and they may change
+whenever the web UI does. The docstring of a request or response model that only those routes use says so,
+and it covers the models used only inside that one.
+
 A wire field added after the first published ``hassette-wire`` release must be optional with a
 default, so a client built against a newer release — one that already expects the field — can
 still parse a response from a server still running the older release that hasn't added it yet.

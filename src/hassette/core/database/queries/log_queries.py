@@ -149,6 +149,10 @@ def decode_log_cursor(cursor: str, sort: QueryLogSort) -> tuple[int, list[Any]]:
         raise InvalidLogCursorError(f"cursor belongs to a page sorted by {cursor_sort!r}, not {sort!r}")
     if len(values) != len(log_sort_keys(sort)):
         raise InvalidLogCursorError("cursor is not one this server issued")
+    # Integers past SQLite's 64 bits would fail at the query rather than here. No issued cursor holds a number that big.
+    numbers = [snapshot_id, *(value for value in values if not isinstance(value, str))]
+    if not all(abs(number) < 2**63 for number in numbers):
+        raise InvalidLogCursorError("cursor is not one this server issued")
     return snapshot_id, values
 
 

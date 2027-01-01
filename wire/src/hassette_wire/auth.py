@@ -24,7 +24,10 @@ TokenName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1
 
 
 class AuthStatusResponse(BaseModel):
-    """Response for ``GET /api/auth/status``, which needs no credential: which page a signed-out browser shows."""
+    """Response for ``GET /api/auth/status``, which needs no credential: which page a signed-out browser shows.
+
+    Exists only for the web UI and `hassette login`, and may change with them.
+    """
 
     model_config = ConfigDict(use_attribute_docstrings=True)
 
@@ -37,7 +40,10 @@ class AuthStatusResponse(BaseModel):
 
 
 class SetupRequest(BaseModel):
-    """Request body for ``POST /api/auth/setup``: creates the server's one account."""
+    """Request body for ``POST /api/auth/setup``: creates the server's one account.
+
+    Exists only for the web UI and may change with it.
+    """
 
     model_config = ConfigDict(use_attribute_docstrings=True)
 
@@ -48,14 +54,20 @@ class SetupRequest(BaseModel):
 
 
 class SessionRequest(BaseModel):
-    """Request body for ``POST /api/auth/session``: signs a browser in."""
+    """Request body for ``POST /api/auth/session``: signs a browser in.
+
+    Exists only for the web UI and `hassette login`, and may change with them.
+    """
 
     username: Username
     password: Password
 
 
 class AccountResponse(BaseModel):
-    """Response for ``GET /api/auth/account``: the account, and how this caller reaches it."""
+    """Response for ``GET /api/auth/account``: the account, and how this caller reaches it.
+
+    Exists only for the web UI and may change with it.
+    """
 
     model_config = ConfigDict(use_attribute_docstrings=True)
 
@@ -71,7 +83,10 @@ class AccountResponse(BaseModel):
 
 
 class PasswordChangeRequest(BaseModel):
-    """Request body for ``PUT /api/auth/account/password``."""
+    """Request body for ``PUT /api/auth/account/password``.
+
+    Exists only for the web UI and may change with it.
+    """
 
     model_config = ConfigDict(use_attribute_docstrings=True)
 
@@ -81,7 +96,10 @@ class PasswordChangeRequest(BaseModel):
 
 
 class ApiTokenInfo(BaseModel):
-    """One API token as the token list shows it. The token itself is shown only when it's created."""
+    """One API token as the token list shows it. The token itself is shown only when it's created.
+
+    Exists only for the web UI and `hassette login`, and may change with them.
+    """
 
     model_config = ConfigDict(use_attribute_docstrings=True)
 
@@ -98,13 +116,19 @@ class ApiTokenInfo(BaseModel):
 
 
 class CreateTokenRequest(BaseModel):
-    """Request body for ``POST /api/auth/tokens``."""
+    """Request body for ``POST /api/auth/tokens``.
+
+    Exists only for the web UI and `hassette login`, and may change with them.
+    """
 
     name: TokenName
 
 
 class CreatedTokenResponse(BaseModel):
-    """Response for ``POST /api/auth/tokens``."""
+    """Response for ``POST /api/auth/tokens``.
+
+    Exists only for the web UI and `hassette login`, and may change with them.
+    """
 
     model_config = ConfigDict(use_attribute_docstrings=True)
 
@@ -115,6 +139,9 @@ class CreatedTokenResponse(BaseModel):
 
 
 class AuthActionResponse(BaseModel):
-    """Response for an auth request that has nothing to return beyond having worked."""
+    """Response for an auth request that has nothing to return beyond having worked.
+
+    Exists only for the web UI and `hassette login`, and may change with them.
+    """
 
     status: Literal["ok"] = "ok"

@@ -588,7 +588,7 @@ A process that ended without stopping (a crash, a kill or a power loss) is shown
 | `--limit <n>`         | The most rows to list, newest kept. Defaults to 5000, which is also the most. When rows are left out, the command says where the list starts. |
 | `--json`              | Outputs the response as JSON: `entries` (newest first), `next_cursor`, `losses` (what was lost in the range, or `null` when that couldn't be read), `removed_before` (how far back the [size limit](../core-concepts/database.md#how-retention-works) removed runs and calls, when that reaches into the range) and `heartbeat_interval_seconds`. |
 
-**API endpoint:** `GET /api/timeline`. It also filters by entry type, handler, result and search text, and pages with `cursor`; `GET /api/timeline/counts` totals each handler's runs by result.
+**API endpoint:** `GET /api/timeline`. It also filters by entry type, handler, result and search text, and pages with `cursor`.
 
 ## `hassette dashboard`
 

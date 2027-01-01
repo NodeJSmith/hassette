@@ -254,7 +254,10 @@ class TimelineResponse(BaseModel):
 
 
 class FailureRepeatResponse(BaseModel):
-    """One of the identical failures a run belongs to."""
+    """One of the identical failures a run belongs to.
+
+    Served by ``GET /api/executions/{execution_id}/repeats``. Exists only for the web UI and may change with it.
+    """
 
     model_config = ConfigDict(use_attribute_docstrings=True)
 
@@ -289,7 +292,10 @@ class TimelineHandlerCounts(BaseModel):
 
 
 class TimelineCountsResponse(BaseModel):
-    """Per-handler totals for the timeline's filters."""
+    """Per-handler totals for the timeline's filters, served by ``GET /api/timeline/counts``.
+
+    Exists only for the web UI and may change with it.
+    """
 
     model_config = ConfigDict(use_attribute_docstrings=True)
 

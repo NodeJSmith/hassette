@@ -1,8 +1,6 @@
 """Signing in and out, the account, and API tokens."""
 
-from typing import Annotated
-
-from fastapi import APIRouter, Path, Request, Response
+from fastapi import APIRouter, Request, Response
 from hassette_wire import (
     AccountResponse,
     ApiTokenInfo,
@@ -27,13 +25,8 @@ from hassette.web.auth.session import (
 )
 from hassette.web.auth.store import ApiToken, Credential
 from hassette.web.auth.trusted_proxies import get_trusted_proxies
-from hassette.web.dependencies import AccountManagerDep, AuthDep
+from hassette.web.dependencies import AccountManagerDep, AuthDep, RowIdPath
 from hassette.web.errors import WebApiError, problem_responses
-
-MAX_SQLITE_INTEGER = 2**63 - 1
-"""The largest id SQLite can look up; a larger one would be an error instead of a 404."""
-
-TokenIdPath = Annotated[int, Path(ge=1, le=MAX_SQLITE_INTEGER)]
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -154,7 +147,7 @@ async def revoke_current_token(request: Request, auth: AuthDep) -> AuthActionRes
         ProblemCode.API_TOKEN_NOT_ALLOWED, ProblemCode.API_TOKEN_NOT_FOUND, ProblemCode.ADDON_TOKEN_NOT_REVOCABLE
     ),
 )
-async def revoke_token(token_id: TokenIdPath, auth: AuthDep, _caller: AccountManagerDep) -> AuthActionResponse:
+async def revoke_token(token_id: RowIdPath, auth: AuthDep, _caller: AccountManagerDep) -> AuthActionResponse:
     """Revoke an API token at once, closing any live connection it opened."""
     return await revoke(auth, Credential("token", token_id))
 

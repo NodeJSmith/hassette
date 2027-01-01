@@ -1971,7 +1971,7 @@
             "schema": {
               "type": "integer",
               "maximum": 9223372036854775807,
-              "minimum": 1,
+              "minimum": -9223372036854775808,
               "title": "Token Id"
             }
           }
@@ -2644,6 +2644,7 @@
               "anyOf": [
                 {
                   "type": "integer",
+                  "maximum": 9223372036854775807,
                   "minimum": 0
                 },
                 {
@@ -2663,6 +2664,7 @@
               "anyOf": [
                 {
                   "type": "integer",
+                  "maximum": 9223372036854775807,
                   "minimum": 0
                 },
                 {
@@ -3645,6 +3647,7 @@
               "anyOf": [
                 {
                   "type": "integer",
+                  "maximum": 9223372036854775807,
                   "minimum": 1
                 },
                 {
@@ -4967,6 +4970,8 @@
             "required": true,
             "schema": {
               "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": -9223372036854775808,
               "title": "Listener Id"
             }
           },
@@ -5055,6 +5060,8 @@
             "required": true,
             "schema": {
               "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": -9223372036854775808,
               "title": "Listener Id"
             }
           },
@@ -5143,6 +5150,8 @@
             "required": true,
             "schema": {
               "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": -9223372036854775808,
               "title": "Job Id"
             }
           },
@@ -5518,7 +5527,7 @@
           "current_password_required"
         ],
         "title": "AccountResponse",
-        "description": "Response for ``GET /api/auth/account``: the account, and how this caller reaches it."
+        "description": "Response for ``GET /api/auth/account``: the account, and how this caller reaches it.\n\nExists only for the web UI and may change with it."
       },
       "ActionResponse": {
         "properties": {
@@ -5702,7 +5711,7 @@
           "replaceable"
         ],
         "title": "ApiTokenInfo",
-        "description": "One API token as the token list shows it. The token itself is shown only when it's created."
+        "description": "One API token as the token list shows it. The token itself is shown only when it's created.\n\nExists only for the web UI and `hassette login`, and may change with them."
       },
       "ApiWrite": {
         "properties": {
@@ -6731,7 +6740,7 @@
         },
         "type": "object",
         "title": "AuthActionResponse",
-        "description": "Response for an auth request that has nothing to return beyond having worked."
+        "description": "Response for an auth request that has nothing to return beyond having worked.\n\nExists only for the web UI and `hassette login`, and may change with them."
       },
       "AuthStatusResponse": {
         "properties": {
@@ -6752,7 +6761,7 @@
           "setup_code_required"
         ],
         "title": "AuthStatusResponse",
-        "description": "Response for ``GET /api/auth/status``, which needs no credential: which page a signed-out browser shows."
+        "description": "Response for ``GET /api/auth/status``, which needs no credential: which page a signed-out browser shows.\n\nExists only for the web UI and `hassette login`, and may change with them."
       },
       "BackpressurePolicy": {
         "type": "string",
@@ -7433,7 +7442,7 @@
           "name"
         ],
         "title": "CreateTokenRequest",
-        "description": "Request body for ``POST /api/auth/tokens``."
+        "description": "Request body for ``POST /api/auth/tokens``.\n\nExists only for the web UI and `hassette login`, and may change with them."
       },
       "CreatedTokenResponse": {
         "properties": {
@@ -7452,7 +7461,7 @@
           "info"
         ],
         "title": "CreatedTokenResponse",
-        "description": "Response for ``POST /api/auth/tokens``."
+        "description": "Response for ``POST /api/auth/tokens``.\n\nExists only for the web UI and `hassette login`, and may change with them."
       },
       "DebugCaptureRequest": {
         "properties": {
@@ -7706,7 +7715,7 @@
           "freeze_count"
         ],
         "title": "DiagnosticsHistoryResponse",
-        "description": "What happened to Hassette in the requested range. Every list is newest first."
+        "description": "What happened to Hassette in the requested range. Every list is newest first.\n\nServed by ``GET /api/diagnostics/history``. Exists only for the web UI and may change with it."
       },
       "EntityCommandResponse": {
         "properties": {
@@ -7780,7 +7789,7 @@
           "states"
         ],
         "title": "EntityHistoryResponse",
-        "description": "An entity's states around a moment, read from Home Assistant when asked."
+        "description": "An entity's states around a moment, read from Home Assistant when asked.\n\nServed by ``GET /api/entities/{entity_id}/history``. Exists only for the web UI and may change with it."
       },
       "EntityHistoryState": {
         "properties": {
@@ -7818,7 +7827,7 @@
           "names"
         ],
         "title": "EntityNamesResponse",
-        "description": "Response for ``GET /api/entities/names``: what Home Assistant calls each entity."
+        "description": "Response for ``GET /api/entities/names``: what Home Assistant calls each entity.\n\nExists only for the web UI and may change with it."
       },
       "Execution": {
         "properties": {
@@ -8202,7 +8211,7 @@
           "count"
         ],
         "title": "FailureRepeatResponse",
-        "description": "One of the identical failures a run belongs to."
+        "description": "One of the identical failures a run belongs to.\n\nServed by ``GET /api/executions/{execution_id}/repeats``. Exists only for the web UI and may change with it."
       },
       "Freeze": {
         "properties": {
@@ -9427,7 +9436,7 @@
           "snapshot_id"
         ],
         "title": "LogCounts",
-        "description": "Log record counts by every dimension a log view filters on, served by ``GET /api/logs/counts``."
+        "description": "Log record counts by every dimension a log view filters on, served by ``GET /api/logs/counts``.\n\nExists only for the web UI and may change with it."
       },
       "LogEntry": {
         "properties": {
@@ -9708,7 +9717,7 @@
           "snapshot_id"
         ],
         "title": "LogPage",
-        "description": "One page of log records, served by ``GET /api/logs``."
+        "description": "One page of log records, served by ``GET /api/logs``.\n\nExists only for the web UI and may change with it; ``GET /api/logs/recent`` is the route for other programs."
       },
       "NeedsRestart": {
         "properties": {
@@ -9766,7 +9775,7 @@
           "new_password"
         ],
         "title": "PasswordChangeRequest",
-        "description": "Request body for ``PUT /api/auth/account/password``."
+        "description": "Request body for ``PUT /api/auth/account/password``.\n\nExists only for the web UI and may change with it."
       },
       "PendingRestartSetting": {
         "properties": {
@@ -10301,7 +10310,7 @@
           "password"
         ],
         "title": "SessionRequest",
-        "description": "Request body for ``POST /api/auth/session``: signs a browser in."
+        "description": "Request body for ``POST /api/auth/session``: signs a browser in.\n\nExists only for the web UI and `hassette login`, and may change with them."
       },
       "SettingSource": {
         "properties": {
@@ -10372,7 +10381,7 @@
           "password"
         ],
         "title": "SetupRequest",
-        "description": "Request body for ``POST /api/auth/setup``: creates the server's one account."
+        "description": "Request body for ``POST /api/auth/setup``: creates the server's one account.\n\nExists only for the web UI and may change with it."
       },
       "StackFrame": {
         "properties": {
@@ -10921,7 +10930,7 @@
           "restarts"
         ],
         "title": "TimelineCountsResponse",
-        "description": "Per-handler totals for the timeline's filters."
+        "description": "Per-handler totals for the timeline's filters, served by ``GET /api/timeline/counts``.\n\nExists only for the web UI and may change with it."
       },
       "TimelineHandlerCounts": {
         "properties": {

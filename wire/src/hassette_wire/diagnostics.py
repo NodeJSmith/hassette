@@ -78,7 +78,10 @@ class Freeze(BaseModel):
 
 
 class DiagnosticsHistoryResponse(BaseModel):
-    """What happened to Hassette in the requested range. Every list is newest first."""
+    """What happened to Hassette in the requested range. Every list is newest first.
+
+    Served by ``GET /api/diagnostics/history``. Exists only for the web UI and may change with it.
+    """
 
     model_config = ConfigDict(use_attribute_docstrings=True)
 
