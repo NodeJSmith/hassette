@@ -96,8 +96,8 @@ class LifecycleMixin(_LifecycleHostP):
     joiner gets a turn) would see no active initializer and complete cleanly, only for the
     still-pending joiner to resume afterward and initialize the resource anyway -- leaving it
     running after an explicit shutdown. ``coordinate_shutdown()`` therefore cancels and clears
-    this task as it begins an attempt. A joiner found here while that attempt runs was queued after it
-    began and waits for its outcome.
+    this task on every call. A joiner found here while a shutdown attempt runs was queued after the
+    latest ``shutdown()`` call, and waits for the attempt's outcome unless a later ``shutdown()`` cancels it.
     """
 
     _shutdown_task: asyncio.Task | None = None

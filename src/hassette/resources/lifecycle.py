@@ -581,28 +581,6 @@ async def coordinate_initialize(resource: LifecycleMixin) -> None:
     await asyncio.shield(init_task)
 
 
-async def _cancel_pending_start(resource: "LifecycleMixin") -> None:
-    """Cancel and await a still-queued ``start()`` joiner (``_pending_start_task``), if any.
-
-    Safe to call whether or not the joiner has had an event-loop turn yet: cancelling before its
-    first turn prevents the coroutine body (including ``coordinate_initialize()``'s synchronous
-    admission mutations) from ever running at all, and cancelling it mid-flight is observed here
-    by waiting for it to finish. See ``_pending_start_task``'s docstring for the shutdown race
-    this closes.
-
-    The wait uses ``asyncio.wait()``, which never raises the joiner's outcome, so a
-    ``CancelledError`` raised here can only be a cancellation of the *caller* and propagates. Awaiting
-    the joiner directly under ``suppress(asyncio.CancelledError)`` would swallow that cancellation
-    along with the joiner's.
-    The joiner's own exception is not re-raised: the attempt it joined already reported it.
-    """
-    pending_start = resource._pending_start_task
-    if pending_start is not None and not pending_start.done():
-        pending_start.cancel()
-        await asyncio.wait([pending_start])
-    resource._pending_start_task = None
-
-
 async def _observe_active_initializer(
     resource: "LifecycleMixin", cancelled_start: "asyncio.Task[None] | None"
 ) -> str | None:
@@ -610,11 +588,11 @@ async def _observe_active_initializer(
 
     Waits first for ``cancelled_start``, the ``start()`` joiner ``coordinate_shutdown()`` cancelled
     when it began this attempt, so it has finished unwinding before shutdown hooks run. That wait
-    uses ``asyncio.wait()`` for the reason given in ``_cancel_pending_start()``. Never touches
+    uses ``asyncio.wait()`` for the reason given in ``coordinate_shutdown()``. Never touches
     ``_pending_start_task``: a joiner there was queued after shutdown began, and waits for this
-    attempt's outcome in ``coordinate_initialize()``. Cancelling a joiner never affects an
-    ``_init_task`` it already created, because it awaits that task through ``asyncio.shield()``; the
-    check below owns ``_init_task``.
+    attempt's outcome in ``coordinate_initialize()`` unless a later ``shutdown()`` cancels it.
+    Cancelling a joiner never affects an ``_init_task`` it already created, because it awaits that
+    task through ``asyncio.shield()``; the check below owns ``_init_task``.
 
     Returns the initializer's task name when it was still pending after the bounded wait (the coordinator
     names it in the outcome's ``still_running``), ``None`` otherwise (including when there was no active
@@ -752,30 +730,27 @@ async def coordinate_shutdown(resource: LifecycleMixin) -> ShutdownOutcome:
     the stored outcome without rerunning hooks. Task selection and assignment happen without an
     intervening ``await`` so the check-and-create step is atomic on the event loop.
 
-    Creating the task also cancels a ``start()`` joiner queued before this attempt and takes it out of
-    ``_pending_start_task``, in the same synchronous step. A ``start()`` issued from then on, with
-    no initializer still running, queues a joiner of its own, which waits for this attempt's outcome
-    instead of being cancelled with the earlier one. The coordinator waits for the cancelled joiner to finish.
+    Every call first cancels a ``start()`` joiner queued before it and takes it out of
+    ``_pending_start_task``, in the same synchronous step, whether it then creates the task, joins one
+    still running, or returns a finished one's outcome. Otherwise that joiner would go on to initialize
+    the resource after this shutdown returned. A ``start()`` issued from then on, with no initializer
+    still running, queues a joiner of its own, which waits for the attempt's outcome unless a later
+    ``shutdown()`` cancels it. The cancelled joiner has finished by the time this returns: the
+    coordinator waits for it when this call creates the task, and this call waits for it otherwise.
 
-    A completed ``_shutdown_task`` is reused as-is *unless* ``start()`` has queued a joiner
-    (``_pending_start_task``) that has not run ``coordinate_initialize()`` yet -- ``_shutdown_task``
-    only gets cleared once that joiner's accepted attempt actually runs (see
-    ``coordinate_initialize()``), which can be a full event-loop turn later. Without cancelling that
-    joiner here too, this call would return the already-stored clean outcome while the still-queued
-    joiner goes on to initialize the resource behind its back, leaving it running after an explicit
-    shutdown already returned. ``_cancel_pending_start()`` does that, and the full coordinator/body
-    is deliberately not rerun: this attempt has already completed, and rerunning it would fire
-    ``on_shutdown()`` hooks and emit STOPPED a second time, violating this method's own "never
-    reruns hooks" contract above.
+    ``_shutdown_task`` stays set after it completes, until the next accepted attempt in
+    ``coordinate_initialize()`` clears it, so a completed task is reused as-is. Rerunning the
+    coordinator would fire ``on_shutdown()`` hooks and emit STOPPED a second time.
     """
     reject_lifecycle_reentry(resource, "shutdown")
 
+    cancelled_start = resource._pending_start_task
+    resource._pending_start_task = None
+    if cancelled_start is not None:
+        cancelled_start.cancel()
+
     task = resource._shutdown_task
     if task is None:
-        cancelled_start = resource._pending_start_task
-        resource._pending_start_task = None
-        if cancelled_start is not None:
-            cancelled_start.cancel()
         task = create_lifecycle_task(
             _run_shutdown_coordinator(resource, cancelled_start), name=f"resource:shutdown:{resource.unique_name}"
         )
@@ -783,7 +758,11 @@ async def coordinate_shutdown(resource: LifecycleMixin) -> ShutdownOutcome:
         # exception marked retrieved.
         task.add_done_callback(mark_exception_retrieved)
         resource._shutdown_task = task
-    elif task.done():
-        await _cancel_pending_start(resource)
+    elif cancelled_start is not None:
+        # asyncio.wait() never raises the joiner's outcome, so a CancelledError here can only be a cancellation
+        # of this caller, and propagates. Awaiting the joiner directly under suppress(CancelledError) would
+        # swallow that cancellation along with the joiner's. The joiner's own failure needs no handling: the
+        # attempt it joined already reported it.
+        await asyncio.wait([cancelled_start])
 
     return await asyncio.shield(task)

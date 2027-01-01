@@ -16,7 +16,7 @@ from hassette_wire import ResourceStatus
 
 from hassette.exceptions import ResourceFailedError, RestartRefusedError
 from hassette.resources import lifecycle
-from hassette.resources.lifecycle import _cancel_pending_start, _observe_active_initializer, start
+from hassette.resources.lifecycle import _observe_active_initializer, start
 from hassette.resources.operations import ordered_children_for_shutdown
 from hassette.resources.shutdown_outcome import ShutdownOutcome, incomplete_outcome
 from hassette.testing import wait_for
@@ -132,8 +132,8 @@ async def test_shutdown_after_completed_shutdown_cancels_queued_start():
     creates a fresh coordinator). Here the resource
     has already shut down once, so ``_shutdown_task`` is a *completed* task -- it stays that way
     until the next accepted ``initialize()`` attempt consumes the outcome and clears it (see
-    ``coordinate_initialize()``). Without the ``elif task.done():`` branch in
-    ``coordinate_shutdown()``, this second ``shutdown()`` call would see a non-``None`` task and
+    ``coordinate_initialize()``). If ``coordinate_shutdown()`` cancelled the joiner only when it
+    creates a coordinator, this second ``shutdown()`` call would see a non-``None`` task and
     simply return the already-stored outcome without ever cancelling the newly-queued
     ``_pending_start_task`` -- letting that joiner resume afterward, consume the outcome, and
     initialize the resource despite the explicit shutdown having already returned.
@@ -414,7 +414,12 @@ async def cancel_and_observe_start(resource: ConcreteResource) -> None:
     await _observe_active_initializer(resource, joiner)
 
 
-@pytest.mark.parametrize("wait_on_joiner", [cancel_and_observe_start, _cancel_pending_start])
+async def repeat_shutdown(resource: ConcreteResource) -> None:
+    """Call shutdown() on an already-stopped resource, which cancels the queued joiner and waits on it itself."""
+    await resource.shutdown()
+
+
+@pytest.mark.parametrize("wait_on_joiner", [cancel_and_observe_start, repeat_shutdown])
 async def test_waiting_on_a_cancelled_start_propagates_the_waiters_own_cancellation(
     wait_on_joiner: Callable[[ConcreteResource], Coroutine[Any, Any, None]],
 ):
@@ -423,6 +428,7 @@ async def test_waiting_on_a_cancelled_start_propagates_the_waiters_own_cancellat
     coordinator carries on into its shutdown hooks (issue #4626).
     """
     resource = ConcreteResource(hassette=make_mock_hassette(sealed=False))
+    await resource.shutdown()  # so repeat_shutdown() finds a finished attempt instead of creating one
     joiner_cancelling = asyncio.Event()
     release_joiner = asyncio.Event()
     reached_after = asyncio.Event()
