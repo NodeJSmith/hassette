@@ -5,6 +5,64 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.74.0](https://github.com/NodeJSmith/hassette/compare/v0.73.0...v0.74.0) (2027-01-01)
+
+
+### ⚠ BREAKING CHANGES
+
+* The generated web API token no longer works. You sign in to the web UI with an account, and give each script its own API token.
+    #### Signing in
+    - On the first start, create the account with the setup code hassette
+    prints to its log.
+    - Create an API token on the Account page for each script, and for the
+    Home Assistant integration when it asks to re-authenticate.
+    - In the Home Assistant add-on, the sidebar and a paired integration
+    keep working with no steps.
+    #### Removed settings, which now stop hassette at startup
+    - `auth_token`, `token_file` and `session_ttl` under
+    `[hassette.web_api]`, and their environment variables.
+    - `token_file` under `[hassette.cli]`, and the `--token-file` flag. Run
+    `hassette login`, or set `HASSETTE__CLI__AUTH_TOKEN` for a script.
+    #### API and Python changes
+    - `POST /api/auth/session` takes `username` and `password` instead of
+    `token`.
+    - The `invalid_token` error code is gone. A wrong username or password
+    is `invalid_credentials`.
+    - `AuthTokenWriteError` is removed from `hassette.exceptions`.
+
+### Features
+
+* sign in with an account instead of the shared web token ([#5396](https://github.com/NodeJSmith/hassette/issues/5396)) ([cffb958](https://github.com/NodeJSmith/hassette/commit/cffb958c2b34ca45b4d692588a465db9ae94621f))
+
+
+### Bug Fixes
+
+* convert states whose entity_id attribute is a single string, like threshold and trend sensors ([#5422](https://github.com/NodeJSmith/hassette/issues/5422)) ([e9c03c6](https://github.com/NodeJSmith/hassette/commit/e9c03c67c24e9a09991fb93f28f5dd55f34e2e94))
+* register custom state classes defined under `from __future__ import annotations` ([#5417](https://github.com/NodeJSmith/hassette/issues/5417)) ([50f3273](https://github.com/NodeJSmith/hassette/commit/50f32730465fe1b692db9ed59fbd7d4cc5b92fb8))
+* tell users to remove depends_on from apps instead of linking a declined request ([#5435](https://github.com/NodeJSmith/hassette/issues/5435)) ([4bf348b](https://github.com/NodeJSmith/hassette/commit/4bf348b30196295b091aa6bbd60f6e2e06c1dece))
+* **web:** answer integers too large for SQLite with a 422 instead of a 500 ([#5397](https://github.com/NodeJSmith/hassette/issues/5397)) ([43d25fb](https://github.com/NodeJSmith/hassette/commit/43d25fbb1a01c63094bac59441dd7374e4ab52a2))
+
+
+### Refactoring
+
+* remove database conditions and fallbacks that never take effect ([#5411](https://github.com/NodeJSmith/hassette/issues/5411)) ([880dab5](https://github.com/NodeJSmith/hassette/commit/880dab5724d5c5e98400e03c968c8b6ff1e3be75))
+* reuse existing registry and listener lookups in app_lifecycle ([#5405](https://github.com/NodeJSmith/hassette/issues/5405)) ([64563a7](https://github.com/NodeJSmith/hassette/commit/64563a79590bffe2e1c2d29880b6c46d13263f26))
+* stop logging a duplicate warning for invalid state input ([#5379](https://github.com/NodeJSmith/hassette/issues/5379)) ([587c37b](https://github.com/NodeJSmith/hassette/commit/587c37bd88928211d423f4ee12a078d4401e43b2))
+
+
+### Documentation
+
+* correct run_sync timeout and task ownership on the task bucket page ([#5406](https://github.com/NodeJSmith/hassette/issues/5406)) ([072cf83](https://github.com/NodeJSmith/hassette/commit/072cf8345a0e7011522906b979c3d52824b637e9))
+* correct what deleting hassette-state.db does in the add-on ([#5407](https://github.com/NodeJSmith/hassette/issues/5407)) ([448e4a8](https://github.com/NodeJSmith/hassette/commit/448e4a8390c16b476eef98686caf0c3f1fee6add))
+* correct where autostart-off apps and blocking calls appear in the web UI ([#5403](https://github.com/NodeJSmith/hassette/issues/5403)) ([8fbeb4d](https://github.com/NodeJSmith/hassette/commit/8fbeb4df310d2dabf42815dd460bbe8e1bad688a))
+* cut internals, rare cases and old-version notes from the docs ([#5389](https://github.com/NodeJSmith/hassette/issues/5389)) ([48c4900](https://github.com/NodeJSmith/hassette/commit/48c4900445416180107a6409246744975effda94))
+* give the topic format for custom Home Assistant events ([#5430](https://github.com/NodeJSmith/hassette/issues/5430)) ([9a2cfa5](https://github.com/NodeJSmith/hassette/commit/9a2cfa515246cff1314a9e051c815d063070b577))
+* group the Upgrading page by release and keep only what needs steps ([#5390](https://github.com/NodeJSmith/hassette/issues/5390)) ([420ce83](https://github.com/NodeJSmith/hassette/commit/420ce837aafeaecf2519ff44e0448c6575244eac))
+* say AppHandler.get() and all() return live app instances, not only running ones ([#5388](https://github.com/NodeJSmith/hassette/issues/5388)) ([4baea6f](https://github.com/NodeJSmith/hassette/commit/4baea6fdb1cd888325e6da051f9020a4aae9291d))
+* say that cancel_all() and run_on_loop_thread() must be awaited ([#5410](https://github.com/NodeJSmith/hassette/issues/5410)) ([cd0ecee](https://github.com/NodeJSmith/hassette/commit/cd0ecee3b4cab8d6c1b43c9a3abe9edb9af57cb3))
+* say which API routes and wire models exist only for the web UI ([#5391](https://github.com/NodeJSmith/hassette/issues/5391)) ([f7bae38](https://github.com/NodeJSmith/hassette/commit/f7bae3867a895f8aa1aa2d214a342d989f20f0b2))
+* shorten the bus Subscription Methods page ([#5392](https://github.com/NodeJSmith/hassette/issues/5392)) ([03bfef1](https://github.com/NodeJSmith/hassette/commit/03bfef1162208a19169af4973b7093ccecf9a89f))
+
 ## [0.73.0](https://github.com/NodeJSmith/hassette/compare/v0.72.0...v0.73.0) (2026-12-31)
 
 Editing your apps no longer means restarting Hassette. **Reload changed** loads edited code, helpers and config, and restarts only the apps that use them. The web UI has been rebuilt to lead with what's wrong and what each app last did, and `hassette timeline` shows what happened around a moment. Several settings are gone, and Hassette won't start until you remove them from your config, so read the first group below before upgrading. The [Upgrading page](https://hassette.readthedocs.io/en/stable/pages/operating/upgrading/) has the full steps.
