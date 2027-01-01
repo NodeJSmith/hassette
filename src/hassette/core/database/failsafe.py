@@ -57,7 +57,7 @@ async def _execute_failsafe_delete(
         f"(SELECT id FROM {target.table} {where_clause}ORDER BY {target.timestamp_col} ASC LIMIT ?)",
         [*params, batch_limit],
     )
-    return cursor.rowcount or 0
+    return cursor.rowcount
 
 
 @dataclass(frozen=True, slots=True)

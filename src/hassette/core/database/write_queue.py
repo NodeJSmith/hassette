@@ -34,6 +34,9 @@ if typing.TYPE_CHECKING:
 WriteQueueItem = tuple[Coroutine[Any, Any, Any], "asyncio.Future[Any] | None"]
 """A queued write: the job, and the future its ``submit()`` caller awaits (``None`` for an unawaited write)."""
 
+QUEUE_DEPTH_WARNING_STEP = 100
+"""Number of queued writes between "potential backlog" warnings: ``enqueue()`` logs one at each multiple."""
+
 
 class WriteFifo:
     """The FIFO behind ``WriteQueue``: ``asyncio.Queue``'s consumer side, plus admission past capacity.
@@ -336,7 +339,7 @@ class WriteQueue:
             self.logger.error("DB write queue full (%d items) — dropping fire-and-forget task", self.queue.qsize())
             return False
         qsize = self.queue.qsize()
-        if qsize > 0 and qsize % 100 == 0:
+        if qsize % QUEUE_DEPTH_WARNING_STEP == 0:
             self.logger.warning("DB write queue depth at %d items — potential backlog", qsize)
         return True
 

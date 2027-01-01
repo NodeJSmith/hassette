@@ -176,6 +176,7 @@ class SessionManager(Resource):
 
         Writes ``failure`` with the fatal reason as ``error_message`` when a fatal shutdown was
         recorded, otherwise ``success``. The drop counters are read from ``Hassette.pipeline_counters``.
+        A failure to write the session row is raised, and the caller logs it.
         """
         if self._session_id is None:
             return
@@ -208,12 +209,12 @@ class SessionManager(Resource):
             """,
             {"new_status": SESSION_STATUS_UNKNOWN, "old_status": SESSION_STATUS_RUNNING},
         )
-        if cursor.rowcount and cursor.rowcount > 0:
+        if cursor.rowcount > 0:
             self.logger.warning("Marked %d orphaned session(s) as ended", cursor.rowcount)
         # Runs before this process creates its session, so every pending write belongs to an earlier
         # process: nothing will resolve it now, whether that process ended cleanly or crashed.
         cursor = await db.execute("UPDATE api_writes SET outcome = 'unresolved' WHERE outcome = 'pending'")
-        if cursor.rowcount and cursor.rowcount > 0:
+        if cursor.rowcount > 0:
             self.logger.info("Marked %d API write(s) left pending by an earlier run as unresolved", cursor.rowcount)
         await db.commit()
 
@@ -232,19 +233,16 @@ class SessionManager(Resource):
     async def _do_finalize_session(self) -> None:
         """Execute the finalize UPDATE; called by the write-queue worker."""
         drops = execution_drop_totals(self.hassette.pipeline_counters)
-        try:
-            now = time.time()
-            # The fatal reason is recorded in memory at the decision site, before any teardown, so
-            # it is already set by the time the foundation stage gets here. It is None on a clean
-            # shutdown, which leaves error_message NULL as the session INSERT wrote it.
-            fatal_reason = self.hassette.fatal_shutdown_reason
-            status = SESSION_STATUS_FAILURE if fatal_reason is not None else SESSION_STATUS_SUCCESS
-            await self._database_service.db.execute(
-                "UPDATE sessions SET status = ?, stopped_at = ?, last_heartbeat_at = ?,"
-                " error_message = ?, dropped_overflow = ?, dropped_exhausted = ?, dropped_shutdown = ?"
-                " WHERE id = ?",
-                (status, now, now, fatal_reason, drops.overflow, drops.exhausted, drops.shutdown, self._session_id),
-            )
-            await self._database_service.db.commit()
-        except Exception:
-            self.logger.exception("Failed to finalize session on shutdown")
+        now = time.time()
+        # The fatal reason is recorded in memory at the decision site, before any teardown, so
+        # it is already set by the time the foundation stage gets here. It is None on a clean
+        # shutdown, which leaves error_message NULL as the session INSERT wrote it.
+        fatal_reason = self.hassette.fatal_shutdown_reason
+        status = SESSION_STATUS_FAILURE if fatal_reason is not None else SESSION_STATUS_SUCCESS
+        await self._database_service.db.execute(
+            "UPDATE sessions SET status = ?, stopped_at = ?, last_heartbeat_at = ?,"
+            " error_message = ?, dropped_overflow = ?, dropped_exhausted = ?, dropped_shutdown = ?"
+            " WHERE id = ?",
+            (status, now, now, fatal_reason, drops.overflow, drops.exhausted, drops.shutdown, self._session_id),
+        )
+        await self._database_service.db.commit()

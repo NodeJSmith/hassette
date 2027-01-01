@@ -46,18 +46,13 @@ def run_migrations(db_path: Path, *, target: int | None = None) -> None:
         if not sql_files:
             return
 
-        max_target = max(sql_files)
-
-        if target is None:
-            target = max_target
-
         current = read_user_version(db_path)
 
         if current == 0:
             _set_auto_vacuum(db_path)
 
         for version, sql_path in sorted(sql_files.items()):
-            if version <= current or version > target:
+            if version <= current:
                 continue
             _apply_migration(db_path, version, sql_path)
 
