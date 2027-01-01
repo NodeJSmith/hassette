@@ -27,7 +27,10 @@ SQL_STATUS_TIMED_OUT = "'timed_out'"
 SQL_STATUS_SKIPPED = "'skipped'"
 
 SQL_FAILED_STATUSES = f"({SQL_STATUS_ERROR}, {SQL_STATUS_TIMED_OUT})"
-"""``IN`` list of ``executions.status`` values counted as failures."""
+"""``IN`` list of ``executions.status`` values counted as failures.
+
+Wider than the ``failed`` summary column and ``show`` value, which are ``error`` alone; timeouts have their own.
+"""
 
 SQL_REFUSED_OUTCOMES = "('rejected', 'connection_lost', 'unresolved', 'not_sent')"
 """``IN`` list of ``api_writes.outcome`` values counted as refused calls; see ``RefusedCalls``.
