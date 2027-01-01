@@ -165,8 +165,10 @@ class BaseState(BaseModel, Generic[StateValueT]):  # noqa: UP046 - PEP 695 infer
         """Get a single extra field with a default."""
         return self.extras.get(key, default)
 
-    def __init_subclass__(cls, **kwargs):
-        super().__init_subclass__(**kwargs)
+    @classmethod
+    def __pydantic_init_subclass__(cls, **kwargs: Any) -> None:
+        # Not `__init_subclass__`: that runs before pydantic builds `model_fields`, which `get_domain` reads.
+        super().__pydantic_init_subclass__(**kwargs)
         # A subclass without its own `domain: Literal[...]` annotation is a narrowed view of a parent's
         # domain and stays unregistered on purpose, so it can't replace the parent's converter
         # process-wide (see the `sensor_shapes.py` module docstring).
@@ -194,8 +196,22 @@ class BaseState(BaseModel, Generic[StateValueT]):  # noqa: UP046 - PEP 695 infer
 
     @classmethod
     def get_domain(cls) -> str:
-        """Returns the domain string for this state class, extracted from the domain field annotation."""
-        args = get_args(get_annotations(cls).get("domain"))
+        """Return the domain string from this class's own ``domain: Literal[...]`` annotation.
+
+        An inherited ``domain`` annotation is ignored, so a plain subclass of ``LightState`` has no domain
+        of its own.
+
+        Returns:
+            The first ``Literal`` argument, e.g. ``"light"``.
+
+        Raises:
+            NoDomainAnnotationError: If the class doesn't declare ``domain`` itself, or its annotation
+                isn't a ``Literal`` of a string.
+        """
+        # `get_annotations` only says whether this class declares `domain`; its value can be an unevaluated
+        # string, so the type comes from the field pydantic resolved. A `ClassVar` domain has no field.
+        field = cls.model_fields.get("domain") if "domain" in get_annotations(cls) else None
+        args = get_args(field.annotation) if field else ()
         if not args or not isinstance(args[0], str):
             raise NoDomainAnnotationError(cls, accessor_hint=cls.accessor_hint)
         return args[0]

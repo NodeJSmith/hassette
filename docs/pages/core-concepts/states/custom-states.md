@@ -1,6 +1,6 @@
 # Custom States
 
-Hassette auto-generates typed state classes for standard Home Assistant domains. For custom integrations or third-party add-ons, a custom state class maps an unrecognized domain to a typed Python model. The [State Registry](conversion.md) — Hassette's internal mapping from domain strings to state classes — picks up the class automatically at definition time via `__init_subclass__`.
+Hassette auto-generates typed state classes for standard Home Assistant domains. For custom integrations or third-party add-ons, a custom state class maps an unrecognized domain to a typed Python model. The [State Registry](conversion.md) — Hassette's internal mapping from domain strings to state classes — picks up the class automatically at definition time via `__pydantic_init_subclass__`.
 
 ## Defining a Custom State
 
@@ -10,7 +10,7 @@ A custom state class inherits from one of Hassette's base state classes. The `do
 --8<-- "pages/core-concepts/states/snippets/custom-states/basic_custom_state.py"
 ```
 
-Registration happens via `__init_subclass__`, so no explicit call is needed. Each class maps to one domain. Assigning the same `Literal` value to two classes overwrites the first registration.
+Registration happens via `__pydantic_init_subclass__`, so no explicit call is needed. Each class maps to one domain. Assigning the same `Literal` value to two classes overwrites the first registration.
 
 `Literal["my_custom_domain"]` is required. A plain `str` annotation carries no value at class definition time, so the registry cannot extract the domain name automatically.
 
@@ -112,7 +112,7 @@ When `reddit.my_account` changes, the handler logs `karma` from the typed `attri
 
 ## Troubleshooting
 
-**Class not registering.** The `domain` field must use `Literal["domain_name"]`, not `str`. A plain `str` annotation gives the registry no value to register at class creation time. If `__init_subclass__` is overridden, it must call `super().__init_subclass__()` so registration still runs. A class in a module nothing imports never registers, so `self.states.get()` returns a plain `BaseState` for its entities. Importing the module from an app file fixes this, and `self.state_registry.resolve(domain="reddit")` then returns the class.
+**Class not registering.** The `domain` field must use `Literal["domain_name"]`, not `str`. A plain `str` annotation gives the registry no value to register at class creation time. An overridden `__pydantic_init_subclass__` must be a `@classmethod` and call `super().__pydantic_init_subclass__(**kwargs)`, or its subclasses don't register. A class in a module nothing imports never registers, so `self.states.get()` returns a plain `BaseState` for its entities. Importing the module from an app file fixes this, and `self.state_registry.resolve(domain="reddit")` then returns the class.
 
 **Type hints not working.** Property-style access (`self.states.my_domain`) is only available for domains declared in Hassette's `.pyi` stub. Custom domains always use `self.states[CustomStateClass]` for full type checking.
 

@@ -59,7 +59,7 @@ To accept several types in a handler, annotate a union, as described in [Union T
 Any class that inherits from `BaseState` and declares a `domain: Literal["domain_name"]`
 field registers itself automatically at class definition time. No explicit call is needed.
 
-`BaseState.__init_subclass__` runs when Python evaluates the class body. It calls
+`BaseState.__pydantic_init_subclass__` runs once Pydantic has built the class. It calls
 `get_domain()`, which reads the `Literal` type argument from the `domain` annotation,
 and records the class under that domain. Classes without a `Literal["..."]` annotation
 on `domain` are silently skipped.
