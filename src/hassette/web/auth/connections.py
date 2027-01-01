@@ -3,7 +3,7 @@
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 
-from hassette.web.auth.store import Credential, CredentialKind
+from hassette.web.auth.store import Credential
 
 
 class LiveConnections:
@@ -30,8 +30,8 @@ class LiveConnections:
             if opened_by == credential:
                 close()
 
-    def close_kind(self, kind: CredentialKind, *, keep: Credential | None = None) -> None:
-        """Close every connection opened by a session, or by an API token, except those ``keep`` opened."""
+    def close_sessions(self, *, keep: Credential | None = None) -> None:
+        """Close every connection opened by a session, except those ``keep`` opened."""
         for close, opened_by in list(self.closers.items()):
-            if opened_by.kind == kind and opened_by != keep:
+            if opened_by.kind == "session" and opened_by != keep:
                 close()

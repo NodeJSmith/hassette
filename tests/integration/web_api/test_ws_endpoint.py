@@ -453,7 +453,7 @@ class TestWebSocketEdgeCases:
 
 @pytest.fixture
 def auth_hassette() -> MagicMock:
-    """A `create_hassette_stub()` with `auth_enabled=True` and a known token, for live-server tests."""
+    """A `create_hassette_stub()` with `auth_enabled=True`, for live-server tests."""
     hassette = create_hassette_stub(
         cors_origins=(),
         auth_enabled=True,
@@ -470,7 +470,7 @@ def serve_ws_app(app: FastAPI) -> Iterator[str]:
     `TestClient` (used by every other test in this file) runs the ASGI app in-process via an
     in-memory transport and never exercises uvicorn's actual WebSocket protocol implementation.
     The pre-accept auth check must be verified against the real backend `WebApiService.serve()`
-    pins (`ws="websockets-sansio"`, `core/web_api_service.py:71`) -- this is the specific
+    pins (`ws="websockets-sansio"`, `core/web_api_service.py`) -- this is the specific
     empirical verification design.md's Open Questions flagged as unresolved at design time.
 
     Sits one layer above `start_uvicorn_server`/`stop_uvicorn_server`: those own the port/thread

@@ -1,10 +1,8 @@
 """Tests for the request-body size ceiling (`hassette.web.body_limit`).
 
-From an external security audit at 4a20fb95 (CWE-400): `POST /api/auth/session` is exempt from
-`DefaultDenyMiddleware` by design — it has to be reachable with zero prior
-credential — and neither the FastAPI app nor uvicorn imposed a body limit, so an unauthenticated
-peer could drive arbitrary pre-authentication allocation. The audit reached the handler with an
-8 MiB token and got the route's normal 401 back.
+`POST /api/auth/session` is exempt from `DefaultDenyMiddleware` by design, since it has to be reachable with zero
+prior credential. Neither FastAPI nor uvicorn limits a body, so this ceiling is what stops an unauthenticated peer
+from making the server allocate as much as it likes (CWE-400).
 
 Two of these tests run against a **real uvicorn server** rather than `ASGITransport`, for reasons
 the in-process transport cannot cover:
@@ -96,7 +94,8 @@ class TestBodyCeilingInProcess:
         length validator (422), not by the body-size middleware (413). Pins that the boundary is
         not off by enough to catch legitimate traffic.
         """
-        body = b'{"token":"' + b"A" * (MAX_REQUEST_BODY_BYTES - len(b'{"token":""}')) + b'"}'
+        envelope = len(json.dumps(sign_in_body("")))
+        body = json.dumps(sign_in_body("A" * (MAX_REQUEST_BODY_BYTES - envelope)))
         response = await auth_client.post(
             AUTH_SESSION_PATH,
             content=body,
@@ -130,9 +129,7 @@ class TestBodyCeilingAgainstRealServer:
             stop_uvicorn_server(server, thread)
 
     async def test_oversized_body_rejected_by_real_server(self, live_server: str) -> None:
-        """The audit's own reproduction, inverted: an oversized password now gets 413, not the 401 it
-        previously got after reaching the handler.
-        """
+        """An oversized password gets 413 before the handler checks it."""
         async with httpx2.AsyncClient(base_url=live_server, timeout=10) as client:
             response = await client.post(AUTH_SESSION_PATH, json=sign_in_body(_oversized_password()))
 

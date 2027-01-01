@@ -16,7 +16,7 @@ from hassette_wire import ProblemCode
 from rich.markup import escape
 
 import hassette.cli.output as cli_output
-from hassette.cli.target import CLI_AUTH_TOKEN_ENV, credential_source_names
+from hassette.cli.target import CLI_AUTH_TOKEN_ENV, CREDENTIAL_SOURCES
 
 EXIT_FAILURE = 1
 """Exit code for an HTTP error, a malformed response, or a usage error."""
@@ -103,8 +103,8 @@ class ErrorContext:
         # Nothing resolved — distinguish this from "token was wrong" so the operator isn't left
         # guessing why an unauthenticated request failed.
         sentences = [
-            f"no credential was sent: none of the CLI's credential sources ({credential_source_names()}) has one for "
-            "this server.",
+            f"no credential was sent: none of the CLI's credential sources ({', '.join(CREDENTIAL_SOURCES)}) "
+            "has one for this server.",
             f"To sign in, {CLI_AUTH_REMEDIES}.",
         ]
         if not self.is_loopback:

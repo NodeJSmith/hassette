@@ -163,9 +163,8 @@ class HassetteCLIClient:
 
         Shared by :meth:`get`, :meth:`post`, :meth:`put` and :meth:`post_reload` — the only difference between them
         is what happens to the response afterward (status/503 handling, deserialization
-        target), not how connection failures become a ``SystemExit``. :meth:`try_fetch_app_list`
-        is the one intentional exception: it needs failures to return ``None`` rather than exit,
-        so it calls ``self._client`` directly instead of going through this method.
+        target), not how connection failures become a ``SystemExit``. The
+        ``try_*`` methods call ``self._client`` directly instead, because they report a failure rather than exit.
         """
         request_timeout = timeout or self.timeout
         try:
@@ -292,17 +291,10 @@ class HassetteCLIClient:
         return self._parse_mutation(self._send("PUT", path, body=body), model)
 
     def try_delete(self, path: str) -> str | None:
-        """Best-effort DELETE that never exits. Returns why it failed, or ``None`` when it worked."""
-        try:
-            response = self._client.delete(path, timeout=self.timeout)
-        except httpx.RequestError as exc:
-            return f"request failed: {exc}"
-        return None if response.is_success else f"HTTP {response.status_code}"
+        """Best-effort DELETE that never exits. Returns why it failed, or ``None`` when it worked.
 
-    def try_revoke_own_token(self, path: str) -> str | None:
-        """:meth:`try_delete` for the token this client sends, which is also done when hassette no longer knows it.
-
-        Only hassette's own 401 says that. A proxy in front of it can answer one too.
+        A 401 from hassette itself counts as working, because the credential this client sends is already gone. One
+        from a proxy in front of it is a failure.
         """
         try:
             response = self._client.delete(path, timeout=self.timeout)

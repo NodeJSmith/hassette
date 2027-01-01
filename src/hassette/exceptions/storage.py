@@ -1,4 +1,4 @@
-"""Errors raised by Hassette's on-disk stores: the database, app stores and the entity state database."""
+"""Errors raised by Hassette's on-disk stores: the database, app stores, and the entity state and account databases."""
 
 from pathlib import Path
 from typing import Literal

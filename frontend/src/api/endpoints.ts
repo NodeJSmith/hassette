@@ -260,7 +260,7 @@ export const setDebugCapture = (appKey: string, instanceName: string | undefined
   return apiPut<components["schemas"]["DebugCaptureResponse"]>(path, body);
 };
 
-/** Whether the server has its account. The only one of these that a signed-out browser may ask. */
+/** Whether the server has its account. The only one of these reads that works signed out. */
 export const getAuthStatus = () => apiFetch<AuthStatus>("/auth/status");
 export const createAccount = (body: components["schemas"]["SetupRequest"]) => apiPost("/auth/setup", body);
 export const signIn = (body: components["schemas"]["SessionRequest"]) => apiPost("/auth/session", body);

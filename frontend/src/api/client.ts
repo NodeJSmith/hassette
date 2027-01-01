@@ -72,8 +72,8 @@ export function unauthorizedOutcome(error: unknown): UnauthorizedOutcome | null 
 
 /**
  * Acts on a 401 by sending the operator to login or showing the session-expired view. Returns whether
- * `error` was a 401, so a caller can skip its own error handling. Called from the QueryCache's `onError`,
- * from `apiPost`, and from the WebSocket's auth check, which together cover every authenticated call;
+ * it acted on `error`, so a caller can skip its own error handling. Called from the QueryCache's `onError`,
+ * from the mutation helpers (`apiPost` and the rest), and from the WebSocket's auth check, which together cover every authenticated call;
  * `apiFetch` itself stays side-effect-free, so code that catches an `ApiError` instead of letting it reach
  * the QueryCache (the app config and source tabs) calls this itself.
  *

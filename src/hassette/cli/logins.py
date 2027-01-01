@@ -9,7 +9,6 @@ import os
 from collections.abc import Mapping
 from dataclasses import asdict, dataclass, field, replace
 from pathlib import Path
-from types import MappingProxyType
 from typing import Any
 
 import platformdirs
@@ -43,7 +42,7 @@ class SavedLogins:
     default: str | None = None
     """The server a command goes to when no flag or setting names one: the last one logged in to."""
 
-    servers: Mapping[str, SavedLogin] = field(default_factory=lambda: MappingProxyType({}))
+    servers: Mapping[str, SavedLogin] = field(default_factory=dict)
 
     def with_login(self, base_url: str, login: SavedLogin) -> "SavedLogins":
         """A copy with ``login`` saved for its server, which becomes the default."""

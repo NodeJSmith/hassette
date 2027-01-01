@@ -53,12 +53,11 @@ async def open_web_auth(data_dir: Path, *, account: bool = True) -> WebAuth:
 def seed_api_token(data_dir: Path, token: str) -> None:
     """Put an API token in the account database a server is about to start with."""
 
-    async def seed() -> bool:
+    async def seed() -> None:
         store = AuthStore(data_dir / AUTH_DB_FILENAME)
         await store.open()
         await store.write(lambda conn: insert_token(conn, "seeded", token, role="user", created_at=now_seconds()))
         await store.close()
-        return True
 
     run_in_thread(seed())
 

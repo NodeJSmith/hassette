@@ -165,7 +165,7 @@ def ha_container(tmp_path_factory: pytest.TempPathFactory, request: pytest.Fixtu
     # the .env file alone — does not poll, so readiness would time out after STARTUP_TIMEOUT; an
     # inherited HASS_HASSETTE_VERSION would test a different release than the one Renovate tracks.
     # Keep in sync with scripts/demo_stack.py's DemoStack.__enter__ (same pinning, plus
-    # DEMO_AUTH_TOKEN there since that compose stack also runs a hassette service).
+    # DEMO_USERNAME and DEMO_PASSWORD there since that compose stack also runs a hassette service).
     env = {
         **os.environ,
         "HA_CONFIG_PATH": str(config_tmp),

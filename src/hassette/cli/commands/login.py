@@ -215,7 +215,7 @@ def revoke_saved_token(
         config, target, ResolvedCredential(login.token, SAVED_LOGIN_SOURCE, verify_ssl=login.verify_ssl), ctx
     )
     try:
-        problem = client.try_revoke_own_token(CURRENT_TOKEN_PATH)
+        problem = client.try_delete(CURRENT_TOKEN_PATH)
     finally:
         client.close()
     if problem is not None:

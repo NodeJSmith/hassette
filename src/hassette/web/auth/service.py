@@ -142,7 +142,7 @@ class WebAuth:
         new_hash = await self.passwords.hash(new_password)
         if not await self.store.change_password(account.password_hash, new_hash, keep=session):
             raise wrong_password  # someone else changed it while this one was being checked
-        self.connections.close_kind("session", keep=session)
+        self.connections.close_sessions(keep=session)
         LOGGER.info("Changed the account's password")
 
     async def revoke_token(self, token: Credential) -> bool:
@@ -163,7 +163,7 @@ class WebAuth:
         if reset_count == self.seen_reset_count:
             return
         self.seen_reset_count = reset_count
-        self.connections.close_kind("session")
+        self.connections.close_sessions()
         self.passwords.clear_wrong_guesses()
         LOGGER.info("The password was reset from the command line; every browser is signed out")
 

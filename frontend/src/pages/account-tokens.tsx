@@ -34,7 +34,7 @@ import { useAppStore } from "../state/store";
 import { dayLabel } from "../utils/day-time";
 
 /** The longest name the server accepts (`MAX_TOKEN_NAME_LENGTH` in `hassette_wire`). */
-const MAX_TOKEN_NAME_LENGTH = 100;
+export const MAX_TOKEN_NAME_LENGTH = 100;
 
 /** The API tokens, with a form that creates one. */
 export function AccountTokens() {

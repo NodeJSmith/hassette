@@ -10,7 +10,6 @@ Nothing here takes ``CLIContext``: it is a cyclopts-only carrier type built by t
 here would make these functions untestable without fabricating one.
 """
 
-from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 
 from yarl import URL
@@ -35,15 +34,10 @@ API_PATH_SUFFIX = "/api"
 CLI_AUTH_TOKEN_ENV = "HASSETTE__CLI__AUTH_TOKEN"  # noqa: S105 — an env var name, not a hardcoded credential
 """Environment spelling of ``cli.auth_token``, named once because two modules print it."""
 
-# Setting identifiers for the credential chain, one constant per source. Each name is read from
-# two places that must agree: the resolver builds it into the ResolvedCredential source string
-# via _format_source(), and the matching CredentialSource entry exposes it to
-# credential_source_names(). Spelling it once means renaming a setting is a single edit rather
-# than two lines that can drift apart — the same guarantee credential_source_names() gives the
-# aggregate message. The noqa markers below are S105 false positives: these are setting names,
-# not credential values.
-SOURCE_CLI_AUTH_TOKEN = "cli.auth_token"  # noqa: S105
+SOURCE_CLI_AUTH_TOKEN = "cli.auth_token"  # noqa: S105 — a setting name, not a hardcoded credential
 SAVED_LOGIN_SOURCE = "hassette login"
+CREDENTIAL_SOURCES = (SOURCE_CLI_AUTH_TOKEN, SAVED_LOGIN_SOURCE)
+"""Where :func:`resolve_cli_auth_token` looks, in order. A message that found no credential lists them."""
 
 AUTHORIZATION_CONFLICT_MESSAGE = (
     "server_url carries user:password credentials and a hassette token is also configured; "
@@ -70,18 +64,6 @@ class ServerTarget:
         """
         return str(URL(self.base_url).with_user(None))
 
-    def without_tls_check(self) -> "ServerTarget":
-        """A copy that skips TLS certificate checks."""
-        return replace(self, verify_ssl=False)
-
-
-@dataclass(frozen=True)
-class CredentialInputs:
-    """Everything a :class:`CredentialSource` resolver needs to attempt resolution."""
-
-    config: HassetteConfig
-    target: ServerTarget
-
 
 @dataclass(frozen=True)
 class ResolvedCredential:
@@ -91,7 +73,7 @@ class ResolvedCredential:
     was. It is built by the resolver that produced the value, so it can say more than the
     generic setting name.
 
-    Every entry in :data:`CREDENTIAL_SOURCES` names itself as ``<setting> (<qualifier>)`` via
+    Each source names itself as ``<setting> (<qualifier>)`` via
     :func:`_format_source`, so the strings read the same when spliced mid-sentence into an
     auth-failure message. The qualifier carries whatever the setting name alone leaves
     out: the file a saved login is in, or the equivalent environment variable.
@@ -103,21 +85,6 @@ class ResolvedCredential:
     source: str
     verify_ssl: bool = True
     """False for a login saved with ``--no-verify-ssl``, whose commands skip TLS certificate checks too."""
-
-
-@dataclass(frozen=True)
-class CredentialSource:
-    """One entry in the credential precedence chain.
-
-    ``name`` is the bare setting identifier with no qualifier. The resolved-credential strings
-    built by :func:`_format_source` name one concrete source, whereas a message that reports
-    *nothing* resolved has to list the whole chain. Deriving that list from this field (see
-    :func:`credential_source_names`) keeps it from drifting when a source is added, renamed,
-    or reordered here.
-    """
-
-    name: str
-    resolve: Callable[[CredentialInputs], ResolvedCredential | None]
 
 
 def _blank_to_none(value: str | None) -> str | None:
@@ -218,11 +185,11 @@ def resolve_server_target(
 def _format_source(setting: str, qualifier: str) -> str:
     """Render a credential source as ``<setting> (<qualifier>)``.
 
-    Every :data:`CREDENTIAL_SOURCES` resolver must build its source through this function, because sources are spliced
-    mid-sentence into the auth-failure message and have to read the same way.
+    Every credential's source is built through this function, because sources are spliced mid-sentence into the
+    auth-failure message and have to read the same way.
 
     Args:
-        setting: The flag, config key, or path template; matches the :class:`CredentialSource` ``name``.
+        setting: The source's entry in :data:`CREDENTIAL_SOURCES`.
         qualifier: What the setting name leaves out, e.g. the file read or the env var alternative.
     """
     return f"{setting} ({qualifier})"
@@ -245,60 +212,29 @@ def header_safe_credential(value: str, source: str) -> ResolvedCredential:
     return ResolvedCredential(token=value, source=source)
 
 
-def _credential_from(value: str, source: str) -> ResolvedCredential | None:
-    """Strip ``value``; blank means no credential, otherwise header-check it as coming from ``source``."""
-    stripped = value.strip()
-    if not stripped:
-        return None
-    return header_safe_credential(stripped, source)
-
-
 def configured_credential(config: HassetteConfig) -> ResolvedCredential | None:
     """``cli.auth_token`` (or ``HASSETTE__CLI__AUTH_TOKEN``), which goes to whatever server a command targets."""
     token = config.cli.auth_token
-    if token is None:
+    value = token.get_secret_value().strip() if token is not None else ""
+    if not value:
         return None
-    return _credential_from(token.get_secret_value(), _format_source(SOURCE_CLI_AUTH_TOKEN, f"or {CLI_AUTH_TOKEN_ENV}"))
+    return header_safe_credential(value, _format_source(SOURCE_CLI_AUTH_TOKEN, f"or {CLI_AUTH_TOKEN_ENV}"))
 
 
-def _resolve_configured_token(inputs: CredentialInputs) -> ResolvedCredential | None:
-    """The configured token, whatever the target."""
-    return configured_credential(inputs.config)
-
-
-def _resolve_saved_login(inputs: CredentialInputs) -> ResolvedCredential | None:
+def saved_login_credential(target: ServerTarget) -> ResolvedCredential | None:
     """The login ``hassette login`` saved for this server. Never one saved for another server."""
-    login = load_logins().get(inputs.target.base_url)
+    login = load_logins().get(target.base_url)
     if login is None:
         return None
     source = _format_source(SAVED_LOGIN_SOURCE, f"saved in {logins_path()}")
     return replace(header_safe_credential(login.token, source), verify_ssl=login.verify_ssl)
 
 
-CREDENTIAL_SOURCES: tuple[CredentialSource, ...] = (
-    CredentialSource(name=SOURCE_CLI_AUTH_TOKEN, resolve=_resolve_configured_token),
-    CredentialSource(name=SAVED_LOGIN_SOURCE, resolve=_resolve_saved_login),
-)
-"""Credential precedence chain: a configured token wins, so setting one is never silently ignored.
-
-``hassette login`` refuses while one is set, so a login never appears to work and then loses to it."""
-
-
-def credential_source_names() -> str:
-    """The credential sources' names in precedence order, comma-joined for use in a message.
-
-    An auth failure that reports *nothing* resolved has to name the chain it walked, and that
-    list is only useful if it matches the chain that actually ran. Deriving it here means a
-    source added, renamed, or reordered in :data:`CREDENTIAL_SOURCES` updates every message
-    that lists it, rather than leaving a hand-typed copy in another module to go stale.
-    """
-    return ", ".join(source.name for source in CREDENTIAL_SOURCES)
-
-
 def resolve_cli_auth_token(config: HassetteConfig, target: ServerTarget) -> ResolvedCredential | None:
     """Resolve the bearer credential the CLI should attach to outgoing requests.
 
-    Walks :data:`CREDENTIAL_SOURCES` in precedence order and returns the first that resolves.
+    A configured token wins over a saved login, so setting one is never silently ignored. ``hassette login`` refuses
+    while one is set, so a login never appears to work and then loses to it.
 
     Returns:
         The resolved credential and the name of the source it came from, or ``None`` if no
@@ -313,15 +249,13 @@ def resolve_cli_auth_token(config: HassetteConfig, target: ServerTarget) -> Reso
             carries ``user:password@`` userinfo (both would claim the single ``Authorization``
             header).
     """
-    inputs = CredentialInputs(config=config, target=target)
-    for source in CREDENTIAL_SOURCES:
-        credential = source.resolve(inputs)
-        if credential is not None:
-            url = URL(target.base_url)
-            if url.user is not None or url.password is not None:
-                raise CredentialResolutionError(AUTHORIZATION_CONFLICT_MESSAGE)
-            return credential
-    return None
+    credential = configured_credential(config) or saved_login_credential(target)
+    if credential is None:
+        return None
+    url = URL(target.base_url)
+    if url.user is not None or url.password is not None:
+        raise CredentialResolutionError(AUTHORIZATION_CONFLICT_MESSAGE)
+    return credential
 
 
 @dataclass(frozen=True)
@@ -359,5 +293,5 @@ def connection_with(
     if not target.verify_ssl:
         return Connection(target, credential, "cli.verify_ssl = false in config")
     if credential is not None and not credential.verify_ssl:
-        return Connection(target.without_tls_check(), credential, "saved by `hassette login --no-verify-ssl`")
+        return Connection(replace(target, verify_ssl=False), credential, "saved by `hassette login --no-verify-ssl`")
     return Connection(target, credential)

@@ -40,8 +40,6 @@ def make_login(token: str, *, verify_ssl: bool = True) -> SavedLogin:
     return SavedLogin(token=token, created_by_login=True, verify_ssl=verify_ssl)
 
 
-"""Derived zero-config target, the local port explicitly, another loopback port, and a remote host."""
-
 # Target resolution precedence
 
 

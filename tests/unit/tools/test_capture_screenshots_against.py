@@ -1,6 +1,6 @@
 """Tests for scripts/capture_screenshots.py's --against mode: argument rules and entry building.
 
-The capture itself (cookie minting, shot-scraper) needs a running hassette and a browser, so it is
+The capture itself (signing in, shot-scraper) needs a running hassette and a browser, so it is
 verified by running the script, not here.
 """
 

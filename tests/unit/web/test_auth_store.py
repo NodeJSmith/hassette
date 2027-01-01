@@ -20,11 +20,6 @@ from hassette.web.auth.store import (
 from tests.support.web_auth import patch_now
 
 
-def write_file(path: Path, content: bytes) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_bytes(content)
-
-
 @pytest.fixture
 def path(tmp_path: Path) -> Path:
     return tmp_path / "data" / AUTH_DB_FILENAME

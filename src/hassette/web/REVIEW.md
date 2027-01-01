@@ -46,3 +46,10 @@ does a new `ProblemCode` member come with a `CODE_STATUS` entry, a
 `CODE_DESCRIPTIONS` entry, and a row in `docs/pages/web-ui/api-errors.md`? Does
 anything change an existing code's name or status — that is a breaking change
 (see `.claude/rules/web-api.md`, "Error Responses").
+
+## Ending Access
+Does every way of ending a session or token also close the live connections it
+opened (`LiveConnections` in `src/hassette/web/auth/connections.py`)? Does a new
+route that manages the account or tokens take `AccountManagerDep`, so an API
+token can't use it? And when `hassette-auth.db` can't be used, does the path
+answer 503 rather than 401, which would make a paired integration stop?

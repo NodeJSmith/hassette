@@ -378,9 +378,9 @@ class TestAddonToken:
         assert (await browser.delete(f"{TOKENS_PATH}/{addon_token.id}")).status_code == 200
 
     async def test_in_the_addon_it_is_not(
-        self, browser: AsyncClient, web_auth: WebAuth, addon_token: Credential, paired_addon
+        self, browser: AsyncClient, web_auth: WebAuth, addon_token: Credential, paired_addon: AddonPairing
     ) -> None:
-        web_auth.addon = paired_addon(web_auth)
+        web_auth.addon = paired_addon
 
         listed = (await browser.get(TOKENS_PATH)).json()[-1]
         by_browser = await browser.delete(f"{TOKENS_PATH}/{addon_token.id}")
@@ -391,23 +391,20 @@ class TestAddonToken:
         assert_problem(by_itself, 409, ProblemCode.ADDON_TOKEN_NOT_REVOCABLE)
 
     async def test_replace_reports_a_refusal(
-        self, browser: AsyncClient, web_auth: WebAuth, addon_token: Credential, paired_addon
+        self, browser: AsyncClient, web_auth: WebAuth, addon_token: Credential, paired_addon: AddonPairing
     ) -> None:
         """No Supervisor answers at the test's address, so nothing is replaced."""
-        web_auth.addon = paired_addon(web_auth)
+        web_auth.addon = paired_addon
 
         assert_problem(await browser.post(REPLACE_PATH), 502, ProblemCode.ADDON_ANNOUNCE_FAILED)
         assert await web_auth.store.still_valid(addon_token)
 
     @pytest.fixture
-    def paired_addon(self, unused_tcp_port: int, tmp_path: Path):
-        def build(auth: WebAuth) -> AddonPairing:
-            return AddonPairing(
-                auth.store,
-                auth.connections,
-                8126,
-                supervisor_url=f"http://127.0.0.1:{unused_tcp_port}",
-                legacy_token_file=tmp_path / "missing",
-            )
-
-        return build
+    def paired_addon(self, web_auth: WebAuth, unused_tcp_port: int, tmp_path: Path) -> AddonPairing:
+        return AddonPairing(
+            web_auth.store,
+            web_auth.connections,
+            8126,
+            supervisor_url=f"http://127.0.0.1:{unused_tcp_port}",
+            legacy_token_file=tmp_path / "missing",
+        )

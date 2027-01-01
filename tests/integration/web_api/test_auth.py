@@ -71,10 +71,7 @@ async def _request_from_peer(
 
     Builds `create_fastapi_app(auth_hassette, trusted_proxies=trusted_proxies, **app_kwargs)`,
     wraps it in an `ASGITransport` whose ASGI `client` is `(peer, _FAKE_CLIENT_PORT)`, opens an `AsyncClient`
-    against it, and issues one `method` request to `path`. Extracted because this exact
-    build-app/wrap-transport/open-client/issue-request sequence repeated near-verbatim across the
-    trusted-proxy, sliding-renewal, and cookie-secure-flag tests, differing only in the peer IP,
-    the `trusted_proxies`/`auth` app kwargs, and the request itself.
+    against it, and issues one `method` request to `path`.
 
     `trusted_proxies` takes an already-resolved set (not raw hostnames/IPs) -- resolution differs
     enough across callers (plain IP/CIDR, mocked-DNS hostname, post-refresh) that it stays in each
@@ -379,9 +376,7 @@ class TestMutationSuccessLogging:
 class TestBearerTokenAuth:
     """A bearer token directly authenticates a general gated route.
 
-    Distinct from `TestAuthSessionRoute`, which drives the same token through the login
-    exchange -- this exercises the middleware's own `Authorization` header check against an
-    arbitrary `/api/*` route, not the login handler's body-based validation.
+    Exercises the middleware's `Authorization` header check against an arbitrary `/api/*` route.
     """
 
     async def test_wrong_bearer_token_returns_401(self, auth_client: AsyncClient) -> None:

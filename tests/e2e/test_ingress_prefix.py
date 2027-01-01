@@ -36,8 +36,7 @@ FONT_LOADED_JS = (
 
 @pytest.fixture
 def mock_hassette_ingress(ensure_spa_built: None) -> MagicMock:  # noqa: ARG001
-    hassette = build_mock_hassette(is_ready=True, auth_enabled=True)
-    return hassette
+    return build_mock_hassette(is_ready=True, auth_enabled=True)
 
 
 @pytest.fixture

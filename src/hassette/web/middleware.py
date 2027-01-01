@@ -13,8 +13,8 @@ failed-auth counting — this is why the middleware is a
 :class:`~starlette.middleware.base.BaseHTTPMiddleware` rather than a raw ASGI middleware, per
 design.md's Architecture → Middleware and routing.
 
-See ``design/specs/091-web-api-auth/design.md`` (Architecture → Middleware and routing) for the
-full mechanism this implements.
+See ``design/specs/091-web-api-auth/design.md`` (Architecture → Middleware and routing) for the gate, and
+``design/specs/193-login-and-api-tokens/design.md`` for the account, sessions and tokens it checks.
 """
 
 import time
@@ -226,20 +226,21 @@ def unauthorized_response() -> JSONResponse:
 class DefaultDenyMiddleware(BaseHTTPMiddleware):
     """Default-deny gate for every route under :data:`GATED_PREFIX`.
 
-    See the module docstring and design.md's Architecture → Middleware and routing for the full
+    See the module docstring and spec 091's Architecture → Middleware and routing for the full
     mechanism. Registered in ``web/app.py`` — see that module for the registration-order rationale
     (CORS must wrap this middleware so a preflight is answered before it can 401).
     """
 
     async def dispatch(self, request: Request, call_next: RequestResponseEndpoint) -> Response:
-        """Authenticate a gated request before passing it on, or reject it with a 401.
+        """Authenticate a gated request before passing it on, or reject it.
 
         Paths outside :data:`GATED_PREFIX`, and every path when auth is disabled, pass straight
         through. Exempt routes skip the credential checks but still count failed auth. A request
         authenticated by session cookie may get a renewed cookie on its response.
 
         Returns:
-            The downstream response, or a 401 problem response when authentication fails.
+            The downstream response, a 401 problem response when authentication fails, or a 503 one when the account
+            database can't be used.
         """
         if not request.url.path.startswith(GATED_PREFIX):
             return await call_next(request)

@@ -427,7 +427,6 @@ class TestAccountDatabase:
 
         second = _make_web_api_service(unused_tcp_port_factory, tmp_path, host="127.0.0.1")
         await second.on_initialize()
-        await second.auth.store.close()
 
         assert second.auth.setup_code is None
         assert "setup code" not in capsys.readouterr().out

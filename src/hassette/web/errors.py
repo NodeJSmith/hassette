@@ -2,9 +2,9 @@
 
 Every error body is ``application/problem+json`` carrying a :class:`~hassette_wire.ProblemCode`
 in its ``code`` member. Routes raise :class:`WebApiError`; FastAPI's own and Starlette's routing
-``HTTPException``s, request validation errors, ``DatabaseUnavailableError``, and unhandled
-exceptions are converted by the handlers here; the two middleware responses call
-:func:`problem_response` directly. Nothing else in ``hassette.web`` builds an error body, and
+``HTTPException``s, request validation errors, ``DatabaseUnavailableError``, ``AuthStoreUnavailableError``,
+and unhandled exceptions are converted by the handlers here; the auth gate's and the body limit's responses
+call :func:`problem_response` directly. Nothing else in ``hassette.web`` builds an error body, and
 ``tests/unit/web/test_error_mechanism_guard.py`` enforces that.
 
 The two probes, ``/api/health/ready`` and ``/api/telemetry/status``, answer 503 with their own

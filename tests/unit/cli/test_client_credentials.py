@@ -324,7 +324,7 @@ class TestAuthFailureNamesCredentialSource:
         # Derived from CREDENTIAL_SOURCES rather than spelled out, so adding or renaming a
         # source fails here instead of silently leaving the message listing a stale chain.
         for source in CREDENTIAL_SOURCES:
-            assert source.name in detail
+            assert source in detail
         assert CLI_AUTH_DOCS_URL in detail
 
     def test_human_mode_401_carries_the_hint_too(self, tmp_path: Path) -> None:
@@ -509,4 +509,4 @@ class TestRevokeOwnToken:
     )
     def test_reports_what_failed(self, tmp_path: Path, status: int, body: dict[str, str], problem: str | None) -> None:
         client = CLIClientFactory(make_cli_config(data_dir=tmp_path)).build(make_transport(status, body))
-        assert client.try_revoke_own_token("/api/auth/tokens/current") == problem
+        assert client.try_delete("/api/auth/tokens/current") == problem
