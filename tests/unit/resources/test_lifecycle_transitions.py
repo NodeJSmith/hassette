@@ -5,6 +5,7 @@ Verifies:
 - handle_running() idempotency is preserved (already RUNNING → early return, no setter)
 - Same-state setter assignment is a no-op
 - handle_failed() leaves an already-terminal resource unchanged
+- handle_crash() leaves an already-terminal resource unchanged
 - handle_failed() idempotency (already FAILED → early return)
 - handle_starting() idempotency (already STARTING → early return)
 - handle_crash() idempotency (already CRASHED → early return)
@@ -28,7 +29,7 @@ import threading
 import pytest
 from hassette_wire import ResourceStatus
 
-from hassette.exceptions import ResourceFailedError
+from hassette.exceptions import FatalError, ResourceFailedError
 from hassette.resources.lifecycle import (
     cancel,
     handle_crash,
@@ -197,6 +198,24 @@ async def test_handle_failed_on_stopped_resource_is_noop():
 
     assert resource.status == ResourceStatus.STOPPED
     hassette.report_failure.assert_not_called()
+
+
+async def test_handle_crash_on_stopped_resource_is_noop():
+    """handle_crash() on an already-stopped resource is a no-op.
+
+    Regression for #5437. Shutdown stops waiting for ``serve()`` when its bound ends, so a ``FatalError`` can
+    arrive after the service is STOPPED. It must not move the service to CRASHED.
+    """
+    hassette = make_mock_hassette(sealed=False)
+    resource = ConcreteResource(hassette)
+    resource._status = ResourceStatus.STOPPED
+
+    await handle_crash(resource, FatalError("raised after shutdown"))
+
+    assert resource.status == ResourceStatus.STOPPED
+    assert resource.status_error is None
+    hassette.record_service_status.assert_not_called()
+    hassette.send_event.assert_not_called()
 
 
 @pytest.mark.parametrize("exc", [RuntimeError("boom"), asyncio.CancelledError()], ids=["failure", "cancellation"])
