@@ -51,7 +51,7 @@ class AppRegistrationReconcilerMixin:
             instances: Dict of instance name -> App (may include failed instances).
             instance_name: When provided, scopes reconciliation to this instance only, so
                 restarting one instance does not retire sibling instances' rows. When None
-                (default), reconciliation is app_key-scoped only — unchanged behavior.
+                (default), reconciliation is app_key-scoped only.
         """
         try:
             # Wait before collecting. Nothing may yield to the event loop between collecting and queueing the

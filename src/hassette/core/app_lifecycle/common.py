@@ -18,7 +18,7 @@ STOPPED = ResourceStatus.STOPPED
 NOT_STARTED = ResourceStatus.NOT_STARTED
 
 # Per-manifest upsert timeout. A failed write degrades one app's dashboard row — it must
-# never block app startup or a hot-reload. See design doc "Persist trigger".
+# never block app startup or a hot-reload.
 MANIFEST_UPSERT_TIMEOUT_SECONDS = 5.0
 
 ALREADY_RUNNING_REASON = "already running"
