@@ -591,9 +591,7 @@ class AppInstanceLifecycleMixin:
         declarations, so it is safe to keep.
         """
         self.logger.debug("Shutting down all apps")
-        instances = [
-            inst for app_key in self.registry.app_keys() for inst in self.registry.get_live_apps(app_key).values()
-        ]
+        instances = self.registry.all_apps()
         # Process exit has no response to carry outcomes; each stop gets its own, which nothing reads.
         results = await gather_all(
             (

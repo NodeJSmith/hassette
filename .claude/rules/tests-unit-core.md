@@ -39,7 +39,7 @@ to keep its generic `db` fixture name out of the directory-wide namespace.
 ## Shared helpers and constants (module-level, not fixtures)
 
 - `assert_load_completed_count(event_capture, expected)` — assert how many `APP_LOAD_COMPLETED` broadcasts fired (the signal a connected dashboard refetches on)
-- `set_registry_apps(registry, apps)` — configures a `mock_registry`'s `__contains__`, `app_keys()`, `get_live_apps()`, and `get(app_key, instance_name=None)` from an `apps`-shaped dict (`dict[str, dict[str, App]]`, instances keyed by instance name); use instead of assigning `mock_registry.apps = ...` directly (that attribute no longer exists on the real `AppRegistry`)
+- `set_registry_apps(registry, apps)` — configures a `mock_registry`'s `__contains__`, `app_keys()`, `all_apps()`, `get_live_apps()`, and `get(app_key, instance_name=None)` from an `apps`-shaped dict (`dict[str, dict[str, App]]`, instances keyed by instance name); use instead of assigning `mock_registry.apps = ...` directly (that attribute no longer exists on the real `AppRegistry`)
 - `fake_set_status(...)`, `last_written_status(registry, app_key, name)`, `status_writes(registry)`, `failure_writes(registry)` — the `mock_registry`'s `set_status` side effect, its `get_status` side effect (the last status written, NOT_STARTED before any), the `(instance_name, status)` pairs written through it, and its FAILED calls; assert on these, not on deleted registry methods
 - `make_manifest_obj(app_key, **kw)` — `SimpleNamespace` AppManifest stand-in for `AppRegistry` tests; shared by the `test_app_registry*.py` files
 - `make_app_instance(app_key, instance_name=None)` — `SimpleNamespace` App stand-in for `AppRegistry` tests; shared by the same files
