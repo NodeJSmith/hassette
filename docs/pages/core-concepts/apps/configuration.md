@@ -30,7 +30,7 @@ autostart = false
 config = { instance_name = "heavy_processor" }
 ```
 
-`enabled = false` is the config-level off-switch. Hassette never loads or starts the app on its own, but the app stays registered and the apps dashboard lists it as **disabled**. A manual **Start** from the UI or API still runs it until it is stopped or Hassette restarts. An app stopped by hand stays stopped in the same way: live reloads leave it alone until it is started, its `enabled` setting changes, or Hassette restarts ([How Long a Stop Lasts](../../web-ui/manage-apps.md#how-long-a-stop-lasts)). `autostart = false` means "registered but not started automatically." On the Apps page, a stopped app with `autostart = false` reads "Autostart is off."
+`enabled = false` is the config-level off-switch. Hassette never loads or starts the app on its own, but the app stays registered and the apps dashboard lists it as **disabled**. A manual **Start** from the UI or API still runs it until it is stopped or Hassette restarts. An app stopped by hand stays stopped in the same way: live reloads leave it alone until it is started, its `enabled` setting changes, or Hassette restarts ([How Long a Stop Lasts](../../web-ui/manage-apps.md#how-long-a-stop-lasts)). `autostart = false` means "registered but not started automatically." When such an app is stopped, its own page in the web UI reads "Not running: autostart is off."
 
 ## Passing Configuration
 
@@ -133,7 +133,7 @@ The values supplied under `config` are validated at startup against an [`AppConf
     --8<-- "pages/core-concepts/apps/snippets/app_config_blocking_io.py"
     ```
 
-    `BlockingIOBehavior` is imported from `hassette`. Under `"warn"`, each detection records the call and most log a warning. A loop-watchdog (Tier 1) stall's first sighting from a given place logs at DEBUG instead, and a repeat warns. Recorded calls appear on the app's overview and in `hassette blocking`. `"ignore"` turns off both the warning and the record for this app. It suits legacy code that still uses synchronous I/O. `"error"` lets a warning filter turn call-site (Tier 2) detections into exceptions that stop the blocking call. Loop-watchdog (Tier 1) stalls are reported after the call finishes and never raise. See [Blocking-Call Detection](../blocking-io-detection.md) for where detections show up and how to set up that filter. [Global Settings](../configuration/index.md#blocking-io-detection) covers the global defaults.
+    `BlockingIOBehavior` is imported from `hassette`. Under `"warn"`, each detection records the call and most log a warning. A loop-watchdog (Tier 1) stall's first sighting from a given place logs at DEBUG instead, and a repeat warns. `hassette blocking` lists the recorded calls, leaving out one-off stalls by default. The Diagnostics page's [Details tab](../../web-ui/diagnostics.md#details) shows measured stalls as freezes. `"ignore"` turns off both the warning and the record for this app. It suits legacy code that still uses synchronous I/O. `"error"` lets a warning filter turn call-site (Tier 2) detections into exceptions that stop the blocking call. Loop-watchdog (Tier 1) stalls are reported after the call finishes and never raise. See [Blocking-Call Detection](../blocking-io-detection.md) for where detections show up and how to set up that filter. [Global Settings](../configuration/index.md#blocking-io-detection) covers the global defaults.
 
 ## Next Steps
 
