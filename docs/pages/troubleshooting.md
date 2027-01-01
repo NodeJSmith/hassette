@@ -285,7 +285,7 @@ In the Home Assistant add-on, `data_dir` is the `data` folder in the add-on's co
 
 **Missing `domain` annotation.** Every custom state class needs a `domain: Literal["your_domain"]` field. Without it, the class raises `NoDomainAnnotationError` internally and is not registered.
 
-**`super().__pydantic_init_subclass__()` not called.** If you override `__pydantic_init_subclass__`, call `super().__pydantic_init_subclass__()` to preserve registration. Omitting it silently prevents the class from being added to the registry.
+**`super().__pydantic_init_subclass__()` not called.** If you override `__pydantic_init_subclass__`, make it a `@classmethod` and call `super().__pydantic_init_subclass__(**kwargs)` to preserve registration. Omitting it silently prevents the class from being added to the registry.
 
 See also: [Custom States](core-concepts/states/custom-states.md#troubleshooting).
 

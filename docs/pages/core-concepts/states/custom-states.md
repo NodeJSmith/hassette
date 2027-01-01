@@ -112,7 +112,7 @@ When `reddit.my_account` changes, the handler logs `karma` from the typed `attri
 
 ## Troubleshooting
 
-**Class not registering.** The `domain` field must use `Literal["domain_name"]`, not `str`. A plain `str` annotation gives the registry no value to register at class creation time. If `__pydantic_init_subclass__` is overridden, it must call `super().__pydantic_init_subclass__()` so registration still runs. A class in a module nothing imports never registers, so `self.states.get()` returns a plain `BaseState` for its entities. Importing the module from an app file fixes this, and `self.state_registry.resolve(domain="reddit")` then returns the class.
+**Class not registering.** The `domain` field must use `Literal["domain_name"]`, not `str`. A plain `str` annotation gives the registry no value to register at class creation time. An overridden `__pydantic_init_subclass__` must be a `@classmethod` and call `super().__pydantic_init_subclass__(**kwargs)` so registration still runs. A class in a module nothing imports never registers, so `self.states.get()` returns a plain `BaseState` for its entities. Importing the module from an app file fixes this, and `self.state_registry.resolve(domain="reddit")` then returns the class.
 
 **Type hints not working.** Property-style access (`self.states.my_domain`) is only available for domains declared in Hassette's `.pyi` stub. Custom domains always use `self.states[CustomStateClass]` for full type checking.
 

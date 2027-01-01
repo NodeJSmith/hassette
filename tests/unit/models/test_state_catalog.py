@@ -28,7 +28,7 @@ from hassette.models.states.sensor_shapes import (
 )
 
 
-class TestInitSubclassDepth:
+class TestRegistrationDepth:
     def test_grandchild_class_registers_into_catalog(self) -> None:
         """A grandchild of BaseState (via BoolBaseState) registers into the catalog.
 
