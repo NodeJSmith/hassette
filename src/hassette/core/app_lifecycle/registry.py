@@ -101,9 +101,9 @@ class AppRegistry:
 
     Single source of truth for app state with snapshot generation for web UI.
 
-    Per-instance state is one ``InstanceEntry`` per instance name, and ``set_status`` is its only writer
-    (``clear_all`` aside). Every per-instance reader goes through ``resolve_instance_info`` or
-    ``resolve_instance_infos``.
+    Per-instance state is one ``InstanceEntry`` per instance name. Only ``set_status`` and ``set_inputs`` write it
+    (``clear_all`` aside). Every ``AppInstanceInfo`` for a tracked instance is built through
+    ``resolve_instance_info`` or ``resolve_instance_infos``.
 
     Position carries no identity here. Display order is derived on each read by ``display_names``.
 
@@ -111,8 +111,8 @@ class AppRegistry:
     microseconds, so a restarted process starts above the previous one's last value, and rises by one on each
     change ``set_status`` returns and on every other write that can change what a snapshot reports as status: a
     registration onto a missing entry, a ``block_app`` or ``unblock_apps`` that changed a block, and every
-    ``set_manifests``. It never resets
-    within a process (``clear_all`` runs only at exit), so two reads at one revision report identical status.
+    ``set_manifests``. It never resets within a process (``clear_all`` runs only at exit and on test reset), so two
+    reads at one revision report identical status.
     """
 
     def __init__(self) -> None:
@@ -664,8 +664,7 @@ def overlay_runtime_state(db_rows: list[dict[str, Any]], registry: AppRegistry) 
     """Merge DB-persisted manifest rows with in-memory runtime state.
 
     The single overlay function all web routes call to combine the DB app spine with live
-    status — see the design doc's "Web route refactoring" section. For each DB row, checks
-    whether the app is present in ``registry``'s in-memory manifests:
+    status. For each DB row, checks whether the app is present in ``registry``'s in-memory manifests:
 
     - If present: status/instances are derived from the registry's live state via
       ``build_manifest_info()`` (the rollup is ``AppRegistry.app_status``), and ``in_current_config`` is ``True``.

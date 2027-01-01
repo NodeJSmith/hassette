@@ -74,7 +74,7 @@ class AppInstanceLifecycleMixin:
             manifest: The app manifest
             instance_name: When provided, scopes post-ready reconciliation to this instance
                 only, so restarting one instance does not retire sibling instances' rows.
-                When None (default), reconciliation is app_key-scoped only — unchanged behavior.
+                When None (default), reconciliation is app_key-scoped only.
             only_names: When provided, only instances with these names are initialized. Others are
                 skipped but still included in reconciliation. Unrelated to ``instance_name``, which
                 scopes the stored rows reconciliation may touch.

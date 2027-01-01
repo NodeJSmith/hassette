@@ -78,14 +78,16 @@ class AppConfigStateMixin:
             )
 
     def set_apps_configs(self, apps_config: dict[str, "AppManifest"]) -> None:
-        """Set the apps configuration.
+        """Install a deep copy of the app manifests and clear the ``--app`` filter.
+
+        Callers must run ``resolve_only_apps()`` afterwards; until then no filter applies.
 
         Args:
-            apps_config: The new apps configuration.
+            apps_config: The new manifests, keyed by app key.
         """
         self.logger.debug("Setting apps configuration")
         self.registry.set_manifests(deepcopy(apps_config))
-        self.registry.set_only_apps(())  # clear any stale filter; callers re-apply it via resolve_only_apps()
+        self.registry.set_only_apps(())
 
         self.logger.debug(
             "Found %d apps in configuration: %s", len(self.registry.manifests), list(self.registry.manifests.keys())
