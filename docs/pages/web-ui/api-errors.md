@@ -44,7 +44,15 @@ These codes come from specific endpoints. Each endpoint lists the ones it can re
 | `source_not_found` | 404 | The app's source file doesn't exist. |
 | `path_traversal` | 403 | The app's source path resolves outside its app directory. |
 | `source_unavailable` | 500 | The app's source file exists but could not be read. |
-| `invalid_token` | 401 | The token sent to `POST /api/auth/session` is wrong. |
+| `invalid_credentials` | 401 | The username or password is wrong. Also sent when changing the password with a wrong current one. |
+| `invalid_setup_code` | 401 | The setup code isn't the one Hassette printed on its latest start. |
+| `sign_in_paused` | 429 | [Too many wrong passwords](sign-in.md#too-many-wrong-passwords). `Retry-After` says how many seconds until the next try. |
+| `account_exists` | 409 | The server already has its account. |
+| `no_account` | 409 | The server has no account yet. |
+| `api_token_not_allowed` | 403 | An API token can't manage the account or other tokens. The web UI does both. |
+| `api_token_not_found` | 404 | There is no such API token. |
+| `addon_token_not_revocable` | 409 | The Home Assistant add-on's own token can be replaced, but not revoked. |
+| `addon_announce_failed` | 502 | Home Assistant didn't confirm the add-on's new token, so the old one still works. |
 | `job_not_registered` | 409 | The scheduled job has no live registration (never registered, or removed since the caller saw it), the app that owns it is stopping, or its scheduler isn't running. |
 | `instance_not_running` | 409 | A button press or switch command targets an app instance that exists but isn't running. |
 | `entity_not_declared` | 409 | A button press or switch command names a key the running instance doesn't declare on that platform. |
@@ -133,7 +141,8 @@ These codes come from routing, authentication, request validation, or an unexpec
 
 | Code | Status | Meaning |
 |---|---|---|
-| `not_authenticated` | 401 | The request carried no valid credential. See [Web UI](index.md) for how authentication works. |
+| `not_authenticated` | 401 | The request carried no valid login or token. See [Sign-in and API Tokens](sign-in.md). |
+| `auth_store_unavailable` | 503 | Hassette can't read the file that holds the account and tokens, so it can't check a login or token. See [Account File Refused](../troubleshooting.md#account-file-refused). |
 | `body_too_large` | 413 | The request body is over the 64 KiB limit. `X-Max-Body-Bytes` carries the limit. |
 | `validation_failed` | 422 | A path, query, or body value failed validation. |
 | `not_found` | 404 | Nothing exists at this path, or no failed run matches the one asked for. |

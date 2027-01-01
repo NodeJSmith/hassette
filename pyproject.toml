@@ -63,6 +63,8 @@ dependencies = [
     # (the `version` above is bumped by its python release-type, so it needs no marker).
     "hassette-wire==0.73.0",  # x-release-please-version
     "hassette-client==0.73.0",  # x-release-please-version
+    "argon2-cffi>=25.1.0",
+    "limits>=5.0",
 ]
 
 [project.optional-dependencies]

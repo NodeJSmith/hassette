@@ -1,6 +1,9 @@
 import type { CallsRequest } from "@/api/endpoints";
 
 export const queryKeys = {
+  authStatus: () => ["auth-status"] as const,
+  account: () => ["account"] as const,
+  apiTokens: () => ["api-tokens"] as const,
   config: () => ["config"] as const,
   systemStatus: () => ["system-status"] as const,
   telemetryStatus: () => ["telemetry-status"] as const,

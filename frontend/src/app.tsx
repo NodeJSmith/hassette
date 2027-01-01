@@ -22,20 +22,24 @@ import { LoginPage } from "./pages/login";
 import { LogsPage } from "./pages/logs";
 import { NotFoundPage } from "./pages/not-found";
 import { SessionExpiredPage } from "./pages/session-expired";
+import { SetupPage } from "./pages/setup";
 import { ELAPSED_TIME_TICK_MS, useAppStore } from "./state/store";
 import {
+  ACCOUNT_PATH,
   CONFIG_PATH,
   DIAGNOSTICS_PATH,
   HANDLERS_PATH,
   handlersRedirectPath,
   HOME_PATH,
   LOGIN_PATH,
+  SETUP_PATH,
 } from "./utils/app-routes";
 
 // Loaded on first visit: nothing else needs these pages, and the entry chunk has a size budget (.size-limit.json).
 const LazyAppDetailPage = lazy(() =>
   import("./pages/app-detail").then((module) => ({ default: module.AppDetailPage })),
 );
+const AccountPage = lazy(() => import("./pages/account").then((module) => ({ default: module.AccountPage })));
 const ConfigPage = lazy(() => import("./pages/config").then((module) => ({ default: module.ConfigPage })));
 const DiagnosticsPage = lazy(() =>
   import("./pages/diagnostics").then((module) => ({ default: module.DiagnosticsPage })),
@@ -104,15 +108,15 @@ function AppShell() {
   // An expired outer session (see SessionExpiredPage) replaces everything: every control would fail.
   if (sessionExpired) return <SessionExpiredPage />;
 
-  // The login view bypasses the always-mounted shell entirely: WebSocketEffect and
+  // The login and setup views bypass the always-mounted shell entirely: WebSocketEffect and
   // TelemetryHealthEffect would immediately hit a rejected handshake / 401 against an
   // unauthenticated request, and the rejected-handshake redirect in use-websocket.ts would
   // send us right back here, looping. Sidebar/TopBar also fetch data that would 401.
-  if (location === LOGIN_PATH) {
+  if (location === LOGIN_PATH || location === SETUP_PATH) {
     return (
       <QueryClientProvider client={queryClient}>
         <Toaster position="bottom-right" theme={theme} closeButton richColors />
-        <LoginPage />
+        {location === LOGIN_PATH ? <LoginPage /> : <SetupPage />}
       </QueryClientProvider>
     );
   }
@@ -181,6 +185,11 @@ function AppShell() {
                   <Route path={CONFIG_PATH}>
                     <Suspense fallback={<Spinner />}>
                       <ConfigPage />
+                    </Suspense>
+                  </Route>
+                  <Route path={ACCOUNT_PATH}>
+                    <Suspense fallback={<Spinner />}>
+                      <AccountPage />
                     </Suspense>
                   </Route>
                   <Route path="/design" component={DesignPage} />

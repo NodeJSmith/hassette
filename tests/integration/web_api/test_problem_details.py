@@ -17,12 +17,13 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 from fastapi import FastAPI
-from hassette_wire import MAX_SESSION_TOKEN_LENGTH
+from hassette_wire import MAX_PASSWORD_LENGTH
 from httpx2 import ASGITransport, AsyncClient, Response
 
 from hassette.exceptions import AppBlockedError, AppBootstrapNotReleasedError, JobRemovedError
 from hassette.schemas.app_outcomes import InstanceOutcome, OutcomeResult
 from hassette.web.app import create_fastapi_app
+from hassette.web.auth.service import WebAuth
 from hassette.web.body_limit import MAX_REQUEST_BODY_BYTES
 from hassette.web.dependencies import VALID_LOG_LEVEL_NAMES, get_runtime
 from hassette.web.errors import GLOBAL_CODES, PROBLEM_CODES_KEY
@@ -510,14 +511,14 @@ ROUTE_CASES = {
         arrange=source_at(directory_source_path),
     ),
     # POST /api/auth/session
-    "session-invalid-token": ProblemCase(
+    "session-wrong-password": ProblemCase(
         "POST",
         AUTH_SESSION_PATH,
         401,
-        "invalid_token",
-        "Invalid token",
+        "invalid_credentials",
+        "Wrong username or password",
         operation=AUTH_SESSION_PATH,
-        request={"json": {"token": "wrong"}},
+        request={"json": {"username": "jess", "password": "wrong"}},
     ),
     # POST /api/scheduler/jobs/{job_id}/trigger, both raise sites
     "trigger-not-registered": ProblemCase(
@@ -591,8 +592,13 @@ ROUTE_CASES = {
         AUTH_SESSION_PATH,
         422,
         "validation_failed",
-        f"Validation failed: body.token: String should have at most {MAX_SESSION_TOKEN_LENGTH} characters",
-        request={"json": {"token": TOKEN_SENTINEL * (MAX_SESSION_TOKEN_LENGTH // len(TOKEN_SENTINEL) + 1)}},
+        f"Validation failed: body.password: String should have at most {MAX_PASSWORD_LENGTH} characters",
+        request={
+            "json": {
+                "username": "jess",
+                "password": TOKEN_SENTINEL * (MAX_PASSWORD_LENGTH // len(TOKEN_SENTINEL) + 1),
+            }
+        },
     ),
     "fastapi-malformed-json": ProblemCase(
         "PUT",
@@ -626,8 +632,9 @@ ROUTE_CASES = {
 
 @pytest.mark.parametrize("case", list(ROUTE_CASES.values()), ids=list(ROUTE_CASES))
 async def test_error_is_problem_body(
-    case: ProblemCase, app: FastAPI, client: AsyncClient, mock_hassette: MagicMock, tmp_path: Path
+    case: ProblemCase, app: FastAPI, client: AsyncClient, mock_hassette: MagicMock, web_auth: WebAuth, tmp_path: Path
 ) -> None:
+    app.state.auth = web_auth  # for the auth route's cases
     if case.arrange is not None:
         case.arrange(mock_hassette, tmp_path)
 

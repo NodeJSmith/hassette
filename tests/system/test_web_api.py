@@ -3,7 +3,6 @@
 import asyncio
 import json
 import time
-from pathlib import Path
 from typing import Any
 
 import httpx2 as httpx
@@ -11,7 +10,6 @@ import pytest
 from websockets import connect as ws_connect
 
 from hassette.testing import wait_for
-from hassette.testing.config import WEB_API_TEST_TOKEN
 from hassette.web.config_view import MASK_SENTINEL
 
 from .conftest import (
@@ -86,31 +84,6 @@ async def test_config_endpoint_masks_token(ha_container: str, tmp_path) -> None:
         config_values: dict[str, Any] = r.json()["config_values"]
         assert HA_TOKEN not in r.text
         assert config_values["token"] == MASK_SENTINEL
-
-
-async def test_config_endpoint_masks_auth_token(ha_container: str, tmp_path: Path) -> None:
-    """GET /api/config never leaks the plaintext web API auth_token on a live response.
-
-    Mirrors test_config_endpoint_masks_token above, but for the new web_api.auth_token field —
-    the mechanism is the same SecretStr + mask_values() path, driven by a live running instance
-    rather than a mocked serialization boundary. auth_enabled must be explicitly re-enabled here
-    (make_web_system_config defaults it to False so the rest of the system suite keeps working
-    unauthenticated) and the request must carry the configured bearer token, or it 401s before
-    ever reaching the masking logic under test.
-    """
-    config, base_url = make_web_system_config(ha_container, tmp_path)
-    web_auth_token = WEB_API_TEST_TOKEN
-    config = rebuild_config(
-        config, web_api={**config.web_api.model_dump(), "auth_enabled": True, "auth_token": web_auth_token}
-    )
-    headers = {"Authorization": f"Bearer {web_auth_token}"}
-    async with live_web_client(config, base_url, headers=headers) as client:
-        r = await client.get("/api/config")
-
-        assert r.status_code == 200
-        config_values: dict[str, Any] = r.json()["config_values"]
-        assert web_auth_token not in r.text
-        assert config_values["web_api"]["auth_token"] == MASK_SENTINEL
 
 
 async def test_telemetry_after_activity(ha_container: str, tmp_path) -> None:

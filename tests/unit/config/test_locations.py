@@ -129,7 +129,7 @@ class TestRelativePaths:
         write(
             cfg / "hassette.toml",
             'data_dir = "data"\n[apps]\ndirectory = "my_apps"\n[database]\npath = "db/h.db"\n'
-            '[cli]\ntoken_file = "token"\n[apps.my_app]\nfilename = "a.py"\nclass_name = "A"\napp_dir = "sub"\n',
+            '[apps.my_app]\nfilename = "a.py"\nclass_name = "A"\napp_dir = "sub"\n',
         )
         monkeypatch.chdir(tmp_path)
 
@@ -138,7 +138,6 @@ class TestRelativePaths:
         assert config.data_dir == cfg / "data"
         assert config.apps.directory == cfg / "my_apps"
         assert config.database.path == cfg / "db" / "h.db"
-        assert config.cli.token_file == cfg / "token"
         assert config.apps.apps["my_app"].get("app_dir") == cfg / "sub"
 
     def test_empty_toml_path_is_unset_not_the_working_directory(

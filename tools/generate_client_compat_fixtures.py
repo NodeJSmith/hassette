@@ -39,7 +39,7 @@ from dataclasses import dataclass
 from functools import partial
 from pathlib import Path
 from typing import Any
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, create_autospec
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 SCRIPTS_DIR = REPO_ROOT / "scripts"
@@ -87,6 +87,8 @@ from seed_scenarios import SCENARIOS  # noqa: E402
 
 from hassette.core.database.queries.query_service import DatabaseQueryService  # noqa: E402
 from hassette.web.app import create_fastapi_app  # noqa: E402
+from hassette.web.auth.service import WebAuth  # noqa: E402
+from hassette.web.auth.store import AuthStore, Credential  # noqa: E402
 from hassette.web.errors import CODE_STATUS, PROBLEM_MEDIA_TYPE  # noqa: E402
 from hassette.web.middleware import API_PREFIX  # noqa: E402
 from tests.e2e.mock_fixtures import (  # noqa: E402
@@ -275,7 +277,15 @@ def build_app(read_db: aiosqlite.Connection, tweak: StubTweak | None = None) -> 
     hassette.database_query_service = DatabaseQueryService(hassette)
     if tweak is not None:
         tweak(hassette)
-    return create_fastapi_app(hassette, auth_token=AUTH_TOKEN)
+    return create_fastapi_app(hassette, auth=stub_auth())
+
+
+def stub_auth() -> WebAuth:
+    """A ``WebAuth`` that accepts ``AUTH_TOKEN`` with no account database behind it."""
+    store = create_autospec(AuthStore, instance=True)
+    store.find_token.side_effect = lambda token: Credential("token", 1) if token == AUTH_TOKEN else None
+    store.save_last_used.return_value = False
+    return WebAuth(store)
 
 
 def check_response(scenario: str, request: FixtureRequest, response: Response) -> None:

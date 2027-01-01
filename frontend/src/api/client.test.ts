@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { resolveAppUrl } from "../lib/base-path";
 import { useAppStore } from "../state/store";
 import { LOGIN_PATH } from "../utils/app-routes";
-import { ApiError, apiFetch, apiPost, handleUnauthorized, postSession, unauthorizedOutcome } from "./client";
+import { ApiError, apiFetch, apiPost, formErrorMessage, handleUnauthorized, unauthorizedOutcome } from "./client";
 
 /** Builds a mock non-ok `fetch` response whose `json()` resolves to `body`. */
 function mockErrorResponse(status: number, statusText: string, body: unknown) {
@@ -197,60 +197,22 @@ describe("401 handling", () => {
   });
 });
 
-describe("postSession", () => {
-  const originalFetch = globalThis.fetch;
-
-  beforeEach(() => {
-    vi.clearAllMocks();
+describe("a form's own 401", () => {
+  it.each(["invalid_credentials", "invalid_setup_code"])("leaves %s to the form", (code) => {
+    expect(unauthorizedOutcome(new ApiError(401, "Unauthorized", "Wrong", code))).toBeNull();
   });
+});
 
-  afterEach(() => {
-    globalThis.fetch = originalFetch;
-  });
-
-  it("posts the token as JSON to /api/auth/session with credentials", async () => {
-    const fetchSpy = vi.fn().mockResolvedValue({ ok: true });
-    globalThis.fetch = fetchSpy;
-
-    const result = await postSession("my-token");
-
-    expect(fetchSpy).toHaveBeenCalledWith(
-      `${location.origin}/api/auth/session`,
-      expect.objectContaining({
-        method: "POST",
-        credentials: "same-origin",
-        body: JSON.stringify({ token: "my-token" }),
-      }),
+describe("formErrorMessage", () => {
+  it("gives the server's reason", () => {
+    expect(formErrorMessage(new ApiError(429, "Too Many Requests", "Try again in 5 minutes."))).toBe(
+      "Try again in 5 minutes.",
     );
-    expect(result).toEqual({ ok: true });
   });
 
-  it("returns ok: false with the detail message on a rejected token, without throwing", async () => {
-    globalThis.fetch = vi.fn().mockResolvedValue(mockErrorResponse(401, "Unauthorized", { detail: "Invalid token" }));
-
-    const result = await postSession("wrong-token");
-
-    expect(result).toEqual({ ok: false, message: "Invalid token" });
-  });
-
-  it("falls back to status text when the error body is not JSON", async () => {
-    globalThis.fetch = vi.fn().mockResolvedValue({
-      ok: false,
-      status: 500,
-      statusText: "Internal Server Error",
-      json: () => Promise.reject(new Error("not json")),
-    });
-
-    const result = await postSession("whatever");
-
-    expect(result).toEqual({ ok: false, message: "API error: 500 Internal Server Error" });
-  });
-
-  it("returns ok: false with a network-error message when fetch itself throws, without throwing", async () => {
-    globalThis.fetch = vi.fn().mockRejectedValue(new TypeError("Failed to fetch"));
-
-    const result = await postSession("whatever");
-
-    expect(result).toEqual({ ok: false, message: "Could not reach the server. Check your connection and try again." });
+  it("says the server didn't answer when fetch itself fails", () => {
+    expect(formErrorMessage(new TypeError("Failed to fetch"))).toBe(
+      "Could not reach the server. Check your connection and try again.",
+    );
   });
 });

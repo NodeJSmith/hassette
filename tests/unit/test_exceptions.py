@@ -23,7 +23,6 @@ from hassette.core.websocket.reconnect import CoreShuttingDownError
 from hassette.exceptions import (
     AppBlockedError,
     AppRemovedError,
-    AuthTokenWriteError,
     CannotOverrideFinalError,
     CommandNotSentError,
     CommandRejectedError,
@@ -75,10 +74,10 @@ ROUND_TRIP_SAMPLES: list[HassetteError] = [
     StoreRefusedError(Path("/data/kitchen/store/store.db"), "corrupt"),
     StoreRefusedError(Path("/data/kitchen/store/store.db"), "too_new", found=2, supported=0),
     StoreRefusedError(Path("/data/hassette-state.db"), "corrupt", store="entity_state"),
+    StoreRefusedError(Path("/data/hassette-auth.db"), "corrupt", store="auth"),
     StoreRefusedError(Path("/data/hassette-state.db"), "corrupt", store="entity_state", instance=("my_app", "kitchen")),
     AppBlockedError("blocked", outcomes=(INSTANCE_OUTCOME,)),
     AppRemovedError("removed", outcomes=(INSTANCE_OUTCOME,)),
-    AuthTokenWriteError(Path("/tmp/token"), PermissionError(13, "denied")),
     CannotOverrideFinalError("initialize", "Resource", "my.App", alternative="on_initialize", location="a.py:3"),
     ConvertedTypeDoesNotMatchError("sensor.mode", NumericSensorState, EnumSensorState),
     CoreShuttingDownError("NOT_RUNNING"),
@@ -365,7 +364,7 @@ def assert_same_error(original: BaseException, rebuilt: BaseException) -> None:
     assert type(rebuilt) is type(original)
     assert str(rebuilt) == str(original)
     assert rebuilt.args == original.args
-    # repr, because a nested exception such as AuthTokenWriteError.original_error has no value equality.
+    # repr, because a nested exception has no value equality.
     assert {k: repr(v) for k, v in vars(rebuilt).items()} == {k: repr(v) for k, v in vars(original).items()}
 
 

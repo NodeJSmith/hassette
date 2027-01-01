@@ -71,6 +71,9 @@ vi.mock("./pages/config", () => ({
 vi.mock("./pages/not-found", () => ({
   NotFoundPage: () => <div data-testid="not-found-page">Not Found</div>,
 }));
+vi.mock("./pages/setup", () => ({
+  SetupPage: () => <div data-testid="setup-page">Setup</div>,
+}));
 vi.mock("./pages/login", () => ({
   LoginPage: () => <div data-testid="login-page">Login</div>,
 }));

@@ -423,6 +423,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/auth/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Status
+         * @description Say whether the server has its account, so a signed-out browser knows which page to show. Needs no credential.
+         */
+        get: operations["get_status_api_auth_status_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/auth/setup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Set Up
+         * @description Create the server's account and sign this browser in. Needs no credential, but does need the setup code.
+         */
+        post: operations["set_up_api_auth_setup_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/auth/session": {
         parameters: {
             query?: never;
@@ -434,15 +474,137 @@ export interface paths {
         put?: never;
         /**
          * Create Session
-         * @description Exchange a bearer token for an `HttpOnly`/`SameSite=Strict` session cookie.
-         *
-         *     Exempt from ``DefaultDenyMiddleware``'s default-deny by path (see
-         *     ``web/middleware.py``'s ``EXEMPT_ROUTES``) -- this handler performs its own
-         *     body-based token validation instead, since it's the one endpoint that must be
-         *     reachable with zero prior credential (see design.md's Functional Requirements and
-         *     the Edge Case "POST /api/auth/session with a correct token but no existing cookie").
+         * @description Sign in with a username and password, in exchange for an `HttpOnly`/`SameSite=Strict` session cookie.
          */
         post: operations["create_session_api_auth_session_post"];
+        /**
+         * Delete Session
+         * @description Sign out: end the session whose cookie this request carries. Does nothing without one.
+         */
+        delete: operations["delete_session_api_auth_session_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/auth/account": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Account
+         * @description Return the account's username, and what this caller can do with it.
+         */
+        get: operations["get_account_api_auth_account_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/auth/account/password": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Change Password
+         * @description Change the password. Every other signed-in browser is signed out, and API tokens keep working.
+         */
+        put: operations["change_password_api_auth_account_password_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/auth/tokens": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Tokens
+         * @description List the API tokens, oldest first, without their values.
+         */
+        get: operations["list_tokens_api_auth_tokens_get"];
+        put?: never;
+        /**
+         * Create Token
+         * @description Create an API token with full access and no expiry. This response is the only time its value is shown.
+         */
+        post: operations["create_token_api_auth_tokens_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/auth/tokens/current": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Revoke Current Token
+         * @description Revoke the API token this request was sent with, as `hassette logout` does.
+         */
+        delete: operations["revoke_current_token_api_auth_tokens_current_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/auth/tokens/{token_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Revoke Token
+         * @description Revoke an API token at once, closing any live connection it opened.
+         */
+        delete: operations["revoke_token_api_auth_tokens__token_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/auth/addon-token/replace": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Replace Addon Token
+         * @description Give Home Assistant a new token for the add-on, and revoke the old one once it has it.
+         */
+        post: operations["replace_addon_token_api_auth_addon_token_replace_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1194,6 +1356,30 @@ export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
         /**
+         * AccountResponse
+         * @description Response for ``GET /api/auth/account``: the account, and how this caller reaches it.
+         *
+         *     Exists only for the web UI and may change with it.
+         */
+        AccountResponse: {
+            /**
+             * Username
+             * @description The account's username, or null when the server has no account yet.
+             */
+            username: string | null;
+            /**
+             * Signed In
+             * @description Whether this caller is signed in with a session, so there is something to sign out of.
+             */
+            signed_in: boolean;
+            /**
+             * Current Password Required
+             * @description Whether changing the password asks for the current one. False through a trusted proxy, and while
+             *     sign-in is turned off.
+             */
+            current_password_required: boolean;
+        };
+        /**
          * ActionResponse
          * @description Response for a start, stop or reload that succeeded on every instance it targeted.
          *
@@ -1276,6 +1462,33 @@ export interface components {
              * @enum {string}
              */
             kind: "handler" | "job";
+        };
+        /**
+         * ApiTokenInfo
+         * @description One API token as the token list shows it. The token itself is shown only when it's created.
+         *
+         *     Exists only for the web UI and `hassette login`, and may change with them.
+         */
+        ApiTokenInfo: {
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+            /**
+             * Created At
+             * @description When it was created, in Unix seconds.
+             */
+            created_at: number;
+            /**
+             * Last Used At
+             * @description When it was last used, to within an hour, in Unix seconds. Null when it never was.
+             */
+            last_used_at: number | null;
+            /**
+             * Replaceable
+             * @description Whether this is the token the add-on pairs with Home Assistant with. It can be replaced but not revoked.
+             */
+            replaceable: boolean;
         };
         /**
          * ApiWrite
@@ -1836,6 +2049,39 @@ export interface components {
             needs_restart_count: number;
         };
         /**
+         * AuthActionResponse
+         * @description Response for an auth request that has nothing to return beyond having worked.
+         *
+         *     Exists only for the web UI and `hassette login`, and may change with them.
+         */
+        AuthActionResponse: {
+            /**
+             * Status
+             * @default ok
+             * @constant
+             */
+            status: "ok";
+        };
+        /**
+         * AuthStatusResponse
+         * @description Response for ``GET /api/auth/status``, which needs no credential: which page a signed-out browser shows.
+         *
+         *     Exists only for the web UI and `hassette login`, and may change with them.
+         */
+        AuthStatusResponse: {
+            /**
+             * Account Exists
+             * @description Whether the server has its account, so the page is sign-in rather than setup.
+             */
+            account_exists: boolean;
+            /**
+             * Setup Code Required
+             * @description Whether creating the account needs the code from the startup log. False once the account exists, through a
+             *     trusted proxy, and while sign-in is turned off.
+             */
+            setup_code_required: boolean;
+        };
+        /**
          * BackpressurePolicy
          * @description What a listener does when the bus is saturated: every dispatch slot is in use.
          *
@@ -2226,6 +2472,30 @@ export interface components {
             kind: "loss" | "failure";
             /** Count */
             count: number;
+        };
+        /**
+         * CreateTokenRequest
+         * @description Request body for ``POST /api/auth/tokens``.
+         *
+         *     Exists only for the web UI and `hassette login`, and may change with them.
+         */
+        CreateTokenRequest: {
+            /** Name */
+            name: string;
+        };
+        /**
+         * CreatedTokenResponse
+         * @description Response for ``POST /api/auth/tokens``.
+         *
+         *     Exists only for the web UI and `hassette login`, and may change with them.
+         */
+        CreatedTokenResponse: {
+            /**
+             * Token
+             * @description The token. The server keeps only its hash, so this is the one time it's shown.
+             */
+            token: string;
+            info: components["schemas"]["ApiTokenInfo"];
         };
         /**
          * DebugCaptureRequest
@@ -3481,6 +3751,21 @@ export interface components {
             flagged_at: number;
         };
         /**
+         * PasswordChangeRequest
+         * @description Request body for ``PUT /api/auth/account/password``.
+         *
+         *     Exists only for the web UI and may change with it.
+         */
+        PasswordChangeRequest: {
+            /** New Password */
+            new_password: string;
+            /**
+             * Current Password
+             * @description Needed from a signed-in browser, and ignored from a trusted proxy.
+             */
+            current_password?: string | null;
+        };
+        /**
          * PendingRestartSetting
          * @description A setting that changed on disk and takes effect only when Hassette restarts.
          */
@@ -3524,7 +3809,7 @@ export interface components {
          *     status, is a breaking change and is flagged as one; adding a code is not.
          * @enum {string}
          */
-        ProblemCode: "invalid_app_key" | "app_not_found" | "instance_not_found" | "bootstrap_not_released" | "app_blocked" | "reload_config_invalid" | "needs_restart" | "action_failed" | "database_unavailable" | "home_assistant_unavailable" | "source_not_found" | "path_traversal" | "source_unavailable" | "invalid_token" | "not_authenticated" | "job_not_registered" | "instance_not_running" | "entity_not_declared" | "validation_failed" | "body_too_large" | "not_found" | "method_not_allowed" | "http_error" | "internal_error";
+        ProblemCode: "invalid_app_key" | "app_not_found" | "instance_not_found" | "bootstrap_not_released" | "app_blocked" | "reload_config_invalid" | "needs_restart" | "action_failed" | "database_unavailable" | "home_assistant_unavailable" | "source_not_found" | "path_traversal" | "source_unavailable" | "invalid_credentials" | "invalid_setup_code" | "sign_in_paused" | "account_exists" | "no_account" | "api_token_not_allowed" | "api_token_not_found" | "addon_token_not_revocable" | "addon_announce_failed" | "auth_store_unavailable" | "not_authenticated" | "job_not_registered" | "instance_not_running" | "entity_not_declared" | "validation_failed" | "body_too_large" | "not_found" | "method_not_allowed" | "http_error" | "internal_error";
         /**
          * ProblemDetail
          * @description RFC 9457 problem details body returned, as ``application/problem+json``, for every web API error.
@@ -3765,35 +4050,15 @@ export interface components {
         };
         /**
          * SessionRequest
-         * @description Request body for ``POST /api/auth/session``: exchanges a bearer token for a session cookie.
+         * @description Request body for ``POST /api/auth/session``: signs a browser in.
          *
-         *     Exists only for the web UI and may change with it; other programs send the token on every request.
+         *     Exists only for the web UI and `hassette login`, and may change with them.
          */
         SessionRequest: {
-            /**
-             * Token
-             * @description Bearer token to exchange for a session cookie.
-             *
-             *     The server rejects a value longer than the field's maximum length with a 422.
-             */
-            token: string;
-        };
-        /**
-         * SessionResponse
-         * @description Response for ``POST /api/auth/session`` when the token is accepted.
-         *
-         *     The session cookie arrives in the ``Set-Cookie`` response header; this body only confirms
-         *     success.
-         *
-         *     Exists only for the web UI and may change with it.
-         */
-        SessionResponse: {
-            /**
-             * Status
-             * @default ok
-             * @constant
-             */
-            status: "ok";
+            /** Username */
+            username: string;
+            /** Password */
+            password: string;
         };
         /**
          * SettingSource
@@ -3811,6 +4076,23 @@ export interface components {
              *     ``None`` for the other kinds.
              */
             name?: string | null;
+        };
+        /**
+         * SetupRequest
+         * @description Request body for ``POST /api/auth/setup``: creates the server's one account.
+         *
+         *     Exists only for the web UI and may change with it.
+         */
+        SetupRequest: {
+            /** Username */
+            username: string;
+            /** Password */
+            password: string;
+            /**
+             * Setup Code
+             * @description The code printed in the startup log. Needed only when ``GET /api/auth/status`` says so.
+             */
+            setup_code?: string | null;
         };
         /**
          * StackFrame
@@ -5452,6 +5734,77 @@ export interface operations {
             };
         };
     };
+    get_status_api_auth_status_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuthStatusResponse"];
+                };
+            };
+        };
+    };
+    set_up_api_auth_setup_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetupRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuthActionResponse"];
+                };
+            };
+            /** @description `invalid_setup_code`: the setup code isn't the one in the startup log */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description `account_exists`: the server already has its account */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
     create_session_api_auth_session_post: {
         parameters: {
             query?: never;
@@ -5471,10 +5824,10 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["SessionResponse"];
+                    "application/json": components["schemas"]["AuthActionResponse"];
                 };
             };
-            /** @description `invalid_token`: the token is wrong */
+            /** @description `invalid_credentials`: the username or password is wrong */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -5485,6 +5838,347 @@ export interface operations {
             };
             /** @description Validation Error */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description `sign_in_paused`: too many wrong passwords; `Retry-After` says how long to wait */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    delete_session_api_auth_session_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuthActionResponse"];
+                };
+            };
+        };
+    };
+    get_account_api_auth_account_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountResponse"];
+                };
+            };
+            /** @description `api_token_not_allowed`: an API token can't manage the account or other tokens */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    change_password_api_auth_account_password_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PasswordChangeRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuthActionResponse"];
+                };
+            };
+            /** @description `invalid_credentials`: the username or password is wrong */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description `api_token_not_allowed`: an API token can't manage the account or other tokens */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description `no_account`: the server has no account yet */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description `sign_in_paused`: too many wrong passwords; `Retry-After` says how long to wait */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    list_tokens_api_auth_tokens_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiTokenInfo"][];
+                };
+            };
+            /** @description `api_token_not_allowed`: an API token can't manage the account or other tokens */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    create_token_api_auth_tokens_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateTokenRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CreatedTokenResponse"];
+                };
+            };
+            /** @description `api_token_not_allowed`: an API token can't manage the account or other tokens */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    revoke_current_token_api_auth_tokens_current_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuthActionResponse"];
+                };
+            };
+            /** @description `api_token_not_found`: there is no such API token */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description `addon_token_not_revocable`: the add-on's own token can be replaced, but not revoked */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    revoke_token_api_auth_tokens__token_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuthActionResponse"];
+                };
+            };
+            /** @description `api_token_not_allowed`: an API token can't manage the account or other tokens */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description `api_token_not_found`: there is no such API token */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description `addon_token_not_revocable`: the add-on's own token can be replaced, but not revoked */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    replace_addon_token_api_auth_addon_token_replace_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuthActionResponse"];
+                };
+            };
+            /** @description `api_token_not_allowed`: an API token can't manage the account or other tokens */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description `api_token_not_found`: there is no such API token */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description `addon_announce_failed`: Supervisor didn't confirm the new add-on token, so the old one still works */
+            502: {
                 headers: {
                     [name: string]: unknown;
                 };

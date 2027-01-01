@@ -66,29 +66,31 @@ Hassette logs each startup step. Two lines matter:
 
 The `Connected to Home Assistant` line confirms your URL and token work. The `Hello from Hassette!` line comes from your `on_initialize` method. If you change the `greeting` field in `MyAppConfig` and restart, you see your new text.
 
-The `hassette` query commands talk to Hassette's own web API, not Home Assistant. That API has a token of its own, and `HASSETTE__TOKEN` is not it. On first start, Hassette wrote that token to `<data_dir>/.web_api_token`. `<data_dir>` is the directory where Hassette keeps its own files, such as its database. Tell the CLI where to find the token by adding a `[hassette.cli]` section to `hassette.toml`:
+Because this is the first start, Hassette also prints a setup code. You need it in the next step:
 
-=== "Linux"
+```text
+--8<-- "pages/web-ui/snippets/setup-code-output.txt"
+```
 
-    ```toml
-    --8<-- "pages/getting-started/snippets/cli_token_file_linux.toml"
-    ```
+## 6. Create your account
 
-=== "macOS"
+The running instance serves a web UI. Open <http://127.0.0.1:8126/> in a browser. Enter the setup code, then choose a username and password.
 
-    ```toml
-    --8<-- "pages/getting-started/snippets/cli_token_file_macos.toml"
-    ```
+![Apps page](../../_static/web_ui_apps.png)
 
-=== "Windows"
+The dashboard shows app health, per-handler run history, structured logs, and the resolved configuration. See [Web UI](../web-ui/index.md) for the full tour, and [Sign-in and API Tokens](../web-ui/sign-in.md) for forgotten passwords and tokens for scripts.
 
-    ```toml
-    --8<-- "pages/getting-started/snippets/cli_token_file_windows.toml"
-    ```
+## 7. Check it from the terminal
 
-On Linux, if a `/data` directory exists and you haven't set `data_dir`, Hassette writes the token to `/data/.web_api_token`, so use that path. If you changed `data_dir` or set `web_api.token_file`, point `token_file` at that file instead. If you set `web_api.auth_token`, Hassette writes no file: put the same value in `auth_token` under `[hassette.cli]` instead. The CLI never looks for the server's token on its own. It can't tell whether the server answering is the one that wrote the file.
+The `hassette` command can query the running instance too. Open a second terminal in `my-hassette/` and log in with the same username and password:
 
-Open a second terminal in `my-hassette/` to check on the running instance:
+```bash
+hassette login
+```
+
+This is Hassette's own account, not the Home Assistant token in `.env`. You log in once per computer.
+
+Now check on the instance:
 
 ```bash
 hassette status
@@ -120,37 +122,7 @@ hassette app
 
 `websocket_connected: true` confirms the Home Assistant connection. `my_app` shows `running`. `Invocations/1h` counts how many times your app's handlers have fired in the last hour. Zero is normal — the app logs a greeting at startup but does not react to anything in Home Assistant yet. The next guide covers that.
 
-To query a *different* instance — a remote host, a Docker container, or a second instance on this machine — point the CLI at that instance's token instead. See [CLI Configuration: Web API Token](../cli/configuration.md#web-api-token) for how to supply one. An `Error 401` names the credential the CLI sent and what to do about it.
-
-## 6. Open the dashboard
-
-The same running instance serves a web UI. Open <http://127.0.0.1:8126/> in a browser.
-
-![Apps page](../../_static/web_ui_apps.png)
-
-A login screen asks for a token. Paste in the contents of `<data_dir>/.web_api_token` (or of `web_api.token_file`, if you set it) — the same credential the CLI uses. With the default `<data_dir>`, this prints it:
-
-=== "Linux"
-
-    ```bash
-    cat ~/.local/share/hassette/v0/.web_api_token
-    ```
-
-=== "macOS"
-
-    ```bash
-    cat ~/Library/Application\ Support/hassette/v0/.web_api_token
-    ```
-
-=== "Windows"
-
-    ```powershell
-    Get-Content "$env:LOCALAPPDATA\hassette\hassette\v0\.web_api_token"
-    ```
-
-If you changed `data_dir`, the startup log from step 5 names the file on the line beginning `Generated new web API auth_token, written to`. The token value itself is never logged.
-
-The dashboard shows app health, per-handler invocation history, structured logs, and the resolved configuration. It covers the same ground as `hassette status` and `hassette app`, plus history you can click through. See [Web UI](../web-ui/index.md) for the full tour, including how to change the bind address or run it behind a reverse proxy.
+To query another instance, such as one on a server or in Docker, log in to it by address: `hassette login http://192.168.1.10:8126`. See [CLI Configuration: Signing In](../cli/configuration.md#signing-in).
 
 !!! tip "Having trouble?"
     If Hassette fails to connect, check `HASSETTE__BASE_URL` in your `.env` and confirm the token is correct. See [Troubleshooting](../troubleshooting.md) for common issues.

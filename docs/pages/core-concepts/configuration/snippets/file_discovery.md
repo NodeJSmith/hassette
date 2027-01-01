@@ -29,7 +29,7 @@ A relative path resolves against the place that set it:
 | a `.env` file | the directory containing that `.env` file |
 | a process environment variable or CLI flag | the current working directory |
 
-This applies to every path setting: `apps.directory`, `data_dir`, `database.path`, `cli.token_file`, and each app's `app_dir`. In `./config/hassette.toml`, `directory = "../src/myapps"` points at `./src/myapps`.
+This applies to every path setting: `apps.directory`, `data_dir`, `database.path`, and each app's `app_dir`. In `./config/hassette.toml`, `directory = "../src/myapps"` points at `./src/myapps`.
 
 `apps.directory` defaults to `apps` inside the *config home*, the anchor for config-relative defaults: the explicit `config_dir`; with none set, `/config` if it exists, otherwise the current working directory. In Docker that is `/config/apps`.
 

@@ -1,4 +1,4 @@
-"""Errors raised by Hassette's on-disk stores: the database, app stores and the entity state database."""
+"""Errors raised by Hassette's on-disk stores: the database, app stores, and the entity state and account databases."""
 
 from pathlib import Path
 from typing import Literal
@@ -8,11 +8,15 @@ from hassette.exceptions.base import HassetteError
 StoreRefusalReason = Literal["corrupt", "too_new"]
 """Why a store was refused: SQLite reports it damaged, or its ``user_version`` is newer than the code."""
 
-StoreKind = Literal["store", "entity_state"]
-"""Which on-disk store was refused: an app's ``store.db``, or ``hassette-state.db``, where app-declared entities keep
-their values."""
+StoreKind = Literal["store", "entity_state", "auth"]
+"""Which on-disk store was refused: an app's ``store.db``, ``hassette-state.db``, where app-declared entities keep
+their values, or ``hassette-auth.db``, which holds the account, its sessions and the API tokens."""
 
-STORE_LABELS: dict[StoreKind, str] = {"store": "app store database", "entity_state": "entity state database"}
+STORE_LABELS: dict[StoreKind, str] = {
+    "store": "app store database",
+    "entity_state": "entity state database",
+    "auth": "account database",
+}
 """How a refusal message names each kind of store."""
 
 ADDON_SNAPSHOT_NOTE = (
@@ -45,6 +49,17 @@ REFUSAL_SUGGESTIONS: dict[tuple[StoreKind, StoreRefusalReason], str] = {
         " restore an older copy from a backup, or delete it with its -wal and -shm files, which resets the value of"
         " every switch and sensor apps declare." + ADDON_SNAPSHOT_NOTE.format(snapshot="hassette-state.snapshot.db")
     ),
+    ("auth", "corrupt"): (
+        "Hassette left the file in place. To fix it by hand, stop Hassette, then restore the file from a backup, or"
+        " delete it with its -wal and -shm files, which removes the account and every API token, so you set Hassette"
+        " up again." + ADDON_SNAPSHOT_NOTE.format(snapshot="hassette-auth.snapshot.db")
+    ),
+    ("auth", "too_new"): (
+        "Hassette left the file in place. Upgrade Hassette to a version that reads it. Otherwise, stop Hassette, then"
+        " restore an older copy from a backup, or delete it with its -wal and -shm files, which removes the account"
+        " and every API token, so you set Hassette up again."
+        + ADDON_SNAPSHOT_NOTE.format(snapshot="hassette-auth.snapshot.db")
+    ),
 }
 """The ``suggestion`` a whole-file refusal carries, by store and reason."""
 
@@ -76,12 +91,17 @@ class WriteQueueUnavailableError(HassetteError):
     """
 
 
+class AuthStoreUnavailableError(HassetteError):
+    """``hassette-auth.db`` couldn't be opened, read or written, so nothing in it can let a caller in."""
+
+
 class StoreRefusedError(HassetteError):
     """Hassette refused a store because it is corrupt or was written by a newer Hassette.
 
-    The store is an app's store file, ``hassette-state.db`` as a whole, or one app instance's stored entities inside
-    ``hassette-state.db``. Hassette never deletes, moves or recreates the refused data, and writes nothing to it.
-    Every app instance that uses it fails to start, with this error as its reason.
+    The store is an app's store file, ``hassette-state.db`` as a whole, one app instance's stored entities inside
+    ``hassette-state.db``, or ``hassette-auth.db``. Hassette never deletes, moves or recreates the refused data, and
+    writes nothing to it. Every app instance that uses a refused store fails to start, with this error as its reason.
+    A refused ``hassette-auth.db`` stops no app; it only refuses every sign-in, session and API token.
 
     Attributes:
         path: The refused database file.

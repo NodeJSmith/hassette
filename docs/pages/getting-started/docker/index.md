@@ -57,26 +57,19 @@ Check the logs:
 You see output like:
 
 ```
-INFO hassette ... ─ Generated new web API auth_token, written to /data/.web_api_token. Open http://127.0.0.1:8126 to log in.
+Hassette has no account yet.
+Open http://127.0.0.1:8126 to create the account, and enter this setup code:
+
+    q3VvJ0c1mZ8yK2xTn5RwLA
+
+The code changes on each start.
+
 INFO hassette ... ─ Hassette is running.
 ```
 
-That log line confirms a token was generated and names the file it lives in — it never prints the token itself. Read the value from that file:
+Open `http://localhost:8126`, enter the setup code, and choose a username and password. From another device, use the address of the machine running Docker. If you see an error instead of these lines, head to [Troubleshooting](troubleshooting.md).
 
-```bash
---8<-- "pages/getting-started/docker/snippets/read-web-api-token.sh"
-```
-
-Hassette is running, and the web UI is available at `http://localhost:8126`. Open it, and paste the token from the file into the login screen. If you see an error instead of these lines, head to [Troubleshooting](troubleshooting.md).
-
-!!! note "Upgrading an existing deployment"
-    Hassette requires this token starting with the version that introduced
-    authentication. On the first restart after upgrading, existing
-    deployments generate a token the same way and log it — the dashboard and
-    API return 401 until that token is retrieved and used. This is
-    intentional (auth is now on by default), not a bug. See
-    [Dashboard or API Returns 401](troubleshooting.md#dashboard-or-api-returns-401)
-    if you land here after an upgrade instead of a fresh install.
+[Sign-in and API Tokens](../../web-ui/sign-in.md) covers forgotten passwords and tokens for scripts.
 
 ## Write Your First App
 

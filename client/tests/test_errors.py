@@ -128,7 +128,7 @@ async def test_problem_code_raises_its_class(
     ("status", "code", "error_class"),
     [
         (401, ProblemCode.NOT_AUTHENTICATED, AuthenticationError),
-        (401, ProblemCode.INVALID_TOKEN, AuthenticationError),
+        (401, ProblemCode.INVALID_CREDENTIALS, AuthenticationError),
         (422, ProblemCode.VALIDATION_FAILED, RequestValidationError),
         (404, ProblemCode.NOT_FOUND, NotFoundError),
         (413, ProblemCode.BODY_TOO_LARGE, HassetteHTTPError),

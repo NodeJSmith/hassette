@@ -11,7 +11,8 @@ paths:
 - `runtime_query_service` — `create_mock_runtime_query_service(mock_hassette)`
 - `app` — FastAPI app via `create_fastapi_app(mock_hassette)`
 - `client` — httpx2 `AsyncClient` wrapping `app` via `ASGITransport`
-- `auth_hassette`, `auth_app`, `auth_client` — the same chain with `auth_enabled=True`, a real `session_ttl`, and a known auth token, for bearer/cookie/session tests
+- `web_auth` — an open account database holding the test account and `WEB_API_TEST_TOKEN` (helpers in `tests/support/web_auth.py`: `start_session`, `sign_in_body`, `patch_now`)
+- `auth_hassette`, `auth_app`, `auth_client` — the same chain with `auth_enabled=True`, checking credentials against `web_auth`
 - `stub_spa` — writes a stub SPA build to `tmp_path` and points `hassette.web.app._SPA_DIR` at it, so an app built after it registers the SPA routes. Its `index.html` (`STUB_SPA_SHELL`) carries `BASE_MARKER`; a custom stub without the marker gets no SPA routes at all (`load_spa_shell` in `hassette/web/spa.py`)
 - `problem_code_violations` (autouse) — fails any test in which a route raises an operation-specific `ProblemCode` its `problem_responses(...)` doesn't declare (check in `tests/support/problem_codes.py`)
 

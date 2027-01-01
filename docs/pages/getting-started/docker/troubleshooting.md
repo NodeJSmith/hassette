@@ -130,29 +130,27 @@ To apply every edit as you save it, set `allow_reload_in_prod = true` under `[ha
 
 Each saved change to app code then restarts the apps that use the file. An edit to a package outside the apps directory still needs `docker compose restart hassette`. See [When Code Edits Take Effect](../../web-ui/manage-apps.md#when-code-edits-take-effect).
 
-## Dashboard or API Returns 401
+## Can't Log In, or a Script Gets HTTP 401 {#dashboard-or-api-returns-401}
 
-**Symptom:** The web UI shows a login screen, or a script gets HTTP 401.
+**Symptom:** The web UI asks for a setup code or a password you don't have, or a script gets HTTP 401.
 
-**Cause:** Hassette requires a credential for `/api/*` routes. The health probes and the login endpoint stay open. With no `HASSETTE__WEB_API__AUTH_TOKEN` configured, Hassette generates a token on its first start, writes it to a token file, and logs one line naming that file.
+**Cause:** Hassette needs a login for the web UI and an API token for scripts.
 
-**Fix:** Read the token directly from the token file inside the container:
+**Fix:** It depends on what's missing:
 
-```bash
---8<-- "pages/getting-started/docker/snippets/read-web-api-token.sh"
-```
+- **The setup code.** The latest start printed it. Restarting the container prints a new one:
 
-Paste it into the login screen at `http://your-host:8126`, or attach it as `Authorization: Bearer <token>` for scripts.
+    ```bash
+    --8<-- "pages/getting-started/docker/snippets/ts-grep-setup-code.sh"
+    ```
 
-To confirm a token was generated in the first place, the logs work — but only to confirm, not to retrieve the value:
+- **The password.** Choose a new one:
 
-```bash
---8<-- "pages/getting-started/docker/snippets/ts-grep-token.sh"
-```
+    ```bash
+    docker compose exec hassette hassette account set-password
+    ```
 
-This shows a line like `Generated new web API auth_token, written to /data/.web_api_token. Open http://127.0.0.1:8126 to log in.` It names the file the token was written to, but never prints the token itself. The address in it works only on the machine running Docker. From another device, use that machine's address.
-
-To pin a token of your own choosing instead of the generated one, set `HASSETTE__WEB_API__AUTH_TOKEN` in `config/.env` and restart. The `hassette` CLI doesn't read that setting, so give it the token separately, for example with `HASSETTE__CLI__AUTH_TOKEN`. See [CLI Configuration](../../cli/configuration.md#web-api-token).
+- **An API token.** [Create one on the Account page](../../web-ui/sign-in.md#api-tokens), and send it as `Authorization: Bearer <token>`.
 
 ## Hassette Restarts Whenever Home Assistant Goes Down
 

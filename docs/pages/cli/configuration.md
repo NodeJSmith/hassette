@@ -2,11 +2,6 @@
 
 ## Configuration
 
-!!! warning "The CLI doesn't find the server's token by itself"
-    The CLI never reads `web_api.auth_token` or `web_api.token_file`, even for the instance on this machine. Set `cli.token_file` to the server's token file once: `<data_dir>/.web_api_token`, or `web_api.token_file` if set.
-
-    A server with `web_api.auth_token` set never writes a token file. For that server, set `cli.auth_token` or `HASSETTE__CLI__AUTH_TOKEN` to the same value.
-
 ### Discovery Order
 
 The CLI is a client that queries a running Hassette server. It resolves a target and a credential independently, each through its own precedence chain — the `__` double underscore in variable names separates nested config sections, so `HASSETTE__CLI__SERVER_URL` sets `cli.server_url`.
@@ -15,68 +10,60 @@ Target resolution runs highest precedence first:
 
 1. **`--server-url` / `-s`** — a full base URL: scheme, host, port, and an optional path prefix, e.g. `https://hassette.example.com`
 2. **`cli.server_url`** — the same value from `HASSETTE__CLI__SERVER_URL`, a `.env` file, or `[hassette.cli]` in [`hassette.toml`](../core-concepts/configuration/index.md)
-3. **Derived from `web_api.host`/`web_api.port`** — the last resort, used only when neither the flag nor the config value is set
+3. **The server of the last [`hassette login`](#signing-in)**, until `hassette logout` removes that login
+4. **Derived from `web_api.host`/`web_api.port`** — the last resort, used only when nothing above is set
 
 Bind-all addresses are rewritten for the derived path: when `web_api.host` resolves to `0.0.0.0` the CLI connects to `127.0.0.1`, and `::` becomes `::1`. The server listens on all interfaces; the CLI talks to it over loopback.
 
 An explicit `server_url` must include a scheme (`http://` or `https://`). It must not end in `/api` — command paths already start with `/api`, so a URL ending there would double to `/api/api/health`. A trailing slash is stripped automatically, and a path prefix survives through to every request: `--server-url https://hassette.example.com/hassette` reaches `https://hassette.example.com/hassette/api/health`.
 
-!!! tip "Remote instances"
-    A remote target needs its own credential: the remote instance's web API token. That instance writes it to `<data_dir>/.web_api_token` on first start, or reads it from its own `web_api.auth_token`. Copy that value into a file on the CLI's machine, then pass the file with `--token-file`:
+!!! note
+    `web_api.host` and `web_api.port` describe where a server started on this machine listens. `--server-url` and `hassette login` reach a server elsewhere.
 
-    ```bash
-    hassette --server-url https://hassette.example.com --token-file ~/.config/hassette/remote-token status
-    ```
+### Signing In
 
-    Or persistently in `hassette.toml`:
+`hassette login` saves a login for one computer, so later commands need no token:
 
-    ```toml
-    [hassette.cli]
-    server_url = "https://hassette.example.com"
-    token_file = "/home/me/.config/hassette/remote-token"
-    ```
-
-    `cli.token_file` expands `~`. A relative path resolves against the directory of the file that sets it, or the working directory for an environment variable.
-
-    A remote instance that trusts the proxy in front of it needs no token. Its `trusted_proxies` entry skips the credential check (see [Web UI](../web-ui/index.md#opening-the-web-ui)).
-
-    `web_api.host` and `web_api.port` still supply a target when no `server_url` is set: `HASSETTE__WEB_API__HOST=192.0.2.1 hassette status` connects to `192.0.2.1`. That target needs a `cli.*` credential like any other. Use `--server-url` for remote instances; `web_api.*` describes where the local server binds.
-
-### Token
-
-The access token (`HASSETTE__TOKEN`) is the long-lived HA token that `hassette run` uses to connect to Home Assistant. Query commands (`status`, `app`, `listener`, and the rest) talk to Hassette's own web API instead, which requires a separate credential of its own — see [Web API Token](#web-api-token) below.
-
-### Web API Token
-
-The server's web API requires authentication for every request except three: the two health probes (`GET /api/health/live`, `GET /api/health/ready`) and `POST /api/auth/session` (see [Web UI](../web-ui/index.md)). The CLI attaches its credential as `Authorization: Bearer <token>`, resolved from three sources, highest precedence first:
-
-1. `--token-file`
-2. `cli.token_file`
-3. `cli.auth_token` / `HASSETTE__CLI__AUTH_TOKEN`
-
-Each applies to any target, local or remote.
-
-The server keeps its own token in `web_api.token_file`, which defaults to `<data_dir>/.web_api_token`. The server reads that file on start, and writes it first if it's missing or empty. `web_api.auth_token` overrides the file. The CLI reads neither setting. They describe whichever server reads this machine's config, not necessarily the server answering the target. A Docker container publishing `web_api.port` on localhost has its own data directory and environment.
-
-To query the instance on this machine, point `cli.token_file` at its token file once. If that instance sets `web_api.auth_token`, it never writes the file: set `cli.auth_token` or `HASSETTE__CLI__AUTH_TOKEN` to the same value instead.
-
-```toml
---8<-- "pages/getting-started/snippets/cli_token_file_linux.toml"
+```bash
+hassette login http://nas:8126
 ```
 
-That path is the Linux default. The [Quickstart](../getting-started/index.md#5-run-hassette) lists the macOS and Windows paths.
+It asks for the username and password of the web UI's [account](../web-ui/sign-in.md), creates an API token named after this computer, and saves the token. The password isn't saved. Without an address, it logs in to the server a plain command would use.
 
-With no `cli.*` credential, the CLI still sends the request rather than failing before the network call. A `trusted_proxies` deployment needs no bearer token at all. A genuinely missing credential surfaces as a 401 naming the remedy (see [Common Errors](#common-errors)).
+`--with-token` asks for an API token from the **Account** page instead. It suits an install with no Hassette password, where the web UI opens through Home Assistant or a proxy:
 
-A `server_url` with `user:password@` userinfo conflicts with a resolved credential. The CLI sends userinfo as Basic authentication, and a request carries only one `Authorization` header. When both are present, the CLI exits with a usage error before sending anything (see [Common Errors](#common-errors)). Remove the userinfo from `server_url`, or remove the token setting.
+```bash
+hassette login http://nas:8126 --with-token
+```
 
-No CLI flag accepts a literal token value as a bare argument. `--token-file` takes a path, not a token — passing a secret directly on the command line would leave it visible in shell history and `ps` output for the life of the process. A direct value is available only through config or the environment: `cli.auth_token` or `HASSETTE__CLI__AUTH_TOKEN`.
+A saved login is sent only to its own server. `hassette logout` deletes it, and revokes its token if `hassette login` created it. A pasted token keeps working until it is revoked on the Account page. The logins are kept in `hassette/logins.json` in the user config folder (`~/.config` on Linux).
+
+!!! warning "Other programs can read a saved login"
+    The file is readable only by its owner, but not encrypted. Any program running as that user can read it, and its token has full access to Hassette.
+
+`hassette login --no-verify-ssl` accepts a self-signed certificate, and later commands to that server accept it too. `--verify-ssl` checks it anyway.
+
+### Tokens for Scripts
+
+Scripts and containers take a token from the environment, with no login:
+
+```bash
+--8<-- "pages/cli/snippets/script-token.sh"
+```
+
+The token comes from the [Account page](../web-ui/sign-in.md#api-tokens). `cli.auth_token` in `hassette.toml` does the same. A token set either way goes to whatever server the command targets and takes precedence over saved logins, so `hassette login` refuses to run while one is set.
+
+No flag accepts an API token or the account's password directly, because other users on the machine could see it in the process list.
+
+A server that trusts the proxy in front of it needs no token: see [Trusted Proxies](../web-ui/sign-in.md#trusted-proxies). With no token at all, the CLI sends the request anyway, and a server that wants one answers with a [401](#common-errors).
+
+`HASSETTE__TOKEN` is something else: the Home Assistant token that `hassette run` connects with.
 
 ## Letting CLI Traffic Through a Reverse Proxy
 
-A forward-auth gateway in front of Hassette authenticates browser traffic with its own login — see [Web UI: reverse proxy](../web-ui/index.md#opening-the-web-ui) for that setup. The same gateway usually rejects the CLI's bearer token, since it expects its own login flow instead. That mismatch is what produces the [redirect error](#common-errors) below.
+A forward-auth gateway in front of Hassette authenticates browser traffic with its own login (see [Trusted Proxies](../web-ui/sign-in.md#trusted-proxies) for that setup). The same gateway usually rejects the CLI's API token, since it expects its own login flow instead. That mismatch is what produces the [redirect error](#common-errors) below.
 
-The fix is a second route: one that matches `/api/*` on the same subdomain, skips the gateway's login middleware, and forwards straight to Hassette. Hassette's own bearer token — resolved the same way as any other `cli.*` credential — authenticates those requests once they arrive, so the gateway's login and Hassette's token check never both apply to the same request.
+The fix is a second route: one that matches `/api/*` on the same subdomain, skips the gateway's login middleware, and forwards straight to Hassette. The CLI's API token authenticates those requests once they arrive.
 
 In Caddy, the bypass is a `handle` block placed ahead of the forward-auth catch-all, matching `/api/*` requests that carry a bearer token. Requests without one, including the web UI's own API calls, still go through the gateway. `authelia:9091` and its `uri` stand in for whichever gateway already guards the browser route:
 
@@ -88,7 +75,7 @@ With the bypass in place, `hassette --server-url https://hassette.example.com st
 
 This works for subdomain routing, where `cli.server_url` points at a dedicated hostname (`https://hassette.example.com`) that proxies entirely to Hassette. Path-prefix routing — one hostname serving Hassette under a subpath like `/hassette` — is supported by `server_url` (the path prefix survives through to every request, see [Discovery Order](#discovery-order)), but no worked example ships here: it has not been verified end-to-end against a path-stripping proxy.
 
-Add `trusted_proxies` (see [Web UI](../web-ui/index.md#opening-the-web-ui)) when the gateway's own login should stand in for Hassette's — the same trust relationship the web UI section documents, extended to the `/api/*` route. It composes with a bearer token rather than replacing it: peer trust admits requests that send no `Authorization` header, and any request carrying that header is still validated against Hassette's token. Keep the bypass limited to requests that carry a bearer token, as the example above does: once Caddy is trusted, an `/api/*` request that skips the gateway with no `Authorization` header would be admitted as Caddy, unauthenticated.
+Add [`trusted_proxies`](../web-ui/sign-in.md#trusted-proxies) when the gateway's own login should stand in for Hassette's. Keep the bypass limited to requests that carry a bearer token, as the example above does: once Caddy is trusted, an `/api/*` request that skips the gateway with no `Authorization` header would be admitted as Caddy, unauthenticated.
 
 ## Output Modes
 
@@ -138,7 +125,7 @@ In `--json` mode:
 - stdout contains exactly one JSON document, either the success result or an error object. Argument parse errors are the exception: an invalid flag or unknown command leaves stdout empty and exits `2` (see [Exit Codes](#exit-codes)).
 - Exit code distinguishes success (`0`) from failure (`1` for HTTP and usage errors, `2` for network and argument parse errors)
 - No Rich formatting or human-readable text appears on stdout
-- On success, stderr shows a `Target:` line naming a non-loopback instance that answered. It also shows a warning whenever `cli.verify_ssl = false` turns off TLS verification, for any target. On failure, these move into the error object as `target` and `tls_verified` (see [JSON Error Format](#json-error-format)). Human mode prints both lines on stderr on success and on HTTP errors. Human-mode network errors print only the TLS warning, not the `Target:` line.
+- On success, stderr shows a `Target:` line naming a non-loopback instance that answered. It also shows a warning whenever `cli.verify_ssl = false` or a login saved with `--no-verify-ssl` turns off TLS verification, for any target. On failure, these move into the error object as `target` and `tls_verified` (see [JSON Error Format](#json-error-format)). Human mode prints both lines on stderr on success and on HTTP errors. Human-mode network errors print only the TLS warning, not the `Target:` line.
 
 ### `NO_COLOR`
 
@@ -235,39 +222,31 @@ The instance name is required and unique for every configured instance, and must
 
 **Authentication failure (401):**
 
-Every 401 names the credential the CLI actually sent, or says that none was attached, and the remedies that apply.
+A 401 says which token the CLI sent, or that it sent none. A wrong password at `hassette login` says only that.
 
-A credential resolved and was rejected:
-
-```text
-Error 401: Not authenticated (the credential sent came from cli.token_file
-(/home/me/.config/hassette/remote-token), and it was rejected. Point the CLI at
-the target's own credential with --token-file, cli.token_file, or
-HASSETTE__CLI__AUTH_TOKEN. See
-https://hassette.readthedocs.io/en/stable/pages/cli/configuration/#web-api-token)
-```
-
-The named source is the diagnosis: that file or value doesn't match the target's token. The target may have regenerated its token, or the credential belongs to another instance. Against a remote target this variant adds one caveat. A forward-auth proxy in front of the target can answer 401 itself, so the rejection is not necessarily Hassette's.
-
-No credential resolved:
+A token was sent and rejected:
 
 ```text
-Error 401: Not authenticated (no credential was attached — none of the CLI's
-credential sources (--token-file, cli.token_file, cli.auth_token) resolved to a
-usable value. If one of those is configured, check that the file exists, is
-readable, and is not empty. The server keeps its token in <data_dir>/.web_api_token
-on the server's host (or web_api.token_file, if set); point cli.token_file at that
-file, or put its contents in HASSETTE__CLI__AUTH_TOKEN. A server with
-web_api.auth_token set never writes that file; put the configured value in
-HASSETTE__CLI__AUTH_TOKEN instead. See
-https://hassette.readthedocs.io/en/stable/pages/cli/configuration/#web-api-token)
+Error 401: Not authenticated (the credential sent came from hassette login (saved in
+/home/me/.config/hassette/logins.json), and it was rejected. It may have been revoked,
+or belong to another server. To fix it, run `hassette login`, or set
+HASSETTE__CLI__AUTH_TOKEN to an API token from the web UI's Account page. See
+https://hassette.readthedocs.io/en/stable/pages/cli/configuration/#signing-in)
 ```
 
-The message names the whole chain rather than asserting which entries are unset. A `cli.token_file` that is missing, unreadable, or empty falls through silently, exactly like one that was never configured. Check the file before concluding the setting is absent.
+The server's Account page lists the tokens that still work. If a forward-auth proxy sits in front of the server, the proxy may have sent the 401 itself.
 
-`<data_dir>` here is the server's, not the CLI's. A Docker container keeps its token in its own data volume (`/data/.web_api_token`), so copy the value out of the container onto the CLI's machine.
+No token was sent:
 
-Against a remote target, this variant adds a second remedy: configure `trusted_proxies` on the remote instance. That entry is the proxy's address or CIDR, the peer address Hassette actually observes, not the CLI's own host (see [Letting CLI Traffic Through a Reverse Proxy](#letting-cli-traffic-through-a-reverse-proxy)). Keep it narrow: a broad range lets unintended peers on the same network skip the bearer-token check too.
+```text
+Error 401: Not authenticated (no credential was sent: none of the CLI's credential
+sources (cli.auth_token, hassette login) has one for this server. To sign in, run
+`hassette login`, or set HASSETTE__CLI__AUTH_TOKEN to an API token from the web UI's
+Account page. See
+https://hassette.readthedocs.io/en/stable/pages/cli/configuration/#signing-in)
+```
+
+[Logging in](#signing-in) to that server fixes it. The address must match the one in the login: `localhost` and `127.0.0.1` count as two servers.
 
 **Userinfo and token both configured:**
 
@@ -276,7 +255,7 @@ Usage error: server_url carries user:password credentials and a hassette token i
 configured; a request can carry only one Authorization header. Remove one of them.
 ```
 
-The resolved `server_url` contains `user:password@` (or just `user@` or `:password@`), and a credential also resolved from the chain in [Web API Token](#web-api-token). Drop the userinfo when Hassette's bearer token is the credential the target expects. Drop the token setting when a proxy in front of the target authenticates with Basic auth instead.
+The resolved `server_url` contains `user:password@` (or just `user@` or `:password@`), and there is also a [configured token](#tokens-for-scripts) or a saved login for that server. Drop the userinfo when Hassette expects its API token. Drop the token when a proxy in front of the target authenticates with Basic auth instead.
 
 **Redirect response (3xx):**
 

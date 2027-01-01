@@ -23,6 +23,7 @@ function buildQuery(query?: Record<string, QueryValue>): string {
 
 export const DIAGNOSTICS_PATH = "/diagnostics";
 export const LOGS_PATH = "/logs";
+export const ACCOUNT_PATH = "/account";
 
 export interface NavPage {
   path: string;
@@ -35,6 +36,7 @@ export const NAV_PAGES: readonly NavPage[] = [
   { path: LOGS_PATH, label: "Logs", testId: "nav-logs" },
   { path: "/config", label: "Config", testId: "nav-config" },
   { path: "/diagnostics", label: "Diagnostics", testId: "nav-diagnostics" },
+  { path: ACCOUNT_PATH, label: "Account", testId: "nav-account" },
 ];
 
 export const HOME_PATH = "/apps";
@@ -71,11 +73,12 @@ export function appsReturnPath(query: string): string {
 export const HANDLERS_PATH = "/handlers";
 export const CONFIG_PATH = "/config";
 export const LOGIN_PATH = "/login";
+export const SETUP_PATH = "/setup";
 
-/** Whether anything on a page depends on the time range: Config and an app's Config and Code tabs don't. */
+/** Whether anything on a page depends on the time range: Config, Account, and an app's Config and Code tabs don't. */
 export function usesTimeRange(pathname: string): boolean {
   const [root, , tab] = pathname.split("/").filter(Boolean);
-  if (root === "config") return false;
+  if (root === "config" || root === "account") return false;
   return !(root === "apps" && (tab === "config" || tab === "code"));
 }
 

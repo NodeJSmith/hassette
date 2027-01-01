@@ -33,7 +33,11 @@ class TestCodeTables:
         """`DefaultDenyMiddleware` counts every 401 as a failed login; no other code may send one."""
         codes_401 = {code for code, status in CODE_STATUS.items() if status == 401}
 
-        assert codes_401 == {ProblemCode.INVALID_TOKEN, ProblemCode.NOT_AUTHENTICATED}
+        assert codes_401 == {
+            ProblemCode.INVALID_CREDENTIALS,
+            ProblemCode.INVALID_SETUP_CODE,
+            ProblemCode.NOT_AUTHENTICATED,
+        }
 
     def test_every_operation_specific_code_has_a_description(self) -> None:
         assert set(CODE_DESCRIPTIONS) == set(ProblemCode) - GLOBAL_CODES

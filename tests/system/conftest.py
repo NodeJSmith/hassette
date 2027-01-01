@@ -34,6 +34,7 @@ from hassette.scheduler import Scheduler
 from hassette.server import create_core
 from hassette.testing import wait_for
 from hassette.types.types import RawAppDict
+from tests.support.web_auth import seed_api_token
 
 logger = logging.getLogger(__name__)
 
@@ -164,7 +165,7 @@ def ha_container(tmp_path_factory: pytest.TempPathFactory, request: pytest.Fixtu
     # the .env file alone — does not poll, so readiness would time out after STARTUP_TIMEOUT; an
     # inherited HASS_HASSETTE_VERSION would test a different release than the one Renovate tracks.
     # Keep in sync with scripts/demo_stack.py's DemoStack.__enter__ (same pinning, plus
-    # DEMO_AUTH_TOKEN there since that compose stack also runs a hassette service).
+    # DEMO_USERNAME and DEMO_PASSWORD there since that compose stack also runs a hassette service).
     env = {
         **os.environ,
         "HA_CONFIG_PATH": str(config_tmp),
@@ -473,7 +474,7 @@ def make_web_system_config(
         ha_url: Base URL of the running Home Assistant instance.
         tmp_path: Per-test temporary directory used for ``data_dir`` and ``app_dir``.
         host: Address the web API binds. A non-loopback host requires ``auth_token``.
-        auth_token: Bearer token the web API requires; ``None`` disables auth.
+        auth_token: An API token to put in the server's account database; ``None`` disables auth.
 
     Returns:
         A tuple of ``(config, base_url)``. ``base_url`` is always the loopback address
@@ -483,17 +484,19 @@ def make_web_system_config(
 
     app_dir = tmp_path / "apps"
     app_dir.mkdir(exist_ok=True)
+    data_dir = tmp_path / "data"
+    if auth_token is not None:
+        seed_api_token(data_dir, auth_token)
 
     config = SystemTestConfig(
         base_url=ha_url,
         token=SecretStr(HA_TOKEN),
-        data_dir=tmp_path / "data",
+        data_dir=data_dir,
         apps=AppsConfig(directory=app_dir),
         web_api=WebApiConfig(
             port=port,
             host=host,
             auth_enabled=auth_token is not None,
-            auth_token=SecretStr(auth_token) if auth_token is not None else None,
         ),
         lifecycle=LifecycleConfig(startup_timeout_seconds=30),
     )

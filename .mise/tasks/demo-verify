@@ -16,14 +16,19 @@ EXPECTED_APPS=7
 # Single source of truth: scripts/docker/.env, also read by ha-demo.yml (via
 # docker-compose's auto env-file loading) and capture_screenshots.py (via python-dotenv).
 DEMO_ENV_FILE="$REPO_ROOT/scripts/docker/.env"
-DEMO_AUTH_TOKEN="$(grep -m1 '^DEMO_AUTH_TOKEN=' "$DEMO_ENV_FILE" | cut -d= -f2-)"
-if [[ -z "$DEMO_AUTH_TOKEN" ]]; then
-    echo "FAIL: DEMO_AUTH_TOKEN not found in $DEMO_ENV_FILE"
+DEMO_USERNAME="$(grep -m1 '^DEMO_USERNAME=' "$DEMO_ENV_FILE" | cut -d= -f2-)" || true
+DEMO_PASSWORD="$(grep -m1 '^DEMO_PASSWORD=' "$DEMO_ENV_FILE" | cut -d= -f2-)" || true
+if [[ -z "$DEMO_USERNAME" || -z "$DEMO_PASSWORD" ]]; then
+    echo "FAIL: DEMO_USERNAME or DEMO_PASSWORD not found in $DEMO_ENV_FILE"
     exit 1
 fi
-AUTH_HEADER="Authorization: Bearer $DEMO_AUTH_TOKEN"
+AUTH_HEADER=""
 
 cleanup() {
+    # .demo-data outlasts this run, so its token list would grow by one each time.
+    if [[ -n "$AUTH_HEADER" ]]; then
+        curl -sf --max-time 5 -X DELETE -H "$AUTH_HEADER" "$HASSETTE_URL/api/auth/tokens/current" >/dev/null 2>&1 || true
+    fi
     if [[ -n "${DEMO_PID:-}" ]]; then
         # Kill the process group (uv + python child), not just the uv PID
         kill -TERM -- -"$DEMO_PID" 2>/dev/null || kill -TERM "$DEMO_PID" 2>/dev/null || true
@@ -36,9 +41,9 @@ trap cleanup EXIT
 uv run python "$SCRIPT" &
 DEMO_PID=$!
 
-# Poll the configured hassette URL until it reports healthy
+# Poll the configured hassette URL until it answers
 DEADLINE=$((SECONDS + TIMEOUT))
-until curl -sf --max-time 5 -H "$AUTH_HEADER" "$HASSETTE_URL/api/health" >/dev/null 2>&1; do
+until curl -sf --max-time 5 "$HASSETTE_URL/api/health/live" >/dev/null 2>&1; do
     if ! kill -0 "$DEMO_PID" 2>/dev/null; then
         echo "FAIL: orchestrator process exited before hassette became healthy"
         exit 1
@@ -51,6 +56,22 @@ until curl -sf --max-time 5 -H "$AUTH_HEADER" "$HASSETTE_URL/api/health" >/dev/n
 done
 
 echo "Demo ready: hassette=$HASSETTE_URL"
+
+# Sign in and make an API token, the way a person sets up a script.
+json_field() { python3 -c "import json,sys; print(json.load(sys.stdin)['$1'])"; }
+SIGN_IN="$(python3 -c 'import json,sys; print(json.dumps({"username": sys.argv[1], "password": sys.argv[2]}))' \
+    "$DEMO_USERNAME" "$DEMO_PASSWORD")"
+COOKIE="$(curl -sf --max-time 10 -D - -o /dev/null -H 'Content-Type: application/json' -d "$SIGN_IN" \
+    "$HASSETTE_URL/api/auth/session" | sed -n 's/^set-cookie: \([^;]*\);.*/\1/ip')" || true
+TOKEN="$(curl -sf --max-time 10 -H "Cookie: $COOKIE" -H 'Content-Type: application/json' -d '{"name": "demo-verify"}' \
+    "$HASSETTE_URL/api/auth/tokens" | json_field token)" || true
+if [[ -z "$TOKEN" ]]; then
+    echo "FAIL: couldn't sign in to the demo hassette as '$DEMO_USERNAME' and make an API token"
+    echo "  An old .demo-data may hold a different password: delete it and try again"
+    exit 1
+fi
+curl -sf --max-time 10 -X DELETE -H "Cookie: $COOKIE" "$HASSETTE_URL/api/auth/session" >/dev/null || true
+AUTH_HEADER="Authorization: Bearer $TOKEN"
 
 # Poll /api/apps until all instances are running
 RUNNING=0

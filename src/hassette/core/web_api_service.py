@@ -15,13 +15,16 @@ from hassette.core.database.queries.query_service import DatabaseQueryService
 from hassette.core.runtime_query_service import RuntimeQueryService
 from hassette.core.scheduler_service import SchedulerService
 from hassette.exceptions import FatalError
+from hassette.exceptions.storage import AuthStoreUnavailableError
 from hassette.resources.base import Resource
 from hassette.resources.lifecycle import mark_ready
 from hassette.resources.service import Service
 from hassette.scheduler import Scheduler
-from hassette.utils.net_utils import is_loopback_host
+from hassette.utils.net_utils import format_host, is_loopback_host
 from hassette.web.app import create_fastapi_app
-from hassette.web.auth.tokens import resolve_auth_token
+from hassette.web.auth.addon import AddonPairing
+from hassette.web.auth.service import WebAuth
+from hassette.web.auth.store import AUTH_DB_FILENAME, AuthStore
 from hassette.web.auth.trusted_proxies import (
     EMPTY_TRUSTED_PROXY_SET,
     TrustedProxySet,
@@ -39,6 +42,9 @@ _TRUSTED_PROXY_REFRESH_INTERVAL_MINUTES = 5
 
 _TRUSTED_PROXY_REFRESH_JOB_NAME = "web_api_trusted_proxy_refresh"
 
+PASSWORD_RESET_POLL_SECONDS = 3
+"""How often the account database is checked for a password reset from the command line."""
+
 
 class _ShieldedStartupServer(uvicorn.Server):
     """A uvicorn server whose startup runs to completion even if the serving task is cancelled.
@@ -53,6 +59,13 @@ class _ShieldedStartupServer(uvicorn.Server):
     stays open until the process exits.
     """
 
+    serving: asyncio.Event
+    """Set once the server is listening."""
+
+    def __init__(self, config: uvicorn.Config) -> None:
+        super().__init__(config)
+        self.serving = asyncio.Event()
+
     async def startup(self, sockets: list[socket.socket] | None = None) -> None:
         """Run uvicorn's startup in a shielded task, waiting for it to finish before re-raising a cancel.
 
@@ -66,6 +79,7 @@ class _ShieldedStartupServer(uvicorn.Server):
                 await startup(sockets=sockets)
             except SystemExit as exc:
                 return exc  # a SystemExit escaping a task would stop the event loop; re-raised below
+            self.serving.set()
             return None
 
         task = asyncio.create_task(run())
@@ -92,8 +106,10 @@ class WebApiService(Service):
     scheduler: Scheduler
     _server: uvicorn.Server | None
     _app: FastAPI | None
-    _resolved_auth_token: str | None
+    auth: WebAuth
+    """The account, sessions and API tokens. Its store stays closed when the file can't be used."""
     _trusted_proxies: TrustedProxySet
+    _password_reset_watch: asyncio.Task[None] | None
 
     def __init__(self, hassette: "Hassette", *, parent: "Resource | None" = None) -> None:
         super().__init__(hassette, parent=parent)
@@ -101,8 +117,9 @@ class WebApiService(Service):
         self.port = hassette.config.web_api.port
         self._server = None
         self._app = None
-        self._resolved_auth_token = None
+        self.auth = WebAuth(AuthStore(hassette.config.data_dir / AUTH_DB_FILENAME))
         self._trusted_proxies = EMPTY_TRUSTED_PROXY_SET
+        self._password_reset_watch = None
         self.scheduler = self.add_child(Scheduler)
 
     @property
@@ -113,8 +130,9 @@ class WebApiService(Service):
     async def on_initialize(self) -> None:
         """Validate the bind/auth combination and prepare auth state before serving.
 
-        When auth is enabled, resolves the auth token and trusted proxies and schedules the
-        periodic trusted-proxy refresh.
+        Opens the account database whether or not auth is enabled, so the account can be set up before turning it
+        on. When auth is enabled, also resolves the trusted proxies, schedules their periodic refresh, and prints the
+        setup code if there's no account yet.
 
         Raises:
             FatalError: If auth is disabled while binding to a non-loopback host.
@@ -133,7 +151,7 @@ class WebApiService(Service):
             )
 
         # Informational only: this is the default deployment (all interfaces, plain HTTP, like
-        # Home Assistant's own default), so it must not warn. Auth (token/cookie) still protects
+        # Home Assistant's own default), so it must not warn. Auth still protects
         # the API — the note is about transport security, not authentication.
         if not is_loopback and not web_api_config.trusted_proxies:
             self.logger.info(
@@ -142,15 +160,11 @@ class WebApiService(Service):
                 web_api_config.host,
             )
 
-        # Neither DefaultDenyMiddleware nor authorize_ws ever consults the resolved token or
-        # trusted_proxies when auth is disabled (both bypass entirely on auth_enabled=False) — so
-        # resolving/writing them here would be pure overhead, and could even fail startup
-        # (AuthTokenWriteError, TrustedProxyConfigError) for machinery this run never uses.
-        if web_api_config.auth_enabled:
-            self._resolved_auth_token = resolve_auth_token(
-                web_api_config, self.hassette.config.data_dir, addon_runtime=is_addon_runtime()
-            )
+        await self.start_auth()
 
+        # Neither half of the gate consults trusted_proxies when auth is disabled, so resolving them here would be pure
+        # overhead, and could even fail startup (TrustedProxyConfigError) for machinery this run never uses.
+        if web_api_config.auth_enabled:
             # Passing the current set carries last-known-good hostname resolutions into a new
             # initialization; a hostname that doesn't resolve never fails startup.
             self._trusted_proxies = await resolve_trusted_proxies(
@@ -167,6 +181,60 @@ class WebApiService(Service):
         # RuntimeQueryService, DatabaseQueryService, and SchedulerService are guaranteed ready
         # by depends_on auto-wait.
         mark_ready(self, reason="Web API service initialized")
+
+    async def start_auth(self) -> None:
+        """Open the account database, prepare the add-on's token, print the setup code, and watch for password resets.
+
+        A database that can't be used stops nothing else: hassette and its apps run, and the web API refuses everyone
+        but trusted proxies.
+        """
+        try:
+            await self.auth.store.open()
+            if is_addon_runtime():
+                self.auth.addon = AddonPairing(self.auth.store, self.auth.connections, self.port)
+                await self.auth.addon.prepare_token()
+            account = await self.auth.store.get_account()
+        except AuthStoreUnavailableError as exc:
+            # Closed even if only a later step failed. An open store that lacks the add-on's token would answer
+            # the paired integration with a 401, which makes it ask the user for a new token. A closed one
+            # answers a 503.
+            self.auth.store.force_close()
+            self.auth.addon = None
+            self.logger.error(
+                "%s\n  Until this is fixed and Hassette restarts, nobody can sign in to the web UI and every API token"
+                " is refused.",
+                exc,
+                extra={"path": str(self.auth.store.path)},
+            )
+            return
+        self.auth.seen_reset_count = 0 if account is None else account.reset_count
+        if account is None and self.hassette.config.web_api.auth_enabled:
+            print_setup_code(
+                self.auth.make_setup_code(),
+                f"http://{format_host(self.host)}:{self.port}",
+                addon_runtime=self.auth.addon is not None,
+            )
+        if self._password_reset_watch is None or self._password_reset_watch.done():
+            self._password_reset_watch = self.task_bucket.spawn(
+                self.watch_for_password_reset(), name="web_api:watch_for_password_reset"
+            )
+
+    async def watch_for_password_reset(self) -> None:
+        """Check for a password reset from the command line every few seconds, until shutdown.
+
+        Not a scheduled job, because each run of one is recorded in the database.
+        """
+        while True:
+            await asyncio.sleep(PASSWORD_RESET_POLL_SECONDS)
+            # AuthStore logs the failure; the next check may work.
+            with suppress(AuthStoreUnavailableError):
+                await self.auth.notice_password_reset()
+
+    async def announce_addon_when_serving(self, server: _ShieldedStartupServer, addon: AddonPairing) -> None:
+        """Tell Home Assistant how to reach the add-on once ``server`` answers, so pairing can succeed at once."""
+        await server.serving.wait()
+        with suppress(AuthStoreUnavailableError):
+            await addon.announce_current()
 
     async def _refresh_trusted_proxies(self) -> None:
         """Periodic job body: re-resolve trusted_proxies hostname entries.
@@ -198,7 +266,7 @@ class WebApiService(Service):
         """
         app = create_fastapi_app(
             self.hassette,
-            auth_token=self._resolved_auth_token,
+            auth=self.auth,
             trusted_proxies=self._trusted_proxies,
         )
         self._app = app
@@ -226,6 +294,10 @@ class WebApiService(Service):
         self._server = server
 
         self.logger.info("Web API server starting on %s:%s", self.host, self.port)
+        if self.auth.addon is not None:
+            self.task_bucket.spawn(
+                self.announce_addon_when_serving(server, self.auth.addon), name="web_api:announce_addon"
+            )
 
         try:
             await server.serve()
@@ -259,3 +331,30 @@ class WebApiService(Service):
             self.logger.debug("Cleaning up Web API server reference")
             self._server = None
         self._app = None
+
+    async def cleanup(self) -> None:
+        """Close the account database, after the last request has finished."""
+        await super().cleanup()
+        await self.auth.store.close()
+
+    def _force_terminal(self) -> None:
+        """Also stop the account database's connection."""
+        self.auth.store.force_close()
+        super()._force_terminal()
+
+
+def print_setup_code(code: str, url: str, *, addon_runtime: bool) -> None:
+    """Print how to create the account.
+
+    Straight to stdout rather than through logging: hassette's stored logs can be read with an API token, whose holder
+    could then create the account.
+    """
+    if addon_runtime:
+        steps = [
+            "Open Hassette from the Home Assistant sidebar; you don't need to sign in there.",
+            "To create an account through a published port instead, use this setup code:",
+        ]
+    else:
+        steps = [f"Open {url} to create the account, and enter this setup code:"]
+    lines = ["", "Hassette has no account yet.", *steps, "", f"    {code}", "", "The code changes on each start.", ""]
+    print("\n".join(lines), flush=True)

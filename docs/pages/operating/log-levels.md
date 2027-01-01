@@ -169,7 +169,7 @@ The API accepts the same request: `PUT /api/apps/{key}/debug`, or `PUT /api/apps
 --8<-- "pages/operating/snippets/set_log_level.sh"
 ```
 
-`8126` is the default `port` under `[hassette.web_api]`. For a container, use the host port the container publishes. For a remote instance, use that server's address. The snippet reads the web API token from a `HASSETTE_TOKEN` shell variable you set first. [Opening the Web UI](../web-ui/index.md#opening-the-web-ui) on the Web UI page covers where that token comes from and which requests don't need one.
+`8126` is the default `port` under `[hassette.web_api]`. For a container, use the host port the container publishes. For a remote instance, use that server's address. The snippet reads an [API token](../web-ui/sign-in.md#api-tokens) from a `HASSETTE_TOKEN` shell variable you set first.
 
 The response reports the logger's new effective level: `{"logger": "hassette.SchedulerService", "effective_level": "DEBUG"}`. Unknown levels and empty logger names return `422` with code `validation_failed` (see [API Error Responses](../web-ui/api-errors.md)).
 

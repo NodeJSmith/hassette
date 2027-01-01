@@ -67,6 +67,7 @@ aborted `nox -s tests_with_coverage` before it wrote `coverage.xml`, since the s
 ## Fixtures and helpers
 
 `conftest.py` provides:
+- `logins_file` (autouse) — points saved logins at a file of the test's own, never this machine's
 - `CommandRunner` — runs a command function with its module's `make_client` patched (see below)
 - `CLIClientFactory` — builds `HassetteCLIClient` instances backed by `MockTransport`; the
   keyword-only resolver flags it forwards are declared once as the `ClientFlags` TypedDict
@@ -110,6 +111,7 @@ the duplicate-code gate flags that boilerplate once it appears in three tests.
 | `test_client.py` | `HassetteCLIClient` HTTP handling, error formatting |
 | `test_client_credentials.py` | Credential/auth tests for `HassetteCLIClient`: bearer-token attachment, TLS verification, non-loopback 401 messaging (split out of `test_client.py`) |
 | `test_target.py` | Target and credential resolution (`cli/target.py`): pure functions, no HTTP client |
+| `test_logins.py` | The saved logins file (`cli/logins.py`). `hassette login`, `logout` and `account` run against a real server in `tests/integration/web_api/test_cli_login.py` |
 | `test_context.py` | `CLIContext` and launcher meta-command pattern |
 | `test_output.py` | Table rendering, formatters, JSON mode |
 | `test_output_detail.py` | Detail/panel rendering |

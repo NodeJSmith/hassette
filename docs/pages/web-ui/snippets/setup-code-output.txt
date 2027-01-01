@@ -1,0 +1,6 @@
+Hassette has no account yet.
+Open http://127.0.0.1:8126 to create the account, and enter this setup code:
+
+    q3VvJ0c1mZ8yK2xTn5RwLA
+
+The code changes on each start.

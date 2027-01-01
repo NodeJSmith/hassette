@@ -52,11 +52,23 @@ current_api_only = pytest.mark.skipif(
     bool(OTHER_OPENAPI), reason="checks coverage of the current server's API, not an older one's"
 )
 
+MANAGES_ACCOUNT = "an API token, which is all this client sends, can't manage the account or other tokens"
+
 BROWSER_ONLY_OPERATIONS: dict[tuple[str, str], str] = {
+    ("GET", "/api/auth/status"): "tells a signed-out browser whether to show sign-in or setup",
+    ("POST", "/api/auth/setup"): "creates the account from the web UI",
     ("POST", "/api/auth/session"): (
-        "exchanges a token for a session cookie; a bearer-token client doesn't need it, and aiohttp's default "
-        "cookie jar drops the cookie from an IP-address host, so the call would succeed and store nothing"
+        "signs a browser in with a session cookie; a program sends an API token, and aiohttp's default cookie jar "
+        "drops the cookie from an IP-address host, so the call would succeed and store nothing"
     ),
+    ("DELETE", "/api/auth/session"): "signs a browser out",
+    ("GET", "/api/auth/account"): MANAGES_ACCOUNT,
+    ("PUT", "/api/auth/account/password"): MANAGES_ACCOUNT,
+    ("GET", "/api/auth/tokens"): MANAGES_ACCOUNT,
+    ("POST", "/api/auth/tokens"): MANAGES_ACCOUNT,
+    ("DELETE", "/api/auth/tokens/{token_id}"): MANAGES_ACCOUNT,
+    ("POST", "/api/auth/addon-token/replace"): MANAGES_ACCOUNT,
+    ("DELETE", "/api/auth/tokens/current"): "revokes the token it's sent with, for `hassette logout`",
     ("GET", "/api/logs"): "the web UI's paged log view; get_recent_logs is how code reads the log",
     ("GET", "/api/logs/counts"): "the filter counts of the web UI's Logs page",
     ("GET", "/api/entities/names"): (

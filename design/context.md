@@ -38,7 +38,7 @@ People come here because something happened that shouldn't have, or something di
 
 - The page opens with a short headline that answers "what's wrong here?", and one smaller line of detail. Failures come before refused calls. With neither, it says nothing failed in the time range.
 - Failed and timed-out runs are failures. A call that got no answer or was never sent counts with refused calls. Cancelled and skipped runs, and calls still waiting, are neutral.
-- One time range covers the whole page, headline included, except on Apps: there it covers the problems, while each app's last action shows whatever the range, with its date. The calls a search lists follow the range too, and their heading says which it is. The control sits in a bar above every page, in the same place, and no page adds its own. Config and an app's Config and Code tabs leave it out, since nothing on them depends on it.
+- One time range covers the whole page, headline included, except on Apps: there it covers the problems, while each app's last action shows whatever the range, with its date. The calls a search lists follow the range too, and their heading says which it is. The control sits in a bar above every page, in the same place, and no page adds its own. Config, Account, and an app's Config and Code tabs leave it out, since nothing on them depends on it.
 - Say a run "called" something or "made no calls", never that it "did nothing": it may have done something Hassette doesn't record, such as its own web request.
 - Times are 12-hour everywhere, including inside a schedule's text. Letting someone choose is #5255.
 - A list is filtered with a row of dropdowns and a search beside them, not a row of buttons. A dropdown names what it filters and what's picked, and each option shows its count, routine runs included. An option that would show nothing is disabled and clearly fainter than the rest. The search box just says "Search" unless it covers more than the list under it.
@@ -131,6 +131,14 @@ This page is about Hassette itself: is it working, and was it working when somet
 - Counters that belong to one handler or job, such as triggers skipped because it was still running, go on App Detail with that handler.
 - When Hassette can't reach Home Assistant, the top bar says so on every page. That's separate from the browser losing Hassette.
 - Status comes from the running process and history from the database, so the page still says what's wrong when the database can't be read. "Working normally" waits for the database to answer.
+
+## Account
+
+- The headline says how you got in: "Logged in as jess", or "No login needed here" behind a trusted proxy. It has no failures to report, so it's always neutral.
+- "Log in" and "log out" are the verbs everywhere. A token is "created" and "revoked", and the add-on's is "replaced".
+- A new token's value is shown once, under the form that made it, until the next one is created or the page is left.
+- Revoking and replacing ask first, and the question says what stops working.
+- Login and setup are full pages with one centered card, outside the sidebar and top bar.
 
 ## Jump to
 

@@ -212,6 +212,22 @@ Each restored file prints a line with its old and new path.
 
 **A store call raises `sqlite3.DatabaseError: database disk image is malformed`.** The startup check reads the file header, the schema and the first row of the table, so damage deeper in the file shows up on the first `get` or `set` that reaches it. The call raises again each time. The fix is the same as for `corrupt` above.
 
+## Account File Refused {#account-file-refused}
+
+**Nobody can log in, and every API token gets HTTP `503` with `auth_store_unavailable`.** Hassette can't use `{data_dir}/hassette-auth.db`, which holds the account and the API tokens. Your apps keep running. One ERROR at startup names the file and says why:
+
+- **`the file is corrupt or not a SQLite database`**: restore the file from a backup, or start over as below.
+- **`written by a newer Hassette`**: upgrade Hassette to that version.
+- **`Couldn't open the account database`**: usually permissions. Hassette's user must own the file and be able to write to its folder.
+
+To start over, stop Hassette and delete `hassette-auth.db`, `hassette-auth.db-wal` and `hassette-auth.db-shm` together. This removes the account and every API token. The next start prints a setup code. In Docker, run:
+
+```bash
+--8<-- "pages/snippets/troubleshooting/auth_delete_docker.sh"
+```
+
+In the Home Assistant add-on, the next start restores `hassette-auth.snapshot.db`, the last backup's copy. Delete that too to start over.
+
 ## Entity State File Refused {#entity-state-file-refused}
 
 **Apps that declare entities fail to start with `StoreRefusedError`.** Hassette keeps the switches, sensors and binary sensors apps declare with [`self.integration`](core-concepts/apps/integration-entities.md) in `{data_dir}/hassette-state.db`. Hassette never deletes, moves or recreates this file. If it can't use it, one ERROR at startup says why, and every app instance that declares entities fails with the same error. Apps that declare none keep running.

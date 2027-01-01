@@ -9,7 +9,8 @@ from hassette_wire import LogLevel, ProblemCode, QueryAuthor, QuerySourceTier
 
 from hassette.schemas.query_constants import MAX_QUERY_LIMIT
 from hassette.types.types import APP_SOURCE_TIER, LOG_LEVELS
-from hassette.web.auth.tokens import get_auth_token
+from hassette.web.auth import AuthOutcome
+from hassette.web.auth.service import WebAuth, get_web_auth
 from hassette.web.errors import WebApiError
 
 if TYPE_CHECKING:
@@ -120,9 +121,21 @@ def get_scheduler(request: Request) -> "SchedulerService":
     return get_hassette(request).scheduler_service
 
 
-def get_resolved_auth_token(request: Request) -> str | None:
-    """Return the resolved web API credential from app state, or ``None`` if unset."""
-    return get_auth_token(request.app.state)
+def get_auth(request: Request) -> WebAuth:
+    """Return the app's ``WebAuth``; raises ``AuthStoreUnavailableError`` for an app built without one."""
+    return get_web_auth(request.app.state)
+
+
+def require_account_access(request: Request) -> AuthOutcome:
+    """Return how the caller got in, rejecting an API token.
+
+    A token that could make others or change the password could replace itself before it was revoked. Don't use this on
+    ``EXEMPT_ROUTES``: the gate doesn't check them, so it sets no outcome.
+    """
+    outcome: AuthOutcome = request.state.auth_outcome
+    if outcome.credential is not None and outcome.credential.kind == "token":
+        raise WebApiError(ProblemCode.API_TOKEN_NOT_ALLOWED, "An API token can't manage the account or API tokens")
+    return outcome
 
 
 # Shared dependency type aliases — import these instead of re-defining locally.
@@ -130,7 +143,9 @@ HassetteDep = Annotated["Hassette", Depends(get_hassette)]
 RuntimeDep = Annotated["RuntimeQueryService", Depends(get_runtime)]
 TelemetryDep = Annotated["DatabaseQueryService", Depends(get_telemetry)]
 SchedulerDep = Annotated["SchedulerService", Depends(get_scheduler)]
-AuthDep = Annotated[str | None, Depends(get_resolved_auth_token)]
+AuthDep = Annotated[WebAuth, Depends(get_auth)]
+AccountManagerDep = Annotated[AuthOutcome, Depends(require_account_access)]
+"""A signed-in browser or a trusted proxy. A route that takes it declares ``api_token_not_allowed``."""
 
 
 class TelemetryFilterKwargs(TypedDict):

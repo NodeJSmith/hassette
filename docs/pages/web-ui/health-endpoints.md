@@ -56,7 +56,7 @@ This endpoint serves load-balancer traffic routing, holding traffic until the We
 
 ## Aggregate status: `/api/health`
 
-Unlike `/api/health/live` and `/api/health/ready`, `/api/health` requires the same bearer token, cookie, or trusted-proxy match as any other `/api/*` route — it is not one of the unauthenticated exemptions, so a monitoring script hitting this endpoint needs a credential the same way `hassette status` does. See [Web UI](index.md) for how the credential works.
+Unlike `/api/health/live` and `/api/health/ready`, `/api/health` needs a login or an [API token](sign-in.md#api-tokens), like any other `/api/*` route. A monitoring script that calls it has to send a token.
 
 The full status endpoint returns HTTP 200 in all states while the process can serve. The response body is the complete `SystemStatusResponse`: uptime, entity count, app count, running services, version, API schema (`api_schema_version`, see [Call the API from Python](python-client.md#an-older-server)), and boot issues. Per-service detail is in the `services` field of the response: each service's status, when it last changed (`changed_at`), and for a failed or crashed one the error behind it (`error`, `exception_type`).
 
@@ -72,13 +72,11 @@ The response body also includes `bootstrap_released` (bool): whether `AppBootstr
 
 ## Telemetry status: `/api/telemetry/status`
 
-The telemetry status endpoint reports whether the database answers queries. It requires the same credential as `/api/health`, and a request without one gets a 401. This example reads the web API token from a `HASSETTE_TOKEN` shell variable:
+The telemetry status endpoint reports whether the database answers queries. It requires the same credential as `/api/health`, and a request without one gets a 401. This example reads an [API token](sign-in.md#api-tokens) from a `HASSETTE_TOKEN` shell variable:
 
 ```bash
 --8<-- "pages/web-ui/snippets/telemetry-status.sh"
 ```
-
-[Opening the Web UI](index.md#opening-the-web-ui) covers where the token comes from.
 
 | `degraded` body field | HTTP | Meaning |
 |---|---|---|

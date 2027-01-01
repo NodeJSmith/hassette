@@ -183,6 +183,16 @@
   wait: 2000
 
 # ===========================================================================
+# Account page
+# ===========================================================================
+
+- url: "http://localhost:{port}/account"
+  output: docs/_static/web_ui_account.png
+  width: 1400
+  height: 900
+  wait: 2000
+
+# ===========================================================================
 # Login view
 # Captured with no session cookie applied (unauthenticated: true) -- see the
 # manifest format notes above. Cropped to the login card via data-testid so

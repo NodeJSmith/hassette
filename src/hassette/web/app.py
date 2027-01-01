@@ -12,6 +12,7 @@ from starlette.middleware.cors import CORSMiddleware
 from starlette.requests import Request
 from starlette.responses import FileResponse, Response
 
+from hassette.web.auth.service import WebAuth
 from hassette.web.auth.trusted_proxies import (
     EMPTY_TRUSTED_PROXY_SET,
     TrustedProxySet,
@@ -93,14 +94,14 @@ register_url_convertor(SPA_PATH_CONVERTOR, SpaPathConvertor())
 
 def create_fastapi_app(
     hassette: "Hassette",
-    auth_token: str | None = None,
+    auth: WebAuth | None = None,
     trusted_proxies: TrustedProxySet | None = None,
 ) -> FastAPI:
     """Build the FastAPI app serving the web API and WebSocket, plus the SPA when its build is servable.
 
     Args:
         hassette: The running instance, stored on ``app.state`` for route dependencies.
-        auth_token: Credential required on API requests, or ``None`` when auth is not configured.
+        auth: The account, sessions and API tokens. ``None`` accepts no login or token.
         trusted_proxies: Proxies whose forwarded headers are honored; defaults to none.
 
     Returns:
@@ -114,7 +115,7 @@ def create_fastapi_app(
     install_problem_handlers(app)
     install_problem_openapi(app)
     app.state.hassette = hassette
-    app.state.auth_token = auth_token
+    app.state.auth = auth
     app.state.trusted_proxies = trusted_proxies or EMPTY_TRUSTED_PROXY_SET
     app.state.failed_auth = FailedAuthTracker()
 

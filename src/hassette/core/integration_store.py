@@ -14,9 +14,7 @@ even if its caller is cancelled. The connection runs ``synchronous = FULL``: a v
 returns, so a switch value Home Assistant has already shown survives a power cut.
 """
 
-import contextlib
 import json
-import sqlite3
 import typing
 from dataclasses import dataclass
 from pathlib import Path
@@ -28,17 +26,8 @@ from hassette.core.database.write_queue import WriteQueue
 from hassette.exceptions import StoreRefusedError
 from hassette.exceptions.storage import StoreKind
 from hassette.integration.declarations import Declaration, EntityState, IntegrationPlatform, encode_value
-from hassette.utils.aiosqlite_utils import (
-    SQLITE_BUSY_TIMEOUT_MS,
-    SQLITE_BUSY_TIMEOUT_SECONDS,
-    check_file,
-    close_connection_pair,
-    connect_daemon,
-    execute_pragma_waiting,
-    is_corruption,
-    read_only_uri,
-    stop_connection_sync,
-)
+from hassette.utils.aiosqlite_utils import close_connection_pair, stop_connection_sync
+from hassette.utils.owned_file import OwnedFileFormat, open_owned_file
 
 if typing.TYPE_CHECKING:
     from hassette.resources.base import Resource
@@ -60,18 +49,6 @@ SCHEMA_DDL = (
     "app_key TEXT NOT NULL, instance_name TEXT NOT NULL, doc TEXT NOT NULL, PRIMARY KEY (app_key, instance_name))"
 )
 
-STATE_PRAGMAS = (
-    "PRAGMA journal_mode = WAL",
-    f"PRAGMA busy_timeout = {SQLITE_BUSY_TIMEOUT_MS}",
-    "PRAGMA synchronous = FULL",
-)
-"""The connection's pragmas, in order. Its own set, not the app store's ``WRITE_PRAGMAS``, which sets ``NORMAL``.
-
-``FULL`` fsyncs the WAL on every commit, so a committed value survives a power cut. A value is committed before it is
-published to Home Assistant (spec 157 D10), and under ``NORMAL`` a power cut could roll back a switch value Home
-Assistant has already shown. ``journal_mode`` rewrites the file header, so these run only after the open check.
-"""
-
 UPSERT_SQL = (
     "INSERT INTO entities (app_key, instance_name, doc) VALUES (?, ?, ?) "
     "ON CONFLICT (app_key, instance_name) DO UPDATE SET doc = excluded.doc"
@@ -86,6 +63,10 @@ OPTIONAL_TEXT_FIELDS = ("default_entity_id", "entity_category", "icon", "unit", 
 
 STORE_KIND: StoreKind = "entity_state"
 """How a refusal of this file names its store."""
+
+STATE_FILE_FORMAT = OwnedFileFormat(
+    store=STORE_KIND, table=ENTITIES_TABLE, supported_version=SUPPORTED_STATE_VERSION, schema=(SCHEMA_DDL,)
+)
 
 type InstanceKey = tuple[str, str]
 """``(app_key, instance_name)``."""
@@ -153,15 +134,8 @@ class EntityStore:
         created = not self.path.exists()
         try:
             rows = await self.connect_and_load()
-        except Exception as exc:
-            # A broken connection failing to close isn't actionable, and raising it would replace the error that
-            # explains why the open failed; close_connection_pair() logs it itself.
-            with contextlib.suppress(Exception):
-                await close_connection_pair(self, self.CONN_ATTRS, self.owner.logger)
-            refusal = self.classify_open_error(exc)
-            if refusal is None:
-                raise
-            self.refuse(refusal, exc)
+        except StoreRefusedError as exc:
+            self.refuse(exc)
             rows = []
         self.write_queue.start(self.owner.hassette.config.database.write_queue_max)
         if self.refusal is None:
@@ -181,73 +155,31 @@ class EntityStore:
             )
         return rows
 
-    def classify_open_error(self, exc: Exception) -> StoreRefusedError | None:
-        """The refusal ``exc`` means, or ``None`` when it is an ordinary failure that should propagate."""
-        if isinstance(exc, StoreRefusedError):
-            return exc
-        if isinstance(exc, sqlite3.Error) and is_corruption(exc):
-            return StoreRefusedError(self.path, "corrupt", store=STORE_KIND)
-        return None
-
-    def refuse(self, refusal: StoreRefusedError, cause: Exception) -> None:
+    def refuse(self, refusal: StoreRefusedError) -> None:
         """Record the whole file as refused, and log the one ERROR that says so.
 
-        The SQLite error behind a ``corrupt`` refusal is logged as the traceback; a ``too_new`` refusal is its own
-        cause and has none.
+        The SQLite error behind a ``corrupt`` refusal is logged as the traceback; a ``too_new`` refusal has none.
         """
         self.refusal = refusal
         self.owner.logger.error(
             "%s\n  Every app instance that declares entities fails to start until this is fixed.",
             refusal,
-            exc_info=None if cause is refusal else cause,
+            exc_info=refusal.__cause__,
             extra={"path": str(self.path), "reason": refusal.reason},
         )
 
     async def connect_and_load(self) -> list[StoredRow]:
-        """Check the file and read every document read-only, then open the writable connection and set the file up.
-
-        The check and the read run on their own read-only connection, closed before the writable one opens, so a
-        refused file and its ``-wal`` are left exactly as they were (SQLite may add a ``-shm``, its rebuildable WAL
-        index). A writable connection would change it even without a write: SQLite
-        checkpoints a WAL file's pending frames into the main file when the last writable connection closes.
+        """Open the file through :func:`open_owned_file` and parse every stored document.
 
         Raises:
-            StoreRefusedError: The file is newer than this code.
-            sqlite3.Error: SQLite failed; ``open()`` classifies it.
+            StoreRefusedError: The file is corrupt or newer than this code.
+            sqlite3.Error, OSError: Any other failure to open it.
         """
-        # A missing file starts empty. read_only_uri() raises rather than creating one, so a file deleted after this
-        # check fails the open instead of loading as empty; Hassette never deletes it.
-        documents = await self.read_documents() if self.path.exists() else []
-        self.conn = await connect_daemon(self.path, isolation_level=None, timeout=SQLITE_BUSY_TIMEOUT_SECONDS)
-        for pragma in STATE_PRAGMAS:
-            await execute_pragma_waiting(self.conn, pragma)
-        await self.conn.execute(SCHEMA_DDL)
-        await self.conn.execute(f"PRAGMA user_version = {SUPPORTED_STATE_VERSION}")
+        self.conn, documents = await open_owned_file(self.path, STATE_FILE_FORMAT, read_documents, [])
         rows: list[StoredRow] = []
         for app_key, instance_name, doc in documents:
             rows.extend(self.parse_document((app_key, instance_name), doc))
         return rows
-
-    async def read_documents(self) -> list[Any]:
-        """Check the existing file and read every stored document, on a read-only connection closed before returning.
-
-        Raises:
-            StoreRefusedError: The file is newer than this code.
-            sqlite3.Error: A read failed.
-        """
-        conn = await connect_daemon(
-            read_only_uri(self.path), uri=True, isolation_level=None, timeout=SQLITE_BUSY_TIMEOUT_SECONDS
-        )
-        try:
-            has_table = await check_file(
-                conn, self.path, table=ENTITIES_TABLE, supported_version=SUPPORTED_STATE_VERSION, store=STORE_KIND
-            )
-            if not has_table:
-                return []
-            async with conn.execute(SELECT_ALL_SQL) as cursor:
-                return list(await cursor.fetchall())
-        finally:
-            await conn.close()
 
     def parse_document(self, instance: InstanceKey, doc: object) -> list[StoredRow]:
         """Parse one instance's document into its stored entities.
@@ -328,6 +260,12 @@ class EntityStore:
         self.write_queue.force_close()
         stop_connection_sync(self.conn)
         self.conn = None
+
+
+async def read_documents(conn: aiosqlite.Connection) -> list[Any]:
+    """Every stored document, as ``(app_key, instance_name, doc)`` rows."""
+    async with conn.execute(SELECT_ALL_SQL) as cursor:
+        return list(await cursor.fetchall())
 
 
 def encode_document(entities: list[tuple[Declaration, EntityState]]) -> str:

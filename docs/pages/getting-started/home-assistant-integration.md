@@ -18,7 +18,7 @@ Run `hassette app` to see each app's key and display name. Every app device show
 
 ## Prerequisites
 
-- **Hassette 0.66.0 or newer**, running where Home Assistant can reach its web API over the network: on another machine or in its own container.
+- **Hassette 0.74.0 or newer**, running where Home Assistant can reach its web API over the network: on another machine or in its own container.
 - **Home Assistant 2026.11 or newer**. Its built-in Marketplace installs the integration. [HACS](https://hacs.xyz) works too, if you already use it.
 
 !!! tip "Running the Hassette add-on?"
@@ -38,21 +38,11 @@ Hassette isn't in the Marketplace catalog yet, so you add it from its GitHub lin
     3. Find **Hassette** in HACS and download it.
     4. Restart Home Assistant from **Settings → System → Restart**.
 
-## Step 2: Get Hassette's Web API Token
+## Step 2: Create an API Token
 
-```bash
---8<-- "pages/getting-started/docker/snippets/read-web-api-token.sh"
-```
-
-The output is one line: the token Hassette generated on its first start. Outside Docker, read `<data_dir>/.web_api_token` instead. If you set `web_api.token_file`, the token is at that path, in Docker or not. The startup log names that path, on a line beginning `Generated new web API auth_token` on first start and `Loaded existing web API auth_token` after that. The log never prints the token itself.
-
-To set your own token instead, add it to `hassette.toml` and restart Hassette. From then on, use that value, not the file:
-
-```toml
---8<-- "pages/getting-started/snippets/hassette_web_api_token.toml"
-```
-
-The `HASSETTE__WEB_API__AUTH_TOKEN` environment variable does the same, and keeps the token out of `hassette.toml`. It's the same credential the web UI login and the CLI use.
+1. Open Hassette's web UI and log in.
+2. Go to **Account**. Under **API tokens**, enter a name such as `Home Assistant`, then choose **Create token**.
+3. Copy the token. It isn't shown again.
 
 ## Step 3: Add the Integration
 
@@ -81,7 +71,7 @@ If the form shows an error, find it here:
 | "Failed to connect to hassette. Check the URL, and that Home Assistant can reach it." | The address or port is wrong, or the network blocks the connection. Check the URL against the list above. |
 | "Timed out connecting to hassette." | Nothing answered in time. Check that Hassette is running and the port is open. |
 | "Enter an http:// or https:// URL without a username or password in it, such as http://192.168.1.10:8126." | The URL is malformed. Enter it with `http://` or `https://` and no credentials. |
-| "hassette rejected the token." | The token does not match. Copy it again from step 2. |
+| "hassette rejected the token." | Hassette doesn't know this token. Check that you copied all of it, or create a new one as in step 2. |
 | "hassette needs a token from Home Assistant's address. Enter a web API token, or list Home Assistant's address in hassette's web_api.trusted_proxies." | You left **API token** blank. Enter the token, or see [Without a Token](#without-a-token). |
 | "hassette's API redirected to ..." | A login page in front of Hassette caught the request. See [Behind a Reverse Proxy](#behind-a-reverse-proxy). If the target is the `https` form of your URL, use that URL instead. |
 | "hassette's API refused the request (403)..." | A proxy or firewall in front of Hassette blocks Home Assistant. Allow Home Assistant's address through. |
@@ -140,7 +130,7 @@ An app subscribes to the message by its name with `on_hassette_message`. `D.Mess
 --8<-- "pages/getting-started/snippets/receive_message.py"
 ```
 
-Press the button and the app logs `Tracker done in kitchen`. If `data` is missing a required field, Hassette skips the handler and logs an error naming the field. See [Subscription Methods](../core-concepts/bus/methods.md#on_hassette_messagemessage) for the filter and the other annotations a message handler can take.
+Save the app in your apps folder, give it a `[hassette.apps.<key>]` section, and [reload](../web-ui/manage-apps.md#reload-changed). Press the button and the app logs `Tracker done in kitchen`. If `data` is missing a required field, Hassette skips the handler and logs an error naming the field. See [Subscription Methods](../core-concepts/bus/methods.md#on_hassette_messagemessage) for the filter and the other annotations a message handler can take.
 
 The action fails, and sends nothing, when Hassette is unreachable or not connected to Home Assistant. Hassette receives the message over that connection, so a message sent while it's down is lost.
 
@@ -156,7 +146,7 @@ Point the URL at Hassette's LAN address and port. The web API listens on every i
 
 A reverse proxy with forward auth, such as Authelia, Authentik, or Traefik forward-auth, answers Home Assistant with its login page. The form then shows the "redirected to" error.
 
-The simplest fix is to point the URL straight at Hassette's LAN address, skipping the proxy. To keep the proxy, add a route that matches `/api/*` on the same host, skips the forward-auth middleware, and forwards straight to Hassette. Hassette's own token then authenticates those requests. The CLI needs the same bypass, described in [Letting CLI Traffic Through a Reverse Proxy](../cli/configuration.md#letting-cli-traffic-through-a-reverse-proxy).
+The simplest fix is to point the URL straight at Hassette's LAN address, skipping the proxy. To keep the proxy, add a route that matches `/api/*` on the same host, skips the forward-auth middleware, and forwards straight to Hassette. The API token then authenticates those requests. The CLI needs the same bypass, described in [Letting CLI Traffic Through a Reverse Proxy](../cli/configuration.md#letting-cli-traffic-through-a-reverse-proxy).
 
 ### Without a Token
 
@@ -183,10 +173,10 @@ The address to list is the part before the port, `172.17.0.1` here. Remove the `
 
 Container addresses can change. If both run in one Docker Compose project, list Home Assistant's service name instead, such as `homeassistant`. That name doesn't resolve when Home Assistant uses `network_mode: host`, so list the address from the log there.
 
-Add `trusted_proxies` to `hassette.toml`, restart Hassette, then submit the form with **API token** left blank. Hassette then admits requests from that address that send no `Authorization` header. A request that sends a token is still checked against `auth_token`. See [Web UI](../web-ui/index.md#opening-the-web-ui) for how `trusted_proxies` matches addresses.
+Add `trusted_proxies` to `hassette.toml`, restart Hassette, then submit the form with **API token** left blank. Hassette then admits requests from that address that send no `Authorization` header. A request that sends a token is still checked. See [Trusted Proxies](../web-ui/sign-in.md#trusted-proxies) for how `trusted_proxies` matches addresses.
 
 !!! warning "Trusting an address trusts everything behind it"
-    Every process that reaches Hassette from that address gets full access to its API. On Home Assistant OS, add-ons usually reach other machines from Home Assistant's address too. Use a token unless you control everything on that address.
+    Every process that reaches Hassette from that address gets full access to Hassette, its account included. On Home Assistant OS, add-ons usually reach other machines from Home Assistant's address too. Use a token unless you control everything on that address.
 
 ## Good to Know
 
@@ -194,7 +184,7 @@ Add `trusted_proxies` to `hassette.toml`, restart Hassette, then submit the form
 - **Disabled and blocked apps.** These apps keep their status sensor, but their switch and reload button are unavailable, so you can't start them from Home Assistant. Set `enabled = true`, or drop the `--app` filter, to control them again. A disabled app you start from the web UI or the CLI reports what it is doing, and its switch and reload button work until it reports `disabled` again.
 - **Hassette unreachable or starting.** Entities become unavailable after two missed checks, about a minute. The integration retries on its own. They're also unavailable until Hassette connects to Home Assistant and starts its apps. If they stay unavailable, check that connection with `hassette status`.
 - **Removed apps.** Hassette stops listing an app once it leaves config, unless one of its instances needs a Hassette restart. Its entities stay, unavailable. Delete the device from its device page to clear it.
-- **Token changes.** Home Assistant asks you to re-authenticate: "hassette at {url} rejected the stored token. Enter its current web API token."
+- **Revoked tokens.** Home Assistant asks you to re-authenticate with a new one: "hassette at {url} rejected the stored token. Enter its current web API token."
 - **Connection changes.** Choose **Reconfigure** on the integration to change the URL, token, or SSL check. Devices and their settings are kept.
 
 When a switch flip or button press fails, Home Assistant shows one of these:
