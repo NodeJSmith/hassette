@@ -7,7 +7,7 @@ import pytest
 
 from hassette.pipeline_counters import PipelineCounter
 from hassette.schemas.query_constants import MAX_LOG_LIMIT, MAX_QUERY_LIMIT
-from hassette.web.dependencies import SQLITE_MAX_INTEGER
+from hassette.web.dependencies import SQLITE_MAX_INTEGER, SQLITE_MIN_INTEGER
 
 from .conftest import APP_GRID_PATH, TELEMETRY_STATUS_PATH, get_json, seed_grid_apps, telemetry_error
 
@@ -218,7 +218,7 @@ class TestIntegerParameterValidation:
             ("/api/telemetry/job/{value}/executions", "job_id"),
         ],
     )
-    @pytest.mark.parametrize("value", [SQLITE_MAX_INTEGER + 1, -(2**70)])
+    @pytest.mark.parametrize("value", [SQLITE_MAX_INTEGER + 1, SQLITE_MIN_INTEGER - 1])
     async def test_out_of_range_integer_returns_422(
         self, client: "AsyncClient", path: str, parameter: str, value: int
     ) -> None:
@@ -228,3 +228,11 @@ class TestIntegerParameterValidation:
         body = response.json()
         assert body["code"] == "validation_failed"
         assert parameter in body["detail"]
+
+    @pytest.mark.parametrize("row_id", [SQLITE_MIN_INTEGER, -1, SQLITE_MAX_INTEGER])
+    async def test_row_id_sqlite_can_hold_is_accepted(
+        self, client: "AsyncClient", mock_hassette: MagicMock, row_id: int
+    ) -> None:
+        mock_hassette.database_query_service.get_executions = AsyncMock(return_value=[])
+
+        assert await get_json(client, f"/api/telemetry/job/{row_id}/executions") == []

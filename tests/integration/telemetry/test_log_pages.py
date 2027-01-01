@@ -152,8 +152,8 @@ async def test_rejects_a_cursor_it_did_not_issue(query_service: DatabaseQuerySer
 
 @pytest.mark.parametrize("oversized", [2**63, -(2**70), 1e300])
 @pytest.mark.parametrize("position", [0, 1, 2, 3], ids=["snapshot-id", "timestamp", "seq", "id"])
-async def test_rejects_a_cursor_with_a_number_sqlite_cannot_hold(
-    query_service: DatabaseQueryService, position: int, oversized: float
+async def test_rejects_a_cursor_with_a_number_past_64_bits(
+    query_service: DatabaseQueryService, position: int, oversized: int | float
 ) -> None:
     numbers: list[Any] = [1, BASE_TS, 1, 1]
     numbers[position] = oversized
