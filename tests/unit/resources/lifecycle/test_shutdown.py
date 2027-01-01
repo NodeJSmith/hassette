@@ -283,13 +283,13 @@ async def test_repeated_shutdown_cancels_start_queued_while_the_first_is_running
     assert joiner is not None
 
     second_shutdown = asyncio.create_task(resource.shutdown())
-    # One turn runs the second call up to its first await, so it arrives while the hook is still held.
-    await asyncio.sleep(0)
+    # The hook is still held, so only the second call can have cancelled the joiner.
+    await asyncio.wait([joiner], timeout=HANG_GUARD_TIMEOUT_SECONDS)
+    assert joiner.cancelled()
     assert not first_shutdown.done()
     resource.release_shutdown.set()
     await asyncio.wait_for(asyncio.gather(first_shutdown, second_shutdown), timeout=HANG_GUARD_TIMEOUT_SECONDS)
 
-    assert joiner.cancelled(), "the joiner must have finished unwinding by the time shutdown() returns"
     assert resource.status == ResourceStatus.STOPPED
     assert resource.initialize_count == 1
     assert resource._pending_start_task is None
@@ -429,12 +429,14 @@ async def test_waiting_on_a_cancelled_start_propagates_the_waiters_own_cancellat
     """
     resource = ConcreteResource(hassette=make_mock_hassette(sealed=False))
     await resource.shutdown()  # so repeat_shutdown() finds a finished attempt instead of creating one
+    joiner_started = asyncio.Event()
     joiner_cancelling = asyncio.Event()
     release_joiner = asyncio.Event()
     reached_after = asyncio.Event()
 
     async def slow_to_cancel_joiner() -> None:
         try:
+            joiner_started.set()
             await asyncio.Event().wait()
         except asyncio.CancelledError:
             joiner_cancelling.set()
@@ -446,7 +448,8 @@ async def test_waiting_on_a_cancelled_start_propagates_the_waiters_own_cancellat
         reached_after.set()
 
     joiner = asyncio.create_task(slow_to_cancel_joiner())
-    await asyncio.sleep(0)  # let the joiner reach its first await so cancel() lands inside the try
+    # Cancelling a task before its first turn never runs its body, so cancel() must land inside the try.
+    await asyncio.wait_for(joiner_started.wait(), timeout=HANG_GUARD_TIMEOUT_SECONDS)
     resource._pending_start_task = joiner
 
     waiter_task = asyncio.create_task(waiter())
