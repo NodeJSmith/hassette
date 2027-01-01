@@ -253,6 +253,49 @@ async def test_shutdown_cancels_only_the_start_queued_before_it(monkeypatch: pyt
     await resource.shutdown()
 
 
+class GatedShutdownResource(ConcreteResource):
+    """Counts initializations, and holds ``on_shutdown()`` until ``release_shutdown`` is set."""
+
+    def __init__(self, hassette: Any) -> None:
+        super().__init__(hassette)
+        self.initialize_count = 0
+        self.shutdown_entered = asyncio.Event()
+        self.release_shutdown = asyncio.Event()
+
+    async def on_initialize(self) -> None:
+        self.initialize_count += 1
+
+    async def on_shutdown(self) -> None:
+        self.shutdown_entered.set()
+        await self.release_shutdown.wait()
+
+
+async def test_repeated_shutdown_cancels_start_queued_while_the_first_is_running():
+    """A shutdown() that joins one still in progress cancels a start() queued in between, so the
+    resource stays stopped after the last call.
+    """
+    resource = GatedShutdownResource(make_mock_hassette(sealed=False))
+    await resource.initialize()
+
+    first_shutdown = asyncio.create_task(resource.shutdown())
+    await asyncio.wait_for(resource.shutdown_entered.wait(), timeout=HANG_GUARD_TIMEOUT_SECONDS)
+    joiner = start(resource)
+    assert joiner is not None
+
+    second_shutdown = asyncio.create_task(resource.shutdown())
+    # One turn runs the second call up to its first await, so it arrives while the hook is still held.
+    await asyncio.sleep(0)
+    assert not first_shutdown.done()
+    resource.release_shutdown.set()
+    await asyncio.wait_for(asyncio.gather(first_shutdown, second_shutdown), timeout=HANG_GUARD_TIMEOUT_SECONDS)
+    await asyncio.wait([joiner], timeout=HANG_GUARD_TIMEOUT_SECONDS)
+
+    assert joiner.cancelled()
+    assert resource.status == ResourceStatus.STOPPED
+    assert resource.initialize_count == 1
+    assert resource._pending_start_task is None
+
+
 async def test_ordered_children_for_shutdown_returns_reversed():
     """ordered_children_for_shutdown() returns children in reverse insertion order."""
     hassette = make_mock_hassette(sealed=False)
