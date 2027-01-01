@@ -588,7 +588,7 @@ async def _observe_active_initializer(
 
     Waits first for ``cancelled_start``, the ``start()`` joiner ``coordinate_shutdown()`` cancelled
     when it began this attempt, so it has finished unwinding before shutdown hooks run. That wait
-    uses ``asyncio.wait()`` for the reason given in ``coordinate_shutdown()``. Never touches
+    uses ``asyncio.wait()`` for the reason commented at ``coordinate_shutdown()``'s own wait. Never touches
     ``_pending_start_task``: a joiner there was queued after shutdown began, and waits for this
     attempt's outcome in ``coordinate_initialize()`` unless a later ``shutdown()`` cancels it.
     Cancelling a joiner never affects an ``_init_task`` it already created, because it awaits that

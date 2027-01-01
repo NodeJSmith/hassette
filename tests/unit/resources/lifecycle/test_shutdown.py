@@ -128,8 +128,8 @@ async def test_shutdown_after_completed_shutdown_cancels_queued_start():
 
     Regression test: distinct from ``test_shutdown_immediately_after_start_does_not_leave_
     resource_running`` above, which covers the *first* shutdown attempt (``_shutdown_task`` is
-    still ``None`` at that point, so ``coordinate_shutdown()`` cancels the pending joiner as it
-    creates a fresh coordinator). Here the resource
+    still ``None`` at that point, so ``coordinate_shutdown()`` creates a
+    fresh coordinator, which waits for the cancelled joiner). Here the resource
     has already shut down once, so ``_shutdown_task`` is a *completed* task -- it stays that way
     until the next accepted ``initialize()`` attempt consumes the outcome and clears it (see
     ``coordinate_initialize()``). If ``coordinate_shutdown()`` cancelled the joiner only when it
@@ -288,9 +288,8 @@ async def test_repeated_shutdown_cancels_start_queued_while_the_first_is_running
     assert not first_shutdown.done()
     resource.release_shutdown.set()
     await asyncio.wait_for(asyncio.gather(first_shutdown, second_shutdown), timeout=HANG_GUARD_TIMEOUT_SECONDS)
-    await asyncio.wait([joiner], timeout=HANG_GUARD_TIMEOUT_SECONDS)
 
-    assert joiner.cancelled()
+    assert joiner.cancelled(), "the joiner must have finished unwinding by the time shutdown() returns"
     assert resource.status == ResourceStatus.STOPPED
     assert resource.initialize_count == 1
     assert resource._pending_start_task is None
@@ -425,7 +424,8 @@ async def test_waiting_on_a_cancelled_start_propagates_the_waiters_own_cancellat
 ):
     """A cancellation delivered to whoever waits on a cancelled joiner must propagate, not be swallowed
     as if it were the joiner's own ``CancelledError`` -- otherwise a force-terminated shutdown
-    coordinator carries on into its shutdown hooks (issue #4626).
+    coordinator carries on into its shutdown hooks (issue #4626), and a cancelled repeat ``shutdown()``
+    caller carries on as if it hadn't been.
     """
     resource = ConcreteResource(hassette=make_mock_hassette(sealed=False))
     await resource.shutdown()  # so repeat_shutdown() finds a finished attempt instead of creating one
