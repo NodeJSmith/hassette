@@ -163,14 +163,14 @@ async def test_finalize_session_db_not_initialized(db_hassette: MagicMock) -> No
 
 
 async def test_finalize_session_db_error(session_manager: SessionManager, db_service: DatabaseService) -> None:
-    """finalize_session handles sqlite3.Error during the UPDATE."""
+    """A failed finalize UPDATE reaches the caller; ``Hassette._finalize_session`` is what logs it."""
     await session_manager.create_session()
 
     # Patch execute to raise on the finalize UPDATE
     db_service.db.execute = AsyncMock(side_effect=sqlite3.OperationalError("disk I/O error"))
 
-    # Should not raise — _do_finalize_session catches the exception and logs
-    await session_manager.finalize_session()
+    with pytest.raises(sqlite3.OperationalError, match="disk I/O error"):
+        await session_manager.finalize_session()
 
 
 async def test_mark_orphaned_sessions_backfills_crashed_session(

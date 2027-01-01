@@ -101,10 +101,12 @@ class CounterQueriesMixin:
     async def get_removed_before(self, *, since: float | None = None) -> float | None:
         """The time up to which the size limit removed app runs and calls, or ``None`` if it didn't reach ``since``."""
         # Literals, so SQLite can use idx_le_cleanup: CLEANUP_KIND, and CleanupDetails.runs_before.
-        sql = "SELECT MAX(json_extract(details, '$.runs_before')) FROM lifecycle_events WHERE kind = 'cleanup'"
-        async with self.execute(sql, {}) as cursor:
-            row = await cursor.fetchone()
-        removed_before = None if row is None else row[0]
+        sql = (
+            "SELECT MAX(json_extract(details, '$.runs_before')) AS removed_before"
+            " FROM lifecycle_events WHERE kind = 'cleanup'"
+        )
+        [row] = await fetch_all_as_dicts(self.execute(sql, {}))
+        removed_before = row["removed_before"]
         return None if removed_before is None or (since is not None and removed_before < since) else removed_before
 
 

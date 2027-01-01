@@ -419,7 +419,7 @@ class TestShutdownChildren:
         log_error.assert_any_call("Sync executor threads still running after the shutdown join: %s", "hassette-sync_0")
 
     async def test_foundation_stage_survives_a_raising_session_finalize(self, built_hassette: Hassette) -> None:
-        """A finalize that raises (a full or detached write queue) still leaves the drain, close and join to run."""
+        """A finalize that raises is logged, and still leaves the drain, close and join to run."""
         hassette = built_hassette
         db = hassette.database_service
         session_manager = hassette.session_manager
@@ -428,8 +428,10 @@ class TestShutdownChildren:
             stub_shutdown(child, AsyncMock(return_value=ShutdownOutcome()))
         session_manager.finalize_session = AsyncMock(side_effect=TimeoutError("queue full"))
 
-        await hassette._shutdown_children()
+        with patch.object(hassette.logger, "exception") as log_exception:
+            await hassette._shutdown_children()
 
+        log_exception.assert_called_once_with("Session finalize failed during shutdown")
         shutdown_mock(db).assert_awaited_once()
         shutdown_mock(executor_service).assert_awaited_once()
 

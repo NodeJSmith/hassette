@@ -90,7 +90,7 @@ async def _execute_target_delete(
         f"DELETE FROM {target.table} WHERE id IN (SELECT id FROM {target.table} WHERE {where} LIMIT ?)",
         [*params, batch_limit],
     )
-    return cursor.rowcount or 0
+    return cursor.rowcount
 
 
 def _target_failure_reasons(failed_labels: set[str], incomplete_labels: set[str]) -> list[str]:
@@ -396,10 +396,10 @@ class DatabaseRetentionMixin:
         return ParentGuardResult(
             retired_listeners=tuple(retired_listeners),
             retired_jobs=tuple(retired_jobs),
-            listeners_deleted=deleted_listener_cursor.rowcount or 0,
-            jobs_deleted=deleted_job_cursor.rowcount or 0,
+            listeners_deleted=deleted_listener_cursor.rowcount,
+            jobs_deleted=deleted_job_cursor.rowcount,
             pruned_manifest_keys=pruned_manifest_keys,
-            sessions_deleted=deleted_session_cursor.rowcount or 0,
+            sessions_deleted=deleted_session_cursor.rowcount,
         )
 
     def _record_parent_guard_skip(self, failed_labels: set[str], incomplete_labels: set[str]) -> None:

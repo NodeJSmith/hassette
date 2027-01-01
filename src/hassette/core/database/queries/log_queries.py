@@ -261,9 +261,8 @@ class LogQueriesMixin:
 
     async def get_newest_log_id(self) -> int:
         """The highest stored log record id, or 0 with none. Ids only ever rise, so it marks "stored by now"."""
-        async with self.execute("SELECT COALESCE(MAX(id), 0) FROM log_records") as cursor:
-            row = await cursor.fetchone()
-        return row[0] if row else 0
+        [newest] = await fetch_all_as_dicts(self.execute("SELECT COALESCE(MAX(id), 0) AS id FROM log_records"))
+        return newest["id"]
 
     async def get_log_page(
         self,

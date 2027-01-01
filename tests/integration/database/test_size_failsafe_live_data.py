@@ -1,5 +1,6 @@
 """Live-data size failsafe and free-page reclaim, against a real SQLite database."""
 
+import sqlite3
 import time
 from pathlib import Path
 
@@ -10,7 +11,7 @@ from hassette.const.misc import SECONDS_PER_DAY
 from hassette.core.database import failsafe as database_failsafe
 from hassette.core.database.failsafe import WalCheckpointBlockedError, truncate_wal
 from hassette.core.database.service import DatabaseService
-from hassette.core.database.sql import get_freelist_count, get_live_data_mb, run_incremental_vacuum
+from hassette.core.database.sql import get_freelist_count, get_live_data_mb, read_int_pragma, run_incremental_vacuum
 from tests.integration.database.conftest import seed_app_executions
 from tests.support.helpers import SIZE_FAILSAFE_TRIGGER_MB, seed_listener_for_fk
 from tests.support.sql import count_rows, sqlite_disk_bytes
@@ -68,6 +69,13 @@ async def switch_to_auto_vacuum_none(db: aiosqlite.Connection) -> None:
     row = await cursor.fetchone()
     assert row is not None
     assert row[0] == 0
+
+
+async def test_read_int_pragma_raises_without_a_row(initialized_service: DatabaseService) -> None:
+    """A missing value is a storage error, not a 0 the size failsafe would read as an empty database."""
+    # SQLite ignores an unknown pragma, returning no row.
+    with pytest.raises(sqlite3.OperationalError, match="returned no row"):
+        await read_int_pragma(initialized_service.db, "no_such_pragma")
 
 
 async def test_run_incremental_vacuum_frees_requested_pages(initialized_service: DatabaseService) -> None:

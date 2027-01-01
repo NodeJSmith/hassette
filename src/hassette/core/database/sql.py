@@ -93,11 +93,17 @@ class FreePageReclaim:
 
 
 async def read_int_pragma(db: aiosqlite.Connection, pragma: str) -> int:
-    """Return the integer value of a read-only pragma such as ``freelist_count`` or ``page_size``."""
+    """Return the integer value of a read-only pragma such as ``freelist_count`` or ``page_size``.
+
+    Raises:
+        sqlite3.OperationalError: The pragma returned no row, so there is no value to report.
+    """
     cursor = await db.execute(f"PRAGMA {pragma}")
     row = await cursor.fetchone()
     await cursor.close()
-    return row[0] if row else 0
+    if row is None:
+        raise sqlite3.OperationalError(f"PRAGMA {pragma} returned no row")
+    return row[0]
 
 
 async def get_freelist_count(db: aiosqlite.Connection) -> int:
@@ -144,6 +150,6 @@ async def reclaim_free_pages(db: aiosqlite.Connection) -> FreePageReclaim:
         if after >= remaining:  # nothing freed: auto_vacuum isn't INCREMENTAL
             return FreePageReclaim(start - after, after)
         remaining = after
-        if remaining > 0 and time.monotonic() >= deadline:
-            return FreePageReclaim(start - remaining, remaining)
+        if time.monotonic() >= deadline:
+            break
     return FreePageReclaim(start - remaining, remaining)
