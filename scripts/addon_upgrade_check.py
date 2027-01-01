@@ -82,11 +82,24 @@ class StepError(Exception):
     """A command failed, or something didn't happen in time."""
 
 
-def run(*cmd: str, check: bool = True, stdin: bytes | None = None, timeout: float = 600) -> str:
-    done = subprocess.run(cmd, check=False, input=stdin, capture_output=True, timeout=timeout)
+def run_bytes(*cmd: str, check: bool = True, stdin: bytes | None = None, timeout: float = 600) -> bytes:
+    """Run a command and return its stdout.
+
+    Raises:
+        StepError: It ran out of time, or it failed and ``check`` is true.
+    """
+    shown = " ".join(cmd)[:300]
+    try:
+        done = subprocess.run(cmd, check=False, input=stdin, capture_output=True, timeout=timeout)
+    except subprocess.TimeoutExpired as exc:
+        raise StepError(f"{shown} took more than {timeout:.0f} s") from exc
     if check and done.returncode:
-        raise StepError(f"{' '.join(cmd)[:300]} failed ({done.returncode}): {done.stderr.decode()[-2000:]}")
-    return done.stdout.decode()
+        raise StepError(f"{shown} failed ({done.returncode}): {done.stderr.decode()[-2000:]}")
+    return done.stdout
+
+
+def run(*cmd: str, **kwargs: Any) -> str:
+    return run_bytes(*cmd, **kwargs).decode()
 
 
 def inner(*cmd: str, **kwargs) -> str:
@@ -127,8 +140,8 @@ def load_image(image: str) -> None:
     """Copy an image from the host's Docker, so the inner one doesn't download it again."""
     if not run("docker", "image", "ls", "-q", image).strip():
         run("docker", "pull", "-q", image)
-    with subprocess.Popen(["docker", "save", image], stdout=subprocess.PIPE) as saved:
-        subprocess.run(["docker", "exec", "-i", NAME, "docker", "load"], stdin=saved.stdout, check=True, timeout=300)
+    copy = 'docker save "$1" | docker exec -i "$2" docker load'
+    run("bash", "-o", "pipefail", "-c", copy, "bash", image, NAME, timeout=300)
 
 
 def load_images() -> None:
@@ -169,9 +182,7 @@ def publish(image: str, version: str) -> None:
 
 def place_addon(addon_repo: Path, ref: str, version: str) -> None:
     """Put the add-on folder from ``addon_repo`` at ``ref`` in the local store, as ``version`` from our registry."""
-    archive = subprocess.run(
-        ["git", "-C", str(addon_repo), "archive", ref, "hassette"], check=True, capture_output=True
-    ).stdout
+    archive = run_bytes("git", "-C", str(addon_repo), "archive", ref, "hassette", timeout=60)
     files = {}
     with tarfile.open(fileobj=io.BytesIO(archive)) as tar:
         for member in tar.getmembers():
@@ -258,8 +269,8 @@ async def until(what: str, probe: Callable[[], Awaitable[Any]], timeout: float =
         try:
             if last := await probe():
                 return last
-        except (aiohttp.ClientError, RuntimeError, TimeoutError) as exc:
-            last = exc
+        except (aiohttp.ClientError, RuntimeError, TimeoutError, StepError, LookupError, ValueError) as exc:
+            last = exc  # not there yet, such as a file or an announcement while the add-on restarts
         await asyncio.sleep(1)
     raise StepError(f"Gave up waiting for {what}: {last!r}")
 
@@ -299,9 +310,7 @@ async def onboard(http: aiohttp.ClientSession) -> str:
 
 def install_integration() -> None:
     """Put the released hassette integration in Home Assistant's config, before its first start."""
-    archive = subprocess.run(
-        ["curl", "-fsSL", "--retry", "3", "--max-time", "60", INTEGRATION_ZIP], check=True, capture_output=True
-    ).stdout
+    archive = run_bytes("curl", "-fsSL", "--retry", "3", "--max-time", "60", INTEGRATION_ZIP, timeout=260)
     with zipfile.ZipFile(io.BytesIO(archive)) as zipped:
         files = {name: zipped.read(name) for name in zipped.namelist() if not name.endswith("/")}
     put_tar(f"{HA_CONFIG_DIR}/custom_components/hassette", files)
@@ -625,6 +634,8 @@ async def run_checks(addon_repo: Path, released_version: str, released_ref: str,
         old_token = announced_token()
         has_accounts = exists(config_file(f"data/{AUTH_DB_FILENAME}"))
         script_token = await check_account(lab) if has_accounts else None
+        if script_token is None:
+            print(f"Not checking that an account survives: {released_version} has no account database", flush=True)
         update_backup = await check_upgrade(lab, addon_repo, new_version, script_token)
         if script_token is None:
             script_token = await check_account(lab)
