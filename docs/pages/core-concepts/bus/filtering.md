@@ -236,7 +236,9 @@ This negated field also matches a call that omits `title`, because `C.StartsWith
 --8<-- "pages/core-concepts/bus/snippets/filtering_advanced_topics.py"
 ```
 
-`on()` covers event types that the typed helper methods do not expose, including custom internal events, raw Home Assistant events, and any future topic the framework adds.
+`on()` covers event types that the typed helper methods do not expose. A bare topic such as `"my_custom_event"` matches events another app sends with [`Bus.emit`](handlers.md#cross-app-communication).
+
+Home Assistant events arrive on `hass.event.<event_type>`. `Topic` has members for common event types, and any other event takes the full string. A `doorbell_pressed` event fired by a script arrives on `"hass.event.doorbell_pressed"`. [Other Extractors](dependency-injection.md#other-extractors) shows how to read that event's data.
 
 ## Custom Accessors
 
