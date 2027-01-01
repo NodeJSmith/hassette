@@ -5,6 +5,57 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.74.0](https://github.com/NodeJSmith/hassette/compare/v0.73.0...v0.74.0) (2027-01-01)
+
+You now sign in to Hassette with a username and password, and each script gets its own API token. The old shared token stops working, so everyone outside the Home Assistant add-on has a few steps to do. Hassette also won't start until you remove the old token settings from your config. The [Upgrading page](https://hassette.readthedocs.io/en/stable/pages/operating/upgrading/#account-instead-of-the-token) has the steps in order.
+
+### Breaking Changes
+
+#### Every install
+
+- **The generated token in `.web_api_token` no longer works.** What to do depends on how you run Hassette: (#5396)
+  - **Home Assistant add-on:** nothing, unless your config has one of the settings below. The sidebar, an integration added from the Discovered card, and scripts that use the add-on's token keep working. To log in through the direct port, first create an account on the **Account** page, which you open from the sidebar.
+  - **Everywhere else:** start Hassette, open the web UI, and create the account with the setup code that Hassette prints to the terminal or container log. Then create an API token on the **Account** page for each script, and one for the Home Assistant integration when it asks to re-authenticate.
+- **Four settings are gone, and a config that still has one stops Hassette at startup.** Delete each from `hassette.toml`, along with its environment variable, such as `HASSETTE__WEB_API__AUTH_TOKEN`: (#5396)
+  - `auth_token`, `token_file` and `session_ttl` under `[hassette.web_api]`.
+  - `token_file` under `[hassette.cli]`.
+
+#### Scripts and programs that use the CLI or the web API
+
+- **The `--token-file` flag is gone.** Run `hassette login` once on a computer you use, or set `HASSETTE__CLI__AUTH_TOKEN` to an API token for a script. `hassette login` won't run while that variable or `auth_token` under `[hassette.cli]` is set. (#5396)
+- **`POST /api/auth/session` takes `username` and `password` instead of `token`.** A program that sends its token in the `Authorization` header only needs a new token. (#5396)
+- **The `invalid_token` error code is gone.** A wrong username or password is `invalid_credentials`. (#5396)
+- **`AuthTokenWriteError` is removed from `hassette.exceptions`.** Remove any import of it. (#5396)
+
+### For App Authors: You Can Now Delete
+
+- **Code that reads `threshold` and `trend` sensors with `get_states_raw()` or a `RawStateChangeEvent` handler because the typed state was missing.** `self.states`, `self.api.get_states()` and typed handlers now include them. (#5422)
+- **A comment or rule that keeps `from __future__ import annotations` out of files with custom state classes.** Those classes now register with it. (#5417)
+
+### Signing In
+
+- The new **Account** page changes your password and creates, lists and revokes API tokens. Each token shows the day it was last used, and revoking one doesn't affect the others. See [Sign-in and API Tokens](https://hassette.readthedocs.io/en/stable/pages/web-ui/sign-in/). (#5396)
+- `hassette login` saves a login for a server, so later commands need no token. `hassette logout` removes it. (#5396)
+- `hassette account create` sets up the account without a browser, and `hassette account set-password` resets a forgotten password. Run both on the server. (#5396)
+- A browser stays logged in until 30 days pass without using it. Logging out ends its access at once, including any live connection. (#5396)
+- In the add-on, **Replace** on the **Account** page changes the add-on's token and gives the new one to the Home Assistant integration. Scripts that used the old one stop working. (#5396)
+
+### Bug Fixes
+
+- `threshold` and `trend` binary sensors, and any other entity whose `entity_id` attribute is a single ID, convert to their state class. Before, they could be missing from `self.states` and `self.api.get_states()`, and handlers typed with their state class could be skipped. `attributes.entity_id` is a one-item list for them. (#5422)
+- A custom state class registers when its file uses `from __future__ import annotations` or its `domain` annotation is quoted. Before, its entities came back as plain `BaseState` with no warning. If a state class of yours overrides `__pydantic_init_subclass__`, it must call `super()`, or its subclasses don't register. (#5417)
+- An app that declares `depends_on` gets an error that says to remove it. The old error linked to a feature request that was declined. (#5435)
+- The web API answers 422 instead of 500 when a request has a number too large for the database. (#5397)
+
+### Documentation
+
+- The [Upgrading page](https://hassette.readthedocs.io/en/stable/pages/operating/upgrading/) is grouped by release and covers only changes that need steps. (#5390)
+- The [Database](https://hassette.readthedocs.io/en/stable/pages/core-concepts/database/), Manage Apps and bus [Subscription Methods](https://hassette.readthedocs.io/en/stable/pages/core-concepts/bus/methods/) pages are shorter, without internals and notes about old versions. (#5389, #5392)
+- The [event filtering page](https://hassette.readthedocs.io/en/stable/pages/core-concepts/bus/filtering/) gives the topic for custom Home Assistant events: `hass.event.<event_type>`. A handler on the bare event name never runs for them. (#5430)
+- The [task bucket page](https://hassette.readthedocs.io/en/stable/pages/core-concepts/apps/task-bucket/) covers the default timeout of `run_sync()`, and says that `cancel_all()` and `run_on_loop_thread()` must be awaited. (#5406, #5410)
+- The [Python client page](https://hassette.readthedocs.io/en/stable/pages/web-ui/python-client/#routes-without-a-method) lists the API routes that exist only for the web UI and can change with it. (#5391)
+- The entity docs say how to reset declared entities in the add-on, where deleting `hassette-state.db` alone brings back the last backup's values. (#5407)
+
 ## [0.73.0](https://github.com/NodeJSmith/hassette/compare/v0.72.0...v0.73.0) (2026-12-31)
 
 Editing your apps no longer means restarting Hassette. **Reload changed** loads edited code, helpers and config, and restarts only the apps that use them. The web UI has been rebuilt to lead with what's wrong and what each app last did, and `hassette timeline` shows what happened around a moment. Several settings are gone, and Hassette won't start until you remove them from your config, so read the first group below before upgrading. The [Upgrading page](https://hassette.readthedocs.io/en/stable/pages/operating/upgrading/) has the full steps.

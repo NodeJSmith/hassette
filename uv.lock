@@ -900,7 +900,7 @@ wheels = [
 
 [[package]]
 name = "hassette"
-version = "0.73.0"
+version = "0.74.0"
 source = { editable = "." }
 default-groups = ["dev", "docs", "test"]
 dependencies = [
@@ -1063,7 +1063,7 @@ test = [
 
 [[package]]
 name = "hassette-client"
-version = "0.73.0"
+version = "0.74.0"
 source = { editable = "client" }
 dependencies = [
     { name = "aiohttp" },
@@ -1107,7 +1107,7 @@ requires-dist = [
 
 [[package]]
 name = "hassette-wire"
-version = "0.73.0"
+version = "0.74.0"
 source = { editable = "wire" }
 dependencies = [
     { name = "pydantic" },
