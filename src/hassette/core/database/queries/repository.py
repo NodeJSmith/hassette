@@ -456,8 +456,8 @@ class DatabaseRepository:
 
         Called by ``execution_pipeline.handle_fk_violation`` after a batch INSERT already
         failed with IntegrityError. Each record is inserted individually, so a rejected one
-        doesn't take the rest with it. One whose listener or job row is missing is reported through
-        ``registration_ids``; one that fails any other constraint is logged at ERROR.
+        doesn't take the rest with it. One dropped because its listener or job row is missing is
+        reported through ``registration_ids``; one dropped for any other integrity error is logged at ERROR.
         Runs as one ``submit()`` call on the DB write queue, avoiding N round-trips.
 
         Returns the records that were dropped; every other record was committed.
@@ -543,8 +543,9 @@ def is_fk_violation(exc: sqlite3.IntegrityError) -> bool:
 async def try_insert_execution_row(db: aiosqlite.Connection, record_params: dict) -> sqlite3.IntegrityError | None:
     """Try to INSERT one row into executions, returning the integrity error that means it must be dropped.
 
-    A record whose listener or job row is missing fails the foreign key. It can't be kept with a NULL there instead,
-    because the table's CHECK requires exactly one of the two. A record that fails any other constraint is dropped too.
+    A record whose listener or job row is missing fails the foreign key. It can't be kept by setting that id to NULL,
+    because the table's CHECK requires exactly one of ``listener_id`` and ``job_id``. A record that fails any other
+    constraint is dropped too.
     Once its transaction has committed, the caller passes each error to ``report_dropped_row``, which reports a
     missing row through ``registration_ids`` and logs any other error at ERROR.
 

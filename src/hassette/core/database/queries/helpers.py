@@ -29,7 +29,8 @@ SQL_STATUS_SKIPPED = "'skipped'"
 SQL_FAILED_STATUSES = f"({SQL_STATUS_ERROR}, {SQL_STATUS_TIMED_OUT})"
 """``IN`` list of ``executions.status`` values counted as failures.
 
-Wider than the ``failed`` summary column and ``show`` value, which are ``error`` alone; timeouts have their own.
+Wider than the ``failed`` column of the listener and job summaries and the timeline's ``failed`` show value, which are
+``error`` alone; timeouts have their own column and show value.
 """
 
 SQL_REFUSED_OUTCOMES = "('rejected', 'connection_lost', 'unresolved', 'not_sent')"

@@ -393,8 +393,8 @@ class TimelineQueriesMixin:
     ) -> FailureRepeatResponse | None:
         """Return one of the failures identical to ``execution_id``'s, as ``fold_failures`` groups them.
 
-        Counts up to now, whatever ``until`` the timeline was read with, so its total can exceed the folded row's
-        ``repeats``.
+        Counts up to now, even when the timeline was read with an ``until``, so the returned ``count`` can be higher
+        than the folded row's ``repeats.count``.
 
         Args:
             execution_id: Any one of them.
