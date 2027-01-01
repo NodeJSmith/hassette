@@ -7,61 +7,54 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [0.74.0](https://github.com/NodeJSmith/hassette/compare/v0.73.0...v0.74.0) (2027-01-01)
 
+You now sign in to Hassette with a username and password, and each script gets its own API token. The old shared token stops working, so everyone outside the Home Assistant add-on has a few steps to do. Hassette also won't start until you remove the old token settings from your config. The [Upgrading page](https://hassette.readthedocs.io/en/stable/pages/operating/upgrading/#account-instead-of-the-token) has the steps in order.
 
-### ⚠ BREAKING CHANGES
+### Breaking Changes
 
-* The generated web API token no longer works. You sign in to the web UI with an account, and give each script its own API token.
-    #### Signing in
-    - On the first start, create the account with the setup code hassette
-    prints to its log.
-    - Create an API token on the Account page for each script, and for the
-    Home Assistant integration when it asks to re-authenticate.
-    - In the Home Assistant add-on, the sidebar and a paired integration
-    keep working with no steps.
-    #### Removed settings, which now stop hassette at startup
-    - `auth_token`, `token_file` and `session_ttl` under
-    `[hassette.web_api]`, and their environment variables.
-    - `token_file` under `[hassette.cli]`, and the `--token-file` flag. Run
-    `hassette login`, or set `HASSETTE__CLI__AUTH_TOKEN` for a script.
-    #### API and Python changes
-    - `POST /api/auth/session` takes `username` and `password` instead of
-    `token`.
-    - The `invalid_token` error code is gone. A wrong username or password
-    is `invalid_credentials`.
-    - `AuthTokenWriteError` is removed from `hassette.exceptions`.
+#### Every install
 
-### Features
+- **The generated token in `.web_api_token` no longer works.** What to do depends on how you run Hassette: (#5396)
+  - **Home Assistant add-on:** nothing, unless your config has one of the settings below. The sidebar, an integration added from the Discovered card, and scripts that use the add-on's token keep working. To log in through the direct port, first create an account on the **Account** page, which you open from the sidebar.
+  - **Everywhere else:** start Hassette, open the web UI, and create the account with the setup code that Hassette prints to the terminal or container log. Then create an API token on the **Account** page for each script, and one for the Home Assistant integration when it asks to re-authenticate.
+- **Four settings are gone, and a config that still has one stops Hassette at startup.** Delete each from `hassette.toml`, along with its environment variable, such as `HASSETTE__WEB_API__AUTH_TOKEN`: (#5396)
+  - `auth_token`, `token_file` and `session_ttl` under `[hassette.web_api]`.
+  - `token_file` under `[hassette.cli]`.
 
-* sign in with an account instead of the shared web token ([#5396](https://github.com/NodeJSmith/hassette/issues/5396)) ([cffb958](https://github.com/NodeJSmith/hassette/commit/cffb958c2b34ca45b4d692588a465db9ae94621f))
+#### Scripts and programs that use the CLI or the web API
 
+- **The `--token-file` flag is gone.** Run `hassette login` once on a computer you use, or set `HASSETTE__CLI__AUTH_TOKEN` to an API token for a script. `hassette login` won't run while that variable or `auth_token` under `[hassette.cli]` is set. (#5396)
+- **`POST /api/auth/session` takes `username` and `password` instead of `token`.** A program that sends its token in the `Authorization` header only needs a new token. (#5396)
+- **The `invalid_token` error code is gone.** A wrong username or password is `invalid_credentials`. (#5396)
+- **`AuthTokenWriteError` is removed from `hassette.exceptions`.** Remove any import of it. (#5396)
+
+### For App Authors: You Can Now Delete
+
+- **Code that reads `threshold` and `trend` sensors with `get_states_raw()` or a `RawStateChangeEvent` handler because the typed state was missing.** `self.states`, `self.api.get_states()` and typed handlers now include them. (#5422)
+- **A comment or rule that keeps `from __future__ import annotations` out of files with custom state classes.** Those classes now register with it. (#5417)
+
+### Signing In
+
+- The new **Account** page changes your password and creates, lists and revokes API tokens. Each token shows the day it was last used, and revoking one doesn't affect the others. See [Sign-in and API Tokens](https://hassette.readthedocs.io/en/stable/pages/web-ui/sign-in/). (#5396)
+- `hassette login` saves a login for a server, so later commands need no token. `hassette logout` removes it. (#5396)
+- `hassette account create` sets up the account without a browser, and `hassette account set-password` resets a forgotten password. Run both on the server. (#5396)
+- A browser stays logged in until 30 days pass without using it. Logging out ends its access at once, including any live connection. (#5396)
+- In the add-on, **Replace** on the **Account** page changes the add-on's token and gives the new one to the Home Assistant integration. Scripts that used the old one stop working. (#5396)
 
 ### Bug Fixes
 
-* convert states whose entity_id attribute is a single string, like threshold and trend sensors ([#5422](https://github.com/NodeJSmith/hassette/issues/5422)) ([e9c03c6](https://github.com/NodeJSmith/hassette/commit/e9c03c67c24e9a09991fb93f28f5dd55f34e2e94))
-* register custom state classes defined under `from __future__ import annotations` ([#5417](https://github.com/NodeJSmith/hassette/issues/5417)) ([50f3273](https://github.com/NodeJSmith/hassette/commit/50f32730465fe1b692db9ed59fbd7d4cc5b92fb8))
-* tell users to remove depends_on from apps instead of linking a declined request ([#5435](https://github.com/NodeJSmith/hassette/issues/5435)) ([4bf348b](https://github.com/NodeJSmith/hassette/commit/4bf348b30196295b091aa6bbd60f6e2e06c1dece))
-* **web:** answer integers too large for SQLite with a 422 instead of a 500 ([#5397](https://github.com/NodeJSmith/hassette/issues/5397)) ([43d25fb](https://github.com/NodeJSmith/hassette/commit/43d25fbb1a01c63094bac59441dd7374e4ab52a2))
-
-
-### Refactoring
-
-* remove database conditions and fallbacks that never take effect ([#5411](https://github.com/NodeJSmith/hassette/issues/5411)) ([880dab5](https://github.com/NodeJSmith/hassette/commit/880dab5724d5c5e98400e03c968c8b6ff1e3be75))
-* reuse existing registry and listener lookups in app_lifecycle ([#5405](https://github.com/NodeJSmith/hassette/issues/5405)) ([64563a7](https://github.com/NodeJSmith/hassette/commit/64563a79590bffe2e1c2d29880b6c46d13263f26))
-* stop logging a duplicate warning for invalid state input ([#5379](https://github.com/NodeJSmith/hassette/issues/5379)) ([587c37b](https://github.com/NodeJSmith/hassette/commit/587c37bd88928211d423f4ee12a078d4401e43b2))
-
+- `threshold` and `trend` binary sensors, and any other entity whose `entity_id` attribute is a single ID, convert to their state class. Before, they could be missing from `self.states` and `self.api.get_states()`, and handlers typed with their state class could be skipped. `attributes.entity_id` is a one-item list for them. (#5422)
+- A custom state class registers when its file uses `from __future__ import annotations` or its `domain` annotation is quoted. Before, its entities came back as plain `BaseState` with no warning. If a state class of yours overrides `__pydantic_init_subclass__`, it must call `super()`, or its subclasses don't register. (#5417)
+- An app that declares `depends_on` gets an error that says to remove it. The old error linked to a feature request that was declined. (#5435)
+- The web API answers 422 instead of 500 when a request has a number too large for the database. (#5397)
 
 ### Documentation
 
-* correct run_sync timeout and task ownership on the task bucket page ([#5406](https://github.com/NodeJSmith/hassette/issues/5406)) ([072cf83](https://github.com/NodeJSmith/hassette/commit/072cf8345a0e7011522906b979c3d52824b637e9))
-* correct what deleting hassette-state.db does in the add-on ([#5407](https://github.com/NodeJSmith/hassette/issues/5407)) ([448e4a8](https://github.com/NodeJSmith/hassette/commit/448e4a8390c16b476eef98686caf0c3f1fee6add))
-* correct where autostart-off apps and blocking calls appear in the web UI ([#5403](https://github.com/NodeJSmith/hassette/issues/5403)) ([8fbeb4d](https://github.com/NodeJSmith/hassette/commit/8fbeb4df310d2dabf42815dd460bbe8e1bad688a))
-* cut internals, rare cases and old-version notes from the docs ([#5389](https://github.com/NodeJSmith/hassette/issues/5389)) ([48c4900](https://github.com/NodeJSmith/hassette/commit/48c4900445416180107a6409246744975effda94))
-* give the topic format for custom Home Assistant events ([#5430](https://github.com/NodeJSmith/hassette/issues/5430)) ([9a2cfa5](https://github.com/NodeJSmith/hassette/commit/9a2cfa515246cff1314a9e051c815d063070b577))
-* group the Upgrading page by release and keep only what needs steps ([#5390](https://github.com/NodeJSmith/hassette/issues/5390)) ([420ce83](https://github.com/NodeJSmith/hassette/commit/420ce837aafeaecf2519ff44e0448c6575244eac))
-* say AppHandler.get() and all() return live app instances, not only running ones ([#5388](https://github.com/NodeJSmith/hassette/issues/5388)) ([4baea6f](https://github.com/NodeJSmith/hassette/commit/4baea6fdb1cd888325e6da051f9020a4aae9291d))
-* say that cancel_all() and run_on_loop_thread() must be awaited ([#5410](https://github.com/NodeJSmith/hassette/issues/5410)) ([cd0ecee](https://github.com/NodeJSmith/hassette/commit/cd0ecee3b4cab8d6c1b43c9a3abe9edb9af57cb3))
-* say which API routes and wire models exist only for the web UI ([#5391](https://github.com/NodeJSmith/hassette/issues/5391)) ([f7bae38](https://github.com/NodeJSmith/hassette/commit/f7bae3867a895f8aa1aa2d214a342d989f20f0b2))
-* shorten the bus Subscription Methods page ([#5392](https://github.com/NodeJSmith/hassette/issues/5392)) ([03bfef1](https://github.com/NodeJSmith/hassette/commit/03bfef1162208a19169af4973b7093ccecf9a89f))
+- The [Upgrading page](https://hassette.readthedocs.io/en/stable/pages/operating/upgrading/) is grouped by release and covers only changes that need steps. (#5390)
+- The [Database](https://hassette.readthedocs.io/en/stable/pages/core-concepts/database/), Manage Apps and bus [Subscription Methods](https://hassette.readthedocs.io/en/stable/pages/core-concepts/bus/methods/) pages are shorter, without internals and notes about old versions. (#5389, #5392)
+- The [event filtering page](https://hassette.readthedocs.io/en/stable/pages/core-concepts/bus/filtering/) gives the topic for custom Home Assistant events: `hass.event.<event_type>`. A handler on the bare event name never runs for them. (#5430)
+- The [task bucket page](https://hassette.readthedocs.io/en/stable/pages/core-concepts/apps/task-bucket/) covers the default timeout of `run_sync()`, and says that `cancel_all()` and `run_on_loop_thread()` must be awaited. (#5406, #5410)
+- The [Python client page](https://hassette.readthedocs.io/en/stable/pages/web-ui/python-client/#routes-without-a-method) lists the API routes that exist only for the web UI and can change with it. (#5391)
+- The entity docs say how to reset declared entities in the add-on, where deleting `hassette-state.db` alone brings back the last backup's values. (#5407)
 
 ## [0.73.0](https://github.com/NodeJSmith/hassette/compare/v0.72.0...v0.73.0) (2026-12-31)
 
