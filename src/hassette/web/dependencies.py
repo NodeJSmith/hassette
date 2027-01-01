@@ -24,10 +24,18 @@ VALID_LOG_LEVEL_NAMES: frozenset[str] = frozenset(LOG_LEVELS)
 MAX_APP_KEY_LENGTH = 128
 VALID_APP_KEY = re.compile(rf"^[a-zA-Z_][a-zA-Z0-9_.]{{0,{MAX_APP_KEY_LENGTH - 1}}}$")
 
+SQLITE_MIN_INTEGER = -(2**63)
+SQLITE_MAX_INTEGER = 2**63 - 1
+"""SQLite's largest integer. Binding a larger one raises ``OverflowError``, so an integer parameter that reaches a
+query, and has no tighter cap of its own, uses it as its ``le=``."""
+
 # Shared query/path parameter annotations — annotate route parameters with these instead of
 # repeating the `Query(...)`/`Path(...)` call in every signature.
 AppKeyPath = Annotated[str, Path(description="Use `__hassette__` to query framework-internal actor telemetry.")]
 """App key path parameter; also accepts the framework-internal ``__hassette__`` actor."""
+RowIdPath = Annotated[int, Path(ge=SQLITE_MIN_INTEGER, le=SQLITE_MAX_INTEGER)]
+"""Database row id path parameter, such as a listener's or job's. An id no row has, negative ones included, answers
+empty; only one SQLite can't hold is refused."""
 InstanceNameQuery = Annotated[
     str | None, Query(description="App instance name. Omit for every instance of the app. Needs an app_key.")
 ]

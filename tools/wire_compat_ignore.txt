@@ -654,3 +654,12 @@ PUT /api/apps/{app_key}/instances/{instance_name}/debug: removed the `telemetry_
 PUT /api/apps/{app_key}/instances/{instance_name}/debug: removed the `telemetry_unavailable` enum value from the `code` response property for the response status `422`
 PUT /api/logs/level removed the `telemetry_unavailable` enum value from the `code` response property for the response status `422`
 PUT /api/logs/level: removed the `telemetry_unavailable` enum value from the `code` response property for the response status `422`
+
+# #5394: row id path parameters are bounded to the integers SQLite can hold. Not a real break: an id outside them
+# answered a 500.
+GET /api/telemetry/job/{job_id}/executions for the `path` request parameter `job_id`, the max was set to `9223372036854775808.00`
+GET /api/telemetry/job/{job_id}/executions for the `path` request parameter `job_id`, the min was set to `-9223372036854775808.00`
+GET /api/telemetry/listener/{listener_id}/executions for the `path` request parameter `listener_id`, the max was set to `9223372036854775808.00`
+GET /api/telemetry/listener/{listener_id}/executions for the `path` request parameter `listener_id`, the min was set to `-9223372036854775808.00`
+GET /api/telemetry/listener/{listener_id}/misses for the `path` request parameter `listener_id`, the max was set to `9223372036854775808.00`
+GET /api/telemetry/listener/{listener_id}/misses for the `path` request parameter `listener_id`, the min was set to `-9223372036854775808.00`

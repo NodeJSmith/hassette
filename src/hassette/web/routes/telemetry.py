@@ -52,6 +52,7 @@ from hassette.web.dependencies import (
     HassetteDep,
     InstanceNameQuery,
     LimitQuery,
+    RowIdPath,
     RuntimeDep,
     SchedulerDep,
     SinceQuery,
@@ -275,7 +276,7 @@ async def list_executions(
     responses=problem_responses(ProblemCode.DATABASE_UNAVAILABLE),
 )
 async def listener_executions(
-    listener_id: int,
+    listener_id: RowIdPath,
     telemetry: TelemetryDep,
     limit: LimitQuery = DEFAULT_QUERY_LIMIT,
     since: SinceQuery = None,
@@ -290,7 +291,7 @@ async def listener_executions(
     responses=problem_responses(ProblemCode.DATABASE_UNAVAILABLE),
 )
 async def listener_misses(
-    listener_id: int,
+    listener_id: RowIdPath,
     telemetry: TelemetryDep,
     limit: LimitQuery = DEFAULT_QUERY_LIMIT,
     since: SinceQuery = None,
@@ -305,7 +306,7 @@ async def listener_misses(
     responses=problem_responses(ProblemCode.DATABASE_UNAVAILABLE),
 )
 async def job_executions(
-    job_id: int,
+    job_id: RowIdPath,
     telemetry: TelemetryDep,
     limit: LimitQuery = DEFAULT_QUERY_LIMIT,
     since: SinceQuery = None,
