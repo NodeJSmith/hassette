@@ -82,7 +82,7 @@ The call runs on Hassette's dedicated sync-handler thread pool, not Python's def
 
     ### Running on the Loop Thread
 
-    `run_on_loop_thread(fn, *args, **kwargs)` runs a synchronous function on the main event loop thread. Loop-affine code that must not run in a worker thread belongs here.
+    `run_on_loop_thread(fn, *args, **kwargs)` runs a synchronous function on the main event loop thread. It is a coroutine: awaiting it runs the function and returns the function's result. Loop-affine code that must not run in a worker thread belongs here.
 
     ### Creating Tasks on the Loop
 
@@ -135,7 +135,7 @@ An error handler can miss a failure that happens during shutdown. If a handler o
 
 Apps rarely need these directly — shutdown calls them automatically. `pending_tasks()` returns a
 list of the bucket's tasks that are still running; `pending_task_names()` returns a synchronous, sorted
-snapshot of their names, safe to call without awaiting anything. `cancel_all()` cancels every
+snapshot of their names, safe to call without awaiting anything. `await self.task_bucket.cancel_all()` cancels every
 tracked task and returns a tuple of the names still pending after the bounded wait described above
 — an empty tuple means every task finished. `cancel_all_sync()` is the fire-and-forget variant for
 sync contexts. Custom
