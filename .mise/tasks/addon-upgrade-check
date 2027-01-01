@@ -1,0 +1,3 @@
+#!/usr/bin/env bash
+#MISE description="Upgrade the released add-on to a new image under a real Supervisor, and check what users rely on"
+exec uv run python scripts/addon_upgrade_check.py "$@"

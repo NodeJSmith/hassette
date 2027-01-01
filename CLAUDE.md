@@ -119,6 +119,7 @@ class MyApp(App[MyConfig]):
 ## Before Shipping
 
 - **Core changes** (`src/hassette/core/`, `src/hassette/resources/`, `src/hassette/types/enums.py`): the local gate is the unit/integration suite, lint + pyright, and the schema-freshness check. CI runs `nox -s system_with_coverage` and `nox -s e2e` on every push, so don't run those locally unless you're debugging (`uv run nox -s system` needs Docker).
+- **Add-on changes** (`docker/addon/`, `scripts/docker_start.sh`, web sign-in and tokens, owned-state snapshots, or `hassette/config.yaml` in the `hassette-addon` repo): before the release that ships them, run `mise run addon-upgrade-check`. It upgrades the released add-on to this checkout under a real Supervisor. For a `config.yaml` change that isn't on `hassette-addon`'s `main` yet, commit it and pass `--addon-repo <checkout>`.
 - **Docs changes** (`docs/pages/`): run `uv run nox -s docs_snippets` if you touched a snippet, and run `doc-persona-review` and `doc-accuracy-review` on the touched pages. See `.claude/rules/doc-rules.md`.
 - **UI changes**: use the demo stack (`mise run demo`) for visual QA, and capture screenshots only via `scripts/capture_screenshots.py`, never raw Playwright. Host PR screenshots with `tools/frontend/attach_pr_screenshots.py`. Details in `.claude/rules/demo-and-screenshots.md`.
 
