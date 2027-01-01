@@ -1,7 +1,7 @@
 # Design: Username/password login and API tokens
 
 **Date:** 2026-12-31
-**Status:** ratified
+**Status:** built
 **Mode:** sketch
 **Issues:** #4682, #4012, #3992
 **Prior art:** design/research/2026-12-31-login-and-api-tokens/prior-art.md
@@ -447,7 +447,7 @@ Ruled out: tables in `hassette.db`, which breaks the rule above.
 
 - [x] Implementation and tests committed
 - [x] Docs
-- [ ] Ship-time challenge
+- [x] Ship-time challenge
 
 **Calls made during the build:**
 
