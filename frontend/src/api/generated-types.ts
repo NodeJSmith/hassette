@@ -2345,6 +2345,8 @@ export interface components {
         /**
          * DiagnosticsHistoryResponse
          * @description What happened to Hassette in the requested range. Every list is newest first.
+         *
+         *     Served by ``GET /api/diagnostics/history``. Exists only for the web UI and may change with it.
          */
         DiagnosticsHistoryResponse: {
             /**
@@ -2402,6 +2404,8 @@ export interface components {
         /**
          * EntityHistoryResponse
          * @description An entity's states around a moment, read from Home Assistant when asked.
+         *
+         *     Served by ``GET /api/entities/{entity_id}/history``. Exists only for the web UI and may change with it.
          */
         EntityHistoryResponse: {
             /** Entity Id */
@@ -2434,6 +2438,8 @@ export interface components {
         /**
          * EntityNamesResponse
          * @description Response for ``GET /api/entities/names``: what Home Assistant calls each entity.
+         *
+         *     Exists only for the web UI and may change with it.
          */
         EntityNamesResponse: {
             /**
@@ -2667,6 +2673,8 @@ export interface components {
         /**
          * FailureRepeatResponse
          * @description One of the identical failures a run belongs to.
+         *
+         *     Served by ``GET /api/executions/{execution_id}/repeats``. Exists only for the web UI and may change with it.
          */
         FailureRepeatResponse: {
             entry: components["schemas"]["TimelineRun"];
@@ -3320,6 +3328,8 @@ export interface components {
         /**
          * LogCounts
          * @description Log record counts by every dimension a log view filters on, served by ``GET /api/logs/counts``.
+         *
+         *     Exists only for the web UI and may change with it.
          */
         LogCounts: {
             /**
@@ -3426,6 +3436,8 @@ export interface components {
         /**
          * LogPage
          * @description One page of log records, served by ``GET /api/logs``.
+         *
+         *     Exists only for the web UI and may change with it; ``GET /api/logs/recent`` is the route for other programs.
          */
         LogPage: {
             /** Entries */
@@ -3754,6 +3766,8 @@ export interface components {
         /**
          * SessionRequest
          * @description Request body for ``POST /api/auth/session``: exchanges a bearer token for a session cookie.
+         *
+         *     Exists only for the web UI and may change with it; other programs send the token on every request.
          */
         SessionRequest: {
             /**
@@ -3770,6 +3784,8 @@ export interface components {
          *
          *     The session cookie arrives in the ``Set-Cookie`` response header; this body only confirms
          *     success.
+         *
+         *     Exists only for the web UI and may change with it.
          */
         SessionResponse: {
             /**
@@ -4083,7 +4099,9 @@ export interface components {
         };
         /**
          * TimelineCountsResponse
-         * @description Per-handler totals for the timeline's filters.
+         * @description Per-handler totals for the timeline's filters, served by ``GET /api/timeline/counts``.
+         *
+         *     Exists only for the web UI and may change with it.
          */
         TimelineCountsResponse: {
             /** Handlers */
