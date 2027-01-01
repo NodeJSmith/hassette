@@ -356,11 +356,11 @@ class Resource(LifecycleMixin, metaclass=FinalMeta):
         if not self.depends_on:
             return
 
-        # App-level depends_on is not yet supported (#581).
+        # Dependencies are looked up among hassette.children, which doesn't include apps.
         if self.role == ResourceRole.APP:
             raise RuntimeError(
-                f"{self.class_name} declares depends_on but App-level depends_on "
-                f"is not yet supported. See https://github.com/NodeJSmith/hassette/issues/581"
+                f"{self.class_name} declares depends_on, but apps can't use it: "
+                "depends_on only orders Hassette's own services. Remove it from the app."
             )
 
         # Deduplicates by instance identity (id), not by type — necessary because

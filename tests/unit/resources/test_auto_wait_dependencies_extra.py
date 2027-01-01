@@ -4,7 +4,7 @@ Most branches of _auto_wait_dependencies() are covered by
 tests/unit/test_resource_depends_on.py. This file closes the two branches that file
 does not exercise:
 
-- App-level depends_on raises RuntimeError (not yet supported, see issue #581)
+- depends_on declared on an app raises RuntimeError (it only orders Hassette's own services)
 - Dedup-by-instance-identity: a single child instance satisfying two declared dep types
   is only waited on once, not twice
 """
@@ -55,11 +55,11 @@ class ResourceWithDepAB(Resource):
 
 
 async def test_app_role_with_depends_on_raises_runtime_error() -> None:
-    """App-level depends_on is not yet supported — raises with an actionable message."""
+    """An app that declares depends_on raises, and the message says to remove it."""
     hassette = make_mock_hassette(sealed=False)
     resource = AppLikeResource(hassette=hassette)
 
-    with pytest.raises(RuntimeError, match="App-level depends_on is not yet supported"):
+    with pytest.raises(RuntimeError, match=r"apps can't use it: .* Remove it from the app"):
         await resource._auto_wait_dependencies()
 
 
