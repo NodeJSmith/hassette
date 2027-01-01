@@ -375,12 +375,24 @@ async def handle_crash(resource: LifecycleMixin, exception: Exception) -> None:
     """Transition the resource to CRASHED and emit a status event. Never reports the failure, and never raises.
 
     The caller reports the crash first, as with ``handle_failed()``. A status event that fails to build or send is
-    reported by ``send_failure_status()`` as a failure of its own.
+    reported by ``send_failure_status()`` as a failure of its own. A crash arriving on a resource that already
+    reached a terminal status changes nothing (it doesn't un-stop it) and is logged at DEBUG.
 
     Args:
         resource: The resource that crashed.
         exception: The exception that caused the crash, carried on the status event.
     """
+    if resource.status in TERMINAL_STATUSES:
+        # A serve() that outlived its shutdown bound can still raise after the service is STOPPED.
+        resource.lifecycle_logger.debug(
+            "%s already terminal (%s); not marking CRASHED: %s",
+            resource.unique_name,
+            resource.status,
+            failure_type_name(exception),
+            stacklevel=2,
+        )
+        return
+
     if resource.status == ResourceStatus.CRASHED:
         resource.lifecycle_logger.debug("%s already in crashed state", resource.unique_name, stacklevel=2)
         return
