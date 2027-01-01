@@ -1,7 +1,7 @@
 """Unit tests for how ``WebAuth`` ends access."""
 
 import asyncio
-from collections.abc import Awaitable, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable
 from pathlib import Path
 
 import pytest
@@ -13,7 +13,7 @@ from tests.support.web_auth import TEST_PASSWORD, open_web_auth, start_session
 
 
 @pytest.fixture
-async def auth(tmp_path: Path):
+async def auth(tmp_path: Path) -> AsyncIterator[WebAuth]:
     opened = await open_web_auth(tmp_path)
     yield opened
     await opened.store.close()

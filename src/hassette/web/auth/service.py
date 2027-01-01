@@ -7,6 +7,7 @@ from hassette_wire import ProblemCode
 from starlette.datastructures import State
 
 from hassette.exceptions.storage import AuthStoreUnavailableError
+from hassette.utils.async_utils import finish_even_if_cancelled
 from hassette.web.auth.addon import AddonPairing
 from hassette.web.auth.connections import LiveConnections
 from hassette.web.auth.passwords import PasswordGate
@@ -23,6 +24,9 @@ class WebAuth:
     """Everything the web API's sign-in needs: the store, and what lives only as long as the process.
 
     ``WebApiService`` owns it, and ``create_fastapi_app()`` puts it on the app's state for the gate and the routes.
+
+    Ending access saves the change and closes the live connections as one piece of work that finishes even if the
+    request is cancelled, because nothing checks an open connection's credential again.
     """
 
     store: AuthStore
@@ -116,8 +120,12 @@ class WebAuth:
 
     async def sign_out(self, session: Credential) -> None:
         """End a session and close the connections it opened."""
-        await self.store.end_session(session)
-        self.connections.close_credential(session)
+
+        async def run() -> None:
+            await self.store.end_session(session)
+            self.connections.close_credential(session)
+
+        await finish_even_if_cancelled(run())
 
     async def change_password(
         self, new_password: str, *, current_password: str | None, session: Credential | None, trusted: bool
@@ -140,17 +148,27 @@ class WebAuth:
         if not trusted and not await self.passwords.check(current_password or "", account.password_hash):
             raise wrong_password
         new_hash = await self.passwords.hash(new_password)
-        if not await self.store.change_password(account.password_hash, new_hash, keep=session):
+
+        async def run() -> bool:
+            changed = await self.store.change_password(account.password_hash, new_hash, keep=session)
+            if changed:
+                self.connections.close_sessions(keep=session)
+                LOGGER.info("Changed the account's password")
+            return changed
+
+        if not await finish_even_if_cancelled(run()):
             raise wrong_password  # someone else changed it while this one was being checked
-        self.connections.close_sessions(keep=session)
-        LOGGER.info("Changed the account's password")
 
     async def revoke_token(self, token: Credential) -> bool:
         """Revoke an API token and close the connections it opened; ``False`` when it doesn't exist."""
-        revoked = await self.store.revoke_token(token.id)
-        if revoked:
-            self.connections.close_credential(token)
-        return revoked
+
+        async def run() -> bool:
+            revoked = await self.store.revoke_token(token.id)
+            if revoked:
+                self.connections.close_credential(token)
+            return revoked
+
+        return await finish_even_if_cancelled(run())
 
     async def notice_password_reset(self) -> None:
         """Act on a password reset from the command line since the last call.
