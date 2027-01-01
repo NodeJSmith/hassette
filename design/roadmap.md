@@ -3,7 +3,7 @@
 The single place that says what's being worked on, what's next, and what order actually
 matters. Update it when an initiative changes column — not per issue.
 
-Last reviewed: 2026-12-28
+Last reviewed: 2027-01-01
 
 ## How the pieces fit
 
@@ -47,14 +47,11 @@ milestone that turned out not to be needed out of it, then close the milestone.
 
 ## Now
 
-**Web UI redesign** (milestone *Web UI Redesign*). Every page gets an approved mock-up before any is
-built (#5251), so the shared pieces fit all of them. Then the build: Apps first, because it's smaller
-and creates the shared pieces, then App Detail, then the sidebar and status bar, then the other four
-pages. Direction: `design/context.md`.
-
-*App Reload Without Restart* is all on `main` and is being tried in a downstream app before it's
-released. If the trial finds a problem, fixing it comes first. Once the release is out, close that
-milestone.
+**UI problem messages** (milestone *UI Problem Messages*). Warnings and errors in the web UI get one
+shared component and one set of rules for where they show. The script-load bug (#5423) can go any time.
+The component (#5424) comes before the rest, and how failed actions show (#5427) needs an approved
+mock-up first. Dismissing the site-wide banner waits for the issues registry (#2806), in *DB as Source of
+Truth*.
 
 ## Next
 
@@ -71,7 +68,7 @@ Ordered. Only the first row is committed to start next; the rest can swap.
 | **HACS webhooks & templates** | pool: #594, #46 (`epic:hacs`) | Webhooks (#594), `@template` (#46), HACS default store. Unblocked: app-declared entities (#3993) shipped 2026-11-24 |
 | **DB as source of truth** | *DB as Source of Truth* | Design: `design/specs/132-db-source-of-truth/design.md`. #2695 lands first; the tail (WS invalidations, snapshot mode) is frontend-heavy. Makes the seed scripts servable to the UI |
 | **v1.0 release** | pool: `release:v1.0.0` | Tag after every remaining planned breaking change |
-| **Leftover frontend issues** | pool: `area:ui`, tracker #1427 | Many were written for the look the redesign replaces. As each redesigned page ships, close the ones it settles. Rescope what's left into a milestone if it's worth promoting. Individual UI *bugs* can still come in as interrupts |
+| **Leftover frontend issues** | pool: `area:ui`, tracker #1427 | Many were written for the look the redesign replaced. Close the ones it settled. Rescope what's left into a milestone if it's worth promoting. Individual UI *bugs* can still come in as interrupts |
 | **Feature ideas** | unlabeled `type:enhancement` | The icebox. Promote an idea by making it an initiative, not by starting it |
 
 ## Dependency chains
@@ -85,14 +82,8 @@ all breaking changes ──> v1.0 tag
 #2992, #1446, #2991 job timing, #2555 apps cleanup ──> #2993 apps from DB ──> #2996 snapshot mode
 #1446 projector ──> #2890 mixed-instance scenario ──> #2996 snapshot mode
 #2989 seed anchor ──> #2996 snapshot mode
-#5251 design every page ──> #5232 Apps page
-#4084 timeline, #5233 App Detail data, #5232 Apps page ──> #5234 App Detail ──> #5235 sidebar and status bar
-#5251 design every page, #5232 Apps page ──> #5236 remaining pages
-#5264 Logs data ──> #5265 Logs page
-#3280 counter registry ──> #5267 counters by time range ──> #5269 Diagnostics page
-#4084 timeline ──> #5268 Diagnostics data ──> #5269 Diagnostics page
 #5267 counters by time range ──> #2994 status from DB
-#5271 setting sources, #2638 rejected reload, #4524 restart-only settings ──> #5272 Config page
+#5424 shared alert ──> #5425 one banner, #5426 load errors, #5427 failed actions, #1118 accessibility checks
 ```
 
 Remove a chain once every step on it has closed.
