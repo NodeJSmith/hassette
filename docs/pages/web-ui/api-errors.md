@@ -50,9 +50,9 @@ These codes come from specific endpoints. Each endpoint lists the ones it can re
 | `account_exists` | 409 | The server already has its account. |
 | `no_account` | 409 | The server has no account yet. |
 | `api_token_not_allowed` | 403 | An API token can't manage the account or other tokens. Use the web UI. |
-| `api_token_not_found` | 404 | No API token has this id. |
+| `api_token_not_found` | 404 | There is no such API token. |
 | `addon_token_not_revocable` | 409 | The Home Assistant add-on's own token can be replaced, but not revoked. |
-| `addon_announce_failed` | 502 | Home Assistant didn't accept the add-on's new token, so the old one still works. |
+| `addon_announce_failed` | 502 | Home Assistant didn't confirm the add-on's new token, so the old one still works. |
 | `job_not_registered` | 409 | The scheduled job has no live registration (never registered, or removed since the caller saw it), the app that owns it is stopping, or its scheduler isn't running. |
 | `instance_not_running` | 409 | A button press or switch command targets an app instance that exists but isn't running. |
 | `entity_not_declared` | 409 | A button press or switch command names a key the running instance doesn't declare on that platform. |

@@ -31,15 +31,7 @@ ANNOUNCE_TIMEOUT = aiohttp.ClientTimeout(total=10)
 
 
 class AnnounceError(Exception):
-    """Supervisor didn't confirm an announcement.
-
-    Attributes:
-        refused: Whether Supervisor certainly doesn't have it. ``False`` when it may, as after a timeout.
-    """
-
-    def __init__(self, message: str, *, refused: bool) -> None:
-        super().__init__(message)
-        self.refused = refused
+    """Supervisor didn't confirm an announcement. It may have stored it all the same, as after a timeout."""
 
 
 class AddonPairing:
@@ -104,7 +96,7 @@ class AddonPairing:
         """Give Home Assistant a new token, then drop the old one and close the connections it opened.
 
         Raises:
-            WebApiError: ``addon_announce_failed``; Supervisor didn't accept the new token, and the old one still works.
+            WebApiError: ``addon_announce_failed``; Supervisor didn't confirm the new token. The old one still works.
             AuthStoreUnavailableError: The auth store failed. The old token still works.
         """
         await finish_even_if_cancelled(self.run_replacement())
@@ -117,24 +109,24 @@ class AddonPairing:
             try:
                 await self.announce(new)
             except AnnounceError as exc:
-                LOGGER.warning("Kept the add-on's token, because Supervisor didn't accept a new one: %s", exc)
-                await self.undo_replacement(old, refused=exc.refused)
+                LOGGER.warning("Kept the add-on's token, because Supervisor didn't confirm a new one: %s", exc)
+                await self.undo_replacement(old)
                 raise WebApiError(
                     ProblemCode.ADDON_ANNOUNCE_FAILED,
-                    "Home Assistant didn't accept the new token, so the old one still works. Try again later.",
+                    "Home Assistant didn't confirm the new token, so the old one still works. Try again later.",
                 ) from exc
             await self.store.finish_addon_replacement()
             if old is not None:
                 self.connections.close_credential(Credential("token", old.id))
         LOGGER.info("Replaced the add-on's token and announced the new one to Home Assistant")
 
-    async def undo_replacement(self, old: AddonToken | None, *, refused: bool) -> None:
+    async def undo_replacement(self, old: AddonToken | None) -> None:
         """Go back to the old token after a replacement that Supervisor didn't confirm.
 
-        When Supervisor may have passed the replacement on, the old token is announced again before the replacement is
-        dropped. If that fails too, both keep working until a later announcement gets through.
+        Supervisor may have the replacement, from this attempt or an earlier one, so the old token is announced again
+        before the replacement is dropped. If that fails too, both keep working until a later announcement gets through.
         """
-        if not refused and old is not None:
+        if old is not None:
             try:
                 await self.announce(old)
             except AnnounceError as exc:
@@ -169,12 +161,9 @@ class AddonPairing:
                     return
                 body = (await response.text(errors="replace"))[:500]
                 status = response.status
-        except aiohttp.ClientConnectorError as exc:
-            raise AnnounceError(str(exc), refused=True) from exc
         except (aiohttp.ClientError, TimeoutError) as exc:
-            raise AnnounceError(str(exc) or type(exc).__name__, refused=False) from exc
-        # A 4xx is a refusal. After a 5xx, Supervisor may already have stored it.
-        raise AnnounceError(f"HTTP {status}: {body}", refused=status < 500)
+            raise AnnounceError(str(exc) or type(exc).__name__) from exc
+        raise AnnounceError(f"HTTP {status}: {body}")
 
 
 def read_token_file(path: Path) -> str | None:

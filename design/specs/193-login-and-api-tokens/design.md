@@ -456,7 +456,7 @@ Ruled out: tables in `hassette.db`, which breaks the rule above.
 - After tracking a new WebSocket connection, the route checks again that its credential still exists, because a revoke landing between the handshake and the tracking would find nothing to close.
 - The server watches for a password reset in a background task every 3 seconds, not a scheduled job, because each run of a job is recorded in `hassette.db`.
 - If anything fails after the auth store opens at startup, including taking over the add-on's old token file, the store is closed again. An open store without that token would answer the paired integration with a 401, which makes it stop.
-- When Supervisor's answer to a replaced add-on token is unclear (a 5xx or a timeout), hassette announces the old token again before dropping the new one. If that fails too, both work until a later announcement gets through.
+- When Supervisor doesn't confirm a replaced add-on token, hassette announces the old token again before dropping the new one. If that fails too, both work until a later announcement gets through, and pressing Replace again announces the same new token.
 - The add-on token can be revoked like any other when the database is used outside the add-on, where nothing pairs with it.
 - With `auth_enabled = false`, everyone counts as a trusted proxy does: no setup code, and no current password to change it.
 - Wrong setup codes have no guess limit: it is 128 random bits.

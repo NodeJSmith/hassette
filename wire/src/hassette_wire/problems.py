@@ -75,13 +75,13 @@ class ProblemCode(StrEnum):
     """403: an API token can't manage the account or other tokens."""
 
     API_TOKEN_NOT_FOUND = "api_token_not_found"  # noqa: S105 - an error code, not a credential
-    """404: no API token has this id."""
+    """404: there is no such API token."""
 
     ADDON_TOKEN_NOT_REVOCABLE = "addon_token_not_revocable"  # noqa: S105 - an error code, not a credential
     """409: the token the add-on pairs with Home Assistant with can be replaced, but not revoked."""
 
     ADDON_ANNOUNCE_FAILED = "addon_announce_failed"
-    """502: Home Assistant's Supervisor didn't accept the new add-on token, so the old one still works."""
+    """502: Home Assistant's Supervisor didn't confirm the new add-on token, so the old one still works."""
 
     AUTH_STORE_UNAVAILABLE = "auth_store_unavailable"
     """503: the account database can't be used, so no sign-in, session or API token is accepted. Hassette's log names

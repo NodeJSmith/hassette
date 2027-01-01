@@ -113,9 +113,9 @@ CODE_DESCRIPTIONS: Mapping[ProblemCode, str] = {
     ProblemCode.ACCOUNT_EXISTS: "the server already has its account",
     ProblemCode.NO_ACCOUNT: "the server has no account yet",
     ProblemCode.API_TOKEN_NOT_ALLOWED: "an API token can't manage the account or other tokens",
-    ProblemCode.API_TOKEN_NOT_FOUND: "no API token has this id",
+    ProblemCode.API_TOKEN_NOT_FOUND: "there is no such API token",
     ProblemCode.ADDON_TOKEN_NOT_REVOCABLE: "the add-on's own token can be replaced, but not revoked",
-    ProblemCode.ADDON_ANNOUNCE_FAILED: "Supervisor didn't accept the new add-on token, so the old one still works",
+    ProblemCode.ADDON_ANNOUNCE_FAILED: "Supervisor didn't confirm the new add-on token, so the old one still works",
     ProblemCode.JOB_NOT_REGISTERED: (
         "the job has no live registration, its app is stopping, or its scheduler isn't running"
     ),

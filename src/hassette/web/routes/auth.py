@@ -19,10 +19,15 @@ from hassette_wire import (
 from hassette.web.auth import is_trusted_caller
 from hassette.web.auth.addon import AddonPairing
 from hassette.web.auth.service import WebAuth
-from hassette.web.auth.session import SESSION_COOKIE_NAME, clear_session_cookie, set_session_cookie
+from hassette.web.auth.session import (
+    SESSION_COOKIE_NAME,
+    clear_session_cookie,
+    extract_bearer_token,
+    set_session_cookie,
+)
 from hassette.web.auth.store import ApiToken, Credential
 from hassette.web.auth.trusted_proxies import get_trusted_proxies
-from hassette.web.dependencies import AccountManagerDep, AuthDep, AuthOutcomeDep
+from hassette.web.dependencies import AccountManagerDep, AuthDep
 from hassette.web.errors import WebApiError, problem_responses
 
 MAX_SQLITE_INTEGER = 2**63 - 1
@@ -130,11 +135,16 @@ async def create_token(body: CreateTokenRequest, auth: AuthDep, _caller: Account
     response_model=AuthActionResponse,
     responses=problem_responses(ProblemCode.API_TOKEN_NOT_FOUND, ProblemCode.ADDON_TOKEN_NOT_REVOCABLE),
 )
-async def revoke_current_token(auth: AuthDep, caller: AuthOutcomeDep) -> AuthActionResponse:
+async def revoke_current_token(request: Request, auth: AuthDep) -> AuthActionResponse:
     """Revoke the API token this request was sent with, as `hassette logout` does."""
-    if caller.credential is None or caller.credential.kind != "token":
+    # Not the gate's outcome: with sign-in off, everyone is let in before their token is looked at.
+    presented = extract_bearer_token(request.headers)
+    if presented is None:
         raise WebApiError(ProblemCode.API_TOKEN_NOT_FOUND, "This request wasn't sent with an API token")
-    return await revoke(auth, caller.credential)
+    token = await auth.store.find_token(presented)
+    if token is None:
+        raise WebApiError(ProblemCode.NOT_AUTHENTICATED, "This API token doesn't work, so there is nothing to revoke")
+    return await revoke(auth, token)
 
 
 @router.delete(

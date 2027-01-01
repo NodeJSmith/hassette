@@ -193,27 +193,17 @@ class TestReplace:
 
         assert closed == ["addon"]
 
-    async def test_a_refusal_keeps_the_old_token(
-        self, pairing: AddonPairing, auth: WebAuth, supervisor: FakeSupervisor
+    @pytest.mark.parametrize("status", [400, 502])
+    async def test_an_unconfirmed_token_is_dropped_after_the_old_one_is_announced_again(
+        self, pairing: AddonPairing, auth: WebAuth, supervisor: FakeSupervisor, status: int
     ) -> None:
-        supervisor.replies = [400]
+        supervisor.replies = [status]
 
         with pytest.raises(WebApiError) as exc_info:
             await pairing.replace()
 
         assert exc_info.value.code is ProblemCode.ADDON_ANNOUNCE_FAILED
         assert await current_token(auth) == OLD_TOKEN
-        [refused] = supervisor.tokens
-        assert await auth.store.find_token(refused) is None
-
-    async def test_an_unclear_answer_announces_the_old_token_again(
-        self, pairing: AddonPairing, auth: WebAuth, supervisor: FakeSupervisor
-    ) -> None:
-        """After a 5xx or a timeout, Supervisor may have passed the new token on."""
-        supervisor.replies = [502]
-
-        with pytest.raises(WebApiError):
-            await pairing.replace()
 
         new, again = supervisor.tokens
         assert again == OLD_TOKEN
@@ -241,3 +231,23 @@ class TestReplace:
 
         assert supervisor.tokens[-1] == OLD_TOKEN
         assert await auth.store.find_token(new) is None
+
+    async def test_replacing_again_continues_an_unconfirmed_replacement(
+        self, pairing: AddonPairing, auth: WebAuth, supervisor: FakeSupervisor
+    ) -> None:
+        """Home Assistant may already have the unconfirmed token, so another try must not end it."""
+        # Two failed tries, each announcing the new token and then the old one.
+        supervisor.replies = [502, 503, 400, 503]
+        with pytest.raises(WebApiError):
+            await pairing.replace()
+        unconfirmed = supervisor.tokens[0]
+
+        with pytest.raises(WebApiError):
+            await pairing.replace()
+        assert await auth.store.find_token(unconfirmed) is not None
+
+        await pairing.replace()
+
+        assert supervisor.tokens[-1] == unconfirmed
+        assert await current_token(auth) == unconfirmed
+        assert await auth.store.find_token(OLD_TOKEN) is None

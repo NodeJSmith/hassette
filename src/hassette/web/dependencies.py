@@ -118,17 +118,13 @@ def get_auth(request: Request) -> WebAuth:
     return get_web_auth(request.app.state)
 
 
-def get_auth_outcome(request: Request) -> AuthOutcome:
-    """Return how the gate let this request in. Not available on ``EXEMPT_ROUTES``, which the gate doesn't check."""
-    return request.state.auth_outcome
-
-
 def require_account_access(request: Request) -> AuthOutcome:
     """Return how the caller got in, rejecting an API token.
 
-    A token that could make others or change the password could replace itself before it was revoked.
+    A token that could make others or change the password could replace itself before it was revoked. Don't use this on
+    ``EXEMPT_ROUTES``: the gate doesn't check them, so it sets no outcome.
     """
-    outcome = get_auth_outcome(request)
+    outcome: AuthOutcome = request.state.auth_outcome
     if outcome.credential is not None and outcome.credential.kind == "token":
         raise WebApiError(ProblemCode.API_TOKEN_NOT_ALLOWED, "An API token can't manage the account or API tokens")
     return outcome
@@ -140,7 +136,6 @@ RuntimeDep = Annotated["RuntimeQueryService", Depends(get_runtime)]
 TelemetryDep = Annotated["DatabaseQueryService", Depends(get_telemetry)]
 SchedulerDep = Annotated["SchedulerService", Depends(get_scheduler)]
 AuthDep = Annotated[WebAuth, Depends(get_auth)]
-AuthOutcomeDep = Annotated[AuthOutcome, Depends(get_auth_outcome)]
 AccountManagerDep = Annotated[AuthOutcome, Depends(require_account_access)]
 """A signed-in browser or a trusted proxy. A route that takes it declares ``api_token_not_allowed``."""
 

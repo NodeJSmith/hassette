@@ -161,6 +161,22 @@ class TestSignInAndOut:
 
         assert await web_auth.store.find_session(session_id) is None
 
+    async def test_signing_out_closes_only_that_sessions_connections(
+        self, browser: AsyncClient, web_auth: WebAuth
+    ) -> None:
+        mine = await web_auth.store.find_session(browser.cookies[SESSION_COOKIE_NAME])
+        other = await web_auth.store.find_session(await start_session(web_auth))
+        assert mine is not None
+        assert other is not None
+        closed: list[str] = []
+        with (
+            web_auth.connections.track(mine, lambda: closed.append("mine")),
+            web_auth.connections.track(other, lambda: closed.append("other")),
+        ):
+            await browser.delete(AUTH_SESSION_PATH)
+
+        assert closed == ["mine"]
+
     async def test_an_api_token_cannot_be_traded_for_a_session(self, auth_client: AsyncClient) -> None:
         response = await auth_client.post(AUTH_SESSION_PATH, json={"token": WEB_API_TEST_TOKEN})
 
@@ -224,6 +240,23 @@ class TestChangePassword:
         assert await web_auth.store.find_token(WEB_API_TEST_TOKEN) is not None
         assert (await browser.post(AUTH_SESSION_PATH, json=sign_in_body())).status_code == 401
         assert (await browser.post(AUTH_SESSION_PATH, json=sign_in_body(NEW_PASSWORD))).status_code == 200
+
+    async def test_closes_only_the_other_sessions_connections(self, browser: AsyncClient, web_auth: WebAuth) -> None:
+        mine = await web_auth.store.find_session(browser.cookies[SESSION_COOKIE_NAME])
+        other = await web_auth.store.find_session(await start_session(web_auth))
+        token = await web_auth.store.find_token(WEB_API_TEST_TOKEN)
+        assert mine is not None
+        assert other is not None
+        assert token is not None
+        closed: list[str] = []
+        with (
+            web_auth.connections.track(mine, lambda: closed.append("mine")),
+            web_auth.connections.track(other, lambda: closed.append("other")),
+            web_auth.connections.track(token, lambda: closed.append("token")),
+        ):
+            await browser.put(PASSWORD_PATH, json={"current_password": TEST_PASSWORD, "new_password": NEW_PASSWORD})
+
+        assert closed == ["other"]
 
     @pytest.mark.parametrize("current", [None, "wrong"])
     async def test_a_browser_needs_the_current_password(self, browser: AsyncClient, current: str | None) -> None:
@@ -313,6 +346,15 @@ class TestTokens:
     async def test_a_token_may_revoke_itself(self, auth_client: AsyncClient) -> None:
         assert (await auth_client.delete(CURRENT_TOKEN_PATH, headers=BEARER)).status_code == 200
         assert (await auth_client.get(CONFIG_PATH, headers=BEARER)).status_code == 401
+
+    async def test_a_token_may_revoke_itself_with_sign_in_off(self, mock_hassette, web_auth: WebAuth) -> None:
+        """Otherwise it would work again once sign-in is turned back on."""
+        async with client_for(mock_hassette, web_auth) as client:
+            assert (await client.delete(CURRENT_TOKEN_PATH, headers=BEARER)).status_code == 200
+            again = await client.delete(CURRENT_TOKEN_PATH, headers=BEARER)
+            assert_problem(again, 401, ProblemCode.NOT_AUTHENTICATED)
+
+        assert await web_auth.store.find_token(WEB_API_TEST_TOKEN) is None
 
     async def test_an_id_too_large_for_the_database_is_a_client_error(self, browser: AsyncClient) -> None:
         assert_problem(await browser.delete(f"{TOKENS_PATH}/{10**20}"), 422, ProblemCode.VALIDATION_FAILED)

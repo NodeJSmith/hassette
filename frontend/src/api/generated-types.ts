@@ -6031,7 +6031,7 @@ export interface operations {
                     "application/json": components["schemas"]["AuthActionResponse"];
                 };
             };
-            /** @description `api_token_not_found`: no API token has this id */
+            /** @description `api_token_not_found`: there is no such API token */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -6080,7 +6080,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetail"];
                 };
             };
-            /** @description `api_token_not_found`: no API token has this id */
+            /** @description `api_token_not_found`: there is no such API token */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -6136,7 +6136,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetail"];
                 };
             };
-            /** @description `api_token_not_found`: no API token has this id */
+            /** @description `api_token_not_found`: there is no such API token */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -6145,7 +6145,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetail"];
                 };
             };
-            /** @description `addon_announce_failed`: Supervisor didn't accept the new add-on token, so the old one still works */
+            /** @description `addon_announce_failed`: Supervisor didn't confirm the new add-on token, so the old one still works */
             502: {
                 headers: {
                     [name: string]: unknown;

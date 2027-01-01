@@ -385,14 +385,21 @@ class AuthStore:
         return AddonToken(await self.write(job), secret)
 
     async def begin_addon_replacement(self) -> AddonToken:
-        """Create the add-on token's replacement, which works at once alongside the one in use."""
+        """The add-on token's replacement, which works at once alongside the one in use.
+
+        One left by a replacement that Supervisor never confirmed is used again, since Home Assistant may have it.
+        """
         secret = generate_api_token()
 
-        async def job(conn: aiosqlite.Connection) -> int:
-            await conn.execute("DELETE FROM api_tokens WHERE role = 'addon_next'")
-            return await insert_token(conn, ADDON_TOKEN_NAME, secret, role="addon_next", created_at=now_seconds())
+        async def job(conn: aiosqlite.Connection) -> AddonToken:
+            async with conn.execute("SELECT id, addon_secret FROM api_tokens WHERE role = 'addon_next'") as cursor:
+                pending = await cursor.fetchone()
+            if pending is not None:
+                return AddonToken(*pending)
+            token_id = await insert_token(conn, ADDON_TOKEN_NAME, secret, role="addon_next", created_at=now_seconds())
+            return AddonToken(token_id, secret)
 
-        return AddonToken(await self.write(job), secret)
+        return await self.write(job)
 
     async def finish_addon_replacement(self) -> None:
         """Drop the add-on token in use and put its replacement in its place."""
