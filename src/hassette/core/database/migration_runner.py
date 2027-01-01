@@ -58,7 +58,7 @@ def run_migrations(db_path: Path, *, target: int | None = None) -> None:
 
 
 def collect_migrations(target: int | None) -> dict[int, Path]:
-    """Return {version: path} for all .sql files in migrations_sql/."""
+    """Return {version: path} for the .sql files in migrations_sql/ up to ``target``, or all of them when it is None."""
     result: dict[int, Path] = {}
     for path in _MIGRATIONS_DIR.glob("*.sql"):
         stem = path.stem  # e.g. "001"

@@ -35,7 +35,7 @@ WriteQueueItem = tuple[Coroutine[Any, Any, Any], "asyncio.Future[Any] | None"]
 """A queued write: the job, and the future its ``submit()`` caller awaits (``None`` for an unawaited write)."""
 
 QUEUE_DEPTH_WARNING_STEP = 100
-"""Number of queued writes between "potential backlog" warnings: ``enqueue()`` logs one at each multiple."""
+"""A number of queued writes: ``enqueue()`` warns of a backlog when the depth after its put is a multiple of this."""
 
 
 class WriteFifo:
