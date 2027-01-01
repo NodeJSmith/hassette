@@ -37,7 +37,15 @@ def test_logging_out_clears_the_default_only_for_that_server() -> None:
 
 
 @pytest.mark.parametrize(
-    "content", ["", "[]", '{"default": null}', '{"default": null, "servers": {"a": {"token": 1}}}']
+    "content",
+    [
+        "",
+        "[]",
+        '{"default": null}',
+        '{"default": null, "servers": {"a": {"token": 1}}}',
+        '{"default": null, "servers": {"a": {"token": 1, "created_by_login": true, "verify_ssl": true}}}',
+        '{"default": 1, "servers": {}}',
+    ],
 )
 def test_a_damaged_file_is_never_taken_for_no_logins(logins_file: Path, content: str) -> None:
     logins_file.parent.mkdir()

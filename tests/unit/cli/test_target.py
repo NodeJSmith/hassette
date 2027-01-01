@@ -14,6 +14,7 @@ from hassette.cli.exceptions import (
     CredentialResolutionError,
     SavedLoginsError,
     ServerUrlApiSuffixError,
+    ServerUrlError,
     ServerUrlHostRequiredError,
     ServerUrlParseError,
     ServerUrlSchemeRequiredError,
@@ -313,3 +314,20 @@ def resolve_attached_credential(config: HassetteConfig) -> ResolvedCredential:
     result = resolve_cli_auth_token(config, resolve_server_target(config))
     assert result is not None
     return result
+
+
+@pytest.mark.parametrize(
+    "server_url",
+    [
+        "https://alice:hunter2@example.com/api",
+        "https://alice:hunter2@example.com:port",
+        "ftp://alice:hunter2@example.com",
+        "alice:hunter2@example.com",
+    ],
+)
+def test_url_errors_leave_out_the_password(server_url: str, tmp_path: Path) -> None:
+    with pytest.raises(ServerUrlError) as exc_info:
+        resolve_server_target(make_cli_config(data_dir=tmp_path), server_url_flag=server_url)
+
+    assert "hunter2" not in str(exc_info.value)
+    assert "example.com" in str(exc_info.value)

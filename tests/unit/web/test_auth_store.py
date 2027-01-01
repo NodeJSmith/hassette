@@ -150,11 +150,20 @@ class TestWrites:
         assert sorted(results) == [False, False, True]
 
     async def test_a_cancelled_caller_does_not_stop_the_write(self, store: AuthStore) -> None:
-        task = asyncio.create_task(store.create_account("jess", "hash"))
-        await asyncio.sleep(0)
+        entered = asyncio.Event()
+        release = asyncio.Event()
+
+        async def job(conn) -> None:
+            await conn.execute("INSERT INTO account VALUES (1, 'jess', 'hash', 0, 0)")
+            entered.set()
+            await release.wait()
+
+        task = asyncio.create_task(store.write(job))
+        await asyncio.wait_for(entered.wait(), timeout=5)
         task.cancel()
         with pytest.raises(asyncio.CancelledError):
             await task
+        release.set()
 
         assert await store.create_account("other", "hash") is False, "the first write finished"
 

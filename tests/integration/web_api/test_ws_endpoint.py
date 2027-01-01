@@ -701,18 +701,19 @@ class TestRevokedConnection:
     async def test_revoking_a_token_closes_only_its_connections(self, live_auth_server: str, web_auth: WebAuth) -> None:
         cookie = {"Cookie": f"{SESSION_COOKIE_NAME}={await start_session(web_auth)}"}
         bearer = {"Authorization": f"Bearer {WEB_API_TEST_TOKEN}"}
-        token = await web_auth.store.find_token(WEB_API_TEST_TOKEN)
-        assert token is not None
+        token_url = live_auth_server.replace("ws://", "http://").replace("/api/ws", "/api/auth/tokens/current")
 
         async with (
             websockets.connect(live_auth_server, additional_headers=bearer) as revoked,
             websockets.connect(live_auth_server, additional_headers=cookie) as kept,
+            httpx2.AsyncClient(timeout=5) as client,
         ):
-            await revoked.recv()
-            await kept.recv()
+            await asyncio.wait_for(revoked.recv(), timeout=5)
+            await asyncio.wait_for(kept.recv(), timeout=5)
             await wait_for(lambda: len(web_auth.connections.closers) == 2, desc="both connections to be tracked")
 
-            await web_auth.revoke_token(token)
+            # Over HTTP, so the connection is closed on the server's own loop.
+            assert (await client.delete(token_url, headers=bearer)).status_code == 200
 
             with pytest.raises(websockets.ConnectionClosed) as exc_info:
                 await asyncio.wait_for(revoked.recv(), timeout=5)

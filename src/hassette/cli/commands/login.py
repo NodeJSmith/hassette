@@ -24,7 +24,7 @@ from hassette.cli.context import DEFAULT_CLI_CONTEXT, CLIContext, CLIContextPara
 from hassette.cli.exceptions import SavedLoginsError
 from hassette.cli.logins import SavedLogin, SavedLogins, load_logins, save_logins
 from hassette.cli.output import report
-from hassette.cli.prompts import ask_secret, ask_username
+from hassette.cli.prompts import ask_password, ask_secret, ask_username
 from hassette.cli.target import (
     AUTHORIZATION_CONFLICT_MESSAGE,
     SAVED_LOGIN_SOURCE,
@@ -91,7 +91,7 @@ def cmd_login(
 
     setting_decides = bool(config.cli.server_url and config.cli.server_url.strip())
     note = (
-        f"Commands without --server-url still go to cli.server_url ({config.cli.server_url})."
+        "Commands without --server-url still go to the server in cli.server_url."
         if setting_decides
         else "Commands without --server-url now go there."
     )
@@ -151,7 +151,7 @@ def sign_in_and_save(
     The password is never stored.
 
     Raises:
-        SavedLoginsError: The login couldn't be saved. The new token has been revoked.
+        SavedLoginsError: The login couldn't be saved. The new token has been revoked, or a warning said it wasn't.
     """
     client = connect(config, target, None, ctx)
     try:
@@ -163,13 +163,14 @@ def sign_in_and_save(
             )
         credentials = SessionRequest(
             username=ask_username(username, json_mode=ctx.json_mode),
-            password=ask_secret("Password", json_mode=ctx.json_mode),
+            password=ask_password(json_mode=ctx.json_mode),
         )
         # The session cookie this sets is what the next requests are sent with.
         client.post(SESSION_PATH, AuthActionResponse, body=credentials)
         try:
             created = client.post(TOKENS_PATH, CreatedTokenResponse, body=CreateTokenRequest(name=token_name()))
-            save_or_revoke(client, created.info, logins.with_login(target.base_url, new_login(created.token, ctx)))
+            new_logins = logins.with_login(target.base_url, new_login(created.token, ctx))
+            save_or_revoke(client, target, created.info, new_logins)
             return created.token
         finally:
             client.try_delete(SESSION_PATH)
@@ -177,12 +178,14 @@ def sign_in_and_save(
         client.close()
 
 
-def save_or_revoke(client: HassetteCLIClient, token: ApiTokenInfo, logins: SavedLogins) -> None:
+def save_or_revoke(client: HassetteCLIClient, target: ServerTarget, token: ApiTokenInfo, logins: SavedLogins) -> None:
     """Save ``logins``; when that fails, revoke the new token, which nobody could use or find again."""
     try:
         save_logins(logins)
     except SavedLoginsError:
-        client.try_delete(f"{TOKENS_PATH}/{token.id}")
+        problem = client.try_delete(f"{TOKENS_PATH}/{token.id}")
+        if problem is not None:
+            warn_not_revoked(target, f"the new token {token.name!r}", problem)
         raise
 
 
@@ -219,12 +222,17 @@ def revoke_saved_token(
     finally:
         client.close()
     if problem is not None:
-        cli_output.stderr_console.print(
-            f"[bold yellow]Warning:[/bold yellow] couldn't revoke {what} ({escape(problem)}). It still works "
-            f"on {target.display_url} until you revoke it on the Account page there.",
-            highlight=False,
-        )
+        warn_not_revoked(target, what, problem)
     return problem is None
+
+
+def warn_not_revoked(target: ServerTarget, what: str, problem: str) -> None:
+    """Say that a token still works, and where to revoke it."""
+    cli_output.stderr_console.print(
+        f"[bold yellow]Warning:[/bold yellow] couldn't revoke {escape(what)} ({escape(problem)}). It still works "
+        f"on {target.display_url} until you revoke it on the Account page there.",
+        highlight=False,
+    )
 
 
 def connect(

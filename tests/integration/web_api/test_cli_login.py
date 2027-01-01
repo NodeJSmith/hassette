@@ -7,15 +7,16 @@ from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
-from hassette_wire import SystemStatusResponse
+from hassette_wire import MAX_PASSWORD_LENGTH, SystemStatusResponse
 from rich.console import Console
 
 import hassette.cli.output as cli_output
-from hassette.cli.client import make_client
+from hassette.cli.client import HassetteCLIClient, make_client
 from hassette.cli.commands.account import cmd_account_create, cmd_account_set_password
 from hassette.cli.commands.login import cmd_login, cmd_logout
 from hassette.cli.context import CLIContext
-from hassette.cli.logins import load_logins
+from hassette.cli.exceptions import SavedLoginsError
+from hassette.cli.logins import SavedLogins, load_logins
 from hassette.config.config import HassetteConfig
 from hassette.exceptions import ConfigError
 from hassette.testing import make_test_config
@@ -31,8 +32,10 @@ JSON = CLIContext(json_mode=True)
 @pytest.fixture
 def server_url(auth_app) -> Iterator[str]:
     server, thread, port = start_uvicorn_server(auth_app)
-    yield f"http://127.0.0.1:{port}"
-    stop_uvicorn_server(server, thread)
+    try:
+        yield f"http://127.0.0.1:{port}"
+    finally:
+        stop_uvicorn_server(server, thread)
 
 
 @pytest.fixture(autouse=True)
@@ -102,16 +105,61 @@ class TestLogin:
         assert load_logins().servers == {}
 
     def test_a_login_that_cannot_be_saved_leaves_no_token(
-        self, server_url: str, web_auth, type_in, capsys, cli_home: Path
+        self, server_url: str, web_auth, type_in, capsys, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        cli_home.parent.write_text("in the way", encoding="utf-8")
+        names_when_saving: list[str] = []
+
+        def fail(_logins: SavedLogins) -> None:
+            names_when_saving.extend(token_names(web_auth))
+            raise SavedLoginsError("Couldn't save the login")
+
+        monkeypatch.setattr("hassette.cli.commands.login.save_logins", fail)
         type_in(TEST_PASSWORD)
 
         with pytest.raises(SystemExit):
             cmd_login(server_url, username=TEST_USERNAME, ctx=JSON)
 
-        assert "Couldn't" in printed(capsys)["detail"]
+        assert "Couldn't save" in printed(capsys)["detail"]
+        assert len(names_when_saving) == 2, "the token existed before the save failed"
         assert token_names(web_auth) == ["test token"]
+
+    def test_says_so_when_the_unsaved_token_cannot_be_revoked(
+        self, server_url: str, type_in, stderr, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        def fail(_logins: SavedLogins) -> None:
+            raise SavedLoginsError("Couldn't save the login")
+
+        monkeypatch.setattr("hassette.cli.commands.login.save_logins", fail)
+        monkeypatch.setattr(HassetteCLIClient, "try_delete", lambda _self, _path: "HTTP 503")
+        type_in(TEST_PASSWORD)
+
+        with pytest.raises(SystemExit):
+            cmd_login(server_url, username=TEST_USERNAME, ctx=JSON)
+
+        assert "couldn't revoke the new token 'hassette login on" in stderr.getvalue()
+
+    def test_a_configured_server_url_is_named_without_its_password(
+        self, server_url: str, type_in, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        use_config(
+            monkeypatch, make_test_config(data_dir=tmp_path, cli={"server_url": "http://jess:proxy-password@nas:8126"})
+        )
+        stdout = io.StringIO()
+        monkeypatch.setattr(cli_output, "stdout_console", Console(file=stdout, width=200))
+        type_in(TEST_PASSWORD)
+
+        cmd_login(server_url, username=TEST_USERNAME, ctx=CLIContext())
+
+        assert "cli.server_url" in stdout.getvalue()
+        assert "proxy-password" not in stdout.getvalue()
+
+    def test_an_overlong_password_is_a_usage_error(self, server_url: str, type_in, capsys) -> None:
+        type_in("x" * (MAX_PASSWORD_LENGTH + 1))
+
+        with pytest.raises(SystemExit):
+            cmd_login(server_url, username=TEST_USERNAME, ctx=JSON)
+
+        assert f"over {MAX_PASSWORD_LENGTH} characters" in printed(capsys)["detail"]
 
     def test_refuses_while_a_token_is_configured(
         self, server_url: str, type_in, capsys, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
@@ -195,8 +243,10 @@ class TestLogout:
     def test_an_unreachable_server_is_forgotten_with_a_warning(self, auth_app, type_in, capsys, stderr) -> None:
         server, thread, port = start_uvicorn_server(auth_app)
         type_in(TEST_PASSWORD)
-        cmd_login(f"http://127.0.0.1:{port}", username=TEST_USERNAME, ctx=JSON)
-        stop_uvicorn_server(server, thread)
+        try:
+            cmd_login(f"http://127.0.0.1:{port}", username=TEST_USERNAME, ctx=JSON)
+        finally:
+            stop_uvicorn_server(server, thread)
         capsys.readouterr()
 
         cmd_logout(ctx=JSON)

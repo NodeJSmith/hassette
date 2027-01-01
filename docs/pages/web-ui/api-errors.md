@@ -49,7 +49,7 @@ These codes come from specific endpoints. Each endpoint lists the ones it can re
 | `sign_in_paused` | 429 | [Too many wrong passwords](sign-in.md#too-many-wrong-passwords). `Retry-After` says how many seconds until the next try. |
 | `account_exists` | 409 | The server already has its account. |
 | `no_account` | 409 | The server has no account yet. |
-| `api_token_not_allowed` | 403 | An API token can't manage the account or other tokens. Use the web UI. |
+| `api_token_not_allowed` | 403 | An API token can't manage the account or other tokens. The web UI does both. |
 | `api_token_not_found` | 404 | There is no such API token. |
 | `addon_token_not_revocable` | 409 | The Home Assistant add-on's own token can be replaced, but not revoked. |
 | `addon_announce_failed` | 502 | Home Assistant didn't confirm the add-on's new token, so the old one still works. |

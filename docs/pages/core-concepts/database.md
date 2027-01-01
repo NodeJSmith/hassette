@@ -14,7 +14,7 @@ Hassette writes four kinds of database file. Only `hassette.db` is safe to delet
 |---|---|---|
 | `hassette.db` | History: runs, API writes, logs, restarts, and the list of registered listeners and jobs | The history. Apps, listeners and jobs are registered again at the next start, and listener and job IDs can change. |
 | `hassette-state.db` | The values of [entities that apps declare](apps/integration-entities.md) | Every declared switch, sensor and binary sensor goes back to its default. |
-| `hassette-auth.db` | The web UI's [account and API tokens](../web-ui/sign-in.md#where-the-account-is-kept) | The account and every token. You set Hassette up again. |
+| `hassette-auth.db` | The web UI's [account and API tokens](../web-ui/sign-in.md#where-the-account-is-kept) | The account and every token. Account setup is required again. |
 | `store.db`, one per app instance | What an app saved in [`self.store`](store/index.md) | Everything that app instance saved. |
 
 The last three hold data that exists nowhere else, so Hassette never deletes or replaces them. When `hassette-auth.db` is damaged or was written by a newer Hassette, nobody can log in, but every app runs (see [Account File Refused](../troubleshooting.md#account-file-refused)). When one of the other two is, the apps that use it don't start until the file is restored or deleted, or Hassette is upgraded (see [Store File Refused](../troubleshooting.md#store-file-refused) and [Entity State File Refused](../troubleshooting.md#entity-state-file-refused)).

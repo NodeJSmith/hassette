@@ -59,8 +59,13 @@ class PasswordGate:
 
     async def hash(self, password: str) -> str:
         """Hash a new password."""
-        async with self.lock:
-            return await asyncio.to_thread(self.hasher.hash, password)
+
+        async def run() -> str:
+            async with self.lock:
+                return await asyncio.to_thread(self.hasher.hash, password)
+
+        # A cancelled caller can't stop the thread, so the lock has to be held until it ends.
+        return await finish_even_if_cancelled(run())
 
     def clear_wrong_guesses(self) -> None:
         """Forget every wrong guess, which ends a pause."""

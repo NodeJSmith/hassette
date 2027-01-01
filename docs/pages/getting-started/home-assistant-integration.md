@@ -18,7 +18,7 @@ Run `hassette app` to see each app's key and display name. Every app device show
 
 ## Prerequisites
 
-- **Hassette 0.66.0 or newer**, running where Home Assistant can reach its web API over the network: on another machine or in its own container.
+- **Hassette 0.74.0 or newer**, running where Home Assistant can reach its web API over the network: on another machine or in its own container.
 - **Home Assistant 2026.11 or newer**. Its built-in Marketplace installs the integration. [HACS](https://hacs.xyz) works too, if you already use it.
 
 !!! tip "Running the Hassette add-on?"

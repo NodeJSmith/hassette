@@ -9,9 +9,10 @@ import os
 from collections.abc import Mapping
 from dataclasses import asdict, dataclass, field, replace
 from pathlib import Path
-from typing import Any
+from typing import TypedDict
 
 import platformdirs
+from pydantic import TypeAdapter
 from yarl import URL
 
 from hassette.cli.exceptions import SavedLoginsError
@@ -60,6 +61,16 @@ class SavedLogins:
         return self.servers.get(server_key(base_url))
 
 
+class LoginsFile(TypedDict):
+    """What the file holds."""
+
+    default: str | None
+    servers: dict[str, SavedLogin]
+
+
+LOGINS_FILE = TypeAdapter(LoginsFile)
+
+
 def logins_path() -> Path:
     """Where the file is. Not in the versioned config folder, so logins outlive a major release."""
     return platformdirs.user_config_path("hassette") / LOGINS_FILENAME
@@ -77,20 +88,18 @@ def load_logins() -> SavedLogins:
     """Read the saved logins; none when the file doesn't exist.
 
     Raises:
-        SavedLoginsError: The file can't be read, or isn't what ``save_logins`` writes.
+        SavedLoginsError: The file can't be read, or something ``save_logins`` writes is missing or the wrong type.
     """
     path = logins_path()
     try:
-        data: Any = json.loads(path.read_text(encoding="utf-8"))
-        return SavedLogins(
-            default=data["default"], servers={key: SavedLogin(**login) for key, login in data["servers"].items()}
-        )
+        return SavedLogins(**LOGINS_FILE.validate_json(path.read_bytes(), strict=True))
     except FileNotFoundError:
         return SavedLogins()
     except OSError as exc:
         raise SavedLoginsError(f"Couldn't read the saved logins in {path}: {exc}") from exc
-    except (ValueError, KeyError, TypeError, AttributeError) as exc:
-        raise SavedLoginsError(f"The saved logins in {path} are damaged. Delete the file and log in again.") from exc
+    except ValueError:
+        # Not chained: pydantic's error quotes the file, tokens included.
+        raise SavedLoginsError(f"The saved logins in {path} are damaged. Delete the file and log in again.") from None
 
 
 def save_logins(logins: SavedLogins) -> None:

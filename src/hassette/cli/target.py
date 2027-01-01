@@ -10,6 +10,7 @@ Nothing here takes ``CLIContext``: it is a cyclopts-only carrier type built by t
 here would make these functions untestable without fabricating one.
 """
 
+import re
 from dataclasses import dataclass, field, replace
 
 from yarl import URL
@@ -38,6 +39,9 @@ SOURCE_CLI_AUTH_TOKEN = "cli.auth_token"  # noqa: S105 — a setting name, not a
 SAVED_LOGIN_SOURCE = "hassette login"
 CREDENTIAL_SOURCES = (SOURCE_CLI_AUTH_TOKEN, SAVED_LOGIN_SOURCE)
 """Where :func:`resolve_cli_auth_token` looks, in order. A message that found no credential lists them."""
+
+USERINFO_RE = re.compile(r"^((?:[^/@]*://)?)[^/]*@")
+"""The ``user:password@`` of a URL, which may not parse. It is removed from a URL before an error shows it."""
 
 AUTHORIZATION_CONFLICT_MESSAGE = (
     "server_url carries user:password credentials and a hassette token is also configured; "
@@ -112,29 +116,30 @@ def _normalize(url: URL, path: str) -> URL:
 def _resolve_explicit_target(raw_url: str, *, verify_ssl: bool) -> ServerTarget:
     """Parse and normalize an explicitly supplied server URL (flag or config)."""
     cleaned = raw_url.strip().strip("'\"")
+    shown = USERINFO_RE.sub(r"\1", cleaned)
     try:
         yurl = URL(cleaned)
     except ValueError as exc:
-        raise ServerUrlParseError(f"server_url could not be parsed: {cleaned} ({exc})") from exc
+        raise ServerUrlParseError(f"server_url could not be parsed: {shown} ({exc})") from exc
 
     if not yurl.scheme:
-        raise ServerUrlSchemeRequiredError(f"server_url must include a scheme (http:// or https://), got: {cleaned}")
+        raise ServerUrlSchemeRequiredError(f"server_url must include a scheme (http:// or https://), got: {shown}")
     if yurl.scheme not in ALLOWED_SCHEMES:
         raise ServerUrlSchemeRequiredError(
-            f"server_url scheme must be http:// or https://, got {yurl.scheme!r} in: {cleaned}"
+            f"server_url scheme must be http:// or https://, got {yurl.scheme!r} in: {shown}"
         )
 
     if not yurl.host:
-        raise ServerUrlHostRequiredError(f"server_url must include a host, got: {cleaned}")
+        raise ServerUrlHostRequiredError(f"server_url must include a host, got: {shown}")
 
     stripped_path = yurl.path.rstrip("/")
 
     if stripped_path.endswith(API_PATH_SUFFIX):
         corrected_path = stripped_path.removesuffix(API_PATH_SUFFIX)
-        corrected = str(_normalize(yurl, corrected_path))
+        corrected = str(_normalize(yurl.with_user(None), corrected_path))
         raise ServerUrlApiSuffixError(
             "server_url must not end in '/api' — command paths already start with /api "
-            f"(e.g. {corrected}/api/health). Use {corrected!r} instead of {cleaned!r}."
+            f"(e.g. {corrected}/api/health). Use {corrected!r} instead of {shown!r}."
         )
 
     normalized = _normalize(yurl, stripped_path)

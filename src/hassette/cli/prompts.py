@@ -37,13 +37,19 @@ def ask_secret(label: str, *, json_mode: bool) -> str:
     return secret
 
 
-def ask_new_password(*, json_mode: bool) -> str:
-    """A new password, typed twice at a terminal."""
-    password = ask_secret("New password", json_mode=json_mode)
-    if len(password) < MIN_PASSWORD_LENGTH:
-        emit_usage_error(f"The password needs at least {MIN_PASSWORD_LENGTH} characters", json_mode=json_mode)
+def ask_password(label: str = "Password", *, json_mode: bool) -> str:
+    """A password no longer than the server accepts."""
+    password = ask_secret(label, json_mode=json_mode)
     if len(password) > MAX_PASSWORD_LENGTH:
         emit_usage_error(f"The password can't be over {MAX_PASSWORD_LENGTH} characters", json_mode=json_mode)
+    return password
+
+
+def ask_new_password(*, json_mode: bool) -> str:
+    """A new password, typed twice at a terminal."""
+    password = ask_password("New password", json_mode=json_mode)
+    if len(password) < MIN_PASSWORD_LENGTH:
+        emit_usage_error(f"The password needs at least {MIN_PASSWORD_LENGTH} characters", json_mode=json_mode)
     if sys.stdin.isatty() and ask_secret("New password again", json_mode=json_mode) != password:
         emit_usage_error("The two passwords don't match", json_mode=json_mode)
     return password

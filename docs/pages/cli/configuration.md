@@ -10,7 +10,7 @@ Target resolution runs highest precedence first:
 
 1. **`--server-url` / `-s`** — a full base URL: scheme, host, port, and an optional path prefix, e.g. `https://hassette.example.com`
 2. **`cli.server_url`** — the same value from `HASSETTE__CLI__SERVER_URL`, a `.env` file, or `[hassette.cli]` in [`hassette.toml`](../core-concepts/configuration/index.md)
-3. **The server you last logged in to** with [`hassette login`](#signing-in)
+3. **The server of the last [`hassette login`](#signing-in)**, until `hassette logout` removes that login
 4. **Derived from `web_api.host`/`web_api.port`** — the last resort, used only when nothing above is set
 
 Bind-all addresses are rewritten for the derived path: when `web_api.host` resolves to `0.0.0.0` the CLI connects to `127.0.0.1`, and `::` becomes `::1`. The server listens on all interfaces; the CLI talks to it over loopback.
@@ -18,11 +18,11 @@ Bind-all addresses are rewritten for the derived path: when `web_api.host` resol
 An explicit `server_url` must include a scheme (`http://` or `https://`). It must not end in `/api` — command paths already start with `/api`, so a URL ending there would double to `/api/api/health`. A trailing slash is stripped automatically, and a path prefix survives through to every request: `--server-url https://hassette.example.com/hassette` reaches `https://hassette.example.com/hassette/api/health`.
 
 !!! note
-    `web_api.host` and `web_api.port` describe where a server started on this machine listens. Use `--server-url` or `hassette login` for a server elsewhere.
+    `web_api.host` and `web_api.port` describe where a server started on this machine listens. `--server-url` and `hassette login` reach a server elsewhere.
 
 ### Signing In
 
-Run `hassette login` once per computer:
+`hassette login` saves a login for one computer, so later commands need no token:
 
 ```bash
 hassette login http://nas:8126
@@ -30,18 +30,18 @@ hassette login http://nas:8126
 
 It asks for the username and password of the web UI's [account](../web-ui/sign-in.md), creates an API token named after this computer, and saves the token. The password isn't saved. Without an address, it logs in to the server a plain command would use.
 
-If you reach the web UI through Home Assistant or a proxy and have no Hassette password, create a token on the **Account** page and paste it:
+`--with-token` asks for an API token from the **Account** page instead. It suits an install with no Hassette password, where the web UI opens through Home Assistant or a proxy:
 
 ```bash
 hassette login http://nas:8126 --with-token
 ```
 
-A saved login is sent only to its own server. `hassette logout` deletes it, and revokes its token if `hassette login` created it. A token you pasted keeps working until you revoke it on the Account page. The logins are kept in `hassette/logins.json` in your user config folder (`~/.config` on Linux).
+A saved login is sent only to its own server. `hassette logout` deletes it, and revokes its token if `hassette login` created it. A pasted token keeps working until it is revoked on the Account page. The logins are kept in `hassette/logins.json` in the user config folder (`~/.config` on Linux).
 
-!!! warning "Programs you run can read a saved login"
-    The file is readable only by your user, but not encrypted. Anything running as you can read it, and its token has full access to Hassette.
+!!! warning "Other programs can read a saved login"
+    The file is readable only by its owner, but not encrypted. Any program running as that user can read it, and its token has full access to Hassette.
 
-`hassette login --no-verify-ssl` accepts a self-signed certificate, and later commands to that server accept it too. Pass `--verify-ssl` to check it anyway.
+`hassette login --no-verify-ssl` accepts a self-signed certificate, and later commands to that server accept it too. `--verify-ssl` checks it anyway.
 
 ### Tokens for Scripts
 
@@ -51,7 +51,7 @@ Scripts and containers take a token from the environment, with no login:
 --8<-- "pages/cli/snippets/script-token.sh"
 ```
 
-[Create the token](../web-ui/sign-in.md#api-tokens) on the Account page. `cli.auth_token` in `hassette.toml` does the same. A token set either way goes to whatever server the command targets and takes precedence over saved logins, so `hassette login` refuses to run while one is set.
+The token comes from the [Account page](../web-ui/sign-in.md#api-tokens). `cli.auth_token` in `hassette.toml` does the same. A token set either way goes to whatever server the command targets and takes precedence over saved logins, so `hassette login` refuses to run while one is set.
 
 No flag accepts an API token or the account's password directly, because other users on the machine could see it in the process list.
 
@@ -234,7 +234,7 @@ HASSETTE__CLI__AUTH_TOKEN to an API token from the web UI's Account page. See
 https://hassette.readthedocs.io/en/stable/pages/cli/configuration/#signing-in)
 ```
 
-Check on the server's Account page that the token is still listed. If a forward-auth proxy sits in front of the server, the proxy may have sent the 401 itself.
+The server's Account page lists the tokens that still work. If a forward-auth proxy sits in front of the server, the proxy may have sent the 401 itself.
 
 No token was sent:
 
@@ -246,7 +246,7 @@ Account page. See
 https://hassette.readthedocs.io/en/stable/pages/cli/configuration/#signing-in)
 ```
 
-[Log in](#signing-in) to that server. Its address must match the one you log in to: `localhost` and `127.0.0.1` count as two servers.
+[Logging in](#signing-in) to that server fixes it. The address must match the one in the login: `localhost` and `127.0.0.1` count as two servers.
 
 **Userinfo and token both configured:**
 

@@ -59,17 +59,18 @@ echo "Demo ready: hassette=$HASSETTE_URL"
 
 # Sign in and make an API token, the way a person sets up a script.
 json_field() { python3 -c "import json,sys; print(json.load(sys.stdin)['$1'])"; }
-COOKIE="$(curl -sf -D - -o /dev/null -H 'Content-Type: application/json' \
-    -d "{\"username\": \"$DEMO_USERNAME\", \"password\": \"$DEMO_PASSWORD\"}" \
+SIGN_IN="$(python3 -c 'import json,sys; print(json.dumps({"username": sys.argv[1], "password": sys.argv[2]}))' \
+    "$DEMO_USERNAME" "$DEMO_PASSWORD")"
+COOKIE="$(curl -sf --max-time 10 -D - -o /dev/null -H 'Content-Type: application/json' -d "$SIGN_IN" \
     "$HASSETTE_URL/api/auth/session" | sed -n 's/^set-cookie: \([^;]*\);.*/\1/ip')" || true
-TOKEN="$(curl -sf -H "Cookie: $COOKIE" -H 'Content-Type: application/json' -d '{"name": "demo-verify"}' \
+TOKEN="$(curl -sf --max-time 10 -H "Cookie: $COOKIE" -H 'Content-Type: application/json' -d '{"name": "demo-verify"}' \
     "$HASSETTE_URL/api/auth/tokens" | json_field token)" || true
 if [[ -z "$TOKEN" ]]; then
     echo "FAIL: couldn't sign in to the demo hassette as '$DEMO_USERNAME' and make an API token"
     echo "  An old .demo-data may hold a different password: delete it and try again"
     exit 1
 fi
-curl -sf -X DELETE -H "Cookie: $COOKIE" "$HASSETTE_URL/api/auth/session" >/dev/null || true
+curl -sf --max-time 10 -X DELETE -H "Cookie: $COOKIE" "$HASSETTE_URL/api/auth/session" >/dev/null || true
 AUTH_HEADER="Authorization: Bearer $TOKEN"
 
 # Poll /api/apps until all instances are running
