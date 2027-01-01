@@ -88,12 +88,13 @@ class CliConfig(ExcludeExtrasMixin, BaseModel):
     """CLI client connect target, TLS, and credential settings."""
 
     server_url: str | None = Field(
-        default=None, json_schema_extra=setting_ui(HassettePart.CLI, "Server address", unset="This computer")
+        default=None,
+        json_schema_extra=setting_ui(HassettePart.CLI, "Server address", unset="Last hassette login, or this computer"),
     )
     """The address of the Hassette that the hassette command talks to.
 
-    A full base URL: scheme, host, port, and optional path prefix. When unset, the CLI derives its target from
-    ``web_api.host``/``web_api.port``.
+    A full base URL: scheme, host, port, and optional path prefix. When unset, the CLI uses the server of
+    the last ``hassette login``, or derives its target from ``web_api.host``/``web_api.port`` when there is none.
     """
 
     verify_ssl: bool = Field(

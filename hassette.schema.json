@@ -403,12 +403,12 @@
             }
           ],
           "default": null,
-          "description": "The address of the Hassette that the hassette command talks to.\n\nA full base URL: scheme, host, port, and optional path prefix. When unset, the CLI derives its target from\n``web_api.host``/``web_api.port``.",
+          "description": "The address of the Hassette that the hassette command talks to.\n\nA full base URL: scheme, host, port, and optional path prefix. When unset, the CLI uses the server of\nthe last ``hassette login``, or derives its target from ``web_api.host``/``web_api.port`` when there is none.",
           "title": "Server Url",
           "ui": {
             "group": "cli",
             "label": "Server address",
-            "unset": "This computer"
+            "unset": "Last hassette login, or this computer"
           }
         },
         "verify_ssl": {
