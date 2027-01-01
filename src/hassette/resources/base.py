@@ -348,15 +348,17 @@ class Resource(LifecycleMixin, metaclass=FinalMeta):
         - ``depends_on`` is empty (no declared deps)
 
         Raises:
-            RuntimeError: If no matching child is found for a declared dep type, or if
-                ``hassette.wait_for_ready`` returns False without a concurrent shutdown signal.
+            RuntimeError: If an app declares ``depends_on``, if no matching child is found for a declared dep type,
+                or if ``hassette.wait_for_ready`` returns False without a concurrent shutdown signal.
 
         On shutdown during wait, calls ``mark_not_ready()`` and returns without raising.
         """
         if not self.depends_on:
             return
 
-        # Dependencies are looked up among hassette.children, which doesn't include apps.
+        # Dependencies are looked up among hassette.children, which doesn't include apps. An app naming
+        # one of Hassette's services is rejected too, though the lookup below would find it: depends_on
+        # orders only those children.
         if self.role == ResourceRole.APP:
             raise RuntimeError(
                 f"{self.class_name} declares depends_on, but apps can't use it: "
