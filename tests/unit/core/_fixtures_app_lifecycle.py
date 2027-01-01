@@ -57,7 +57,6 @@ def app_handler_mock_hassette() -> AsyncMock:
         lifecycle={"app_startup_timeout_seconds": APP_STARTUP_TIMEOUT_SECONDS},
     )
     hassette.send_event = AsyncMock()
-    hassette.bus_service.router = MagicMock()
     hassette.session_id = 1
     hassette.try_session_id.return_value = 1
     return hassette
@@ -227,7 +226,6 @@ def make_mock_app_instance(*, instance_name: str = "test_instance", class_name: 
     app.lifecycle_logger = Mock()
     app.bus = MagicMock()
     app.bus.get_listeners = Mock(return_value=[])
-    app.bus.owner_id = f"{class_name}.{instance_name}"
     app.scheduler = MagicMock()
     app.scheduler.get_job_db_ids = Mock(return_value=[])
     app.integration._close = Mock()

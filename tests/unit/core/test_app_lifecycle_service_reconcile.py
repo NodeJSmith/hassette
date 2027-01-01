@@ -6,7 +6,7 @@ shared fixtures live in ``_fixtures_app_lifecycle.py`` via ``conftest.py``.
 
 import asyncio
 from collections.abc import Callable
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 from unittest.mock import AsyncMock, MagicMock, Mock
 
 import pytest
@@ -190,14 +190,6 @@ class TestReconcileAppRegistrations:
         await lifecycle_service.reconcile_app_registrations("test_app", instances)
 
 
-async def reconcile_one_instance(
-    lifecycle_service: AppLifecycleService, mock_hassette: MagicMock, instance: AsyncMock
-) -> Any:
-    """Reconcile one app instance and return the executor's ``reconcile_registrations`` call."""
-    await lifecycle_service.reconcile_app_registrations("test_app", {"test_instance": instance})
-    return mock_hassette.command_executor.reconcile_registrations.call_args
-
-
 class TestReconcileAppRegistrationsDegradedPaths:
     @pytest.mark.parametrize(
         "break_read",
@@ -236,7 +228,8 @@ class TestReconcileAppRegistrationsDegradedPaths:
         mock_app_instance.bus.get_listeners = Mock(return_value=[listener_with_id, listener_without_id])
         mock_app_instance.scheduler.get_job_db_ids = Mock(return_value=[7, 8])
 
-        call_kwargs = await reconcile_one_instance(lifecycle_service, mock_hassette, mock_app_instance)
+        await lifecycle_service.reconcile_app_registrations("test_app", {"test_instance": mock_app_instance})
+        call_kwargs = mock_hassette.command_executor.reconcile_registrations.call_args
         assert set(call_kwargs.args[1]) == {42}
         assert call_kwargs.args[2] == [7, 8]
 
