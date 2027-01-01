@@ -19,6 +19,7 @@ from hassette_wire import (
 from hassette.exceptions import InvalidLogCursorError
 from hassette.schemas.query_constants import LOG_PAGE_DEFAULT_LIMIT, MAX_LOG_LIMIT, RECENT_LOGS_DEFAULT_LIMIT
 from hassette.web.dependencies import (
+    SQLITE_MAX_INTEGER,
     VALID_LOG_LEVEL_NAMES,
     AuthorQuery,
     InstanceNameQuery,
@@ -163,8 +164,12 @@ async def get_log_counts(
     app_key: LogAppKeyQuery = None,
     instance_name: InstanceNameQuery = None,
     search: LogSearchQuery = None,
-    after_id: Annotated[int | None, Query(ge=0, description="Only records stored after this id.")] = None,
-    up_to_id: Annotated[int | None, Query(ge=0, description="Only records stored up to this id.")] = None,
+    after_id: Annotated[
+        int | None, Query(ge=0, le=SQLITE_MAX_INTEGER, description="Only records stored after this id.")
+    ] = None,
+    up_to_id: Annotated[
+        int | None, Query(ge=0, le=SQLITE_MAX_INTEGER, description="Only records stored up to this id.")
+    ] = None,
 ) -> LogCounts:
     """Count every matching log record by app, handler, level and author."""
     require_app_key_for_instance(app_key, instance_name)

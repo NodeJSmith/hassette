@@ -7,6 +7,7 @@ from typing import Any
 import pytest
 from hassette_wire import LogAuthor, LogCountGroup, LogEntry, QueryLogSort
 
+from hassette.core.database.queries.log_queries import encode_log_cursor
 from hassette.core.database.queries.query_service import DatabaseQueryService
 from hassette.core.database.service import DatabaseService
 from hassette.exceptions import InvalidLogCursorError
@@ -147,6 +148,28 @@ async def test_lines_written_while_paging_stay_off_later_pages(
 async def test_rejects_a_cursor_it_did_not_issue(query_service: DatabaseQueryService, cursor: str) -> None:
     with pytest.raises(InvalidLogCursorError):
         await query_service.get_log_page(cursor=cursor)
+
+
+@pytest.mark.parametrize("oversized", [2**63, -(2**70), 1e300])
+@pytest.mark.parametrize("position", [0, 1, 2, 3], ids=["snapshot-id", "timestamp", "seq", "id"])
+async def test_rejects_a_cursor_with_a_number_sqlite_cannot_hold(
+    query_service: DatabaseQueryService, position: int, oversized: float
+) -> None:
+    numbers: list[Any] = [1, BASE_TS, 1, 1]
+    numbers[position] = oversized
+
+    with pytest.raises(InvalidLogCursorError):
+        await query_service.get_log_page(cursor=encode_log_cursor("newest", numbers[0], numbers[1:]))
+
+
+async def test_accepts_a_cursor_holding_the_largest_sqlite_integer(query_service: DatabaseQueryService) -> None:
+    largest = 2**63 - 1
+
+    rows, _, snapshot_id = await query_service.get_log_page(
+        cursor=encode_log_cursor("newest", largest, [BASE_TS, largest, largest])
+    )
+
+    assert (rows, snapshot_id) == ([], largest)
 
 
 async def test_rejects_a_cursor_from_another_sort(db: DbFixture, query_service: DatabaseQueryService) -> None:
