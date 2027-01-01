@@ -6,7 +6,6 @@ from logging import Logger
 if typing.TYPE_CHECKING:
     from hassette import AppConfig, Hassette
     from hassette.app.app import App
-    from hassette.core.bus_service import BusService
 
 
 class AppRegistrationReconcilerMixin:
@@ -29,25 +28,6 @@ class AppRegistrationReconcilerMixin:
                     live_listener_ids.add(listener.db_id)
         return live_listener_ids
 
-    def merge_router_listener_ids(
-        self,
-        instances: "dict[str, App[AppConfig]]",
-        bus_service: "BusService",
-        live_listener_ids: set[int],
-    ) -> set[int]:
-        """Union in listener db_ids the Router knows are active.
-
-        Avoids retiring rows for mid-session active handlers that ``collect_live_listener_ids``
-        may have missed. Returns a new set rather than mutating ``live_listener_ids``.
-        """
-        router = bus_service.router
-        router_ids: set[int] = set()
-        for inst in instances.values():
-            for listener in router.get_listeners_by_owner(inst.bus.owner_id):
-                if listener.db_id is not None:
-                    router_ids.add(listener.db_id)
-        return live_listener_ids | router_ids
-
     def collect_live_job_ids(self, instances: "dict[str, App[AppConfig]]") -> list[int]:
         """Collect scheduled-job db_ids registered by all instances."""
         live_job_ids: list[int] = []
@@ -63,8 +43,7 @@ class AppRegistrationReconcilerMixin:
     ) -> None:
         """Run post-ready reconciliation for an app after all instances are initialized.
 
-        Waits for the database, collects live IDs from all instances,
-        applies the Router safety guard, then calls reconcile_registrations.
+        Waits for the database, collects live IDs from all instances, then calls reconcile_registrations.
         Failure is non-fatal — logs a warning and allows the app to continue.
 
         Args:
@@ -75,15 +54,12 @@ class AppRegistrationReconcilerMixin:
                 (default), reconciliation is app_key-scoped only — unchanged behavior.
         """
         try:
-            bus_service = self.hassette.bus_service
-
             # Wait before collecting. Nothing may yield to the event loop between collecting and queueing the
             # reconcile write: a registration made in between would be missing from the live IDs, so its row
             # would be retired or deleted. One made later queues its own upsert behind the reconcile write.
             await self.hassette.wait_for_ready([self.hassette.database_service])
 
             live_listener_ids = self.collect_live_listener_ids(instances)
-            live_listener_ids = self.merge_router_listener_ids(instances, bus_service, live_listener_ids)
             live_job_ids = self.collect_live_job_ids(instances)
 
             await self.hassette.command_executor.reconcile_registrations(

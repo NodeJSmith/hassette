@@ -203,19 +203,11 @@ class TestReconcileAppRegistrationsDegradedPaths:
         "break_read",
         [
             pytest.param(
-                lambda _hassette, inst: setattr(inst.bus, "get_listeners", Mock(side_effect=RuntimeError("bus"))),
+                lambda inst: setattr(inst.bus, "get_listeners", Mock(side_effect=RuntimeError("bus"))),
                 id="bus_listeners",
             ),
             pytest.param(
-                lambda hassette, _inst: setattr(
-                    hassette.bus_service.router, "get_listeners_by_owner", Mock(side_effect=RuntimeError("router"))
-                ),
-                id="router_listeners",
-            ),
-            pytest.param(
-                lambda _hassette, inst: setattr(
-                    inst.scheduler, "get_job_db_ids", Mock(side_effect=RuntimeError("scheduler"))
-                ),
+                lambda inst: setattr(inst.scheduler, "get_job_db_ids", Mock(side_effect=RuntimeError("scheduler"))),
                 id="scheduler_jobs",
             ),
         ],
@@ -225,29 +217,15 @@ class TestReconcileAppRegistrationsDegradedPaths:
         lifecycle_service: AppLifecycleService,
         mock_hassette: MagicMock,
         mock_app_instance: AsyncMock,
-        break_read: Callable[[MagicMock, AsyncMock], None],
+        break_read: Callable[[AsyncMock], None],
     ) -> None:
         """A failed live-ID read skips the reconcile instead of retiring rows from a partial set."""
         mock_app_instance.bus.get_listeners = Mock(return_value=[MagicMock(db_id=1)])
-        mock_hassette.bus_service.router.get_listeners_by_owner = Mock(return_value=[])
         mock_app_instance.scheduler.get_job_db_ids = Mock(return_value=[7])
-        break_read(mock_hassette, mock_app_instance)
+        break_read(mock_app_instance)
 
         await lifecycle_service.reconcile_app_registrations("test_app", {"test_instance": mock_app_instance})
         mock_hassette.command_executor.reconcile_registrations.assert_not_called()
-
-    async def test_router_safety_guard_unions_listener_ids(
-        self, lifecycle_service: AppLifecycleService, mock_hassette: MagicMock, mock_app_instance: AsyncMock
-    ) -> None:
-        """Router-known listener IDs are unioned in; a router listener with no db_id is excluded."""
-        mock_app_instance.bus.get_listeners = Mock(return_value=[MagicMock(db_id=1)])
-        mock_hassette.bus_service.router.get_listeners_by_owner = Mock(
-            return_value=[MagicMock(db_id=2), MagicMock(db_id=None)]
-        )
-
-        call_kwargs = await reconcile_one_instance(lifecycle_service, mock_hassette, mock_app_instance)
-        # Bus-collected (1) unioned with router-collected (2); the None-db_id router listener excluded.
-        assert set(call_kwargs.args[1]) == {1, 2}
 
     async def test_collects_live_listener_and_job_ids(
         self, lifecycle_service: AppLifecycleService, mock_hassette: MagicMock, mock_app_instance: AsyncMock

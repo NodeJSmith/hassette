@@ -36,8 +36,6 @@ def mock_hassette() -> AsyncMock:
     hassette.command_executor.reconcile_registrations = AsyncMock()
     hassette.command_executor.upsert_app_manifest = AsyncMock()
     hassette.bus_service = MagicMock()
-    hassette.bus_service.router = MagicMock()
-    hassette.bus_service.router.get_listeners_by_owner = Mock(return_value=[])
     hassette.scheduler_service = MagicMock()
     hassette.session_id = 1
     hassette.try_session_id.return_value = 1
@@ -95,12 +93,13 @@ def app_state_payloads(event_capture: EventCapture, status: ResourceStatus) -> l
 def set_registry_apps(registry: MagicMock, apps: dict[str, dict[str, Any]]) -> None:
     """Configure a mock AppRegistry's app-lookup methods from an apps-shaped dict.
 
-    Mirrors the real AppRegistry's `__contains__`, `app_keys()`, and
+    Mirrors the real AppRegistry's `__contains__`, `app_keys()`, `all_apps()`, and
     `get_live_apps()` behavior so lifecycle-service code exercising those
     methods sees consistent state.
     """
     registry.__contains__ = Mock(side_effect=lambda key: key in apps)
     registry.app_keys = Mock(side_effect=lambda: list(apps.keys()))
+    registry.all_apps = Mock(side_effect=lambda: [app for instances in apps.values() for app in instances.values()])
     registry.get_live_apps = Mock(side_effect=lambda key: apps.get(key, {}).copy())
     registry.get = Mock(
         side_effect=lambda key, instance_name=None: (
@@ -160,7 +159,6 @@ def mock_registry() -> MagicMock:
     registry.set_status = Mock(side_effect=fake_set_status)
     registry.get_needs_restart = Mock(return_value=None)
     registry.get_instances = Mock(return_value={})
-    registry.all_apps = Mock(return_value=[])
     registry.clear_all = Mock()
     registry.get_manifest = Mock(return_value=None)
     registry.refusal_reason = Mock(return_value=None)
