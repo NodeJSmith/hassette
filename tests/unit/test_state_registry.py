@@ -9,6 +9,7 @@ from hassette.exceptions import NoDomainAnnotationError
 from hassette.models.states import (
     AlertState,
     BaseState,
+    BinarySensorState,
     GroupState,
     InfraredState,
     LightState,
@@ -245,6 +246,17 @@ def test_try_convert_state_resolves_light_group_to_light_model(
 
     assert type(value) is LightState
     assert value.attributes.entity_id == members
+
+
+def test_try_convert_state_wraps_single_string_entity_id_attribute(
+    running_harness: "HassetteHarness",
+) -> None:
+    """Threshold and trend sensors name their one source entity as a plain string, not a list."""
+    value = convert_state(running_harness, "binary_sensor.too_warm", "on", {"entity_id": "sensor.temp"})
+
+    assert type(value) is BinarySensorState
+    assert value.attributes.entity_id == ["sensor.temp"]
+    assert value.is_group is False
 
 
 def test_quoted_domain_annotation_registers_class() -> None:
