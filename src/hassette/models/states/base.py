@@ -51,7 +51,9 @@ class AttributesBase(BaseModel):
     """The device class of the entity."""
 
     entity_id: list[str] | None = Field(default=None)
-    """List of entity IDs if this is a group entity."""
+    """Entity IDs this entity is built from: a group's members, or the one source entity of a helper such as
+    a threshold or trend sensor.
+    """
 
     supported_features: int | float | None = Field(default=None)
     """Bitfield of supported features."""
@@ -70,6 +72,12 @@ class AttributesBase(BaseModel):
         if self.supported_features is None:
             return False
         return bool(int(self.supported_features) & flag)
+
+    @field_validator("entity_id", mode="before")
+    @classmethod
+    def _wrap_single_entity_id(cls, value: Any) -> Any:
+        """Wrap a lone entity ID in a list, since some integrations set this attribute to a plain string."""
+        return [value] if isinstance(value, str) else value
 
     @model_validator(mode="before")
     @classmethod
