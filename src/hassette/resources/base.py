@@ -69,7 +69,7 @@ class FinalMeta(type):
                 if new_obj is old_obj:
                     continue
 
-                origin_name = f"{origin.__qualname__}"
+                origin_name = origin.__qualname__
                 subclass_name = f"{cls.__module__}.{cls.__qualname__}"
                 suggested_alt = _find_alternative_hook(cls, method_name, finals)
 
@@ -169,17 +169,16 @@ class Resource(LifecycleMixin, metaclass=FinalMeta):
             # TaskBucket through the `is_task_bucket: ClassVar[bool]` guard, so the assignment of
             # `self` to the TaskBucket-typed attribute needs the suppression.
             self.task_bucket = self  # pyright: ignore[reportAttributeAccessIssue]
+        elif task_bucket is not None:
+            self.task_bucket = task_bucket
         else:
-            if task_bucket is not None:
-                self.task_bucket = task_bucket
-            else:
-                factory = Resource._default_task_bucket_factory
-                if factory is None:
-                    raise RuntimeError(
-                        f"Cannot construct {type(self).__name__}: no TaskBucket factory is registered. "
-                        "Ensure hassette.task_bucket is imported before constructing any Resource."
-                    )
-                self.task_bucket = factory(self.hassette, self)
+            factory = Resource._default_task_bucket_factory
+            if factory is None:
+                raise RuntimeError(
+                    f"Cannot construct {type(self).__name__}: no TaskBucket factory is registered. "
+                    "Ensure hassette.task_bucket is imported before constructing any Resource."
+                )
+            self.task_bucket = factory(self.hassette, self)
 
     def _get_logger_name(self) -> str:
         # Asks the parent for its name rather than reading parent.logger, which doesn't exist yet when
@@ -286,12 +285,8 @@ class Resource(LifecycleMixin, metaclass=FinalMeta):
 
     @property
     def instance_name(self) -> str | None:
-        """Owning app instance's name for telemetry, or None for framework resources.
-
-        Resolved from the resource's ``app_config`` when present (App subclasses);
-        plain framework resources have no app config and return None.
-        """
-        return getattr(getattr(self, "app_config", None), "instance_name", None)
+        """Owning app instance's name for telemetry. None for framework resources; App and Integration override it."""
+        return None
 
     @property
     def owner_id(self) -> str:
@@ -617,19 +612,15 @@ class Resource(LifecycleMixin, metaclass=FinalMeta):
         ``super()`` call. It runs inside the same ``run_hooks()`` call as the user hooks, so a
         failure here is handled exactly like a hook failure.
         """
-        pass
 
     async def before_initialize(self) -> None:
         """Optional: prepare to accept new work, allocate sockets, queues, temp files, etc."""
-        pass
 
     async def on_initialize(self) -> None:
         """Primary hook: perform your own initialization (sockets, queues, temp files…)."""
-        pass
 
     async def after_initialize(self) -> None:
         """Optional: finalize initialization, signal readiness, etc."""
-        pass
 
     @final
     async def shutdown(self) -> ShutdownOutcome:
@@ -669,15 +660,12 @@ class Resource(LifecycleMixin, metaclass=FinalMeta):
 
     async def before_shutdown(self) -> None:
         """Optional: stop accepting new work, signal loops to wind down, etc."""
-        pass
 
     async def on_shutdown(self) -> None:
         """Primary hook: release your own stuff (sockets, queues, temp files…)."""
-        pass
 
     async def after_shutdown(self) -> None:
         """Optional: last-chance actions after on_shutdown, before cleanup/STOPPED."""
-        pass
 
     async def _emit_readiness_event(self) -> None:
         """Emit a service_status event reflecting the current readiness state.
@@ -715,7 +703,6 @@ class Resource(LifecycleMixin, metaclass=FinalMeta):
         the TaskBucket's tracked work. Subclass overrides use this for resources they
         own directly (caches, connections, etc.); the base implementation owns nothing.
         """
-        self.lifecycle_logger.debug("Cleaned up resources")
 
 
 def register_task_bucket_factory(factory: "Callable[[Hassette, Resource], TaskBucket]") -> None:
