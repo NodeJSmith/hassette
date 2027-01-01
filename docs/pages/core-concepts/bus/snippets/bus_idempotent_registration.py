@@ -4,7 +4,7 @@ from hassette import App, AppConfig
 class IdempotentApp(App[AppConfig]):
     async def on_initialize(self):
         # --8<-- [start:idempotent_registration]
-        # Safe to call on every reload — won't create duplicates
+        # Safe to call repeatedly — won't create duplicates
         self.bus.on_state_change(
             "sensor.outdoor_temperature",
             handler=self.on_temp_changed,
@@ -14,7 +14,7 @@ class IdempotentApp(App[AppConfig]):
         # --8<-- [end:idempotent_registration]
 
         # --8<-- [start:replace_registration]
-        # Use replace when the handler or filter may change between reloads
+        # Use replace when the handler or filter may change between calls
         self.bus.on_state_change(
             "sensor.outdoor_temperature",
             handler=self.on_temp_changed,
