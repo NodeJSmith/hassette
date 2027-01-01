@@ -1,6 +1,6 @@
 """Tests for the models/states catalog leaf.
 
-Verifies that BaseState.__init_subclass__ registers subclasses at any inheritance
+Verifies that BaseState.__pydantic_init_subclass__ registers subclasses at any inheritance
 depth into the catalog — not just direct BaseState children.
 """
 
@@ -32,9 +32,9 @@ class TestInitSubclassDepth:
     def test_grandchild_class_registers_into_catalog(self) -> None:
         """A grandchild of BaseState (via BoolBaseState) registers into the catalog.
 
-        Guards the depth behavior: __init_subclass__ fires for all subclass levels,
+        Guards the depth behavior: __pydantic_init_subclass__ fires for all subclass levels,
         so a class inheriting from BoolBaseState (which inherits from BaseState)
-        is still auto-registered by the __init_subclass__ hook.
+        is still auto-registered by the __pydantic_init_subclass__ hook.
         """
 
         class GrandchildBoolState(BoolBaseState):
@@ -56,7 +56,7 @@ class TestInitSubclassDepth:
 
 class TestRegisterRequiresDomain:
     """register_state_converter is the single choke point both StateRegistry.register() and
-    BaseState.__init_subclass__ funnel through — guarding it here covers every registration path.
+    BaseState.__pydantic_init_subclass__ funnel through — guarding it here covers every registration path.
     """
 
     def test_none_domain_raises_instead_of_corrupting_catalog(self) -> None:
@@ -79,7 +79,7 @@ class TestSensorShapeClassesDoNotRegister:
         """Importing the four narrowed sensor shape classes must not clobber `SensorState`.
 
         None of `NumericSensorState`, `EnumSensorState`, `TimestampSensorState`, or
-        `DateSensorState` re-declares `domain`, so `__init_subclass__` should never register
+        `DateSensorState` re-declares `domain`, so `__pydantic_init_subclass__` should never register
         them into the catalog under `StateKey("sensor")`.
         """
         # Reference the imported classes so importing this module is enough to prove they

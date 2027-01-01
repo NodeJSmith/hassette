@@ -15,12 +15,12 @@ machinery built for four classes that never vary. `codegen/src/hassette_codegen/
 exports.py` scans this directory regardless of generated-vs-hand-written status, so the
 names here flow into `models/states/__init__.py` and `__all__` automatically.
 
-None of the four classes re-declares `domain`. `BaseState.__init_subclass__` registers a
+None of the four classes re-declares `domain`. `BaseState.__pydantic_init_subclass__` registers a
 subclass into the state catalog by reading its *own* `domain` annotation
 (`BaseState.get_domain()` uses `inspect.get_annotations`, which does not walk the MRO);
 re-declaring `domain` here would register a class under `StateKey("sensor")` and silently
 replace `SensorState` process-wide. Leaving it undeclared means `get_domain()` raises
-`NoDomainAnnotationError`, `__init_subclass__` suppresses it, and the class never registers —
+`NoDomainAnnotationError`, `__pydantic_init_subclass__` suppresses it, and the class never registers —
 `resolve(domain="sensor")` returns `SensorState` before and after import.
 """
 
