@@ -442,7 +442,7 @@ class Hassette(HassetteAccessorsMixin, Resource):
         ``timeout`` defaults to ``lifecycle.startup_timeout_seconds``.
 
         Returns True once the wave has started, and False after tearing down when a shutdown was
-        requested mid-wave. A failed or timed-out wave raises ``FatalError`` (via ``_fail_startup()``).
+        requested before or during it. A failed or timed-out wave raises ``FatalError`` (via ``_fail_startup()``).
 
         A boot-time start failure is fatal whether or not the resource is required: the wave joins its members'
         initialization attempts (spec 134 D1), so startup fails at once and the external supervisor restarts
@@ -450,13 +450,16 @@ class Hassette(HassetteAccessorsMixin, Resource):
         """
         if timeout is None:
             timeout = self.config.lifecycle.startup_timeout_seconds
-        # run_forever() runs on the loop thread, so start() always returns the attempt's task here.
-        attempts: dict[Resource, asyncio.Task[None] | None] = {}
+        if self.shutdown_event.is_set():
+            # The shutdown may already be stopping members. start() raises for those, which isn't a startup failure.
+            return await self._stop_mid_startup()
+
+        attempts: dict[Resource, asyncio.Task[None]] = {}
         for member in wave:
             try:
                 attempts[member] = start(member)
             except Exception as exc:
-                # A restart refusal, the one exception start() raises by design, was reported before it was raised.
+                # No report_failure(): a restart refusal was already reported, and the reason names any other error.
                 await self._fail_startup(
                     f"startup failure: could not start: {member.class_name} ({describe_exception(exc)})"
                 )
@@ -466,15 +469,7 @@ class Hassette(HassetteAccessorsMixin, Resource):
         if result.outcome is WaveOutcome.OK:
             return True
         if result.outcome is WaveOutcome.SHUTDOWN:
-            # Shutdown was requested while this wave was still starting — that is a shutdown, not a
-            # resource startup failure. It happens when a clean/operator shutdown (or a crash that
-            # already recorded its reason) lands before the later waves finish, including the common
-            # case where a caller stops the instance right after readiness is signalled.
-            # _raise_if_fatal_shutdown raises only when a fatal reason was recorded, so a clean
-            # shutdown exits 0.
-            await self.shutdown()
-            self._raise_if_fatal_shutdown()
-            return False
+            return await self._stop_mid_startup()
 
         # The attempt's own exception reporter already reported a FAILED wave's traceback at ERROR; the
         # reason carries each cause so the exit message and session record name it too.
@@ -483,9 +478,21 @@ class Hassette(HassetteAccessorsMixin, Resource):
         await self._fail_startup(reason)
         return False
 
-    async def _wait_for_wave(self, attempts: dict[Resource, asyncio.Task[None] | None], timeout: float) -> WaveResult:
+    async def _wait_for_wave(self, attempts: dict[Resource, asyncio.Task[None]], timeout: float) -> WaveResult:
         """Wait for one startup wave; see ``wait_for_wave()``. A method so tests can stub the wait."""
         return await wait_for_wave(attempts, timeout=timeout, shutdown_event=self.shutdown_event)
+
+    async def _stop_mid_startup(self) -> bool:
+        """Tear down after a shutdown was requested before startup finished. Returns False.
+
+        This is a normal shutdown, not a startup failure. It happens when a clean/operator shutdown (or a
+        crash that already recorded its reason) lands before the later waves finish, including the common
+        case where a caller stops the instance right after readiness is signalled. This method raises
+        ``FatalError`` only when a fatal reason was recorded, so a clean shutdown exits 0.
+        """
+        await self.shutdown()
+        self._raise_if_fatal_shutdown()
+        return False
 
     async def _fail_startup(self, reason: str) -> None:
         """Record a fatal startup reason, tear down, and raise ``FatalError``.

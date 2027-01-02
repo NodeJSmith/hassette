@@ -10,7 +10,7 @@ Verifies:
 - handle_starting() idempotency (already STARTING → early return)
 - handle_crash() idempotency (already CRASHED → early return)
 - start() idempotency (task already running → early return)
-- start()/cancel() from a worker thread redispatch onto the loop thread
+- start()/cancel() raise off the loop thread
 - cancel() cancels a running init task
 - wait_ready(timeout=...) raises TimeoutError when not ready and returns once ready
 
@@ -24,7 +24,6 @@ Shutdown STOPPING path:
 
 import asyncio
 import contextlib
-import threading
 
 import pytest
 from hassette_wire import ResourceStatus
@@ -40,7 +39,7 @@ from hassette.resources.lifecycle import (
 )
 from tests.support.helpers import HANG_GUARD_TIMEOUT_SECONDS
 from tests.support.mock_hassette import make_mock_hassette
-from tests.unit.resources.conftest import ConcreteResource, wait_for_running
+from tests.unit.resources.conftest import ConcreteResource
 from tests.unit.resources.lifecycle.conftest import make_running_simple_service
 
 
@@ -279,12 +278,7 @@ async def test_handle_crash_idempotent_when_already_crashed():
 
 
 async def test_start_idempotent_when_task_running():
-    """start() when _init_task is already running skips re-spawn.
-
-    start() itself only spawns a joiner that calls the coordinated initialize() front door —
-    it no longer assigns _init_task synchronously (see hassette.resources.lifecycle.start()) —
-    so this waits for the coordinator to actually create and assign the task before asserting.
-    """
+    """start() joins an attempt that is already running, whether or not it has had its first turn."""
     hassette = make_mock_hassette(sealed=False)
     resource = ConcreteResource(hassette)
 
@@ -297,13 +291,12 @@ async def test_start_idempotent_when_task_running():
 
     resource.on_initialize = _gated_on_initialize  # pyright: ignore[reportAttributeAccessIssue]
 
-    start(resource)
-    await asyncio.wait_for(entered.wait(), timeout=HANG_GUARD_TIMEOUT_SECONDS)
-    first_task = resource._init_task
-    assert first_task is not None
-    assert not first_task.done()
+    first_task = start(resource)
+    assert resource._init_task is first_task
+    assert start(resource) is first_task, "joined before its first turn"
 
-    start(resource)
+    await asyncio.wait_for(entered.wait(), timeout=HANG_GUARD_TIMEOUT_SECONDS)
+    assert start(resource) is first_task
     assert resource._init_task is first_task
 
     release.set()
@@ -324,7 +317,6 @@ async def test_start_joins_completed_initialization():
     resource.on_initialize = _counting_on_initialize  # pyright: ignore[reportAttributeAccessIssue]
 
     first = start(resource)
-    assert first is not None
     await first
     first_task = resource._init_task
 
@@ -352,7 +344,6 @@ async def test_start_after_failed_first_attempt_reinitializes():
     resource.on_initialize = _failing_then_ok  # pyright: ignore[reportAttributeAccessIssue]
 
     first = start(resource)
-    assert first is not None
     with pytest.raises(ResourceFailedError):
         await first
     failed_task = resource._init_task
@@ -361,7 +352,6 @@ async def test_start_after_failed_first_attempt_reinitializes():
     assert resource.status == ResourceStatus.FAILED
 
     second = start(resource)
-    assert second is not None
     await asyncio.wait_for(second, timeout=HANG_GUARD_TIMEOUT_SECONDS)
 
     assert calls == 2
@@ -395,52 +385,10 @@ async def test_start_after_cancelled_first_attempt_reinitializes():
     assert cancelled_task.cancelled()
 
     second = start(resource)
-    assert second is not None
     await asyncio.wait_for(second, timeout=HANG_GUARD_TIMEOUT_SECONDS)
 
     assert calls == 2
     assert resource._init_task is not cancelled_task
-    await resource.shutdown()
-
-
-async def test_start_during_shutdown_reinitializes_after_shutdown_completes():
-    """start() while a shutdown is running waits for its outcome, then starts a new attempt."""
-    hassette = make_mock_hassette(sealed=False)
-    resource = ConcreteResource(hassette)
-    calls = 0
-    entered = asyncio.Event()
-    gate = asyncio.Event()
-
-    async def _counting_on_initialize() -> None:
-        nonlocal calls
-        calls += 1
-
-    async def _gated_on_shutdown() -> None:
-        entered.set()
-        await gate.wait()
-
-    resource.on_initialize = _counting_on_initialize  # pyright: ignore[reportAttributeAccessIssue]
-    resource.on_shutdown = _gated_on_shutdown  # pyright: ignore[reportAttributeAccessIssue]
-
-    first = start(resource)
-    assert first is not None
-    await first
-    first_task = resource._init_task
-
-    shutdown_task = asyncio.create_task(resource.shutdown())
-    await asyncio.wait_for(entered.wait(), timeout=HANG_GUARD_TIMEOUT_SECONDS)
-
-    joiner = start(resource)
-    assert joiner is not None
-    assert joiner is not first_task
-    assert calls == 1
-
-    gate.set()
-    await shutdown_task
-    await asyncio.wait_for(joiner, timeout=HANG_GUARD_TIMEOUT_SECONDS)
-
-    assert calls == 2
-    assert resource._init_task is not first_task
     await resource.shutdown()
 
 
@@ -451,7 +399,6 @@ async def test_start_on_running_service_keeps_serve_task():
     assert serve_task is not None
 
     joined = start(svc)
-    assert joined is not None
     await joined
 
     assert svc._serve_task is serve_task
@@ -459,99 +406,48 @@ async def test_start_on_running_service_keeps_serve_task():
     await svc.shutdown()
 
 
-async def test_start_from_worker_thread_redispatches_onto_loop_thread():
-    """start() called off the event-loop thread re-dispatches via call_soon_threadsafe.
+async def test_start_off_the_loop_thread_raises_and_creates_no_attempt():
+    resource = ConcreteResource(make_mock_hassette(sealed=False))
 
-    start() is a plain synchronous function (not `async def`) specifically so it can be called
-    from a thread other than the event loop's own -- e.g. a sync handler running on the
-    dedicated sync-handler thread pool. create_lifecycle_task() calls
-    asyncio.get_running_loop(), which raises RuntimeError when there is no running loop on the
-    calling thread. Without the cross-thread redispatch, calling start() from a worker thread
-    would raise instead of scheduling initialization on the loop thread.
-    """
-    hassette = make_mock_hassette(sealed=False)
-    resource = ConcreteResource(hassette)
+    with pytest.raises(RuntimeError, match=r"start\(\) was called off the event loop thread"):
+        await asyncio.to_thread(start, resource)
 
-    errors: list[Exception] = []
+    assert resource._init_task is None
 
-    def _start_from_worker_thread() -> None:
-        try:
-            start(resource)
-        except Exception as exc:
-            errors.append(exc)
 
-    thread = threading.Thread(target=_start_from_worker_thread)
-    thread.start()
-    thread.join(timeout=5.0)
+async def test_cancel_off_the_loop_thread_raises_and_leaves_the_attempt_running():
+    resource = ConcreteResource(make_mock_hassette(sealed=False))
+    entered = asyncio.Event()
+    release = asyncio.Event()
 
-    assert not thread.is_alive(), "start() should not hang when called from a worker thread"
-    assert not errors, f"start() raised from a worker thread: {errors}"
+    async def _gated_on_initialize() -> None:
+        entered.set()
+        await release.wait()
 
-    await wait_for_running(resource, timeout=3.0)
+    resource.on_initialize = _gated_on_initialize  # pyright: ignore[reportAttributeAccessIssue]
+    attempt = start(resource)
+    await asyncio.wait_for(entered.wait(), timeout=HANG_GUARD_TIMEOUT_SECONDS)
 
+    with pytest.raises(RuntimeError, match=r"cancel\(\) was called off the event loop thread"):
+        await asyncio.to_thread(cancel, resource)
+    assert not attempt.done()
+    assert attempt.cancelling() == 0
+
+    release.set()
+    await asyncio.wait_for(attempt, timeout=HANG_GUARD_TIMEOUT_SECONDS)
+    assert resource.status == ResourceStatus.RUNNING
     await resource.shutdown()
 
 
-async def test_cancel_from_worker_thread_redispatches_onto_loop_thread():
-    """cancel() called off the event-loop thread re-dispatches via call_soon_threadsafe.
-
-    Mirrors start()'s cross-thread redispatch (test_start_from_worker_thread_redispatches_onto_loop_thread)
-    so that a sync handler calling start(resource) immediately followed by cancel(resource) --
-    both from the same worker thread, with no intervening await -- preserves ordering. Without
-    this redispatch, cancel() would run synchronously on the worker thread and see
-    _pending_start_task still None (start()'s own redispatch has not been processed by the loop
-    yet), report nothing to cancel, and let the queued start() redispatch callback go on to
-    initialize the resource despite the ordered cancellation request.
-    """
-    hassette = make_mock_hassette(sealed=False)
-    resource = ConcreteResource(hassette)
-
-    initialized = asyncio.Event()
-
-    async def _tracking_on_initialize() -> None:
-        initialized.set()
-
-    resource.on_initialize = _tracking_on_initialize  # pyright: ignore[reportAttributeAccessIssue]
-
-    errors: list[Exception] = []
-
-    def _start_then_cancel_from_worker_thread() -> None:
-        try:
-            start(resource)
-            cancel(resource)
-        except Exception as exc:
-            errors.append(exc)
-
-    thread = threading.Thread(target=_start_then_cancel_from_worker_thread)
-    thread.start()
-    thread.join(timeout=5.0)
-
-    assert not thread.is_alive(), "start()/cancel() should not hang when called from a worker thread"
-    assert not errors, f"start()/cancel() raised from a worker thread: {errors}"
-
-    # Give the loop a few turns to process both redispatched callbacks in order.
-    for _ in range(5):
-        await asyncio.sleep(0)
-
-    assert not initialized.is_set(), "resource must not have initialized -- cancel() should have won the race"
-
-
-async def test_start_with_unset_loop_thread_id_does_not_redispatch():
-    """Regression: start() must not treat an unset ``loop_thread_id`` (``None``, before
-    ``run_forever()`` captures it) as "definitely a different thread." Comparing
-    ``threading.get_ident() != loop_thread_id`` directly is true for every real thread ident when
-    ``loop_thread_id`` is ``None``, so it would redispatch even when already on the correct
-    thread and then crash on ``resource.hassette.loop`` (``RuntimeError: Event loop is not
-    running`` -- ``_loop`` and ``_loop_thread_id`` are set together in ``run_forever()``).
-    """
+async def test_start_runs_when_no_loop_thread_is_recorded_yet():
+    """``loop_thread_id`` is ``None`` until ``run_forever()`` records it, which doesn't make the caller off-thread."""
     hassette = make_mock_hassette(sealed=False)
     hassette.loop_thread_id = None
     resource = ConcreteResource(hassette)
 
-    start(resource)  # must run synchronously in-place, not redispatch via call_soon_threadsafe
+    await asyncio.wait_for(start(resource), timeout=HANG_GUARD_TIMEOUT_SECONDS)
 
-    assert resource._pending_start_task is not None, "start() must have run synchronously, not redispatched"
-    await wait_for_running(resource, timeout=3.0)
+    assert resource.status == ResourceStatus.RUNNING
     await resource.shutdown()
 
 
@@ -580,44 +476,16 @@ async def test_cancel_cancels_running_task():
         await resource._init_task
 
 
-async def test_cancel_stops_pending_start_joiner_same_turn():
-    """cancel() must stop a queued start() joiner even before it has assigned _init_task.
+async def test_cancel_in_the_same_turn_as_start_stops_it_before_it_runs():
+    """cancel() right after start(), with no await between, stops the attempt before any of it runs."""
+    resource = ConcreteResource(make_mock_hassette(sealed=False))
 
-    start() only assigns _pending_start_task synchronously; _init_task is assigned later, once
-    the joiner actually runs coordinate_initialize() (a turn or more later). Calling cancel()
-    in the same event-loop turn as start() (no intervening await) must therefore also check
-    _pending_start_task -- otherwise cancel() sees _init_task still None, reports nothing to
-    cancel, and the queued joiner goes on to initialize the resource despite the cancellation
-    request.
-    """
-    hassette = make_mock_hassette(sealed=False)
-    resource = ConcreteResource(hassette)
-
-    initialized = asyncio.Event()
-
-    async def _tracking_on_initialize() -> None:
-        initialized.set()
-
-    resource.on_initialize = _tracking_on_initialize  # pyright: ignore[reportAttributeAccessIssue]
-
-    # No await between start() and cancel() -- the joiner has not had an event-loop turn yet,
-    # so _init_task is still None at the moment cancel() runs.
-    start(resource)
-    assert resource._init_task is None
-    pending_task = resource._pending_start_task
-    assert pending_task is not None
-
+    attempt = start(resource)
     cancel(resource)
 
-    # Let the cancelled joiner actually run and settle.
     with pytest.raises(asyncio.CancelledError):
-        await pending_task
-
-    await asyncio.sleep(0)
-
-    assert not initialized.is_set()
-    assert resource.status != ResourceStatus.RUNNING
-    assert resource.status != ResourceStatus.STARTING
+        await attempt
+    assert resource.status == ResourceStatus.NOT_STARTED
 
 
 async def test_wait_ready_with_timeout_raises_when_not_ready():

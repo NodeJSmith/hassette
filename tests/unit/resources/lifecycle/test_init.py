@@ -285,56 +285,6 @@ async def test_leaf_ready_after_restart(leaf_type: str):
     assert resource.is_ready(), f"{leaf_type} should be ready after re-initialize"
 
 
-async def test_initialize_waits_for_active_shutdown_before_evaluating_outcome():
-    """A concurrent ``initialize()`` call made while a shutdown is already in flight waits for
-    that shutdown's outcome (shielding ``_shutdown_task``) before deciding whether a new
-    initialization attempt is admitted -- it does not race ahead of the outcome the shutdown
-    attempt is about to store.
-    """
-    hassette = make_mock_hassette(sealed=False)
-    resource = ConcreteResource(hassette=hassette)
-    await resource.initialize()
-    assert resource.status == ResourceStatus.RUNNING
-
-    shutdown_entered = asyncio.Event()
-    shutdown_release = asyncio.Event()
-
-    async def _gated_on_shutdown() -> None:
-        shutdown_entered.set()
-        await shutdown_release.wait()
-
-    resource.on_shutdown = _gated_on_shutdown  # pyright: ignore[reportAttributeAccessIssue]
-
-    shutdown_task = asyncio.create_task(resource.shutdown())
-    await asyncio.wait_for(shutdown_entered.wait(), timeout=HANG_GUARD_TIMEOUT_SECONDS)
-
-    init_entered = asyncio.Event()
-
-    async def _tracking_on_initialize() -> None:
-        init_entered.set()
-
-    resource.on_initialize = _tracking_on_initialize  # pyright: ignore[reportAttributeAccessIssue]
-
-    init_task = asyncio.create_task(resource.initialize())
-
-    # While shutdown is still gated, the concurrent initialize() must not have proceeded past
-    # its shielded wait on the shutdown task -- it must not have reached a new attempt's
-    # on_initialize() hook yet. Bounded wait expecting a timeout proves this deterministically.
-    with pytest.raises(TimeoutError):
-        await asyncio.wait_for(init_entered.wait(), timeout=0.2)
-    assert not init_entered.is_set()
-    assert not init_task.done()
-
-    # Release the shutdown; only now may initialize() evaluate the stored outcome and proceed.
-    shutdown_release.set()
-    outcome = await shutdown_task
-    await init_task
-
-    assert outcome.is_restart_safe is True
-    assert init_entered.is_set(), "initialize() must proceed only after the active shutdown's outcome exists"
-    assert resource.status == ResourceStatus.RUNNING
-
-
 async def test_shutdown_cancels_and_observes_initializer_before_shutdown_hooks():
     """``shutdown()`` cancels and bound-observes an active initializer *before* running any
     shutdown hooks (``before_shutdown``/``on_shutdown``) -- the initializer must be cancelled

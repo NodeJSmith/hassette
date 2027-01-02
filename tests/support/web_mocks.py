@@ -105,8 +105,7 @@ def wire_root_fields(hassette: MagicMock) -> None:
     hassette.fatal_shutdown_reason = None
 
     # Thread / loop identity — matches make_mock_hassette()/HassetteHarness so any code that
-    # reaches the real lifecycle.start()/cancel() path through this stub takes the same-thread
-    # fast path instead of silently no-op'ing through a MagicMock .loop.call_soon_threadsafe().
+    # checks for the loop thread through this stub (TaskBucket.in_loop_thread()) finds itself on it.
     hassette.loop_thread_id = threading.get_ident()
 
     hassette.pipeline_counters = PipelineCounters()

@@ -9,7 +9,6 @@ and a site that absorbs one logs a single WARNING naming the failed resource (sp
 import asyncio
 import gc
 import logging
-import threading
 from collections.abc import Iterator
 from typing import Any, ClassVar
 from unittest.mock import AsyncMock
@@ -38,7 +37,7 @@ Report = tuple[Resource, BaseException]
 
 @pytest.fixture
 async def hassette() -> AsyncMock:
-    """Built inside the running loop, so cross-thread ``start()`` can re-dispatch onto it."""
+    """Built inside the running loop, so the mock records that loop as its own."""
     return make_mock_hassette(sealed=False)
 
 
@@ -59,7 +58,7 @@ def logs(caplog: pytest.LogCaptureFixture) -> Iterator[pytest.LogCaptureFixture]
 async def settle_and_collect() -> None:
     """Let done-callbacks run, then collect garbage so an unretrieved task exception would log now.
 
-    Three turns cover the deepest chain here: a task ends, its done-callbacks run, and a joiner shielding it
+    Three turns cover the deepest chain here: a task ends, its done-callbacks run, and a caller shielding it
     ends and runs its own.
     """
     for _ in range(3):
@@ -209,8 +208,8 @@ async def test_hook_failure_through_initialize(hassette, sink, logs, cls) -> Non
 async def test_hook_failure_through_start(hassette, sink, logs) -> None:
     resource = FailingHookResource(hassette)
 
-    start(resource)
-    await wait_for(lambda: resource._pending_start_task is None, desc="start joiner settled")
+    attempt = start(resource)
+    await asyncio.wait([attempt])
 
     await assert_reported_once(logs, sink, resource, "hook boom")
     assert resource.status == ResourceStatus.FAILED
@@ -221,8 +220,8 @@ async def test_base_exception_hook_failure_through_start(hassette, sink, logs, c
     """A hook's non-``Exception`` failure is reported even when nothing awaits the attempt."""
     resource = cls(hassette)
 
-    start(resource)
-    await wait_for(lambda: resource._pending_start_task is None, desc="start joiner settled")
+    attempt = start(resource)
+    await asyncio.wait([attempt])
 
     exc = await assert_reported_once(logs, sink, resource, "hook abort")
     assert isinstance(exc, HookAbort)
@@ -242,8 +241,8 @@ async def test_hook_failure_of_an_app_role_resource_through_start(hassette, sink
     """``start(app)`` outside ``initialize_instances()`` (as ``AppTestHarness`` does) reports the failure once."""
     resource = FailingHookAppRoleResource(hassette)
 
-    start(resource)
-    await wait_for(lambda: resource._pending_start_task is None, desc="start joiner settled")
+    attempt = start(resource)
+    await asyncio.wait([attempt])
 
     await assert_reported_once(logs, sink, resource, "hook boom")
 
@@ -491,33 +490,6 @@ async def test_restart_refusal_from_initialize(hassette, sink, logs) -> None:
     assert isinstance(caught.value.original, RestartRefusedError)
 
     await assert_reported_once(logs, sink, resource, "RestartRefusedError")
-
-
-def call_start_from_worker_thread(resource: Resource) -> None:
-    thread = threading.Thread(target=start, args=(resource,))
-    thread.start()
-    thread.join(timeout=5.0)
-    assert not thread.is_alive()
-
-
-async def test_cross_thread_start_refusal(hassette, sink, logs) -> None:
-    resource = ConcreteResource(hassette)
-    resource._shutdown_outcome = incomplete_outcome("left running")
-
-    call_start_from_worker_thread(resource)
-    await wait_for(lambda: bool(sink), desc="refusal reported on the loop thread")
-
-    await assert_reported_once(logs, sink, resource, "RestartRefusedError")
-
-
-async def test_cross_thread_start_init_failure(hassette, sink, logs) -> None:
-    resource = FailingHookResource(hassette)
-
-    call_start_from_worker_thread(resource)
-    await wait_for(lambda: resource.status == ResourceStatus.FAILED, desc="attempt failed")
-    await wait_for(lambda: resource._pending_start_task is None, desc="start joiner settled")
-
-    await assert_reported_once(logs, sink, resource, "hook boom")
 
 
 async def test_init_hook_reentering_its_own_front_door(hassette, sink, logs) -> None:

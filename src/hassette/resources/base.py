@@ -565,11 +565,16 @@ class Resource(LifecycleMixin, metaclass=FinalMeta):
         """Coordinator front door: joins or creates the resource's one owned initialization attempt.
 
         This method itself never runs class-specific initialization work — see
-        ``_initialize_body()``, which every initialization attempt (direct calls and ``start()``'s
-        spawned joiner) ultimately runs exactly once per attempt. See
+        ``_initialize_body()``, which every initialization attempt (direct calls and ``start()``)
+        ultimately runs exactly once per attempt. See
         ``coordinate_initialize()`` in ``hassette.resources.lifecycle`` for the full admission
-        sequence (re-entry rejection, joining an active shutdown, restart refusal, task
+        sequence (re-entry rejection, refusal during a shutdown or after an unsafe one, task
         ownership).
+
+        Raises:
+            LifecycleReentryError: Called from the resource's own work.
+            ResourceFailedError: Initialization failed, or the last shutdown left work that may still be running.
+            RuntimeError: The resource is shutting down. Await ``shutdown()`` first.
         """
         await coordinate_initialize(self)
 
