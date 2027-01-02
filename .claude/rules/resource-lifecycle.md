@@ -63,7 +63,7 @@ An outcome is a ranked `ShutdownResult` (`DONE` < `FAILED` < `TIMED_OUT` < `INCO
 
 ## One attempt per resource
 
-`LifecycleMixin` owns exactly one paired attempt per resource: `_init_task` is authoritative for every initialization path (`start()` and a direct `initialize()` call), and `_shutdown_task` is authoritative for every shutdown call. Concurrent or repeated callers join the existing task through `asyncio.shield()` instead of starting a second attempt; a repeated `shutdown()` after completion returns the stored outcome without rerunning hooks.
+`LifecycleMixin` owns exactly one paired attempt per resource: `_init_task` is authoritative for every initialization path (`start()` and a direct `initialize()` call), and `_shutdown_task` is authoritative for every shutdown call. Concurrent or repeated callers join the existing task instead of starting a second attempt. `initialize()` and `shutdown()` shield their wait, so cancelling a caller doesn't cancel the attempt; `start()` returns `_init_task` itself, so its caller shields it where that matters. A repeated `shutdown()` after completion returns the stored outcome without rerunning hooks.
 
 `join_or_create_attempt()` creates the initialization task and records it in `_init_task` in one synchronous step, and `coordinate_shutdown()` cancels it in the same step that creates `_shutdown_task`. Keep both synchronous: a start that is queued but not yet recorded is one a shutdown can miss. For the same reason `start()` and `initialize()` raise `RuntimeError` while the resource is shutting down instead of waiting: a waiter would restart the resource even after another `shutdown()` call. To restart, await `shutdown()` first. `start()` and `cancel()` also raise off the event loop's thread.
 

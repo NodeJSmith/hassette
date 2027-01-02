@@ -417,11 +417,23 @@ async def test_start_off_the_loop_thread_raises_and_creates_no_attempt():
 
 async def test_cancel_off_the_loop_thread_raises_and_leaves_the_attempt_running():
     resource = ConcreteResource(make_mock_hassette(sealed=False))
+    entered = asyncio.Event()
+    release = asyncio.Event()
+
+    async def _gated_on_initialize() -> None:
+        entered.set()
+        await release.wait()
+
+    resource.on_initialize = _gated_on_initialize  # pyright: ignore[reportAttributeAccessIssue]
     attempt = start(resource)
+    await asyncio.wait_for(entered.wait(), timeout=HANG_GUARD_TIMEOUT_SECONDS)
 
     with pytest.raises(RuntimeError, match=r"cancel\(\) was called off the event loop thread"):
         await asyncio.to_thread(cancel, resource)
+    assert not attempt.done()
+    assert attempt.cancelling() == 0
 
+    release.set()
     await asyncio.wait_for(attempt, timeout=HANG_GUARD_TIMEOUT_SECONDS)
     assert resource.status == ResourceStatus.RUNNING
     await resource.shutdown()
