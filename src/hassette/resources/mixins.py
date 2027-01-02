@@ -35,7 +35,7 @@ class _HassetteP(Protocol):
 
 
 # shim for typing only - LifecycleMixin needs these attributes to be present
-# but we don't want to enforce inheritance from Resource or HassetteBase at runtime
+# but we don't want to enforce inheritance from Resource at runtime
 if typing.TYPE_CHECKING:
     from logging import Logger
 
@@ -107,9 +107,10 @@ class LifecycleMixin(_LifecycleHostP):
     _shutdown_outcome: ShutdownOutcome | None = None
     """The outcome of the current shutdown attempt.
 
-    ``None`` means no completed shutdown attempt exists (never shut down, or a shutdown attempt is still
-    in progress). Cleared only when the first accepted new initialization consumes an outcome with
-    ``is_restart_safe`` ``True``; an outcome with ``is_restart_safe`` ``False`` has no in-process reset path.
+    Stored when an attempt finishes, or when ``_force_terminal()`` gives up on the resource, which can be
+    while its teardown is still running. ``None`` means neither has happened since it was last cleared. Cleared
+    only when the first accepted new initialization consumes an outcome with ``is_restart_safe`` ``True``;
+    an outcome with ``is_restart_safe`` ``False`` has no in-process reset path.
     """
 
     _shutdown_deadline: float | None = None
@@ -170,20 +171,20 @@ class LifecycleMixin(_LifecycleHostP):
 
     @property
     def shutting_down(self) -> bool:
-        """Read-only diagnostic: whether the resource-owned shutdown task is active.
+        """Read-only: whether the resource-owned shutdown task is running.
 
-        Derived from ``_shutdown_task`` rather than a mutable flag — this no longer controls
-        lifecycle admission (see ``hassette.resources.lifecycle`` coordinator functions).
+        ``completed_init_is_current()`` reads it to decide whether a finished initialization can be joined,
+        and ``SchedulerDispatchMixin.owner_stopping()`` reads it to skip a stopping owner's jobs.
         """
         return self._shutdown_task is not None and not self._shutdown_task.done()
 
     @property
     def shutdown_completed(self) -> bool:
-        """Read-only diagnostic: whether a completed shutdown outcome exists.
+        """Read-only: whether a shutdown outcome is stored.
 
-        Derived from ``_shutdown_outcome`` rather than a mutable flag. Becomes ``True`` once a shutdown
-        attempt has stored its outcome (regardless of ``is_restart_safe``), and is cleared only when the
-        first accepted new initialization consumes a restart-safe outcome.
+        Becomes ``True``, whatever the outcome's ``is_restart_safe``, when a shutdown attempt finishes or
+        when ``_force_terminal()`` gives up on the resource, so teardown may still be running. Goes back to
+        ``False`` only when the first accepted new initialization consumes a restart-safe outcome.
         """
         return self._shutdown_outcome is not None
 
@@ -191,7 +192,7 @@ class LifecycleMixin(_LifecycleHostP):
     def shutdown_outcome(self) -> ShutdownOutcome | None:
         """Read-only: the current unconsumed shutdown outcome, or ``None``.
 
-        ``None`` means no completed shutdown attempt exists yet, or a prior restart-safe outcome has already
+        ``None`` means no shutdown outcome has been stored yet, or a prior restart-safe outcome has already
         been consumed by a new initialization attempt. A caller that needs the exact outcome of a specific
         shutdown call should use the value ``await resource.shutdown()`` returns instead -- this property
         only reflects the current, possibly-since-superseded state.
