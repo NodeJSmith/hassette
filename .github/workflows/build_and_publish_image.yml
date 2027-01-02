@@ -77,6 +77,7 @@ jobs:
             matrix:
                 # Releases build all supported versions, main-branch pushes only 3.13 and 3.14, and PRs only 3.13 for
                 # speed (docker-tests.yml builds every version on PRs that touch the Dockerfile).
+                # The release test must come first: a release run called from a push also has event_name "push".
                 python-version: ${{ (inputs.is_release == true || github.event_name == 'workflow_dispatch') && fromJSON('["3.12", "3.13", "3.14"]') || github.event_name == 'push' && fromJSON('["3.13", "3.14"]') || fromJSON('["3.13"]') }}
         outputs:
             # identical across the matrix, so whichever leg sets it last is fine
