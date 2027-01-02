@@ -232,8 +232,8 @@ jobs:
                       type=raw,value=${{ env.VERSION }},enable=${{ env.IS_RELEASE == 'true' }}
 
             # Rebuilds the tag `build` pushed for this event: its metadata step's tag plus the -py<version> suffix.
-            # The add-on takes the newest Python `build`'s matrix has for the event: 3.15 on releases and main, 3.13
-            # on PRs. Update these when that matrix changes.
+            # PRs build only 3.13. Releases and main stay on 3.14 although the matrix has 3.15: add-on users can't pick
+            # their Python, and packages they install may not have 3.15 wheels yet.
             - name: Resolve the base image
               env:
                   EVENT_NAME: ${{ github.event_name }}
@@ -241,11 +241,11 @@ jobs:
                   REF_NAME: ${{ github.ref_name }}
               run: |
                   if [ "$IS_RELEASE" = "true" ]; then
-                      base_tag="${VERSION}-py3.15"
+                      base_tag="${VERSION}-py3.14"
                   elif [ "$EVENT_NAME" = "pull_request" ]; then
                       base_tag="pr-${PR_NUMBER}-py3.13"
                   else
-                      base_tag="${REF_NAME}-py3.15"
+                      base_tag="${REF_NAME}-py3.14"
                   fi
                   # GHCR image names are lowercase; the owner may not be.
                   echo "BASE_IMAGE=${REGISTRY}/${OWNER,,}/hassette:${base_tag}" >> "$GITHUB_ENV"
