@@ -469,18 +469,26 @@ class TestRespondIfNecessaryGuards:
 
         assert fut.result() == "first result"
 
-    def test_error_without_code_field_defaults_to_none(self, websocket_service: WebsocketService) -> None:
-        """respond_if_necessary sets code=None on the exception when HA's error envelope omits 'code'."""
+    def test_error_without_code_field_defaults_to_none(
+        self, websocket_service: WebsocketService, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        """An error envelope without 'code' sets code=None and logs the envelope's field names, not their values."""
+        caplog.set_level(logging.DEBUG, logger=websocket_service.logger.name)
         fut = websocket_service.hassette.loop.create_future()
         websocket_service._pending.register(5, fut, "get_states")
 
         websocket_service._pending.respond_if_necessary(
-            {"type": "result", "id": 5, "success": False, "error": {"message": "no code field here"}}
+            {"type": "result", "id": 5, "success": False, "error": {"message": f"invalid value {SECRET_VALUE}"}}
         )
 
         exc = fut.exception()
         assert isinstance(exc, CommandRejectedError)
         assert exc.code is None
+
+        [line] = [r.getMessage() for r in caplog.records if "no 'code' field" in r.getMessage()]
+        assert "'result' (id 5)" in line
+        assert "fields: ['message']" in line
+        assert SECRET_VALUE not in caplog.text
 
 
 class TestAuthenticateUnexpectedResponse:
