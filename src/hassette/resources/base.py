@@ -534,6 +534,8 @@ class Resource(LifecycleMixin, metaclass=FinalMeta):
                 outcomes.append(ShutdownOutcome(ShutdownResult.FAILED, reason=reason))
 
         # Runs with closed streams too: the transition still happens and only its event is dropped (spec 134 D9).
+        # Only the status event can fail here. The teardown steps above have already run and recorded their
+        # outcomes, so a failure is reported without adding a FAILED outcome.
         try:
             await handle_stop(self)
         except Exception as exc:

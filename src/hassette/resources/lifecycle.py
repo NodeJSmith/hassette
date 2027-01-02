@@ -5,8 +5,7 @@ stay off App's public surface: they are invoked as ``handle_failed(resource, exc
 ``resource.handle_failed(exc)``.
 
 Functions take a ``LifecycleMixin`` (in practice, always a ``Resource``) and read and write its
-lifecycle state (``ready_event``, ``shutdown_event``, ``_ready_reason``, ``_init_task``,
-``_pending_start_task``, ``status``) directly.
+lifecycle state directly; the ``LifecycleMixin`` attribute docstrings describe each field.
 """
 
 import asyncio
@@ -541,8 +540,13 @@ async def coordinate_initialize(resource: LifecycleMixin) -> None:
 
     Every initialization path -- direct ``initialize()`` calls and ``start()``'s spawned
     joiner -- funnels through this function, so ``_init_task`` is authoritative for every
-    attempt. See the "Minimal lifecycle coordinator" section of
-    ``design/specs/105-teardown-restart-safety/design.md`` for the full admission sequence.
+    attempt. In order, it:
+
+    1. Rejects a re-entrant call.
+    2. Waits for a running shutdown to finish.
+    3. Refuses the restart if the stored shutdown outcome is restart-unsafe.
+    4. Returns if the last completed initialization is still current.
+    5. Joins the running attempt, or starts a new one.
     """
     reject_lifecycle_reentry(resource, "initialize")
 
@@ -692,8 +696,9 @@ async def _run_shutdown_coordinator(
         await asyncio.wait([body_task])
         try:
             outcome = body_task.result()
-        except asyncio.CancelledError:  # noqa: ASYNC103 — body cancellation is an outcome for this
-            # coordinator, not a fatal event for it: convert to INCOMPLETE instead of propagating.
+        except asyncio.CancelledError:  # noqa: ASYNC103
+            # Body cancellation is an outcome for this coordinator, not a fatal event for it: convert to
+            # INCOMPLETE instead of propagating.
             outcome = incomplete_outcome(f"{resource.unique_name}'s shutdown body was cancelled")
         except Exception as exc:
             # Reported by the body task's report_when_done() (installed above), which also covers a body that
