@@ -10,7 +10,6 @@ lifecycle state directly; the ``LifecycleMixin`` attribute docstrings describe e
 
 import asyncio
 import typing
-from contextlib import suppress
 from typing import Any
 
 from hassette_wire import ResourceStatus
@@ -499,12 +498,6 @@ async def _observe_active_initializer(resource: "LifecycleMixin") -> str | None:
     )
     if pending:
         return init_task.get_name()
-
-    # init_task.exception() raises CancelledError if the task was cancelled (the expected
-    # outcome here, since coordinate_shutdown() cancelled it) -- retrieving it just marks the
-    # exception as observed so it doesn't surface as an "exception was never retrieved" warning.
-    with suppress(asyncio.CancelledError):
-        init_task.exception()
     return None
 
 
