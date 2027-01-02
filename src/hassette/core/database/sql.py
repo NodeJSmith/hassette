@@ -65,8 +65,9 @@ async def safe_rollback(db: aiosqlite.Connection, owner: LoggerOwner, context: s
 async def write_transaction(db: aiosqlite.Connection, owner: LoggerOwner, context: str) -> AsyncIterator[None]:
     """Run the body in one explicit transaction: commit on success, roll back and re-raise on any exception.
 
-    The explicit ``BEGIN`` is required because aiosqlite opens connections with ``isolation_level=None``
-    (autocommit): without it each ``execute()`` in the body commits on its own and the rollback is a no-op.
+    The explicit ``BEGIN`` is required because ``DatabaseService`` opens its connections with
+    ``isolation_level=None`` (autocommit): without it each ``execute()`` in the body commits on its own and the
+    rollback is a no-op.
     A failed rollback is logged through ``safe_rollback`` rather than replacing the original exception.
 
     A cancellation is not rolled back: whoever cancels must roll back (as ``catch_up_cleanup_at_startup`` does) or

@@ -37,7 +37,7 @@ class SummaryQueriesMixin:
     if TYPE_CHECKING:
         # Provided by DatabaseQueryService; declared for type narrowing within the mixin.
         # This mixin takes a turn of several statements (the batched BEGIN DEFERRED read in
-        # _read_summary_snapshot); the sibling mixins only need execute().
+        # _read_summary_snapshot); no sibling mixin uses _db, read_turn or open_cursor directly.
         hassette: "Hassette"
         _db: "aiosqlite.Connection"
         read_turn: "Callable[[], AbstractAsyncContextManager[asyncio.Timeout]]"

@@ -111,6 +111,7 @@ def build_retire_query(
     Returns:
         A ``(sql, params)`` tuple.
     """
+    # Raises for a table outside the allowlist before its name is interpolated below.
     history_fk(table)
     params: dict[str, Any] = {"app_key": app_key, "now": now}
     live_ids_clause, live_ids_params = not_in_clause(live_ids)
@@ -150,6 +151,7 @@ def build_retire_unconfigured_instances_query(
     Returns:
         A ``(sql, params)`` tuple.
     """
+    # Raises for a table outside the allowlist before its name is interpolated below.
     history_fk(table)
     sql = f"""
         UPDATE {table} SET retired_at = :now
