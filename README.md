@@ -150,7 +150,7 @@ Hassette is written by AI coding agents, mostly Claude Code. I make every design
 
 Bug reports, feature ideas, docs fixes and code are all welcome. See [CONTRIBUTING.md](CONTRIBUTING.md) to get started.
 
-Only collaborators can open pull requests, which keeps out drive-by spam PRs. If you'd like to contribute code, open an issue (or comment on an existing one), tag @NodeJSmith, and ask for access.
+Anyone can open a pull request from a fork. For anything beyond a small fix, open an issue (or comment on an existing one) first so we can agree on the approach.
 
 ## Star History
 
