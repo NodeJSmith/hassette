@@ -5,6 +5,35 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.75.0](https://github.com/NodeJSmith/hassette/compare/v0.74.0...v0.75.0) (2027-01-02)
+
+
+### ⚠ BREAKING CHANGES
+
+* a resource's `initialize()` and `hassette.resources.start()` raise `RuntimeError` while the resource is shutting down, instead of waiting for the shutdown and restarting it. To restart a resource, await its `shutdown()` first. `start()` and `cancel()` raise `RuntimeError` when called off the event loop's thread, instead of rescheduling themselves; pass them to `hassette.loop.call_soon_threadsafe()`. `start()` returns the initialization task itself, so cancelling the returned task cancels the initialization.
+
+### Features
+
+* publish a Python 3.14 image from main ([#5447](https://github.com/NodeJSmith/hassette/issues/5447)) ([d62bbb4](https://github.com/NodeJSmith/hassette/commit/d62bbb4c47c8ee587d214cd2b865b22a40fc82bd))
+
+
+### Bug Fixes
+
+* keep a resource stopped when shutdown() is called again after a queued start() ([#5441](https://github.com/NodeJSmith/hassette/issues/5441)) ([ed3ccba](https://github.com/NodeJSmith/hassette/commit/ed3ccba17d0872291b737c781dd20d63a01f3c61))
+* keep a stopped service stopped when its serve() raises FatalError late ([#5439](https://github.com/NodeJSmith/hassette/issues/5439)) ([3ff2f60](https://github.com/NodeJSmith/hassette/commit/3ff2f6091a5bf036e1d8b7e976de5434fc18af0e))
+* keep Home Assistant's raw error reply out of the WebSocket debug log ([#5445](https://github.com/NodeJSmith/hassette/issues/5445)) ([3166e60](https://github.com/NodeJSmith/hassette/commit/3166e603c7dbc7ca32e43ae97b99f048f85d6c03))
+
+
+### Refactoring
+
+* raise when a resource is started while it is shutting down ([#5454](https://github.com/NodeJSmith/hassette/issues/5454)) ([74b17ac](https://github.com/NodeJSmith/hassette/commit/74b17accdc256f4ccb0df0d3bf26b9a859c5a5ee))
+* remove redundant checks and unused type stubs from hassette.resources ([#5442](https://github.com/NodeJSmith/hassette/issues/5442)) ([dac1d03](https://github.com/NodeJSmith/hassette/commit/dac1d035050c076745987d5329e97686869ed97b))
+
+
+### Documentation
+
+* say that anyone can open a pull request ([#5450](https://github.com/NodeJSmith/hassette/issues/5450)) ([2cce427](https://github.com/NodeJSmith/hassette/commit/2cce42706755b241715f52d61b066f22cf2b4c3c))
+
 ## [0.74.0](https://github.com/NodeJSmith/hassette/compare/v0.73.0...v0.74.0) (2027-01-01)
 
 You now sign in to Hassette with a username and password, and each script gets its own API token. The old shared token stops working, so everyone outside the Home Assistant add-on has a few steps to do. Hassette also won't start until you remove the old token settings from your config. The [Upgrading page](https://hassette.readthedocs.io/en/stable/pages/operating/upgrading/#account-instead-of-the-token) has the steps in order.
