@@ -221,9 +221,10 @@ class PendingResponses:
         err = error_envelope.get("message", "Unknown error")
         if code is None and error_envelope:
             self.logger.debug(
-                "HA error envelope has no 'code' field (raw envelope: %r). "
+                "HA error envelope for %s has no 'code' field (fields: %s). "
                 "e.code will be None — caller code-guards will fall through.",
-                error_envelope,
+                command_label(message),
+                sorted(error_envelope),
             )
         return CommandRejectedError.from_error_response(err, code=code, original_data=message)
 
