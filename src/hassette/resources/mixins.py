@@ -107,8 +107,8 @@ class LifecycleMixin(_LifecycleHostP):
     _shutdown_outcome: ShutdownOutcome | None = None
     """The outcome of the current shutdown attempt.
 
-    Stored when an attempt finishes, or when ``_force_terminal()`` gives up on it, which can be while its
-    teardown is still running. ``None`` means neither has happened since it was last cleared. Cleared
+    Stored when an attempt finishes, or when ``_force_terminal()`` gives up on the resource, which can be
+    while its teardown is still running. ``None`` means neither has happened since it was last cleared. Cleared
     only when the first accepted new initialization consumes an outcome with ``is_restart_safe`` ``True``;
     an outcome with ``is_restart_safe`` ``False`` has no in-process reset path.
     """
@@ -180,12 +180,11 @@ class LifecycleMixin(_LifecycleHostP):
 
     @property
     def shutdown_completed(self) -> bool:
-        """Read-only diagnostic: whether a shutdown outcome is stored.
+        """Read-only: whether a shutdown outcome is stored.
 
-        Derived from ``_shutdown_outcome``. Becomes ``True`` when a shutdown attempt finishes, or when
-        ``_force_terminal()`` gives up on it, so teardown may still be running. Applies regardless of
-        ``is_restart_safe``, and is cleared only when the first accepted new initialization consumes a
-        restart-safe outcome.
+        Becomes ``True``, whatever the outcome's ``is_restart_safe``, when a shutdown attempt finishes or
+        when ``_force_terminal()`` gives up on the resource, so teardown may still be running. Goes back to
+        ``False`` only when the first accepted new initialization consumes a restart-safe outcome.
         """
         return self._shutdown_outcome is not None
 
@@ -193,7 +192,7 @@ class LifecycleMixin(_LifecycleHostP):
     def shutdown_outcome(self) -> ShutdownOutcome | None:
         """Read-only: the current unconsumed shutdown outcome, or ``None``.
 
-        ``None`` means no completed shutdown attempt exists yet, or a prior restart-safe outcome has already
+        ``None`` means no shutdown outcome has been stored yet, or a prior restart-safe outcome has already
         been consumed by a new initialization attempt. A caller that needs the exact outcome of a specific
         shutdown call should use the value ``await resource.shutdown()`` returns instead -- this property
         only reflects the current, possibly-since-superseded state.

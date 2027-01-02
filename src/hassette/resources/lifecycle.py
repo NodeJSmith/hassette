@@ -546,7 +546,7 @@ async def coordinate_initialize(resource: LifecycleMixin) -> None:
     2. Waits for a running shutdown to finish.
     3. Refuses the restart if the stored shutdown outcome is restart-unsafe.
     4. Returns if the last completed initialization is still current.
-    5. Joins the running attempt, or starts a new one.
+    5. Joins the running attempt, or starts a new one, first clearing any state left by a restart-safe shutdown.
     """
     reject_lifecycle_reentry(resource, "initialize")
 

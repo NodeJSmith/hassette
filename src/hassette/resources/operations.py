@@ -169,7 +169,7 @@ async def run_hooks(
         except Exception as exc:
             if not continue_on_error:
                 raise
-            # handle_failed() only changes status, so the failure is reported here.
+            # handle_failed() never reports the failure, so it is reported here.
             resource.hassette.report_failure(resource, exc)
             await handle_failed(resource, exc)
             handled.append(exc)
