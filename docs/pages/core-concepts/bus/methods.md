@@ -435,13 +435,13 @@ Listener names must be unique per app instance and topic. Registering a second l
 | `"skip"` | Returns the existing subscription when the new registration's configuration matches. Raises `ValueError` naming the changed fields when it differs. The returned subscription is shared, so cancelling it removes the listener for every holder. |
 | `"replace"` | Cancels the existing listener and registers the new one. The new configuration does not need to match the old one. |
 
-`if_exists` matters most in `on_initialize`, which re-runs on app reload.
+`if_exists` matters when one running app instance can register the same listener more than once, such as from a method called repeatedly. A reload doesn't need it: the reloaded app starts with no listeners.
 
 ```python
 --8<-- "pages/core-concepts/bus/snippets/bus_idempotent_registration.py:idempotent_registration"
 ```
 
-`"skip"` works when the listener configuration is stable across reloads. `"replace"` is the right choice when the handler, filter, or timing options may change between reloads.
+`"skip"` works when the listener configuration is the same on every call. `"replace"` is the right choice when the handler, filter, or timing options may change between calls.
 
 ```python
 --8<-- "pages/core-concepts/bus/snippets/bus_idempotent_registration.py:replace_registration"

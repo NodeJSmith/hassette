@@ -235,13 +235,13 @@ Job names must be unique within an app instance. Registering a second job with a
 | `"skip"` | Returns the existing job when its configuration matches the new registration. Raises `ValueError` when names match but configurations differ. Two jobs match when they share the same callable, trigger (by `trigger_id()`), group, jitter, timeout, `timeout_disabled`, `args`, `kwargs`, `on_error` handler, `mode`, and `where` predicate. |
 | `"replace"` | Removes the existing job and registers the new one. The new job's configuration does not need to match the old one. Removing a `single`, `restart`, or `queued` job cancels its running invocation; a running `parallel` invocation always finishes. When the replace is called from the job's own callback (sync or async), that invocation runs to completion, so a one-shot job can re-arm itself under its own name. |
 
-`if_exists` matters most in `on_initialize`, which re-runs on app reload (triggered by `hassette app reload <key>`, `hassette app reload --changed` or `hassette app reload --all`, or by code or config changes when automatic reloads are on).
+`if_exists` matters when one running app instance can register the same job more than once, such as from a method called repeatedly. A reload doesn't need it: the reloaded app starts with no jobs.
 
 ```python
 --8<-- "pages/core-concepts/scheduler/snippets/scheduler_idempotent_registration.py:idempotent_registration"
 ```
 
-`"skip"` works when the job configuration is stable across reloads. `"replace"` is the right choice when the handler, trigger, or arguments may change between reloads.
+`"skip"` works when the job configuration is the same on every call. `"replace"` is the right choice when the handler, trigger, or arguments may change between calls.
 
 ```python
 --8<-- "pages/core-concepts/scheduler/snippets/scheduler_idempotent_registration.py:replace_registration"
