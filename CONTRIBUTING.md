@@ -75,7 +75,7 @@ uv run pyright
 
 ## Pull Request Process
 
-Only collaborators can open pull requests. Before you start, open an issue (or comment on an existing one), tag @NodeJSmith, and ask for access.
+Anyone can open a pull request from a fork. For anything beyond a small fix, open an issue (or comment on an existing one) first so we can agree on the approach.
 
 1. **Create a branch** for your changes
    ```bash

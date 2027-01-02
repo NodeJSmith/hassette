@@ -38,4 +38,4 @@ I think about Hassette constantly, and I'm proud of it.
 
 ## Contributing with AI
 
-Only collaborators can open pull requests. To contribute code, open an issue (or comment on an existing one), tag @NodeJSmith, and ask for access. AI-assisted contributions are welcome once you have it. The [contributing guide](https://github.com/NodeJSmith/hassette/blob/main/CONTRIBUTING.md#ai-assisted-contributions) covers what I ask of them.
+Anyone can open a pull request from a fork. For anything beyond a small fix, open an issue (or comment on an existing one) first so we can agree on the approach. AI-assisted contributions are welcome. The [contributing guide](https://github.com/NodeJSmith/hassette/blob/main/CONTRIBUTING.md#ai-assisted-contributions) covers what I ask of them.
