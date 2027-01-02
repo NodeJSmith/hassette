@@ -1,13 +1,20 @@
-"""SQL helpers shared by ``DatabaseService`` and its retention and size-failsafe mixins."""
+"""SQL helpers and constants shared by everything in ``core/database`` that reads or writes the database."""
 
+import contextlib
 import logging
+import sqlite3
 import time
+from collections.abc import AsyncIterator
 from dataclasses import dataclass
 from typing import Protocol
 
 import aiosqlite
 
-from hassette.core.database.telemetry.helpers import STORAGE_ERRORS
+STORAGE_ERRORS = (sqlite3.Error, OSError, ValueError, TimeoutError)
+"""Exceptions that mean the database failed, rather than a bug in the code using it.
+
+Reads turn them into ``DatabaseUnavailableError``; best-effort writes and maintenance log them and carry on.
+"""
 
 SQL_BEGIN = "BEGIN"
 
@@ -54,6 +61,27 @@ async def safe_rollback(db: aiosqlite.Connection, owner: LoggerOwner, context: s
         owner.logger.exception("Rollback also failed for %s — write connection state is now unknown", context)
 
 
+@contextlib.asynccontextmanager
+async def write_transaction(db: aiosqlite.Connection, owner: LoggerOwner, context: str) -> AsyncIterator[None]:
+    """Run the body in one explicit transaction: commit on success, roll back and re-raise on any exception.
+
+    The explicit ``BEGIN`` is required because ``DatabaseService`` opens its connections with
+    ``isolation_level=None`` (autocommit): without it each ``execute()`` in the body commits on its own and the
+    rollback is a no-op.
+    A failed rollback is logged through ``safe_rollback`` rather than replacing the original exception.
+
+    A cancellation is not rolled back: whoever cancels must roll back (as ``catch_up_cleanup_at_startup`` does) or
+    close the connection.
+    """
+    try:
+        await db.execute(SQL_BEGIN)
+        yield
+        await db.commit()
+    except Exception:  # any failure rolls back, then re-raises to the caller
+        await safe_rollback(db, owner, context)
+        raise
+
+
 @dataclass(frozen=True, slots=True)
 class FreePageReclaim:
     """Outcome of ``reclaim_free_pages()``."""
@@ -66,11 +94,17 @@ class FreePageReclaim:
 
 
 async def read_int_pragma(db: aiosqlite.Connection, pragma: str) -> int:
-    """Return the integer value of a read-only pragma such as ``freelist_count`` or ``page_size``."""
+    """Return the integer value of a read-only pragma such as ``freelist_count`` or ``page_size``.
+
+    Raises:
+        sqlite3.OperationalError: The pragma returned no row, so there is no value to report.
+    """
     cursor = await db.execute(f"PRAGMA {pragma}")
     row = await cursor.fetchone()
     await cursor.close()
-    return row[0] if row else 0
+    if row is None:
+        raise sqlite3.OperationalError(f"PRAGMA {pragma} returned no row")
+    return row[0]
 
 
 async def get_freelist_count(db: aiosqlite.Connection) -> int:
@@ -117,6 +151,6 @@ async def reclaim_free_pages(db: aiosqlite.Connection) -> FreePageReclaim:
         if after >= remaining:  # nothing freed: auto_vacuum isn't INCREMENTAL
             return FreePageReclaim(start - after, after)
         remaining = after
-        if remaining > 0 and time.monotonic() >= deadline:
-            return FreePageReclaim(start - remaining, remaining)
+        if time.monotonic() >= deadline:
+            break
     return FreePageReclaim(start - remaining, remaining)

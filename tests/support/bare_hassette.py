@@ -10,7 +10,8 @@ from unittest.mock import AsyncMock
 from hassette import Hassette
 from hassette import context as hassette_context
 from hassette.config import HassetteConfig
-from hassette.config.models import AppsConfig, WebApiConfig
+from hassette.config.models import AppsConfig
+from hassette.config.web_models import WebApiConfig
 from hassette.testing import wait_for
 from tests.support.helpers import cleanup_hassette_streams
 
@@ -50,9 +51,7 @@ def bare_config(
         # is on by default now that the default-deny middleware actually enforces it. Pinning host to
         # loopback alongside disabling auth matches the project's startup guard (a non-loopback host
         # with auth disabled refuses to start).
-        web_api=WebApiConfig(
-            **{"run": True, "port": port, "auth_enabled": False, "host": "127.0.0.1", **web_api_overrides}
-        ),
+        web_api=WebApiConfig(**{"port": port, "auth_enabled": False, "host": "127.0.0.1", **web_api_overrides}),
         apps=AppsConfig.model_validate(
             {
                 "directory": TEST_APPS_PATH,

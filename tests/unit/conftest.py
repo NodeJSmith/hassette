@@ -44,6 +44,7 @@ from hassette.logging_processors import add_execution_id, extract_record_fields,
 from hassette.models.entities.base import BaseEntity
 from hassette.models.entities.light import LightEntity
 from hassette.models.states import LightState
+from hassette.pipeline_counters import PipelineCounters
 from hassette.resources.base import Resource
 from hassette.task_bucket.interruptible_executor import InterruptibleThreadPoolExecutor
 from hassette.testing import make_state_dict
@@ -70,7 +71,6 @@ WORKER_READY_TIMEOUT = HANG_GUARD_TIMEOUT_SECONDS
 C_BLOCKED_WORKER_DEFAULT_SECONDS = 2.0
 
 EntityT = TypeVar("EntityT", bound=BaseEntity)
-StateModelT = TypeVar("StateModelT", bound=BaseModel)
 
 
 def make_sync_executor_config(
@@ -265,7 +265,7 @@ def awaited_kwargs(method: object) -> Mapping[str, Any]:
     return mock.await_args.kwargs
 
 
-def make_domain_entity(
+def make_domain_entity[EntityT: BaseEntity, StateModelT: BaseModel](
     api: Api, *, entity_id: str, state: str, entity_cls: type[EntityT], state_cls: type[StateModelT]
 ) -> "tuple[EntityT, Hassette]":
     """Create a domain entity and a stand-in root whose ``api`` is the given one.
@@ -391,7 +391,7 @@ def logging_pipeline() -> Iterator["LoggingPipelineFixture"]:
     capture = RecordingLogCaptureHandler()
 
     q: queue.Queue[logging.LogRecord] = queue.Queue(maxsize=100)
-    queue_handler = HassetteQueueHandler(q)
+    queue_handler = HassetteQueueHandler(q, PipelineCounters())
     queue_handler.addFilter(LogIdentityFilter())
     queue_handler.addFilter(CorrelationFilter())
 
@@ -450,7 +450,7 @@ def persistence_handler() -> PersistenceFixture:
     mock_loop.call_soon_threadsafe = MagicMock(side_effect=lambda fn: fn())
     mock_loop.is_running = MagicMock(return_value=True)
 
-    handler = LogPersistenceHandler(mock_db_service, mock_loop)
+    handler = LogPersistenceHandler(mock_db_service, mock_loop, PipelineCounters())
 
     return PersistenceFixture(
         handler=handler,

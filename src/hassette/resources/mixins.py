@@ -1,27 +1,23 @@
 import asyncio
+import time
 import typing
 from typing import Any, Protocol
 
 from hassette_wire import ResourceStatus
 
 from hassette.resources.shutdown_outcome import ShutdownOutcome
-from hassette.types.types import CoroLikeT
 
 if typing.TYPE_CHECKING:
     from hassette.types.enums import ResourceRole
 
 
 class _TaskBucketP(Protocol):
-    def spawn(self, coro: CoroLikeT, *, name: str | None = None) -> asyncio.Task: ...
-    def cancel_all_sync(self) -> None: ...
-    async def cancel_all(self, *, timeout: float | None = None) -> "tuple[str, ...]": ...
     def reset_for_restart(self) -> None: ...
     def tracks(self, task: asyncio.Task[Any]) -> bool: ...
 
 
 class _LifecycleConfigP(Protocol):
     shutdown_timeout_seconds: float
-    task_cancellation_timeout_seconds: float
 
 
 class _HassetteConfigP(Protocol):
@@ -30,16 +26,16 @@ class _HassetteConfigP(Protocol):
 
 class _HassetteP(Protocol):
     config: _HassetteConfigP
-    shutdown_event: asyncio.Event
     loop: asyncio.AbstractEventLoop
     loop_thread_id: int | None
 
     async def send_event(self, event: Any) -> None: ...
     def report_failure(self, owner: Any, exc: BaseException, *, note: str | None = None) -> None: ...
+    def record_service_status(self, resource: Any) -> None: ...
 
 
 # shim for typing only - LifecycleMixin needs these attributes to be present
-# but we don't want to enforce inheritance from Resource or HassetteBase at runtime
+# but we don't want to enforce inheritance from Resource at runtime
 if typing.TYPE_CHECKING:
     from logging import Logger
 
@@ -50,12 +46,12 @@ if typing.TYPE_CHECKING:
         class_name: str
         unique_name: str
         task_bucket: _TaskBucketP
+        parent: Any
         children: "list[Any]"
 
         async def initialize(self, *args, **kwargs) -> None: ...
         async def _initialize_body(self) -> None: ...
         async def _shutdown_body(self) -> ShutdownOutcome: ...
-        def _force_terminal(self) -> None: ...
 else:
 
     class _LifecycleHostP:  # runtime stub (empty)
@@ -93,8 +89,8 @@ class LifecycleMixin(_LifecycleHostP):
     joiner gets a turn) would see no active initializer and complete cleanly, only for the
     still-pending joiner to resume afterward and initialize the resource anyway -- leaving it
     running after an explicit shutdown. ``coordinate_shutdown()`` therefore cancels and clears
-    this task as it begins an attempt. A joiner found here while that attempt runs was queued after it
-    began and waits for its outcome.
+    this task on every call. A joiner found here while a shutdown attempt runs was queued after the
+    latest ``shutdown()`` call, and waits for the attempt's outcome unless a later ``shutdown()`` cancels it.
     """
 
     _shutdown_task: asyncio.Task | None = None
@@ -111,9 +107,10 @@ class LifecycleMixin(_LifecycleHostP):
     _shutdown_outcome: ShutdownOutcome | None = None
     """The outcome of the current shutdown attempt.
 
-    ``None`` means no completed shutdown attempt exists (never shut down, or a shutdown attempt is still
-    in progress). Cleared only when the first accepted new initialization consumes an outcome with
-    ``is_restart_safe`` ``True``; an outcome with ``is_restart_safe`` ``False`` has no in-process reset path.
+    Stored when an attempt finishes, or when ``_force_terminal()`` gives up on the resource, which can be
+    while its teardown is still running. ``None`` means neither has happened since it was last cleared. Cleared
+    only when the first accepted new initialization consumes an outcome with ``is_restart_safe`` ``True``;
+    an outcome with ``is_restart_safe`` ``False`` has no in-process reset path.
     """
 
     _shutdown_deadline: float | None = None
@@ -152,6 +149,12 @@ class LifecycleMixin(_LifecycleHostP):
     _status: ResourceStatus = ResourceStatus.NOT_STARTED
     """Current status of the instance."""
 
+    _status_changed_at: float | None = None
+    """When ``status`` last changed (Unix epoch seconds); ``None`` before the first change."""
+
+    _status_error: BaseException | None = None
+    """The exception behind the current FAILED or CRASHED status; ``None`` in every other status."""
+
     def __init__(self) -> None:
         self.ready_event = asyncio.Event()
         self.shutdown_event = asyncio.Event()
@@ -168,20 +171,20 @@ class LifecycleMixin(_LifecycleHostP):
 
     @property
     def shutting_down(self) -> bool:
-        """Read-only diagnostic: whether the resource-owned shutdown task is active.
+        """Read-only: whether the resource-owned shutdown task is running.
 
-        Derived from ``_shutdown_task`` rather than a mutable flag — this no longer controls
-        lifecycle admission (see ``hassette.resources.lifecycle`` coordinator functions).
+        ``completed_init_is_current()`` reads it to decide whether a finished initialization can be joined,
+        and ``SchedulerDispatchMixin.owner_stopping()`` reads it to skip a stopping owner's jobs.
         """
         return self._shutdown_task is not None and not self._shutdown_task.done()
 
     @property
     def shutdown_completed(self) -> bool:
-        """Read-only diagnostic: whether a completed shutdown outcome exists.
+        """Read-only: whether a shutdown outcome is stored.
 
-        Derived from ``_shutdown_outcome`` rather than a mutable flag. Becomes ``True`` once a shutdown
-        attempt has stored its outcome (regardless of ``is_restart_safe``), and is cleared only when the
-        first accepted new initialization consumes a restart-safe outcome.
+        Becomes ``True``, whatever the outcome's ``is_restart_safe``, when a shutdown attempt finishes or
+        when ``_force_terminal()`` gives up on the resource, so teardown may still be running. Goes back to
+        ``False`` only when the first accepted new initialization consumes a restart-safe outcome.
         """
         return self._shutdown_outcome is not None
 
@@ -189,7 +192,7 @@ class LifecycleMixin(_LifecycleHostP):
     def shutdown_outcome(self) -> ShutdownOutcome | None:
         """Read-only: the current unconsumed shutdown outcome, or ``None``.
 
-        ``None`` means no completed shutdown attempt exists yet, or a prior restart-safe outcome has already
+        ``None`` means no shutdown outcome has been stored yet, or a prior restart-safe outcome has already
         been consumed by a new initialization attempt. A caller that needs the exact outcome of a specific
         shutdown call should use the value ``await resource.shutdown()`` returns instead -- this property
         only reflects the current, possibly-since-superseded state.
@@ -221,6 +224,19 @@ class LifecycleMixin(_LifecycleHostP):
 
         self._previous_status = old
         self._status = value
+        self._status_changed_at = time.time()
+        # send_failure_status() sets it again right after moving to FAILED or CRASHED.
+        self._status_error = None
+
+    @property
+    def status_changed_at(self) -> float | None:
+        """When ``status`` last changed (Unix epoch seconds); ``None`` before the first change."""
+        return self._status_changed_at
+
+    @property
+    def status_error(self) -> BaseException | None:
+        """The exception behind the current FAILED or CRASHED status, or ``None``."""
+        return self._status_error
 
     def is_ready(self) -> bool:
         """Check if the instance is ready.
@@ -239,8 +255,5 @@ class LifecycleMixin(_LifecycleHostP):
         Raises:
             TimeoutError: If the timeout is reached before the instance is ready.
         """
-        if timeout is None:
+        async with asyncio.timeout(timeout):
             await self.ready_event.wait()
-        else:
-            async with asyncio.timeout(timeout):
-                await self.ready_event.wait()

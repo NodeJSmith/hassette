@@ -6,13 +6,12 @@ from logging import getLogger
 from typing import TYPE_CHECKING
 from warnings import warn
 
-from pydantic import AliasChoices, AliasPath
-from pydantic.fields import FieldInfo
-
 from hassette.app.app_config import AppConfig
+from hassette.app.config_sources import app_setting_sources
 from hassette.app.loader import cached_load_error, load_app_class_from_manifest
 from hassette.core.app_lifecycle.common import CLASS_LOAD_FAILED_PREFIX, failure_reason
 from hassette.schemas.app_config_shape import INSTANCE_NAME_KEY, configs_by_name
+from hassette.utils.alias_utils import accepted_field_keys
 from hassette.utils.exception_utils import get_short_traceback
 
 SUGGESTION_CUTOFF = 0.5
@@ -110,6 +109,7 @@ class AppFactory:
                 config_dict=config_dict,
                 validated=validated,
             )
+            self.record_setting_sources(app_key, config_dict, validated)
             return app_class(
                 hassette=self.hassette,
                 app_config=validated,
@@ -127,8 +127,24 @@ class AppFactory:
             outcomes.failed(instance_name, failure_reason(exc))
             return exc
 
+    def record_setting_sources(self, app_key: str, config_dict: dict, validated: AppConfig) -> None:
+        """Note on ``validated`` where each of its settings came from, for the web API.
+
+        A failure is logged and leaves the sources empty: it must not stop the app from starting.
+        """
+        config = self.hassette.config
+        try:
+            validated._setting_sources = app_setting_sources(
+                validated,
+                config_dict,
+                lambda key: config.state.source_of(f"apps.{app_key}.config.{key}"),
+                config.boot_environ,
+            )
+        except Exception:
+            self.logger.warning("Can't work out where the settings of '%s' came from", app_key, exc_info=True)
+
     def load_class(self, app_key: str, manifest: "AppManifest") -> "type[App[AppConfig]] | None":
-        """Return the app's class from the current code generation, or None if it can't be loaded."""
+        """Return the app's class from the code currently loaded, or None if it can't be loaded."""
         # The loader would re-raise this cached failure; checking here keeps it from being logged at ERROR again.
         if cached_load_error(manifest.full_path, manifest.class_name) is not None:
             self.logger.debug("Not creating '%s': its class already failed to load from this code", app_key)
@@ -209,37 +225,6 @@ def declares_own_fields(config_cls: type[AppConfig]) -> bool:
 def accepted_config_keys(config_cls: type[AppConfig]) -> list[str]:
     """Return the top-level keys ``config_cls`` actually populates its fields from.
 
-    A field with an alias is populated by that alias, not by its attribute name, unless the model
-    enables ``validate_by_name``; suggesting the attribute name there would point at another extra.
+    Suggesting the attribute name of a field that is only read by an alias would point at another extra.
     """
-    model_config = config_cls.model_config
-    # Pydantic's two switches: aliases are honored unless ``validate_by_alias=False``; attribute names are
-    # honored for aliased fields only when ``validate_by_name`` (or its older spelling ``populate_by_name``)
-    # is set; an explicit ``validate_by_name`` wins over the legacy flag. Turning aliases off makes the attribute
-    # name the only key that works.
-    by_alias = model_config.get("validate_by_alias", True)
-    by_name = model_config.get("validate_by_name", model_config.get("populate_by_name", False))
-
-    keys: list[str] = []
-    for name, field in config_cls.model_fields.items():
-        aliases = field_alias_keys(field) if by_alias else []
-        if not aliases:
-            keys.append(name)  # unaliased field, or aliases disabled: the attribute name is the key
-            continue
-        keys.extend(aliases)
-        if by_name:
-            keys.append(name)
-    return keys
-
-
-def field_alias_keys(field: FieldInfo) -> list[str]:
-    """Top-level config keys a field's validation alias (or plain alias) accepts."""
-    alias = field.validation_alias if field.validation_alias is not None else field.alias
-    choices = alias.choices if isinstance(alias, AliasChoices) else [alias]
-    keys: list[str] = []
-    for choice in choices:
-        if isinstance(choice, str):
-            keys.append(choice)
-        elif isinstance(choice, AliasPath) and isinstance(choice.path[0], str):
-            keys.append(choice.path[0])
-    return keys
+    return [key for name in config_cls.model_fields for key in accepted_field_keys(config_cls, name)]

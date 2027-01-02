@@ -29,6 +29,7 @@ from tests.support.web_response_helpers import (
     make_app_grid_response,
     make_app_health,
     make_app_source,
+    make_instance_settings,
 )
 from tests.support.web_telemetry_helpers import make_activity_feed_entry
 from tests.unit.cli.conftest import (
@@ -141,6 +142,20 @@ class TestCmdApp:
         # Two runs on purpose: the runner captures one stream per invocation.
         assert "stats, last_error, blocking_event_count" in runner.stderr(client, cmd_app)
         assert "last_error" not in runner.stdout(client, cmd_app)
+
+    def test_a_part_an_older_server_never_sent_is_not_reported_as_failed(
+        self, cli_client_factory: CLIClientFactory
+    ) -> None:
+        body = grid_body_with_null_parts("refused_calls")
+        for part in ("newest_run", "last_action"):
+            del body["apps"][0]["activity"][part]
+        client = cli_client_factory.build_with_routes([("GET", APP_GRID_ENDPOINT, 200, body)])
+
+        warning = runner.stderr(client, cmd_app)
+
+        assert "refused_calls" in warning
+        assert "newest_run" not in warning
+        assert "last_action" not in warning
 
     def test_missing_parts_warn_in_json_mode_without_touching_stdout(
         self, cli_client_factory: CLIClientFactory
@@ -464,7 +479,7 @@ class TestCmdAppConfig:
         """App config shows masked config values but never dumps the inlined config_schema."""
         cfg = make_app_config_response(
             app_key="my-app",
-            app_config={"setting_name": "visible_value"},
+            instances=[make_instance_settings(setting_name="visible_value")],
             config_schema={"properties": {"setting_name": {"SCHEMA_BLOB_MARKER": True}}},
         )
         client = cli_client_factory.build_with_routes([("GET", "/api/apps/my-app/config", 200, cfg.model_dump())])
@@ -472,30 +487,19 @@ class TestCmdAppConfig:
         assert "visible_value" in output
         assert "SCHEMA_BLOB_MARKER" not in output
 
-    @pytest.mark.parametrize(
-        "app_config",
-        [
-            pytest.param({"setting_name": "visible_value"}, id="single-instance-dict"),
-            pytest.param([{"setting_name": "first"}, {"setting_name": "second"}], id="multi-instance-list"),
-            pytest.param([], id="empty-multi-instance-list"),
-        ],
-    )
-    def test_json_mode_emits_app_config_verbatim_without_schema_blob(
-        self, cli_client_factory: CLIClientFactory, app_config: dict[str, Any] | list[dict[str, Any]]
+    @pytest.mark.parametrize("names", [["only"], ["first", "second"], []])
+    def test_json_mode_emits_every_instance_without_schema_blob(
+        self, cli_client_factory: CLIClientFactory, names: list[str]
     ) -> None:
-        """App config --json round-trips app_config as-is and never dumps the config_schema envelope.
-
-        The empty-list case is the interesting one: it must stay ``[]`` rather than falling back
-        to the default dict when a multi-instance app has no instances.
-        """
+        """App config --json round-trips the instances and never dumps the config_schema envelope."""
         cfg = make_app_config_response(
             app_key="my-app",
-            app_config=app_config,
+            instances=[make_instance_settings(name, setting_name=name) for name in names],
             config_schema={"properties": {"setting_name": {"SCHEMA_BLOB_MARKER": True}}},
         )
         client = cli_client_factory.build_with_routes([("GET", "/api/apps/my-app/config", 200, cfg.model_dump())])
         parsed = runner.json_output(client, cmd_app_config, "my-app")
-        assert parsed["app_config"] == app_config
+        assert [instance["instance_name"] for instance in parsed["instances"]] == names
         assert "config_schema" not in parsed
 
 

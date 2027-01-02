@@ -15,6 +15,7 @@ from hassette.store.paths import STORE_DB_FILENAME
 from hassette.store.sync import SyncStore
 from hassette.store.wrapper import AsyncStore
 from hassette.utils.aiosqlite_utils import check_file, is_corruption
+from hassette.web.auth.store import AUTH_DB_FILENAME
 from tests.support.factories import make_bare_app
 from tests.support.mock_hassette import make_mock_hassette
 
@@ -184,7 +185,7 @@ async def test_coded_non_corruption_error_propagates_raw_and_closes_both_connect
     db_path = tmp_path / "store.db"
     write_foreign_db(db_path, user_version=0)
     before = db_path.read_bytes()
-    monkeypatch.setattr("hassette.store.wrapper.SQLITE_BUSY_TIMEOUT_MS", 50)
+    monkeypatch.setattr("hassette.store.wrapper.SQLITE_BUSY_TIMEOUT_SECONDS", 0.05)
     locker = sqlite3.connect(db_path, isolation_level=None)
     locker.execute("BEGIN EXCLUSIVE")
     store = AsyncStore(db_path)
@@ -266,7 +267,10 @@ async def test_app_start_raises_the_refusal_and_cleanup_has_nothing_to_close(tmp
     assert app.store.db_path.read_bytes() == GARBAGE
 
 
-@pytest.mark.parametrize(("store", "live_name"), [("store", STORE_DB_FILENAME), ("entity_state", STATE_DB_FILENAME)])
+@pytest.mark.parametrize(
+    ("store", "live_name"),
+    [("store", STORE_DB_FILENAME), ("entity_state", STATE_DB_FILENAME), ("auth", AUTH_DB_FILENAME)],
+)
 @pytest.mark.parametrize("reason", ["corrupt", "too_new"])
 def test_refusal_suggestion_names_everything_to_delete(
     store: StoreKind, live_name: str, reason: StoreRefusalReason

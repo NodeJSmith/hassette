@@ -6,7 +6,7 @@ a sensible default; callers pass only the fields they care about.
 
 import asyncio
 from collections.abc import Awaitable, Callable, Iterable
-from typing import TYPE_CHECKING, Any, Literal, TypeVar
+from typing import TYPE_CHECKING, Any, Literal
 from unittest.mock import AsyncMock, MagicMock, Mock
 
 from hassette_wire import ExecutionMode, ExecutionStatus, ScheduleStatus, SourceTier
@@ -18,7 +18,7 @@ from hassette.clock import Clock
 from hassette.commands import InvokeHandler
 from hassette.conversion import STATE_REGISTRY
 from hassette.core.bus_service import BusService
-from hassette.core.database.telemetry.query_service import TelemetryQueryService
+from hassette.core.database.queries.query_service import DatabaseQueryService
 from hassette.core.execution_record import ExecutionRecord
 from hassette.core.registration import ListenerRegistration, ScheduledJobRegistration
 from hassette.core.scheduler_service import SchedulerService
@@ -45,8 +45,6 @@ if TYPE_CHECKING:
     from hassette import Hassette
     from hassette.events import HassStateDict
 
-ResourceT = TypeVar("ResourceT", bound=Resource)
-
 
 def make_listener_registration(
     *,
@@ -61,9 +59,10 @@ def make_listener_registration(
     human_description: str | None = None,
     source_location: str = TEST_SOURCE_LOCATION,
     registration_source: str | None = None,
-    name: str | None = "test_app.on_event",
+    name: str = "test_app.on_event",
     source_tier: SourceTier = "app",
     mode: ExecutionMode = DEFAULT_OVERLAP_MODE,
+    filters: tuple[str, ...] = (),
 ) -> ListenerRegistration:
     return ListenerRegistration(
         app_key=app_key,
@@ -80,6 +79,7 @@ def make_listener_registration(
         name=name,
         source_tier=source_tier,
         mode=mode,
+        filters=filters,
     )
 
 
@@ -546,7 +546,7 @@ def make_sync_executor(*, max_workers: int = 2) -> SyncExecutor:
     return executor
 
 
-def wire_dependent_resource(
+def wire_dependent_resource[ResourceT: Resource](
     hassette: AsyncMock,
     dependent_cls: type[ResourceT],
     *dep_classes: type[Resource],
@@ -571,7 +571,7 @@ def wire_dependent_resource(
     return dependent_cls(hassette=hassette), deps
 
 
-def make_bypassed_service(cls: type[ResourceT], hassette: Any) -> ResourceT:
+def make_bypassed_service[ResourceT: Resource](cls: type[ResourceT], hassette: Any) -> ResourceT:
     """Build a service instance without running its ``__init__``.
 
     Sets the fields that module-level ``mark_ready()`` and the shutdown paths read, so a
@@ -588,14 +588,14 @@ def make_bypassed_service(cls: type[ResourceT], hassette: Any) -> ResourceT:
     return svc
 
 
-def make_query_service(hassette: Any) -> TelemetryQueryService:
-    """A ``TelemetryQueryService`` that reads through ``hassette.database_service``, which the caller sets up.
+def make_query_service(hassette: Any) -> DatabaseQueryService:
+    """A ``DatabaseQueryService`` that reads through ``hassette.database_service``, which the caller sets up.
 
-    Skips ``__init__``, whose ``Resource`` setup these query tests have no use for, so ``_snapshot_lock`` is
+    Skips ``__init__``, whose ``Resource`` setup these query tests have no use for, so ``_read_lock`` is
     set here; keep it in step with the real constructor.
     """
-    service = make_bypassed_service(TelemetryQueryService, hassette)
-    service._snapshot_lock = asyncio.Lock()
+    service = make_bypassed_service(DatabaseQueryService, hassette)
+    service._read_lock = asyncio.Lock()
     return service
 
 

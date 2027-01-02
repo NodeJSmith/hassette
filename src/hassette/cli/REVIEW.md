@@ -19,6 +19,7 @@ output and breaks script consumers.
 
 ## Server Target Resolution
 Does `resolve_server_target()` in `src/hassette/cli/target.py` still fall back
-correctly when `cli.server_url` is unset? It derives the target from
-`web_api.host` / `web_api.port` in `src/hassette/config/models.py` — a change to
-those field defaults silently changes where every CLI command connects.
+correctly when `cli.server_url` is unset? It uses the server of the last
+`hassette login`, and with no saved login derives the target from `web_api.host` /
+`web_api.port` in `src/hassette/config/web_models.py` — a change to those field
+defaults silently changes where every CLI command without one connects.

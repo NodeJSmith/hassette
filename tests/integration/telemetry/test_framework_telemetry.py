@@ -17,8 +17,9 @@ from hassette import HassetteConfig
 from hassette.commands import InvokeHandler
 from hassette.core import execution_pipeline
 from hassette.core.command_executor import CommandExecutor
+from hassette.core.database.queries.query_service import DatabaseQueryService
 from hassette.core.database.service import DatabaseService
-from hassette.core.database.telemetry.query_service import TelemetryQueryService
+from hassette.pipeline_counters import execution_drop_totals
 from hassette.testing import HassetteHarness
 from hassette.testing.config import TEST_TOKEN
 from tests.integration.conftest import invoke_cmd, pop_execution_record
@@ -31,7 +32,7 @@ from tests.support.mock_hassette import make_mock_hassette
 def harness_config(tmp_path: Path) -> HassetteConfig:
     """Create a test config pointing to a temporary database."""
     # A small queue, for testing overflow
-    return HassetteConfig(data_dir=tmp_path, token=TEST_TOKEN, database={"telemetry_write_queue_max": 10})
+    return HassetteConfig(data_dir=tmp_path, token=TEST_TOKEN, database={"execution_queue_max": 10})
 
 
 @pytest.fixture
@@ -260,11 +261,11 @@ async def test_reconciliation_excludes_framework_app_key(framework_hassette: Mag
     assert app_key == "__hassette__"
 
 
-async def test_telemetry_query_service_exists(harness_config: HassetteConfig) -> None:
-    """TelemetryQueryService can be instantiated (filtering tested in DB tests)."""
+async def test_database_query_service_exists(harness_config: HassetteConfig) -> None:
+    """DatabaseQueryService can be instantiated (filtering tested in DB tests)."""
     async with HassetteHarness(harness_config) as harness:
         # Create telemetry query service
-        query_service = TelemetryQueryService(harness.hassette, parent=harness.hassette)
+        query_service = DatabaseQueryService(harness.hassette, parent=harness.hassette)
 
         # Verify service exists and has the method
         assert hasattr(query_service, "get_all_app_summaries")
@@ -274,7 +275,7 @@ async def test_telemetry_query_service_exists(harness_config: HassetteConfig) ->
 async def test_drop_counter_overflow_when_queue_full(framework_hassette: MagicMock) -> None:
     """Write queue full → dropped records incremented (AC-13)."""
     hassette = framework_hassette
-    hassette.config.database.telemetry_write_queue_max = 2
+    hassette.config.database.execution_queue_max = 2
     executor = CommandExecutor(hassette, parent=hassette)
     await executor.on_initialize()
 
@@ -283,36 +284,20 @@ async def test_drop_counter_overflow_when_queue_full(framework_hassette: MagicMo
     listener.invoker.invoke = AsyncMock()
     listener.invoker.error_handler = None
 
-    for i in range(hassette.config.database.telemetry_write_queue_max):
+    for i in range(hassette.config.database.execution_queue_max):
         cmd = invoke_cmd_with_payload_event(listener, listener_id=i + 1)
         await executor.execute(cmd)
 
     # Queue should be full
-    assert executor._write_queue.full()
+    assert executor.execution_queue.full()
 
     # Try to enqueue one more — should be dropped
     cmd = invoke_cmd_with_payload_event(listener, listener_id=999)
     await executor.execute(cmd)
 
     # Verify drop counter incremented
-    dropped_overflow, _exhausted, _shutdown = executor.get_drop_counters()
+    dropped_overflow = execution_drop_totals(executor.hassette.pipeline_counters).overflow
     assert dropped_overflow > 0
-
-
-async def test_get_drop_counters_returns_tuple(framework_hassette: MagicMock) -> None:
-    """get_drop_counters() returns (overflow, exhausted, shutdown) counters."""
-    hassette = framework_hassette
-    executor = CommandExecutor(hassette, parent=hassette)
-    await executor.on_initialize()
-
-    # Initially all counters should be 0
-    overflow, exhausted, shutdown = executor.get_drop_counters()
-    assert isinstance(overflow, int)
-    assert isinstance(exhausted, int)
-    assert isinstance(shutdown, int)
-    assert overflow == 0
-    assert exhausted == 0
-    assert shutdown == 0
 
 
 def invoke_cmd_with_payload_event(

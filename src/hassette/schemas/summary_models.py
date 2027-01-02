@@ -1,4 +1,4 @@
-"""Pydantic models for app-health telemetry DB query results."""
+"""Pydantic models for app-health DB query results."""
 
 from typing import Self
 

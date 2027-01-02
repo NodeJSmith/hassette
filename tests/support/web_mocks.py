@@ -12,13 +12,21 @@ from types import MappingProxyType
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock
 
-from hassette_wire import AppStatus, BlockingFindingsResponse, ResourceStatus, UnattributedBlockingResponse
+from hassette_wire import (
+    AppStatus,
+    BlockingFindingsResponse,
+    ResourceStatus,
+    SettingSource,
+    UnattributedBlockingResponse,
+)
+from whenever import Instant
 
-from hassette.config.models import DEFAULT_WEB_API_PORT
+from hassette.config.models import DEFAULT_WEB_API_PORT, BlockingIODetectionConfig, LoggingConfig
 from hassette.core.runtime_query_service import RuntimeQueryService
 from hassette.core.state_proxy_sync import StateCacheFreshness
 from hassette.integration.declarations import CommandDispatchResult, CommittedEntity, IntegrationPlatform
-from hassette.schemas.app_outcomes import InstanceOutcome, OutcomeResult
+from hassette.pipeline_counters import PipelineCounters
+from hassette.schemas.app_outcomes import AppReload, InstanceOutcome, OutcomeResult
 from hassette.schemas.app_snapshots import AppManifestInfo, AppStatusSnapshot
 from hassette.schemas.summary_models import AppHealthAggregates
 from hassette.testing._ws_mocks import configure_ready_websocket_mock
@@ -53,30 +61,40 @@ def trusted_proxy_set(*addresses: str) -> TrustedProxySet:
 
 
 def wire_telemetry_stubs(hassette: MagicMock) -> None:
-    """Wire empty-return async stubs for all TelemetryQueryService methods."""
-    ts = hassette._telemetry_query_service
+    """Wire empty-return async stubs for all DatabaseQueryService methods."""
+    ts = hassette._database_query_service
     ts.get_listener_summary = AsyncMock(return_value=[])
     ts.get_job_summary = AsyncMock(return_value=[])
     ts.get_app_health_aggregates = AsyncMock(return_value=AppHealthAggregates.empty())
     ts.get_all_app_summaries = AsyncMock(return_value={})
     ts.get_executions = AsyncMock(return_value=[])
     ts.get_listener_misses = AsyncMock(return_value=[])
+    ts.get_counter_slices = AsyncMock(return_value=[])
     ts.get_execution_by_id = AsyncMock(return_value=None)
     ts.get_slow_handlers = AsyncMock(return_value=[])
     ts.check_health = AsyncMock(return_value=None)
     ts.get_per_app_activity_buckets = AsyncMock(return_value={})
     ts.get_per_app_last_errors = AsyncMock(return_value={})
+    ts.get_per_app_newest_runs = AsyncMock(return_value={})
+    ts.get_per_app_last_actions = AsyncMock(return_value={})
+    ts.get_per_app_refused_calls = AsyncMock(return_value={})
     ts.get_blocking_event_counts = AsyncMock(return_value={})
     ts.get_blocking_findings = AsyncMock(return_value=BlockingFindingsResponse(findings=[]))
     ts.get_unattributed_blocking = AsyncMock(return_value=UnattributedBlockingResponse(recent=[]))
+    ts.get_restarts = AsyncMock(return_value=[])
+    ts.get_connection_outages = AsyncMock(return_value=[])
+    ts.get_service_failures = AsyncMock(return_value=[])
+    ts.get_freezes = AsyncMock(return_value=([], 0))
     ts.get_app_recent_activity = AsyncMock(return_value=[])
     ts.get_all_app_manifests = AsyncMock(return_value=[])
     ts.get_app_manifest = AsyncMock(return_value=None)
     ts.get_log_records = AsyncMock(return_value=[])
+    ts.get_log_page = AsyncMock(return_value=([], None, 0))
+    ts.get_log_counts = AsyncMock(return_value=([], 0))
     ts.get_log_records_by_execution = AsyncMock(return_value=([], False))
     ts.get_api_writes_by_execution = AsyncMock(return_value=([], False))
     ts.check_execution_predates_retention_cutoff = AsyncMock(return_value=False)
-    hassette.telemetry_query_service = ts
+    hassette.database_query_service = ts
 
 
 def wire_root_fields(hassette: MagicMock) -> None:
@@ -91,25 +109,19 @@ def wire_root_fields(hassette: MagicMock) -> None:
     # fast path instead of silently no-op'ing through a MagicMock .loop.call_soon_threadsafe().
     hassette.loop_thread_id = threading.get_ident()
 
-    hassette.get_drop_counters.return_value = (0, 0, 0)
-
-    # Pydantic coerces a bare MagicMock through __int__/__bool__, so an unstubbed call here
-    # yields a healthy-looking 1 drop. Pin both to a genuinely healthy pipeline.
-    hassette.get_log_queue_drops.return_value = 0
-    hassette.get_db_write_queue_drops.return_value = 0
+    hassette.pipeline_counters = PipelineCounters()
     hassette.is_log_persistence_active.return_value = True
 
     hassette.children = []
 
     # Service failure reports are synchronous; a no-op like the harness's.
     hassette.report_service_failure = MagicMock(return_value=None)
+    hassette.record_service_status = MagicMock(return_value=None)
 
 
 def wire_config(
     hassette: MagicMock,
     *,
-    run_web_api: bool,
-    run_web_ui: bool,
     cors_origins: tuple[str, ...],
     auth_enabled: bool,
     log_level: str,
@@ -118,6 +130,12 @@ def wire_config(
 ) -> None:
     """Set ``hassette.config`` attributes and a matching ``model_dump()`` return value."""
     config = hassette.config
+    config.state.pending = {}
+    config.state.rejected = None
+    config.state.setting_sources.return_value = {}
+    config.state.unread_files.return_value = {}
+    config.state.loaded_at = Instant.now()
+    config.state.source_of.return_value = SettingSource(kind="default")
     # Root-level fields
     config.dev_mode = dev_mode
     config.base_url = STUB_BASE_URL
@@ -126,16 +144,13 @@ def wire_config(
     config.data_dir = STUB_DATA_DIR
     config.config_dir = STUB_CONFIG_DIR
     # web_api group
-    config.web_api.run = run_web_api
-    config.web_api.run_ui = run_web_ui
-    config.web_api.ui_hot_reload = False
     config.web_api.host = STUB_HOST
     config.web_api.port = DEFAULT_WEB_API_PORT
     config.web_api.cors_origins = cors_origins
     config.web_api.auth_enabled = auth_enabled
     # logging group
-    config.logging.log_level = log_level
-    config.logging.web_api = log_level
+    config.logging = LoggingConfig.model_validate({"log_level": log_level})
+    config.blocking_io = BlockingIODetectionConfig()
     # lifecycle group
     config.lifecycle.startup_timeout_seconds = STUB_STARTUP_TIMEOUT
     config.lifecycle.app_startup_timeout_seconds = STUB_APP_STARTUP_TIMEOUT
@@ -162,9 +177,6 @@ def wire_config(
         "data_dir": STUB_DATA_DIR,
         "config_dir": STUB_CONFIG_DIR,
         "web_api": {
-            "run": run_web_api,
-            "run_ui": run_web_ui,
-            "ui_hot_reload": False,
             "host": STUB_HOST,
             "port": DEFAULT_WEB_API_PORT,
             "cors_origins": list(cors_origins),
@@ -217,13 +229,10 @@ def wire_websocket(hassette: MagicMock, *, connected: bool) -> None:
     if connected:
         configure_ready_websocket_mock(ws)
         return
-    ws._connected_event = asyncio.Event()
     ws._send_ready_event = asyncio.Event()
     ws.is_connected = False
     ws.has_ever_connected = False
     ws.get_connected_generation.return_value = None
-    ws.wait_connected = AsyncMock(return_value=False)
-    ws.wait_connected_generation = AsyncMock(return_value=None)
 
 
 def wire_bootstrap_coordinator(hassette: MagicMock, *, released: bool) -> None:
@@ -270,6 +279,8 @@ def wire_app_handler(
         succeeded = (InstanceOutcome(instance_name="instance_0", result=OutcomeResult.SUCCEEDED),)
         for name in ("start_app", "stop_app", "reload_app", "start_instance", "stop_instance", "reload_instance"):
             setattr(handler, name, AsyncMock(return_value=succeeded))
+        for name in ("reload_all", "reload_changed"):
+            setattr(handler, name, AsyncMock(return_value=(AppReload("my_app", "reload", succeeded),)))
         # The debug-capture toggle reports the requested state on the instance it targeted, or on instance_0.
         handler.set_debug_capture = MagicMock(
             side_effect=lambda _app_key, instance_name, enabled: {instance_name or "instance_0": enabled}
@@ -283,7 +294,7 @@ def wire_bus_and_scheduler(hassette: MagicMock, *, scheduler_jobs: list[Any] | N
     hassette._bus_service.pending_wait_for_count = 0
 
     hassette.scheduler_service = hassette._scheduler_service
-    hassette._scheduler_service.get_all_jobs = AsyncMock(return_value=scheduler_jobs or [])
+    hassette._scheduler_service.get_all_jobs = MagicMock(return_value=scheduler_jobs or [])
 
 
 def wire_integration_service(
@@ -323,8 +334,6 @@ def wire_database(hassette: MagicMock) -> None:
 def create_hassette_stub(
     *,
     # Config
-    run_web_api: bool = True,
-    run_web_ui: bool = True,
     cors_origins: tuple[str, ...] = STUB_CORS_ORIGINS,
     auth_enabled: bool = False,
     log_level: str = "INFO",
@@ -375,8 +384,6 @@ def create_hassette_stub(
     wire_root_fields(hassette)
     wire_config(
         hassette,
-        run_web_api=run_web_api,
-        run_web_ui=run_web_ui,
         cors_origins=cors_origins,
         auth_enabled=auth_enabled,
         log_level=log_level,
@@ -396,6 +403,7 @@ def create_hassette_stub(
     wire_bus_and_scheduler(hassette, scheduler_jobs=scheduler_jobs)
     wire_integration_service(hassette, declared_entities=declared_entities)
     hassette.runtime_query_service = hassette._runtime_query_service
+    hassette.session_manager.started_at = None
     wire_database(hassette)
     wire_telemetry_stubs(hassette)
     return hassette

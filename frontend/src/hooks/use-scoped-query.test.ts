@@ -2,10 +2,12 @@ import { act } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { useAppStore } from "../state/store";
-import { useFakeTimersForEachTest, waitForCallCount } from "../test/query-test-utils";
+import { createConnectedData, restartEpochFor } from "../test/factories";
+import { advanceTime, useFakeTimersForEachTest, waitForCallCount } from "../test/query-test-utils";
 import { expectFetchSince, renderAndWaitForFirstFetch, renderScopedQuery } from "../test/scoped-query-test-utils";
 
 const BASE_TIMESTAMP_SECONDS = 1_700_000_000;
+const TWO_HOURS_MS = 7_200_000;
 
 describe("useScopedQuery", () => {
   useFakeTimersForEachTest();
@@ -14,7 +16,7 @@ describe("useScopedQuery", () => {
     vi.setSystemTime(BASE_TIMESTAMP_SECONDS * 1000);
   });
 
-  it("blocks fetches until uptimeSeconds is available for since-restart preset", async () => {
+  it("blocks fetches until restartEpochSeconds is available for since-restart preset", async () => {
     const fetcher = vi.fn().mockResolvedValue("data");
 
     const { result } = renderScopedQuery("test-key", fetcher, { storeOverrides: { timePreset: "since-restart" } });
@@ -28,30 +30,29 @@ describe("useScopedQuery", () => {
     expect(result.current.isPending).toBe(true);
   });
 
-  it("fetches once uptimeSeconds becomes available", async () => {
+  it("fetches once restartEpochSeconds becomes available", async () => {
     const fetcher = vi.fn().mockResolvedValue("data");
 
-    renderScopedQuery("test-fetch-on-uptime", fetcher, { storeOverrides: { timePreset: "since-restart" } });
+    renderScopedQuery("test-fetch-on-epoch", fetcher, { storeOverrides: { timePreset: "since-restart" } });
 
     // Still blocked
     expect(fetcher).toHaveBeenCalledTimes(0);
 
-    // uptimeSeconds arrives
     act(() => {
-      useAppStore.setState({ uptimeSeconds: 120 });
+      useAppStore.setState({ restartEpochSeconds: restartEpochFor(120) });
     });
 
     await waitForCallCount(fetcher, 1);
   });
 
-  it("computes since = now - uptimeSeconds for since-restart preset", async () => {
+  it("uses the restart epoch as since for the since-restart preset", async () => {
     const fetcher = vi.fn().mockResolvedValue("data");
 
     renderScopedQuery("test-since-restart", fetcher, { storeOverrides: { timePreset: "since-restart" } });
 
     const expectedSince = BASE_TIMESTAMP_SECONDS - 300;
     act(() => {
-      useAppStore.setState({ uptimeSeconds: 300 });
+      useAppStore.setState({ restartEpochSeconds: restartEpochFor(300) });
     });
 
     await waitForCallCount(fetcher, 1);
@@ -59,10 +60,30 @@ describe("useScopedQuery", () => {
     expect(fetcher).toHaveBeenCalledWith(expectedSince, expect.any(AbortSignal));
   });
 
+  it("keeps the same since-restart since on refetches made long after the connect", async () => {
+    const fetcher = vi.fn().mockResolvedValue("data");
+    const { result } = renderScopedQuery("test-no-drift", fetcher, { storeOverrides: { timePreset: "since-restart" } });
+
+    act(() => {
+      useAppStore.getState().handleWsConnected(createConnectedData({ uptime_seconds: 300 }), false);
+    });
+    await waitForCallCount(fetcher, 1);
+
+    advanceTime(TWO_HOURS_MS);
+    await act(async () => {
+      await result.current.refetch();
+    });
+
+    const restart = BASE_TIMESTAMP_SECONDS - 300;
+    expect(fetcher.mock.calls.map(([since]) => since)).toEqual([restart, restart]);
+  });
+
   it("computes since = now - 3600 for 1h preset", async () => {
     const fetcher = vi.fn().mockResolvedValue("data");
 
-    renderScopedQuery("test-1h", fetcher, { storeOverrides: { timePreset: "1h", uptimeSeconds: 7200 } });
+    renderScopedQuery("test-1h", fetcher, {
+      storeOverrides: { timePreset: "1h", restartEpochSeconds: restartEpochFor(7200) },
+    });
 
     await expectFetchSince(fetcher, BASE_TIMESTAMP_SECONDS - 3600);
   });
@@ -70,7 +91,7 @@ describe("useScopedQuery", () => {
   it("computes since = now - 86400 for 24h preset", async () => {
     const fetcher = vi.fn().mockResolvedValue("data");
 
-    renderScopedQuery("test-24h", fetcher, { storeOverrides: { timePreset: "24h", uptimeSeconds: null } });
+    renderScopedQuery("test-24h", fetcher, { storeOverrides: { timePreset: "24h", restartEpochSeconds: null } });
 
     await expectFetchSince(fetcher, BASE_TIMESTAMP_SECONDS - 86400);
   });
@@ -78,7 +99,7 @@ describe("useScopedQuery", () => {
   it("computes since = now - 604800 for 7d preset", async () => {
     const fetcher = vi.fn().mockResolvedValue("data");
 
-    renderScopedQuery("test-7d", fetcher, { storeOverrides: { timePreset: "7d", uptimeSeconds: null } });
+    renderScopedQuery("test-7d", fetcher, { storeOverrides: { timePreset: "7d", restartEpochSeconds: null } });
 
     await expectFetchSince(fetcher, BASE_TIMESTAMP_SECONDS - 604800);
   });
@@ -87,7 +108,7 @@ describe("useScopedQuery", () => {
     const fetcher = vi.fn().mockResolvedValue("data");
 
     renderScopedQuery("test-url-override", fetcher, {
-      storeOverrides: { timePreset: "1h", urlWindowParam: "7d", uptimeSeconds: 7200 },
+      storeOverrides: { timePreset: "1h", urlWindowParam: "7d", restartEpochSeconds: restartEpochFor(7200) },
     });
 
     // Should use 7d (urlWindowParam), not 1h (timePreset)
@@ -98,7 +119,7 @@ describe("useScopedQuery", () => {
     const fetcher = vi.fn().mockResolvedValue("data");
 
     await renderAndWaitForFirstFetch("test-preset-change", fetcher, {
-      storeOverrides: { timePreset: "1h", uptimeSeconds: 7200 },
+      storeOverrides: { timePreset: "1h", restartEpochSeconds: restartEpochFor(7200) },
     });
 
     act(() => {
@@ -112,15 +133,15 @@ describe("useScopedQuery", () => {
     expect(lastCallArg).toBeCloseTo(BASE_TIMESTAMP_SECONDS - 86400, 0);
   });
 
-  it("refetches when uptimeSeconds changes for since-restart preset (uptime is in key)", async () => {
+  it("refetches when restartEpochSeconds changes for since-restart preset (epoch is in key)", async () => {
     const fetcher = vi.fn().mockResolvedValue("data");
 
-    await renderAndWaitForFirstFetch("test-uptime-in-key", fetcher, {
-      storeOverrides: { timePreset: "since-restart", uptimeSeconds: 300 },
+    await renderAndWaitForFirstFetch("test-epoch-in-key", fetcher, {
+      storeOverrides: { timePreset: "since-restart", restartEpochSeconds: restartEpochFor(300) },
     });
 
     act(() => {
-      useAppStore.setState({ uptimeSeconds: 5 });
+      useAppStore.setState({ restartEpochSeconds: restartEpochFor(5) });
     });
 
     await waitForCallCount(fetcher, 2);
@@ -130,16 +151,16 @@ describe("useScopedQuery", () => {
     expect(lastCallArg).toBeCloseTo(BASE_TIMESTAMP_SECONDS - 5, 0);
   });
 
-  it("does NOT refetch when uptimeSeconds changes for fixed-window presets (uptime not in key)", async () => {
+  it("does NOT refetch when restartEpochSeconds changes for fixed-window presets (epoch not in key)", async () => {
     const fetcher = vi.fn().mockResolvedValue("data");
 
-    await renderAndWaitForFirstFetch("test-uptime-not-in-key", fetcher, {
-      storeOverrides: { timePreset: "1h", uptimeSeconds: 100 },
+    await renderAndWaitForFirstFetch("test-epoch-not-in-key", fetcher, {
+      storeOverrides: { timePreset: "1h", restartEpochSeconds: restartEpochFor(100) },
     });
 
-    // uptimeSeconds changes — should NOT cause a refetch for fixed-window preset
+    // restartEpochSeconds changes — should NOT cause a refetch for fixed-window preset
     act(() => {
-      useAppStore.setState({ uptimeSeconds: 9999 });
+      useAppStore.setState({ restartEpochSeconds: restartEpochFor(9999) });
     });
     act(() => {
       vi.advanceTimersByTime(100);
@@ -149,13 +170,13 @@ describe("useScopedQuery", () => {
     expect(fetcher).toHaveBeenCalledTimes(1);
   });
 
-  it("fetches immediately with since=null (all-time) when waitForUptime is false and uptime is unavailable", async () => {
+  it("fetches immediately with since=null (all-time) when waitForRestartEpoch is false and the epoch is unavailable", async () => {
     const fetcher = vi.fn().mockResolvedValue("data");
-    // uptimeSeconds defaults to null
+    // restartEpochSeconds defaults to null
 
     const { result } = renderScopedQuery("test-no-wait", fetcher, {
       storeOverrides: { timePreset: "since-restart" },
-      hookOptions: { waitForUptime: false },
+      hookOptions: { waitForRestartEpoch: false },
     });
 
     await waitForCallCount(fetcher, 1);
@@ -167,17 +188,17 @@ describe("useScopedQuery", () => {
     });
   });
 
-  it("refetches with the accurate window once uptime arrives when waitForUptime is false", async () => {
+  it("refetches with the accurate window once the epoch arrives when waitForRestartEpoch is false", async () => {
     const fetcher = vi.fn<(since: number | null, signal: AbortSignal) => Promise<string>>().mockResolvedValue("data");
 
     await renderAndWaitForFirstFetch("test-no-wait-refetch", fetcher, {
       storeOverrides: { timePreset: "since-restart" },
-      hookOptions: { waitForUptime: false },
+      hookOptions: { waitForRestartEpoch: false },
     });
     expect(fetcher).toHaveBeenCalledWith(null, expect.any(AbortSignal));
 
     act(() => {
-      useAppStore.setState({ uptimeSeconds: 300 });
+      useAppStore.setState({ restartEpochSeconds: restartEpochFor(300) });
     });
 
     await waitForCallCount(fetcher, 2);
@@ -190,7 +211,7 @@ describe("useScopedQuery", () => {
     const fetcher = vi.fn().mockResolvedValue("data");
 
     await renderAndWaitForFirstFetch("test-no-refetch-when-overriding", fetcher, {
-      storeOverrides: { timePreset: "1h", urlWindowParam: "7d", uptimeSeconds: 7200 },
+      storeOverrides: { timePreset: "1h", urlWindowParam: "7d", restartEpochSeconds: restartEpochFor(7200) },
     });
 
     // Changing timePreset while urlWindowParam is active should not refetch

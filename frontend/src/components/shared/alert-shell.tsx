@@ -2,16 +2,13 @@ import type { ReactNode } from "react";
 
 import { cn } from "@/lib/utils";
 
-/** Semantic tone of a banner — selects the destructive or warning token pair. */
+/** Semantic tone of a banner — selects the headline tint and edge. */
 export type AlertTone = "danger" | "warning";
 
-// The two tones intentionally differ in border treatment: `danger` uses `--destructive-border`
-// (an alpha-softened variant) so a full-width error block doesn't read as a hard red rule, while
-// `warning` uses `--status-warning` at full strength. A new tone should pick whichever reads
-// better, not copy either by default.
+// The tints a page's headline uses, so a banner above a page reads as part of it.
 const TONE_CLASSES: Record<AlertTone, string> = {
-  danger: "border-[var(--destructive-border)] bg-[var(--destructive-bg)]",
-  warning: "border-[var(--status-warning)] bg-[var(--status-warning-bg)]",
+  danger: "border-[var(--look-head-bad-edge)] bg-[var(--look-head-bad)]",
+  warning: "border-[var(--look-head-warn-edge)] bg-[var(--look-head-warn)]",
 };
 
 interface AlertShellProps {
@@ -29,14 +26,11 @@ interface AlertShellProps {
 
 /**
  * Shared shell for full-width inline banners (errors, blocked apps).
- *
- * Distinct from `components/layout/alert-banner.tsx`'s `AlertBanner`, which is a specific
- * failed-apps notice rather than a reusable container.
  */
 export function AlertShell({ tone, children, className, role, "data-testid": testId }: AlertShellProps) {
   return (
     <div
-      className={cn("mb-4 rounded-md border px-4 py-3", TONE_CLASSES[tone], className)}
+      className={cn("mb-4 rounded-xl border px-4 py-3", TONE_CLASSES[tone], className)}
       role={role}
       data-testid={testId}
     >

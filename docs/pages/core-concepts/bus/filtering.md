@@ -208,7 +208,7 @@ A dict passed to `where=` matches keys and values in the service data.
 
 ### `P.ServiceDataWhere`
 
-`P.ServiceDataWhere` provides structured access to service data fields. Each field takes a literal, a glob string, a callable, or a condition. Pass the fields as a dict (`P.ServiceDataWhere({"entity_id": "scene.evening"})`) or, when every key is a valid Python identifier, as keyword arguments with `P.ServiceDataWhere.from_kwargs(entity_id="scene.evening")`. The two forms behave identically.
+`P.ServiceDataWhere` provides structured access to service data fields. Each field takes a literal, a glob string, a callable, or a condition. For `entity_id`, a literal, a glob, or a condition that tests one ID (`C.Glob`, `C.StartsWith`, `C.EndsWith`, `C.Contains`, `C.Regex`, `C.IsIn`) matches when any entity the call targets matches. Any other callable or condition gets the value as the caller sent it, a string or a list. A negated predicate (`~P.ServiceDataWhere({"entity_id": C.IsIn(["light.kitchen"])})`) excludes entities. `C.NotIn` isn't a substitute, because it doesn't look inside a list. Pass the fields as a dict (`P.ServiceDataWhere({"entity_id": "scene.evening"})`) or, when every key is a valid Python identifier, as keyword arguments with `P.ServiceDataWhere.from_kwargs(entity_id="scene.evening")`. The two forms behave identically.
 
 ```python
 --8<-- "pages/core-concepts/bus/snippets/filtering_service_predicates.py"
@@ -236,7 +236,9 @@ This negated field also matches a call that omits `title`, because `C.StartsWith
 --8<-- "pages/core-concepts/bus/snippets/filtering_advanced_topics.py"
 ```
 
-`on()` covers event types that the typed helper methods do not expose, including custom internal events, raw Home Assistant events, and any future topic the framework adds.
+`on()` covers event types that the typed helper methods do not expose. A bare topic such as `"my_custom_event"` matches events another app sends with [`Bus.emit`](handlers.md#cross-app-communication).
+
+Home Assistant events arrive on `hass.event.<event_type>`. `Topic` has members for common event types, and any other event takes the full string. A `doorbell_pressed` event fired by a script arrives on `"hass.event.doorbell_pressed"`. [Other Extractors](dependency-injection.md#other-extractors) shows how to read that event's data.
 
 ## Custom Accessors
 
@@ -252,7 +254,7 @@ This negated field also matches a call that omits `title`, because `C.StartsWith
 
 ## Near-Misses { #near-misses }
 
-When a filter drops an event, Hassette counts it so `hassette listener <id> --misses` can show why the handler didn't run. `<id>` is the `ID` column of `hassette listener --app <key>`. Each row of the output counts one reason's drops in one hour, with the last dropped event's values; [Why Didn't My Listener Run?](../../cli/workflows.md#why-didnt-my-listener-run) walks through reading it, and [Database & Telemetry](../database-telemetry.md#what-is-collected) lists every reason. Only app listeners record, and only these filters count:
+When a filter drops an event, Hassette counts it so `hassette listener <id> --misses` can show why the handler didn't run. `<id>` is the `ID` column of `hassette listener --app <key>`. Each row of the output counts one reason's drops in one hour, with the last dropped event's values; [Why Didn't My Listener Run?](../../cli/workflows.md#why-didnt-my-listener-run) walks through reading it, and [Listener Near-Misses](../database.md#listener-near-misses) lists every reason. Only app listeners record, and only these filters count:
 
 - Each `where=` predicate, as its own filter. A list or `P.AllOf` counts each item separately, so the row names the one that said no.
 - `changed_from`, `changed_to`, and `changed` when passed explicitly.

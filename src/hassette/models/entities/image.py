@@ -13,7 +13,7 @@ class ImageEntity(BaseEntity[ImageState, StringStateValue]):
     @property
     def sync(self) -> "ImageEntitySyncFacade":
         """Return the typed synchronous facade for this entity."""
-        return self._get_or_create_sync(ImageEntitySyncFacade)
+        return ImageEntitySyncFacade(entity=self)
 
     async def snapshot(
         self,

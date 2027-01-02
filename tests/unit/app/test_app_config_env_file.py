@@ -35,3 +35,20 @@ def test_default_reads_the_hassette_env_files() -> None:
 @pytest.mark.usefixtures("dotenv_in_cwd")
 def test_env_file_none_reads_no_dotenv() -> None:
     assert OptedOutConfig().greeting == "default"
+
+
+def test_environment_options_given_to_the_constructor_are_kept(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Both the environment and the inherited ``.env`` files are read by them."""
+
+    class PorchConfig(AppConfig):
+        greeting: str = "default"
+        volume: int = 0
+
+    monkeypatch.delenv("HASSETTE__CONFIG_DIR", raising=False)
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("PORCH_GREETING", "from-environment")
+    (tmp_path / ".env").write_text("PORCH_VOLUME=3\n", encoding="utf-8")
+
+    config = PorchConfig(_env_prefix="PORCH_")  # pyright: ignore[reportCallIssue]
+
+    assert (config.greeting, config.volume) == ("from-environment", 3)

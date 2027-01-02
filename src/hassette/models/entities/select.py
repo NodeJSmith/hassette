@@ -13,7 +13,7 @@ class SelectEntity(BaseEntity[SelectState, StringStateValue]):
     @property
     def sync(self) -> "SelectEntitySyncFacade":
         """Return the typed synchronous facade for this entity."""
-        return self._get_or_create_sync(SelectEntitySyncFacade)
+        return SelectEntitySyncFacade(entity=self)
 
     async def select_first(self) -> None:
         """Selects the first option of a select."""

@@ -4,6 +4,7 @@ Usage: hassette COMMAND [OPTIONS]
 Hassette — async-first Home Assistant automation framework.
 
 ╭─ Commands ───────────────────────────────────────────────────────────────────────────────────────╮
+│ account                Create the web UI's account or reset its password, on the server itself.  │
 │ app                    List and inspect apps.                                                    │
 │ blocking               Show blocking findings: calls that stalled the event loop.                │
 │ config                 Show current configuration.                                               │
@@ -11,10 +12,14 @@ Hassette — async-first Home Assistant automation framework.
 │ execution              Show logs for a specific execution.                                       │
 │ job                    List scheduled jobs, show execution history, or trigger a job.            │
 │ listener               List listeners and invocation history.                                    │
-│ log                    Show recent log entries.                                                  │
+│ log                    Show recent log entries, or those around a moment, newest first.          │
+│ login                  Sign in to a Hassette server and save the login on this computer.         │
+│ logout                 Delete a saved login, and revoke its token if hassette login made it.     │
 │ run                    Start the Hassette framework server.                                      │
 │ status                 Show system status.                                                       │
-│ telemetry              Show telemetry status.                                                    │
+│ telemetry              Show database status.                                                     │
+│ timeline               Show what Hassette recorded around a moment. --app adds its near misses   │
+│                        and writes.                                                               │
 │ --generate-completion  Print shell completion script to stdout.                                  │
 │ --help (-h)            Display this message and exit.                                            │
 │ --install-completion   Install shell completion for this application.                            │
@@ -28,7 +33,66 @@ Hassette — async-first Home Assistant automation framework.
 │ --json                        Output results as JSON. [default: False]                           │
 │ --debug                       Show full HTTP response on CLI errors. [default: False]            │
 │ --server-url -s STR           Base URL of a remote Hassette instance to connect to.              │
-│ --token-file PATH             Path to a file containing the bearer credential to attach.         │
+│ --verify-ssl --no-verify-ssl  Verify TLS certificates for the resolved target. Pass              │
+│                               --no-verify-ssl to disable.                                        │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+$ hassette account --help
+Usage: hassette account COMMAND [OPTIONS]
+
+Create the web UI's account or reset its password, on the server itself.
+
+╭─ Commands ───────────────────────────────────────────────────────────────────────────────────────╮
+│ create        Create the account for signing in to the web UI. Run this on the server.           │
+│ set-password  Reset the account's password and sign out every browser. API tokens keep working.  │
+│               Run this on the server.                                                            │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+╭─ Global Options ─────────────────────────────────────────────────────────────────────────────────╮
+│ --config-dir PATH             Directory to read hassette.toml and .env from, and the default     │
+│                               home of the apps directory.                                        │
+│ --config-file -c PATH         Path to the TOML configuration file, instead of searching.         │
+│ --env-file --env -e PATH      Path to the .env file, instead of searching.                       │
+│ --json                        Output results as JSON. [default: False]                           │
+│ --debug                       Show full HTTP response on CLI errors. [default: False]            │
+│ --server-url -s STR           Base URL of a remote Hassette instance to connect to.              │
+│ --verify-ssl --no-verify-ssl  Verify TLS certificates for the resolved target. Pass              │
+│                               --no-verify-ssl to disable.                                        │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+$ hassette account create --help
+Usage: hassette account create [OPTIONS]
+
+Create the account for signing in to the web UI. Run this on the server.
+
+╭─ Parameters ─────────────────────────────────────────────────────────────────────────────────────╮
+│ --username STR  The username to sign in with.                                                    │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+╭─ Global Options ─────────────────────────────────────────────────────────────────────────────────╮
+│ --config-dir PATH             Directory to read hassette.toml and .env from, and the default     │
+│                               home of the apps directory.                                        │
+│ --config-file -c PATH         Path to the TOML configuration file, instead of searching.         │
+│ --env-file --env -e PATH      Path to the .env file, instead of searching.                       │
+│ --json                        Output results as JSON. [default: False]                           │
+│ --debug                       Show full HTTP response on CLI errors. [default: False]            │
+│ --server-url -s STR           Base URL of a remote Hassette instance to connect to.              │
+│ --verify-ssl --no-verify-ssl  Verify TLS certificates for the resolved target. Pass              │
+│                               --no-verify-ssl to disable.                                        │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+$ hassette account set-password --help
+Usage: hassette account set-password [OPTIONS]
+
+Reset the account's password and sign out every browser. API tokens keep working. Run this on the
+server.
+
+╭─ Global Options ─────────────────────────────────────────────────────────────────────────────────╮
+│ --config-dir PATH             Directory to read hassette.toml and .env from, and the default     │
+│                               home of the apps directory.                                        │
+│ --config-file -c PATH         Path to the TOML configuration file, instead of searching.         │
+│ --env-file --env -e PATH      Path to the .env file, instead of searching.                       │
+│ --json                        Output results as JSON. [default: False]                           │
+│ --debug                       Show full HTTP response on CLI errors. [default: False]            │
+│ --server-url -s STR           Base URL of a remote Hassette instance to connect to.              │
 │ --verify-ssl --no-verify-ssl  Verify TLS certificates for the resolved target. Pass              │
 │                               --no-verify-ssl to disable.                                        │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
@@ -46,7 +110,8 @@ List and inspect apps.
 │ instances  List an app's instances with status and restart flag (GET /api/apps/{key}).           │
 │ list       List all apps with their invocations over the last hour (GET                          │
 │            /api/telemetry/app-grid).                                                             │
-│ reload     Reload an app or app instance (POST /api/apps/{key}/reload).                          │
+│ reload     Reload an app or app instance (POST /api/apps/{key}/reload), or several apps (POST    │
+│            /api/apps/reload).                                                                    │
 │ source     Show app source code (GET /api/apps/{key}/source).                                    │
 │ start      Start an app or app instance (POST /api/apps/{key}/start).                            │
 │ stop       Stop an app or app instance (POST /api/apps/{key}/stop).                              │
@@ -59,7 +124,6 @@ List and inspect apps.
 │ --json                        Output results as JSON. [default: False]                           │
 │ --debug                       Show full HTTP response on CLI errors. [default: False]            │
 │ --server-url -s STR           Base URL of a remote Hassette instance to connect to.              │
-│ --token-file PATH             Path to a file containing the bearer credential to attach.         │
 │ --verify-ssl --no-verify-ssl  Verify TLS certificates for the resolved target. Pass              │
 │                               --no-verify-ssl to disable.                                        │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
@@ -85,7 +149,6 @@ Show recent activity for an app (GET /api/telemetry/app/{key}/activity).
 │ --json                        Output results as JSON. [default: False]                           │
 │ --debug                       Show full HTTP response on CLI errors. [default: False]            │
 │ --server-url -s STR           Base URL of a remote Hassette instance to connect to.              │
-│ --token-file PATH             Path to a file containing the bearer credential to attach.         │
 │ --verify-ssl --no-verify-ssl  Verify TLS certificates for the resolved target. Pass              │
 │                               --no-verify-ssl to disable.                                        │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
@@ -95,9 +158,9 @@ Usage: hassette app config [OPTIONS] KEY
 
 Show app configuration (GET /api/apps/{key}/config).
 
-Renders the app's metadata and masked config values. The fully-inlined config_schema is part of the
-response but is intentionally not shown — it is a large machine-oriented blob, not something a CLI
-reader needs.
+Renders the app's metadata and each instance's masked settings; --json adds where each setting came
+from. The fully-inlined config_schema is part of the response but is intentionally not shown: it is
+a large machine-oriented blob, not something a CLI reader needs.
 
 ╭─ Parameters ─────────────────────────────────────────────────────────────────────────────────────╮
 │ *  KEY --key  [required]                                                                         │
@@ -110,7 +173,6 @@ reader needs.
 │ --json                        Output results as JSON. [default: False]                           │
 │ --debug                       Show full HTTP response on CLI errors. [default: False]            │
 │ --server-url -s STR           Base URL of a remote Hassette instance to connect to.              │
-│ --token-file PATH             Path to a file containing the bearer credential to attach.         │
 │ --verify-ssl --no-verify-ssl  Verify TLS certificates for the resolved target. Pass              │
 │                               --no-verify-ssl to disable.                                        │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
@@ -137,7 +199,6 @@ it starts.
 │ --json                        Output results as JSON. [default: False]                           │
 │ --debug                       Show full HTTP response on CLI errors. [default: False]            │
 │ --server-url -s STR           Base URL of a remote Hassette instance to connect to.              │
-│ --token-file PATH             Path to a file containing the bearer credential to attach.         │
 │ --verify-ssl --no-verify-ssl  Verify TLS certificates for the resolved target. Pass              │
 │                               --no-verify-ssl to disable.                                        │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
@@ -164,7 +225,6 @@ Show health metrics for an app instance (GET /api/telemetry/app/{key}/health).
 │ --json                        Output results as JSON. [default: False]                           │
 │ --debug                       Show full HTTP response on CLI errors. [default: False]            │
 │ --server-url -s STR           Base URL of a remote Hassette instance to connect to.              │
-│ --token-file PATH             Path to a file containing the bearer credential to attach.         │
 │ --verify-ssl --no-verify-ssl  Verify TLS certificates for the resolved target. Pass              │
 │                               --no-verify-ssl to disable.                                        │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
@@ -187,7 +247,6 @@ List an app's instances with status and restart flag (GET /api/apps/{key}).
 │ --json                        Output results as JSON. [default: False]                           │
 │ --debug                       Show full HTTP response on CLI errors. [default: False]            │
 │ --server-url -s STR           Base URL of a remote Hassette instance to connect to.              │
-│ --token-file PATH             Path to a file containing the bearer credential to attach.         │
 │ --verify-ssl --no-verify-ssl  Verify TLS certificates for the resolved target. Pass              │
 │                               --no-verify-ssl to disable.                                        │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
@@ -208,20 +267,32 @@ is the one apps-with-activity view, the same the Apps page shows.
 │ --json                        Output results as JSON. [default: False]                           │
 │ --debug                       Show full HTTP response on CLI errors. [default: False]            │
 │ --server-url -s STR           Base URL of a remote Hassette instance to connect to.              │
-│ --token-file PATH             Path to a file containing the bearer credential to attach.         │
 │ --verify-ssl --no-verify-ssl  Verify TLS certificates for the resolved target. Pass              │
 │                               --no-verify-ssl to disable.                                        │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
 
 $ hassette app reload --help
-Usage: hassette app reload [OPTIONS] KEY [ARGS]
+Usage: hassette app reload [OPTIONS] [ARGS]
 
-Reload an app or app instance (POST /api/apps/{key}/reload).
+Reload an app or app instance (POST /api/apps/{key}/reload), or several apps (POST
+/api/apps/reload).
+
+Naming an app restarts it on the code already loaded. No reload starts an app or instance that is
+stopped or was left idle; start does. --changed loads edited code and config from disk, and restarts
+only the apps an edit affects, without asking first. It and --all also start an app or instance just
+added to the config, unless its autostart is off. --all reads the config and all app code again,
+then restarts every running or failed app. Both exit 1 when an app they acted on failed, or was
+refused because it needs a hassette restart. --changed leaves an app that had already failed alone,
+unless an edit affects it.
 
 ╭─ Parameters ─────────────────────────────────────────────────────────────────────────────────────╮
-│ *  KEY --key            [required]                                                               │
-│    INSTANCE --instance  Targets a specific app instance by name.                                 │
-│    YES --yes            Skip the confirmation prompt. [default: False]                           │
+│ KEY --key                                                                                        │
+│ INSTANCE --instance  Targets a specific app instance by name.                                    │
+│ ALL --all            Load edited code and config, and restart every running or failed app.       │
+│                      [default: False]                                                            │
+│ CHANGED --changed    Load edited code and config, and restart only the apps an edit affects.     │
+│                      [default: False]                                                            │
+│ YES --yes            Skip the confirmation prompt. [default: False]                              │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
 ╭─ Global Options ─────────────────────────────────────────────────────────────────────────────────╮
 │ --config-dir PATH             Directory to read hassette.toml and .env from, and the default     │
@@ -231,7 +302,6 @@ Reload an app or app instance (POST /api/apps/{key}/reload).
 │ --json                        Output results as JSON. [default: False]                           │
 │ --debug                       Show full HTTP response on CLI errors. [default: False]            │
 │ --server-url -s STR           Base URL of a remote Hassette instance to connect to.              │
-│ --token-file PATH             Path to a file containing the bearer credential to attach.         │
 │ --verify-ssl --no-verify-ssl  Verify TLS certificates for the resolved target. Pass              │
 │                               --no-verify-ssl to disable.                                        │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
@@ -252,7 +322,6 @@ Show app source code (GET /api/apps/{key}/source).
 │ --json                        Output results as JSON. [default: False]                           │
 │ --debug                       Show full HTTP response on CLI errors. [default: False]            │
 │ --server-url -s STR           Base URL of a remote Hassette instance to connect to.              │
-│ --token-file PATH             Path to a file containing the bearer credential to attach.         │
 │ --verify-ssl --no-verify-ssl  Verify TLS certificates for the resolved target. Pass              │
 │                               --no-verify-ssl to disable.                                        │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
@@ -274,7 +343,6 @@ Start an app or app instance (POST /api/apps/{key}/start).
 │ --json                        Output results as JSON. [default: False]                           │
 │ --debug                       Show full HTTP response on CLI errors. [default: False]            │
 │ --server-url -s STR           Base URL of a remote Hassette instance to connect to.              │
-│ --token-file PATH             Path to a file containing the bearer credential to attach.         │
 │ --verify-ssl --no-verify-ssl  Verify TLS certificates for the resolved target. Pass              │
 │                               --no-verify-ssl to disable.                                        │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
@@ -297,7 +365,6 @@ Stop an app or app instance (POST /api/apps/{key}/stop).
 │ --json                        Output results as JSON. [default: False]                           │
 │ --debug                       Show full HTTP response on CLI errors. [default: False]            │
 │ --server-url -s STR           Base URL of a remote Hassette instance to connect to.              │
-│ --token-file PATH             Path to a file containing the bearer credential to attach.         │
 │ --verify-ssl --no-verify-ssl  Verify TLS certificates for the resolved target. Pass              │
 │                               --no-verify-ssl to disable.                                        │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
@@ -322,7 +389,6 @@ Show blocking findings: calls that stalled the event loop.
 │ --json                        Output results as JSON. [default: False]                           │
 │ --debug                       Show full HTTP response on CLI errors. [default: False]            │
 │ --server-url -s STR           Base URL of a remote Hassette instance to connect to.              │
-│ --token-file PATH             Path to a file containing the bearer credential to attach.         │
 │ --verify-ssl --no-verify-ssl  Verify TLS certificates for the resolved target. Pass              │
 │                               --no-verify-ssl to disable.                                        │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
@@ -340,7 +406,6 @@ Show current configuration.
 │ --json                        Output results as JSON. [default: False]                           │
 │ --debug                       Show full HTTP response on CLI errors. [default: False]            │
 │ --server-url -s STR           Base URL of a remote Hassette instance to connect to.              │
-│ --token-file PATH             Path to a file containing the bearer credential to attach.         │
 │ --verify-ssl --no-verify-ssl  Verify TLS certificates for the resolved target. Pass              │
 │                               --no-verify-ssl to disable.                                        │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
@@ -358,7 +423,6 @@ Show app dashboard grid.
 │ --json                        Output results as JSON. [default: False]                           │
 │ --debug                       Show full HTTP response on CLI errors. [default: False]            │
 │ --server-url -s STR           Base URL of a remote Hassette instance to connect to.              │
-│ --token-file PATH             Path to a file containing the bearer credential to attach.         │
 │ --verify-ssl --no-verify-ssl  Verify TLS certificates for the resolved target. Pass              │
 │                               --no-verify-ssl to disable.                                        │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
@@ -372,7 +436,7 @@ Show logs for a specific execution.
 │ *  EXECUTION-ID --execution-id  [required]                                                       │
 │    LIMIT --limit                Maximum number of results to return.                             │
 │    AUTHOR --author              Filter log lines by who wrote them: 'app', 'framework', or       │
-│                                 'all'. Omit for app lines plus framework lines at ERROR and      │
+│                                 'all'. Omit for app lines plus framework lines at WARNING and    │
 │                                 above. [choices: app, framework, all]                            │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
 ╭─ Global Options ─────────────────────────────────────────────────────────────────────────────────╮
@@ -383,7 +447,6 @@ Show logs for a specific execution.
 │ --json                        Output results as JSON. [default: False]                           │
 │ --debug                       Show full HTTP response on CLI errors. [default: False]            │
 │ --server-url -s STR           Base URL of a remote Hassette instance to connect to.              │
-│ --token-file PATH             Path to a file containing the bearer credential to attach.         │
 │ --verify-ssl --no-verify-ssl  Verify TLS certificates for the resolved target. Pass              │
 │                               --no-verify-ssl to disable.                                        │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
@@ -415,7 +478,6 @@ List scheduled jobs, show execution history, or trigger a job.
 │ --json                        Output results as JSON. [default: False]                           │
 │ --debug                       Show full HTTP response on CLI errors. [default: False]            │
 │ --server-url -s STR           Base URL of a remote Hassette instance to connect to.              │
-│ --token-file PATH             Path to a file containing the bearer credential to attach.         │
 │ --verify-ssl --no-verify-ssl  Verify TLS certificates for the resolved target. Pass              │
 │                               --no-verify-ssl to disable.                                        │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
@@ -436,7 +498,6 @@ Manually fire a scheduled job now, outside its normal schedule.
 │ --json                        Output results as JSON. [default: False]                           │
 │ --debug                       Show full HTTP response on CLI errors. [default: False]            │
 │ --server-url -s STR           Base URL of a remote Hassette instance to connect to.              │
-│ --token-file PATH             Path to a file containing the bearer credential to attach.         │
 │ --verify-ssl --no-verify-ssl  Verify TLS certificates for the resolved target. Pass              │
 │                               --no-verify-ssl to disable.                                        │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
@@ -469,7 +530,6 @@ List listeners and invocation history.
 │ --json                        Output results as JSON. [default: False]                           │
 │ --debug                       Show full HTTP response on CLI errors. [default: False]            │
 │ --server-url -s STR           Base URL of a remote Hassette instance to connect to.              │
-│ --token-file PATH             Path to a file containing the bearer credential to attach.         │
 │ --verify-ssl --no-verify-ssl  Verify TLS certificates for the resolved target. Pass              │
 │                               --no-verify-ssl to disable.                                        │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
@@ -477,18 +537,25 @@ List listeners and invocation history.
 $ hassette log --help
 Usage: hassette log [OPTIONS] [ARGS]
 
-Show recent log entries.
+Show recent log entries, or those around a moment, newest first.
 
 ╭─ Parameters ─────────────────────────────────────────────────────────────────────────────────────╮
-│ APP --app        Filter by app key.                                                              │
-│ SINCE --since    Filter by time. Accepts relative (1h, 7d, 30m, 2w, 30s) or absolute             │
-│                  (2026-05-22, 2026-05-22T14:00:00) timestamps. Naive timestamps use local time.  │
-│ LIMIT --limit    Maximum number of results to return.                                            │
-│ AUTHOR --author  Filter log lines by who wrote them: 'app', 'framework', or 'all'. Omit for app  │
-│                  lines plus framework lines at ERROR and above. [choices: app, framework, all]   │
-│ LEVEL --level    Show only log lines at this level (DEBUG, INFO, WARNING, ERROR, CRITICAL;       │
-│                  case-insensitive). Exact match, not a minimum. Hassette's own lines below ERROR │
-│                  stay hidden unless --author is 'all'.                                           │
+│ APP --app            Filter by app key.                                                          │
+│ INSTANCE --instance  Filter by app instance name. Requires --app.                                │
+│ SINCE --since        Filter by time. Accepts relative (1h, 7d, 30m, 2w, 30s) or absolute         │
+│                      (2026-05-22, 2026-05-22T14:00:00) timestamps. Naive timestamps use local    │
+│                      time.                                                                       │
+│ AROUND --around      The moment to look around: a timestamp (2026-05-22T14:00:00, local time) or │
+│                      how long ago (2h).                                                          │
+│ WINDOW --window      How far either side of --around to look (15m by default), or without it,    │
+│                      how far back from now. Such as 30s, 15m or 2h.                              │
+│ LIMIT --limit        Maximum number of results to return.                                        │
+│ AUTHOR --author      Filter log lines by who wrote them: 'app', 'framework', or 'all'. Omit for  │
+│                      app lines plus framework lines at WARNING and above. [choices: app,         │
+│                      framework, all]                                                             │
+│ LEVEL --level        Show only log lines at this level (DEBUG, INFO, WARNING, ERROR, CRITICAL;   │
+│                      case-insensitive). Exact match, not a minimum. Hassette's own lines below   │
+│                      WARNING stay hidden unless --author is 'framework' or 'all'.                │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
 ╭─ Global Options ─────────────────────────────────────────────────────────────────────────────────╮
 │ --config-dir PATH             Directory to read hassette.toml and .env from, and the default     │
@@ -498,7 +565,51 @@ Show recent log entries.
 │ --json                        Output results as JSON. [default: False]                           │
 │ --debug                       Show full HTTP response on CLI errors. [default: False]            │
 │ --server-url -s STR           Base URL of a remote Hassette instance to connect to.              │
-│ --token-file PATH             Path to a file containing the bearer credential to attach.         │
+│ --verify-ssl --no-verify-ssl  Verify TLS certificates for the resolved target. Pass              │
+│                               --no-verify-ssl to disable.                                        │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+$ hassette login --help
+Usage: hassette login [OPTIONS] [ARGS]
+
+Sign in to a Hassette server and save the login on this computer.
+
+╭─ Parameters ─────────────────────────────────────────────────────────────────────────────────────╮
+│ URL --url       The server's address, such as http://nas:8126. Omit for the server a plain       │
+│                 command would use.                                                               │
+│ --username STR  The account's username.                                                          │
+│ --with-token    Save an API token made in the web UI, instead of signing in with a username and  │
+│                 password. [default: False]                                                       │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+╭─ Global Options ─────────────────────────────────────────────────────────────────────────────────╮
+│ --config-dir PATH             Directory to read hassette.toml and .env from, and the default     │
+│                               home of the apps directory.                                        │
+│ --config-file -c PATH         Path to the TOML configuration file, instead of searching.         │
+│ --env-file --env -e PATH      Path to the .env file, instead of searching.                       │
+│ --json                        Output results as JSON. [default: False]                           │
+│ --debug                       Show full HTTP response on CLI errors. [default: False]            │
+│ --server-url -s STR           Base URL of a remote Hassette instance to connect to.              │
+│ --verify-ssl --no-verify-ssl  Verify TLS certificates for the resolved target. Pass              │
+│                               --no-verify-ssl to disable.                                        │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+$ hassette logout --help
+Usage: hassette logout [OPTIONS] [ARGS]
+
+Delete a saved login, and revoke its token if hassette login made it.
+
+╭─ Parameters ─────────────────────────────────────────────────────────────────────────────────────╮
+│ URL --url  The server's address, such as http://nas:8126. Omit for the server a plain command    │
+│            would use.                                                                            │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+╭─ Global Options ─────────────────────────────────────────────────────────────────────────────────╮
+│ --config-dir PATH             Directory to read hassette.toml and .env from, and the default     │
+│                               home of the apps directory.                                        │
+│ --config-file -c PATH         Path to the TOML configuration file, instead of searching.         │
+│ --env-file --env -e PATH      Path to the .env file, instead of searching.                       │
+│ --json                        Output results as JSON. [default: False]                           │
+│ --debug                       Show full HTTP response on CLI errors. [default: False]            │
+│ --server-url -s STR           Base URL of a remote Hassette instance to connect to.              │
 │ --verify-ssl --no-verify-ssl  Verify TLS certificates for the resolved target. Pass              │
 │                               --no-verify-ssl to disable.                                        │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
@@ -529,7 +640,6 @@ Start the Hassette framework server.
 │ --json                        Output results as JSON. [default: False]                           │
 │ --debug                       Show full HTTP response on CLI errors. [default: False]            │
 │ --server-url -s STR           Base URL of a remote Hassette instance to connect to.              │
-│ --token-file PATH             Path to a file containing the bearer credential to attach.         │
 │ --verify-ssl --no-verify-ssl  Verify TLS certificates for the resolved target. Pass              │
 │                               --no-verify-ssl to disable.                                        │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
@@ -547,7 +657,6 @@ Show system status.
 │ --json                        Output results as JSON. [default: False]                           │
 │ --debug                       Show full HTTP response on CLI errors. [default: False]            │
 │ --server-url -s STR           Base URL of a remote Hassette instance to connect to.              │
-│ --token-file PATH             Path to a file containing the bearer credential to attach.         │
 │ --verify-ssl --no-verify-ssl  Verify TLS certificates for the resolved target. Pass              │
 │                               --no-verify-ssl to disable.                                        │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
@@ -555,7 +664,7 @@ Show system status.
 $ hassette telemetry --help
 Usage: hassette telemetry [OPTIONS]
 
-Show telemetry status.
+Show database status.
 
 ╭─ Global Options ─────────────────────────────────────────────────────────────────────────────────╮
 │ --config-dir PATH             Directory to read hassette.toml and .env from, and the default     │
@@ -565,7 +674,32 @@ Show telemetry status.
 │ --json                        Output results as JSON. [default: False]                           │
 │ --debug                       Show full HTTP response on CLI errors. [default: False]            │
 │ --server-url -s STR           Base URL of a remote Hassette instance to connect to.              │
-│ --token-file PATH             Path to a file containing the bearer credential to attach.         │
+│ --verify-ssl --no-verify-ssl  Verify TLS certificates for the resolved target. Pass              │
+│                               --no-verify-ssl to disable.                                        │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+$ hassette timeline --help
+Usage: hassette timeline [OPTIONS] [ARGS]
+
+Show what Hassette recorded around a moment. --app adds its near misses and writes.
+
+╭─ Parameters ─────────────────────────────────────────────────────────────────────────────────────╮
+│ AROUND --around      The moment to look around: a timestamp (2026-05-22T14:00:00, local time) or │
+│                      how long ago (2h).                                                          │
+│ WINDOW --window      How far either side of --around to look (15m by default), or without it,    │
+│                      how far back from now. Such as 30s, 15m or 2h.                              │
+│ APP --app            Filter by app key.                                                          │
+│ INSTANCE --instance  Filter by app instance name. Requires --app.                                │
+│ LIMIT --limit        Maximum number of results to return.                                        │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+╭─ Global Options ─────────────────────────────────────────────────────────────────────────────────╮
+│ --config-dir PATH             Directory to read hassette.toml and .env from, and the default     │
+│                               home of the apps directory.                                        │
+│ --config-file -c PATH         Path to the TOML configuration file, instead of searching.         │
+│ --env-file --env -e PATH      Path to the .env file, instead of searching.                       │
+│ --json                        Output results as JSON. [default: False]                           │
+│ --debug                       Show full HTTP response on CLI errors. [default: False]            │
+│ --server-url -s STR           Base URL of a remote Hassette instance to connect to.              │
 │ --verify-ssl --no-verify-ssl  Verify TLS certificates for the resolved target. Pass              │
 │                               --no-verify-ssl to disable.                                        │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯

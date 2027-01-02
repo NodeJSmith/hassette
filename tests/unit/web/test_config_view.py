@@ -542,21 +542,21 @@ class TestCyclicSchema:
 
 
 class TestMaskAllValues:
-    """The schema-less safe floor masks every non-empty string at any depth."""
+    """The schema-less safe floor masks every string and number at any depth."""
 
-    def test_strings_masked_non_strings_preserved(self) -> None:
+    def test_strings_and_numbers_masked_bools_preserved(self) -> None:
         values = {"password": "hunter2", "retries": 3, "enabled": True, "ratio": 1.5}
         result = mask_all_values(values)
         assert result["password"] == MASK_SENTINEL
-        assert result["retries"] == 3
+        assert result["retries"] == MASK_SENTINEL
         assert result["enabled"] is True
-        assert result["ratio"] == 1.5
+        assert result["ratio"] == MASK_SENTINEL
 
     def test_nested_and_list_strings_masked(self) -> None:
         values = {"group": {"token": "secret"}, "items": ["a", 2, "b"]}
         result = mask_all_values(values)
         assert result["group"]["token"] == MASK_SENTINEL
-        assert result["items"] == [MASK_SENTINEL, 2, MASK_SENTINEL]
+        assert result["items"] == [MASK_SENTINEL] * 3
 
     def test_empty_string_and_none_left_visible(self) -> None:
         values = {"empty": "", "missing": None}

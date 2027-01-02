@@ -16,27 +16,39 @@ Enum coercion note
 directly — pass the enum value as-is.
 """
 
+from collections import Counter
+from collections.abc import Mapping, Sequence
+from pathlib import Path
+
 from hassette_wire import (
     AppActivityStats,
     AppInstance,
     AppListResponse,
+    AppReloadResult,
     AppSummary,
+    ConfigReloadError,
     ConnectedData,
     DeclaredEntity,
+    EntityHistoryState,
     InstanceOutcome,
-    LastError,
-    LastErrorResult,
     ListenerKind,
     ListenerSummary,
+    PendingRestartSetting,
     ReadinessResponse,
+    ReloadCounts,
+    ReloadResponse,
     SystemStatusResponse,
+    UnreadFile,
 )
+from pydantic_core import to_jsonable_python
 from whenever import Date, Instant
 
+from hassette.config.state import ConfigState, RejectedLoad
 from hassette.integration.declarations import CommittedEntity
+from hassette.models.history import HistoryEntry
+from hassette.schemas.app_outcomes import AppReload, OutcomeResult
 from hassette.schemas.app_outcomes import InstanceOutcome as CoreInstanceOutcome
 from hassette.schemas.app_snapshots import AppFullSnapshot, AppInstanceInfo, AppManifestInfo
-from hassette.schemas.execution_models import AppLastError
 from hassette.schemas.listener_models import ListenerSummaryRow
 from hassette.schemas.live_counts import LiveCounts
 from hassette.schemas.summary_models import AppHealthSummary
@@ -105,13 +117,37 @@ def instance_outcome_from(outcome: CoreInstanceOutcome) -> InstanceOutcome:
         result=outcome.result.value,
         needs_restart=outcome.needs_restart,
         reason=outcome.reason,
+        left_stopped=outcome.left_stopped,
+        unchanged=outcome.unchanged,
+    )
+
+
+def reload_response_from(reloads: Sequence[AppReload], state: ConfigState) -> ReloadResponse:
+    """Map the per-app results of a reload of all or changed apps, and the config it read, to its wire response."""
+    counts = Counter(reload.result for reload in reloads)
+    return ReloadResponse(
+        apps=[
+            AppReloadResult(
+                app_key=reload.app_key,
+                action=reload.action,
+                result=reload.result.value,
+                outcomes=[instance_outcome_from(outcome) for outcome in reload.outcomes],
+            )
+            for reload in reloads
+        ],
+        counts=ReloadCounts(
+            succeeded=counts[OutcomeResult.SUCCEEDED],
+            failed=counts[OutcomeResult.FAILED],
+            refused=counts[OutcomeResult.REFUSED],
+        ),
+        settings_needing_restart=sorted(state.pending),
     )
 
 
 def app_summary_from(manifest: AppManifestInfo) -> AppSummary:
     """Convert an ``AppManifestInfo`` snapshot to ``AppSummary``."""
     # API-response layer. The fields overlap manifest_insert_params() in
-    # hassette.core.database.telemetry.insert_params (DB-params layer), but the two serve different consumers
+    # hassette.core.database.queries.insert_params (DB-params layer), but the two serve different consumers
     # and field subsets, so they stay separate.
     return AppSummary(
         app_key=manifest.app_key,
@@ -155,18 +191,24 @@ def readiness_response_from(status: SystemStatusResponse) -> ReadinessResponse:
     return ReadinessResponse(status=status.status, ready=status.status == "ok")
 
 
-def connected_data_from(status: SystemStatusResponse) -> ConnectedData:
-    """Build a ``ConnectedData`` from a ``SystemStatusResponse``.
+def connected_data_from(status: SystemStatusResponse, *, started_at: float | None) -> ConnectedData:
+    """Build a ``ConnectedData`` from a ``SystemStatusResponse`` and the current session's start time.
 
     ``uptime_seconds`` is sourced from ``SystemStatusResponse.uptime_seconds``, which
     is computed from the same ``_start_time`` used by ``GET /health``.
     """
     return ConnectedData(
         uptime_seconds=status.uptime_seconds,
+        started_at=started_at,
         entity_count=status.entity_count,
         app_count=status.app_count,
         version=status.version,
     )
+
+
+def entity_history_state_from(entry: HistoryEntry) -> EntityHistoryState:
+    """Convert one of Home Assistant's history entries to an ``EntityHistoryState``."""
+    return EntityHistoryState(state=str(entry.state), changed_ts=entry.last_changed.timestamp(unit="nanosecond") / 1e9)
 
 
 def listener_kind_from_topic(topic: str) -> ListenerKind:
@@ -200,7 +242,7 @@ def listener_summary_from(
     :func:`event_name_from_topic`.
 
     Args:
-        row: The persisted listener summary from the telemetry DB.
+        row: The persisted listener summary from the DB.
         live_counts: Live execution counts keyed by listener ``db_id``, sourced from the bus's
             in-memory guards. A listener with no live guard (e.g. retired) defaults to
             ``NO_LIVE_COUNTS``.
@@ -237,10 +279,36 @@ def app_activity_stats_from(summary: AppHealthSummary) -> AppActivityStats:
     )
 
 
-def last_error_result_from(err: AppLastError | None) -> LastErrorResult:
-    """Build an app's ``last_error`` part from a lookup that ran; ``err`` is ``None`` when it found none."""
-    if err is None:
-        return LastErrorResult(error=None)
-    return LastErrorResult(
-        error=LastError(error_message=err.error_message, error_type=err.error_type, ts=err.timestamp)
+def pending_restart_from(state: ConfigState) -> list[PendingRestartSetting]:
+    """The settings waiting for a restart, in name order, with a secret's values left out."""
+    return [
+        PendingRestartSetting(
+            key=change.key,
+            old_value=None if change.secret else to_jsonable_python(change.old),
+            new_value=None if change.secret else to_jsonable_python(change.new),
+            secret=change.secret,
+            changed_at=change.changed_at.timestamp(),
+            source=change.source,
+        )
+        for _, change in sorted(state.pending.items())
+    ]
+
+
+def config_reload_error_from(rejected: RejectedLoad | None) -> ConfigReloadError | None:
+    """The standing rejection of a config reload, if any."""
+    if rejected is None:
+        return None
+    return ConfigReloadError(
+        message=rejected.message,
+        rejected_at=rejected.rejected_at.timestamp(),
+        file=str(rejected.file) if rejected.file is not None else None,
+        file_saved_at=rejected.file_saved_at.timestamp() if rejected.file_saved_at is not None else None,
     )
+
+
+def unread_files_from(files: Mapping[Path, Instant | None]) -> list[UnreadFile]:
+    """The files with edits that aren't loaded, given when each was saved."""
+    return [
+        UnreadFile(file=str(path), saved_at=saved.timestamp() if saved is not None else None)
+        for path, saved in files.items()
+    ]

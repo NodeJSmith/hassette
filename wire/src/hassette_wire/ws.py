@@ -53,6 +53,14 @@ class AppsChangedData(BaseModel):
     """
 
 
+class ConfigReadData(BaseModel):
+    """Payload for a config re-read, sent whether it was applied or rejected.
+
+    Carries no fields: it is a signal to refetch what is shown about the config, including
+    ``SystemStatusResponse.config_reload_error``.
+    """
+
+
 class ServiceStatusData(BaseModel):
     """A framework service changed lifecycle status.
 
@@ -82,6 +90,10 @@ class ConnectedData(BaseModel):
     model_config = ConfigDict(use_attribute_docstrings=True)
 
     uptime_seconds: float
+    started_at: float | None = None
+    """When Hassette last started (Unix epoch seconds), equal to the restart's time in the recorded history.
+
+    ``None`` before that's recorded, and from a server released before this field existed."""
     entity_count: int
     app_count: int
     """Number of app instances currently tracked (starting, running, or failed), not the number of configured apps.
@@ -121,6 +133,14 @@ class ConnectivityWsMessage(BaseModel):
 
     type: Literal["connectivity"]
     data: ConnectivityData
+    timestamp: float
+
+
+class ConfigReadWsMessage(BaseModel):
+    """Envelope for ``ConfigReadData``."""
+
+    type: Literal["config_read"]
+    data: ConfigReadData
     timestamp: float
 
 
@@ -205,6 +225,7 @@ WsServerMessage = Annotated[
     | ServiceStatusWsMessage
     | ExecutionCompletedWsMessage
     | AppsChangedWsMessage
-    | EntityStateChangedWsMessage,
+    | EntityStateChangedWsMessage
+    | ConfigReadWsMessage,
     Field(discriminator="type"),
 ]

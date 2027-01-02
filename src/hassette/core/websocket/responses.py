@@ -6,8 +6,8 @@ write from registration, or a non-retried write whose caller stopped waiting (ti
 cancellation). A background entry stays until its reply, the connection's end, or eviction.
 
 An entry may carry a resolve callback, which owns the outcome of the API write record it was
-registered for (design/specs/149-api-write-records D1): the reply, ``fail_all`` or eviction calls it
-exactly once, and the entry leaves the table at the same moment.
+registered for (design/specs/149-api-write-records D1): the reply, a failed send (``resolve_unsent``),
+``fail_all`` or eviction calls it exactly once, and the entry leaves the table at the same moment.
 """
 
 import logging
@@ -17,15 +17,15 @@ from typing import Any, Protocol
 
 from hassette_wire import ApiWriteOutcome
 
-from hassette.core.pipeline_counters import PipelineCounter
 from hassette.exceptions import CommandRejectedError, WebsocketClosedError
+from hassette.pipeline_counters import PipelineCounter
 from hassette.utils.hass_utils import context_id_of
 from hassette.utils.warn_pacer import WarnPacer
 
 if typing.TYPE_CHECKING:
     import asyncio
 
-    from hassette.core.pipeline_counters import PipelineCounters
+    from hassette.pipeline_counters import PipelineCounters
 
 BACKGROUND_ENTRY_CAP = 10_000
 """Most background entries (no caller waiting) kept at once. Each holds ids and a callback, not the
@@ -37,7 +37,8 @@ An entry whose caller is still waiting never counts toward the cap and is never 
 class ResolveCallback(Protocol):
     """Resolves the API write record an entry was registered for.
 
-    Called once, synchronously on the event loop: by the reply, ``fail_all``, or eviction.
+    Called once, synchronously on the event loop: by the reply, a failed send (``resolve_unsent``),
+    ``fail_all``, or eviction.
     """
 
     def __call__(
@@ -70,6 +71,13 @@ class PendingReply:
     def fire_and_forget(self) -> bool:
         """Whether the call was sent without anyone ever waiting on it (no response future)."""
         return self.future is None
+
+    @property
+    def waiting_future(self) -> "asyncio.Future[Any] | None":
+        """The waiting caller's future, or None when nobody is waiting (abandoned, background, or already settled)."""
+        if self.awaited and self.future is not None and not self.future.done():
+            return self.future
+        return None
 
 
 class PendingResponses:
@@ -186,11 +194,7 @@ class PendingResponses:
         error_envelope = {} if success else (message.get("error") or {})
         code = error_envelope.get("code")
 
-        # The waiting caller's future, or None when nobody is waiting (abandoned, background, or already settled).
-        waiting_future = (
-            entry.future if entry.awaited and entry.future is not None and not entry.future.done() else None
-        )
-        if waiting_future is not None:
+        if (waiting_future := entry.waiting_future) is not None:
             if success:
                 waiting_future.set_result(message.get("result"))
             else:
@@ -212,14 +216,15 @@ class PendingResponses:
 
     def rejection(self, message: dict, error_envelope: dict, code: Any) -> CommandRejectedError:
         """Build the exception an awaited caller gets for an error reply."""
-        # HA error envelope shape (see design/specs/2037-helper-crud-api/design.md):
+        # HA error envelope shape (see design/specs/031-helper-crud-api/design.md):
         #   {"type": "result", "success": false, "error": {"code": "<code>", "message": "<msg>"}}
         err = error_envelope.get("message", "Unknown error")
         if code is None and error_envelope:
             self.logger.debug(
-                "HA error envelope has no 'code' field (raw envelope: %r). "
+                "HA error envelope for %s has no 'code' field (fields: %s). "
                 "e.code will be None — caller code-guards will fall through.",
-                error_envelope,
+                command_label(message),
+                sorted(error_envelope),
             )
         return CommandRejectedError.from_error_response(err, code=code, original_data=message)
 
@@ -279,8 +284,8 @@ class PendingResponses:
         for entry in entries:
             # A background entry's future has no awaiter left; failing it would only leave an
             # unretrieved exception behind.
-            if entry.awaited and entry.future is not None and not entry.future.done():
-                entry.future.set_exception(WebsocketClosedError("WebSocket disconnected", close_code=close_code))
+            if (waiting_future := entry.waiting_future) is not None:
+                waiting_future.set_exception(WebsocketClosedError("WebSocket disconnected", close_code=close_code))
             self.run_callback(entry, "connection_lost")
 
 

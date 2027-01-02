@@ -119,7 +119,7 @@ async def test_trigger_error_runs_current_fire_then_completes_job() -> None:
 
     async def run() -> None:
         async with AppTestHarness(_BadTriggerApp, config={"instance_name": "bad_trigger_app"}) as harness:
-            job = await get_job_by_name(harness, "bad_trigger_job")
+            job = get_job_by_name(harness, "bad_trigger_job")
             assert job.next_run is not None
 
             await (await dispatch_at_fire_time(harness, job))
@@ -150,7 +150,7 @@ async def test_dequeued_race_in_lock_prevents_spurious_repush() -> None:
 
     Exercises the race window: job passes dispatch entry check (not yet dequeued),
     but _dequeued is set by the time enqueue_job calls _job_queue.add. The in-lock
-    _dequeued re-check inside _ScheduledJobQueue.add must reject the push.
+    _dequeued re-check inside ScheduledJobQueue.add must reject the push.
 
     Technique: patch enqueue_job to set job._dequeued=True mid-flight (atomically
     between the entry check and the lock acquisition), simulating a cancel_job call
@@ -166,7 +166,7 @@ async def test_dequeued_race_in_lock_prevents_spurious_repush() -> None:
 
     async with AppTestHarness(_RacingApp, config={"instance_name": "racing_app"}) as harness:
         scheduler_service = scheduler_service_for(harness)
-        job = await get_job_by_name(harness, "race_job")
+        job = get_job_by_name(harness, "race_job")
 
         # Simulate: serve loop popped the job from the heap — remove it directly
         scheduler_service._job_queue.remove_job(job)
@@ -223,7 +223,7 @@ async def test_guard_release_on_remove_clears_in_flight() -> None:
     async with AppTestHarness(_HoldingApp, config={"instance_name": "holding_app"}) as harness:
         app = harness.app
         scheduler = app.scheduler
-        job = await get_job_by_name(harness, "hold_job")
+        job = get_job_by_name(harness, "hold_job")
 
         # Dispatch the job — it will block
         dispatch_task = await dispatch_at_fire_time(harness, job)
@@ -256,7 +256,7 @@ async def test_stall_watchdog_emits_warning_for_non_parallel() -> None:
 
     async with AppTestHarness(stalled_app, config={"instance_name": "stalled_app"}) as harness:
         scheduler_service = scheduler_service_for(harness)
-        job = await get_job_by_name(harness, "stalled_job")
+        job = get_job_by_name(harness, "stalled_job")
 
         # Patch STALL_THRESHOLD_SECONDS to a tiny value so the watchdog fires quickly.
         # Spy on warn_stalled_job to assert the watchdog actually fires —
@@ -284,7 +284,7 @@ async def test_stall_threshold_derives_from_job_timeout() -> None:
 
     async with AppTestHarness(slow_app, config={"instance_name": "slow_app"}) as harness:
         scheduler_service = scheduler_service_for(harness)
-        job = await get_job_by_name(harness, "slow_job")
+        job = get_job_by_name(harness, "slow_job")
 
         # The patched default stands in for 60s, and timeout=0.5 stands in for a declared-slow job.
         with patched_stall_watch(scheduler_service, 0.01) as mock_warn:
@@ -323,7 +323,7 @@ async def test_stall_resolver_matches_enforced_timeout(
 
     async with AppTestHarness(_ThresholdApp, config={"instance_name": "threshold_app"}) as harness:
         scheduler_service = scheduler_service_for(harness)
-        job = await get_job_by_name(harness, "threshold_job")
+        job = get_job_by_name(harness, "threshold_job")
 
         with unittest.mock.patch.object(scheduler_dispatch_module, "run_through_guard", wraps=run_through_guard) as spy:
             dispatch_task = await dispatch_at_fire_time(harness, job)
@@ -392,7 +392,7 @@ async def test_parallel_mode_has_no_stall_watchdog() -> None:
 
     async with AppTestHarness(parallel_app, config={"instance_name": "parallel_stalled_app"}) as harness:
         scheduler_service = scheduler_service_for(harness)
-        job = await get_job_by_name(harness, "parallel_stalled_job")
+        job = get_job_by_name(harness, "parallel_stalled_job")
 
         # Parallel runs inline (no stall watch installed). Spy on warn_stalled_job to assert
         # it is never called even when the invocation outlasts the patched threshold.

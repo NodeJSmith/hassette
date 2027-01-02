@@ -104,6 +104,8 @@ Shared parameters apply.
 
 6-field expressions append seconds as a 6th field per the croniter library convention: `minute hour dom month dow second`.
 
+[When daylight saving starts or ends](triggers.md#when-daylight-saving-starts-or-ends) covers jobs set for the hour that repeats or is skipped.
+
 ```python
 --8<-- "pages/core-concepts/scheduler/snippets/scheduler_run_cron.py"
 ```
@@ -152,7 +154,7 @@ Shared parameters apply.
 | Parameter | Type | Default | Description |
 |---|---|---|---|
 | `func` | callable | *(required)* | The handler to run when submitted. |
-| `name` | `str` | *(required)* | Identifies the job in logs and the monitoring UI. |
+| `name` | `str` | *(required)* | Identifies the job in logs and across restarts. |
 | `group` | `str \| None` | `None` | Group name for bulk management. |
 | `timeout` | `float \| None` | `None` | Per-job timeout in seconds. |
 | `timeout_disabled` | `bool` | `False` | Disables timeout enforcement for this job. |
@@ -178,7 +180,7 @@ These parameters are accepted by every scheduling method. Individual method tabl
 
 | Parameter | Type | Default | Description |
 |---|---|---|---|
-| `name` | `str` | — | Required. Identifies the job in logs and the monitoring UI. Omitting it raises `TypeError` (no default value); an empty string raises `SchedulerNameRequiredError`. Must be unique within the app instance — see [Idempotent Registration](#idempotent-registration). |
+| `name` | `str` | — | Required. Identifies the job in logs and across restarts. Omitting it raises `TypeError` (no default value); an empty string raises `SchedulerNameRequiredError`. Must be unique within the app instance — see [Idempotent Registration](#idempotent-registration). |
 | `group` | `str \| None` | `None` | Group name for bulk management. See [Job Management](management.md) for grouping. |
 | `jitter` | `float \| None` | `None` | Random offset in seconds added to each run. A negative value raises `ValueError` at registration. See [Job Management](management.md) for jitter. |
 | `timeout` | `float \| None` | `None` | Per-job timeout in seconds. `None` inherits the global `scheduler.job_timeout_seconds` from [`hassette.toml`](../configuration/index.md). A zero or negative value raises `ValueError` at registration. |
@@ -233,7 +235,7 @@ Job names must be unique within an app instance. Registering a second job with a
 | `"skip"` | Returns the existing job when its configuration matches the new registration. Raises `ValueError` when names match but configurations differ. Two jobs match when they share the same callable, trigger (by `trigger_id()`), group, jitter, timeout, `timeout_disabled`, `args`, `kwargs`, `on_error` handler, `mode`, and `where` predicate. |
 | `"replace"` | Removes the existing job and registers the new one. The new job's configuration does not need to match the old one. Removing a `single`, `restart`, or `queued` job cancels its running invocation; a running `parallel` invocation always finishes. When the replace is called from the job's own callback (sync or async), that invocation runs to completion, so a one-shot job can re-arm itself under its own name. |
 
-`if_exists` matters most in `on_initialize`, which re-runs on app reload (triggered by `hassette app reload <key>`, or by code or config changes when automatic reloads are on).
+`if_exists` matters most in `on_initialize`, which re-runs on app reload (triggered by `hassette app reload <key>`, `hassette app reload --changed` or `hassette app reload --all`, or by code or config changes when automatic reloads are on).
 
 ```python
 --8<-- "pages/core-concepts/scheduler/snippets/scheduler_idempotent_registration.py:idempotent_registration"

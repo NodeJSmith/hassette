@@ -28,7 +28,7 @@ UNUSABLE_STATE_VALUES = frozenset({"", "unknown", "unavailable", "none", "null"}
 """Entity state strings that carry no time value."""
 
 
-class _WaitingSentinel:
+class WaitingSentinel:
     """Typed sentinel returned by :class:`EntityTime` when it has no occurrence right now.
 
     Distinct from ``None`` (the trigger is permanently exhausted) and from a concrete
@@ -45,7 +45,7 @@ class _WaitingSentinel:
         return "WAITING"
 
 
-WAITING = _WaitingSentinel()
+WAITING = WaitingSentinel()
 """Singleton sentinel: an :class:`EntityTime`-triggered job has no occurrence right now."""
 
 
@@ -434,7 +434,7 @@ class _CronBacked:
     _cron: CronTrigger
 
     def first_run_time(self, current_time: ZonedDateTime) -> ZonedDateTime:
-        """Return the first cron-grid-aligned run time at or after current_time."""
+        """Return the first cron-grid-aligned run time after current_time."""
         return self._cron.first_run_time(current_time)
 
     def next_run_time(self, previous_run: ZonedDateTime, current_time: ZonedDateTime) -> ZonedDateTime:
@@ -454,7 +454,8 @@ class Daily(_CronBacked):
     """Trigger that fires once per day at a fixed wall-clock time.
 
     Internally delegates to a 5-field cron expression to ensure DST-correct,
-    wall-clock-aligned scheduling.
+    wall-clock-aligned scheduling. A time in the hour that repeats when clocks go back
+    runs once, in the second pass.
 
     Args:
         at: Target time in ``"HH:MM"`` format (e.g. ``"07:00"``),
@@ -487,6 +488,9 @@ class Cron(_CronBacked):
     Accepts both 5-field (standard Unix cron: ``minute hour dom month dow``)
     and 6-field expressions (seconds appended as a 6th field per croniter
     convention: ``minute hour dom month dow second``).
+
+    In the hour that repeats when clocks go back, an expression with a ``*`` in its minute or hour
+    field runs in both passes. Any other runs once, in the second pass.
 
     Args:
         expression: A valid 5- or 6-field cron expression.
@@ -580,7 +584,7 @@ class EntityTime:
         """
         self._state_reader = reader
 
-    def resolve(self, current_time: ZonedDateTime) -> "ZonedDateTime | _WaitingSentinel":
+    def resolve(self, current_time: ZonedDateTime) -> "ZonedDateTime | WaitingSentinel":
         """Return the next fire time read from the bound state source.
 
         Returns :data:`WAITING` when the source has no usable time right now.
@@ -608,7 +612,11 @@ class EntityTime:
             return None
         raw = state.get("state")
         if self.attribute is not None:
-            raw = state.get("attributes", {}).get(self.attribute)
+            attributes = state.get("attributes", {})
+            raw = attributes.get(self.attribute)
+            if self.attribute == "timestamp" and attributes.get("has_date") is False:
+                # A time-only input_datetime's timestamp counts from midnight, not from 1970. Its state is the time.
+                raw = state.get("state")
 
         parsed = parse_entity_time(raw, current_time)
         if parsed is None:
@@ -626,13 +634,13 @@ class EntityTime:
             return None
         return target.round("second")
 
-    def first_run_time(self, current_time: ZonedDateTime) -> "ZonedDateTime | _WaitingSentinel":
+    def first_run_time(self, current_time: ZonedDateTime) -> "ZonedDateTime | WaitingSentinel":
         """Return the entity's next time, or :data:`WAITING` when it has none right now."""
         return self.resolve(current_time)
 
     def next_run_time(
         self, previous_run: ZonedDateTime, current_time: ZonedDateTime
-    ) -> "ZonedDateTime | _WaitingSentinel":
+    ) -> "ZonedDateTime | WaitingSentinel":
         """Re-read the entity and return its next time, or :data:`WAITING` when it has none right now.
 
         Never returns ``None``: the job outlives any individual fire so the entity can

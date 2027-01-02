@@ -65,11 +65,7 @@ class Service(Resource):
         # __abstractmethods__ is not computed automatically. Instead, check for any
         # abstract methods declared directly on this class — if any exist, treat the
         # class as abstract/intermediate and skip the check.
-        has_abstract_methods = any(
-            getattr(v, "__isabstractmethod__", False)
-            for v in cls.__dict__.values()
-            if callable(v) or isinstance(v, (staticmethod, classmethod, property))
-        )
+        has_abstract_methods = any(getattr(v, "__isabstractmethod__", False) for v in cls.__dict__.values())
         if has_abstract_methods:
             return
         if "required" not in cls.__dict__:

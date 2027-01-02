@@ -12,7 +12,7 @@ Covers:
 
 import pytest
 
-from hassette.core.database.telemetry.query_service import TelemetryQueryService
+from hassette.core.database.queries.query_service import DatabaseQueryService
 from hassette.schemas.listener_models import ListenerSummaryRow
 from hassette.schemas.summary_models import AppHealthAggregates
 
@@ -32,7 +32,7 @@ from .helpers import (
 
 class TestGetAppHealthAggregates:
     async def test_returns_correct_totals_matching_per_item_sums(
-        self, query_service: TelemetryQueryService, db: DbFixture
+        self, query_service: DatabaseQueryService, db: DbFixture
     ) -> None:
         """Totals from get_app_health_aggregates() match sum of per-listener/per-job detail queries."""
         db_svc, session_id = db
@@ -72,7 +72,7 @@ class TestGetAppHealthAggregates:
         assert agg.last_activity_ts is not None
 
     async def test_counts_removed_handler_and_job_executions(
-        self, query_service: TelemetryQueryService, db: DbFixture
+        self, query_service: DatabaseQueryService, db: DbFixture
     ) -> None:
         """Executions of handlers and jobs removed after they ran still count toward health."""
         db_svc, session_id = db
@@ -96,7 +96,7 @@ class TestGetAppHealthAggregates:
         assert agg.job_avg_duration_ms == pytest.approx(40.0)
 
     async def test_zero_invocations_returns_zero_counts_and_no_averages(
-        self, query_service: TelemetryQueryService, db: DbFixture
+        self, query_service: DatabaseQueryService, db: DbFixture
     ) -> None:
         """App with no invocations or executions returns zero counts and None averages and last_activity_ts."""
         result = await query_service.get_app_health_aggregates(app_key="no_such_app", instance_name="instance_0")
@@ -112,7 +112,7 @@ class TestGetAppHealthAggregates:
         assert result.job_avg_duration_ms is None
         assert result.last_activity_ts is None
 
-    async def test_listeners_only_no_jobs(self, query_service: TelemetryQueryService, db: DbFixture) -> None:
+    async def test_listeners_only_no_jobs(self, query_service: DatabaseQueryService, db: DbFixture) -> None:
         """App with handlers but no jobs returns correct handler totals, zero job totals, no job average."""
         db_svc, session_id = db
 
@@ -130,7 +130,7 @@ class TestGetAppHealthAggregates:
         assert agg.job_errors == 0
         assert agg.job_avg_duration_ms is None
 
-    async def test_jobs_only_no_listeners(self, query_service: TelemetryQueryService, db: DbFixture) -> None:
+    async def test_jobs_only_no_listeners(self, query_service: DatabaseQueryService, db: DbFixture) -> None:
         """App with jobs but no listeners returns correct job totals, zero handler totals, no handler average."""
         db_svc, session_id = db
 
@@ -149,7 +149,7 @@ class TestGetAppHealthAggregates:
         assert agg.job_avg_duration_ms == pytest.approx(65.0)
 
     async def test_since_filters_handler_and_job_counts(
-        self, query_service: TelemetryQueryService, db: DbFixture
+        self, query_service: DatabaseQueryService, db: DbFixture
     ) -> None:
         """Since parameter restricts both handler invocations and job executions by timestamp."""
         db_svc, session_id = db
@@ -190,7 +190,7 @@ class TestGetAppHealthAggregates:
         assert agg.job_avg_duration_ms == pytest.approx(60.0)
 
     async def test_last_activity_ts_is_most_recent_across_both_tables(
-        self, query_service: TelemetryQueryService, db: DbFixture
+        self, query_service: DatabaseQueryService, db: DbFixture
     ) -> None:
         """last_activity_ts is the max of handler and job timestamps."""
         db_svc, session_id = db
@@ -210,7 +210,7 @@ class TestGetAppHealthAggregates:
         # Max of the two timestamps
         assert agg.last_activity_ts == pytest.approx(BASE_TS + 99.0)
 
-    async def test_instance_name_scoping(self, query_service: TelemetryQueryService, db: DbFixture) -> None:
+    async def test_instance_name_scoping(self, query_service: DatabaseQueryService, db: DbFixture) -> None:
         """Only records for the specified instance_name are counted."""
         db_svc, session_id = db
 
@@ -238,7 +238,7 @@ class TestGetAppHealthAggregates:
 
 class TestGetListenerSummaryGlobal:
     async def test_returns_all_listeners_across_apps_and_instances(
-        self, query_service: TelemetryQueryService, db: DbFixture
+        self, query_service: DatabaseQueryService, db: DbFixture
     ) -> None:
         """All listeners from multiple apps and instances are returned in a single call."""
         db_svc, session_id = db
@@ -268,7 +268,7 @@ class TestGetListenerSummaryGlobal:
         assert app_keys == {"app_alpha", "app_beta"}
 
     async def test_matches_per_instance_get_listener_summary_combined(
-        self, query_service: TelemetryQueryService, db: DbFixture
+        self, query_service: DatabaseQueryService, db: DbFixture
     ) -> None:
         """Results match the union of per-instance get_listener_summary() calls."""
         db_svc, session_id = db
@@ -297,7 +297,7 @@ class TestGetListenerSummaryGlobal:
             assert r.failed == expected.failed
             assert r.avg_duration_ms == pytest.approx(expected.avg_duration_ms)
 
-    async def test_last_error_row_coherence(self, query_service: TelemetryQueryService, db: DbFixture) -> None:
+    async def test_last_error_row_coherence(self, query_service: DatabaseQueryService, db: DbFixture) -> None:
         """Multiple errors — all last_error_* columns come from the same (most recent) error row."""
         db_svc, session_id = db
 
@@ -312,9 +312,7 @@ class TestGetListenerSummaryGlobal:
             ],
         )
 
-    async def test_source_tier_app_excludes_framework(
-        self, query_service: TelemetryQueryService, db: DbFixture
-    ) -> None:
+    async def test_source_tier_app_excludes_framework(self, query_service: DatabaseQueryService, db: DbFixture) -> None:
         """source_tier='app' excludes framework-tier listeners."""
         db_svc, _ = db
 
@@ -329,7 +327,7 @@ class TestGetListenerSummaryGlobal:
         assert results[0].source_tier == "app"
 
     async def test_source_tier_all_includes_both_tiers(
-        self, query_service: TelemetryQueryService, db: DbFixture
+        self, query_service: DatabaseQueryService, db: DbFixture
     ) -> None:
         """source_tier='all' returns both app and framework tier listeners."""
         db_svc, _ = db
@@ -346,7 +344,7 @@ class TestGetListenerSummaryGlobal:
         assert tiers == {"app", "framework"}
 
     async def test_since_filter_restricts_invocation_counts(
-        self, query_service: TelemetryQueryService, db: DbFixture
+        self, query_service: DatabaseQueryService, db: DbFixture
     ) -> None:
         """Since parameter filters invocations — listeners still appear but with lower counts."""
         db_svc, session_id = db
@@ -370,12 +368,12 @@ class TestGetListenerSummaryGlobal:
         assert row.total_invocations == 1
         assert row.failed == 0
 
-    async def test_no_listeners_returns_empty_list(self, query_service: TelemetryQueryService, db: DbFixture) -> None:
+    async def test_no_listeners_returns_empty_list(self, query_service: DatabaseQueryService, db: DbFixture) -> None:
         """Empty database returns empty list."""
         results = await query_service.get_listener_summary()
         assert results == []
 
-    async def test_since_filter_scopes_error_cte(self, query_service: TelemetryQueryService, db: DbFixture) -> None:
+    async def test_since_filter_scopes_error_cte(self, query_service: DatabaseQueryService, db: DbFixture) -> None:
         """Error before the since window is excluded from last_error_* fields."""
         db_svc, session_id = db
         since_ts = BASE_TS + 50.0

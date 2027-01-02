@@ -19,7 +19,7 @@ from hassette.exceptions import JobRemovedError, SchedulerStoppedError
 from hassette.resources.base import Resource
 from hassette.resources.lifecycle import mark_not_ready, mark_ready
 from hassette.resources.service import Service
-from hassette.scheduler.job_queue import _ScheduledJobQueue
+from hassette.scheduler.job_queue import ScheduledJobQueue
 from hassette.types.enums import Topic
 from hassette.utils.func_utils import callable_stable_name, describe_predicate
 from hassette.utils.serialization import safe_json_serialize
@@ -40,7 +40,7 @@ class SchedulerService(SchedulerDispatchMixin, Service):
     bus: Bus
     """Event bus for the ``APP_LOAD_COMPLETED`` listener that clears stale job timing."""
 
-    _job_queue: "_ScheduledJobQueue"
+    _job_queue: "ScheduledJobQueue"
     """Queue of scheduled jobs."""
 
     _sleep_task: "asyncio.Task[None] | None"
@@ -70,7 +70,7 @@ class SchedulerService(SchedulerDispatchMixin, Service):
         super().__init__(hassette, parent=parent)
         self._executor = executor
         self.bus = self.add_child(Bus)
-        self._job_queue = self.add_child(_ScheduledJobQueue)
+        self._job_queue = self.add_child(ScheduledJobQueue)
         self._sleep_task = None
         self._dispatches_started = 0
         self._jobs_by_id = {}
@@ -91,8 +91,8 @@ class SchedulerService(SchedulerDispatchMixin, Service):
         """Clear ``next_run``/``fire_at``/``jitter`` on every job row outside the live registry.
 
         ``_jobs_by_id`` holds every job registered this session, framework jobs included, so the
-        rows outside it belong to removed apps or jobs not re-registered. A job registered between
-        the snapshot and the UPDATE can lose its timing until its next transition rewrites it.
+        rows outside it belong to removed or stopped apps, or to jobs not re-registered. A job registered
+        after the snapshot queues its row write behind this UPDATE, so it keeps its timing.
         """
         await self._executor.clear_stale_job_timing(list(self._jobs_by_id))
 
@@ -196,7 +196,7 @@ class SchedulerService(SchedulerDispatchMixin, Service):
            heap membership.
         3. Enqueue only when ``job.schedule_status is ScheduleStatus.SCHEDULED``. A waiting,
            completed, or manual-only job is registered and addressable but never touches the
-           heap — ``_ScheduledJobQueue.add()`` rejects any other status. Neither does a job
+           heap — ``ScheduledJobQueue.add()`` rejects any other status. Neither does a job
            whose owner is stopping (``enqueue_job``).
         """
         db_id = self._executor.register_job(registration)
@@ -263,7 +263,7 @@ class SchedulerService(SchedulerDispatchMixin, Service):
         require_storable_key(registration)
         return registration
 
-    async def get_all_jobs(self) -> list["Job"]:
+    def get_all_jobs(self) -> list["Job"]:
         """Return all live registered jobs across all apps.
 
         Sourced from ``_jobs_by_id`` — the service-level live registry — not the due-time
@@ -273,7 +273,7 @@ class SchedulerService(SchedulerDispatchMixin, Service):
         """
         return list(self._jobs_by_id.values())
 
-    async def get_live_job(self, job_id: int) -> "Job":
+    def get_live_job(self, job_id: int) -> "Job":
         """Look up a job in the live registry by its database id.
 
         Used by the manual-submission route handler (``POST /api/scheduler/jobs/{job_id}/trigger``)
@@ -301,7 +301,7 @@ class SchedulerService(SchedulerDispatchMixin, Service):
         Removes ``job`` from the live registry (``_jobs_by_id``, identity-checked via
         ``deregister_job``) first, so no concurrent ``submit_job()`` call can be accepted
         once this returns. Then marks the private ``_dequeued`` flag, removes any heap
-        occurrence via ``_ScheduledJobQueue.remove_job``, kicks the
+        occurrence via ``ScheduledJobQueue.remove_job``, kicks the
         scheduler when the job was actually heap-resident, and notifies the job's owning
         ``Scheduler`` (``Job.notify_removed``) whether or not the job was on the heap
         (waiting, completed, manual, or already popped by the serve loop) — to prevent dict
@@ -332,11 +332,11 @@ class SchedulerService(SchedulerDispatchMixin, Service):
 
         Used by ``Scheduler.remove_job()``/``remove_group()`` and ``Job.remove()``. Removes the job from the
         registry, heap and its scheduler's indexes, then releases its ``ExecutionModeGuard`` — cancelling an active
-        ``single``/``restart`` invocation, even one that is removing its own job, and dropping queued triggers so
+        ``single``/``restart`` invocation, even one that is removing its own job, and dropping waiting triggers so
         parked dispatch tasks unwind (a no-op for ``parallel``, whose guard tracks no invocation). Then queues the
         row's ``removed_at`` write in issue order when the job has a ``db_id``.
 
-        Not to be confused with ``_ScheduledJobQueue.remove_job``, which only touches the heap.
+        Not to be confused with ``ScheduledJobQueue.remove_job``, which only touches the heap.
 
         Args:
             job: The job to remove.

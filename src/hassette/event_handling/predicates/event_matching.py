@@ -5,11 +5,18 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 
 from hassette.const import ANY_VALUE
-from hassette.event_handling.accessors import SERVICE_GETTER, get_domain, get_entity_id, get_service_data_key
-from hassette.event_handling.conditions import Glob, Present
+from hassette.event_handling.accessors import (
+    SERVICE_GETTER,
+    get_domain,
+    get_entity_ids,
+    get_service_data_key,
+)
+from hassette.event_handling.conditions import Contains, EndsWith, Glob, IsIn, Present, Regex, StartsWith
 from hassette.utils.glob_utils import is_glob
+from hassette.utils.hass_utils import parse_entity_ids
 
-from .combinators import _PredicateOps, summarize_condition
+from .combinators import _PredicateOps, join_summaries, summarize_condition
+from .comparison import compare_value
 from .state import ValueIs
 
 if typing.TYPE_CHECKING:
@@ -17,9 +24,30 @@ if typing.TYPE_CHECKING:
     from hassette.types import ChangeType, Predicate
 
 
+SINGLE_ID_CONDITIONS = Glob | StartsWith | EndsWith | Contains | Regex | IsIn
+"""Conditions that test one entity ID, so ``ServiceDataWhere`` applies them to each ID a call targets."""
+
+
 def _glob_or_literal(value: str) -> str | Glob:
     """Wrap ``value`` in a Glob condition if it contains glob syntax, else return it as-is."""
     return Glob(value) if is_glob(value) else value
+
+
+def _entity_condition(entity_id: str) -> str | Glob:
+    """Return the condition for one entity ID or glob, lowercased because entity IDs are."""
+    return _glob_or_literal(entity_id.lower())
+
+
+@dataclass(frozen=True)
+class _AnyEntityId:
+    """Condition for a service call's raw ``entity_id`` value: matches when any ID in it satisfies ``condition``."""
+
+    condition: "ChangeType"
+
+    def __call__(self, value: typing.Any) -> bool:
+        if not value:
+            return False
+        return any(compare_value(entity_id, self.condition) for entity_id in parse_entity_ids(value))
 
 
 @dataclass(frozen=True)
@@ -39,13 +67,20 @@ class DomainMatches(_PredicateOps):
 
 @dataclass(frozen=True)
 class EntityMatches(_PredicateOps):
-    """Checks if the event entity_id matches a specific value."""
+    """Checks if the event entity_id matches a specific value.
+
+    A service call that targets several entities matches when any of them does.
+    """
 
     entity_id: str
 
     def __call__(self, value: "HassEvent", /) -> bool:
-        """Return True if the event's entity_id matches ``entity_id``, as a glob when it contains glob syntax."""
-        return ValueIs(source=get_entity_id, condition=_glob_or_literal(self.entity_id))(value)
+        """Return True if an entity ID of the event matches ``entity_id``, as a glob when it contains glob syntax."""
+        entity_ids = get_entity_ids(value)
+        if not isinstance(entity_ids, list):
+            return False
+        condition = _entity_condition(self.entity_id)
+        return any(compare_value(entity_id.lower(), condition) for entity_id in entity_ids)
 
     def summarize(self) -> str:
         """Return ``"entity <entity_id>"`` (e.g. ``"entity light.*"``); glob patterns are allowed."""
@@ -70,6 +105,10 @@ class ServiceMatches(_PredicateOps):
 @dataclass(frozen=True)
 class ServiceDataWhere(_PredicateOps):
     """Predicate that applies a mapping of service_data conditions to a CallServiceEvent.
+
+    For ``entity_id``, a string or a condition that tests one ID (``C.Glob``, ``C.StartsWith``, ``C.EndsWith``,
+    ``C.Contains``, ``C.Regex``, ``C.IsIn``) matches when any entity the call targets matches. Any other condition gets
+    the value as the caller sent it, a string or a list, so it can judge the whole target.
 
     Examples:
         Exact matches only
@@ -117,6 +156,10 @@ class ServiceDataWhere(_PredicateOps):
                 c = _glob_or_literal(cond)
             else:
                 c = cond
+            if k == "entity_id" and isinstance(c, str | SINGLE_ID_CONDITIONS):
+                if isinstance(cond, str):
+                    c = _entity_condition(cond) if self.auto_glob else cond.lower()
+                c = _AnyEntityId(c)
             preds.append(ValueIs(source=source, condition=c))
 
         object.__setattr__(self, "_predicates", tuple(preds))
@@ -129,9 +172,10 @@ class ServiceDataWhere(_PredicateOps):
         """Describe the check, which matches when every key in ``spec`` satisfies its condition in the service data.
 
         Returns:
-            Comma-separated ``"<key> = <condition>"`` pairs, e.g. ``"entity_id = light.*, brightness = 200"``.
+            Each key's ``"<key> = <condition>"`` joined with ``" and "``, wrapped in parentheses when there are
+            two or more, e.g. ``"(entity_id = light.* and brightness = 200)"``.
         """
-        return ", ".join(f"{k} = {summarize_condition(v)}" for k, v in self.spec.items())
+        return join_summaries([f"{k} = {summarize_condition(v)}" for k, v in self.spec.items()], " and ")
 
     @classmethod
     def from_kwargs(cls, *, auto_glob: bool = True, **spec: "ChangeType") -> "ServiceDataWhere":

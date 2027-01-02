@@ -36,7 +36,7 @@ on:
                 # not "workflow_call" itself — so event_name can't distinguish a release invocation
                 # from an ordinary push. The caller must say so explicitly instead. Getting this
                 # wrong reproduces issue #1473: false on a real release silently drops the semver/
-                # latest tags (and collapses the build matrix to a single Python version); true on
+                # latest tags (and drops Python versions from the build matrix); true on
                 # a non-release call publishes release tags for what should be a dev/PR build.
                 description: "Whether this call publishes a real release (semver + latest tags)"
                 required: true
@@ -75,8 +75,10 @@ jobs:
         strategy:
             fail-fast: false
             matrix:
-                # PRs and main-branch pushes build only 3.13 for speed; releases build all supported versions
-                python-version: ${{ (inputs.is_release == true || github.event_name == 'workflow_dispatch') && fromJSON('["3.12", "3.13", "3.14", "3.15"]') || fromJSON('["3.13"]') }}
+                # Releases build all supported versions, main-branch pushes all but 3.12, and PRs only 3.13 for
+                # speed (docker-tests.yml builds every version on PRs that touch the Dockerfile).
+                # The release test must come first: a release run called from a push also has event_name "push".
+                python-version: ${{ (inputs.is_release == true || github.event_name == 'workflow_dispatch') && fromJSON('["3.12", "3.13", "3.14", "3.15"]') || github.event_name == 'push' && fromJSON('["3.13", "3.14", "3.15"]') || fromJSON('["3.13"]') }}
         outputs:
             # identical across the matrix, so whichever leg sets it last is fine
             version: ${{ steps.version.outputs.version }}
@@ -225,13 +227,13 @@ jobs:
                   tags: |
                       type=ref,event=pr,enable=${{ github.event_name == 'pull_request' }}
                       # A release run inherits event_name "push" too; without the IS_RELEASE check it would also
-                      # push :main, racing the ordinary main build (build's tags avoid this by their -py suffix).
+                      # push :main, racing the ordinary main build.
                       type=ref,event=branch,enable=${{ github.event_name == 'push' && env.IS_RELEASE != 'true' }}
                       type=raw,value=${{ env.VERSION }},enable=${{ env.IS_RELEASE == 'true' }}
 
             # Rebuilds the tag `build` pushed for this event: its metadata step's tag plus the -py<version> suffix.
-            # Releases build every Python in `build`'s matrix and the add-on takes the newest; dev builds have only
-            # 3.13. Update these when that matrix changes.
+            # The add-on takes the newest Python `build`'s matrix has for the event: 3.15 on releases and main, 3.13
+            # on PRs. Update these when that matrix changes.
             - name: Resolve the base image
               env:
                   EVENT_NAME: ${{ github.event_name }}
@@ -243,7 +245,7 @@ jobs:
                   elif [ "$EVENT_NAME" = "pull_request" ]; then
                       base_tag="pr-${PR_NUMBER}-py3.13"
                   else
-                      base_tag="${REF_NAME}-py3.13"
+                      base_tag="${REF_NAME}-py3.15"
                   fi
                   # GHCR image names are lowercase; the owner may not be.
                   echo "BASE_IMAGE=${REGISTRY}/${OWNER,,}/hassette:${base_tag}" >> "$GITHUB_ENV"

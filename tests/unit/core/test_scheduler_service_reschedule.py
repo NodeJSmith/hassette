@@ -26,8 +26,8 @@ import hassette.core.scheduler_service as hassette_svc_module
 from hassette.clock import Clock
 from hassette.core.scheduler_service import SchedulerService
 from hassette.scheduler.classes import Job
-from hassette.scheduler.job_queue import HeapQueue, _ScheduledJobQueue
-from hassette.scheduler.triggers import WAITING, Every, _WaitingSentinel
+from hassette.scheduler.job_queue import HeapQueue, ScheduledJobQueue
+from hassette.scheduler.triggers import WAITING, Every, WaitingSentinel
 from tests.support.factories import make_scheduled_job
 
 from .conftest import attach_mock_scheduler, make_scheduler_service
@@ -52,7 +52,7 @@ def make_interval_trigger(*, next_returns=None, next_raises=None):
 async def dispatch_with_trigger(
     svc: SchedulerService,
     *,
-    next_returns: ZonedDateTime | _WaitingSentinel | None = None,
+    next_returns: ZonedDateTime | WaitingSentinel | None = None,
     next_raises: BaseException | None = None,
     scheduler: MagicMock | None = None,
     **job_kwargs: Any,
@@ -237,11 +237,11 @@ class TestJitter:
 
         A job with fire_at > current_time must NOT be dequeued even when next_run <= current_time.
 
-        Uses __new__ to bypass _ScheduledJobQueue.__init__ (which requires full Resource
+        Uses __new__ to bypass ScheduledJobQueue.__init__ (which requires full Resource
         wiring) — this test exercises queue pop logic in isolation, not scheduler service
         integration.
         """
-        queue = _ScheduledJobQueue.__new__(_ScheduledJobQueue)
+        queue = ScheduledJobQueue.__new__(ScheduledJobQueue)
         queue._queue = HeapQueue()
         queue.logger = MagicMock()
 

@@ -8,10 +8,6 @@ TOKEN = "your-web-api-token"  # noqa: S105 - a placeholder
 async def reload_slow_app(session: aiohttp.ClientSession) -> None:
     # --8<-- [start:slow]
     client = HassetteClient(session, BASE_URL, token=TOKEN)
-    slow_client = HassetteClient(
-        session, BASE_URL, token=TOKEN, request_timeout=120
-    )
-
-    await slow_client.action("solar_forecast", "reload")
+    await client.action("solar_forecast", "reload", timeout=120)
     # --8<-- [end:slow]
     await client.get_health()

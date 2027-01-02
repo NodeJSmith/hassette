@@ -3,7 +3,6 @@
 import contextlib
 import logging
 import sqlite3
-import time
 from collections.abc import Awaitable, Callable
 from pathlib import Path
 from typing import Any, overload
@@ -27,8 +26,10 @@ from hassette.store._helpers import (
     DefaultT,
     ScalarT,
     ValueT,
+    compute_expires_at,
     decode,
     delete_keys_sql,
+    is_expired,
     log_checkpoint_outcome,
     read_back_created,
     resolve_ttl,
@@ -38,7 +39,7 @@ from hassette.store._helpers import (
 from hassette.store.sync import SyncStore
 from hassette.utils.aiosqlite_utils import (
     CHECKPOINT_TRUNCATE_SQL,
-    SQLITE_BUSY_TIMEOUT_MS,
+    SQLITE_BUSY_TIMEOUT_SECONDS,
     check_file,
     close_connection_pair,
     connect_daemon,
@@ -152,7 +153,7 @@ class AsyncStore:
             StoreRefusedError: The file's ``user_version`` is above ``SUPPORTED_SCHEMA_VERSION`` (``"too_new"``).
             sqlite3.Error: A read failed; ``initialize()`` classifies it.
         """
-        self._write = await connect_daemon(self.db_path, isolation_level=None, timeout=SQLITE_BUSY_TIMEOUT_MS / 1000)
+        self._write = await connect_daemon(self.db_path, isolation_level=None, timeout=SQLITE_BUSY_TIMEOUT_SECONDS)
         self._write.row_factory = aiosqlite.Row
         has_table = await check_file(
             self._write_conn,
@@ -174,8 +175,11 @@ class AsyncStore:
                 await self._write.execute(f"PRAGMA user_version = {SUPPORTED_SCHEMA_VERSION}")
             await self._write.execute("COMMIT")
 
-        self._read = await connect_daemon(self.db_path, isolation_level=None, timeout=SQLITE_BUSY_TIMEOUT_MS / 1000)
+        self._read = await connect_daemon(self.db_path, isolation_level=None, timeout=SQLITE_BUSY_TIMEOUT_SECONDS)
         self._read.row_factory = aiosqlite.Row
+        # An externally written TEXT value can be invalid UTF-8. Decoding it would raise inside execute_fetchall(),
+        # which then leaves its cursor, and the snapshot every read on this connection shares, open.
+        self._read.text_factory = bytes
         for pragma in READ_PRAGMAS:
             await self._read.execute(pragma)
         return created
@@ -195,14 +199,15 @@ class AsyncStore:
         An expired row is deleted before its bytes are decoded, so an expired undecodable row never raises.
         """
         validate_key(key)
-        async with self._read_conn.execute(SELECT_ENTRY_SQL, (key,)) as cursor:
-            row = await cursor.fetchone()
-
-        if row is None:
+        # One worker-thread call, not execute() then fetchone(): a SELECT left open between two calls keeps its WAL
+        # snapshot open, and any read on this connection that starts in the gap shares it and misses writes committed
+        # since.
+        rows = list(await self._read_conn.execute_fetchall(SELECT_ENTRY_SQL, (key,)))
+        if not rows:
             return MISSING
 
-        blob, expires_at = row
-        if expires_at is not None and expires_at < time.time():
+        blob, expires_at = rows[0]
+        if is_expired(expires_at):
             await self._delete_expired(key, blob, expires_at)
             return MISSING
         return decode(blob, key, value_type)
@@ -212,7 +217,7 @@ class AsyncStore:
 
         Callers resolve the TTL first and delete instead of calling this when it resolves to 0.
         """
-        expires_at = time.time() + resolved_ttl if resolved_ttl is not None else None
+        expires_at = compute_expires_at(resolved_ttl)
         await self._write_conn.execute(UPSERT_ENTRY_SQL, (key, blob, expires_at))
 
     async def _delete(self, key: str) -> None:

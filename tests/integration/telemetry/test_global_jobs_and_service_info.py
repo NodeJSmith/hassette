@@ -20,7 +20,7 @@ from hassette_wire import (
 )
 from httpx2 import ASGITransport, AsyncClient
 
-from hassette.core.database.telemetry.query_service import TelemetryQueryService
+from hassette.core.database.queries.query_service import DatabaseQueryService
 from hassette.core.runtime_query_service import RuntimeQueryService
 from hassette.scheduler.triggers import Every
 from hassette.web.app import create_fastapi_app
@@ -39,7 +39,7 @@ from .helpers import (
 
 
 class TestGetJobSummaryGlobal:
-    async def test_returns_jobs_from_multiple_apps(self, query_service: TelemetryQueryService, db: DbFixture) -> None:
+    async def test_returns_jobs_from_multiple_apps(self, query_service: DatabaseQueryService, db: DbFixture) -> None:
         """get_job_summary() aggregates jobs from multiple apps without app_key filter."""
         db_svc, session_id = db
 
@@ -56,7 +56,7 @@ class TestGetJobSummaryGlobal:
         assert app_keys == {"app_alpha", "app_beta"}
         assert all(isinstance(r, JobSummary) for r in results)
 
-    async def test_no_app_key_filter_returns_all(self, query_service: TelemetryQueryService, db: DbFixture) -> None:
+    async def test_no_app_key_filter_returns_all(self, query_service: DatabaseQueryService, db: DbFixture) -> None:
         """All jobs are returned regardless of app_key when no filter is applied."""
         db_svc, _ = db
 
@@ -66,7 +66,7 @@ class TestGetJobSummaryGlobal:
         results = await query_service.get_job_summary()
         assert len(results) == 5
 
-    async def test_includes_error_fields(self, query_service: TelemetryQueryService, db: DbFixture) -> None:
+    async def test_includes_error_fields(self, query_service: DatabaseQueryService, db: DbFixture) -> None:
         """Jobs with failed executions have last_error_type, last_error_message populated."""
         db_svc, session_id = db
 
@@ -85,7 +85,7 @@ class TestGetJobSummaryGlobal:
         assert row.last_error_type == "RuntimeError"
         assert row.last_error_message == "something went wrong"
 
-    async def test_includes_min_max_duration(self, query_service: TelemetryQueryService, db: DbFixture) -> None:
+    async def test_includes_min_max_duration(self, query_service: DatabaseQueryService, db: DbFixture) -> None:
         """min_duration_ms and max_duration_ms are populated from executions."""
         db_svc, session_id = db
 
@@ -98,7 +98,7 @@ class TestGetJobSummaryGlobal:
         assert row.min_duration_ms == pytest.approx(5.0)
         assert row.max_duration_ms == pytest.approx(100.0)
 
-    async def test_no_executions_has_none_min_max(self, query_service: TelemetryQueryService, db: DbFixture) -> None:
+    async def test_no_executions_has_none_min_max(self, query_service: DatabaseQueryService, db: DbFixture) -> None:
         """Jobs with no executions have min/max duration as None (never executed)."""
         db_svc, _ = db
 
@@ -109,7 +109,7 @@ class TestGetJobSummaryGlobal:
         assert row.max_duration_ms is None
 
     async def test_since_filter_restricts_by_timestamp(
-        self, query_service: TelemetryQueryService, db: DbFixture
+        self, query_service: DatabaseQueryService, db: DbFixture
     ) -> None:
         """Since parameter filters executions by timestamp."""
         db_svc, session_id = db
@@ -126,9 +126,7 @@ class TestGetJobSummaryGlobal:
         row = await only_row(query_service.get_job_summary(since=since_ts))
         assert row.total_executions == 1
 
-    async def test_source_tier_app_excludes_framework(
-        self, query_service: TelemetryQueryService, db: DbFixture
-    ) -> None:
+    async def test_source_tier_app_excludes_framework(self, query_service: DatabaseQueryService, db: DbFixture) -> None:
         """source_tier='app' excludes framework-tier jobs."""
         db_svc, _ = db
 
@@ -140,7 +138,7 @@ class TestGetJobSummaryGlobal:
         assert results[0].source_tier == "app"
 
     async def test_source_tier_all_includes_both_tiers(
-        self, query_service: TelemetryQueryService, db: DbFixture
+        self, query_service: DatabaseQueryService, db: DbFixture
     ) -> None:
         """source_tier='all' returns both app and framework tier jobs."""
         db_svc, _ = db
@@ -151,7 +149,7 @@ class TestGetJobSummaryGlobal:
         results = await query_service.get_job_summary(source_tier="all")
         assert len(results) == 2
 
-    async def test_last_error_row_coherence(self, query_service: TelemetryQueryService, db: DbFixture) -> None:
+    async def test_last_error_row_coherence(self, query_service: DatabaseQueryService, db: DbFixture) -> None:
         """Multiple errors — all last_error_* columns come from the most recent error row."""
         db_svc, session_id = db
         base_ts = 1_000_000.0
@@ -167,7 +165,7 @@ class TestGetJobSummaryGlobal:
             ],
         )
 
-    async def test_since_filter_scopes_error_cte(self, query_service: TelemetryQueryService, db: DbFixture) -> None:
+    async def test_since_filter_scopes_error_cte(self, query_service: DatabaseQueryService, db: DbFixture) -> None:
         """Error before the since window is excluded from last_error_* in get_job_summary."""
         db_svc, session_id = db
         base_ts = 1_000_000.0
@@ -185,7 +183,7 @@ class TestGetJobSummaryGlobal:
 @pytest.fixture
 def mock_hassette_scheduler():
     """Create a mock Hassette stub for global scheduler tests."""
-    return create_hassette_stub(run_web_ui=False)
+    return create_hassette_stub()
 
 
 @pytest.fixture
@@ -212,9 +210,9 @@ async def get_only_job(client: AsyncClient) -> dict:
 
 
 def stub_job_sources(hassette: MagicMock, *, db_rows: list, live_jobs: list | None = None) -> None:
-    """Point the endpoint's two data sources at fixed rows: the telemetry DB and the live heap."""
-    hassette.telemetry_query_service.get_job_summary = AsyncMock(return_value=db_rows)
-    hassette.scheduler_service.get_all_jobs = AsyncMock(return_value=live_jobs if live_jobs is not None else [])
+    """Point the endpoint's two data sources at fixed rows: the DB and the live heap."""
+    hassette.database_query_service.get_job_summary = AsyncMock(return_value=db_rows)
+    hassette.scheduler_service.get_all_jobs = MagicMock(return_value=live_jobs if live_jobs is not None else [])
 
 
 class TestGlobalJobsEndpointExists:
@@ -244,14 +242,14 @@ class TestGlobalJobsEndpointEnrichesWithLiveData:
     async def test_enriches_with_live_heap_data(self, scheduler_client, mock_hassette_scheduler) -> None:
         """Global jobs endpoint enriches DB rows with live next_run, fire_at, jitter."""
         db_summary = make_job_summary(job_id=42, app_key="my_app", next_run=None)
-        mock_hassette_scheduler.telemetry_query_service.get_job_summary = AsyncMock(return_value=[db_summary])
+        mock_hassette_scheduler.database_query_service.get_job_summary = AsyncMock(return_value=[db_summary])
 
         trigger = Every(hours=1)
         live_job = make_real_job(name="test_job", trigger=trigger, jitter=10.0)
         live_job.mark_registered(42)
         assert live_job.next_run is not None
         live_job.fire_at = live_job.next_run.add(seconds=5.0)
-        mock_hassette_scheduler.scheduler_service.get_all_jobs = AsyncMock(return_value=[live_job])
+        mock_hassette_scheduler.scheduler_service.get_all_jobs = MagicMock(return_value=[live_job])
 
         row = await get_only_job(scheduler_client)
 
@@ -275,12 +273,12 @@ class TestGlobalJobsEndpointEnrichesWithLiveData:
     ) -> None:
         """A waiting/completed/manual live job overlays its status but keeps timing null."""
         db_summary = make_job_summary(job_id=42, app_key="my_app", next_run=None)
-        mock_hassette_scheduler.telemetry_query_service.get_job_summary = AsyncMock(return_value=[db_summary])
+        mock_hassette_scheduler.database_query_service.get_job_summary = AsyncMock(return_value=[db_summary])
 
         live_job = make_real_job(name="test_job", trigger=None)
         live_job.mark_registered(42)
         live_job.transition_to(status, reason=reason)
-        mock_hassette_scheduler.scheduler_service.get_all_jobs = AsyncMock(return_value=[live_job])
+        mock_hassette_scheduler.scheduler_service.get_all_jobs = MagicMock(return_value=[live_job])
 
         row = await get_only_job(scheduler_client)
 
@@ -321,12 +319,12 @@ class TestGlobalJobsEndpointLegacyUnknown:
             schedule_status=ScheduleStatus.SCHEDULED,
             schedule_status_reason=ScheduleStatusReason.LEGACY_UNKNOWN,
         )
-        mock_hassette_scheduler.telemetry_query_service.get_job_summary = AsyncMock(return_value=[db_summary])
+        mock_hassette_scheduler.database_query_service.get_job_summary = AsyncMock(return_value=[db_summary])
 
         trigger = Every(hours=1)
         live_job = make_real_job(name="legacy_job", trigger=trigger)
         live_job.mark_registered(77)
-        mock_hassette_scheduler.scheduler_service.get_all_jobs = AsyncMock(return_value=[live_job])
+        mock_hassette_scheduler.scheduler_service.get_all_jobs = MagicMock(return_value=[live_job])
 
         row = await get_only_job(scheduler_client)
 
@@ -346,8 +344,8 @@ class TestGlobalJobsEndpointWithoutLiveMatch:
             schedule_status=ScheduleStatus.COMPLETED,
             schedule_status_reason=ScheduleStatusReason.TRIGGER_ERROR,
         )
-        mock_hassette_scheduler.telemetry_query_service.get_job_summary = AsyncMock(return_value=[db_summary])
-        mock_hassette_scheduler.scheduler_service.get_all_jobs = AsyncMock(return_value=[])
+        mock_hassette_scheduler.database_query_service.get_job_summary = AsyncMock(return_value=[db_summary])
+        mock_hassette_scheduler.scheduler_service.get_all_jobs = MagicMock(return_value=[])
 
         data = await get_jobs(scheduler_client)
         assert len(data) == 1
@@ -386,6 +384,7 @@ class TestServiceInfoExtension:
         mock_hassette.websocket_service.is_ready.return_value = True
         mock_hassette.state_proxy.states = {}
         mock_hassette.state_proxy.is_ready.return_value = True
+        mock_hassette.config.state.rejected = None
         mock_hassette.children = [mock_child, mock_failed_child]
         mock_hassette.app_handler.registry.get_full_snapshot.return_value = MagicMock(manifests=[])
         mock_hassette.app_handler.get_status_snapshot.return_value = MagicMock(total_count=0)

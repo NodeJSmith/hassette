@@ -44,15 +44,15 @@ import hassette.core.block_io_guard as guard_mod
 from hassette.core.block_io_guard import install, resolve_blocking_io_behavior, uninstall
 from hassette.core.command_executor import CommandExecutor
 from hassette.core.database.service import DatabaseService
-from hassette.core.execution_context import ExecutionContext, ExecutionMarker
+from hassette.core.execution_context import ExecutionContext
 from hassette.core.loop_watchdog import LoopWatchdog
 from hassette.exceptions import HassetteBlockingIOWarning
 from hassette.testing import make_test_config
 from hassette.types.enums import BlockingIOBehavior
 from tests.support.helpers import (
     DB_HASSETTE_DATABASE_MAX_SIZE_MB,
+    DB_HASSETTE_EXECUTION_QUEUE_MAX,
     DB_HASSETTE_SHUTDOWN_TIMEOUT_SECONDS,
-    DB_HASSETTE_TELEMETRY_WRITE_QUEUE_MAX,
 )
 from tests.support.registration_rows import drain_db_writes
 
@@ -88,11 +88,10 @@ def _make_ignore_hassette(premigrated_db_path: Path) -> MagicMock:
     config = make_test_config(
         data_dir=premigrated_db_path.parent,
         database={
-            "telemetry_write_queue_max": DB_HASSETTE_TELEMETRY_WRITE_QUEUE_MAX,
+            "execution_queue_max": DB_HASSETTE_EXECUTION_QUEUE_MAX,
             "max_size_mb": DB_HASSETTE_DATABASE_MAX_SIZE_MB,
         },
         lifecycle={"shutdown_timeout_seconds": DB_HASSETTE_SHUTDOWN_TIMEOUT_SECONDS},
-        web_api={"run": True},
     )
     mock_hassette = MagicMock()
     mock_hassette.config = config
@@ -375,17 +374,10 @@ class TestIgnoreBehaviorSuppressesRowAndWarning:
         # detecting real stalls (multi-hundred-ms). See #1593 / sibling test above.
         mock_hassette.config.blocking_io.lag_threshold_seconds = 0.15
 
-        # The watchdog only acts when an execution marker is live (it attributes the stall to the
-        # running execution). Set one so the stall is actually detected and attributed — without
-        # it the watchdog skips detection entirely and the test would pass for the wrong reason.
-        # task_id is stamped with this task so the watchdog confirms the marker (it freezes the loop
-        # in this same task below) and resolves the app's IGNORE behavior rather than global config.
-        ignore_executor.current_execution = ExecutionMarker(
-            app_key="ignored_app",
-            instance_name=None,
-            execution_id="exec-ignore",
-            started_at=time.monotonic(),
-            task_id=id(asyncio.current_task()),
+        # Bind an execution so the stall is credited to the app and resolves its IGNORE behavior rather than the
+        # global one; with none bound, the watchdog wouldn't record the stall at all.
+        _exec_id, tokens = ignore_executor.bind_execution_context(
+            ExecutionContext(app_key="ignored_app", instance_name=None)
         )
 
         stall_events: list[object] = []
@@ -422,6 +414,7 @@ class TestIgnoreBehaviorSuppressesRowAndWarning:
                     await drain_db_writes(db_svc)
             finally:
                 watchdog.stop()
+                ignore_executor.unbind_execution_context(tokens)
 
         assert resolve_spy.called, "watchdog must have detected the stall and resolved behavior (test not vacuous)"
 

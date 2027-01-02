@@ -47,7 +47,7 @@ Hassette docs today have a friendly, conversational register that works for gett
 
 13. **Never reassure the reader except in getting-started pages.** Concept and recipe docs assume a capable reader.
 
-14. **Never use hedged comparisons.** State the current recommended approach directly. Past approaches belong in past tense.
+14. **Never use hedged comparisons.** State the current recommended approach directly. Leave out how Hassette used to work (`doc-rules.md`, "No History").
 
 15. **Never use imperative mood in concept pages.** Use declarative statements. Imperative belongs in step-by-step getting-started content.
 
@@ -59,7 +59,7 @@ Hassette docs today have a friendly, conversational register that works for gett
 
 17. **When introducing a concept in a getting-started page: show code first, then explain.** The reader runs it, then understands it.
 
-18. **When presenting alternatives, state the current/preferred approach first.** The older or less-preferred approach comes second, in past tense or as an aside.
+18. **When presenting alternatives, state the current/preferred approach first.** The less-preferred approach comes second, as an aside.
 
 19. **When something surprising contradicts expectations, state it plainly without signaling the surprise.** State the behavior, then give the reason. No "you might be surprised to learn that."
 

@@ -18,11 +18,17 @@ from types import SimpleNamespace
 from typing import Any, NamedTuple
 from unittest.mock import AsyncMock, MagicMock
 
-from hassette_wire import AppStatus, ExecutionStatus, ResourceStatus, StackFrame
+from hassette_wire import AppStatus, ExecutionStatus, ResourceStatus, SettingSource, StackFrame
 from seed_scenarios.base import MONKEYPATCH_TIER, REASON_ATTRIBUTED, WATCHDOG_TIER, SeedContext, make_instance_name
 from whenever import Instant, ZonedDateTime
 
-from hassette.exceptions import AppBlockedError, AppBootstrapNotReleasedError, TelemetryUnavailableError
+from hassette.config.state import PendingRestart, RejectedLoad
+from hassette.exceptions import (
+    AppBlockedError,
+    AppBootstrapNotReleasedError,
+    DatabaseUnavailableError,
+    ReloadConfigInvalidError,
+)
 from hassette.integration.declarations import (
     UNAVAILABLE_STATE,
     CommittedEntity,
@@ -132,16 +138,22 @@ SERVICE_CHILDREN = (
         class_name="WebsocketService",
         status=ResourceStatus.RUNNING,
         _ready_reason="connected",
+        status_error=None,
+        status_changed_at=1.0,
     ),
     SimpleNamespace(
         class_name="DatabaseService",
         status=ResourceStatus.FAILED,
         _ready_reason=None,
+        status_error=OSError("disk full"),
+        status_changed_at=2.0,
     ),
     SimpleNamespace(
         class_name="StateProxy",
         status=ResourceStatus.STARTING,
         _ready_reason=None,
+        status_error=None,
+        status_changed_at=None,
     ),
 )
 """The stub's framework children, which ``/api/health`` lists as services: a ready service, a failed one,
@@ -211,6 +223,15 @@ def hold_bootstrap(hassette: MagicMock) -> None:
     not_released = AppBootstrapNotReleasedError("app bootstrap has not been released")
     hassette._app_handler.start_app.side_effect = not_released
     hassette._app_handler.reload_app.side_effect = not_released
+    hassette._app_handler.reload_all.side_effect = not_released
+    hassette._app_handler.reload_changed.side_effect = not_released
+
+
+def break_config(hassette: MagicMock) -> None:
+    """The config on disk is invalid, so a reload of all or changed apps answers ``reload_config_invalid``."""
+    invalid = ReloadConfigInvalidError("The configuration is invalid")
+    hassette._app_handler.reload_all.side_effect = invalid
+    hassette._app_handler.reload_changed.side_effect = invalid
 
 
 def fail_activity_buckets(hassette: MagicMock) -> None:
@@ -219,8 +240,8 @@ def fail_activity_buckets(hassette: MagicMock) -> None:
     ``app_grid`` calls ``get_per_app_activity_buckets`` only when ``since`` is set, so a request needs
     ``since`` to reach the failure.
     """
-    hassette.telemetry_query_service.get_per_app_activity_buckets = AsyncMock(
-        side_effect=TelemetryUnavailableError("activity buckets unavailable")
+    hassette.database_query_service.get_per_app_activity_buckets = AsyncMock(
+        side_effect=DatabaseUnavailableError("activity buckets unavailable")
     )
 
 
@@ -313,6 +334,23 @@ def wire_app_outcomes(hassette: MagicMock, manifests: Iterable[AppManifestInfo])
     wire_framework_services(hassette)
     wire_app_filter(hassette, by_key)
     wire_declared_entities(hassette, by_key)
+
+
+def wire_config_state(hassette: MagicMock) -> None:
+    """A setting waits for a restart and a reload was rejected, so the responses that report them aren't empty."""
+    changed_at = Instant.from_utc(2026, 1, 1, 12)
+    source = SettingSource(kind="config_file", name="/config/hassette.toml")
+    hassette.config.state.pending = {
+        "logging.log_level": PendingRestart("logging.log_level", "INFO", "DEBUG", changed_at, source)
+    }
+    hassette.config.state.rejected = RejectedLoad(
+        message="The configuration is invalid: web_api.port: Input should be a valid integer",
+        rejected_at=changed_at,
+        file=Path("/config/hassette.toml"),
+        file_saved_at=changed_at,
+    )
+    # the stub's config is real, so its settings and their sources already are; no file of it changed, so fake one
+    hassette.config.state.unread_files = lambda: {Path("/config/hassette.toml"): changed_at}
 
 
 def wire_declared_entities(hassette: MagicMock, by_key: Mapping[str, AppManifestInfo]) -> None:
@@ -455,8 +493,8 @@ def seed_failed_execution(ctx: SeedContext, conn: sqlite3.Connection, base: Base
     """Seed one failed execution of ``base``'s listener, newest in the database, with everything linked to it.
 
     It has a UUIDv7 id (``/api/executions/{id}`` only accepts UUIDs, which no seed scenario uses), an error
-    with a traceback, trigger fields, two log records (one with ``exc_info``), one rejected API write, and the
-    blocking events in :data:`BLOCKING_STACKS`.
+    with a traceback, trigger fields, two log records (one with ``stack``, one with ``exc_info``), one rejected API
+    write, and the blocking events in :data:`BLOCKING_STACKS`.
     """
     started = first_value(conn, "SELECT MAX(execution_start_ts) FROM executions") + 60.0
     seq = first_value(conn, "SELECT COALESCE(MAX(seq), 0) + 1 FROM log_records")
@@ -486,6 +524,7 @@ def seed_failed_execution(ctx: SeedContext, conn: sqlite3.Connection, base: Base
         **linked,
         "logger_name": f"hassette.apps.{base.app_key}",
         "func_name": "on_change",
+        "file_name": "handler.py",
         "author": "app",
     }
     ctx.add_log_record(
@@ -494,6 +533,7 @@ def seed_failed_execution(ctx: SeedContext, conn: sqlite3.Connection, base: Base
         level="INFO",
         message="reading sensor",
         lineno=40,
+        stack='Stack (most recent call last):\n  File "handler.py", line 40, in on_change',
         execution_id=execution_id,
         **log_fields,
     )

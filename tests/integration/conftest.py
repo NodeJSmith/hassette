@@ -31,11 +31,11 @@ from tests.integration.app_factory_lifecycle_helpers import (
     running_multi_instance,
 )
 from tests.integration.state_proxy_helpers import build_state_proxy
-from tests.support.harness import send_and_wait
+from tests.support.harness import preserve_config, send_and_wait
 from tests.support.helpers import (
     DB_HASSETTE_DATABASE_MAX_SIZE_MB,
+    DB_HASSETTE_EXECUTION_QUEUE_MAX,
     DB_HASSETTE_SHUTDOWN_TIMEOUT_SECONDS,
-    DB_HASSETTE_TELEMETRY_WRITE_QUEUE_MAX,
     cleanup_hassette_streams,
 )
 from tests.support.mock_hassette import make_mock_hassette
@@ -73,8 +73,7 @@ async def hassette_instance(test_config: HassetteConfig) -> AsyncIterator[Hasset
     A test that drives ``run_forever()`` opens the streams; the loop hooks it installs name no root, so nothing
     else needs restoring.
     """
-    test_config.reload()
-    with hassette_context.use_hassette(lambda: Hassette(test_config)) as instance:
+    with preserve_config(test_config), hassette_context.use_hassette(lambda: Hassette(test_config)) as instance:
         try:
             yield instance
         finally:
@@ -103,16 +102,13 @@ def premigrated_db_path(_migrated_db_template: Path, tmp_path: Path) -> Path:
 
 @pytest.fixture
 def db_hassette(premigrated_db_path: Path, sync_executor: SyncExecutor) -> AsyncMock:
-    """Provide a mock Hassette with real validated config pointing to a pre-migrated DB.
-
-    Note: telemetry/conftest.py defines a variant with web_api={"run": True} for telemetry tests.
-    """
+    """Provide a mock Hassette with real validated config pointing to a pre-migrated DB."""
     hassette = make_mock_hassette(
         data_dir=premigrated_db_path.parent,
         set_ready=False,
         sealed=False,
         database={
-            "telemetry_write_queue_max": DB_HASSETTE_TELEMETRY_WRITE_QUEUE_MAX,
+            "execution_queue_max": DB_HASSETTE_EXECUTION_QUEUE_MAX,
             "max_size_mb": DB_HASSETTE_DATABASE_MAX_SIZE_MB,
         },
         lifecycle={"shutdown_timeout_seconds": DB_HASSETTE_SHUTDOWN_TIMEOUT_SECONDS},
@@ -195,8 +191,8 @@ def pop_execution_record(executor: CommandExecutor) -> ExecutionRecord:
     Asserts the queue is non-empty and the entry is an ``ExecutionRecord`` so callers can go
     straight to the field they care about.
     """
-    assert not executor._write_queue.empty()
-    record = executor._write_queue.get_nowait()
+    assert not executor.execution_queue.empty()
+    record = executor.execution_queue.get_nowait()
     assert isinstance(record, ExecutionRecord)
     return record
 

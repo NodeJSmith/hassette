@@ -4,7 +4,7 @@
 The natural key `(app_key, instance_name, name, topic)` is defined in
 `_listener_natural_key()` in `src/hassette/bus/listener_registry.py`, matches the SQL unique
 index in `src/hassette/migrations_sql/018.sql`, is replicated in the
-upsert `LISTENER_UPSERT_SQL` in `src/hassette/core/database/telemetry/insert_params.py`, and
+upsert `LISTENER_UPSERT_SQL` in `src/hassette/core/database/queries/insert_params.py`, and
 is the id-map key built by `listener_key()` in `src/hassette/core/registration_ids.py`
 (stored values: `stored_instance_name()` applies there too). When any of these four
 definitions changes, do the other three still match?
@@ -19,8 +19,10 @@ shutdown still produce exactly one `removed_at`/`retired_at` write per listener?
 ## Guard Release on Cancel
 `Listener.cancel()` in `src/hassette/bus/listeners.py` releases the guard synchronously through
 `invoker.release_guard()`, which cancels the in-flight handler even when the handler itself called
-`cancel()`. Does any change defer the release, or regress the resolution of the `pending_done`
-futures that the dispatch tasks `DispatchTracker` counts are parked on?
+`cancel()`. Does any change defer the release, or leave a dispatch task that `DispatchTracker` counts
+parked: a queued trigger's, which the release resolves through `pending_done`; a `restart` trigger's that is
+waiting for the previous run to unwind, which the release wakes; or the cancelled run's,
+which its own task's done-callback resolves?
 
 ## Backpressure vs Execution Mode Telemetry
 `backpressure` gates on `DispatchSlots.full` in

@@ -2,7 +2,7 @@
 # The Home Assistant add-on's entrypoint (design/specs/129-ha-addon-v01/design.md, D4). It seeds an empty
 # config folder, pins the settings the add-on owns, restores stored state after a backup restore, maps the
 # add-on options, then hands off to the image's own docker_start.sh. Values hassette resolves itself (config
-# locations, the token's contents) are never computed here.
+# locations, the add-on's API token) are never computed here.
 
 set -euo pipefail
 
@@ -31,7 +31,7 @@ if [ -z "${SUPERVISOR_TOKEN:-}" ]; then
         "To run hassette in plain Docker, use the ghcr.io/nodejsmith/hassette image instead"
 fi
 
-# Seed before anything else writes to /config (hassette's token file and its data directory land there too), and
+# Seed before anything else writes to /config (hassette's data directory lands there too), and
 # only into an empty folder, so a user's own files never sit beside the example (D10).
 if [ -z "$(ls -A "${CONFIG_ROOT}")" ]; then
     echo "The config folder is empty; adding a starter hassette.toml and an example app"
@@ -55,10 +55,7 @@ export HASSETTE__TOKEN="${SUPERVISOR_TOKEN}"
 export HASSETTE__WEB_API__TRUSTED_PROXIES='["172.30.32.2"]'
 export HASSETTE__WEB_API__HOST=0.0.0.0
 export HASSETTE__WEB_API__PORT=8126
-export HASSETTE__WEB_API__RUN=true
-export HASSETTE__WEB_API__RUN_UI=true
 export HASSETTE__WEB_API__AUTH_ENABLED=true
-export HASSETTE__WEB_API__TOKEN_FILE=/config/.web_api_token
 export HASSETTE__DATABASE__PATH=/data/hassette.db
 # Supervisor gives the container no TTY, so "auto" would pick JSON; the Log tab is read by people, often on a phone.
 export HASSETTE__LOGGING__LOG_FORMAT=compact
@@ -121,10 +118,5 @@ PY
 else
     echo "WARNING: couldn't ask Supervisor for the port mappings: ${info_or_error}"
 fi
-
-# Announce hassette to the integration through Supervisor discovery once it serves (D13). It runs in the
-# background and outlives the exec below; a failed announce is logged and never stops the add-on.
-/app/docker/addon/discovery_announce.sh \
-    "${SUPERVISOR_URL}" "${HASSETTE__WEB_API__PORT}" "${HASSETTE__WEB_API__TOKEN_FILE}" &
 
 exec /app/scripts/docker_start.sh "$@"

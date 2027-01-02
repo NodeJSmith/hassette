@@ -178,6 +178,7 @@ async def test_raising_hold_predicate_on_cancel_event_is_recorded_and_routed() -
         where=holds_on,
         hold_predicate=raises_on_off,
         error_handler=on_error,
+        name="held_listener",
     )
     listener.mark_registered(14)
     assert listener.entity_watch is not None

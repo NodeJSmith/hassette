@@ -6,6 +6,7 @@ Covers:
     - per-app blocking_io_behavior overrides global; 'ignore' resolves to IGNORE
 """
 
+import pickle
 import types
 import warnings
 from enum import StrEnum
@@ -16,14 +17,13 @@ import pytest
 from hassette.app.app_config import AppConfig
 from hassette.config.models import BlockingIODetectionConfig
 from hassette.core.block_io_guard import (
-    DEFAULT_BLOCKING_IO_BEHAVIOR,
     format_attribution_label,
     resolve_blocking_io_behavior,
     resolve_owner,
 )
 from hassette.exceptions import HassetteBlockingIOWarning
 from hassette.testing import make_test_config
-from hassette.types.enums import BlockingIOBehavior
+from hassette.types.enums import DEFAULT_BLOCKING_IO_BEHAVIOR, BlockingIOBehavior
 
 
 def test_blocking_io_behavior_has_all_members() -> None:
@@ -274,3 +274,31 @@ def test_format_attribution_label_attributed() -> None:
 def test_format_attribution_label_unattributed() -> None:
     """An unattributed event uses the <framework> and <unattributed> placeholders."""
     assert format_attribution_label(None, None, None) == "app: <framework>, execution: <unattributed>"
+
+
+def test_warning_keeps_its_stack_apart_and_prints_both() -> None:
+    """Hassette's log pipeline reads ``summary`` and ``stack``; everyone else reads ``str()``, which has both."""
+    warning = HassetteBlockingIOWarning("stalled", stack="stack:\n  File x")
+
+    assert (warning.summary, warning.stack) == ("stalled", "stack:\n  File x")
+    assert str(warning) == "stalled\nstack:\n  File x"
+
+
+def test_warning_survives_pickling_with_its_stack() -> None:
+    """pytest-xdist and multiprocessing pickle warnings."""
+    copied = pickle.loads(pickle.dumps(HassetteBlockingIOWarning("stalled", stack="s")))  # noqa: S301 - our own bytes
+
+    assert (copied.summary, copied.stack) == ("stalled", "s")
+
+
+def test_warning_can_be_rebuilt_from_its_args() -> None:
+    """pytest-xdist sends a warning's ``args`` to the controller and calls the class with them."""
+    rebuilt = HassetteBlockingIOWarning(*HassetteBlockingIOWarning("stalled", stack="s").args)
+
+    assert (rebuilt.summary, rebuilt.stack) == ("stalled", "s")
+
+
+def test_warning_without_a_stack_prints_its_message_alone() -> None:
+    warning = HassetteBlockingIOWarning("stalled")
+
+    assert (str(warning), warning.stack) == ("stalled", None)

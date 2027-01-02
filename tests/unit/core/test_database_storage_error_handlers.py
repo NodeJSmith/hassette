@@ -55,13 +55,15 @@ async def test_shutdown_drain_programming_error_propagates(
     assert service.write_queue.worker is None
 
 
-async def test_startup_cleanup_storage_error_rolls_back_and_continues(service: DatabaseService) -> None:
+async def test_startup_cleanup_storage_error_is_logged_and_startup_continues(
+    service: DatabaseService, caplog: pytest.LogCaptureFixture
+) -> None:
     service._db = AsyncMock()
     service._db.execute.side_effect = sqlite3.OperationalError("locked")
 
     await service.catch_up_cleanup_at_startup()
 
-    service._db.rollback.assert_awaited_once()
+    assert "Startup cleanup catch-up failed; continuing without cleanup" in caplog.text
 
 
 async def test_startup_cleanup_programming_error_propagates(service: DatabaseService) -> None:

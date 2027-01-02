@@ -378,7 +378,7 @@ class TestFailedInitShutdown:
         hassette = hassette_with_app_handler.hassette
 
         assert hassette.bus_service.get_listeners_by_owner(inst.bus.owner_id) == []
-        jobs = await hassette.scheduler_service.get_all_jobs()
+        jobs = hassette.scheduler_service.get_all_jobs()
         assert [job for job in jobs if job.owner_id == inst.scheduler.owner_id] == []
         assert getattr(inst, "shutdown_called", None) is False, "an app whose init failed must not run on_shutdown"
 

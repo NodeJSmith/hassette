@@ -31,12 +31,13 @@ The demo HA installs the pinned hass-hassette integration and ships a pre-seeded
 To try an unreleased hass-hassette change, set `HASS_HASSETTE_PATH` to a local hass-hassette checkout (`HASS_HASSETTE_PATH=~/source/hass-hassette mise run demo`). `DemoStack` resolves it to an absolute path (relative and `~` paths work), fails before starting anything if it has no `custom_components/hassette`, and layers in `scripts/docker/ha-demo.hass-hassette.yml`, which mounts that directory read-only in place of the release volume and skips the release download. Unset, the demo uses the pinned release. HA loads integration code only at startup, so restart the stack after editing the checkout.
 
 Gotchas:
-- **Stale app code:** Reload runs the code already loaded — after editing any app file, restart the whole stack.
+- **Stale app code:** an app's own Reload runs the code already loaded — after editing an app file, use Reload changed.
+- **Signing in:** the username and password are `DEMO_USERNAME` and `DEMO_PASSWORD` in `scripts/docker/.env`. The account is created on the first start and kept in `.demo-data/`.
 - **Stale telemetry:** `.demo-data/` persists between runs. If the dashboard shows old errors or inflated counts, stop the stack, `rm -rf .demo-data`, and restart.
 
 ## Screenshots (docs and PR evidence)
 
-The docs site embeds `docs/_static/web_ui_*.png` and `docs/_static/ha-*.png`, generated from the manifest `docs/screenshots.yml`. Always capture screenshots — for docs or PR visual evidence — via `scripts/capture_screenshots.py`, never via raw Playwright MCP/browser automation (PR-specific steps: "PR screenshots" below). The script owns auth (session cookie minting, Home Assistant login), animation-disabling, viewport sizing, and demo-stack lifecycle. Needs Playwright + shot-scraper (`uv sync --group dev`), plus Docker for the demo stack.
+The docs site embeds `docs/_static/web_ui_*.png` and `docs/_static/ha-*.png`, generated from the manifest `docs/screenshots.yml`. Always capture screenshots — for docs or PR visual evidence — via `scripts/capture_screenshots.py`, never via raw Playwright MCP/browser automation (PR-specific steps: "PR screenshots" below). The script owns auth (signing in to hassette and Home Assistant), animation-disabling, viewport sizing, and demo-stack lifecycle. Needs Playwright + shot-scraper (`uv sync --group dev`), plus Docker for the demo stack.
 
 ```bash
 uv run python scripts/capture_screenshots.py                                   # all
@@ -64,8 +65,9 @@ The demo stack starts from an empty DB, so it can't show history, a large or adv
 1. Seed a DB (scenarios are in `scripts/seed_scenarios/`): `uv run python scripts/seed_db.py --scenario healthy --output <dir>/data/hassette.db`
 2. Write `<dir>/hassette.toml` with `data_dir = "<dir>/data"`, an unreachable `base_url` (e.g. `http://127.0.0.1:1`) and any `token`, a spare `[hassette.web_api] port`, and `[hassette.apps] directory = "<dir>/apps"`. Every configured app needs a stub file in that directory and `config = { instance_name = "..." }`, or config validation fails. To show removed apps, configure only some of the seed's apps: the rest keep their DB rows but leave the config.
 3. Build the SPA so hassette serves the UI: `cd frontend && npm run build`
-4. `uv run hassette run -c <dir>/hassette.toml`
-5. `uv run python scripts/capture_screenshots.py --against <port> --token-file <dir>/data/.web_api_token --url /apps --url /apps/<app_key> --out <shots-dir>`. Viewport and wait flags are on `--help`. Keep `<shots-dir>` outside `docs/`.
+4. Create an account to sign in with: `printf password > <dir>/pw && uv run hassette -c <dir>/hassette.toml account create --username demo < <dir>/pw`
+5. `uv run hassette run -c <dir>/hassette.toml`
+6. `uv run python scripts/capture_screenshots.py --against <port> --username demo --password-file <dir>/pw --url /apps --url /apps/<app_key> --out <shots-dir>`. Viewport and wait flags are on `--help`. Keep `<shots-dir>` outside `docs/`.
 
 ### Attaching screenshots to a PR
 

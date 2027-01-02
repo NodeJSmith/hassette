@@ -2,7 +2,6 @@
 
 from typing import Any
 
-import tomli_w
 from hassette_wire import (
     AppActivity,
     AppActivityStats,
@@ -10,10 +9,13 @@ from hassette_wire import (
     AppGridEntry,
     AppGridResponse,
     AppHealth,
+    AppInstanceSettings,
+    AppRunResult,
     AppSource,
     AppSummary,
     ConfigSchemaResponse,
     LastErrorResult,
+    RefusedCalls,
     SystemStatusResponse,
     TelemetryStatusResponse,
 )
@@ -74,7 +76,7 @@ def make_app_activity(
     total_job_timed_out: int = 0,
     health: AppHealth | None = None,
 ) -> AppActivity:
-    """Build an AppActivity with every part computed: no buckets, no last error, no blocking events.
+    """Build an AppActivity with every part computed: no buckets, last error, blocking events, runs or refused calls.
 
     To model a part whose enrichment failed or didn't run, null it on the result:
     ``make_app_activity().model_copy(update={"stats": None})``.
@@ -92,8 +94,11 @@ def make_app_activity(
             health=health if health is not None else make_app_health(),
         ),
         activity_buckets=[],
-        last_error=LastErrorResult(error=None),
+        last_error=LastErrorResult(error=None, failed_instances=[]),
         blocking_event_count=0,
+        newest_run=AppRunResult(run=None),
+        last_action=AppRunResult(run=None),
+        refused_calls=RefusedCalls(count=0, latest=None, instances=[]),
     )
 
 
@@ -134,9 +139,6 @@ def make_config_schema_response() -> ConfigSchemaResponse:
             "data_dir": "/home/user/.local/share/hassette",
             "config_dir": "/home/user/.config/hassette",
             "web_api": {
-                "run": True,
-                "run_ui": True,
-                "ui_hot_reload": False,
                 "host": "0.0.0.0",
                 "port": DEFAULT_WEB_API_PORT,
                 "cors_origins": [],
@@ -176,17 +178,8 @@ def make_app_health(
     )
 
 
-def strip_none(obj: Any) -> Any:
-    if isinstance(obj, dict):
-        return {k: strip_none(v) for k, v in obj.items() if v is not None}
-    if isinstance(obj, list):
-        return [strip_none(v) for v in obj if v is not None]
-    return obj
-
-
-def config_to_toml(app_key: str, app_config: dict[str, Any] | list[dict[str, Any]]) -> str:
-    toml_wrapper: dict[str, Any] = {"hassette": {"apps": {app_key: {"config": strip_none(app_config)}}}}
-    return tomli_w.dumps(toml_wrapper)
+def make_instance_settings(instance_name: str = "test_app_0", **values: Any) -> AppInstanceSettings:
+    return AppInstanceSettings(instance_name=instance_name, complete=True, values=values, sources={})
 
 
 def make_app_config_response(
@@ -195,20 +188,18 @@ def make_app_config_response(
     class_name: str = "TestApp",
     enabled: bool = True,
     autostart: bool = True,
-    app_config: dict | list[dict] | None = None,
+    instances: list[AppInstanceSettings] | None = None,
     config_schema: dict | None = None,
     framework_fields: list[str] | None = None,
 ) -> AppConfigResponse:
     """Build an AppConfigResponse with sensible defaults."""
-    resolved_config = app_config if app_config is not None else {"setting_name": "default"}
     return AppConfigResponse(
         app_key=app_key,
         filename=filename,
         class_name=class_name,
         enabled=enabled,
         autostart=autostart,
-        app_config=resolved_config,
-        config_toml=config_to_toml(app_key, resolved_config),
+        instances=instances if instances is not None else [make_instance_settings()],
         config_schema=config_schema,
         framework_fields=framework_fields if framework_fields is not None else [],
     )

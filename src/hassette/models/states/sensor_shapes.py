@@ -4,9 +4,9 @@ Home Assistant sensors carry four genuinely different value shapes depending on 
 device class: numeric, enum, timestamp, and date. `SensorState.value` stays `str | None`
 because that class corresponds 1:1 with the `sensor` domain and must accept every sensor.
 The four classes below are narrowed *views* of that same domain — each re-declares `value`
-with the shape's real Python type, so an app author who names the class up front (via
-`D.StateNew[NumericSensorState]`, a `self.states[...]` construction, etc.) gets a typed
-value with no cast.
+with the shape's real Python type, so an app author who asks for the shape up front (for
+example via `D.StateNew[NumericSensorState]` or the `self.states.numeric_sensor` accessor)
+gets a typed value with no cast.
 
 This module is hand-written, not codegen output. `sensor.py` is generated and would
 overwrite anything placed there; `templates/state_model.py.j2` renders exactly one
@@ -15,12 +15,12 @@ machinery built for four classes that never vary. `codegen/src/hassette_codegen/
 exports.py` scans this directory regardless of generated-vs-hand-written status, so the
 names here flow into `models/states/__init__.py` and `__all__` automatically.
 
-None of the four classes re-declares `domain`. `BaseState.__init_subclass__` registers a
+None of the four classes re-declares `domain`. `BaseState.__pydantic_init_subclass__` registers a
 subclass into the state catalog by reading its *own* `domain` annotation
 (`BaseState.get_domain()` uses `inspect.get_annotations`, which does not walk the MRO);
 re-declaring `domain` here would register a class under `StateKey("sensor")` and silently
 replace `SensorState` process-wide. Leaving it undeclared means `get_domain()` raises
-`NoDomainAnnotationError`, `__init_subclass__` suppresses it, and the class never registers —
+`NoDomainAnnotationError`, `__pydantic_init_subclass__` suppresses it, and the class never registers —
 `resolve(domain="sensor")` returns `SensorState` before and after import.
 """
 
@@ -206,7 +206,7 @@ def _numeric_state_expected(
        state attributes, so it can never change the result in practice.
 
     Both divergences, and the numeric branch's overall behavior, are pinned by the
-    fixture test in `tests/unit/models/test_sensor_shapes.py`.
+    tests in `tests/unit/models/test_sensor_shapes.py`.
 
     Args:
         device_class: The entity's `device_class`, already normalized to `None` for any

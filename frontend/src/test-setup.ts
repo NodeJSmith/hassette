@@ -31,13 +31,26 @@ globalThis.ResizeObserver = class ResizeObserver {
   disconnect() {}
 };
 
+// jsdom has no layout, so nothing ever comes into view. A test that needs it to stubs its own.
+globalThis.IntersectionObserver = class IntersectionObserver {
+  readonly root = null;
+  readonly rootMargin = "";
+  readonly scrollMargin = "";
+  readonly thresholds = [];
+  observe() {}
+  unobserve() {}
+  disconnect() {}
+  takeRecords() {
+    return [];
+  }
+};
+
 // jsdom does not implement scrollIntoView — cmdk (shadcn Command) calls it when the
 // active item changes to keep the selection in view.
 Element.prototype.scrollIntoView = () => {};
 
-// jsdom does not implement the Pointer Events capture methods — vaul (shadcn Drawer) calls
-// setPointerCapture/releasePointerCapture/hasPointerCapture on pointerdown. fireEvent.click
-// never surfaced this gap because it doesn't dispatch pointer events; userEvent.click() does.
+// jsdom does not implement the Pointer Events capture methods, which the Radix primitives call on
+// pointerdown. userEvent.click() dispatches pointer events, so it needs them.
 Element.prototype.setPointerCapture = () => {};
 Element.prototype.releasePointerCapture = () => {};
 Element.prototype.hasPointerCapture = () => false;
@@ -67,7 +80,7 @@ afterEach(() => {
 
   // Reset the Zustand app store between tests.
   //
-  // initialState() also reads real localStorage for theme/sidebarCollapsed/timePreset, so clear
+  // initialState() also reads real localStorage for theme/timePreset, so clear
   // it too — otherwise "defaults" silently means "whatever a prior test in this file wrote."
   localStorage.clear();
   useAppStore.setState(initialState());

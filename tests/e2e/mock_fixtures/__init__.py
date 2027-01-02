@@ -24,10 +24,12 @@ from tests.e2e.mock_fixtures.telemetry import (
     build_executions,
     build_job_telemetry,
     build_listener_telemetry,
+    build_timeline_runs,
     wire_app_health_summaries,
     wire_invocation_telemetry,
     wire_job_telemetry,
     wire_listener_telemetry,
+    wire_timeline,
 )
 
 __all__ = [
@@ -44,6 +46,7 @@ __all__ = [
     "build_manifests",
     "build_old_snapshot",
     "build_scheduler_jobs",
+    "build_timeline_runs",
     "wire_app_health_summaries",
     "wire_app_manifest_lookups",
     "wire_config",
@@ -52,6 +55,7 @@ __all__ = [
     "wire_listener_telemetry",
     "wire_owner_resolution",
     "wire_scheduler_trigger",
+    "wire_timeline",
 ]
 
 # Derived constants for E2E test assertions — computed from the builder

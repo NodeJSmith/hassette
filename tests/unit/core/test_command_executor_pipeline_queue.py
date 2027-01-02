@@ -25,6 +25,7 @@ from hassette.core import execution_pipeline
 from hassette.core.command_executor import CommandExecutor
 from hassette.core.execution_pipeline import _MAX_RETRY_COUNT, RetryableBatch
 from hassette.core.execution_record import ExecutionRecord
+from hassette.pipeline_counters import ExecutionDropTotals, PipelineCounter, execution_drop_totals
 from tests.support.factories import make_execution_record
 
 from .conftest import init_executor, make_invocation
@@ -63,7 +64,7 @@ def assert_requeued_as_retryable_batch(
     """Assert the executor's write queue holds exactly one RetryableBatch matching the given
     record and retry count, and return it for any further (e.g. backoff-timing) assertions.
     """
-    queued = executor._write_queue.get_nowait()
+    queued = executor.execution_queue.get_nowait()
     assert isinstance(queued, RetryableBatch)
     assert queued.retry_count == expected_retry_count
     assert expected_record in queued.records
@@ -95,7 +96,7 @@ def wire_raising_persist(executor: CommandExecutor, exc: BaseException) -> None:
 
 
 async def test_bounded_queue_drops_on_full():
-    """enqueue_record drops the record and increments _dropped_overflow once the queue is full."""
+    """enqueue_record drops the record and increments the overflow counter once the queue is full."""
     executor = init_executor(queue_max=3)
 
     rec = make_invocation()
@@ -104,14 +105,14 @@ async def test_bounded_queue_drops_on_full():
     for _ in range(3):
         executor.enqueue_record(rec)
 
-    assert executor._write_queue.qsize() == 3
-    assert executor._dropped_overflow == 0
+    assert executor.execution_queue.qsize() == 3
+    assert executor.hassette.pipeline_counters.get(PipelineCounter.EXECUTION_WRITE_QUEUE_OVERFLOW) == 0
 
     # Queue is full — this record must be dropped rather than raising
     executor.enqueue_record(rec)
 
-    assert executor._dropped_overflow == 1
-    assert executor._write_queue.qsize() == 3
+    assert executor.hassette.pipeline_counters.get(PipelineCounter.EXECUTION_WRITE_QUEUE_OVERFLOW) == 1
+    assert executor.execution_queue.qsize() == 3
 
 
 async def test_enqueue_record_warns_at_configured_capacity_threshold() -> None:
@@ -130,7 +131,7 @@ async def test_enqueue_record_warns_at_configured_capacity_threshold() -> None:
 
     executor.enqueue_record(rec)  # current_size=2 before put — at threshold
     assert executor.capacity_warn_pacer.last_ts is not None
-    assert executor._write_queue.qsize() == 3
+    assert executor.execution_queue.qsize() == 3
 
 
 async def test_enqueue_record_capacity_warning_respects_configured_rate_limit() -> None:
@@ -163,7 +164,7 @@ async def test_retryable_batch_expanded_in_drain(monkeypatch: pytest.MonkeyPatch
     job = make_job_record(job_id=7)
     batch = RetryableBatch(records=[inv, job], retry_count=1)
 
-    executor._write_queue.put_nowait(batch)
+    executor.execution_queue.put_nowait(batch)
 
     captured_records: list[ExecutionRecord] = []
     captured_retry_counts: list[int] = []
@@ -217,7 +218,7 @@ async def test_operational_error_triggers_retry():
     await execution_pipeline.persist_batch(executor, records)
 
     # Should have re-enqueued as RetryableBatch
-    assert not executor._write_queue.empty()
+    assert not executor.execution_queue.empty()
     assert_requeued_as_retryable_batch(executor, inv)
 
 
@@ -235,11 +236,11 @@ async def test_write_queue_timeout_triggers_retry():
     await execution_pipeline.persist_batch(executor, [inv])
 
     assert_requeued_as_retryable_batch(executor, inv)
-    assert executor.get_drop_counters() == (0, 0, 0)
+    assert execution_drop_totals(executor.hassette.pipeline_counters) == ExecutionDropTotals(0, 0, 0)
 
 
 async def test_max_retries_drops_batch():
-    """RetryableBatch at _MAX_RETRY_COUNT is dropped and _dropped_exhausted is incremented."""
+    """RetryableBatch at _MAX_RETRY_COUNT is dropped and the retries-exhausted counter is incremented."""
     executor = init_executor()
 
     inv = make_invocation(listener_id=5, session_id=1)
@@ -251,9 +252,9 @@ async def test_max_retries_drops_batch():
     await execution_pipeline.persist_batch(executor, exhausted_batch.records, retry_count=_MAX_RETRY_COUNT)
 
     # Should NOT have re-enqueued (retry_count >= _MAX_RETRY_COUNT)
-    assert executor._write_queue.empty()
+    assert executor.execution_queue.empty()
     # Should have incremented dropped_exhausted
-    assert executor._dropped_exhausted == 1
+    assert executor.hassette.pipeline_counters.get(PipelineCounter.EXECUTION_WRITE_RETRIES_EXHAUSTED) == 1
 
 
 async def test_data_error_drops_immediately():
@@ -266,12 +267,12 @@ async def test_data_error_drops_immediately():
 
     await execution_pipeline.persist_batch(executor, [inv])
 
-    # No re-enqueue, and none of the three counted drop paths were taken — a DataError is
-    # dropped where it is raised, so it is neither an overflow, a retry-exhausted drop, nor a
-    # shutdown-flush drop. Together these are what separate this branch from the sibling
-    # OperationalError path, which re-enqueues and eventually increments dropped_exhausted.
-    assert executor._write_queue.empty()
-    assert executor.get_drop_counters() == (0, 0, 0)
+    # No re-enqueue: a DataError is a failed write, counted apart from retries-exhausted and dropped where it is raised.
+    assert executor.execution_queue.empty()
+    counters = executor.hassette.pipeline_counters
+    assert counters.get(PipelineCounter.EXECUTION_WRITE_NON_RETRYABLE_ERROR) == 1
+    assert counters.get(PipelineCounter.EXECUTION_WRITE_RETRIES_EXHAUSTED) == 0
+    assert execution_drop_totals(counters) == ExecutionDropTotals(overflow=0, exhausted=1, shutdown=0)
 
 
 async def test_integrity_error_row_by_row_fallback():
@@ -287,7 +288,10 @@ async def test_integrity_error_row_by_row_fallback():
         if len(recs) > 1:
             raise sqlite3.IntegrityError("FOREIGN KEY constraint failed")
 
-    async def fake_fk_fallback(_recs, _registration_ids):
+    fallback_batches: list[list[ExecutionRecord]] = []
+
+    async def fake_fk_fallback(recs, _registration_ids):
+        fallback_batches.append(list(recs))
         return [inv_bad]
 
     executor.repository.persist_execution_batch = fake_persist_batch  # pyright: ignore[reportAttributeAccessIssue]
@@ -297,8 +301,7 @@ async def test_integrity_error_row_by_row_fallback():
 
     await execution_pipeline.persist_batch(executor, records)
 
-    # Should have incremented dropped_exhausted for the 1 record the fallback dropped
-    assert executor._dropped_exhausted == 1
+    assert fallback_batches == [records]
 
 
 async def test_retryable_batch_future_not_before_is_requeued(monkeypatch: pytest.MonkeyPatch):
@@ -311,7 +314,7 @@ async def test_retryable_batch_future_not_before_is_requeued(monkeypatch: pytest
         retry_count=1,
         not_before=time.monotonic() + 9999.0,
     )
-    executor._write_queue.put_nowait(batch)
+    executor.execution_queue.put_nowait(batch)
 
     persist_called = False
 
@@ -329,8 +332,8 @@ async def test_retryable_batch_future_not_before_is_requeued(monkeypatch: pytest
     # Must NOT have been persisted
     assert not persist_called
     # Must have been put back into the queue
-    assert not executor._write_queue.empty()
-    requeued = executor._write_queue.get_nowait()
+    assert not executor.execution_queue.empty()
+    requeued = executor.execution_queue.get_nowait()
     assert isinstance(requeued, RetryableBatch)
     assert requeued is batch
 
@@ -345,7 +348,7 @@ async def test_retryable_batch_past_not_before_is_persisted(monkeypatch: pytest.
         retry_count=1,
         not_before=time.monotonic() - 1.0,  # already elapsed
     )
-    executor._write_queue.put_nowait(batch)
+    executor.execution_queue.put_nowait(batch)
 
     persist_args: list[tuple[list[ExecutionRecord], int]] = []
 
@@ -360,7 +363,7 @@ async def test_retryable_batch_past_not_before_is_persisted(monkeypatch: pytest.
     persisted_records, persisted_retry = persist_args[0]
     assert inv in persisted_records
     assert persisted_retry == 1
-    assert executor._write_queue.empty()
+    assert executor.execution_queue.empty()
 
 
 async def test_retryable_batch_not_before_set_to_backoff_delay():
@@ -376,7 +379,7 @@ async def test_retryable_batch_not_before_set_to_backoff_delay():
     await execution_pipeline.persist_batch(executor, [inv], retry_count=0)
     after = time.monotonic()
 
-    assert not executor._write_queue.empty()
+    assert not executor.execution_queue.empty()
     queued = assert_requeued_as_retryable_batch(executor, inv)
     # not_before should be approximately before + 1s (retry_count + 1 = 0 + 1)
     assert queued.not_before >= before + 1.0
@@ -416,21 +419,23 @@ async def test_deferred_batch_dropped_when_queue_full_on_requeue():
     batch1 = RetryableBatch(records=[inv1], retry_count=1, not_before=far_future)
     batch2 = RetryableBatch(records=[inv2], retry_count=1, not_before=far_future)
 
-    executor._write_queue.put_nowait(batch2)  # occupies the only queue slot
+    executor.execution_queue.put_nowait(batch2)  # occupies the only queue slot
     executor.shutdown_event.set()  # end the backoff wait at once so the re-enqueue runs now
 
     await execution_pipeline.drain_and_persist(executor, first_item=batch1)
 
-    assert executor._dropped_overflow == len(batch2.records)
-    remaining = executor._write_queue.get_nowait()
+    assert executor.hassette.pipeline_counters.get(PipelineCounter.EXECUTION_WRITE_QUEUE_OVERFLOW) == len(
+        batch2.records
+    )
+    remaining = executor.execution_queue.get_nowait()
     assert remaining is batch1
-    assert executor._write_queue.empty()
+    assert executor.execution_queue.empty()
 
 
 async def test_operational_error_retry_dropped_when_queue_full():
     """OperationalError retry re-enqueue is dropped (not raised) when the queue is already full."""
     executor = init_executor(queue_max=1)
-    executor._write_queue.put_nowait(make_invocation(listener_id=1, session_id=1))  # fills the queue
+    executor.execution_queue.put_nowait(make_invocation(listener_id=1, session_id=1))  # fills the queue
 
     inv = make_invocation(listener_id=5, session_id=1)
     wire_raising_persist(executor, sqlite3.OperationalError("disk I/O error"))
@@ -438,8 +443,9 @@ async def test_operational_error_retry_dropped_when_queue_full():
     await execution_pipeline.persist_batch(executor, [inv], retry_count=0)
 
     # Queue was already full, so the retry re-enqueue itself hits QueueFull and is dropped
-    # as exhausted rather than silently lost.
-    assert executor._dropped_exhausted == 1
+    # as overflow rather than silently lost.
+    assert executor.hassette.pipeline_counters.get(PipelineCounter.EXECUTION_WRITE_QUEUE_OVERFLOW) == 1
+    assert executor.hassette.pipeline_counters.get(PipelineCounter.EXECUTION_WRITE_RETRIES_EXHAUSTED) == 0
 
 
 async def test_persist_batch_drops_records_with_no_session_when_session_not_ready():
@@ -465,6 +471,7 @@ async def test_persist_batch_drops_records_with_no_session_when_session_not_read
     # The no-session record was filtered out (with a warning); its sibling still persisted —
     # this is selective per-record filtering, not an unconditional early return.
     assert persist_calls == [[inv_with_session]]
+    assert executor.hassette.pipeline_counters.get(PipelineCounter.EXECUTION_WRITE_NO_SESSION) == 1
 
 
 async def test_handle_fk_violation_all_persisted_emits_completion_events():
@@ -482,7 +489,7 @@ async def test_handle_fk_violation_all_persisted_emits_completion_events():
     await execution_pipeline.handle_fk_violation(executor, [inv])
 
     executor.hassette.send_event.assert_awaited_once()
-    assert executor._dropped_exhausted == 0
+    assert executor.hassette.pipeline_counters.get(PipelineCounter.EXECUTION_WRITE_RETRIES_EXHAUSTED) == 0
 
 
 async def test_handle_fk_violation_partial_drop_emits_completion_events_for_persisted_records():
@@ -503,7 +510,6 @@ async def test_handle_fk_violation_partial_drop_emits_completion_events_for_pers
     executor.hassette.send_event.assert_awaited_once()
     event = executor.hassette.send_event.await_args_list[0].args[0]
     assert event.payload.data.listener_id == 1
-    assert executor._dropped_exhausted == 1
 
 
 async def test_handle_fk_violation_submit_failure_drops_all_records():
@@ -518,7 +524,7 @@ async def test_handle_fk_violation_submit_failure_drops_all_records():
 
     await execution_pipeline.handle_fk_violation(executor, [inv])
 
-    assert executor._dropped_exhausted == 1
+    assert executor.hassette.pipeline_counters.get(PipelineCounter.EXECUTION_WRITE_NON_RETRYABLE_ERROR) == 1
 
 
 async def test_handle_fk_violation_queue_timeout_retries_instead_of_dropping():
@@ -534,7 +540,29 @@ async def test_handle_fk_violation_queue_timeout_retries_instead_of_dropping():
 
     await execution_pipeline.handle_fk_violation(executor, [inv], retry_count=1)
 
-    queued = executor._write_queue.get_nowait()
+    queued = executor.execution_queue.get_nowait()
     assert isinstance(queued, RetryableBatch)
     assert queued.retry_count == 2
-    assert executor._dropped_exhausted == 0
+    assert executor.hassette.pipeline_counters.get(PipelineCounter.EXECUTION_WRITE_RETRIES_EXHAUSTED) == 0
+
+
+@pytest.mark.parametrize("error", [sqlite3.DataError("bad"), ValueError("bad")], ids=["data-error", "unknown-error"])
+async def test_persist_batch_counts_non_retryable_drops(error: Exception) -> None:
+    executor = init_executor()
+    wire_raising_persist(executor, error)
+
+    await execution_pipeline.persist_batch(executor, [make_invocation(), make_invocation()])
+
+    assert executor.hassette.pipeline_counters.get(PipelineCounter.EXECUTION_WRITE_NON_RETRYABLE_ERROR) == 2
+
+
+async def test_drain_and_persist_counts_what_a_raise_loses(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A persist_batch() that raises loses its own records and every retry batch drained with it."""
+    executor = init_executor()
+    executor.execution_queue.put_nowait(RetryableBatch(records=[make_invocation(), make_invocation()], retry_count=1))
+    monkeypatch.setattr(execution_pipeline, "persist_batch", AsyncMock(side_effect=RuntimeError("boom")))
+
+    with pytest.raises(RuntimeError):
+        await execution_pipeline.drain_and_persist(executor, first_item=make_invocation())
+
+    assert executor.hassette.pipeline_counters.get(PipelineCounter.EXECUTION_WRITE_DRAIN_FAILED) == 3

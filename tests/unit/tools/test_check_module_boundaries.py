@@ -100,7 +100,7 @@ def test_same_layer_import_flagged() -> None:
 def test_import_within_a_package_not_flagged() -> None:
     src = "from hassette.testing.helpers import wire_up\n"
     assert check_source(src, "testing/x.py") == []
-    assert check_source("from hassette.core.database.sql import x\n", "core/database/telemetry/x.py") == []
+    assert check_source("from hassette.core.database.sql import x\n", "core/database/queries/x.py") == []
 
 
 def test_nested_file_takes_its_package_layer() -> None:
@@ -595,13 +595,13 @@ def test_subpackage_of_top_level_file() -> None:
 
 
 def test_subpackage_of_nested_file() -> None:
-    assert subpackage_of(SRC / "core" / "database" / "telemetry" / "foo.py") == "core/database/telemetry"
+    assert subpackage_of(SRC / "core" / "database" / "queries" / "foo.py") == "core/database/queries"
 
 
 def test_subpackage_of_deeply_nested_file() -> None:
     assert (
-        subpackage_of(SRC / "core" / "database" / "telemetry" / "exporters" / "foo.py")
-        == "core/database/telemetry/exporters"
+        subpackage_of(SRC / "core" / "database" / "queries" / "exporters" / "foo.py")
+        == "core/database/queries/exporters"
     )
 
 
@@ -610,9 +610,9 @@ def test_subpackage_of_root_file() -> None:
 
 
 def test_applies_prefix_matches_prefix_and_nested() -> None:
-    pred = applies_prefix("core/database/telemetry")
-    assert pred("core/database/telemetry")
-    assert pred("core/database/telemetry/exporters")
+    pred = applies_prefix("core/database/queries")
+    assert pred("core/database/queries")
+    assert pred("core/database/queries/exporters")
     assert not pred("core")
     assert not pred("core/other")
 
@@ -646,25 +646,25 @@ def test_nested_rule_scopes_to_prefix_not_siblings() -> None:
     # under the same top-level package, rather than only a whole top-level layer.
     rule = Rule(
         name="telemetry-example",
-        applies=applies_prefix("core/database/telemetry"),
+        applies=applies_prefix("core/database/queries"),
         forbids=lambda _module: True,
         reason="example nested-scoped rule (see #2381)",
     )
-    assert rule.applies("core/database/telemetry")
-    assert rule.applies("core/database/telemetry/exporters")
+    assert rule.applies("core/database/queries")
+    assert rule.applies("core/database/queries/exporters")
     assert not rule.applies("core")
     assert not rule.applies("core/app_lifecycle")
 
 
 def test_private_access_in_nested_core_layer_exempt() -> None:
-    # core/database/telemetry/foo.py resolves to layer "core/database/telemetry" — still exempt from the
+    # core/database/queries/foo.py resolves to layer "core/database/queries" — still exempt from the
     # private-attr rule, since the PRIVATE_ATTR_EXEMPT_PACKAGES check now uses applies_prefix()
     # instead of exact equality against subpackage_of()'s result.
-    assert check_source("x = self.hassette._state_proxy\n", "core/database/telemetry/x.py") == []
+    assert check_source("x = self.hassette._state_proxy\n", "core/database/queries/x.py") == []
 
 
 def test_exempt_package_does_not_match_similar_name() -> None:
-    assert is_exempt_subpackage("core/database/telemetry")
+    assert is_exempt_subpackage("core/database/queries")
     assert not is_exempt_subpackage("core_extra")
 
 

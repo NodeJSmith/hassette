@@ -179,7 +179,17 @@ working unchanged.
 Most tests don't need the returned event. Assert on what the app did, such as
 service calls via `harness.api` or state it stored. The event is useful when
 you need to tie a result back to the exact event that caused it, for example
-by matching its context ID:
+by matching its context ID.
+
+`DoorTracker` keeps a list of door openings in `self.openings`. Its handler
+stores the event's context ID, `event.payload.context.id`, with each one:
+
+```python title="my_apps/door_tracker.py"
+--8<-- "pages/testing/snippets/testing_door_tracker_app.py"
+```
+
+The test imports `DoorTracker` from `my_apps.door_tracker`. It compares the
+stored context ID with the one on the returned event:
 
 ```python
 --8<-- "pages/testing/snippets/testing_simulate_return_event.py"
@@ -966,16 +976,6 @@ Every property and method raises `RuntimeError` before the block is entered and 
 | `harness.scheduler` | [Scheduler][hassette.scheduler.scheduler.Scheduler] | Test scheduler owned by the app. `list_jobs()` returns [its jobs](listeners-jobs-logs.md#jobs) |
 | `harness.api` | [FakeApi][hassette.testing.FakeApi] | The app's `self.api`: records its writes, answers its reads from the entities' current states |
 | `harness.states` | [StateManager][hassette.state_manager.state_manager.StateManager] | State manager owned by the app |
-
-## Migrating from Earlier Versions
-
-`drain_task_bucket()` is now `drain()`. It takes the same `timeout=` and raises the same exceptions.
-
-`DrainError` is gone. A drain no longer raises a handler's failure: the harness raises it when the block exits. `DrainTimeout` and `DrainFailure` are unchanged. A custom harness that used `install_exception_recorder()` sets `Hassette.failure_sink` instead (see [Writing a sink](../core-concepts/apps/task-bucket.md#writing-a-sink)).
-
-`ApiCall.args` is gone. Read the same values from `ApiCall.kwargs`.
-
-`harness.api_recorder` is now `harness.api`, and the records it holds changed. See [Test Recorder Is Now `harness.api`](../operating/upgrading.md#test-recorder-is-now-harnessapi).
 
 ## Next Steps
 

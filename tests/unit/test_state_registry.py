@@ -4,9 +4,12 @@ import pytest
 from pydantic import model_validator
 from whenever import ZonedDateTime
 
+from hassette.conversion import STATE_REGISTRY
+from hassette.exceptions import NoDomainAnnotationError
 from hassette.models.states import (
     AlertState,
     BaseState,
+    BinarySensorState,
     GroupState,
     InfraredState,
     LightState,
@@ -24,6 +27,11 @@ if typing.TYPE_CHECKING:
 
 class CustomOuterDefinition(BaseState):
     domain: typing.Literal["custom_outer"]
+
+
+class QuotedDomainState(BaseState):
+    # Quoted on purpose: `from __future__ import annotations` stores every annotation as a string like this.
+    domain: 'typing.Literal["custom_quoted"]'
 
 
 def convert_state_dict(harness: "HassetteHarness", state_dict: "HassStateDict") -> BaseState:
@@ -238,3 +246,41 @@ def test_try_convert_state_resolves_light_group_to_light_model(
 
     assert type(value) is LightState
     assert value.attributes.entity_id == members
+
+
+def test_try_convert_state_wraps_single_string_entity_id_attribute(
+    running_harness: "HassetteHarness",
+) -> None:
+    """Threshold and trend sensors name their one source entity as a plain string, not a list."""
+    value = convert_state(running_harness, "binary_sensor.too_warm", "on", {"entity_id": "sensor.temp"})
+
+    assert type(value) is BinarySensorState
+    assert value.attributes.entity_id == ["sensor.temp"]
+    assert value.is_group is False
+
+
+def test_quoted_domain_annotation_registers_class() -> None:
+    """A string annotation, as `from __future__ import annotations` produces, still registers the class."""
+    assert QuotedDomainState.get_domain() == "custom_quoted"
+    assert STATE_REGISTRY.resolve(domain="custom_quoted") is QuotedDomainState
+
+
+def test_subclass_without_own_domain_stays_unregistered() -> None:
+    """A subclass that only inherits `domain` must not replace its parent in the registry."""
+
+    class NarrowedQuotedState(QuotedDomainState):
+        pass
+
+    with pytest.raises(NoDomainAnnotationError):
+        NarrowedQuotedState.get_domain()
+    assert NarrowedQuotedState not in STATE_REGISTRY
+    assert STATE_REGISTRY.resolve(domain="custom_quoted") is QuotedDomainState
+
+
+def test_classvar_domain_stays_unregistered() -> None:
+    """A `ClassVar` domain is not a pydantic field, so the class is skipped rather than failing to define."""
+
+    class ClassVarDomainState(BaseState):
+        domain: typing.ClassVar[typing.Literal["custom_classvar"]] = "custom_classvar"  # pyright: ignore[reportIncompatibleVariableOverride]
+
+    assert ClassVarDomainState not in STATE_REGISTRY

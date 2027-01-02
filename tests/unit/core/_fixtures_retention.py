@@ -1,4 +1,4 @@
-"""Retention-cleanup fixtures for tests/unit/core/: an in-memory telemetry DB and a real
+"""Retention-cleanup fixtures for tests/unit/core/: an in-memory DB and a real
 ``DatabaseService`` wired to it.
 
 Also holds the shared arrange/act helpers for retention and size-failsafe tests (row seeding, per-cycle
@@ -25,8 +25,8 @@ import pytest
 from hassette.core.database.service import DatabaseService
 from hassette.utils.aiosqlite_utils import connect_daemon
 from tests.support.helpers import (
+    DB_HASSETTE_EXECUTION_QUEUE_MAX,
     DB_HASSETTE_SHUTDOWN_TIMEOUT_SECONDS,
-    DB_HASSETTE_TELEMETRY_WRITE_QUEUE_MAX,
     SIZE_FAILSAFE_TRIGGER_MB,
 )
 from tests.support.mock_hassette import make_mock_hassette
@@ -54,7 +54,7 @@ def mock_hassette_for_db(tmp_path: Path) -> MagicMock:
         data_dir=tmp_path,
         set_ready=False,
         database={
-            "telemetry_write_queue_max": DB_HASSETTE_TELEMETRY_WRITE_QUEUE_MAX,
+            "execution_queue_max": DB_HASSETTE_EXECUTION_QUEUE_MAX,
             "retention_days": RETENTION_DAYS,
             "framework_retention_days": FRAMEWORK_RETENTION_DAYS,
         },
@@ -66,7 +66,7 @@ def mock_hassette_for_db(tmp_path: Path) -> MagicMock:
 @pytest.fixture
 async def db() -> AsyncIterator[aiosqlite.Connection]:
     """In-memory aiosqlite connection with log_records schema."""
-    conn = await connect_daemon(":memory:")
+    conn = await connect_daemon(":memory:", isolation_level=None)  # as DatabaseService opens it
     conn.row_factory = aiosqlite.Row
     await conn.executescript(DDL)
     try:
@@ -171,10 +171,10 @@ async def run_size_failsafe(
         return_value=ALWAYS_OVER_LIMIT_MB
     )
     if caplog is None:
-        await retention_service._check_size_failsafe()  # pyright: ignore[reportPrivateUsage]
+        await retention_service._do_run_size_failsafe()  # pyright: ignore[reportPrivateUsage]
         return
     with caplog.at_level(level):
-        await retention_service._check_size_failsafe()  # pyright: ignore[reportPrivateUsage]
+        await retention_service._do_run_size_failsafe()  # pyright: ignore[reportPrivateUsage]
 
 
 async def count_rows(db: aiosqlite.Connection, table: str, **filters: object) -> int:
@@ -204,9 +204,11 @@ def make_log_record_row(seq: int, timestamp: float, message: str, *, level: str 
         "level": level,
         "logger_name": "x",
         "func_name": "f",
+        "file_name": "a.py",
         "lineno": seq,
         "message": message,
         "exc_info": None,
+        "stack": None,
         "app_key": "a",
         "instance_name": "a_0",
         "execution_id": None,

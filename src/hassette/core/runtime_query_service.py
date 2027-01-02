@@ -12,6 +12,7 @@ from hassette_wire import (
     AppStatus,
     AppStatusChangedData,
     BootIssue,
+    ConfigReadData,
     ConnectivityData,
     EntityStateChangedData,
     ExecutionCompletedData,
@@ -19,27 +20,30 @@ from hassette_wire import (
     ServiceInfo,
     ServiceStatusData,
     SystemStatusResponse,
+    UnreadFile,
 )
 from pydantic import BaseModel
 
+from hassette.app.loader import APP_CODE
 from hassette.bus import Bus
 from hassette.core.app_lifecycle.registry import StatusChange, listed_apps, overlay_runtime_state
 from hassette.core.bus_service import BusService
 from hassette.core.logging_service import LoggingService
-from hassette.core.pipeline_counters import PipelineCounter
 from hassette.core.state_proxy import StateProxy
 from hassette.event_handling import predicates as P
 from hassette.event_handling.accessors import get_path
 from hassette.events import AnyEvent
-from hassette.events.hassette import extract_exception_fields
 from hassette.integration.declarations import CommittedEntity
+from hassette.parts import SERVICE_PARTS
+from hassette.pipeline_counters import PipelineCounter
 from hassette.resources.base import Resource
 from hassette.resources.lifecycle import mark_ready
 from hassette.schemas.app_snapshots import AppInstanceInfo, AppListingSnapshot, AppManifestInfo
-from hassette.schemas.ws_queue import WsClientSignal, WsQueueItem
-from hassette.types.enums import ResourceRole, Topic
+from hassette.schemas.ws_queue import WsClientSignal, WsQueueItem, replace_backlog
+from hassette.types.enums import Topic
 from hassette.utils import get_version
-from hassette.web.mappers import declared_entity_from
+from hassette.utils.exception_utils import exception_message, extract_exception_fields, failure_type_name
+from hassette.web.mappers import config_reload_error_from, declared_entity_from, unread_files_from
 
 if TYPE_CHECKING:
     from hassette import Hassette
@@ -62,22 +66,16 @@ WS_EVENT_ENTITY_STATE_CHANGED: Final = "entity_state_changed"
 WS_EVENT_APP_STATUS_CHANGED: Final = "app_status_changed"
 WS_EVENT_SERVICE_STATUS: Final = "service_status"
 WS_EVENT_APPS_CHANGED: Final = "apps_changed"
+WS_EVENT_CONFIG_READ: Final = "config_read"
 WS_EVENT_EXECUTION_COMPLETED: Final = "execution_completed"
 
-SERVICE_ROLE_PATH = "payload.data.role"
+IS_TOP_LEVEL = P.ValueIs(source=get_path("payload.data.top_level"), condition=True)
+"""Limits a service-status subscription to Hassette's own services, the ones ``GET /api/health`` lists.
 
-IS_NOT_APP_ROLE = ~P.ValueIs(source=get_path(SERVICE_ROLE_PATH), condition=ResourceRole.APP)
-"""Excludes APP-role resources from a service-status subscription.
-
-Every ``Resource`` emits ``HASSETTE_EVENT_SERVICE_STATUS`` through the shared lifecycle
-machinery, so an app's status transitions land on the same topic the framework's own do. This
-keeps app transitions out of the web UI's framework-services stream, where apps (keyed by class
-name, not instance) would collide; app status reaches the UI through ``app_status_changed``
-instead.
-
-Excludes APP rather than admitting SERVICE only, and the difference matters: several framework
-resources are plain ``Resource`` subclasses (RESOURCE role), not ``Service``, and a SERVICE-only
-filter would swallow their events. Negating APP also fails open on a missing or malformed role.
+Every ``Resource`` emits ``HASSETTE_EVENT_SERVICE_STATUS`` through the shared lifecycle machinery: apps, and
+the ``Bus``, ``Scheduler`` and so on that each app and some services own. The web UI matches these updates to
+services by class name, so letting those through would show a stopped app's ``Bus`` as the framework's.
+App status reaches the UI through ``app_status_changed`` instead.
 """
 
 
@@ -122,14 +120,7 @@ class RuntimeQueryService(Resource):
         return self.hassette.config.logging.web_api
 
     async def on_initialize(self) -> None:
-        """Subscribe to the bus events the web UI streams and wire the log capture broadcast.
-
-        Marks the service ready without subscribing when the web API is disabled.
-        """
-        if not self.hassette.config.web_api.run:
-            mark_ready(self, reason="Web API disabled")
-            return
-
+        """Subscribe to the bus events the web UI streams and wire the log capture broadcast."""
         # BusService, StateProxy, and LoggingService are guaranteed ready by depends_on auto-wait.
         # AppHandler is not a dependency — its registry may still be pre-bootstrap here.
 
@@ -140,10 +131,7 @@ class RuntimeQueryService(Resource):
                 topic=Topic.HASSETTE_EVENT_SERVICE_STATUS,
                 handler=self.on_service_status,
                 name=f"{RQS_LISTENER_PREFIX}on_service_status",
-                # App instances have their own app_status_changed stream, so keep them out of the
-                # Services panel. App-owned children (Bus, Scheduler, ...) carry RESOURCE role and
-                # still pass this filter.
-                where=IS_NOT_APP_ROLE,
+                where=IS_TOP_LEVEL,
             )
         )
         self._subscriptions.append(
@@ -168,6 +156,14 @@ class RuntimeQueryService(Resource):
                 topic=Topic.HASSETTE_EVENT_APP_LOAD_COMPLETED,
                 handler=self.on_apps_changed,
                 name=f"{RQS_LISTENER_PREFIX}on_apps_changed",
+            )
+        )
+
+        self._subscriptions.append(
+            self.bus.on(
+                topic=Topic.HASSETTE_EVENT_CONFIG_READ,
+                handler=self.on_config_read,
+                name=f"{RQS_LISTENER_PREFIX}on_config_read",
             )
         )
 
@@ -233,7 +229,7 @@ class RuntimeQueryService(Resource):
         )
 
     async def on_service_status(self, event: AnyEvent) -> None:
-        """Convert a non-app service status event to ``ServiceStatusData`` and broadcast it to WS clients."""
+        """Convert a top-level service status event to ``ServiceStatusData`` and broadcast it to WS clients."""
         data = event.payload.data
         payload = ServiceStatusData(
             resource_name=data.resource_name,
@@ -248,13 +244,17 @@ class RuntimeQueryService(Resource):
         self.build_and_broadcast(WS_EVENT_SERVICE_STATUS, payload)
 
     async def on_apps_changed(self) -> None:
-        """Broadcast a refetch signal after a full app load/reload pass.
+        """Broadcast a refetch signal when the apps config changed, or an app was started, stopped or reloaded.
 
         The triggering event (``HASSETTE_EVENT_APP_LOAD_COMPLETED``) carries no data — see
         ``AppsChangedData`` — so this handler declares no ``event`` parameter;
         ``ParameterInjector`` only injects what a handler's signature actually asks for.
         """
         self.build_and_broadcast(WS_EVENT_APPS_CHANGED, AppsChangedData())
+
+    async def on_config_read(self) -> None:
+        """Broadcast a refetch signal after the config was read again."""
+        self.build_and_broadcast(WS_EVENT_CONFIG_READ, ConfigReadData())
 
     async def on_ws_connected(self) -> None:
         """Broadcast a ``connectivity`` message reporting the Home Assistant connection as up."""
@@ -302,9 +302,9 @@ class RuntimeQueryService(Resource):
                 thread_leaked=data.thread_leaked,
             )
         )
-        await self.schedule_flush()
+        self.schedule_flush()
 
-    async def schedule_flush(self) -> None:
+    def schedule_flush(self) -> None:
         """Schedule a single flush task for the current event-loop tick if not already scheduled.
 
         All completion events arriving within the same drain cycle are collected in
@@ -324,8 +324,7 @@ class RuntimeQueryService(Resource):
         handler invocations from job executions. One message per ``drain_and_persist()``
         cycle, not one per record.
         """
-        # Reset BEFORE the awaits so new events arriving during broadcast land in
-        # the fresh pending list and schedule_flush re-arms correctly.
+        # Reset first, so the next completion schedules a new flush even if this broadcast raises.
         self._flush_scheduled = False
 
         completions = self._pending_completions
@@ -373,7 +372,7 @@ class RuntimeQueryService(Resource):
         )
 
     def get_registry_only_apps(self) -> list[str]:
-        """Return the exclusive-app filter (``--app`` CLI flag), sorted.
+        """Return the exclusive-app filter (``only_apps`` in the config or ``--app``), sorted.
 
         Sourced from ``AppRegistry`` — the exclusive-app filter is session-specific
         in-memory state, never persisted to the ``app_manifests`` DB table.
@@ -384,8 +383,12 @@ class RuntimeQueryService(Resource):
         """Return whether the app bootstrap latch is open."""
         return self.hassette.app_bootstrap_coordinator.is_released()
 
-    def get_system_status(self) -> SystemStatusResponse:
+    def get_system_status(self, *, unread_files: list[UnreadFile] | None = None) -> SystemStatusResponse:
         """Build the system status snapshot from in-memory state.
+
+        Args:
+            unread_files: What ``get_unread_files`` found. It reads the disk, so only a caller that serves the list
+                asks for it.
 
         Returns:
             The status response, with ``status`` set to ``ok`` when Home Assistant is connected and
@@ -407,6 +410,10 @@ class RuntimeQueryService(Resource):
                 name=child.class_name,
                 status=child.status,
                 ready_phase=getattr(child, "_ready_reason", None),
+                error=None if child.status_error is None else exception_message(child.status_error),
+                exception_type=None if child.status_error is None else failure_type_name(child.status_error),
+                changed_at=child.status_changed_at,
+                part=SERVICE_PARTS.get(child.class_name),
             )
             for child in self.hassette.children
         ]
@@ -435,11 +442,28 @@ class RuntimeQueryService(Resource):
             version=get_version(),
             api_schema_version=API_SCHEMA_VERSION,
             boot_issues=boot_issues,
-            log_queue_drops=self.hassette.get_log_queue_drops(),
-            db_write_queue_drops=self.hassette.get_db_write_queue_drops(),
+            config_reload_error=config_reload_error_from(self.hassette.config.state.rejected),
+            unread_files=unread_files,
+            settings_needing_restart=sorted(self.hassette.config.state.pending),
+            log_queue_drops=self.hassette.pipeline_counters.get(PipelineCounter.LOG_QUEUE_OVERFLOW),
+            db_write_queue_drops=self.hassette.pipeline_counters.get(PipelineCounter.LOG_DB_WRITE_QUEUE_OVERFLOW),
             log_persistence_active=self.hassette.is_log_persistence_active(),
             pending_wait_for_count=pending_wait_for_count,
         )
+
+    async def get_unread_files(self) -> list[UnreadFile] | None:
+        """The config files, then the app files, with edits that aren't in use.
+
+        Returns:
+            The files, or ``None`` if they couldn't be looked up.
+        """
+        state = self.hassette.config.state
+        try:
+            files = await asyncio.to_thread(lambda: {**state.unread_files(), **APP_CODE.unread_files()})
+        except Exception:
+            self.logger.exception("Could not look for edits that aren't in use")
+            return None
+        return unread_files_from(files)
 
     def collect_boot_issues(self) -> list[BootIssue]:
         """Collect boot-time issues from blocked apps, failed app instances, and pending bootstrap.
@@ -539,19 +563,6 @@ class RuntimeQueryService(Resource):
                 WS_CLIENT_QUEUE_MAX,
                 len(self._ws_clients),
             )
-
-
-def replace_backlog(queue: asyncio.Queue[WsQueueItem], signal: WsClientSignal) -> None:
-    """Discard everything waiting in ``queue`` and leave ``signal`` as its only item.
-
-    Emptying the queue first is what guarantees the signal fits, so it arrives even when the queue was full.
-    """
-    while True:
-        try:
-            queue.get_nowait()
-        except asyncio.QueueEmpty:
-            break
-    queue.put_nowait(signal)
 
 
 def envelope(event_type: str, data: Any) -> dict[str, Any]:

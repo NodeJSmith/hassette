@@ -1,7 +1,6 @@
 from contextlib import suppress
 from decimal import Decimal
 from inspect import get_annotations
-from logging import getLogger
 from typing import Any, ClassVar, Generic, get_args
 
 from pydantic import AliasChoices, BaseModel, ConfigDict, Field, field_validator, model_validator
@@ -20,8 +19,6 @@ DateTimeStateValue = ZonedDateTime | None
 TimeStateValue = Time | None
 BoolStateValue = bool | None
 NumericStateValue = int | float | Decimal | None
-
-LOGGER = getLogger(__name__)
 
 
 class Context(BaseModel):
@@ -54,7 +51,9 @@ class AttributesBase(BaseModel):
     """The device class of the entity."""
 
     entity_id: list[str] | None = Field(default=None)
-    """List of entity IDs if this is a group entity."""
+    """Entity IDs this entity is built from: a group's members, or the one source entity of a helper such as
+    a threshold or trend sensor.
+    """
 
     supported_features: int | float | None = Field(default=None)
     """Bitfield of supported features."""
@@ -69,10 +68,16 @@ class AttributesBase(BaseModel):
         return self.extras.get(key, default)
 
     def has_feature(self, flag: int) -> bool:
-        """Check whether *flag* is set in :pyattr:`supported_features`."""
+        """Check whether *flag* is set in :attr:`supported_features`."""
         if self.supported_features is None:
             return False
         return bool(int(self.supported_features) & flag)
+
+    @field_validator("entity_id", mode="before")
+    @classmethod
+    def _wrap_single_entity_id(cls, value: Any) -> Any:
+        """Wrap a lone entity ID in a list, since some integrations set this attribute to a plain string."""
+        return [value] if isinstance(value, str) else value
 
     @model_validator(mode="before")
     @classmethod
@@ -87,7 +92,7 @@ class AttributesBase(BaseModel):
         return canonicalize_aliases(values, alias_groups(cls))
 
 
-class BaseState(BaseModel, Generic[StateValueT]):
+class BaseState(BaseModel, Generic[StateValueT]):  # noqa: UP046 - PEP 695 infers invariance (type checkers miss model_config's frozen)
     """Represents a Home Assistant state object."""
 
     model_config = ConfigDict(extra="allow", arbitrary_types_allowed=True, coerce_numbers_to_str=True, frozen=True)
@@ -147,23 +152,17 @@ class BaseState(BaseModel, Generic[StateValueT]):
     @property
     def time_since_last_change(self) -> TimeDelta | None:
         """Elapsed time since the state value last changed, or ``None`` if the timestamp is absent."""
-        if self.last_changed is None:
-            return None
-        return date_utils.now() - self.last_changed
+        return elapsed_since(self.last_changed)
 
     @property
     def time_since_last_update(self) -> TimeDelta | None:
         """Elapsed time since the state or attributes last changed, or ``None`` if the timestamp is absent."""
-        if self.last_updated is None:
-            return None
-        return date_utils.now() - self.last_updated
+        return elapsed_since(self.last_updated)
 
     @property
     def time_since_last_report(self) -> TimeDelta | None:
         """Elapsed time since the state was last reported, or ``None`` if the timestamp is absent."""
-        if self.last_reported is None:
-            return None
-        return date_utils.now() - self.last_reported
+        return elapsed_since(self.last_reported)
 
     @property
     def extras(self) -> dict[str, Any]:
@@ -174,8 +173,10 @@ class BaseState(BaseModel, Generic[StateValueT]):
         """Get a single extra field with a default."""
         return self.extras.get(key, default)
 
-    def __init_subclass__(cls, **kwargs):
-        super().__init_subclass__(**kwargs)
+    @classmethod
+    def __pydantic_init_subclass__(cls, **kwargs: Any) -> None:
+        # Not `__init_subclass__`: that runs before pydantic builds `model_fields`, which `get_domain` reads.
+        super().__pydantic_init_subclass__(**kwargs)
         # A subclass without its own `domain: Literal[...]` annotation is a narrowed view of a parent's
         # domain and stays unregistered on purpose, so it can't replace the parent's converter
         # process-wide (see the `sensor_shapes.py` module docstring).
@@ -185,8 +186,6 @@ class BaseState(BaseModel, Generic[StateValueT]):
     @field_validator("last_changed", "last_reported", "last_updated", mode="before")
     @classmethod
     def _validate_datetime_fields(cls, value: Any) -> Any:
-        if value is None:
-            return None
         if isinstance(value, int | float):
             return date_utils.convert_utc_timestamp_to_tz(value)
         if isinstance(value, str):
@@ -199,19 +198,38 @@ class BaseState(BaseModel, Generic[StateValueT]):
     @classmethod
     def _validate_domain_and_state(cls, values: Any) -> Any:
         if not isinstance(values, dict):
-            LOGGER.warning("Expected values to be a dict, got %s", type(values).__name__, stacklevel=2)
             return values
 
         return normalize_raw_state(values)
 
     @classmethod
     def get_domain(cls) -> str:
-        """Returns the domain string for this state class, extracted from the domain field annotation."""
-        annotation = get_annotations(cls).get("domain") if "domain" in cls.model_fields else None
-        args = get_args(annotation) if annotation is not None else ()
+        """Return the domain string from this class's own ``domain: Literal[...]`` annotation.
+
+        An inherited ``domain`` annotation is ignored, so a plain subclass of ``LightState`` has no domain
+        of its own.
+
+        Returns:
+            The first ``Literal`` argument, e.g. ``"light"``.
+
+        Raises:
+            NoDomainAnnotationError: If the class doesn't declare ``domain`` itself, or its annotation
+                isn't a ``Literal`` of a string.
+        """
+        # `get_annotations` only says whether this class declares `domain`; its value can be an unevaluated
+        # string, so the type comes from the field pydantic resolved. A `ClassVar` domain has no field.
+        field = cls.model_fields.get("domain") if "domain" in get_annotations(cls) else None
+        args = get_args(field.annotation) if field else ()
         if not args or not isinstance(args[0], str):
             raise NoDomainAnnotationError(cls, accessor_hint=cls.accessor_hint)
         return args[0]
+
+
+def elapsed_since(timestamp: ZonedDateTime | None) -> TimeDelta | None:
+    """Return the time elapsed since `timestamp`, or `None` if it is absent."""
+    if timestamp is None:
+        return None
+    return date_utils.now() - timestamp
 
 
 def normalize_raw_state(values: dict[str, Any]) -> dict[str, Any]:

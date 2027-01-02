@@ -1,29 +1,13 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
-import type { ConnectedData } from "../api/ws-types";
+import { createConnectedData, restartEpochFor } from "../test/factories";
 import { expectLogHintVersionIncrementedBy } from "../test/websocket-test-utils";
-import { BUNDLE_VERSION, initialState, useAppStore } from "./store";
+import { initialState, useAppStore } from "./store";
 
 /** A server version that never equals the bundle's. */
 const OTHER_VERSION = "999.0.0";
 
-/** Defaults to the bundle's own version, so the data only signals an update when overridden. */
-function createConnectedData(overrides: Partial<ConnectedData> = {}): ConnectedData {
-  return {
-    uptime_seconds: 42,
-    entity_count: 0,
-    app_count: 0,
-    version: BUNDLE_VERSION,
-    ...overrides,
-  };
-}
-
 describe("initialState", () => {
-  it("has a no-op sendLogLevel by default", () => {
-    const state = initialState();
-    expect(() => state.sendLogLevel("DEBUG")).not.toThrow();
-  });
-
   it("starts logHintVersion at 0", () => {
     const state = initialState();
     expect(state.logHintVersion).toBe(0);
@@ -143,17 +127,18 @@ describe("useAppStore", () => {
       expect(useAppStore.getState().logHintVersion).toBe(versionBefore);
     });
 
-    it("sets systemVersion from the connected data, falling back to null when omitted", () => {
-      useAppStore.getState().handleWsConnected(createConnectedData({ version: undefined }), false);
-      expect(useAppStore.getState().systemVersion).toBeNull();
-
-      useAppStore.getState().handleWsConnected(createConnectedData({ version: "9.9.9" }), false);
-      expect(useAppStore.getState().systemVersion).toBe("9.9.9");
+    it("takes the restart from the server, so the range begins exactly at the recorded one", () => {
+      useAppStore.getState().handleWsConnected(createConnectedData({ started_at: 1_700_000_000.25 }), false);
+      expect(useAppStore.getState().restartEpochSeconds).toBe(1_700_000_000.25);
     });
 
-    it("sets uptimeSeconds from the connected data", () => {
+    it("works the restart out from the uptime when the server doesn't say when it was", () => {
+      vi.useFakeTimers();
+      onTestFinished(() => {
+        vi.useRealTimers();
+      });
       useAppStore.getState().handleWsConnected(createConnectedData({ uptime_seconds: 123 }), false);
-      expect(useAppStore.getState().uptimeSeconds).toBe(123);
+      expect(useAppStore.getState().restartEpochSeconds).toBe(restartEpochFor(123));
     });
   });
 
@@ -179,47 +164,23 @@ describe("useAppStore", () => {
 
   describe("setTelemetryHealth", () => {
     it("applies a partial update without touching unrelated fields", () => {
-      useAppStore.setState({
-        telemetryDegraded: false,
-        droppedOverflow: 5,
-        droppedExhausted: 2,
-        droppedShutdown: 1,
-        errorHandlerFailures: 0,
-      });
+      useAppStore.setState({ telemetryDegraded: false, errorHandlerFailures: 2 });
 
-      useAppStore.getState().setTelemetryHealth({ telemetryDegraded: true, droppedOverflow: 10 });
+      useAppStore.getState().setTelemetryHealth({ telemetryDegraded: true });
 
       const state = useAppStore.getState();
       expect(state.telemetryDegraded).toBe(true);
-      expect(state.droppedOverflow).toBe(10);
-      // Untouched fields retain their prior values
-      expect(state.droppedExhausted).toBe(2);
-      expect(state.droppedShutdown).toBe(1);
-      expect(state.errorHandlerFailures).toBe(0);
+      expect(state.errorHandlerFailures).toBe(2);
     });
   });
 
-  describe("setTheme / setSidebarCollapsed / setTimePreset", () => {
+  describe("setTheme / setTimePreset", () => {
     it("setTheme writes the data-theme DOM attribute and persists to localStorage", () => {
       useAppStore.getState().setTheme("dark");
 
       expect(document.documentElement.getAttribute("data-theme")).toBe("dark");
       expect(localStorage.getItem("hassette:theme")).toBe('"dark"');
       expect(useAppStore.getState().theme).toBe("dark");
-    });
-
-    it("setSidebarCollapsed persists to localStorage", () => {
-      useAppStore.getState().setSidebarCollapsed(true);
-
-      expect(localStorage.getItem("hassette:sidebarCollapsed")).toBe("true");
-      expect(useAppStore.getState().sidebarCollapsed).toBe(true);
-    });
-
-    it("setShowAllFrameworkLogs persists to localStorage", () => {
-      useAppStore.getState().setShowAllFrameworkLogs(true);
-
-      expect(localStorage.getItem("hassette:showAllFrameworkLogs")).toBe("true");
-      expect(useAppStore.getState().showAllFrameworkLogs).toBe(true);
     });
 
     it("setTimePreset persists to localStorage", () => {

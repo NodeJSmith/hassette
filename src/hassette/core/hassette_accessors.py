@@ -19,9 +19,9 @@ if typing.TYPE_CHECKING:
     from .app_lifecycle.handler import AppHandler
     from .bus_service import BusService
     from .command_executor import CommandExecutor
+    from .database.queries.query_service import DatabaseQueryService
     from .database.service import DatabaseService
     from .database.session_manager import SessionManager
-    from .database.telemetry.query_service import TelemetryQueryService
     from .event_stream_service import EventStreamService
     from .integration_service import IntegrationService
     from .logging_service import LoggingService
@@ -51,7 +51,7 @@ class HassetteAccessorsMixin:
     _integration_service: "IntegrationService"
     _api_write_recorder: "ApiWriteRecorder"
     _runtime_query_service: "RuntimeQueryService"
-    _telemetry_query_service: "TelemetryQueryService"
+    _database_query_service: "DatabaseQueryService"
     _app_handler: "AppHandler"
     _app_bootstrap_coordinator: "AppBootstrapCoordinator"
     _websocket_service: "WebsocketService"
@@ -135,47 +135,6 @@ class HassetteAccessorsMixin:
         """CommandExecutor for telemetry recording."""
         return self._command_executor
 
-    def get_drop_counters(self) -> tuple[int, int, int]:
-        """Return the command executor's telemetry drop counters.
-
-        Returns:
-            ``(dropped_overflow, dropped_exhausted, dropped_shutdown)``, as reported by
-            ``CommandExecutor.get_drop_counters()``.
-        """
-        return self.command_executor.get_drop_counters()
-
-    def get_error_handler_failures(self) -> int:
-        """Return how many user error handler invocations raised or timed out this session.
-
-        Returns:
-            The count reported by ``CommandExecutor.get_error_handler_failures()``.
-        """
-        return self.command_executor.get_error_handler_failures()
-
-    def get_log_queue_drops(self) -> int:
-        """Return the number of log records dropped because the log queue was full.
-
-        Drops here mean ``logging.log_queue_max`` is too small for the current log volume.
-        These records reached no handler at all, so they are missing from console output as
-        well as the database.
-
-        Returns:
-            Cumulative count of dropped log records since process start.
-        """
-        return self._logging_service.log_queue_drops
-
-    def get_db_write_queue_drops(self) -> int:
-        """Return the number of log records dropped because the DB write queue was full.
-
-        Drops here mean ``database.write_queue_max`` is too small, or the persistence handler's
-        queue was unavailable or closed. The records reached the persistence handler but were never
-        written.
-
-        Returns:
-            Cumulative count of dropped log records since process start.
-        """
-        return self._logging_service.db_write_queue_drops
-
     def is_log_persistence_active(self) -> bool:
         """Return whether log records are currently being persisted to the database.
 
@@ -210,9 +169,9 @@ class HassetteAccessorsMixin:
         return self._runtime_query_service
 
     @property
-    def telemetry_query_service(self) -> "TelemetryQueryService":
-        """TelemetryQueryService instance for historical DB-backed telemetry queries."""
-        return self._telemetry_query_service
+    def database_query_service(self) -> "DatabaseQueryService":
+        """DatabaseQueryService instance for historical DB-backed telemetry queries."""
+        return self._database_query_service
 
     @property
     def app_handler(self) -> "AppHandler":

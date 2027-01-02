@@ -86,16 +86,16 @@ class StateProxy(StateProxyWriteHints, Resource):
         self._cache_freshness = StateCacheFreshness.UNAVAILABLE
         self._maintained_generation: int | None = None
         self._initial_state_capability_event = asyncio.Event()
-        self._sync_control_lock = asyncio.Lock()
+        self.sync_control_lock = asyncio.Lock()
         self._sync_task: asyncio.Task[None] | None = None
         self._sync_generation: int | None = None
         self._active_sync: ActiveSynchronization | None = None
         self._pending_reconnect_generation: int | None = None
         self._request_ids = count(1)
         self._bootstrap_task: asyncio.Task[None] | None = None
-        self._retry_task: asyncio.Task[None] | None = None
-        self._retry_generation: int | None = None
-        self._retry_attempt = 0
+        self.retry_task: asyncio.Task[None] | None = None
+        self.retry_generation: int | None = None
+        self.retry_attempt = 0
         # Bounds ERROR-level traceback logging during an extended connected-but-failing outage:
         # only the first failure per generation logs a full traceback, repeats downgrade to WARNING.
         self._last_logged_sync_failure_generation: int | None = None
@@ -204,7 +204,7 @@ class StateProxy(StateProxyWriteHints, Resource):
         # redundant with the observer callbacks. Any later connection reaches the observer.
         generation = self.hassette.websocket_service.get_connected_generation()
         if generation is not None:
-            await self._request_connected_synchronization(generation)
+            await self.request_connected_synchronization(generation)
 
     async def on_shutdown(self) -> None:
         """Cancel all in-flight synchronization and retry work and reset the cache to empty.
@@ -417,7 +417,7 @@ class StateProxy(StateProxyWriteHints, Resource):
         Args:
             generation: The connection generation that just became externally ready.
         """
-        await self._request_connected_synchronization(generation)
+        await self.request_connected_synchronization(generation)
 
     async def _on_websocket_disconnected(self) -> None:
         await self.on_disconnect()
@@ -441,7 +441,7 @@ class StateProxy(StateProxyWriteHints, Resource):
         INITIAL sync if the cache isn't fresh for this generation (``_needs_connected_synchronization``),
         or a plain POLL sync otherwise.
         """
-        async with self._sync_control_lock:
+        async with self.sync_control_lock:
             cancel_retry_task_locked_if_superseded(self, generation)
             active_task = self._active_sync_task()
             if active_task is not None:
@@ -456,7 +456,7 @@ class StateProxy(StateProxyWriteHints, Resource):
                 task = self._start_sync_task(generation, StateSynchronizationStatus.POLL)
         await wait_for_sync_task(task)
 
-    async def _request_connected_synchronization(self, generation: int) -> None:
+    async def request_connected_synchronization(self, generation: int) -> None:
         """Ensure a synchronization for ``generation`` runs, deferring to or superseding one in flight.
 
         If a synchronization is already active for a different generation (or is a mere POLL),
@@ -468,7 +468,7 @@ class StateProxy(StateProxyWriteHints, Resource):
         while True:
             started_new_task = False
             continue_after_active_task = False
-            async with self._sync_control_lock:
+            async with self.sync_control_lock:
                 cancel_retry_task_locked_if_superseded(self, generation)
                 active_task = self._active_sync_task()
                 if active_task is not None:
@@ -659,14 +659,14 @@ class StateProxy(StateProxyWriteHints, Resource):
             self.states = candidate_states
             self._cache_freshness = StateCacheFreshness.FRESH
             self._maintained_generation = generation
-            self._retry_attempt = 0
+            self.retry_attempt = 0
             self._last_logged_sync_failure_generation = None
             if status == StateSynchronizationStatus.INITIAL:
                 self._initial_state_capability_event.set()
             return True
 
     async def _detach_active_sync_task(self) -> asyncio.Task[None] | None:
-        async with self._sync_control_lock:
+        async with self.sync_control_lock:
             task = self._sync_task
             self._sync_task = None
             self._sync_generation = None
@@ -686,7 +686,7 @@ class StateProxy(StateProxyWriteHints, Resource):
             if self._active_sync is not None and self._active_sync.request_id == request_id:
                 self._active_sync = None
 
-        async with self._sync_control_lock:
+        async with self.sync_control_lock:
             if self._sync_task is task:
                 self._sync_task = None
                 self._sync_generation = None

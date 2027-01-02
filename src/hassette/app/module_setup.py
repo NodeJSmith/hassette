@@ -1,40 +1,40 @@
-"""Preparing an app module file for import: its canonical name, ``sys.path``, content hash and stale bytecode.
+"""Preparing an app module file for import: its canonical name, ``sys.path`` and stale bytecode.
 
 The import itself happens in ``hassette.app.loader``.
 """
 
-import hashlib
 import importlib.machinery
 import importlib.util
+import os
 import sys
+from collections.abc import Collection
 from logging import getLogger
 from pathlib import Path
 
 LOGGER = getLogger(__name__)
-
-
-def file_content_hash(path: Path) -> str:
-    """Return the SHA-256 hex digest of a file's bytes."""
-    with path.open("rb") as f:
-        return hashlib.file_digest(f, "sha256").hexdigest()
+ADDED_TO_SYS_PATH: set[str] = set()
+"""The ``sys.path`` entries ``ensure_on_sys_path`` added. One that was already there belongs to the user."""
 
 
 def remove_cached_bytecode(module_path: Path) -> None:
     """Delete the module's ``__pycache__`` file so the next import compiles the current source.
 
     The source loader trusts a ``.pyc`` whose recorded mtime (whole seconds) and size match the file, so a
-    same-size edit saved within a second of the last compile would otherwise import the old code.
+    same-size edit saved within a second of the last compile would otherwise import the old code. A module imported
+    through a link has its file beside the link, so both places are cleared.
     """
-    pyc = Path(importlib.util.cache_from_source(str(module_path.resolve())))
-    try:
-        pyc.unlink(missing_ok=True)
-    except OSError as exc:
-        LOGGER.warning(
-            "Could not remove cached bytecode %s before re-importing %s; the import may use stale bytecode: %s",
-            pyc,
-            module_path,
-            exc,
-        )
+    # Not `resolve()`, which raises for a link that leads back to itself.
+    for path in {module_path, Path(os.path.realpath(module_path))}:
+        pyc = Path(importlib.util.cache_from_source(str(path)))
+        try:
+            pyc.unlink(missing_ok=True)
+        except OSError as exc:
+            LOGGER.warning(
+                "Could not remove cached bytecode %s before re-importing %s; the import may use stale bytecode: %s",
+                pyc,
+                module_path,
+                exc,
+            )
 
 
 def ensure_namespace_package(root: Path, pkg_name: str) -> None:
@@ -112,3 +112,11 @@ def ensure_on_sys_path(dir_path: Path) -> None:
 
     if str(dir_path) not in sys.path:
         sys.path.insert(0, str(dir_path))
+        ADDED_TO_SYS_PATH.add(str(dir_path))
+
+
+def drop_from_sys_path(unless_in: Collection[Path]) -> None:
+    """Remove every directory ``ensure_on_sys_path`` added, except those in ``unless_in``."""
+    dropped = ADDED_TO_SYS_PATH - {str(directory) for directory in unless_in}
+    sys.path[:] = [entry for entry in sys.path if entry not in dropped]
+    ADDED_TO_SYS_PATH.difference_update(dropped)

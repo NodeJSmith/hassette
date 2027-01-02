@@ -2,9 +2,9 @@
 
 Every error body is ``application/problem+json`` carrying a :class:`~hassette_wire.ProblemCode`
 in its ``code`` member. Routes raise :class:`WebApiError`; FastAPI's own and Starlette's routing
-``HTTPException``s, request validation errors, ``TelemetryUnavailableError``, and unhandled
-exceptions are converted by the handlers here; the two middleware responses call
-:func:`problem_response` directly. Nothing else in ``hassette.web`` builds an error body, and
+``HTTPException``s, request validation errors, ``DatabaseUnavailableError``, ``AuthStoreUnavailableError``,
+and unhandled exceptions are converted by the handlers here; the auth gate's and the body limit's responses
+call :func:`problem_response` directly. Nothing else in ``hassette.web`` builds an error body, and
 ``tests/unit/web/test_error_mechanism_guard.py`` enforces that.
 
 The two probes, ``/api/health/ready`` and ``/api/telemetry/status``, answer 503 with their own
@@ -26,7 +26,9 @@ from starlette.exceptions import HTTPException
 from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
 
-from hassette.exceptions import TelemetryUnavailableError
+from hassette.exceptions import DatabaseUnavailableError
+from hassette.exceptions.storage import AuthStoreUnavailableError
+from hassette.utils.exception_utils import validation_summary
 
 LOGGER = getLogger(__name__)
 
@@ -38,14 +40,25 @@ CODE_STATUS: Mapping[ProblemCode, int] = {
     ProblemCode.INSTANCE_NOT_FOUND: 404,
     ProblemCode.BOOTSTRAP_NOT_RELEASED: 409,
     ProblemCode.APP_BLOCKED: 409,
+    ProblemCode.RELOAD_CONFIG_INVALID: 409,
     ProblemCode.NEEDS_RESTART: 409,
     ProblemCode.ACTION_FAILED: 500,
-    ProblemCode.TELEMETRY_UNAVAILABLE: 503,
+    ProblemCode.DATABASE_UNAVAILABLE: 503,
+    ProblemCode.HOME_ASSISTANT_UNAVAILABLE: 503,
     ProblemCode.SOURCE_NOT_FOUND: 404,
     ProblemCode.PATH_TRAVERSAL: 403,
     ProblemCode.SOURCE_UNAVAILABLE: 500,
-    ProblemCode.INVALID_TOKEN: 401,
+    ProblemCode.INVALID_CREDENTIALS: 401,
+    ProblemCode.INVALID_SETUP_CODE: 401,
     ProblemCode.NOT_AUTHENTICATED: 401,
+    ProblemCode.SIGN_IN_PAUSED: 429,
+    ProblemCode.ACCOUNT_EXISTS: 409,
+    ProblemCode.NO_ACCOUNT: 409,
+    ProblemCode.API_TOKEN_NOT_ALLOWED: 403,
+    ProblemCode.API_TOKEN_NOT_FOUND: 404,
+    ProblemCode.ADDON_TOKEN_NOT_REVOCABLE: 409,
+    ProblemCode.ADDON_ANNOUNCE_FAILED: 502,
+    ProblemCode.AUTH_STORE_UNAVAILABLE: 503,
     ProblemCode.JOB_NOT_REGISTERED: 409,
     ProblemCode.INSTANCE_NOT_RUNNING: 409,
     ProblemCode.ENTITY_NOT_DECLARED: 409,
@@ -58,9 +71,9 @@ CODE_STATUS: Mapping[ProblemCode, int] = {
 """The one HTTP status each code is sent with. ``http_error`` is absent: it carries the status of
 whatever unmapped ``HTTPException`` produced it.
 
-Only ``invalid_token`` and ``not_authenticated`` may map to 401. ``DefaultDenyMiddleware`` counts
-every outgoing 401 as a failed authentication attempt, so any other 401 code would inflate that
-count.
+Only ``invalid_credentials``, ``invalid_setup_code`` and ``not_authenticated`` may map to 401.
+``DefaultDenyMiddleware`` counts every outgoing 401 as a failed authentication attempt, so any other
+401 code would inflate that count.
 """
 
 GLOBAL_CODES: frozenset[ProblemCode] = frozenset(
@@ -70,6 +83,7 @@ GLOBAL_CODES: frozenset[ProblemCode] = frozenset(
         ProblemCode.HTTP_ERROR,
         ProblemCode.INTERNAL_ERROR,
         ProblemCode.NOT_AUTHENTICATED,
+        ProblemCode.AUTH_STORE_UNAVAILABLE,
         ProblemCode.BODY_TOO_LARGE,
         ProblemCode.VALIDATION_FAILED,
     }
@@ -84,14 +98,24 @@ CODE_DESCRIPTIONS: Mapping[ProblemCode, str] = {
     ProblemCode.APP_NOT_FOUND: "no app with this key is configured",
     ProblemCode.INSTANCE_NOT_FOUND: "the app's current config has no instance with this name",
     ProblemCode.BOOTSTRAP_NOT_RELEASED: "app bootstrap prerequisites are not ready yet (retry later)",
-    ProblemCode.APP_BLOCKED: "the app is blocked by the --app filter (not retryable)",
+    ProblemCode.APP_BLOCKED: "the app is left out by only_apps or --app (not retryable)",
+    ProblemCode.RELOAD_CONFIG_INVALID: "the configuration on disk is invalid, so no app was reloaded",
     ProblemCode.NEEDS_RESTART: "a targeted instance needs a hassette restart; nothing was done to it (not retryable)",
     ProblemCode.ACTION_FAILED: "the action failed on at least one targeted instance",
-    ProblemCode.TELEMETRY_UNAVAILABLE: "the telemetry store could not be read",
+    ProblemCode.DATABASE_UNAVAILABLE: "the database could not be read",
+    ProblemCode.HOME_ASSISTANT_UNAVAILABLE: "Home Assistant could not be read",
     ProblemCode.SOURCE_NOT_FOUND: "the app's source file does not exist",
     ProblemCode.PATH_TRAVERSAL: "the app's source path resolves outside its app directory",
     ProblemCode.SOURCE_UNAVAILABLE: "the app's source file could not be read",
-    ProblemCode.INVALID_TOKEN: "the token is wrong",
+    ProblemCode.INVALID_CREDENTIALS: "the username or password is wrong",
+    ProblemCode.INVALID_SETUP_CODE: "the setup code isn't the one in the startup log",
+    ProblemCode.SIGN_IN_PAUSED: "too many wrong passwords; `Retry-After` says how long to wait",
+    ProblemCode.ACCOUNT_EXISTS: "the server already has its account",
+    ProblemCode.NO_ACCOUNT: "the server has no account yet",
+    ProblemCode.API_TOKEN_NOT_ALLOWED: "an API token can't manage the account or other tokens",
+    ProblemCode.API_TOKEN_NOT_FOUND: "there is no such API token",
+    ProblemCode.ADDON_TOKEN_NOT_REVOCABLE: "the add-on's own token can be replaced, but not revoked",
+    ProblemCode.ADDON_ANNOUNCE_FAILED: "Supervisor didn't confirm the new add-on token, so the old one still works",
     ProblemCode.JOB_NOT_REGISTERED: (
         "the job has no live registration, its app is stopping, or its scheduler isn't running"
     ),
@@ -156,8 +180,11 @@ FALLBACK_TITLE = "Error"
 FALLBACK_CODES: Mapping[int, ProblemCode] = {404: ProblemCode.NOT_FOUND, 405: ProblemCode.METHOD_NOT_ALLOWED}
 """Code for an ``HTTPException`` that isn't a :class:`WebApiError`. Any other status gets ``http_error``."""
 
-TELEMETRY_UNAVAILABLE_DETAIL = "Telemetry store unavailable"
-"""Constant ``detail`` for ``telemetry_unavailable``; storage error text never reaches the client."""
+DATABASE_UNAVAILABLE_DETAIL = "Database unavailable"
+"""Constant ``detail`` for ``database_unavailable``; storage error text never reaches the client."""
+
+AUTH_STORE_UNAVAILABLE_DETAIL = "Hassette can't read its account database. Its log names the file and how to fix it."
+"""Constant ``detail`` for ``auth_store_unavailable``."""
 
 INTERNAL_ERROR_DETAIL = "Internal Server Error"
 """Constant ``detail`` for unhandled exceptions; exception text never reaches the client."""
@@ -269,9 +296,8 @@ def problem_responses(*codes: ProblemCode) -> dict[int | str, dict[str, Any]]:
 
 
 def validation_detail(errors: Sequence[Any]) -> str:
-    """Summarize validation errors from their ``loc`` and ``msg`` only, never the rejected input."""
-    parts = [f"{'.'.join(str(part) for part in error['loc'])}: {error['msg']}" for error in errors]
-    return f"Validation failed: {'; '.join(parts)}"
+    """Summarize a request's validation errors, never repeating the rejected input."""
+    return f"Validation failed: {validation_summary(errors)}"
 
 
 async def http_exception_handler(request: Request, exc: HTTPException) -> Response:  # noqa: ARG001
@@ -290,11 +316,11 @@ async def validation_exception_handler(request: Request, exc: RequestValidationE
     return problem_response(ProblemCode.VALIDATION_FAILED, validation_detail(exc.errors()))
 
 
-async def telemetry_unavailable_handler(request: Request, exc: TelemetryUnavailableError) -> Response:
-    """Convert a telemetry read failure that reached the route boundary to ``telemetry_unavailable``.
+async def database_unavailable_handler(request: Request, exc: DatabaseUnavailableError) -> Response:
+    """Convert a database read failure that reached the route boundary to ``database_unavailable``.
 
     Routes that can still answer without the failed query (partial data at 200, or a probe's own
-    503 status body) catch ``TelemetryUnavailableError`` themselves; anything that escapes means
+    503 status body) catch ``DatabaseUnavailableError`` themselves; anything that escapes means
     the request can't be served.
 
     Answers through :func:`http_exception_handler` as a route-raised :class:`WebApiError` rather
@@ -302,10 +328,23 @@ async def telemetry_unavailable_handler(request: Request, exc: TelemetryUnavaila
     wraps ``http_exception_handler`` (``tests/support/problem_codes.py``) also sees this code and
     fails any route that lets it escape without declaring it.
     """
-    LOGGER.warning("Telemetry unavailable on %s %s", request.method, request.url.path, exc_info=exc)
+    LOGGER.warning("Database unavailable on %s %s", request.method, request.url.path, exc_info=exc)
     return await http_exception_handler(
-        request, WebApiError(ProblemCode.TELEMETRY_UNAVAILABLE, TELEMETRY_UNAVAILABLE_DETAIL)
+        request, WebApiError(ProblemCode.DATABASE_UNAVAILABLE, DATABASE_UNAVAILABLE_DETAIL)
     )
+
+
+def auth_store_unavailable_response() -> JSONResponse:
+    """The 503 for a caller whose access depends on the account database while it can't be used.
+
+    Not a 401: the Home Assistant integration takes a 401 as a rejected token and stops, and recovers from a 503.
+    """
+    return problem_response(ProblemCode.AUTH_STORE_UNAVAILABLE, AUTH_STORE_UNAVAILABLE_DETAIL)
+
+
+async def auth_store_unavailable_handler(request: Request, exc: AuthStoreUnavailableError) -> Response:  # noqa: ARG001
+    """Convert an account database failure in an auth route. ``AuthStore`` has already logged it."""
+    return auth_store_unavailable_response()
 
 
 async def unhandled_exception_handler(request: Request, exc: Exception) -> Response:
@@ -327,7 +366,8 @@ def install_problem_handlers(app: FastAPI) -> None:
     """
     app.exception_handler(HTTPException)(http_exception_handler)
     app.exception_handler(RequestValidationError)(validation_exception_handler)
-    app.exception_handler(TelemetryUnavailableError)(telemetry_unavailable_handler)
+    app.exception_handler(DatabaseUnavailableError)(database_unavailable_handler)
+    app.exception_handler(AuthStoreUnavailableError)(auth_store_unavailable_handler)
     app.exception_handler(Exception)(unhandled_exception_handler)
 
 

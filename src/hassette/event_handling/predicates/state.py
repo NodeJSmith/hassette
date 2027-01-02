@@ -1,4 +1,8 @@
-"""State and attribute predicates for state-change events."""
+"""State and attribute predicates for state-change events, plus general predicates for any event.
+
+The general ones are ``ValueIs``, ``DidChange``, ``IsPresent``, and ``IsMissing``. Each tests whatever its ``source``
+callable extracts, whatever the event type; ``event_matching`` builds on ``ValueIs``.
+"""
 
 import math
 import typing
@@ -17,7 +21,6 @@ from hassette.event_handling.accessors import (
     get_state_value_old,
     get_state_value_old_new,
 )
-from hassette.event_handling.conditions import ARROW
 from hassette.types import ChangeType, ComparisonCondition, EventT
 from hassette.utils import date_utils
 from hassette.utils.func_utils import callable_stable_name
@@ -30,6 +33,8 @@ if typing.TYPE_CHECKING:
 
 V = TypeVar("V")
 
+ARROW = "→"
+
 
 class _SingleValuePredicate(_PredicateOps):
     """Base for predicates that test one value; rejects an unusable ``condition`` when the predicate is created."""
@@ -41,7 +46,7 @@ class _SingleValuePredicate(_PredicateOps):
 
 
 @dataclass(frozen=True)
-class ValueIs(_SingleValuePredicate, Generic[EventT, V]):
+class ValueIs(_SingleValuePredicate, Generic[EventT, V]):  # noqa: UP046 - PEP 695 infers invariance (3.13+ dataclass __replace__)
     """Checks whether a value extracted from an event satisfies a condition.
 
     Args:
@@ -80,7 +85,7 @@ class ValueIs(_SingleValuePredicate, Generic[EventT, V]):
 
 
 @dataclass(frozen=True)
-class DidChange(_PredicateOps, Generic[EventT]):
+class DidChange(_PredicateOps, Generic[EventT]):  # noqa: UP046 - PEP 695 infers invariance (3.13+ dataclass __replace__)
     """Predicate that is True when two extracted values differ.
 
     Typical use is an accessor that returns (old_value, new_value).

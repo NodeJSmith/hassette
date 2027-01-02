@@ -6,8 +6,7 @@ import time
 import traceback
 import typing
 from collections.abc import Awaitable, Callable, Coroutine
-from contextvars import Token
-from dataclasses import asdict, fields
+from dataclasses import fields
 from typing import ClassVar
 
 import structlog.contextvars
@@ -16,13 +15,13 @@ from hassette_wire import ExecutionStatus, LogLevel, ScheduleStatus, ScheduleSta
 
 from hassette.bus.error_context import BusErrorContext
 from hassette.commands import ExecuteJob, InvokeHandler
-from hassette.context import CURRENT_EXECUTION_ID, use
+from hassette.context import CURRENT_EXECUTION, CURRENT_EXECUTION_ID, use
 from hassette.core import execution_pipeline, execution_record_builder
 from hassette.core.block_io_guard import MonkeypatchEvent
+from hassette.core.database.queries.repository import DatabaseRepository
 from hassette.core.database.service import DatabaseService
-from hassette.core.database.telemetry.repository import TelemetryRepository
 from hassette.core.database.write_queue import build_queue_unavailable_error
-from hassette.core.execution_context import ExecutionContext, ExecutionMarker
+from hassette.core.execution_context import ExecutionContext, ExecutionMarker, ExecutionTokens
 from hassette.core.execution_pipeline import RetryableBatch, count_flush_timeout_drops
 from hassette.core.execution_record import ExecutionRecord
 from hassette.core.hook_runs import HOOK_RUN
@@ -32,6 +31,7 @@ from hassette.core.registration_ids import RegistrationIds
 from hassette.core.sync_executor import SYNC_WORKER_HANDLE
 from hassette.error_context import ErrorContext
 from hassette.exceptions import DependencyError, HassetteError, WriteQueueUnavailableError
+from hassette.pipeline_counters import PipelineCounter
 from hassette.resources.base import Resource
 from hassette.resources.lifecycle import mark_ready
 from hassette.resources.service import Service
@@ -71,29 +71,14 @@ class CommandExecutor(Service):
     registration_ids: RegistrationIds
     """Ids of listener and job rows, known before their rows are written (loaded in ``on_initialize``)."""
 
-    _write_queue: asyncio.Queue[ExecutionRecord | RetryableBatch]
+    execution_queue: asyncio.Queue[ExecutionRecord | RetryableBatch]
     """Bounded queue of execution records pending DB persistence."""
-
-    _dropped_overflow: int
-    """Count of records dropped because the write queue was full."""
-
-    _dropped_exhausted: int
-    """Count of records dropped because retry_count exceeded the maximum."""
-
-    _dropped_shutdown: int
-    """Count of records dropped during shutdown flush (DB unavailable)."""
-
-    _dropped_filtered: int
-    """Count of framework-tier records filtered before reaching the write queue."""
-
-    _error_handler_failures: int
-    """Count of user-registered error handler invocations that raised an exception or timed out."""
 
     capacity_warn_pacer: WarnPacer
     """Paces the write-queue capacity WARNING, at most one per ``command_executor_capacity_warn_rate_limit_seconds``."""
 
     unowned_warn_pacer: WarnPacer
-    """Paces the empty-app_key completion WARNING, on ``_clock``."""
+    """Paces the empty-app_key completion WARNING, on ``clock``."""
 
     _timeout_warn_timestamps: dict[int, float]
     """Per-entity timeout warning rate limiter.
@@ -103,7 +88,7 @@ class CommandExecutor(Service):
     rate-limit checks.
     """
 
-    _clock: Callable[[], float]
+    clock: Callable[[], float]
     """Clock used by the unowned-warning rate limiter in ``emit_completion_events``.
 
     Defaults to ``time.monotonic``. Tests inject a ``ControlledClock`` here instead of
@@ -119,32 +104,26 @@ class CommandExecutor(Service):
 
     def __init__(self, hassette: "Hassette", *, parent: "Resource | None" = None) -> None:
         super().__init__(hassette, parent=parent)
-        self._write_queue = asyncio.Queue(maxsize=hassette.config.database.telemetry_write_queue_max)
+        self.execution_queue = asyncio.Queue(maxsize=hassette.config.database.execution_queue_max)
         self.registration_ids = RegistrationIds(hassette.pipeline_counters)
-        self._dropped_overflow = 0
-        self._dropped_exhausted = 0
-        self._dropped_shutdown = 0
-        self._dropped_filtered = 0
-        self._error_handler_failures = 0
         self.capacity_warn_pacer = WarnPacer()
         self.unowned_warn_pacer = WarnPacer()
         self._timeout_warn_timestamps = {}
-        self._clock = time.monotonic
-        self.current_execution: ExecutionMarker | None = None
-        """Thread-visible marker of the execution currently on the loop thread, or None when idle.
+        self.clock = time.monotonic
+        self.bound_executions = 0
+        """How many handler and job executions are running.
 
-        Read by the off-loop blocking-IO watchdog (Tier 1) to attribute a loop freeze to the app
-        that caused it. Published via atomic attribute assignment in ``bind_execution_context`` and
-        cleared in ``unbind_execution_context``.
+        The blocking-IO watchdog reads it from its own thread, to report a freeze no app caused only while a handler
+        or job is running, whether or not it was waiting on the loop. Only the event loop changes it.
         """
 
     @property
-    def repository(self) -> TelemetryRepository:
+    def repository(self) -> DatabaseRepository:
         """Repository for all telemetry SQL writes, built on each access from the root's current database service.
 
         Each access returns a new object, so a test double replaces the property rather than patching one result.
         """
-        return TelemetryRepository(self.hassette.database_service)
+        return DatabaseRepository(self.hassette.database_service)
 
     @property
     def config_log_level(self) -> LogLevel:
@@ -169,7 +148,7 @@ class CommandExecutor(Service):
         flush_interval = self.hassette.config.database.max_flush_interval_seconds
 
         while True:
-            get_fut = asyncio.create_task(self._write_queue.get())
+            get_fut = asyncio.create_task(self.execution_queue.get())
             shutdown_fut = asyncio.create_task(self.shutdown_event.wait())
 
             done, pending = await asyncio.wait(
@@ -189,12 +168,11 @@ class CommandExecutor(Service):
                 if get_fut in done and not get_fut.cancelled() and get_fut.exception() is None:
                     result = get_fut.result()
                     try:
-                        self._write_queue.put_nowait(result)
+                        self.execution_queue.put_nowait(result)
                     except asyncio.QueueFull:
-                        self._dropped_overflow += 1
+                        total = execution_pipeline.count_drop(self, PipelineCounter.EXECUTION_WRITE_QUEUE_OVERFLOW)
                         self.logger.error(
-                            "Write queue full during shutdown — dropping 1 record (total dropped: %d)",
-                            self._dropped_overflow,
+                            "Write queue full during shutdown — dropping 1 record (total dropped: %d)", total
                         )
                 await execution_pipeline.flush_queue(self)
                 return
@@ -209,7 +187,7 @@ class CommandExecutor(Service):
                     )
             elif not done:
                 # Timeout — timer fired; drain whatever accumulated without a triggering item
-                if not self._write_queue.empty():
+                if not self.execution_queue.empty():
                     try:
                         await execution_pipeline.drain_and_persist(self)
                     except Exception:  # broad: same as above — log, drop the batch, keep the writer loop alive
@@ -232,38 +210,12 @@ class CommandExecutor(Service):
         left = 0
         while True:
             try:
-                item = self._write_queue.get_nowait()
+                item = self.execution_queue.get_nowait()
             except asyncio.QueueEmpty:
                 break
             left += len(item.records) if isinstance(item, RetryableBatch) else 1
         if left:
             count_flush_timeout_drops(self, left)
-
-    def get_drop_counters(self) -> tuple[int, int, int]:
-        """Return (dropped_overflow, dropped_exhausted, dropped_shutdown) counters.
-
-        Returns:
-            A tuple of counters where:
-            - overflow_count: records dropped because the write queue was full.
-            - exhausted_count: records dropped because max retries were exceeded.
-            - shutdown_count: records dropped during shutdown flush.
-        """
-        return (self._dropped_overflow, self._dropped_exhausted, self._dropped_shutdown)
-
-    def get_filtered_count(self) -> int:
-        """Return the count of framework-tier records filtered before reaching the write queue."""
-        return self._dropped_filtered
-
-    def get_error_handler_failures(self) -> int:
-        """Return the count of user error handler invocations that raised or timed out.
-
-        Incremented each time a user-registered error handler (bus or scheduler)
-        raises an exception or times out during invocation.
-
-        Returns:
-            The cumulative error handler failure count for this session.
-        """
-        return self._error_handler_failures
 
     async def execute(self, cmd: InvokeHandler | ExecuteJob) -> None:
         """Execute a command (handler invocation or scheduled job)."""
@@ -399,47 +351,39 @@ class CommandExecutor(Service):
         """Enqueue a record, dropping and logging if the queue is full. Delegates to execution_pipeline."""
         execution_pipeline.enqueue_record(self, record)
 
-    def bind_execution_context(self, context: ExecutionContext) -> tuple[str, Token[str | None]]:
-        """Set CURRENT_EXECUTION_ID and bind structlog context vars for the duration of an execution."""
+    def bind_execution_context(self, context: ExecutionContext) -> tuple[str, ExecutionTokens]:
+        """Make ``context`` the current execution, for logs, API-write records and blocking-call attribution.
+
+        Returns the new execution's ID and the tokens ``unbind_execution_context`` needs.
+        """
         execution_id = str(uuid_utils.uuid7())
-        token = CURRENT_EXECUTION_ID.set(execution_id)
-        structlog.contextvars.bind_contextvars(**asdict(context))
-        # Capture the owning task identity so a cross-thread reader can confirm this marker
-        # names the task actually frozen on the loop, not a displaced one. This runs inside an
-        # execute_handler/execute_job task in production; guard the no-running-loop case so a
-        # direct synchronous call (tests) does not raise.
-        try:
-            current_task = asyncio.current_task()
-        except RuntimeError:
-            current_task = None
-        # Publish the thread-visible marker last, as a single atomic assignment, so the off-loop
-        # watchdog reads a fully-formed snapshot of the execution now holding the loop thread.
-        self.current_execution = ExecutionMarker(
+        marker = ExecutionMarker(
             app_key=context.app_key,
             instance_name=context.instance_name,
             execution_id=execution_id,
-            started_at=time.monotonic(),
-            task_id=id(current_task) if current_task is not None else None,
             listener_id=context.listener_id,
             job_id=context.job_id,
         )
-        return execution_id, token
+        tokens = ExecutionTokens(
+            execution_id=CURRENT_EXECUTION_ID.set(execution_id), marker=CURRENT_EXECUTION.set(marker)
+        )
+        # Not asdict(), which deep-copies any value that isn't a plain builtin, such as a mock.
+        structlog.contextvars.bind_contextvars(
+            **{field.name: getattr(context, field.name) for field in fields(context)}
+        )
+        self.bound_executions += 1
+        return execution_id, tokens
 
-    def unbind_execution_context(self, token: Token[str | None]) -> None:
-        """Clear the execution marker and reset the ContextVar/structlog binding on exit.
-
-        Paired with ``bind_execution_context``. Clearing the marker first (to ``None`` = idle) is
-        deliberate: the off-loop watchdog reads only ``current_execution``, so a clear-first order
-        means it can never attribute a stale execution once this returns. ``CURRENT_EXECUTION_ID``
-        is thread-local, so its reset order relative to the marker is invisible to other threads.
-        """
-        self.current_execution = None
-        CURRENT_EXECUTION_ID.reset(token)
+    def unbind_execution_context(self, tokens: ExecutionTokens) -> None:
+        """Undo ``bind_execution_context`` when the execution ends."""
+        self.bound_executions -= 1
+        CURRENT_EXECUTION.reset(tokens.marker)
+        CURRENT_EXECUTION_ID.reset(tokens.execution_id)
         structlog.contextvars.unbind_contextvars(*(field.name for field in fields(ExecutionContext)))
 
     async def execute_handler(self, cmd: InvokeHandler) -> None:
         """Execute a listener handler invocation and queue the result record."""
-        execution_id, token = self.bind_execution_context(
+        execution_id, tokens = self.bind_execution_context(
             ExecutionContext(
                 app_key=cmd.listener.identity.app_key,
                 instance_name=cmd.listener.identity.instance_name,
@@ -465,11 +409,11 @@ class CommandExecutor(Service):
                 spawn_name="executor:bus_error_handler",
             )
         finally:
-            self.unbind_execution_context(token)
+            self.unbind_execution_context(tokens)
 
     async def execute_job(self, cmd: ExecuteJob) -> None:
         """Execute a scheduled job and queue the result record."""
-        execution_id, token = self.bind_execution_context(
+        execution_id, tokens = self.bind_execution_context(
             ExecutionContext(
                 app_key=cmd.job.app_key,
                 instance_name=cmd.job.instance_name,
@@ -496,7 +440,7 @@ class CommandExecutor(Service):
                 spawn_name="executor:scheduler_error_handler",
             )
         finally:
-            self.unbind_execution_context(token)
+            self.unbind_execution_context(tokens)
 
     def handle_failed_result(
         self,
@@ -562,7 +506,7 @@ class CommandExecutor(Service):
             async with asyncio.timeout(timeout):
                 await async_handler(ctx)
         except Exception as exc:  # broad: user error-handler code can raise anything; count and report
-            self._error_handler_failures += 1
+            self.hassette.pipeline_counters.increment(PipelineCounter.ERROR_HANDLER_HANDLER_RAISED)
             if isinstance(exc, TimeoutError) and timeout is not None:
                 note = f"error handler timed out after {timeout:.1f}s ({label})"
             else:
@@ -645,7 +589,7 @@ class CommandExecutor(Service):
     async def upsert_app_manifest(self, manifest: "AppManifest") -> int:
         """Upsert an app manifest into the app_manifests table.
 
-        Delegates to ``TelemetryRepository.upsert_app_manifest`` via ``DatabaseService.submit``.
+        Delegates to ``DatabaseRepository.upsert_app_manifest`` via ``DatabaseService.submit``.
         Callers are expected to isolate failures per-manifest (see
         ``AppLifecycleService.persist_manifests``) — this method does not swallow errors itself.
 
@@ -670,7 +614,7 @@ class CommandExecutor(Service):
     ) -> None:
         """Persist a schedule-status transition and the job's timing for a scheduled_jobs row.
 
-        Delegates to ``TelemetryRepository.mark_job_status`` via ``DatabaseService.submit``.
+        Delegates to ``DatabaseRepository.mark_job_status`` via ``DatabaseService.submit``.
 
         Args:
             db_id: The ``id`` of the ``scheduled_jobs`` row to update.
@@ -687,7 +631,7 @@ class CommandExecutor(Service):
     async def clear_stale_job_timing(self, live_job_ids: list[int]) -> None:
         """Clear the timing columns of every scheduled_jobs row not registered this session.
 
-        Delegates to ``TelemetryRepository.clear_stale_job_timing`` via ``DatabaseService.submit``.
+        Delegates to ``DatabaseRepository.clear_stale_job_timing`` via ``DatabaseService.submit``.
 
         Args:
             live_job_ids: ``id`` of every job registered this session. Empty clears every row.
@@ -705,7 +649,7 @@ class CommandExecutor(Service):
         """Reconcile listener and job registrations for an app after initialization.
 
         Retires every non-live listener, and deletes or retires non-live jobs by whether they
-        have execution history. Delegates to ``TelemetryRepository.reconcile_registrations``
+        have execution history. Delegates to ``DatabaseRepository.reconcile_registrations``
         via ``DatabaseService.submit``.
 
         Callers must wait for the database before collecting the live IDs. Nothing here may yield to the event
@@ -783,9 +727,12 @@ class CommandExecutor(Service):
         # raised exception would crash the caller. The detection path is observational, so a
         # not-yet-ready queue drops the row instead of propagating.
         try:
-            self.hassette.database_service.enqueue(self.repository.insert_blocking_event(blocking_event))
+            queued = self.hassette.database_service.enqueue(self.repository.insert_blocking_event(blocking_event))
         except WriteQueueUnavailableError:
+            queued = False
             self.logger.debug("Database service not ready — dropping blocking-event row")
+        if not queued:
+            self.hassette.pipeline_counters.increment(PipelineCounter.BLOCKING_EVENT_WRITE_DROPPED)
 
 
 def job_owner_bucket(cmd: ExecuteJob, *, fallback: TaskBucket) -> TaskBucket:

@@ -11,9 +11,10 @@ import pytest
 
 from hassette.const.misc import SECONDS_PER_DAY
 from hassette.core.database import retention as database_retention
-from hassette.core.database.retention_targets import _RETENTION_TABLES, RetentionTarget  # pyright: ignore[reportPrivateUsage]
+from hassette.core.database.retention_targets import RETENTION_TABLES, RetentionTarget
 from hassette.core.database.service import DatabaseService
 from hassette.logging_ import LogPersistenceHandler
+from hassette.pipeline_counters import PipelineCounter, PipelineCounters
 from tests.support.log_factories import make_log_record
 
 from ._fixtures_retention import (
@@ -71,15 +72,17 @@ class TestRetentionCleanup:
         async def record_visit(
             target: RetentionTarget, _now: float, _config: Any
         ) -> database_retention.TargetDeleteResult:
-            visited.append(target.failsafe_label)
+            visited.append(target.label)
             return database_retention.TargetDeleteResult(0)
 
-        monkeypatch.setattr(database_retention, "_RETENTION_TABLES", list(reversed(_RETENTION_TABLES)))
+        monkeypatch.setattr(database_retention, "RETENTION_TABLES", list(reversed(RETENTION_TABLES)))
         monkeypatch.setattr(retention_service, "_delete_target_batched", record_visit)
 
         await retention_service._do_run_retention_cleanup()  # pyright: ignore[reportPrivateUsage]
 
-        assert visited == [t.failsafe_label for t in sorted(_RETENTION_TABLES, key=lambda t: t.priority)]
+        priorities = {t.label: t.priority for t in RETENTION_TABLES}
+        assert sorted(visited) == sorted(priorities)
+        assert [priorities[label] for label in visited] == sorted(priorities.values())
         assert visited[0] == "debug log records"
 
     async def test_retention_ages_out_debug_lines_on_log_retention_days(
@@ -218,7 +221,7 @@ class TestRetentionCleanup:
         retention_service: DatabaseService,
         monkeypatch: pytest.MonkeyPatch,
     ) -> None:
-        """Parent-guard deletes run only when every _RETENTION_TABLES target succeeded; a run resets the skip streak."""
+        """Parent-guard deletes run only when every RETENTION_TABLES target succeeded; a run resets the skip streak."""
         old_retired = time.time() - (10 * SECONDS_PER_DAY)
 
         async def insert_retired_listener(name: str) -> int:
@@ -259,7 +262,7 @@ class TestRetentionCleanup:
         back, logged individually, and also folded into the aggregate "Retention cleanup
         summary" line — not left visible only in its own separate log line.
 
-        Regression test: every _RETENTION_TABLES target succeeds this cycle (no rows to touch),
+        Regression test: every RETENTION_TABLES target succeeds this cycle (no rows to touch),
         so the parent-guard actually runs; only its own DELETE is made to fail.
         """
         monkeypatch.setattr(db, "execute", make_failing_execute(db, "DELETE FROM listeners"))
@@ -443,7 +446,7 @@ class TestRetentionCleanup:
         every batch happened to run full-sized.
 
         Regression test: the batched-delete ``for``/``else`` previously declared
-        ``exhausted = True`` whenever the loop ran out of iterations without an early
+        ``capped = True`` whenever the loop ran out of iterations without an early
         ``break``, even when the final full batch deleted the very last matching row. That
         falsely skipped parent-guard cleanup and warned about a backlog that no longer exists.
         """
@@ -531,16 +534,16 @@ class TestRuntimeQueryServiceWiring:
         """LogPersistenceHandler stores db_service and loop at construction."""
         mock_db_service = MagicMock()
         loop = asyncio.get_running_loop()
-        handler = LogPersistenceHandler(mock_db_service, loop)
+        handler = LogPersistenceHandler(mock_db_service, loop, PipelineCounters())
         assert handler._db_service is mock_db_service  # pyright: ignore[reportPrivateUsage]
         assert handler._loop is loop  # pyright: ignore[reportPrivateUsage]
 
     async def test_persistence_handler_db_write_queue_drops_starts_at_zero(self) -> None:
-        """LogPersistenceHandler.db_write_queue_drops starts at 0 after construction."""
+        """A new LogPersistenceHandler has counted no drops."""
         mock_db_service = MagicMock()
         loop = asyncio.get_running_loop()
-        handler = LogPersistenceHandler(mock_db_service, loop)
-        assert handler.db_write_queue_drops == 0
+        handler = LogPersistenceHandler(mock_db_service, loop, PipelineCounters())
+        assert handler.counters.get(PipelineCounter.LOG_DB_WRITE_QUEUE_OVERFLOW) == 0
 
     async def test_persistence_handler_enqueues_records_on_flush(self) -> None:
         """Records are enqueued to db_service when flushed."""
@@ -548,7 +551,7 @@ class TestRuntimeQueryServiceWiring:
         mock_db_service.enqueue = MagicMock(return_value=True)
         mock_db_service.insert_log_records = MagicMock(return_value=MagicMock())
         loop = asyncio.get_running_loop()
-        handler = LogPersistenceHandler(mock_db_service, loop)
+        handler = LogPersistenceHandler(mock_db_service, loop, PipelineCounters())
 
         record = make_log_record(lineno=1, msg="test message")
         # Stamp required attributes

@@ -11,13 +11,17 @@ export type WsServerMessage =
   | ServiceStatusWsMessage
   | ExecutionCompletedWsMessage
   | AppsChangedWsMessage
-  | EntityStateChangedWsMessage;
+  | EntityStateChangedWsMessage
+  | ConfigReadWsMessage;
 /**
  * Enumeration for resource status.
  */
 export type ResourceStatus = "not_started" | "starting" | "running" | "stopping" | "stopped" | "failed" | "crashed";
 /**
- * The app's rollup status after this change, equal to the ``AppSummary.status`` read at ``status_revision``.
+ * An app's overall lifecycle status across its instances (distinct from the per-instance ``ResourceStatus``).
+ *
+ * Members are listed in rollup order: the first that applies is the app's status. Only tracked instances count;
+ * a configured instance that isn't tracked (shown as ``stopped``) never does.
  */
 export type AppStatus =
   "disabled" | "blocked" | "degraded" | "failed" | "starting" | "stopping" | "running" | "stopped";
@@ -55,6 +59,9 @@ export interface AppStatusChangedData {
    * server process.
    */
   boot_id: string;
+  /**
+   * The app's rollup status after this change, equal to the ``AppSummary.status`` read at ``status_revision``.
+   */
   app_status: AppStatus;
   previous_status?: ResourceStatus | null;
   class_name?: string | null;
@@ -113,6 +120,12 @@ export interface ConnectedWsMessage {
  */
 export interface ConnectedData {
   uptime_seconds: number;
+  /**
+   * When Hassette last started (Unix epoch seconds), equal to the restart's time in the recorded history.
+   *
+   * ``None`` before that's recorded, and from a server released before this field existed.
+   */
+  started_at?: number | null;
   entity_count: number;
   /**
    * Number of app instances currently tracked (starting, running, or failed), not the number of configured apps.
@@ -207,7 +220,9 @@ export interface AppsChangedWsMessage {
  * signal, not a diff. Clients should treat receipt as "app status may be
  * stale, refetch" rather than inspect the payload.
  */
-export type AppsChangedData = Record<string, never>;
+export interface AppsChangedData {
+  [k: string]: never;
+}
 /**
  * Envelope for ``EntityStateChangedData``.
  */
@@ -235,10 +250,17 @@ export interface EntityStateChangedData {
   entity_revision: number;
   app_key: string;
   instance_name: string;
+  /**
+   * The entity's full description and new state, as the listing reports it.
+   */
   entity: DeclaredEntity;
 }
 /**
- * The entity's full description and new state, as the listing reports it.
+ * A Home Assistant button, switch, sensor or binary sensor an app instance declares through ``self.integration``.
+ *
+ * Nested in ``AppInstance.entities`` on ``GET /api/apps``. Every platform shares one flat shape so a client
+ * that meets a platform it doesn't know can skip that entity and keep the rest: ``unit``, ``state_class`` and
+ * ``options`` are set for a sensor only, ``device_class`` for a sensor or binary sensor.
  */
 export interface DeclaredEntity {
   /**
@@ -301,6 +323,23 @@ export interface DeclaredEntity {
    * the mark they last had, so check ``AppInstance.status`` too.
    */
   available?: boolean;
+}
+/**
+ * Envelope for ``ConfigReadData``.
+ */
+export interface ConfigReadWsMessage {
+  type: "config_read";
+  data: ConfigReadData;
+  timestamp: number;
+}
+/**
+ * Payload for a config re-read, sent whether it was applied or rejected.
+ *
+ * Carries no fields: it is a signal to refetch what is shown about the config, including
+ * ``SystemStatusResponse.config_reload_error``.
+ */
+export interface ConfigReadData {
+  [k: string]: never;
 }
 
 // ExecutionStatus is also defined in generated-types.ts (from OpenAPI).

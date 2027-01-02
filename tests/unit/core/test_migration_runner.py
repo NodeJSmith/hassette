@@ -380,3 +380,23 @@ def test_listeners_natural_key_unique_index(tmp_path: Path) -> None:
     # Must NOT include handler_method or coalesce in the key
     assert "handler_method" not in index_sql
     assert "coalesce" not in index_sql
+
+
+def test_migration_033_backfills_target_rows_from_recorded_writes(tmp_path: Path) -> None:
+    """Writes recorded before 033 are found by target afterwards."""
+    db_path = tmp_path / "test.db"
+    run_migrations(db_path, target=32)
+    with sqlite_conn(db_path) as conn:
+        for write_id, target in (("a", '{"entity_id":["light.a","light.a"],"area_id":["porch"]}'), ("b", None)):
+            conn.execute(
+                "INSERT INTO api_writes (write_id, app_key, instance_name, kind, target, outcome, sent_ts) "
+                "VALUES (?, 'app', 'main', 'call_service', ?, 'success', 5.0)",
+                (write_id, target),
+            )
+        conn.commit()
+
+    run_migrations(db_path)
+
+    with sqlite_conn(db_path) as conn:
+        rows = conn.execute("SELECT target_kind, target_id, sent_ts FROM api_write_targets ORDER BY 1").fetchall()
+    assert [tuple(row) for row in rows] == [("area", "porch", 5.0), ("entity", "light.a", 5.0)]

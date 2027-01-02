@@ -20,9 +20,10 @@ from hassette.config.models import (
 )
 from hassette.conversion import STATE_REGISTRY, TYPE_REGISTRY, StateRegistry, TypeRegistry, validate_registries
 from hassette.exceptions import FatalError
+from hassette.pipeline_counters import PipelineCounters
 from hassette.resources.base import Resource
 from hassette.resources.failure_report import FailureSinkT, deliver_failure, describe_exception
-from hassette.resources.lifecycle import create_lifecycle_task, handle_stop, mark_not_ready, start
+from hassette.resources.lifecycle import create_lifecycle_task, handle_stop, is_top_level, mark_not_ready, start
 from hassette.resources.operations import shutdown_batch
 from hassette.resources.shutdown_deadline import deadline_in, elapsed_since, tighten_shutdown_deadline
 from hassette.resources.shutdown_outcome import ShutdownOutcome, incomplete_outcome, merge_outcomes
@@ -48,16 +49,16 @@ from .block_io_guard import install as install_block_io_guard
 from .block_io_guard import uninstall as uninstall_block_io_guard
 from .bus_service import BusService
 from .command_executor import CommandExecutor
+from .database.queries.lifecycle_rows import record_service_change
+from .database.queries.query_service import DatabaseQueryService
 from .database.service import DatabaseService
 from .database.session_manager import SessionManager
-from .database.telemetry.query_service import TelemetryQueryService
 from .event_stream_service import ChannelState, EventStreamService
 from .file_watcher import FileWatcherService
 from .hassette_accessors import HassetteAccessorsMixin
 from .integration_service import IntegrationService
 from .logging_service import LoggingService
 from .loop_watchdog import LoopWatchdog
-from .pipeline_counters import PipelineCounters
 from .runtime_query_service import RuntimeQueryService
 from .scheduler_service import SchedulerService
 from .service_failure import route_service_failure
@@ -65,7 +66,6 @@ from .state_proxy import StateProxy
 from .sync_executor import SyncExecutor
 from .sync_executor_service import SyncExecutorService
 from .web_api_service import WebApiService
-from .web_ui_watcher import WebUiWatcherService
 from .websocket.service import WebsocketService
 
 if typing.TYPE_CHECKING:
@@ -73,9 +73,6 @@ if typing.TYPE_CHECKING:
 
     from hassette.events import AnyEvent
     from hassette.resources.service import Service
-
-NO_DROP_COUNTERS = (0, 0, 0)
-"""The session's drop counters (overflow, exhausted, shutdown) when reading them from the command executor raises."""
 
 
 class Hassette(HassetteAccessorsMixin, Resource):
@@ -141,6 +138,9 @@ class Hassette(HassetteAccessorsMixin, Resource):
         self.failure_sink: FailureSinkT | None = None
         """Receives each failure ``report_failure()`` reports. One slot: the test harness passes its sink in."""
 
+        self._failed_services: set[str] = set()
+        """Class names of the root's services that failed and haven't run since, for ``record_service_status``."""
+
         # Set by escalate_service_failure() or a startup failure; run_forever() then raises FatalError after teardown.
         self._fatal_shutdown_reason: str | None = None
 
@@ -159,13 +159,12 @@ class Hassette(HassetteAccessorsMixin, Resource):
         self._session_manager = self._build_session_manager()
         self._websocket_service = self._build_websocket_service()
         self._file_watcher = self._build_file_watcher()
-        self._web_ui_watcher = self._build_web_ui_watcher()
         self._api_service = self._build_api_resource()
         self._state_proxy = self._build_state_proxy()
         self._app_bootstrap_coordinator = self.add_child(AppBootstrapCoordinator)
         self._app_handler = self.add_child(AppHandler)
         self._runtime_query_service = self.add_child(RuntimeQueryService)
-        self._telemetry_query_service = self._build_telemetry_query_service()
+        self._database_query_service = self._build_database_query_service()
         self._web_api_service = self._build_web_api_service()
         self._bus = self.add_child(Bus)
         self._scheduler = self.add_child(Scheduler)
@@ -224,17 +223,14 @@ class Hassette(HassetteAccessorsMixin, Resource):
     def _build_file_watcher(self) -> FileWatcherService:
         return self.add_child(FileWatcherService)
 
-    def _build_web_ui_watcher(self) -> WebUiWatcherService:
-        return self.add_child(WebUiWatcherService)
-
     def _build_api_resource(self) -> ApiResource:
         return self.add_child(ApiResource)
 
     def _build_state_proxy(self) -> StateProxy:
         return self.add_child(StateProxy)
 
-    def _build_telemetry_query_service(self) -> TelemetryQueryService:
-        return self.add_child(TelemetryQueryService)
+    def _build_database_query_service(self) -> DatabaseQueryService:
+        return self.add_child(DatabaseQueryService)
 
     def _build_web_api_service(self) -> WebApiService:
         return self.add_child(WebApiService)
@@ -330,7 +326,7 @@ class Hassette(HassetteAccessorsMixin, Resource):
         loop_thread_id = threading.get_ident()
 
         # Install Tier 1 loop-responsiveness watchdog after the loop thread id is captured.
-        # Gated on watchdog_enabled (default True); the executor provides marker attribution.
+        # Gated on watchdog_enabled (default True); the executor says whether a stall no app caused is recorded.
         if self.config.blocking_io.watchdog_enabled:
             loop = self.loop
             self._loop_watchdog = LoopWatchdog(
@@ -423,10 +419,8 @@ class Hassette(HassetteAccessorsMixin, Resource):
         try:
             await self.session_manager.mark_orphaned_sessions()
             await self.session_manager.create_session()
-            # Before any later wave, because it would delete the row of a once listener registered since startup.
-            await self.session_manager.cleanup_stale_once_listeners()
         except Exception:
-            self.logger.exception("Failed to initialize session tracking or clean up stale once listeners")
+            self.logger.exception("Failed to initialize session tracking")
             await self._fail_startup("startup failure: session tracking initialization failed")
             return False
         self.ready_event.set()
@@ -530,6 +524,24 @@ class Hassette(HassetteAccessorsMixin, Resource):
         ``hassette.resources.failure_report``).
         """
         deliver_failure(self, owner, exc, note=note)
+
+    def record_service_status(self, resource: Resource) -> None:
+        """Record one of this root's own services failing, or running again after it did. Never raises.
+
+        Only direct children count, the services ``GET /api/health`` lists. A first start, and every change of an
+        app or a service's own children, records nothing.
+        """
+        if not is_top_level(resource):
+            return
+        name = resource.class_name
+        status = resource.status
+        if status in (ResourceStatus.FAILED, ResourceStatus.CRASHED):
+            self._failed_services.add(name)
+        elif name in self._failed_services:
+            self._failed_services.discard(name)
+        else:
+            return
+        record_service_change(self, name, resource._previous_status, status, resource.status_error)
 
     def report_service_failure(self, service: "Service", exc: BaseException) -> None:
         """Route a post-handoff service failure, never awaiting (spec 134 D8); the seam harnesses replace."""
@@ -687,15 +699,10 @@ class Hassette(HassetteAccessorsMixin, Resource):
         Capped at ``SESSION_FINALIZE_TIMEOUT_SECONDS``, the finalize's share of the foundation budget. A
         failure or timeout is logged, never raised.
         """
-        try:
-            counters = self._command_executor.get_drop_counters()
-        except Exception:
-            self.logger.exception("Reading drop counters failed; finalizing the session with zeros")
-            counters = NO_DROP_COUNTERS
         # A raise or a hang here must not cost the drain, close and join that follow it.
         try:
             async with asyncio.timeout(SESSION_FINALIZE_TIMEOUT_SECONDS):
-                await self._session_manager.finalize_session(drop_counters=counters)
+                await self._session_manager.finalize_session()
         except Exception:
             self.logger.exception("Session finalize failed during shutdown")
 

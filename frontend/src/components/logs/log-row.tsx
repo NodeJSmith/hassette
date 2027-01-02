@@ -1,0 +1,137 @@
+import { Link } from "wouter";
+
+import type { LogEntry } from "@/api/endpoints";
+import { Dot } from "@/components/new-look/dot";
+import { LogsAroundLink } from "@/components/new-look/logs-around-link";
+import { RowToggle } from "@/components/new-look/row-toggle";
+import { TEXT_LINK_CLASS } from "@/components/new-look/text-link";
+import { Traceback } from "@/components/new-look/traceback";
+import { useCopy } from "@/hooks/use-copy";
+import { cn } from "@/lib/utils";
+import { logEntryExecutionHref } from "@/utils/app-routes";
+import { clockTimeSeconds, dayLabel } from "@/utils/day-time";
+import { LOG_LEVELS } from "@/utils/log-levels";
+
+import { functionRole, lineText } from "./logs-model";
+
+interface LogRowProps {
+  entry: LogEntry;
+  /** The app's name, or "Hassette". */
+  appName: string;
+  /** Which instance wrote it, when that needs saying. */
+  instance: string | null;
+  /** Shows the function in place of the app, where one app is picked or a heading already names it. */
+  byFunction: boolean;
+  /** Says which day beside the time, under a heading that mixes days. */
+  withDay: boolean;
+  /** A line of the moment being looked at. */
+  marked: boolean;
+  open: boolean;
+  onToggle: () => void;
+  nowMs: number;
+}
+
+/** Sets what goes under a line in from its time, as the mock-up does. */
+export const LINE_INDENT_CLASS = "ps-[166px] max-mobile:ps-[26px]";
+
+export function LogRow({ entry, appName, instance, byFunction, withDay, marked, open, onToggle, nowMs }: LogRowProps) {
+  const fn = functionRole(entry);
+  const day = dayLabel(entry.timestamp, nowMs);
+  const level = LOG_LEVELS[entry.level];
+
+  return (
+    <div
+      className={cn("border-t border-[var(--look-line)] first:border-t-0", marked && "bg-[var(--look-accent-bg)]")}
+      data-testid="log-line"
+      data-marked={marked || undefined}
+    >
+      <RowToggle
+        open={open}
+        onToggle={onToggle}
+        className="grid cursor-pointer grid-cols-[112px_10px_168px_minmax(0,1fr)] gap-x-3.5 px-2 py-[7px] hover:bg-[var(--look-hover)] max-mobile:grid-cols-[10px_auto_minmax(0,1fr)] max-mobile:gap-x-2"
+      >
+        <span className="text-end text-[15px] leading-6 whitespace-nowrap text-[var(--look-ink-dim)] max-mobile:col-start-2 max-mobile:row-start-1 max-mobile:text-start">
+          {withDay && day !== "Today" && <span className="block max-mobile:me-1.5 max-mobile:inline">{day}</span>}
+          {clockTimeSeconds(entry.timestamp)}
+        </span>
+        <Dot tone={level.dot} className="mt-[7px] max-mobile:col-start-1 max-mobile:row-start-1" />
+        <span className="min-w-0 text-[var(--look-ink-dim)] max-mobile:text-[15px] max-mobile:font-semibold">
+          {/* No tint: the whole column is names from code. */}
+          {byFunction ? fn && <code className="!bg-transparent !p-0 !text-inherit">{fn.name}</code> : appName}
+          {instance && (
+            <span className="block text-sm font-normal max-mobile:ms-1.5 max-mobile:inline" data-testid="log-instance">
+              {instance}
+            </span>
+          )}
+        </span>
+        <span
+          className={cn(
+            "min-w-0 max-mobile:col-start-2 max-mobile:col-end-[-1]",
+            entry.level === "DEBUG" && "text-[var(--look-ink-dim)]",
+          )}
+        >
+          {/* Info is nearly every line, so only the others are named. */}
+          {entry.level !== "INFO" && <b className={cn("font-semibold", level.textClass)}>{level.word} </b>}
+          {entry.message}
+        </span>
+      </RowToggle>
+      {open && <LogDetail entry={entry} appName={appName} marked={marked} />}
+    </div>
+  );
+}
+
+/** What an opened line adds: its call stack and traceback, where it was written, and where to go from it. */
+function LogDetail({ entry, appName, marked }: { entry: LogEntry; appName: string; marked: boolean }) {
+  const fn = functionRole(entry);
+  const runHref = logEntryExecutionHref(entry);
+  // A line stored before file names were saved is located by its logger.
+  const origin = entry.file_name || entry.logger_name;
+  const source = entry.lineno ? `${origin}:${entry.lineno}` : origin;
+
+  return (
+    <div className={cn("pe-2 pt-0.5 pb-4 text-[15px]", LINE_INDENT_CLASS)} data-testid="log-line-detail">
+      {entry.stack && <Traceback text={entry.stack} className="mb-2.5" />}
+      {entry.exc_info && <Traceback text={entry.exc_info} className="mb-2.5" />}
+      <p className="m-0 flex flex-wrap items-center gap-x-[18px] gap-y-1">
+        {fn && (
+          <span>
+            <span className="text-[var(--look-ink-dim)]">{fn.role}</span> <code>{fn.name}</code>
+          </span>
+        )}
+        <span className="text-[var(--look-ink-dim)]">
+          <code>{source}</code>
+        </span>
+        {entry.file_name && (
+          <span>
+            <span className="text-[var(--look-ink-dim)]">Logger</span> <code>{entry.logger_name}</code>
+          </span>
+        )}
+      </p>
+      <p className="mt-1.5 mb-0 flex flex-wrap items-center gap-x-[18px] gap-y-1">
+        {runHref && (
+          <Link href={runHref} className={TEXT_LINK_CLASS}>
+            Open this run
+          </Link>
+        )}
+        {!marked && (
+          // Outside a run there's nothing else to mark, so the line itself is.
+          <LogsAroundLink
+            at={entry.timestamp}
+            executionId={entry.execution_id}
+            lineId={entry.execution_id ? null : entry.id}
+          />
+        )}
+        <CopyLine text={lineText(entry, appName)} />
+      </p>
+    </div>
+  );
+}
+
+function CopyLine({ text }: { text: string }) {
+  const { copied, copy } = useCopy(text);
+  return (
+    <button type="button" className={TEXT_LINK_CLASS} onClick={() => void copy()}>
+      {copied ? "Copied" : "Copy"}
+    </button>
+  );
+}

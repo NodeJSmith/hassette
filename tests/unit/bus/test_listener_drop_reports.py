@@ -366,7 +366,12 @@ class TestHoldCancelledThroughBusService:
 
         svc._executor.execute = make_mock_invoking_executor().execute
         listener = create_listener(
-            topic=TOPIC, entity_id=ENTITY_ID, duration=60.0, where=P.StateTo("on"), hold_predicate=P.StateTo("on")
+            topic=TOPIC,
+            entity_id=ENTITY_ID,
+            duration=60.0,
+            where=P.StateTo("on"),
+            hold_predicate=P.StateTo("on"),
+            name="held_listener",
         )
         assert listener.entity_watch is not None
         svc.add_listener(listener, svc.build_registration(listener))

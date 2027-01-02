@@ -66,21 +66,21 @@ Console and compact lines name what each line is about in one bracketed column b
 - `@41c09e7b` is the end of the execution ID of the handler or job run that wrote the line. Every line from one run carries the same ID.
 - A line about no app shows its logger name, without the `hassette.` prefix.
 
-Console lines carry nothing else. App key, listener and job IDs, and the full execution ID are in JSON output and in the telemetry database.
+Console lines carry nothing else. App key, listener and job IDs, and the full execution ID are in JSON output and in Hassette's database.
 
 A JSON line logged with `stack_info=True` carries the call stack under `stack`. A JSON line logged with an exception carries the formatted traceback under `exception`. Both keys work the same for `logging` loggers (such as `self.logger`) and structlog loggers.
 
-Every line that reaches Hassette's logging pipeline is stored in the [telemetry database](../core-concepts/database-telemetry.md), at whatever level it was emitted. That database is what `hassette log` and the web UI's log view read. The pipeline covers the `hassette.*` loggers and the loggers in [`extra_loggers`](#attaching-loggers-outside-the-hassette-tree). Storage has no level floor of its own: a logger's level decides what it writes, and everything it writes is stored. A per-service field, an app's `log_level` or `framework_log_level`, a [runtime change](#runtime-log-level-changes), or [debug capture](#debug-capture-for-one-app) at `DEBUG` stores that logger's `DEBUG` lines too.
+Every line that reaches Hassette's logging pipeline is stored in the [database](../core-concepts/database.md), at whatever level it was emitted. That database is what `hassette log` and the web UI's log view read. The pipeline covers the `hassette.*` loggers and the loggers in [`extra_loggers`](#attaching-loggers-outside-the-hassette-tree). Storage has no level floor of its own: a logger's level decides what it writes, and everything it writes is stored. A per-service field, an app's `log_level` or `framework_log_level`, a [runtime change](#runtime-log-level-changes), or [debug capture](#debug-capture-for-one-app) at `DEBUG` stores that logger's `DEBUG` lines too.
 
 A third-party logger in `extra_loggers` follows the global `log_level`. At `DEBUG`, its lines are stored as well, and a library's debug lines can carry request URLs and parameters.
 
-`log_retention_days` (default 30) sets how long persisted records live before the hourly retention pass deletes them. It must be ≤ `retention_days` under `[hassette.database]` (see [Database & Telemetry](../core-concepts/database-telemetry.md)). Persisted `DEBUG` lines can go sooner: when the database grows past `max_size_mb` (also on that page), they're the first thing the size limit deletes.
+`log_retention_days` (default 30) sets how long persisted records live before the hourly retention pass deletes them. It must be ≤ `retention_days` under `[hassette.database]` (see [Database](../core-concepts/database.md)). Persisted `DEBUG` lines can go sooner: when the database grows past `max_size_mb` (also on that page), they're the first thing the size limit deletes.
 
 `log_queue_max` (default 2000) caps how many records can wait for persistence at once. When the queue is full, new records are dropped rather than blocking the app. A burst of `DEBUG` lines can fill it and crowd out other records; [Dropped Log Records](#dropped-log-records) shows where. Raise it only if sustained `DEBUG` logging reports drops.
 
 ## Attaching Loggers Outside the `hassette.` Tree
 
-Python loggers nest by name — `hassette.scheduler` sits under `hassette`, and Hassette's pipeline only wires up that `hassette.*` tree, plus `py.warnings`. A logger created elsewhere — `logging.getLogger("my_app.notify")` in an app's own module, or a third-party library's own logger — inherits Python's default `WARNING` threshold and prints unformatted to stderr instead. Its `INFO` calls never fire, and even its `WARNING`/`ERROR` calls skip console formatting and the telemetry database.
+Python loggers nest by name — `hassette.scheduler` sits under `hassette`, and Hassette's pipeline only wires up that `hassette.*` tree, plus `py.warnings`. A logger created elsewhere — `logging.getLogger("my_app.notify")` in an app's own module, or a third-party library's own logger — inherits Python's default `WARNING` threshold and prints unformatted to stderr instead. Its `INFO` calls never fire, and even its `WARNING`/`ERROR` calls skip console formatting and the database.
 
 `extra_loggers` attaches additional logger names to the exact same pipeline as `hassette` — same handlers, same level, same formatter:
 
@@ -92,7 +92,7 @@ No renaming required. A logger named in `extra_loggers` keeps its own name in ev
 
 ## Dropped Log Records
 
-Log records pass through two bounded queues on their way to the database, and each drops records independently when it fills. The Diagnostics page reports them separately, as does `GET /api/health`:
+Log records pass through two bounded queues on their way to the database, and each drops records independently when it fills. The [Diagnostics page](../web-ui/diagnostics.md#details) counts them under Logs, and `GET /api/health` reports them as two fields:
 
 | Counter | Field | Raise this |
 |---------|-------|------------|
@@ -123,7 +123,7 @@ An app's `log_level` covers the lines its own code writes: `self.logger` and any
 | Task spawning and cleanup | the app's `TaskBucket` | `logging.task_bucket` |
 | Its declared entities | the app's `Integration` child | `logging.app_handler` |
 
-These lines still carry the app's name and instance, so the app's own log view and `hassette log --app <key>` show them. They are marked `framework`, not `app`. Below ERROR, the web UI hides them until **all framework lines** is on, and `hassette log` hides them until `--author all` is passed. `--author app` leaves them out entirely.
+These lines still carry the app's name and instance, so the app's own log view and `hassette log --app <key>` show them. They are marked `framework`, not `app`. Below WARNING, the web UI hides them [until asked for](log-identity.md#what-log-views-show-by-default), and `hassette log` hides them until `--author all` is passed. `--author app` leaves them out entirely.
 
 [Where an App's Logs Go](log-identity.md) explains how each line's author, subject and execution are set, and how to tell Hassette's problems from an app's.
 
@@ -139,9 +139,6 @@ With `framework_log_level` unset, those loggers follow the `logging.*` fields in
 
 Shared services, such as the command executor that runs handlers and jobs, also write lines about apps. Their loggers serve every app, so `framework_log_level` doesn't reach them. Their warnings and errors about an app still show at default levels; raise their own `logging.*` field (`logging.command_executor`) for their debug detail.
 
-!!! note "Upgrading from 0.59 or earlier"
-    Lifecycle lines about an app used to be written on the app's own logger, so they followed the app's `log_level` and were marked `app`. They now follow the app's `framework_log_level`, else `logging.app_handler`, and are marked `framework`. An app at `DEBUG` no longer shows Hassette's lifecycle detail unless its `framework_log_level` is also `DEBUG`. An app at `ERROR` now shows lifecycle warnings, such as cleanup timeouts, at the default `app_handler` level.
-
 ## Debug Capture for One App
 
 Debug capture puts one app at `DEBUG` on a running Hassette, with no restart and no config edit. `hassette app debug <key> on` sets the app's own logger and every framework logger it owns (the table in [Per-App Log Levels](#per-app-log-levels)) to `DEBUG`:
@@ -152,7 +149,7 @@ Debug capture puts one app at `DEBUG` on a running Hassette, with no restart and
 
 The captured lines are stored like any others, so `hassette log --app presence --author all` and the app's log view show them. An app-wide `on` captures every configured instance; `--instance` narrows it to one. An app-wide `off` ends capture for every instance.
 
-Capture lives in memory. It survives reloads and ends at `off` or a Hassette restart. `off` returns each logger to its configured level, replacing any [runtime change](#runtime-log-level-changes) made to the app's loggers.
+Capture lives in memory. It survives reloads, and ends at `off`, a Hassette restart, or a config change that disables or removes the app or instance. `off` returns each logger to its configured level, replacing any [runtime change](#runtime-log-level-changes) made to the app's loggers.
 
 Capture also works on an instance that isn't running; its levels apply when it starts. An instance added to the app's config while capture is on isn't captured until `on` runs again. A captured name removed from the config loses its capture at the app's next start.
 
@@ -172,7 +169,7 @@ The API accepts the same request: `PUT /api/apps/{key}/debug`, or `PUT /api/apps
 --8<-- "pages/operating/snippets/set_log_level.sh"
 ```
 
-`8126` is the default `port` under `[hassette.web_api]`. For a container, use the host port the container publishes. For a remote instance, use that server's address. The snippet reads the web API token from a `HASSETTE_TOKEN` shell variable you set first. [Enabling and Accessing](../web-ui/index.md#enabling-and-accessing) on the Web UI page covers where that token comes from and which requests don't need one.
+`8126` is the default `port` under `[hassette.web_api]`. For a container, use the host port the container publishes. For a remote instance, use that server's address. The snippet reads an [API token](../web-ui/sign-in.md#api-tokens) from a `HASSETTE_TOKEN` shell variable you set first.
 
 The response reports the logger's new effective level: `{"logger": "hassette.SchedulerService", "effective_level": "DEBUG"}`. Unknown levels and empty logger names return `422` with code `validation_failed` (see [API Error Responses](../web-ui/api-errors.md)).
 
@@ -186,11 +183,11 @@ A `[hassette.logging]` field can set the level of several loggers. Each Hassette
 |-------|---------|
 | `database_service` | `hassette.DatabaseService`, `hassette.SessionManager` |
 | `bus_service` | `hassette.BusService`, `hassette.EventStreamService`, `hassette.Bus` |
-| `scheduler_service` | `hassette.SchedulerService`, `hassette.SchedulerService._ScheduledJobQueue`, `hassette.Scheduler` |
+| `scheduler_service` | `hassette.SchedulerService`, `hassette.SchedulerService.ScheduledJobQueue`, `hassette.Scheduler` |
 | `app_handler` | `hassette.AppHandler`, `hassette.AppHandler.AppLifecycleService`, `hassette.AppBootstrapCoordinator`, `hassette.IntegrationService` |
-| `web_api` | `hassette.WebApiService`, `hassette.RuntimeQueryService`, `hassette.TelemetryQueryService` |
+| `web_api` | `hassette.WebApiService`, `hassette.RuntimeQueryService`, `hassette.DatabaseQueryService` |
 | `websocket` | `hassette.WebsocketService` |
-| `file_watcher` | `hassette.FileWatcherService`, `hassette.WebUiWatcherService` |
+| `file_watcher` | `hassette.FileWatcherService` |
 | `command_executor` | `hassette.CommandExecutor` |
 | `state_proxy` | `hassette.StateProxy`, `hassette.StateManager` |
 | `api` | `hassette.ApiResource`, `hassette.Api`, `hassette.Api.HelperClient` |
@@ -212,7 +209,7 @@ Every one of these loggers carries its own level, so a change reaches only the l
 --8<-- "pages/operating/snippets/debug_scheduler.toml"
 ```
 
-With `scheduler_service = "DEBUG"`, Hassette logs each job as it's queued and dequeued, with its next run time. It also logs the scheduler's sleep and wake cycle. Job run durations aren't logged. The [execution detail page](../web-ui/execution-detail.md) shows each run's duration instead. Other services stay at `INFO`.
+With `scheduler_service = "DEBUG"`, Hassette logs each job as it's queued and dequeued, with its next run time. It also logs the scheduler's sleep and wake cycle. Job run durations aren't logged. [`hassette listener <id>` and `hassette job <id>`](../cli/commands.md#hassette-listener) show each run's duration instead. Other services stay at `INFO`.
 
 ### Quieting the File Watcher
 

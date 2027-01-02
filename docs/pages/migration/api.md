@@ -131,7 +131,7 @@ AppDaemon provides `self.log()` and `self.error()`. Hassette uses Python's stand
     --8<-- "pages/migration/snippets/api_logging.py"
     ```
 
-`self.logger` tags every log line with the app instance name. Each persisted log entry also records the calling method and line number, and the web UI's logs show them. Use `%s`-style formatting rather than f-strings. The string is only constructed if the log level is active.
+`self.logger` tags every log line with the app instance name. Each persisted log entry also records the calling method, file name, and line number, and the web UI's logs show them. Use `%s`-style formatting rather than f-strings. The string is only constructed if the log level is active.
 
 ## See Also
 

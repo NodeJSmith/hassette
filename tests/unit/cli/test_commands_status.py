@@ -1,6 +1,7 @@
 """Unit tests for hassette status, telemetry, and dashboard commands."""
 
-from hassette_wire import AppInstance, AppStatus, NeedsRestart, ResourceStatus
+import pytest
+from hassette_wire import AppInstance, AppStatus, ConfigReloadError, NeedsRestart, ResourceStatus, UnreadFile
 
 from hassette.cli.commands.status import (
     DASHBOARD_COLUMNS,
@@ -91,6 +92,55 @@ class TestCmdStatus:
         output = runner.stdout(client, cmd_status)
         assert "20 tracked instances" in output
 
+    @pytest.mark.parametrize("json_mode", [False, True])
+    def test_reports_a_rejected_config_reload(self, cli_client_factory: CLIClientFactory, json_mode: bool) -> None:
+        """A standing rejection shows the mistake and its file, in the panel's place for humans and as data in JSON."""
+        error = ConfigReloadError(
+            message="The configuration is invalid: web_api.port: bad",
+            rejected_at=0.0,
+            file="/config/hassette.toml",
+            file_saved_at=0.0,
+        )
+        status_data = make_system_status_response().model_copy(update={"config_reload_error": error})
+        client = cli_client_factory.build_with_routes(
+            [("GET", "/api/health", 200, status_data.model_dump(mode="json"))]
+        )
+
+        if json_mode:
+            parsed = runner.json_output(client, cmd_status)
+            assert parsed["config_reload_error"]["file"] == "/config/hassette.toml"
+            return
+        output = runner.stdout(client, cmd_status)
+        assert "Config reload rejected" in output
+        assert "web_api.port: bad" in output
+        assert "/config/hassette.toml" in output
+
+    def test_lists_edits_that_are_not_in_use(self, cli_client_factory: CLIClientFactory) -> None:
+        """Files come with the command that loads them, and settings that wait for a restart by name."""
+        files = [UnreadFile(file="/apps/motion.py", saved_at=0.0), UnreadFile(file="/apps/old.py")]
+        update = {"unread_files": files, "settings_needing_restart": ["web_api.port"]}
+        status_data = make_system_status_response().model_copy(update=update)
+        client = cli_client_factory.build_with_routes(
+            [("GET", "/api/health", 200, status_data.model_dump(mode="json"))]
+        )
+
+        output = runner.stdout(client, cmd_status)
+
+        assert "hassette app reload --changed" in output
+        assert "/apps/motion.py (saved " in output
+        assert "/apps/old.py (deleted)" in output
+        assert "Settings that need a Hassette restart: web_api.port" in output
+
+    @pytest.mark.parametrize(("unread_files", "warns"), [(None, True), ([], False)])
+    def test_says_when_edits_could_not_be_looked_for(
+        self, cli_client_factory: CLIClientFactory, unread_files: list[UnreadFile] | None, warns: bool
+    ) -> None:
+        status_data = make_system_status_response().model_copy(update={"unread_files": unread_files})
+        client = cli_client_factory.build_with_routes(
+            [("GET", "/api/health", 200, status_data.model_dump(mode="json"))]
+        )
+        assert ("could not check for edits" in runner.stderr(client, cmd_status)) is warns
+
     def test_lists_instances_that_need_a_restart(self, cli_client_factory: CLIClientFactory) -> None:
         """A flagged instance appears below the panel with its reason and pending tasks; a healthy one doesn't."""
         status_data = make_system_status_response()
@@ -113,7 +163,7 @@ class TestCmdStatus:
         assert "need a hassette restart" not in runner.stdout(client, cmd_status)
 
     def test_unreadable_app_list_warns_instead_of_failing(self, cli_client_factory: CLIClientFactory) -> None:
-        """/api/apps answers 503 while telemetry is down; status still renders and says the check was skipped."""
+        """/api/apps answers 503 while the database is down; status still renders and says the check was skipped."""
         status_data = make_system_status_response(version="0.2.0")
         client = cli_client_factory.build_with_routes(
             [("GET", "/api/health", 200, status_data.model_dump()), ("GET", "/api/apps", 503, {"detail": "down"})]

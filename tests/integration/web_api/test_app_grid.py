@@ -8,21 +8,30 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 from fastapi import FastAPI
-from hassette_wire import AppActivity
+from hassette_wire import (
+    AppActivity,
+    AppRun,
+    AppRunResult,
+    HandlerRef,
+    LastError,
+    LastErrorResult,
+    RefusedCall,
+    RefusedCalls,
+)
 from httpx2 import ASGITransport, AsyncClient
 
-from hassette.exceptions import TelemetryUnavailableError
-from hassette.schemas.execution_models import AppLastError
+from hassette.exceptions import DatabaseUnavailableError
 from hassette.schemas.summary_models import AppHealthAggregates, AppHealthSummary
 from hassette.web.routes.telemetry import GridEnrichments
 from tests.support.web_manifest_helpers import make_manifest_db_row
+from tests.support.web_telemetry_helpers import make_api_write, make_execution
 
 from .conftest import APP_GRID_PATH, get_json, seed_grid_apps, telemetry_error
 
 GRID_SINCE = 1_700_000_000.0
 STALLED_QUERY_SECONDS = 1.0
 """How long a stalled enrichment mock runs before its read timeout fails it. Run one after another,
-the four take this long times four, above the three the latency test allows."""
+they take this long times their number, above the three the latency test allows."""
 RESPONSE_GUARD_SECONDS = 5
 """Fails a request that would otherwise hang, instead of hanging the test."""
 GRID_ENRICHMENT_QUERIES = (
@@ -30,6 +39,9 @@ GRID_ENRICHMENT_QUERIES = (
     "get_per_app_activity_buckets",
     "get_per_app_last_errors",
     "get_blocking_event_counts",
+    "get_per_app_newest_runs",
+    "get_per_app_last_actions",
+    "get_per_app_refused_calls",
 )
 
 ROUTE_LOGGER_NAME = "hassette.web.routes.telemetry"
@@ -41,13 +53,21 @@ SEEDED_BUCKET = (3, 1)
 SEEDED_BUCKET_JSON = {"ok": SEEDED_BUCKET[0], "err": SEEDED_BUCKET[1]}
 SEEDED_ERROR_MESSAGE = "boom"
 SEEDED_BLOCKING_EVENTS = 9
+SEEDED_NEWEST_RUN_ID = "newest"
+SEEDED_LAST_ACTION_ID = "acted"
+SEEDED_REFUSED_CALLS = 4
+SEEDED_HANDLER = HandlerRef(kind="handler", id=3, name="on_door", handler_method="on_door", instance_name="main")
+ALL_PARTS_NAMED = ", ".join(AppActivity.model_fields)
 SEEDED_PARTS = {
     "stats": SEEDED_INVOCATIONS,
     "activity_buckets": [SEEDED_BUCKET_JSON],
     "last_error": SEEDED_ERROR_MESSAGE,
     "blocking_event_count": SEEDED_BLOCKING_EVENTS,
+    "newest_run": SEEDED_NEWEST_RUN_ID,
+    "last_action": SEEDED_LAST_ACTION_ID,
+    "refused_calls": SEEDED_REFUSED_CALLS,
 }
-"""The seeded app's four parts, reduced to the values the tests compare."""
+"""The seeded app's parts, reduced to the values the tests compare."""
 
 
 class TestAppGrid:
@@ -79,7 +99,7 @@ class TestAppGrid:
 
     async def test_app_grid_omits_apps_removed_from_config(self, client: AsyncClient, mock_hassette: MagicMock) -> None:
         """A DB-only app (removed from config, nothing still tracked) is left out of the grid."""
-        mock_hassette.telemetry_query_service.get_all_app_manifests = AsyncMock(
+        mock_hassette.database_query_service.get_all_app_manifests = AsyncMock(
             return_value=[make_manifest_db_row(app_key="orphan_app")]
         )
 
@@ -90,7 +110,7 @@ class TestAppGrid:
     async def test_app_grid_carries_blocking_event_counts(self, client: AsyncClient, mock_hassette: MagicMock) -> None:
         """Each entry gets its app's blocking-event count for the requested window; absent apps read 0."""
         seed_grid_apps(mock_hassette, "my_app", "clean_app")
-        mock_hassette.telemetry_query_service.get_blocking_event_counts = AsyncMock(
+        mock_hassette.database_query_service.get_blocking_event_counts = AsyncMock(
             return_value={"my_app": SEEDED_BLOCKING_EVENTS}
         )
 
@@ -98,13 +118,13 @@ class TestAppGrid:
 
         counts = {e["app"]["app_key"]: e["activity"]["blocking_event_count"] for e in data["apps"]}
         assert counts == {"my_app": SEEDED_BLOCKING_EVENTS, "clean_app": 0}
-        call = mock_hassette.telemetry_query_service.get_blocking_event_counts.call_args
+        call = mock_hassette.database_query_service.get_blocking_event_counts.call_args
         assert call.kwargs == {"since": pytest.approx(GRID_SINCE)}
 
     async def test_grid_with_since_computes_every_part_and_echoes_since(
         self, client: AsyncClient, mock_hassette: MagicMock
     ) -> None:
-        """With a window, every part is computed; an app with no error in it reads ``{error: null}``."""
+        """With a window, every part is computed; an app with no error in it reads as computed empties."""
         seed_grid_apps(mock_hassette, "my_app", "quiet_app")
         seed_grid_enrichments(mock_hassette, "my_app")
 
@@ -119,14 +139,34 @@ class TestAppGrid:
                 "error_message": SEEDED_ERROR_MESSAGE,
                 "error_type": "ValueError",
                 "ts": pytest.approx(GRID_SINCE + 5),
-            }
+                "handler": SEEDED_HANDLER.model_dump(),
+                "failure_count": 1,
+            },
+            "failed_instances": ["main"],
+            "other_instances": [],
         }
         assert rows["my_app"]["blocking_event_count"] == SEEDED_BLOCKING_EVENTS
+        assert rows["my_app"]["newest_run"]["run"]["execution"]["execution_id"] == SEEDED_NEWEST_RUN_ID
+        assert rows["my_app"]["last_action"]["run"]["execution"]["execution_id"] == SEEDED_LAST_ACTION_ID
+        assert rows["my_app"]["last_action"]["run"]["handler"] == SEEDED_HANDLER.model_dump()
+        assert rows["my_app"]["refused_calls"]["count"] == SEEDED_REFUSED_CALLS
+        assert rows["my_app"]["refused_calls"]["latest"]["call"]["write_id"] == "write-1"
         # Ran and found nothing for this app: computed empties, never null.
         assert rows["quiet_app"]["stats"]["total_invocations"] == 0
         assert rows["quiet_app"]["activity_buckets"] == []
-        assert rows["quiet_app"]["last_error"] == {"error": None}
+        assert rows["quiet_app"]["last_error"] == {"error": None, "failed_instances": [], "other_instances": []}
         assert rows["quiet_app"]["blocking_event_count"] == 0
+        assert rows["quiet_app"]["newest_run"] == {"run": None, "other_instances": []}
+        assert rows["quiet_app"]["last_action"] == {"run": None, "other_instances": []}
+        assert rows["quiet_app"]["refused_calls"] == {
+            "count": 0,
+            "latest": None,
+            "instances": [],
+            "other_instances": [],
+        }
+        mock_hassette.database_query_service.get_per_app_refused_calls.assert_awaited_once_with(
+            since=pytest.approx(GRID_SINCE)
+        )
 
     async def test_grid_without_since_leaves_windowed_parts_null(
         self, client: AsyncClient, mock_hassette: MagicMock
@@ -143,8 +183,12 @@ class TestAppGrid:
         assert activity["last_error"] is None
         assert activity["stats"]["total_invocations"] == SEEDED_INVOCATIONS
         assert activity["blocking_event_count"] == SEEDED_BLOCKING_EVENTS
-        mock_hassette.telemetry_query_service.get_per_app_activity_buckets.assert_not_called()
-        mock_hassette.telemetry_query_service.get_per_app_last_errors.assert_not_called()
+        assert activity["newest_run"]["run"]["execution"]["execution_id"] == SEEDED_NEWEST_RUN_ID
+        assert activity["last_action"]["run"]["execution"]["execution_id"] == SEEDED_LAST_ACTION_ID
+        assert activity["refused_calls"]["count"] == SEEDED_REFUSED_CALLS
+        mock_hassette.database_query_service.get_per_app_refused_calls.assert_awaited_once_with(since=None)
+        mock_hassette.database_query_service.get_per_app_activity_buckets.assert_not_called()
+        mock_hassette.database_query_service.get_per_app_last_errors.assert_not_called()
 
     @pytest.mark.parametrize(
         ("query_method", "part"),
@@ -153,6 +197,9 @@ class TestAppGrid:
             ("get_per_app_activity_buckets", "activity_buckets"),
             ("get_per_app_last_errors", "last_error"),
             ("get_blocking_event_counts", "blocking_event_count"),
+            ("get_per_app_newest_runs", "newest_run"),
+            ("get_per_app_last_actions", "last_action"),
+            ("get_per_app_refused_calls", "refused_calls"),
         ],
     )
     async def test_a_failed_enrichment_nulls_only_its_part_in_every_row(
@@ -163,12 +210,12 @@ class TestAppGrid:
         query_method: str,
         part: str,
     ) -> None:
-        """The failed part is null in every row, the other three keep their real values, and the
+        """The failed part is null in every row, the others keep their real values, and the
         route logs one summary warning naming the part (the operator's only aggregate signal).
         """
         seed_grid_apps(mock_hassette, "my_app", "other_app")
         seed_grid_enrichments(mock_hassette, "my_app")
-        setattr(mock_hassette.telemetry_query_service, query_method, telemetry_error(f"{query_method} failed"))
+        setattr(mock_hassette.database_query_service, query_method, telemetry_error(f"{query_method} failed"))
 
         with caplog.at_level(logging.WARNING, logger=ROUTE_LOGGER_NAME):
             data = await get_json(client, f"{APP_GRID_PATH}?since={GRID_SINCE}")
@@ -180,6 +227,11 @@ class TestAppGrid:
             "activity_buckets": my_app_activity["activity_buckets"],
             "last_error": my_app_activity["last_error"] and my_app_activity["last_error"]["error"]["error_message"],
             "blocking_event_count": my_app_activity["blocking_event_count"],
+            "newest_run": my_app_activity["newest_run"]
+            and my_app_activity["newest_run"]["run"]["execution"]["execution_id"],
+            "last_action": my_app_activity["last_action"]
+            and my_app_activity["last_action"]["run"]["execution"]["execution_id"],
+            "refused_calls": my_app_activity["refused_calls"] and my_app_activity["refused_calls"]["count"],
         }
         assert actual_parts == {**SEEDED_PARTS, part: None}
         assert grid_summary_warnings(caplog) == [f"{SUMMARY_WARNING_PREFIX}{part}"]
@@ -192,20 +244,13 @@ class TestAppGrid:
     ) -> None:
         seed_grid_apps(mock_hassette, "my_app")
         for method in GRID_ENRICHMENT_QUERIES:
-            setattr(mock_hassette.telemetry_query_service, method, telemetry_error(f"{method} failed"))
+            setattr(mock_hassette.database_query_service, method, telemetry_error(f"{method} failed"))
 
         with caplog.at_level(logging.WARNING, logger=ROUTE_LOGGER_NAME):
             data = await get_json(client, f"{APP_GRID_PATH}?since={GRID_SINCE}")
 
-        assert data["apps"][0]["activity"] == {
-            "stats": None,
-            "activity_buckets": None,
-            "last_error": None,
-            "blocking_event_count": None,
-        }
-        assert grid_summary_warnings(caplog) == [
-            f"{SUMMARY_WARNING_PREFIX}stats, activity_buckets, last_error, blocking_event_count"
-        ]
+        assert data["apps"][0]["activity"] == dict.fromkeys(AppActivity.model_fields)
+        assert grid_summary_warnings(caplog) == [f"{SUMMARY_WARNING_PREFIX}{ALL_PARTS_NAMED}"]
 
     async def test_a_fully_successful_grid_logs_no_summary_warning(
         self, client: AsyncClient, mock_hassette: MagicMock, caplog: pytest.LogCaptureFixture
@@ -225,10 +270,10 @@ class TestAppGrid:
 
         async def stall_past_read_timeout(*_args: object, **_kwargs: object) -> None:
             await asyncio.sleep(STALLED_QUERY_SECONDS)
-            raise TelemetryUnavailableError("read timed out")
+            raise DatabaseUnavailableError("read timed out")
 
         for method in GRID_ENRICHMENT_QUERIES:
-            setattr(mock_hassette.telemetry_query_service, method, AsyncMock(side_effect=stall_past_read_timeout))
+            setattr(mock_hassette.database_query_service, method, AsyncMock(side_effect=stall_past_read_timeout))
 
         started = time.monotonic()
         with caplog.at_level(logging.WARNING, logger=ROUTE_LOGGER_NAME):
@@ -237,9 +282,7 @@ class TestAppGrid:
 
         assert elapsed < STALLED_QUERY_SECONDS * 3
         assert set(data["apps"][0]["activity"].values()) == {None}
-        assert grid_summary_warnings(caplog) == [
-            f"{SUMMARY_WARNING_PREFIX}stats, activity_buckets, last_error, blocking_event_count"
-        ]
+        assert grid_summary_warnings(caplog) == [f"{SUMMARY_WARNING_PREFIX}{ALL_PARTS_NAMED}"]
 
     async def test_a_non_telemetry_error_returns_500_with_no_enrichment_left_running(
         self, app: FastAPI, mock_hassette: MagicMock
@@ -260,7 +303,7 @@ class TestAppGrid:
             sibling_finished.set()
             return {}
 
-        ts = mock_hassette.telemetry_query_service
+        ts = mock_hassette.database_query_service
         ts.get_all_app_summaries = AsyncMock(side_effect=fail_once_sibling_started)
         ts.get_blocking_event_counts = AsyncMock(side_effect=slow_sibling)
 
@@ -286,8 +329,8 @@ def test_grid_enrichments_has_one_field_per_activity_part() -> None:
 
 
 def seed_grid_enrichments(mock_hassette: MagicMock, app_key: str) -> None:
-    """Give ``app_key`` real, non-zero results from all four grid enrichment queries."""
-    ts = mock_hassette.telemetry_query_service
+    """Give ``app_key`` real, non-zero results from every grid enrichment query."""
+    ts = mock_hassette.database_query_service
     aggregates = AppHealthAggregates.empty().model_copy(
         update={"total_invocations": SEEDED_INVOCATIONS, "handler_errors": 1}
     )
@@ -297,10 +340,36 @@ def seed_grid_enrichments(mock_hassette: MagicMock, app_key: str) -> None:
     ts.get_per_app_activity_buckets = AsyncMock(return_value={app_key: [SEEDED_BUCKET]})
     ts.get_per_app_last_errors = AsyncMock(
         return_value={
-            app_key: AppLastError(error_message=SEEDED_ERROR_MESSAGE, error_type="ValueError", timestamp=GRID_SINCE + 5)
+            app_key: LastErrorResult(
+                error=LastError(
+                    error_message=SEEDED_ERROR_MESSAGE,
+                    error_type="ValueError",
+                    ts=GRID_SINCE + 5,
+                    handler=SEEDED_HANDLER,
+                    failure_count=1,
+                ),
+                failed_instances=["main"],
+            )
         }
     )
     ts.get_blocking_event_counts = AsyncMock(return_value={app_key: SEEDED_BLOCKING_EVENTS})
+    ts.get_per_app_newest_runs = AsyncMock(return_value={app_key: seeded_run(SEEDED_NEWEST_RUN_ID)})
+    ts.get_per_app_last_actions = AsyncMock(return_value={app_key: seeded_run(SEEDED_LAST_ACTION_ID)})
+    ts.get_per_app_refused_calls = AsyncMock(
+        return_value={
+            app_key: RefusedCalls(
+                count=SEEDED_REFUSED_CALLS,
+                latest=RefusedCall(call=make_api_write(outcome="rejected"), handler=SEEDED_HANDLER),
+                instances=["main"],
+            )
+        }
+    )
+
+
+def seeded_run(execution_id: str) -> AppRunResult:
+    return AppRunResult(
+        run=AppRun(execution=make_execution(execution_id=execution_id), handler=SEEDED_HANDLER, calls=[], call_count=0)
+    )
 
 
 def grid_summary_records(caplog: pytest.LogCaptureFixture) -> list[logging.LogRecord]:

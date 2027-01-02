@@ -129,7 +129,8 @@ expose these methods. Some domains (e.g., sensor) have no dedicated Entity class
 ```
 
 `entity.refresh()` re-fetches the entity's state from Home Assistant and replaces `.state`
-with the new snapshot. The updated state is also returned.
+with the new snapshot. The updated state is also returned. If the fetched data doesn't fit the
+entity's state type, `refresh()` raises pydantic's `ValidationError` and leaves `.state` unchanged.
 
 #### Entity sync facades (`AppSync` only)
 
@@ -232,7 +233,7 @@ The generic service call method. Service data passes as keyword arguments. They 
 a Home Assistant-side failure — an unknown service, invalid service data — never raises. When the call
 comes from an app, Hassette still tracks the reply in the background: a rejection logs a WARNING on the
 app's `Api` logger, under the run that made the call, and lands on the call's
-[API write record](../database-telemetry.md#what-is-collected).
+[API write record](../database.md#api-writes).
 
 Every write method on an app's `self.api` is recorded: `call_service` (and the helpers built on it),
 `fire_event`, `set_state`, `delete_entity`, and helper `create`/`update`/`delete`. So are the
@@ -289,8 +290,8 @@ The equivalence covers what the service receives, not the `call_service` event a
 `bus.on_call_service` listener sees. That event carries the data before the service validates
 it, and Home Assistant only normalizes `target`. A single ID passed in `target` arrives in the
 event as a list (`"entity_id": ["light.porch"]`), while the same ID passed as a keyword argument
-stays a string (`"entity_id": "light.porch"`). A listener that reads `entity_id` from service
-data should accept both shapes.
+stays a string (`"entity_id": "light.porch"`). `P.EntityMatches`, a string or glob for `entity_id` in `where=`,
+and [`D.EntityIds`](../bus/dependency-injection.md#identity-extractors) handle both shapes. A listener that reads `entity_id` from the service data itself should accept both.
 
 #### Passing secrets
 

@@ -18,7 +18,7 @@ class LightEntity(BaseEntity[LightState, BoolStateValue]):
     @property
     def sync(self) -> "LightEntitySyncFacade":
         """Return the typed synchronous facade for this entity."""
-        return self._get_or_create_sync(LightEntitySyncFacade)
+        return LightEntitySyncFacade(entity=self)
 
     async def turn_on(
         self,

@@ -100,7 +100,7 @@ hassette listener 42 --since 1h --json | jq -r '.[] | select(.status != "success
 hassette execution a1b2c3d4-e5f6-7890-abcd-ef1234567890
 ```
 
-The summary at the top shows what triggered the run: the entity and the change (`off → on`) that fired the handler, which tells a wildcard or multi-entity listener's runs apart. Below it are the log entries from that invocation: your app's lines plus framework errors. Pass `--author all` to see every line. The `Function` and `Line` columns tell you exactly where in your code each message came from.
+The summary at the top shows what triggered the run: the entity and the change (`off → on`) that fired the handler, which tells a wildcard or multi-entity listener's runs apart. Below it are the log entries from that invocation: your app's lines plus framework warnings and errors. Pass `--author all` to see every line. The `Function` and `Location` columns tell you exactly where in your code each message came from.
 
 ## Why Didn't My Listener Run?
 
@@ -122,7 +122,29 @@ Each row counts the events one reason dropped in one hour, with the last such ev
 
 **3. If the table is empty**
 
-No drops are stored for this listener in that window. [Database & Telemetry](../core-concepts/database-telemetry.md#what-is-collected) lists everything an empty result can mean. The usual cause is the subscription itself: only events for the listener's own entity count, and `on_state_change` drops an attribute-only update without recording it (pass `changed=True` to count those). Check the entity ID and topic in step 1, then check that Home Assistant is sending the event at all, for example in its Developer Tools event listener. A drop from the last 30 seconds may not be written yet, so run the command again if the event just happened.
+No drops are stored for this listener in that window. [Listener Near-Misses](../core-concepts/database.md#listener-near-misses) lists everything an empty result can mean. The usual cause is the subscription itself: only events for the listener's own entity count, and `on_state_change` drops an attribute-only update without recording it (pass `changed=True` to count those). Check the entity ID and topic in step 1, then check that Home Assistant is sending the event at all, for example in its Developer Tools event listener. A drop from the last 30 seconds may not be written yet, so run the command again if the event just happened.
+
+## What Happened Around a Time?
+
+When something did or didn't happen at a known time, start with everything recorded around it:
+
+```bash
+hassette timeline --around 2026-05-22T05:00:00
+```
+
+The rows run oldest first: runs, restarts, service failures, app status changes and Home Assistant connection changes within 15 minutes either side. Narrow to one app to add its writes and the events its listeners dropped:
+
+```bash
+hassette timeline --around 2026-05-22T05:00:00 --window 5m --app porch
+```
+
+A `Home Assistant connection` row or a `Hassette started` row explains a gap for every app. For one run's logs and calls, pass its execution ID to `hassette execution <id>`. A run that failed, timed out or had a call refused shows its ID at the end of its row. The other IDs are in the `--json` output.
+
+`hassette log` takes the same two flags, for what was logged then. Add `--author all` to include Hassette's own routine lines, such as connecting and starting apps:
+
+```bash
+hassette log --around 2026-05-22T05:00:00 --window 5m --author all
+```
 
 ## Monitoring a Specific App
 
@@ -153,7 +175,7 @@ When an app runs as multiple instances (one per room, for example — declared i
 hassette listener --app remote_control --instance office
 ```
 
-`--instance` needs an app: `--app` on `listener` and `job`, or the app key on `app health` and `app activity`. The `log` command does not support `--instance`.
+`--instance` needs an app: `--app` on `listener`, `job` and `log`, or the app key on `app health` and `app activity`.
 
 ## Comparing Time Windows
 

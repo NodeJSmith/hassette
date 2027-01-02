@@ -16,6 +16,7 @@ import { createSystemConfig } from "./config-fixtures";
 import {
   createAppHealth,
   createAppList,
+  createDiagnosticsHistory,
   createSystemStatus,
   createTelemetryStatus,
   ZERO_STATUS_COUNTS,
@@ -29,13 +30,14 @@ type JobSummary = components["schemas"]["JobSummary"];
 type Execution = components["schemas"]["Execution"];
 type AppGridResponse = components["schemas"]["AppGridResponse"];
 type TelemetryStatusResponse = components["schemas"]["TelemetryStatusResponse"];
-type LogEntry = components["schemas"]["LogEntry"];
 type ActionResponse = components["schemas"]["ActionResponse"];
+type ReloadResponse = components["schemas"]["ReloadResponse"];
 type ActivityFeedEntry = components["schemas"]["ActivityFeedEntry"];
 type AppHealth = components["schemas"]["AppHealth"];
 type JobTriggerResponse = components["schemas"]["JobTriggerResponse"];
 type BlockingFindingsResponse = components["schemas"]["BlockingFindingsResponse"];
-type UnattributedBlockingResponse = components["schemas"]["UnattributedBlockingResponse"];
+type DiagnosticsHistory = components["schemas"]["DiagnosticsHistoryResponse"];
+type CounterHistory = components["schemas"]["CounterHistoryResponse"];
 type AppSource = components["schemas"]["AppSource"];
 type AppConfigResponse = components["schemas"]["AppConfigResponse"];
 
@@ -91,6 +93,11 @@ export const handlers = [
     });
   }),
 
+  // POST /api/apps/reload
+  http.post("/api/apps/reload", () => {
+    return HttpResponse.json<ReloadResponse>({ apps: [], counts: { succeeded: 0, failed: 0, refused: 0 } });
+  }),
+
   // POST /api/apps/:app_key/reload
   http.post("/api/apps/:app_key/reload", ({ params }) => {
     return HttpResponse.json<ActionResponse>({
@@ -111,6 +118,8 @@ export const handlers = [
     return HttpResponse.json<JobSummary[]>([]);
   }),
 
+  http.get("/api/telemetry/app/:app_key/last-runs", () => HttpResponse.json<components["schemas"]["AppRun"][]>([])),
+
   // GET /api/telemetry/app/:app_key/health
   http.get("/api/telemetry/app/:app_key/health", () => {
     return HttpResponse.json<AppHealth>(createAppHealth());
@@ -126,16 +135,11 @@ export const handlers = [
     return HttpResponse.json<BlockingFindingsResponse>({ findings: [], truncated: false });
   }),
 
-  // GET /api/telemetry/blocking/unattributed
-  http.get("/api/telemetry/blocking/unattributed", () => {
-    return HttpResponse.json<UnattributedBlockingResponse>({
-      total_count: 0,
-      displaced_count: 0,
-      framework_count: 0,
-      max_stall_ms: null,
-      recent: [],
-    });
-  }),
+  // GET /api/diagnostics/history
+  http.get("/api/diagnostics/history", () => HttpResponse.json<DiagnosticsHistory>(createDiagnosticsHistory())),
+
+  // GET /api/diagnostics/counters
+  http.get("/api/diagnostics/counters", () => HttpResponse.json<CounterHistory>({ counters: [], slices: [] })),
 
   // GET /api/telemetry/listener/:listener_id/executions
   http.get("/api/telemetry/listener/:listener_id/executions", () => {
@@ -169,15 +173,41 @@ export const handlers = [
     return HttpResponse.json<AppGridResponse>({ apps: [] });
   }),
 
+  // GET /api/entities/names
+  http.get("/api/entities/names", () => {
+    return HttpResponse.json({ names: {} });
+  }),
+
+  // GET /api/calls
+  http.get("/api/calls", () => {
+    return HttpResponse.json({ targets: [], calls: [], total: 0 });
+  }),
+
   // GET /api/telemetry/status
+  http.get("/api/timeline", () =>
+    HttpResponse.json({ entries: [], next_cursor: null, losses: [], heartbeat_interval_seconds: 30 }),
+  ),
+
+  http.get("/api/timeline/counts", () => HttpResponse.json({ handlers: [], restarts: 0 })),
+
+  http.get("/api/executions/:execution_id", () =>
+    HttpResponse.json({
+      execution: null,
+      api_writes: [],
+      api_writes_truncated: false,
+      logs: [],
+      logs_truncated: false,
+      retention_expired: false,
+    }),
+  ),
+
   http.get("/api/telemetry/status", () => {
     return HttpResponse.json<TelemetryStatusResponse>(createTelemetryStatus());
   }),
 
-  // GET /api/logs/recent
-  http.get("/api/logs/recent", () => {
-    return HttpResponse.json<LogEntry[]>([]);
-  }),
+  // GET /api/logs and /api/logs/counts
+  http.get("/api/logs", () => HttpResponse.json({ entries: [], next_cursor: null, snapshot_id: 0 })),
+  http.get("/api/logs/counts", () => HttpResponse.json({ groups: [], snapshot_id: 0 })),
 
   // GET /api/apps/:app_key/source
   http.get("/api/apps/:app_key/source", ({ params }) => {
@@ -197,10 +227,14 @@ export const handlers = [
       class_name: "TestApp",
       enabled: true,
       autostart: true,
-      app_config: {},
-      config_toml: "",
       framework_fields: [],
+      instances: [],
     });
+  }),
+
+  // GET /api/calls/targets
+  http.get("/api/calls/targets", () => {
+    return HttpResponse.json([]);
   }),
 
   // GET /api/bus/listeners

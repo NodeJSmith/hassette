@@ -4,9 +4,9 @@ Time-window filtering is client-driven: endpoints accept an optional ``since``
 query parameter (Unix epoch float).  Pass a ``since`` value to restrict results
 to records with ``execution_start_ts >= since``, or omit it for all-time aggregates.
 
-Required telemetry queries are deliberately not wrapped in ``try``: a ``TelemetryUnavailableError``
-propagates to ``telemetry_unavailable_handler`` in ``hassette.web.errors``, which answers the
-``telemetry_unavailable`` problem each route declares. Only queries a route can answer without
+Required telemetry queries are deliberately not wrapped in ``try``: a ``DatabaseUnavailableError``
+propagates to ``database_unavailable_handler`` in ``hassette.web.errors``, which answers the
+``database_unavailable`` problem each route declares. Only queries a route can answer without
 (enrichment, and the ``/status`` probe) catch it inline.
 """
 
@@ -16,7 +16,7 @@ from collections.abc import Awaitable
 from dataclasses import dataclass
 from http import HTTPStatus
 from logging import getLogger
-from typing import Annotated, Any, TypeVar
+from typing import Annotated, Any
 
 from fastapi import APIRouter, Query, Response
 from hassette_wire import (
@@ -26,20 +26,24 @@ from hassette_wire import (
     AppGridEntry,
     AppGridResponse,
     AppHealth,
+    AppRun,
+    AppRunResult,
     BlockingFindingsResponse,
     Execution,
     ExecutionKind,
     JobSummary,
+    LastErrorResult,
     ListenerMiss,
     ListenerSummary,
     ProblemCode,
+    RefusedCalls,
     TelemetryStatusResponse,
     UnattributedBlockingResponse,
     requested_activity_parts,
 )
 
-from hassette.exceptions import TelemetryUnavailableError
-from hassette.schemas.execution_models import AppLastError
+from hassette.exceptions import DatabaseUnavailableError
+from hassette.pipeline_counters import PipelineCounter, execution_drop_totals
 from hassette.schemas.query_constants import DEFAULT_QUERY_LIMIT, DEFAULT_SPARKLINE_BUCKETS
 from hassette.schemas.summary_models import AppHealthAggregates, AppHealthSummary
 from hassette.types.types import APP_SOURCE_TIER, is_framework_key
@@ -48,6 +52,7 @@ from hassette.web.dependencies import (
     HassetteDep,
     InstanceNameQuery,
     LimitQuery,
+    RowIdPath,
     RuntimeDep,
     SchedulerDep,
     SinceQuery,
@@ -56,16 +61,24 @@ from hassette.web.dependencies import (
     TelemetryFiltersDep,
 )
 from hassette.web.errors import app_not_found, problem_responses
-from hassette.web.mappers import app_activity_stats_from, app_summary_from, last_error_result_from
+from hassette.web.mappers import app_activity_stats_from, app_summary_from
 from hassette.web.telemetry_helpers import build_app_health
-from hassette.web.utils import enrich_jobs_with_live_data, listener_summaries
+from hassette.web.utils import enrich_jobs_with_live, listener_summaries
 
 LOGGER = getLogger(__name__)
 
-ResultT = TypeVar("ResultT")
 
 NO_TELEMETRY_SUMMARY = AppHealthSummary(handler_count=0, job_count=0, aggregates=AppHealthAggregates.empty())
 """The summary of an app with no telemetry rows in the window: zero counts, no averages."""
+
+NO_ERROR = LastErrorResult(error=None, failed_instances=[])
+"""The ``last_error`` of an app with no failure in the window."""
+
+NO_RUN = AppRunResult(run=None)
+"""The ``newest_run`` or ``last_action`` of an app with no such run on record."""
+
+NO_REFUSED_CALLS = RefusedCalls(count=0, latest=None, instances=[])
+"""The ``refused_calls`` of an app with none in the window."""
 
 router = APIRouter(prefix="/telemetry", tags=["telemetry"])
 
@@ -80,9 +93,9 @@ async def telemetry_status(
     telemetry: TelemetryDep,
     response: Response,
 ) -> TelemetryStatusResponse:
-    """Health check for the telemetry database.
+    """Health check for the database.
 
-    Runs a representative query against the unified ``executions`` table.
+    Reads a row of history from the database file, without waiting for reads in progress.
     Returns 503 with ``degraded: true`` when the database is
     unavailable; 200 with ``degraded: false`` when healthy.
 
@@ -91,37 +104,26 @@ async def telemetry_status(
     """
     try:
         await telemetry.check_health()
-    except TelemetryUnavailableError:
+    except DatabaseUnavailableError:
         LOGGER.warning("Telemetry health check failed", exc_info=True)
         response.status_code = HTTPStatus.SERVICE_UNAVAILABLE
         return TelemetryStatusResponse(degraded=True)
 
-    try:
-        overflow, exhausted, shutdown = hassette.get_drop_counters()
-    except (AttributeError, RuntimeError):
-        overflow, exhausted, shutdown = 0, 0, 0
-    try:
-        filtered = hassette.command_executor.get_filtered_count()
-    except (AttributeError, RuntimeError):
-        filtered = 0
-    try:
-        error_handler_failures = hassette.get_error_handler_failures()
-    except (AttributeError, RuntimeError):
-        error_handler_failures = 0
+    drops = execution_drop_totals(hassette.pipeline_counters)
     return TelemetryStatusResponse(
         degraded=False,
-        dropped_overflow=overflow,
-        dropped_exhausted=exhausted,
-        dropped_shutdown=shutdown,
-        dropped_filtered=filtered,
-        error_handler_failures=error_handler_failures,
+        dropped_overflow=drops.overflow,
+        dropped_exhausted=drops.exhausted,
+        dropped_shutdown=drops.shutdown,
+        dropped_filtered=hassette.pipeline_counters.get(PipelineCounter.EXECUTION_FILTER_FRAMEWORK_SAMPLED),
+        error_handler_failures=hassette.pipeline_counters.get(PipelineCounter.ERROR_HANDLER_HANDLER_RAISED),
     )
 
 
 @router.get(
     "/app/{app_key}/health",
     response_model=AppHealth,
-    responses=problem_responses(ProblemCode.TELEMETRY_UNAVAILABLE, ProblemCode.APP_NOT_FOUND),
+    responses=problem_responses(ProblemCode.DATABASE_UNAVAILABLE, ProblemCode.APP_NOT_FOUND),
 )
 async def app_health(
     app_key: AppKeyPath,
@@ -144,7 +146,7 @@ async def app_health(
 @router.get(
     "/app/{app_key}/listeners",
     response_model=list[ListenerSummary],
-    responses=problem_responses(ProblemCode.TELEMETRY_UNAVAILABLE),
+    responses=problem_responses(ProblemCode.DATABASE_UNAVAILABLE),
 )
 async def app_listeners(
     app_key: AppKeyPath,
@@ -159,7 +161,7 @@ async def app_listeners(
 @router.get(
     "/app/{app_key}/activity",
     response_model=list[ActivityFeedEntry],
-    responses=problem_responses(ProblemCode.TELEMETRY_UNAVAILABLE),
+    responses=problem_responses(ProblemCode.DATABASE_UNAVAILABLE),
 )
 async def app_activity(
     app_key: AppKeyPath,
@@ -182,7 +184,7 @@ async def app_activity(
 @router.get(
     "/app/{app_key}/jobs",
     response_model=list[JobSummary],
-    responses=problem_responses(ProblemCode.TELEMETRY_UNAVAILABLE),
+    responses=problem_responses(ProblemCode.DATABASE_UNAVAILABLE),
 )
 async def app_jobs(
     app_key: AppKeyPath,
@@ -194,16 +196,28 @@ async def app_jobs(
 
     ``schedule_status``/``schedule_status_reason``, ``jitter``, and, for ``SCHEDULED`` jobs, live timing
     (``next_run``, ``fire_at``) are joined from the live scheduler registry by
-    ``db_id``. If the telemetry DB can't be read, the route answers ``telemetry_unavailable``.
+    ``db_id``. If the DB can't be read, the route answers ``database_unavailable``.
     """
     db_jobs = list(await telemetry.get_job_summary(app_key=app_key, **filters.query_kwargs()))
-    return await enrich_jobs_with_live_data(db_jobs, scheduler_service)
+    return enrich_jobs_with_live(db_jobs, scheduler_service.get_all_jobs())
+
+
+@router.get(
+    "/app/{app_key}/last-runs",
+    response_model=list[AppRun],
+    responses=problem_responses(ProblemCode.DATABASE_UNAVAILABLE),
+)
+async def app_last_runs(
+    app_key: AppKeyPath, telemetry: TelemetryDep, instance_name: InstanceNameQuery = None, since: SinceQuery = None
+) -> list[AppRun]:
+    """The newest run of each of an app's handler and job methods on each instance, with its calls, newest first."""
+    return await telemetry.get_last_runs(app_key, instance_name=instance_name, since=since)
 
 
 @router.get(
     "/app/{app_key}/blocking",
     response_model=BlockingFindingsResponse,
-    responses=problem_responses(ProblemCode.TELEMETRY_UNAVAILABLE),
+    responses=problem_responses(ProblemCode.DATABASE_UNAVAILABLE),
 )
 async def app_blocking_findings(
     app_key: AppKeyPath,
@@ -222,7 +236,7 @@ async def app_blocking_findings(
 @router.get(
     "/blocking/findings",
     response_model=BlockingFindingsResponse,
-    responses=problem_responses(ProblemCode.TELEMETRY_UNAVAILABLE),
+    responses=problem_responses(ProblemCode.DATABASE_UNAVAILABLE),
 )
 async def all_blocking_findings(telemetry: TelemetryDep, since: SinceQuery = None) -> BlockingFindingsResponse:
     """Blocking findings for every app and instance, in one response."""
@@ -232,15 +246,15 @@ async def all_blocking_findings(telemetry: TelemetryDep, since: SinceQuery = Non
 @router.get(
     "/blocking/unattributed",
     response_model=UnattributedBlockingResponse,
-    responses=problem_responses(ProblemCode.TELEMETRY_UNAVAILABLE),
+    responses=problem_responses(ProblemCode.DATABASE_UNAVAILABLE),
 )
 async def unattributed_blocking(telemetry: TelemetryDep, since: SinceQuery = None) -> UnattributedBlockingResponse:
-    """Loop stalls credited to no app (displaced or framework), for the diagnostics page."""
+    """Loop stalls credited to no app (displaced or framework)."""
     return await telemetry.get_unattributed_blocking(since=since)
 
 
 @router.get(
-    "/executions", response_model=list[Execution], responses=problem_responses(ProblemCode.TELEMETRY_UNAVAILABLE)
+    "/executions", response_model=list[Execution], responses=problem_responses(ProblemCode.DATABASE_UNAVAILABLE)
 )
 async def list_executions(
     telemetry: TelemetryDep,
@@ -259,10 +273,10 @@ async def list_executions(
 @router.get(
     "/listener/{listener_id}/executions",
     response_model=list[Execution],
-    responses=problem_responses(ProblemCode.TELEMETRY_UNAVAILABLE),
+    responses=problem_responses(ProblemCode.DATABASE_UNAVAILABLE),
 )
 async def listener_executions(
-    listener_id: int,
+    listener_id: RowIdPath,
     telemetry: TelemetryDep,
     limit: LimitQuery = DEFAULT_QUERY_LIMIT,
     since: SinceQuery = None,
@@ -274,10 +288,10 @@ async def listener_executions(
 @router.get(
     "/listener/{listener_id}/misses",
     response_model=list[ListenerMiss],
-    responses=problem_responses(ProblemCode.TELEMETRY_UNAVAILABLE),
+    responses=problem_responses(ProblemCode.DATABASE_UNAVAILABLE),
 )
 async def listener_misses(
-    listener_id: int,
+    listener_id: RowIdPath,
     telemetry: TelemetryDep,
     limit: LimitQuery = DEFAULT_QUERY_LIMIT,
     since: SinceQuery = None,
@@ -289,10 +303,10 @@ async def listener_misses(
 @router.get(
     "/job/{job_id}/executions",
     response_model=list[Execution],
-    responses=problem_responses(ProblemCode.TELEMETRY_UNAVAILABLE),
+    responses=problem_responses(ProblemCode.DATABASE_UNAVAILABLE),
 )
 async def job_executions(
-    job_id: int,
+    job_id: RowIdPath,
     telemetry: TelemetryDep,
     limit: LimitQuery = DEFAULT_QUERY_LIMIT,
     since: SinceQuery = None,
@@ -304,7 +318,7 @@ async def job_executions(
 @router.get(
     "/execution/{execution_id}",
     response_model=Execution | None,
-    responses=problem_responses(ProblemCode.TELEMETRY_UNAVAILABLE),
+    responses=problem_responses(ProblemCode.DATABASE_UNAVAILABLE),
 )
 async def get_execution(
     execution_id: str,
@@ -316,7 +330,7 @@ async def get_execution(
 
 @dataclass(frozen=True)
 class GridEnrichments:
-    """The four all-apps enrichment results behind ``AppActivity``, one field per part, named after it.
+    """The all-apps enrichment results behind ``AppActivity``, one field per part, named after it.
 
     A field is ``None`` when its query failed, or, for a part in ``WINDOWED_ACTIVITY_PARTS``, when the
     request had no ``since`` and the query didn't run. Both the row parts and the route's summary
@@ -325,8 +339,11 @@ class GridEnrichments:
 
     stats: dict[str, AppHealthSummary] | None
     activity_buckets: dict[str, list[tuple[int, int]]] | None
-    last_error: dict[str, AppLastError] | None
+    last_error: dict[str, LastErrorResult] | None
     blocking_event_count: dict[str, int] | None
+    newest_run: dict[str, AppRunResult] | None
+    last_action: dict[str, AppRunResult] | None
+    refused_calls: dict[str, RefusedCalls] | None
 
     def failed_parts(self, *, windowed: bool) -> list[str]:
         """Parts whose query ran (every part when ``windowed``, else the unwindowed ones) and failed."""
@@ -336,7 +353,7 @@ class GridEnrichments:
         """Build one app's ``activity``.
 
         A ``None`` result makes that part ``None``. A result that ran but has no entry for this app
-        is real data: the app had nothing in the window, so the part is its computed empty value.
+        is real data: the app had nothing to report, so the part is its computed empty value.
         """
         buckets = None if self.activity_buckets is None else self.activity_buckets.get(app_key, [])
         blocking = None if self.blocking_event_count is None else self.blocking_event_count.get(app_key, 0)
@@ -345,19 +362,22 @@ class GridEnrichments:
             if self.stats is None
             else app_activity_stats_from(self.stats.get(app_key, NO_TELEMETRY_SUMMARY)),
             activity_buckets=None if buckets is None else [ActivityBucket(ok=ok, err=err) for ok, err in buckets],
-            last_error=None if self.last_error is None else last_error_result_from(self.last_error.get(app_key)),
+            last_error=None if self.last_error is None else self.last_error.get(app_key, NO_ERROR),
             blocking_event_count=blocking,
+            newest_run=None if self.newest_run is None else self.newest_run.get(app_key, NO_RUN),
+            last_action=None if self.last_action is None else self.last_action.get(app_key, NO_RUN),
+            refused_calls=None if self.refused_calls is None else self.refused_calls.get(app_key, NO_REFUSED_CALLS),
         )
 
 
-async def query_or_none(label: str, query: Awaitable[ResultT]) -> ResultT | None:
-    """Await an enrichment query, or answer ``None`` if it raises ``TelemetryUnavailableError``.
+async def query_or_none[ResultT](label: str, query: Awaitable[ResultT]) -> ResultT | None:
+    """Await an enrichment query, or answer ``None`` if it raises ``DatabaseUnavailableError``.
 
     ``label`` names the query in the warning logged (with its traceback) on that failure.
     """
     try:
         return await query
-    except TelemetryUnavailableError:
+    except DatabaseUnavailableError:
         LOGGER.warning("Failed to fetch %s for the app grid", label, exc_info=True)
         return None
 
@@ -365,23 +385,23 @@ async def query_or_none(label: str, query: Awaitable[ResultT]) -> ResultT | None
 @router.get(
     "/app-grid",
     response_model=AppGridResponse,
-    responses=problem_responses(ProblemCode.TELEMETRY_UNAVAILABLE),
+    responses=problem_responses(ProblemCode.DATABASE_UNAVAILABLE),
 )
 async def app_grid(
     runtime: RuntimeDep,
     telemetry: TelemetryDep,
     since: SinceQuery = None,
 ) -> AppGridResponse:
-    """Every app ``GET /apps`` lists, joined with its activity over ``since``, for the Apps grid.
+    """Every app ``GET /apps`` lists, joined with its activity, for the Apps grid.
 
-    The app spine is queried from the ``app_manifests`` DB table (``telemetry_unavailable`` on
+    The app spine is queried from the ``app_manifests`` DB table (``database_unavailable`` on
     failure) and overlaid with live runtime state via
     ``RuntimeQueryService.overlay_listed_manifest_rows()``, which leaves out removed apps (see ``listed_apps``).
-    Each telemetry enrichment below is one all-apps query that fills one ``AppActivity`` part. A query that raises
-    ``TelemetryUnavailableError`` leaves its part ``None`` in every row and the response continues at
+    Each telemetry enrichment below is one all-apps lookup that fills one ``AppActivity`` part. A query that raises
+    ``DatabaseUnavailableError`` leaves its part ``None`` in every row and the response continues at
     200, with one summary warning naming the failed parts; any other error is a bug and returns 500
     — see ``.claude/rules/web-api.md``. ``activity_buckets`` and ``last_error`` only run for a
-    window, so they are ``None`` when ``since`` is ``None``.
+    window, so they are ``None`` when ``since`` is ``None``. ``newest_run`` and ``last_action`` ignore it.
 
     Always uses ``source_tier='app'`` — framework actors are shown via FrameworkHealth,
     not the manifest-driven app grid.
@@ -389,16 +409,22 @@ async def app_grid(
     db_rows = await telemetry.get_all_app_manifests()
     manifest_infos = runtime.overlay_listed_manifest_rows(db_rows)
 
-    # Concurrent so the read timeouts overlap, bounding a DB stall to about one timeout, not one per query.
+    # Concurrent so their waits for a turn overlap: in a stall the grid gives up within about four read limits, however
+    # many queries it makes.
     summaries = asyncio.create_task(
         query_or_none("app summaries", telemetry.get_all_app_summaries(since=since, source_tier=APP_SOURCE_TIER))
     )
     blocking_counts = asyncio.create_task(
         query_or_none("per-app blocking-event counts", telemetry.get_blocking_event_counts(since=since))
     )
-    tasks: list[asyncio.Task[Any]] = [summaries, blocking_counts]
+    newest_runs = asyncio.create_task(query_or_none("per-app newest runs", telemetry.get_per_app_newest_runs()))
+    last_actions = asyncio.create_task(query_or_none("per-app last actions", telemetry.get_per_app_last_actions()))
+    refused_calls = asyncio.create_task(
+        query_or_none("per-app refused calls", telemetry.get_per_app_refused_calls(since=since))
+    )
+    tasks: list[asyncio.Task[Any]] = [summaries, blocking_counts, newest_runs, last_actions, refused_calls]
     per_app_buckets: asyncio.Task[dict[str, list[tuple[int, int]]] | None] | None = None
-    per_app_errors: asyncio.Task[dict[str, AppLastError] | None] | None = None
+    per_app_errors: asyncio.Task[dict[str, LastErrorResult] | None] | None = None
     if since is not None:
         per_app_buckets = asyncio.create_task(
             query_or_none(
@@ -426,6 +452,9 @@ async def app_grid(
         activity_buckets=None if per_app_buckets is None else per_app_buckets.result(),
         last_error=None if per_app_errors is None else per_app_errors.result(),
         blocking_event_count=blocking_counts.result(),
+        newest_run=newest_runs.result(),
+        last_action=last_actions.result(),
+        refused_calls=refused_calls.result(),
     )
     entries = [
         AppGridEntry(app=app_summary_from(manifest), activity=enrichments.activity_for(manifest.app_key))

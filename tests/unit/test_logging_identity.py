@@ -206,6 +206,7 @@ class TestCapturedWarnings:
         assert len(records) == 1
         assert records[0].warning_category is UserWarning  # pyright: ignore[reportAttributeAccessIssue]
         assert records[0].warning_filename == USER_APP_FILE  # pyright: ignore[reportAttributeAccessIssue]
+        assert records[0].warning_lineno == 12  # pyright: ignore[reportAttributeAccessIssue]
         assert "careful" in records[0].getMessage()
 
     def test_enable_basic_logging_installs_the_hook(self) -> None:

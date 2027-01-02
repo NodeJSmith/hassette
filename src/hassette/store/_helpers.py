@@ -2,12 +2,13 @@
 
 Constants and functions for :class:`~hassette.store.wrapper.AsyncStore` and
 :class:`~hassette.store.sync.SyncStore`. Neither class inherits from a shared base --
-async/sync makes direct inheritance awkward, so the SQL, pragmas, TTL resolution, serialization, and
+async/sync makes direct inheritance awkward, so the SQL, pragmas, TTL and expiry, serialization, and
 key validation live here for them to import directly.
 """
 
 import functools
 import logging
+import time
 from collections.abc import Sequence
 from typing import Any, TypeVar
 
@@ -52,8 +53,15 @@ UPSERT_ENTRY_SQL = (
 )
 """Insert or replace one row. Parameters: key, value, expires_at."""
 
-DELETE_EXPIRED_SQL = f"DELETE FROM {TABLE} WHERE key = ? AND value = ? AND expires_at IS ?"  # noqa: S608
-"""Delete a row only if it is still the one the reader saw. Parameters: key, value, expires_at."""
+DELETE_EXPIRED_SQL = (
+    f"DELETE FROM {TABLE} "  # noqa: S608
+    "WHERE key = ? AND CAST(value AS BLOB) = CAST(? AS BLOB) AND expires_at IS ?"
+)
+"""Delete a row only if it is still the one the reader saw. Parameters: key, value, expires_at.
+
+The casts make the comparison byte-for-byte: both stores read an externally written TEXT value as bytes, and SQLite
+never treats a BLOB as equal to TEXT.
+"""
 
 DELETE_KEY_SQL = f"DELETE FROM {TABLE} WHERE key = ?"  # noqa: S608
 """Delete one row. Parameters: key."""
@@ -120,6 +128,16 @@ def resolve_ttl(ttl: int | None, default_ttl: int | None) -> int | None:
     if ttl is not None:
         return ttl
     return default_ttl
+
+
+def compute_expires_at(ttl: int | None) -> float | None:
+    """Return the Unix time a row stored now with *ttl* seconds expires at, or None if it never does."""
+    return None if ttl is None else time.time() + ttl
+
+
+def is_expired(expires_at: float | None) -> bool:
+    """Whether a row's ``expires_at`` has passed. A row without one never expires."""
+    return expires_at is not None and expires_at < time.time()
 
 
 @functools.lru_cache(maxsize=ADAPTER_CACHE_SIZE)

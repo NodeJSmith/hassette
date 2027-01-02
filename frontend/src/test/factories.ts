@@ -7,15 +7,14 @@
  * - Accepts `Partial<T>` overrides for flexible per-test customization.
  *
  * Use these instead of per-file factory functions to avoid duplication.
- * Blocking-finding factories live in `blocking-fixtures.ts`; config-page
- * fixtures live in `config-fixtures.ts`.
+ * Config-page fixtures live in `config-fixtures.ts`.
  */
 
 import type { components } from "../api/generated-types";
-import type { ExecutionCompletedData } from "../api/ws-types";
-import type { ExecutionKind } from "../components/shared/execution-table";
-import type { ServiceStatusEntry } from "../state/store";
-import type { UnifiedRow } from "../utils/handler-rows";
+import type { ConnectedData, ExecutionCompletedData } from "../api/ws-types";
+import { BUNDLE_VERSION, type ServiceStatusEntry } from "../state/store";
+import type { ExecutionKind } from "../utils/app-routes";
+import { MS_PER_SECOND } from "../utils/format";
 
 /** Fixed epoch-seconds timestamp shared by factories that need a deterministic time value. */
 export const FIXED_TEST_TIMESTAMP = 1700000000;
@@ -32,6 +31,8 @@ export const ZERO_STATUS_COUNTS = Object.freeze({
   stopping: 0,
 });
 
+type ApiWrite = components["schemas"]["ApiWrite"];
+type AppRun = components["schemas"]["AppRun"];
 type AppSummary = components["schemas"]["AppSummary"];
 type AppListResponse = components["schemas"]["AppListResponse"];
 type AppGridEntry = components["schemas"]["AppGridEntry"];
@@ -40,13 +41,15 @@ type AppActivityStats = components["schemas"]["AppActivityStats"];
 type AppHealth = components["schemas"]["AppHealth"];
 type ListenerSummary = components["schemas"]["ListenerSummary"];
 type JobSummary = components["schemas"]["JobSummary"];
-type ActivityFeedEntry = components["schemas"]["ActivityFeedEntry"];
 type LogEntry = components["schemas"]["LogEntry"];
+type LogCountGroup = components["schemas"]["LogCountGroup"];
 type TelemetryStatusResponse = components["schemas"]["TelemetryStatusResponse"];
 type AppInstance = components["schemas"]["AppInstance"];
 type Execution = components["schemas"]["Execution"];
 type SystemStatusResponse = components["schemas"]["SystemStatusResponse"];
 type ServiceInfo = components["schemas"]["ServiceInfo"];
+type ConnectionOutage = components["schemas"]["ConnectionOutage"];
+type DiagnosticsHistoryResponse = components["schemas"]["DiagnosticsHistoryResponse"];
 
 export function createInstance(overrides: Partial<AppInstance> = {}): AppInstance {
   return {
@@ -132,10 +135,55 @@ export function createAppActivity(overrides: Partial<AppActivity> = {}): AppActi
   return {
     stats: createAppActivityStats(),
     activity_buckets: [],
-    last_error: { error: null },
+    last_error: { error: null, failed_instances: [], other_instances: [] },
     blocking_event_count: 0,
+    newest_run: { run: null, other_instances: [] },
+    last_action: { run: null, other_instances: [] },
+    refused_calls: { count: 0, latest: null, instances: [], other_instances: [] },
     ...overrides,
   } satisfies AppActivity;
+}
+
+/** A successful handler run of `on_motion`, triggered by a motion sensor, that made no calls. */
+export function createAppRun(overrides: Partial<AppRun> = {}): AppRun {
+  return {
+    execution: createExecution("handler", {
+      execution_id: "run-1",
+      trigger: {
+        topic: "hass.event.state_changed",
+        entity_id: "binary_sensor.stair_motion",
+        old_value: "on",
+        new_value: "off",
+      },
+    }),
+    handler: { kind: "handler", id: 1, name: "on_motion", handler_method: "on_motion", instance_name: "inst_0" },
+    trigger_type: null,
+    trigger_label: null,
+    trigger_detail: null,
+    calls: [],
+    call_count: 0,
+    ...overrides,
+  } satisfies AppRun;
+}
+
+export function createApiWrite(overrides: Partial<ApiWrite> = {}): ApiWrite {
+  return {
+    write_id: "write-1",
+    app_key: "test_app",
+    instance_name: "inst_0",
+    execution_id: "run-1",
+    kind: "call_service",
+    operation: "light.turn_off",
+    target: { entity_id: ["light.stair_ceiling"] },
+    data: null,
+    outcome: "success",
+    error_code: null,
+    error_message: null,
+    context_id: null,
+    sent_ts: FIXED_TEST_TIMESTAMP,
+    resolved_ts: FIXED_TEST_TIMESTAMP,
+    ...overrides,
+  } satisfies ApiWrite;
 }
 
 export function createAppGridEntry(
@@ -175,6 +223,7 @@ export function createListener(overrides: Partial<ListenerSummary> = {}): Listen
     di_failures: 0,
     cancelled: 0,
     timed_out: 0,
+    refused_call_count: 0,
     thread_leaked: 0,
     avg_duration_ms: 0,
     min_duration_ms: null,
@@ -182,6 +231,7 @@ export function createListener(overrides: Partial<ListenerSummary> = {}): Listen
     total_duration_ms: 0,
     predicate_description: null,
     human_description: null,
+    filters: [],
     debounce: null,
     throttle: null,
     once: 0,
@@ -203,29 +253,6 @@ export function createListener(overrides: Partial<ListenerSummary> = {}): Listen
     last_error_traceback: null,
     ...overrides,
   } satisfies ListenerSummary;
-}
-
-export function createUnifiedRow(overrides: Partial<UnifiedRow> = {}): UnifiedRow {
-  return {
-    kind: "listener",
-    id: "listener/1",
-    handlerId: 1,
-    app_key: "app_a",
-    instance_name: "inst_0",
-    name: "handler",
-    handler_method: "app.Handler.handler",
-    trigger: "state change",
-    runs: 10,
-    failed: 0,
-    timed_out: 0,
-    cancelled: 0,
-    avg_duration_ms: 50,
-    next_run_ts: null,
-    source_tier: "app",
-    schedule_status: null,
-    schedule_status_reason: null,
-    ...overrides,
-  };
 }
 
 export function createJob(overrides: Partial<JobSummary> = {}): JobSummary {
@@ -250,6 +277,7 @@ export function createJob(overrides: Partial<JobSummary> = {}): JobSummary {
     failed: 0,
     cancelled: 0,
     timed_out: 0,
+    refused_call_count: 0,
     skipped: 0,
     thread_leaked: 0,
     last_executed_at: null,
@@ -282,27 +310,14 @@ export function createLogEntry(overrides: Partial<LogEntry> = {}): LogEntry {
     level: "INFO",
     logger_name: "hassette.test",
     func_name: "test_func",
+    file_name: "test_app.py",
     lineno: 1,
     message: "test log message",
+    stack: null,
     exc_info: null,
     app_key: null,
     ...overrides,
   } satisfies LogEntry;
-}
-
-export function createActivityFeedEntry(overrides: Partial<ActivityFeedEntry> = {}): ActivityFeedEntry {
-  return {
-    row_id: "00000000-0000-0000-0000-000000000001",
-    status: "success",
-    timestamp: FIXED_TEST_TIMESTAMP + 100,
-    app_key: "test_app",
-    handler_id: 1,
-    handler_name: "on_motion",
-    duration_ms: 42,
-    error_type: null,
-    kind: "handler",
-    ...overrides,
-  } satisfies ActivityFeedEntry;
 }
 
 export function createExecutionCompletedPayload(
@@ -349,8 +364,26 @@ export function createSystemStatus(overrides: Partial<SystemStatusResponse> = {}
     db_write_queue_drops: 0,
     log_persistence_active: true,
     pending_wait_for_count: 0,
+    unread_files: [],
+    settings_needing_restart: [],
     ...overrides,
   } satisfies SystemStatusResponse;
+}
+
+/** The store's `restartEpochSeconds` for a server that has been up `uptimeSeconds` as of now. */
+export function restartEpochFor(uptimeSeconds: number): number {
+  return Date.now() / MS_PER_SECOND - uptimeSeconds;
+}
+
+/** The WS `connected` message's data. Defaults to the bundle's own version, so the data only signals an update when overridden. */
+export function createConnectedData(overrides: Partial<ConnectedData> = {}): ConnectedData {
+  return {
+    uptime_seconds: 42,
+    entity_count: 0,
+    app_count: 0,
+    version: BUNDLE_VERSION,
+    ...overrides,
+  };
 }
 
 export function createExecution(kind: ExecutionKind, overrides: Partial<Execution> = {}): Execution {
@@ -372,8 +405,39 @@ export function createExecution(kind: ExecutionKind, overrides: Partial<Executio
     args_json: "[]",
     kwargs_json: "{}",
     thread_leaked: false,
+    call_count: 0,
+    refused_call_count: 0,
     ...overrides,
   } satisfies Execution;
+}
+
+export function createDiagnosticsHistory(
+  overrides: Partial<DiagnosticsHistoryResponse> = {},
+): DiagnosticsHistoryResponse {
+  return {
+    restarts: [],
+    outages: [],
+    service_failures: [],
+    freezes: [],
+    freeze_count: 0,
+    ...overrides,
+  } satisfies DiagnosticsHistoryResponse;
+}
+
+/** A lost Home Assistant connection that came back at `ended_ts`, `duration_seconds` after it dropped. */
+export function createConnectionOutage(
+  ended_ts: number,
+  duration_seconds: number,
+  overrides: Partial<ConnectionOutage> = {},
+): ConnectionOutage {
+  return {
+    started_ts: ended_ts - duration_seconds,
+    ended_ts,
+    duration_seconds,
+    ending: "reconnected",
+    rows_missing: false,
+    ...overrides,
+  } satisfies ConnectionOutage;
 }
 
 /** A service as the REST `/api/services` seed reports it. */
@@ -397,4 +461,17 @@ export function createServiceStatusEntry(overrides: Partial<ServiceStatusEntry> 
     ready_phase: null,
     ...overrides,
   } satisfies ServiceStatusEntry;
+}
+
+export function createLogCountGroup(overrides: Partial<LogCountGroup> = {}): LogCountGroup {
+  return {
+    app_key: "stair_lights",
+    handler_method: null,
+    handler_kind: null,
+    level: "INFO",
+    author: "app",
+    count: 1,
+    latest_timestamp: FIXED_TEST_TIMESTAMP,
+    ...overrides,
+  };
 }

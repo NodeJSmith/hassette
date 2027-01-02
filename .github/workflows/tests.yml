@@ -28,6 +28,8 @@ jobs:
         outputs:
             code: ${{ steps.filter.outputs.code }}
             client_compat: ${{ steps.filter.outputs.client_compat }}
+            docs: ${{ steps.filter.outputs.docs }}
+            docs_snippets: ${{ steps.filter.outputs.docs_snippets }}
         steps:
             - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
               with:
@@ -47,6 +49,10 @@ jobs:
                         - 'noxfile.py'
                         - 'scripts/**'
                         - 'docker/**'
+                        # tests/unit/test_parts.py compares its table with the server's list
+                        - 'docs/pages/web-ui/diagnostics.md'
+                        # client/tests/test_openapi_coverage.py compares its table with BROWSER_ONLY_OPERATIONS
+                        - 'docs/pages/web-ui/python-client.md'
                         - '.github/workflows/docker-drift-check.yml'
                         - '.github/workflows/docs-inventory-drift.yml'
                         - '.github/workflows/ha-dev-canary.yml'
@@ -83,6 +89,32 @@ jobs:
                         - 'tools/check_wire_compat.py'
                         - 'noxfile.py'
                         - 'uv.lock'
+                        - '.github/workflows/tests.yml'
+                      # The site's sources, the packages its API reference is built from, and what its examples
+                      # import. One example is a link into docker/addon/seed.
+                      docs:
+                        - 'docs/**'
+                        - 'docker/addon/seed/apps/**'
+                        - 'mkdocs.yml'
+                        - 'CHANGELOG.md'
+                        - 'src/**'
+                        - 'wire/**'
+                        - 'client/**'
+                        - 'tools/docs/**'
+                        - 'pyproject.toml'
+                        - 'uv.lock'
+                        - '.github/workflows/tests.yml'
+                      # The examples and everything they import.
+                      docs_snippets:
+                        - 'docs/pages/**/*.py'
+                        - 'docker/addon/seed/apps/**'
+                        - 'src/**'
+                        - 'wire/**'
+                        - 'client/**'
+                        - 'tests/docs_snippets/**'
+                        - 'pyproject.toml'
+                        - 'uv.lock'
+                        - 'noxfile.py'
                         - '.github/workflows/tests.yml'
 
     frontend:
@@ -131,8 +163,8 @@ jobs:
             - name: Regenerate schemas
               run: uv run python scripts/export_schemas.py
 
-            - name: Check openapi.json and ws-schema.json are up to date
-              run: git diff --exit-code frontend/openapi.json frontend/ws-schema.json
+            - name: Check openapi.json, ws-schema.json and hassette-parts.generated.ts are up to date
+              run: git diff --exit-code frontend/openapi.json frontend/ws-schema.json frontend/src/utils/hassette-parts.generated.ts
 
             - name: Check generated-types.ts is up to date
               run: npm run types && git diff --exit-code -- src/api/generated-types.ts
@@ -250,6 +282,58 @@ jobs:
             # drives a real AppTestHarness, catching missing runtime dependencies or package data before a release.
             - name: Smoke-test the built wheels
               run: uv run nox -s wheel_smoke
+
+    # The docs jobs are here rather than in docs.yml because tests-complete is a required check and
+    # nothing in docs.yml is.
+    docs:
+        needs: changes
+        if: needs.changes.outputs.docs == 'true' || github.event_name == 'workflow_dispatch'
+        runs-on: ubuntu-latest
+        timeout-minutes: 10
+
+        steps:
+            - name: Checkout code
+              uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+              with:
+                  persist-credentials: false
+
+            - name: Install uv and set the Python version
+              uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+              with:
+                  python-version: "3.13"
+
+            - run: uv sync
+
+            - name: Type-check the docs examples
+              run: uv run pyright --project docs
+
+            - name: Build docs (strict)
+              run: uv run mkdocs build --strict
+
+            - name: Check for unused examples
+              run: uv run python tools/docs/check_snippet_orphans.py
+
+    docs-snippets:
+        needs: changes
+        if: needs.changes.outputs.docs_snippets == 'true' || github.event_name == 'workflow_dispatch'
+        runs-on: ubuntu-latest
+        timeout-minutes: 10
+
+        steps:
+            - name: Checkout code
+              uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+              with:
+                  persist-credentials: false
+
+            - name: Install uv and set the Python version
+              uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+              with:
+                  python-version: "3.13"
+
+            - run: uv sync
+
+            - name: Run the docs examples
+              run: uv run nox -s docs_snippets
 
     client-compat:
         needs: changes
@@ -394,7 +478,7 @@ jobs:
         # check instead of every job it gates reading as skipped.
         # The *_WANTED conditions repeat each job's `if:`. A new job needs adding to `needs`, the env
         # block and a `check` line, and its wanted condition must stay in step with its `if:`.
-        needs: [changes, frontend, test, workspace-members, client-compat, system, combine-and-report]
+        needs: [changes, frontend, test, workspace-members, docs, docs-snippets, client-compat, system, combine-and-report]
         if: always()
         runs-on: ubuntu-latest
         steps:
@@ -403,9 +487,13 @@ jobs:
                   CHANGES_RESULT: ${{ needs.changes.result }}
                   CODE_WANTED: ${{ needs.changes.outputs.code == 'true' || github.event_name == 'workflow_dispatch' }}
                   COMPAT_WANTED: ${{ needs.changes.outputs.client_compat == 'true' || github.event_name == 'workflow_dispatch' }}
+                  DOCS_WANTED: ${{ needs.changes.outputs.docs == 'true' || github.event_name == 'workflow_dispatch' }}
+                  SNIPPETS_WANTED: ${{ needs.changes.outputs.docs_snippets == 'true' || github.event_name == 'workflow_dispatch' }}
                   FRONTEND_RESULT: ${{ needs.frontend.result }}
                   TEST_RESULT: ${{ needs.test.result }}
                   WORKSPACE_RESULT: ${{ needs.workspace-members.result }}
+                  DOCS_RESULT: ${{ needs.docs.result }}
+                  SNIPPETS_RESULT: ${{ needs.docs-snippets.result }}
                   COMPAT_RESULT: ${{ needs.client-compat.result }}
                   SYSTEM_RESULT: ${{ needs.system.result }}
                   COMBINE_RESULT: ${{ needs.combine-and-report.result }}
@@ -425,6 +513,8 @@ jobs:
                   check frontend "$CODE_WANTED" "$FRONTEND_RESULT"
                   check test "$CODE_WANTED" "$TEST_RESULT"
                   check workspace-members "$CODE_WANTED" "$WORKSPACE_RESULT"
+                  check docs "$DOCS_WANTED" "$DOCS_RESULT"
+                  check docs-snippets "$SNIPPETS_WANTED" "$SNIPPETS_RESULT"
                   check client-compat "$COMPAT_WANTED" "$COMPAT_RESULT"
                   check system "$CODE_WANTED" "$SYSTEM_RESULT"
                   check combine-and-report "$CODE_WANTED" "$COMBINE_RESULT"

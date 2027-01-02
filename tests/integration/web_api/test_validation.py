@@ -5,8 +5,9 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from hassette.schemas.query_constants import MAX_QUERY_LIMIT
-from hassette.web.routes.logs import RECENT_LOGS_LIMIT_CAP
+from hassette.pipeline_counters import PipelineCounter
+from hassette.schemas.query_constants import MAX_LOG_LIMIT, MAX_QUERY_LIMIT
+from hassette.web.dependencies import SQLITE_MAX_INTEGER, SQLITE_MIN_INTEGER
 
 from .conftest import APP_GRID_PATH, TELEMETRY_STATUS_PATH, get_json, seed_grid_apps, telemetry_error
 
@@ -25,33 +26,28 @@ WRAPPED_STORAGE_ERRORS = [
 class TestStatusDropCounters:
     """Verify /telemetry/status returns dropped_overflow and dropped_exhausted."""
 
-    @pytest.mark.parametrize(
-        ("counters", "expected"),
-        [
-            ((0, 0, 0), (0, 0, 0)),
-            ((7, 3, 1), (7, 3, 1)),
-        ],
-        ids=["all-zero", "non-zero"],
-    )
-    async def test_drop_counters_surface_in_status(
-        self,
-        client: "AsyncClient",
-        mock_hassette: MagicMock,
-        counters: tuple[int, int, int],
-        expected: tuple[int, int, int],
-    ) -> None:
-        """Counters from Hassette.get_drop_counters() appear verbatim in the response."""
-        mock_hassette.get_drop_counters.return_value = counters
+    async def test_drop_counters_surface_in_status(self, client: "AsyncClient", mock_hassette: MagicMock) -> None:
+        """Registry counts appear in the wire totals, with every failed-write reason summed into exhausted."""
+        for counter, count in (
+            (PipelineCounter.EXECUTION_WRITE_QUEUE_OVERFLOW, 7),
+            (PipelineCounter.EXECUTION_WRITE_RETRIES_EXHAUSTED, 3),
+            (PipelineCounter.EXECUTION_WRITE_NON_RETRYABLE_ERROR, 2),
+            (PipelineCounter.EXECUTION_WRITE_SHUTDOWN, 1),
+            (PipelineCounter.EXECUTION_FILTER_FRAMEWORK_SAMPLED, 4),
+            (PipelineCounter.ERROR_HANDLER_HANDLER_RAISED, 6),
+        ):
+            mock_hassette.pipeline_counters.increment(counter, count)
 
         data = await get_json(client, TELEMETRY_STATUS_PATH)
 
-        assert (data["dropped_overflow"], data["dropped_exhausted"], data["dropped_shutdown"]) == expected
+        assert (data["dropped_overflow"], data["dropped_exhausted"], data["dropped_shutdown"]) == (7, 5, 1)
+        assert (data["dropped_filtered"], data["error_handler_failures"]) == (4, 6)
 
     async def test_status_degraded_has_zero_drop_counters(
         self, client: "AsyncClient", mock_hassette: MagicMock
     ) -> None:
         """When DB is degraded, dropped counters default to 0 (safe fallback)."""
-        mock_hassette.telemetry_query_service.check_health = telemetry_error()
+        mock_hassette.database_query_service.check_health = telemetry_error()
 
         data = await get_json(client, TELEMETRY_STATUS_PATH, expect_status=503)
 
@@ -77,62 +73,24 @@ class TestHassetteAppKey:
         """A reserved framework app_key has no manifest row, yet is accepted (200) and forwarded to the service."""
         await get_json(client, path)
 
-        call_kwargs = getattr(mock_hassette.telemetry_query_service, service_method).call_args.kwargs
+        call_kwargs = getattr(mock_hassette.database_query_service, service_method).call_args.kwargs
         assert call_kwargs["app_key"] == path.split("/")[4]
 
 
-class TestTelemetryStatusDropCounterFallback:
-    """AttributeError/RuntimeError fallback for get_drop_counters."""
-
-    @pytest.mark.parametrize(
-        "error",
-        [AttributeError("no such attribute"), RuntimeError("not yet initialised")],
-        ids=["attribute-error", "runtime-error"],
-    )
-    async def test_get_drop_counters_failure_returns_zeros(
-        self, client: "AsyncClient", mock_hassette: MagicMock, error: Exception
-    ) -> None:
-        """A get_drop_counters failure falls back to zero counters without degrading the route."""
-        mock_hassette.get_drop_counters.side_effect = error
-
-        data = await get_json(client, TELEMETRY_STATUS_PATH)
-
-        assert data["degraded"] is False
-        assert data["dropped_overflow"] == 0
-        assert data["dropped_exhausted"] == 0
-        assert data["dropped_shutdown"] == 0
-
-    @pytest.mark.parametrize(
-        "error",
-        [AttributeError("no such attribute"), RuntimeError("not yet initialised")],
-        ids=["attribute-error", "runtime-error"],
-    )
-    async def test_get_filtered_count_failure_returns_zero(
-        self, client: "AsyncClient", mock_hassette: MagicMock, error: Exception
-    ) -> None:
-        """A command_executor.get_filtered_count() failure falls back to zero without degrading the route."""
-        mock_hassette.command_executor.get_filtered_count.side_effect = error
-
-        data = await get_json(client, TELEMETRY_STATUS_PATH)
-
-        assert data["degraded"] is False
-        assert data["dropped_filtered"] == 0
-
-
 class TestAppGridDbErrorFallback:
-    """TelemetryUnavailableError degradation guard on app_grid's optional enrichment query.
+    """DatabaseUnavailableError degradation guard on app_grid's optional enrichment query.
 
     The enrichment query failing must leave the response at 200 with every entry's ``stats`` null --
     the DB spine query succeeds independently, so every manifest entry still appears.
     """
 
     @pytest.mark.parametrize("message", WRAPPED_STORAGE_ERRORS)
-    async def test_telemetry_unavailable_returns_200_with_null_stats(
+    async def test_database_unavailable_returns_200_with_null_stats(
         self, client: "AsyncClient", mock_hassette: MagicMock, message: str
     ) -> None:
         """get_all_app_summaries raising nulls each row's stats rather than reading as zero, healthy data."""
         seed_grid_apps(mock_hassette, "a", "b")
-        mock_hassette.telemetry_query_service.get_all_app_summaries = telemetry_error(message)
+        mock_hassette.database_query_service.get_all_app_summaries = telemetry_error(message)
 
         data = await get_json(client, APP_GRID_PATH)
 
@@ -215,7 +173,7 @@ class TestLimitParameterValidation:
         ("path", "limit"),
         [
             ("/api/logs/recent", 0),
-            ("/api/logs/recent", RECENT_LOGS_LIMIT_CAP + 1),
+            ("/api/logs/recent", MAX_LOG_LIMIT + 1),
             ("/api/telemetry/listener/1/executions", 0),
             ("/api/telemetry/listener/1/executions", MAX_QUERY_LIMIT + 1),
             ("/api/telemetry/listener/1/misses", 0),
@@ -231,7 +189,7 @@ class TestLimitParameterValidation:
     @pytest.mark.parametrize(
         ("path", "limit"),
         [
-            ("/api/logs/recent", RECENT_LOGS_LIMIT_CAP),
+            ("/api/logs/recent", MAX_LOG_LIMIT),
             ("/api/telemetry/listener/1/executions", MAX_QUERY_LIMIT),
             ("/api/telemetry/listener/1/misses", MAX_QUERY_LIMIT),
             ("/api/telemetry/job/1/executions", MAX_QUERY_LIMIT),
@@ -240,7 +198,41 @@ class TestLimitParameterValidation:
     async def test_limit_at_max_accepted(
         self, client: "AsyncClient", mock_hassette: MagicMock, path: str, limit: int
     ) -> None:
-        mock_hassette.telemetry_query_service.get_executions = AsyncMock(return_value=[])
-        mock_hassette.telemetry_query_service.get_listener_misses = AsyncMock(return_value=[])
+        mock_hassette.database_query_service.get_executions = AsyncMock(return_value=[])
+        mock_hassette.database_query_service.get_listener_misses = AsyncMock(return_value=[])
         response = await client.get(f"{path}?limit={limit}")
         assert response.status_code == 200
+
+
+class TestIntegerParameterValidation:
+    """Verify integers SQLite can't hold return 422 naming the parameter, rather than failing at the query."""
+
+    @pytest.mark.parametrize(
+        ("path", "parameter"),
+        [
+            ("/api/logs/counts?after_id={value}", "after_id"),
+            ("/api/logs/counts?up_to_id={value}", "up_to_id"),
+            ("/api/executions/run-1/repeats?nth={value}", "nth"),
+            ("/api/telemetry/listener/{value}/executions", "listener_id"),
+            ("/api/telemetry/listener/{value}/misses", "listener_id"),
+            ("/api/telemetry/job/{value}/executions", "job_id"),
+        ],
+    )
+    @pytest.mark.parametrize("value", [SQLITE_MAX_INTEGER + 1, SQLITE_MIN_INTEGER - 1])
+    async def test_out_of_range_integer_returns_422(
+        self, client: "AsyncClient", path: str, parameter: str, value: int
+    ) -> None:
+        response = await client.get(path.format(value=value))
+
+        assert response.status_code == 422
+        body = response.json()
+        assert body["code"] == "validation_failed"
+        assert parameter in body["detail"]
+
+    @pytest.mark.parametrize("row_id", [SQLITE_MIN_INTEGER, -1, SQLITE_MAX_INTEGER])
+    async def test_row_id_sqlite_can_hold_is_accepted(
+        self, client: "AsyncClient", mock_hassette: MagicMock, row_id: int
+    ) -> None:
+        mock_hassette.database_query_service.get_executions = AsyncMock(return_value=[])
+
+        assert await get_json(client, f"/api/telemetry/job/{row_id}/executions") == []

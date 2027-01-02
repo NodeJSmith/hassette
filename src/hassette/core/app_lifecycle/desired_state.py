@@ -1,6 +1,7 @@
 """What an app instance is built from, and what the user last asked for by hand: a pass compares apps with these."""
 
 from collections import defaultdict
+from collections.abc import Collection, Mapping
 from dataclasses import dataclass, replace
 from enum import StrEnum
 from pathlib import Path
@@ -9,9 +10,14 @@ from typing import TYPE_CHECKING, Any
 from hassette.schemas.app_config_shape import configured_instance_names
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
-
     from hassette.config.classes import AppManifest
+
+
+type EnvValues = Mapping[str, object]
+"""What an instance's config entry, the environment and ``.env`` files give its settings, by field name.
+
+Not among its ``InstanceInputs``: only a refresh may act on an edited ``.env`` file, and passes that don't refresh
+compare inputs too."""
 
 
 @dataclass(frozen=True)
@@ -28,7 +34,7 @@ class InstanceInputs:
     store_key: str
     """An app opens its store once, so a new key only takes effect in a new instance."""
     code_version: int
-    """``CodeGeneration.version_for`` the app when the instance was created."""
+    """``CodeGeneration.version_for`` the app's file when the instance was created."""
 
 
 class Intent(StrEnum):
@@ -42,8 +48,8 @@ class Intent(StrEnum):
 class IntentRecord:
     """A start, reload or stop made by hand, on a whole app or on one instance.
 
-    Kept until the next hand action on the same target, a change to the app's ``enabled`` setting, or the target
-    leaving the config. In memory only, so a Hassette restart clears it.
+    Kept until the next start or stop by hand on the same target, a reload of a tracked instance, a change to the app's
+    ``enabled`` setting, or the target leaving the config. In memory only, so a Hassette restart clears it.
     """
 
     intent: Intent
@@ -54,7 +60,7 @@ class IntentRecord:
 
 
 class HandIntents:
-    """The starts and stops made by hand, per app and per instance. An instance's record wins over its app's."""
+    """The starts, reloads and stops made by hand, per app and instance. An instance's record wins over its app's."""
 
     def __init__(self) -> None:
         self._records: dict[str, dict[str | None, IntentRecord]] = defaultdict(dict)
@@ -67,13 +73,31 @@ class HandIntents:
         else:
             self._records[app_key][instance_name] = record
 
+    def record_reload(
+        self, app_key: str, instance_name: str | None, record: IntentRecord, tracked: Collection[str]
+    ) -> None:
+        """Store what a reload asks: run each instance it covers that is ``tracked`` and may keep running.
+
+        One stopped by hand stays stopped. Only a hand start keeps a disabled app's instance running. Without one, the
+        config was edited to disable the app since it started, so the reload stores nothing and the pass stops the
+        instance.
+
+        Only a start runs an instance that is stopped or never ran, so a reload leaves the whole app's record as it is:
+        that one also covers instances which aren't tracked.
+        """
+        for name in record.inputs if instance_name is None else [instance_name]:
+            asked = self.get(app_key, name)
+            may_keep_running = asked is Intent.RUN or (asked is None and record.enabled)
+            if name in tracked and may_keep_running:
+                self.record(app_key, name, record)
+
     def get(self, app_key: str, instance_name: str) -> Intent | None:
         """What the user last asked of this instance by hand: its own record, else its app's, else ``None``."""
         records = self._records.get(app_key, {})
         record = records.get(instance_name) or records.get(None)
         return record.intent if record is not None else None
 
-    def drop_stale(self, manifests: "Mapping[str, AppManifest]") -> None:
+    def drop_stale(self, manifests: Mapping[str, "AppManifest"]) -> None:
         """Drop each record whose app or instance left the config, or whose app's ``enabled`` setting changed since."""
         for app_key, records in list(self._records.items()):
             manifest = manifests.get(app_key)

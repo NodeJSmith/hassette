@@ -1,7 +1,10 @@
 """Request mechanics: session ownership, auth header, timeouts, redirects, query and path encoding."""
 
+import asyncio
 import json
+import logging
 import math
+from collections.abc import Awaitable, Callable
 
 import aiohttp
 import pytest
@@ -75,6 +78,63 @@ async def test_unanswered_request_raises_timeout_error(session: aiohttp.ClientSe
         await client.get_health()
 
 
+@pytest.mark.parametrize(
+    "call",
+    [
+        lambda client, timeout: client.action("my_app", "reload", timeout=timeout),
+        lambda client, timeout: client.reload_all(timeout=timeout),
+        lambda client, timeout: client.reload_changed(timeout=timeout),
+    ],
+    ids=["action", "reload_all", "reload_changed"],
+)
+async def test_a_call_can_have_its_own_timeout(
+    session: aiohttp.ClientSession, server: FakeServer, call: Callable[[HassetteClient, float], Awaitable[object]]
+) -> None:
+    server.respond(200, {"apps": []}, hang=True)
+    client = HassetteClient(session, server.base_url)
+
+    with pytest.raises(HassetteTimeoutError, match=r"timed out after 0\.05s"):
+        await call(client, 0.05)
+    with pytest.raises(ValueError, match="timeout must be a positive finite number"):
+        await call(client, 0)
+
+
+@pytest.mark.parametrize("method", ["reload_all", "reload_changed"])
+async def test_a_bulk_reload_outlasts_the_clients_own_timeout(
+    session: aiohttp.ClientSession, server: FakeServer, method: str
+) -> None:
+    server.respond(200, {"apps": [], "counts": {"succeeded": 0, "failed": 0, "refused": 0}}, hang=True)
+    client = HassetteClient(session, server.base_url, request_timeout=0.05)
+
+    reload = asyncio.create_task(getattr(client, method)())
+    await asyncio.sleep(0.2)
+    assert not reload.done()
+
+    server.released.set()
+    assert (await reload).apps == []
+
+
+@pytest.mark.parametrize(("request_timeout", "expected"), [(10.0, 300.0), (600.0, 600.0)])
+async def test_a_bulk_reload_waits_long_for_the_answer_but_not_to_connect(
+    session: aiohttp.ClientSession, monkeypatch: pytest.MonkeyPatch, request_timeout: float, expected: float
+) -> None:
+    allowed: list[aiohttp.ClientTimeout] = []
+
+    def unreachable(*_args: object, timeout: aiohttp.ClientTimeout, **_kwargs: object) -> None:
+        allowed.append(timeout)
+        raise aiohttp.ConnectionTimeoutError
+
+    monkeypatch.setattr(aiohttp.ClientSession, "request", unreachable)
+    client = HassetteClient(session, "http://hassette.local", request_timeout=request_timeout)
+
+    with pytest.raises(HassetteTimeoutError, match="timed out while connecting"):
+        await client.reload_all()
+    with pytest.raises(HassetteTimeoutError, match="timed out while connecting"):
+        await client.reload_changed()
+
+    assert [(timeout.total, timeout.connect) for timeout in allowed] == [(expected, request_timeout)] * 2
+
+
 async def test_refused_connection_raises_connection_error(session: aiohttp.ClientSession) -> None:
     # Port 1 on loopback is reserved and closed, so the connect is refused at once.
     client = HassetteClient(session, "http://user:secret@127.0.0.1:1")
@@ -96,6 +156,33 @@ async def test_malformed_base_url_raises_connection_error_without_echoing_it(
         await HassetteClient(session, url).get_health()
 
     assert "secret" not in str(exc_info.value)
+
+
+@pytest.mark.parametrize(
+    ("scheme", "shown_url"),
+    [
+        ("", "myhost:8126"),
+        ("htp://", "htp://myhost:8126"),
+        ("http:/", "myhost:8126"),
+        ("http://http://", "http://myhost:8126"),
+        # An unquoted "/" ends the netloc early, so the rest of the userinfo lands in the path.
+        ("htp://someuser:hunter2/", "htp://myhost:8126"),
+    ],
+    ids=["missing", "mistyped", "missing-slash", "doubled", "mistyped-with-slash-in-password"],
+)
+async def test_wrong_scheme_keeps_credentials_out_of_the_error_and_log(
+    session: aiohttp.ClientSession, caplog: pytest.LogCaptureFixture, scheme: str, shown_url: str
+) -> None:
+    client = HassetteClient(session, f"{scheme}someuser:hunter2@myhost:8126")
+
+    with caplog.at_level(logging.DEBUG, logger="hassette_client"), pytest.raises(HassetteConnectionError) as exc_info:
+        await client.get_liveness()
+
+    assert f"to {shown_url} failed" in str(exc_info.value)
+    assert "Raising HassetteConnectionError" in caplog.text
+    for text in (str(exc_info.value), caplog.text):
+        assert "someuser" not in text
+        assert "hunter2" not in text
 
 
 async def test_closed_session_raises_aiohttps_own_error(session: aiohttp.ClientSession, server: FakeServer) -> None:

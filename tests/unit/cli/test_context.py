@@ -9,6 +9,7 @@ from unittest.mock import patch
 import pytest
 from cyclopts import App, Parameter
 
+import hassette.cli.output as cli_output
 from hassette.cli.client import HassetteCLIClient, make_client
 from hassette.cli.context import DEFAULT_CLI_CONTEXT, CLIContext, CLIContextParam
 from hassette.config.config import HassetteConfig
@@ -29,7 +30,6 @@ class TestCLIContextDefaults:
         assert ctx.json_mode is False
         assert ctx.debug_mode is False
         assert ctx.server_url is None
-        assert ctx.token_file is None
         assert ctx.verify_ssl is None
 
 
@@ -112,3 +112,14 @@ class TestMakeClientConfigErrors:
         assert doc["error"] is True
         assert doc["detail"].startswith("Invalid configuration: ")
         assert 'field "database"' in doc["detail"]
+
+    def test_a_tolerant_client_connects_without_the_broken_files(self, tmp_path: Path) -> None:
+        """``hassette status`` reports a rejected reload, so the same broken file must not stop it."""
+        (tmp_path / "hassette.toml").write_text("[hassette.web_api]\nport = 'nope'\n", encoding="utf-8")
+        ctx = CLIContext(config_dir=tmp_path, server_url=REMOTE_SERVER_URL)
+
+        with patch.object(cli_output.stderr_console, "print") as warned:
+            client = make_client(ctx, tolerate_invalid_config=True)
+
+        assert client.display_url.startswith(REMOTE_SERVER_URL.rstrip("/"))
+        assert "web_api.port" in warned.call_args.args[0]

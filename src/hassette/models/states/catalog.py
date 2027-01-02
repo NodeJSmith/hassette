@@ -4,7 +4,7 @@ This leaf module owns the _STATE_CATALOG dict; other modules reach it through th
 functions here. It imports nothing from hassette.conversion — it sits below the conversion
 layer in the package DAG so that models/states can be imported without pulling in conversion.
 
-BaseState.__init_subclass__ writes this catalog; StateRegistry (conversion layer) reads it.
+BaseState.__pydantic_init_subclass__ writes this catalog; StateRegistry (conversion layer) reads it.
 """
 
 from collections.abc import Hashable, Iterator

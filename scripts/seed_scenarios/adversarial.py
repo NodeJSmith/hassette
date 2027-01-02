@@ -241,5 +241,7 @@ def scenario_adversarial(ctx: SeedContext) -> None:
             level="INFO",
             logger_name="hassette.core.runtime_query_service",
             message=f"service status sweep #{i + 1}",
+            file_name="runtime_query_service.py",
+            lineno=120,
             author="framework",
         )

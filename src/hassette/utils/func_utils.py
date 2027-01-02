@@ -96,7 +96,8 @@ def callable_stable_name(fn: Any) -> str:
     - Builtins with no ``__qualname__``: returns ``fn.__name__``
     - ``functools.partial`` objects: returns ``"<callable>"`` (no stable identity)
     - Lambdas (``__qualname__`` contains ``"<lambda>"``): returns ``"<callable>"``
-    - Closures/nested functions (``__qualname__`` contains ``"<locals>"``): returns ``"<callable>"``
+    - Closures/nested functions (``__qualname__`` contains ``"<locals>"``): returns ``"<callable>"``. An
+      accessor factory's closure sets its own ``__qualname__`` instead (``accessors.named``)
     - Anything else without a stable name: returns ``"<callable>"``
 
     The ``name=`` escape hatch on ``Bus.on()`` covers cases where two listeners

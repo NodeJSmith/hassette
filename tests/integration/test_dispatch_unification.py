@@ -7,19 +7,17 @@ Tests verify:
 4. Framework listeners produce execution records with source_tier='framework'.
 5. reconcile_registrations() rejects app_key='__hassette__' with a warning and no-op.
 6. Full reconciliation for an app does NOT delete framework listener rows.
-7. once=True deferred cleanup deletes stale app listeners but not framework ones.
-8. All scheduled jobs produce telemetry (ExecutionRecord queued), regardless of db_id state.
+7. All scheduled jobs produce telemetry (ExecutionRecord queued), regardless of db_id state.
 """
 
-import time
 from unittest.mock import AsyncMock, MagicMock
 
 from hassette_wire import ExecutionStatus, SourceTier
 
 from hassette.core.bus_service import BusService
 from hassette.core.command_executor import CommandExecutor
+from hassette.core.database.queries.repository import DatabaseRepository
 from hassette.core.database.service import DatabaseService
-from hassette.core.database.telemetry.repository import TelemetryRepository
 from tests.support.factories import make_mock_listener
 from tests.support.helpers import create_listener
 from tests.support.registration_rows import drain_db_writes
@@ -34,7 +32,6 @@ async def insert_listener_row(
     name: str,
     handler_method: str,
     source_tier: SourceTier,
-    once: bool = False,
 ) -> int:
     """Insert a ``listeners`` row directly and return its id. The caller commits."""
     topic = "hassette.event.service_status" if source_tier == "framework" else "hass.event.state_changed"
@@ -42,11 +39,11 @@ async def insert_listener_row(
         """
         INSERT INTO listeners (
             app_key, name, handler_method, topic,
-            debounce, throttle, once, source_location, source_tier
-        ) VALUES (?, ?, ?, ?, NULL, NULL, ?, 'test.py:1', ?)
+            debounce, throttle, source_location, source_tier
+        ) VALUES (?, ?, ?, ?, NULL, NULL, 'test.py:1', ?)
         RETURNING id
         """,
-        (app_key, name, handler_method, topic, int(once), source_tier),
+        (app_key, name, handler_method, topic, source_tier),
     )
     row = await cursor.fetchone()
     assert row is not None
@@ -136,7 +133,7 @@ async def test_reconciliation_guard_rejects_hassette(
 ) -> None:
     """reconcile_registrations('__hassette__', ...) returns without deleting anything."""
     db_service, _ = initialized_db
-    repository = TelemetryRepository(db_service)
+    repository = DatabaseRepository(db_service)
 
     # Insert a framework listener row
     framework_listener_id = await insert_listener_row(
@@ -165,7 +162,7 @@ async def test_reconciliation_preserves_framework_actors(
 ) -> None:
     """Full reconciliation for an app key does NOT touch framework listener rows."""
     db_service, _ = initialized_db
-    repository = TelemetryRepository(db_service)
+    repository = DatabaseRepository(db_service)
 
     # Insert a framework listener row
     framework_id = await insert_listener_row(
@@ -198,99 +195,6 @@ async def test_reconciliation_preserves_framework_actors(
     stale_row = await cursor.fetchone()
     assert stale_row is not None, "Stale app listener was deleted during reconciliation"
     assert stale_row[0] is not None, "Stale app listener was NOT retired during reconciliation"
-
-
-async def test_once_true_deferred_cleanup(
-    initialized_db: tuple[DatabaseService, int],
-) -> None:
-    """_do_cleanup_once_listeners deletes stale app once=True listeners from stopped sessions."""
-    db_service, current_session_id = initialized_db
-    ts = time.time()
-
-    # Create a stopped (previous) session
-    cursor = await db_service.db.execute(
-        "INSERT INTO sessions (started_at, last_heartbeat_at, stopped_at, status) VALUES (?, ?, ?, 'success')",
-        (ts - 100, ts - 50, ts - 50),
-    )
-    prev_session_id = cursor.lastrowid
-    assert prev_session_id is not None
-
-    # Insert a once=True app listener
-    once_listener_id = await insert_listener_row(
-        db_service,
-        app_key="my_app",
-        name="my_app.on_once",
-        handler_method="my_app.on_once",
-        source_tier="app",
-        once=True,
-    )
-
-    # Insert an invocation record for this listener in the PREVIOUS session
-    await db_service.db.execute(
-        """
-        INSERT INTO executions (
-            kind, listener_id, session_id, execution_start_ts, duration_ms, status, source_tier
-        ) VALUES ('handler', ?, ?, ?, ?, ?, ?)
-        """,
-        (once_listener_id, prev_session_id, ts - 60, 1.0, "success", "app"),
-    )
-
-    # Insert a framework once=True listener (must NOT be deleted)
-    fw_once_listener_id = await insert_listener_row(
-        db_service,
-        app_key="__hassette__",
-        name="hassette.core.once_listener",
-        handler_method="hassette.core.once_listener",
-        source_tier="framework",
-        once=True,
-    )
-
-    # Also add an invocation for the framework listener in previous session
-    await db_service.db.execute(
-        """
-        INSERT INTO executions (
-            kind, listener_id, session_id, execution_start_ts, duration_ms, status, source_tier
-        ) VALUES ('handler', ?, ?, ?, ?, ?, ?)
-        """,
-        (fw_once_listener_id, prev_session_id, ts - 60, 1.0, "success", "framework"),
-    )
-    await db_service.db.commit()
-
-    # Run the cleanup SQL directly (same as SessionManager._do_cleanup_once_listeners).
-    # Temporarily disable FK enforcement: ON DELETE SET NULL on executions.listener_id
-    # would trigger the CHECK (listener_id IS NOT NULL) + (job_id IS NOT NULL) = 1 otherwise.
-    await db_service.db.execute("PRAGMA foreign_keys = OFF")
-    await db_service.db.execute(
-        """
-        DELETE FROM listeners
-        WHERE once = 1
-          AND source_tier = 'app'
-          AND NOT EXISTS (
-              SELECT 1 FROM executions
-              WHERE kind = 'handler' AND listener_id = listeners.id AND session_id = ?
-          )
-          AND EXISTS (
-              SELECT 1 FROM sessions
-              WHERE id = (
-                  SELECT session_id FROM executions
-                  WHERE kind = 'handler' AND listener_id = listeners.id
-                  LIMIT 1
-              )
-              AND stopped_at IS NOT NULL
-          )
-        """,
-        (current_session_id,),
-    )
-    await db_service.db.execute("PRAGMA foreign_keys = ON")
-    await db_service.db.commit()
-
-    # App once=True listener from stopped session should be deleted
-    cursor = await db_service.db.execute("SELECT id FROM listeners WHERE id = ?", (once_listener_id,))
-    assert (await cursor.fetchone()) is None, "Stale app once=True listener was NOT deleted"
-
-    # Framework once=True listener must survive
-    cursor = await db_service.db.execute("SELECT id FROM listeners WHERE id = ?", (fw_once_listener_id,))
-    assert (await cursor.fetchone()) is not None, "Framework once=True listener was incorrectly deleted"
 
 
 async def test_all_jobs_produce_telemetry(executor: CommandExecutor) -> None:

@@ -2,15 +2,21 @@
 
 import asyncio
 import time
+from contextlib import nullcontext
 from dataclasses import dataclass
+from functools import partial
 from logging import getLogger
 
 import anyio
 from fastapi import APIRouter
 from starlette.websockets import WebSocket, WebSocketDisconnect
 
-from hassette.schemas.ws_queue import WsClientSignal, WsQueueItem
+from hassette.exceptions.storage import AuthStoreUnavailableError
+from hassette.schemas.ws_queue import WsClientSignal, WsQueueItem, replace_backlog
 from hassette.web.auth import authorize_ws
+from hassette.web.auth.service import get_web_auth
+from hassette.web.auth.store import Credential
+from hassette.web.errors import auth_store_unavailable_response
 from hassette.web.mappers import connected_data_from
 from hassette.web.middleware import failed_auth_tracker, unauthorized_response
 from hassette.web.utils import peer_address_or_unknown
@@ -23,6 +29,13 @@ WS_TRY_AGAIN_LATER_CLOSE_CODE = 1013
 
 WS_TOO_SLOW_CLOSE_REASON = "client too slow"
 """Close reason sent with ``WS_TRY_AGAIN_LATER_CLOSE_CODE``."""
+
+WS_POLICY_VIOLATION_CLOSE_CODE = 1008
+"""RFC 6455 "Policy Violation": sent when the token or session that opened the connection no longer lets it
+in: it was revoked, or the account database can no longer confirm it."""
+
+WS_REVOKED_CLOSE_REASON = "access revoked"
+"""Close reason sent with ``WS_POLICY_VIOLATION_CLOSE_CODE``."""
 
 WS_SEND_TIMEOUT_SECONDS = 5.0
 """How long one frame, including the close frame, may wait on a client that stopped reading."""
@@ -92,7 +105,8 @@ async def _send_from_queue(
 
     Stops on ``WsClientSignal.SHUTDOWN``. A client that falls behind is closed with
     ``WS_TRY_AGAIN_LATER_CLOSE_CODE``: either its queue overflowed (``WsClientSignal.TOO_SLOW``) or
-    a send waited longer than ``WS_SEND_TIMEOUT_SECONDS`` because it stopped reading.
+    a send waited longer than ``WS_SEND_TIMEOUT_SECONDS`` because it stopped reading. One whose token or
+    session was revoked is closed with ``WS_POLICY_VIOLATION_CLOSE_CODE`` (``WsClientSignal.REVOKED``).
     """
     try:
         while True:
@@ -102,6 +116,9 @@ async def _send_from_queue(
                 return
             if message is WsClientSignal.TOO_SLOW:
                 await close_too_slow(websocket, scope)
+                return
+            if message is WsClientSignal.REVOKED:
+                await close_client(websocket, scope, WS_POLICY_VIOLATION_CLOSE_CODE, WS_REVOKED_CLOSE_REASON)
                 return
             # log_hint carries no level; clients filter by level after the /logs/recent refetch it triggers.
             msg_type = message.get("type")
@@ -124,15 +141,35 @@ async def _send_from_queue(
 
 
 async def close_too_slow(websocket: WebSocket, scope: anyio.CancelScope) -> None:
-    """Close a client that fell behind with ``WS_TRY_AGAIN_LATER_CLOSE_CODE``.
+    """Close a client that fell behind with ``WS_TRY_AGAIN_LATER_CLOSE_CODE``."""
+    await close_client(websocket, scope, WS_TRY_AGAIN_LATER_CLOSE_CODE, WS_TOO_SLOW_CLOSE_REASON)
+
+
+async def close_client(websocket: WebSocket, scope: anyio.CancelScope, code: int, reason: str) -> None:
+    """Close a connection from the server's side.
 
     Cancels ``scope`` first, so the reader stops before Starlette marks the socket closed and never
     fails against it mid-close. The close itself is shielded from that cancellation, and bounded,
-    because a client this slow may never take the close frame either.
+    because a client that stopped reading may never take the close frame either.
     """
     scope.cancel()
     with anyio.move_on_after(WS_SEND_TIMEOUT_SECONDS, shield=True):
-        await websocket.close(code=WS_TRY_AGAIN_LATER_CLOSE_CODE, reason=WS_TOO_SLOW_CLOSE_REASON)
+        await websocket.close(code=code, reason=reason)
+
+
+async def signal_if_already_revoked(
+    websocket: WebSocket, credential: Credential, queue: asyncio.Queue[WsQueueItem]
+) -> None:
+    """Have the send loop close a connection whose token or session was revoked between its handshake and being tracked.
+
+    One the account database can't confirm is closed too. Reconnecting gets the client a 503 that says why.
+    """
+    try:
+        valid = await get_web_auth(websocket.app.state).store.still_valid(credential)
+    except AuthStoreUnavailableError:
+        valid = False
+    if not valid:
+        replace_backlog(queue, WsClientSignal.REVOKED)
 
 
 @router.websocket("/ws")
@@ -140,27 +177,46 @@ async def websocket_endpoint(websocket: WebSocket) -> None:
     """Stream runtime events to an authorized client until it disconnects.
 
     An unauthorized handshake gets the same 401 problem response REST sends and counts as a failed auth
-    attempt. Sending it needs the ASGI WebSocket Denial Response extension, which the uvicorn hassette runs
-    provides; without it Starlette raises ``RuntimeError``. Accepted clients receive a ``connected`` message
-    first, then queued events; clients can subscribe to log records. A client that falls behind is closed
-    with ``WS_TRY_AGAIN_LATER_CLOSE_CODE`` (see ``_send_from_queue``).
+    attempt; one the account database couldn't check gets the same 503. Sending either needs the ASGI
+    WebSocket Denial Response extension, which the uvicorn hassette runs provides; without it Starlette
+    raises ``RuntimeError``. Accepted clients receive a ``connected`` message first, then queued events;
+    clients can subscribe to log records. A client that falls behind is closed with
+    ``WS_TRY_AGAIN_LATER_CLOSE_CODE``, and one whose token or session is revoked with
+    ``WS_POLICY_VIOLATION_CLOSE_CODE`` (see ``_send_from_queue``).
     """
-    if not authorize_ws(websocket):
+    try:
+        outcome = await authorize_ws(websocket)
+    except AuthStoreUnavailableError:
+        await websocket.send_denial_response(auth_store_unavailable_response())
+        return
+    if not outcome.authenticated:
         failed_auth_tracker(websocket).record(peer_address_or_unknown(websocket))
         await websocket.send_denial_response(unauthorized_response())
         return
     await websocket.accept()
-    runtime = websocket.app.state.hassette.runtime_query_service
+    hassette = websocket.app.state.hassette
+    runtime = hassette.runtime_query_service
     queue = await runtime.register_ws_client()
     state = WsConnectionState()
+    credential = outcome.credential
+    tracked = (
+        get_web_auth(websocket.app.state).connections.track(
+            credential, partial(replace_backlog, queue, WsClientSignal.REVOKED)
+        )
+        if credential is not None
+        else nullcontext()
+    )
     try:
-        # Send initial connection info (includes uptime_seconds for time-window filtering)
+        # Send initial connection info (includes started_at for time-window filtering)
         status = runtime.get_system_status()
-        connected = connected_data_from(status)
+        connected = connected_data_from(status, started_at=hassette.session_manager.started_at)
         await websocket.send_json({"type": "connected", "data": connected.model_dump(), "timestamp": time.time()})
-        async with anyio.create_task_group() as tg:
-            tg.start_soon(_read_client, websocket, state, tg.cancel_scope)
-            tg.start_soon(_send_from_queue, websocket, queue, state, tg.cancel_scope)
+        with tracked:
+            if credential is not None:
+                await signal_if_already_revoked(websocket, credential, queue)
+            async with anyio.create_task_group() as tg:
+                tg.start_soon(_read_client, websocket, state, tg.cancel_scope)
+                tg.start_soon(_send_from_queue, websocket, queue, state, tg.cancel_scope)
     except BaseException as exc:  # noqa: ASYNC103 — disconnect errors are intentionally suppressed below
         if isinstance(exc, asyncio.CancelledError):
             raise

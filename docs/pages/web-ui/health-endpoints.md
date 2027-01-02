@@ -1,13 +1,13 @@
 # Configure Health Checks
 
-Hassette exposes three HTTP health endpoints and a telemetry-specific status endpoint. Each serves a different consumer.
+Hassette exposes three HTTP health endpoints and a database status endpoint. Each serves a different consumer.
 
 | Signal | Endpoint | Consumer |
 |---|---|---|
 | Restart automation | `/api/health/live` (or non-zero exit + restart policy) | Docker healthcheck, systemd, autoheal |
 | Traffic routing | `/api/health/ready` | Load balancer, reverse proxy |
 | Human inspection | `/api/health` (requires a credential) | Dashboards, `hassette status`, manual checks |
-| Telemetry health | `/api/telemetry/status` (requires a credential) | Monitoring whether the telemetry DB is functional |
+| Database health | `/api/telemetry/status` (requires a credential) | Monitoring whether the database can be read |
 
 ## Quick Check
 
@@ -38,6 +38,8 @@ Container healthchecks and autoheal tools belong at this endpoint. An HA outage 
 
 Docker restarts Hassette only when the process crashes (non-zero exit). HA outages do not trigger a restart.
 
+A failing healthcheck marks the container unhealthy, and `restart: unless-stopped` doesn't act on that. A Hassette that hangs without exiting stays down until something restarts it. Restart it by hand, or run an autoheal tool such as `willfarrell/autoheal`, which restarts unhealthy containers.
+
 ## Readiness: `/api/health/ready`
 
 The readiness endpoint returns HTTP 200 when the WebSocket connection is active *and* app bootstrap has released (`ok`). It returns HTTP 503 when the status is `degraded` or `starting` — including the case where the WebSocket is connected but Hassette is still waiting on the initial Home Assistant state snapshot to complete.
@@ -54,9 +56,9 @@ This endpoint serves load-balancer traffic routing, holding traffic until the We
 
 ## Aggregate status: `/api/health`
 
-Unlike `/api/health/live` and `/api/health/ready`, `/api/health` requires the same bearer token, cookie, or trusted-proxy match as any other `/api/*` route — it is not one of the unauthenticated exemptions, so a monitoring script hitting this endpoint needs a credential the same way `hassette status` does. See [Web UI](index.md) for how the credential works.
+Unlike `/api/health/live` and `/api/health/ready`, `/api/health` needs a login or an [API token](sign-in.md#api-tokens), like any other `/api/*` route. A monitoring script that calls it has to send a token.
 
-The full status endpoint returns HTTP 200 in all states while the process can serve. The response body is the complete `SystemStatusResponse`: uptime, entity count, app count, running services, version, API schema (`api_schema_version`, see [Call the API from Python](python-client.md#an-older-server)), and boot issues. Per-service detail is in the `services` field of the response.
+The full status endpoint returns HTTP 200 in all states while the process can serve. The response body is the complete `SystemStatusResponse`: uptime, entity count, app count, running services, version, API schema (`api_schema_version`, see [Call the API from Python](python-client.md#an-older-server)), and boot issues. Per-service detail is in the `services` field of the response: each service's status, when it last changed (`changed_at`), and for a failed or crashed one the error behind it (`error`, `exception_type`).
 
 | `status` body field | HTTP | Meaning |
 |---|---|---|
@@ -70,13 +72,11 @@ The response body also includes `bootstrap_released` (bool): whether `AppBootstr
 
 ## Telemetry status: `/api/telemetry/status`
 
-The telemetry status endpoint reports whether the telemetry database answers queries. It requires the same credential as `/api/health`, and a request without one gets a 401. This example reads the web API token from a `HASSETTE_TOKEN` shell variable:
+The telemetry status endpoint reports whether the database answers queries. It requires the same credential as `/api/health`, and a request without one gets a 401. This example reads an [API token](sign-in.md#api-tokens) from a `HASSETTE_TOKEN` shell variable:
 
 ```bash
 --8<-- "pages/web-ui/snippets/telemetry-status.sh"
 ```
-
-[Enabling and Accessing](index.md#enabling-and-accessing) covers where the token comes from.
 
 | `degraded` body field | HTTP | Meaning |
 |---|---|---|
@@ -89,7 +89,7 @@ The body also carries counters for dropped records and failed error handlers. [`
 
 ## Fatal exit
 
-A fatal failure causes Hassette to exit with code `1`. Fatal failures include a [required service](../internals/index.md#required-and-optional-services) failing after startup, a fatal error, or a startup failure from any other cause. A configuration error exits with `78` instead (see [Exit Codes](../core-concepts/configuration/index.md#exit-codes)). Under systemd, `RestartPreventExitStatus=78` keeps a config error from restart-looping. An app failing, or failing to load at startup, never ends the process. Hassette logs `Hassette terminated due to a fatal error: <reason>` at CRITICAL and records a `failure` status to the telemetry session before exiting. Nothing restarts services inside the process, so a restart policy must supervise Hassette. The reason stays in the supervisor's log (`docker logs`, the add-on log, or the journal).
+A fatal failure causes Hassette to exit with code `1`. Fatal failures include a [required service](../internals/index.md#required-and-optional-services) failing after startup, a fatal error, or a startup failure from any other cause. A configuration error exits with `78` instead (see [Exit Codes](../core-concepts/configuration/index.md#exit-codes)). Under systemd, `RestartPreventExitStatus=78` keeps a config error from restart-looping. An app failing, or failing to load at startup, never ends the process. Hassette logs `Hassette terminated due to a fatal error: <reason>` at CRITICAL and records a `failure` status to the current session before exiting. Nothing restarts services inside the process, so a restart policy must supervise Hassette. The reason stays in the supervisor's log (`docker logs`, the add-on log, or the journal).
 
 A clean operator shutdown (SIGTERM / `docker stop`) exits with code `0`. A shutdown that leaves work running past its exit check exits with `70` instead, and the log names the work in an ERROR (see [How shutdown is bounded](../operating/index.md#how-shutdown-is-bounded)). `systemd` shows the unit as failed after it. A requested stop is never restarted by either policy below.
 
@@ -101,5 +101,5 @@ A clean operator shutdown (SIGTERM / `docker stop`) exits with code `0`. A shutd
 ## Related pages
 
 - [Docker Troubleshooting](../getting-started/docker/troubleshooting.md): restart loops caused by pointing healthchecks at `/api/health/ready`
-- [Database & Telemetry](../core-concepts/database-telemetry.md): telemetry health and `/api/telemetry/status`
+- [Database](../core-concepts/database.md): database health and `/api/telemetry/status`
 - [Web UI Overview](index.md): the browser-based monitoring dashboard

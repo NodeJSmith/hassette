@@ -9,7 +9,7 @@ import pytest
 import structlog.contextvars
 import uuid_utils
 
-from hassette.context import CURRENT_EXECUTION_ID
+from hassette.context import CURRENT_EXECUTION, CURRENT_EXECUTION_ID
 from hassette.core.command_executor import CommandExecutor
 from hassette.core.execution_context import ExecutionContext
 from hassette.core.execution_record import SYNTHETIC_ORIGIN, ExecutionRecord
@@ -22,7 +22,7 @@ pytestmark = pytest.mark.usefixtures("patch_command_executor_repository")
 
 def pop_enqueued_record(executor: CommandExecutor) -> ExecutionRecord:
     """Pop the next queued write and narrow it to the ExecutionRecord a fresh execution enqueues."""
-    record = executor._write_queue.get_nowait()
+    record = executor.execution_queue.get_nowait()
     assert isinstance(record, ExecutionRecord)
     return record
 
@@ -292,7 +292,6 @@ class TestBindExecutionContextPrecomputedInstanceName:
     def test_bind_execution_context_uses_precomputed_instance_name(self) -> None:
         """bind_execution_context binds the precomputed instance_name directly without app_handler lookup."""
         executor = make_executor()
-        executor.current_execution = None
 
         _execution_id, token = executor.bind_execution_context(
             ExecutionContext(
@@ -305,7 +304,7 @@ class TestBindExecutionContextPrecomputedInstanceName:
             ctx = structlog.contextvars.get_contextvars()
             assert ctx["app_key"] == "my_app"
             assert ctx["instance_name"] == "my_instance"
-            marker = executor.current_execution
+            marker = CURRENT_EXECUTION.get()
             assert marker is not None
             assert marker.app_key == "my_app"
             assert marker.instance_name == "my_instance"
@@ -316,7 +315,6 @@ class TestBindExecutionContextPrecomputedInstanceName:
     def test_bind_execution_context_none_instance_name(self) -> None:
         """bind_execution_context with instance_name=None binds None (framework-tier path)."""
         executor = make_executor()
-        executor.current_execution = None
 
         _execution_id, token = executor.bind_execution_context(
             ExecutionContext(
@@ -329,13 +327,29 @@ class TestBindExecutionContextPrecomputedInstanceName:
             ctx = structlog.contextvars.get_contextvars()
             assert ctx["app_key"] is None
             assert ctx["instance_name"] is None
-            marker = executor.current_execution
+            marker = CURRENT_EXECUTION.get()
             assert marker is not None
             assert marker.app_key is None
             assert marker.instance_name is None
             cast("MagicMock", executor.hassette).app_handler.get.assert_not_called()
         finally:
             executor.unbind_execution_context(token)
+
+    def test_bind_execution_context_does_not_copy_its_values(self) -> None:
+        """Binding runs on every execution, and copying a mock walks live objects that other threads may be changing."""
+
+        class UncopyableStr(str):
+            def __deepcopy__(self, memo: dict[int, Any]) -> "UncopyableStr":
+                raise AssertionError("bind_execution_context copied a value")
+
+        executor = make_executor()
+        name = UncopyableStr("my_app.0")
+
+        _, tokens = executor.bind_execution_context(ExecutionContext(app_key="my_app", instance_name=name))
+        try:
+            assert structlog.contextvars.get_contextvars()["instance_name"] is name
+        finally:
+            executor.unbind_execution_context(tokens)
 
     async def test_execute_handler_passes_precomputed_instance_name(self) -> None:
         """execute_handler reads instance_name from listener.identity and forwards it to bind."""

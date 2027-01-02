@@ -1,6 +1,6 @@
 """Consistent single-file snapshots of hassette's owned-state files, and restoring them into place.
 
-The owned files are ``data_dir / STATE_DB_FILENAME`` and each app's store file
+The owned files are ``data_dir / STATE_DB_FILENAME``, ``data_dir / AUTH_DB_FILENAME`` and each app's store file
 (``data_dir / <store_key> / STORE_DIR_NAME / STORE_DB_FILENAME``). They run in WAL mode, so a file's committed state
 can span the main file and ``-wal``; a plain file copy taken while hassette writes can capture the two at different
 moments. A snapshot is written with SQLite's online backup API instead, which reads one consistent state while
@@ -9,7 +9,7 @@ pattern for the live file matches.
 
 The Home Assistant add-on snapshots from its ``backup_pre`` hook and restores from its start glue, through
 ``hassette.core.owned_state_snapshot_cli``'s ``snapshot`` and ``restore``
-(design/specs/165-addon-owned-state-snapshots/design.md). The telemetry database is not owned state and is never
+(design/specs/165-addon-owned-state-snapshots/design.md). The database is not owned state and is never
 snapshotted.
 """
 
@@ -28,7 +28,11 @@ from pathlib import Path
 
 from hassette.core.integration_store import STATE_DB_FILENAME
 from hassette.store.paths import STORE_DB_FILENAME, STORE_DIR_NAME
-from hassette.utils.aiosqlite_utils import SQLITE_BUSY_TIMEOUT_MS, delete_db_files, read_only_uri
+from hassette.utils.aiosqlite_utils import SQLITE_BUSY_TIMEOUT_SECONDS, delete_db_files, read_only_uri
+from hassette.web.auth.store import AUTH_DB_FILENAME
+
+FRAMEWORK_DB_FILENAMES = (STATE_DB_FILENAME, AUTH_DB_FILENAME)
+"""The owned files that sit directly in ``data_dir``."""
 
 # A snapshot copy takes seconds, so a temp file this old belongs to a run that was killed, not a live writer.
 STALE_TEMP_SECONDS = 3600
@@ -71,23 +75,26 @@ def owned_files_to_snapshot(data_dir: Path) -> list[OwnedFile]:
     Raises:
         OSError: a directory or file couldn't be checked; see ``find_in_store_dirs``.
     """
-    candidates = [data_dir / STATE_DB_FILENAME, *find_in_store_dirs(data_dir, STORE_DB_FILENAME)]
+    candidates = [
+        *(data_dir / name for name in FRAMEWORK_DB_FILENAMES),
+        *find_in_store_dirs(data_dir, STORE_DB_FILENAME),
+    ]
     return [OwnedFile(live, snapshot_path_for(live)) for live in candidates if is_present(live)]
 
 
 def owned_files_to_restore(data_dir: Path) -> list[OwnedFile]:
-    """The state DB, plus every app store whose snapshot exists under ``data_dir``, by snapshot path.
+    """The state and account DBs, plus every app store whose snapshot exists under ``data_dir``, by snapshot path.
 
-    Only the two snapshot names ``snapshot_path_for`` produces are recognized, so a ``*.snapshot.db`` an app keeps
+    Only the snapshot names ``snapshot_path_for`` produces are recognized, so a ``*.snapshot.db`` an app keeps
     in its own data is never restored over anything. The live file may be missing; that is what restore is for.
 
     Raises:
         OSError: a directory couldn't be listed; see ``find_in_store_dirs``.
     """
-    state = data_dir / STATE_DB_FILENAME
+    framework = [data_dir / name for name in FRAMEWORK_DB_FILENAMES]
     stores = find_in_store_dirs(data_dir, snapshot_path_for(Path(STORE_DB_FILENAME)).name)
     return [
-        OwnedFile(state, snapshot_path_for(state)),
+        *(OwnedFile(live, snapshot_path_for(live)) for live in framework),
         *(OwnedFile(snapshot.with_name(STORE_DB_FILENAME), snapshot) for snapshot in stores),
     ]
 
@@ -177,7 +184,7 @@ def write_snapshot(db_path: Path, snapshot_path: Path) -> SnapshotOutcome:
     tmp_path = Path(tmp_name)
     try:
         # mode=ro so a database deleted between the check above and here raises instead of being created empty
-        source = sqlite3.connect(read_only_uri(db_path), uri=True, timeout=SQLITE_BUSY_TIMEOUT_MS / 1000)
+        source = sqlite3.connect(read_only_uri(db_path), uri=True, timeout=SQLITE_BUSY_TIMEOUT_SECONDS)
         try:
             target = sqlite3.connect(tmp_path)
             try:

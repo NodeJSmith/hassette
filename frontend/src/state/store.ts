@@ -2,10 +2,12 @@ import { create } from "zustand";
 
 import type { AppStatus, ResourceStatus } from "../api/endpoints";
 import type { ConnectedData, ExecutionCompletedData, NeedsRestart } from "../api/ws-types";
+import { MS_PER_SECOND } from "../utils/format";
 import { getStoredValue, setStoredValue } from "../utils/local-storage";
 import { isTheme } from "../utils/theme";
 
-export const RELATIVE_TIME_TICK_MS = 30_000;
+/** How often everything that shows a time relative to now re-renders, so "today" turns into "yesterday". */
+export const ELAPSED_TIME_TICK_MS = 30_000;
 /** The hassette version this bundle was built from, the baseline for detecting a server update.
  * Both it and the server's reported version come from pyproject.toml's version (build time vs.
  * package metadata), so they're compared as exact strings. */
@@ -27,10 +29,6 @@ export function isTimePreset(v: unknown): v is TimePreset {
   return v === "since-restart" || v === "1h" || v === "24h" || v === "7d";
 }
 
-function isBoolean(v: unknown): v is boolean {
-  return typeof v === "boolean";
-}
-
 /** One instance's latest `app_status_changed` delta. Applies over a snapshot row only when its `status_revision`
  * is strictly greater than the row's (see `liveInstanceEntry` in `utils/app-data.ts`). */
 export interface AppStatusEntry {
@@ -40,6 +38,7 @@ export interface AppStatusEntry {
   previous_status?: ResourceStatus | null;
   class_name?: string | null;
   exception?: string | null;
+  exception_type?: string | null;
   /** Set when the instance needs a hassette restart; the first flag stands until restart. */
   needs_restart?: NeedsRestart | null;
 }
@@ -73,11 +72,8 @@ export interface ServiceStatusEntry {
   ready_phase: string | null;
 }
 
-/** Telemetry health polled from `/api/telemetry/status`: drop counters and the degradation flag. */
+/** Telemetry health polled from `/api/telemetry/status`: whether the history can be read, and error handler failures. */
 export interface TelemetryHealth {
-  droppedOverflow: number;
-  droppedExhausted: number;
-  droppedShutdown: number;
   errorHandlerFailures: number;
   telemetryDegraded: boolean;
 }
@@ -85,9 +81,6 @@ export interface TelemetryHealth {
 /** Default values for `TelemetryHealth` fields, used by `initialState()` so each default
  * lives in exactly one place alongside the interface it mirrors. */
 const TELEMETRY_DEFAULTS: TelemetryHealth = {
-  droppedOverflow: 0,
-  droppedExhausted: 0,
-  droppedShutdown: 0,
   errorHandlerFailures: 0,
   telemetryDegraded: false,
 };
@@ -95,8 +88,10 @@ const TELEMETRY_DEFAULTS: TelemetryHealth = {
 export interface AppStore extends TelemetryHealth {
   // --- connection ---
   connection: ConnectionStatus;
-  uptimeSeconds: number | null;
-  systemVersion: string | null;
+  /** When the server last started, in epoch seconds on this browser's clock; null until the first
+   * connect. Each connect works it out again from the server's uptime, so it shifts slightly on a
+   * reconnect even when the server didn't restart. Stored as a moment because an uptime is stale as soon as it's stored. */
+  restartEpochSeconds: number | null;
   /** True once a connect reports a different server version than `BUNDLE_VERSION`. The bundle
    * and its generated types match only the server version they were built for, so a different
    * version means the tab must reload; it stays true until then. */
@@ -119,9 +114,7 @@ export interface AppStore extends TelemetryHealth {
 
   // --- preferences ---
   theme: "dark" | "light";
-  sidebarCollapsed: boolean;
   setTheme: (t: "dark" | "light") => void;
-  setSidebarCollapsed: (v: boolean) => void;
 
   // --- time window ---
   timePreset: TimePreset;
@@ -131,17 +124,16 @@ export interface AppStore extends TelemetryHealth {
   setUrlWindowParam: (p: TimePreset | null) => void;
   incrementTick: () => void;
 
+  // --- navigation ---
+  /** The query string Apps was last shown with, which an app page's link back returns to. */
+  appsQuery: string;
+  setAppsQuery: (query: string) => void;
+
   // --- logs ---
   /** Bumped on every `log_hint` WS message — the signal `use-log-data.ts` debounces on to
    * refetch the log view. No log content lives in the store; the WS message carries none. */
   logHintVersion: number;
-  /** Whether log views show every framework line, not just the default view's framework errors.
-   * One per-viewer preference shared by every log view, persisted like the other preferences. */
-  showAllFrameworkLogs: boolean;
-  sendLogLevel: (level: string) => void;
-  setSendLogLevel: (fn: (level: string) => void) => void;
   incrementLogHint: () => void;
-  setShowAllFrameworkLogs: (v: boolean) => void;
 
   // --- composite actions ---
   handleWsConnected: (data: ConnectedData, isReconnect: boolean) => void;
@@ -161,20 +153,17 @@ export function initialState(): Omit<
   | "setExecutionCompleted"
   | "setTelemetryHealth"
   | "setTheme"
-  | "setSidebarCollapsed"
   | "setTimePreset"
   | "setUrlWindowParam"
   | "incrementTick"
-  | "setSendLogLevel"
+  | "setAppsQuery"
   | "incrementLogHint"
-  | "setShowAllFrameworkLogs"
   | "handleWsConnected"
 > {
   return {
     // --- connection ---
     connection: "connecting",
-    uptimeSeconds: null,
-    systemVersion: null,
+    restartEpochSeconds: null,
     serverUpdated: false,
     sessionExpired: false,
 
@@ -186,17 +175,17 @@ export function initialState(): Omit<
 
     // --- preferences ---
     theme: getStoredValue<"dark" | "light">("theme", "light", isTheme),
-    sidebarCollapsed: getStoredValue<boolean>("sidebarCollapsed", false, isBoolean),
 
     // --- time window ---
     timePreset: getStoredValue<TimePreset>("timePreset", "since-restart", isTimePreset),
     urlWindowParam: null,
     tick: 0,
 
+    // --- navigation ---
+    appsQuery: "",
+
     // --- logs ---
     logHintVersion: 0,
-    showAllFrameworkLogs: getStoredValue<boolean>("showAllFrameworkLogs", false, isBoolean),
-    sendLogLevel: () => {},
   };
 }
 
@@ -227,10 +216,6 @@ export const useAppStore = create<AppStore>()((set) => ({
     setStoredValue("theme", t);
     set({ theme: t });
   },
-  setSidebarCollapsed: (v) => {
-    setStoredValue("sidebarCollapsed", v);
-    set({ sidebarCollapsed: v });
-  },
 
   // --- time window ---
   // See the preferences note above — setTimePreset persists alongside the state write too.
@@ -241,14 +226,12 @@ export const useAppStore = create<AppStore>()((set) => ({
   setUrlWindowParam: (p) => set({ urlWindowParam: p }),
   incrementTick: () => set((state) => ({ tick: state.tick + 1 })),
 
+  // --- navigation ---
+  setAppsQuery: (query) => set({ appsQuery: query }),
+
   // --- logs ---
-  setSendLogLevel: (fn) => set({ sendLogLevel: fn }),
   incrementLogHint: () => set((state) => ({ logHintVersion: state.logHintVersion + 1 })),
   // See the preferences note above — persists alongside the state write.
-  setShowAllFrameworkLogs: (v) => {
-    setStoredValue("showAllFrameworkLogs", v);
-    set({ showAllFrameworkLogs: v });
-  },
 
   // --- composite actions ---
   handleWsConnected: (data, isReconnect) =>
@@ -258,8 +241,9 @@ export const useAppStore = create<AppStore>()((set) => ({
     // render where connection is "connected" but serviceStatus/appStatus are stale.
     set((state) => ({
       connection: "connected",
-      uptimeSeconds: data.uptime_seconds,
-      systemVersion: data.version ?? null,
+      // The server's own time for it, because a range that begins there has to include the recorded restart. Worked
+      // out from the uptime, it's off by the message's delay and by any difference between the two clocks.
+      restartEpochSeconds: data.started_at ?? Date.now() / MS_PER_SECOND - data.uptime_seconds,
       serverUpdated: state.serverUpdated || isVersionChange(data.version),
       // `isReconnect && {...}` is `false` (spreads to nothing) on first connect, or the object
       // (spreads its fields in) on reconnect — clears stale data only when reconnecting.

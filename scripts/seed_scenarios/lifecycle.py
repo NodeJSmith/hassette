@@ -20,6 +20,7 @@ from seed_scenarios.lifecycle_events import (
     block_change_step,
     connection_lifecycle_steps,
     seed_session_lifecycle,
+    service_failure_steps,
 )
 
 
@@ -248,5 +249,6 @@ def scenario_lifecycle(ctx: SeedContext) -> None:
         steps=[
             block_change_step(app_key="legacy_lights", to_status="blocked", at_offset=base + 1.5),
             block_change_step(app_key="legacy_lights", to_status="removed", at_offset=base + 900.0),
+            *service_failure_steps(service="FileWatcherService", at_offset=base + 600.0, down_seconds=45.0),
         ],
     )

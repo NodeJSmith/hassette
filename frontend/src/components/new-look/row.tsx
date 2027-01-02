@@ -1,0 +1,85 @@
+import { type MouseEvent, type ReactNode, useId, useRef } from "react";
+import { Link } from "wouter";
+
+import { endsTextSelection } from "@/utils/text-selection";
+
+interface RowProps {
+  /** The name of what the row is about. */
+  title: ReactNode;
+  /** The lines under the name. */
+  children?: ReactNode;
+  /** At the far end, stacked: a problem first, then the time. On a phone it goes under the text. */
+  status?: ReactNode;
+  /** Where the whole row links to. */
+  href: string;
+  testId?: string;
+}
+
+const ROW_CLASS =
+  "grid w-full grid-cols-[minmax(0,1fr)_200px] gap-x-4 gap-y-0.5 border-t border-[var(--look-line)] px-2 py-[9px] text-start text-[var(--look-ink)] no-underline first:border-t-0 max-mobile:grid-cols-1";
+
+/** The status column at the far end of a row. */
+const ROW_STATUS_CLASS =
+  "min-w-0 text-end text-[15px] text-[var(--look-ink-dim)] max-mobile:text-start [&>*]:block max-mobile:[&>*]:me-1.5 max-mobile:[&>*]:inline";
+
+/** A row in a `Panel`: a name with lines under it, and a status, all one link. */
+export function Row({ title, children, status, href, testId }: RowProps) {
+  return (
+    <LinkRow href={href} testId={testId}>
+      <span className="min-w-0">
+        <span className="block text-[17px] font-semibold">
+          <span data-row-text>{title}</span>
+        </span>
+        {children && (
+          <span className="block text-pretty text-[var(--look-ink-dim)]">
+            <span data-row-text>{children}</span>
+          </span>
+        )}
+      </span>
+      <span data-row-text className={ROW_STATUS_CLASS}>
+        {status}
+      </span>
+    </LinkRow>
+  );
+}
+
+/**
+ * Makes a whole row one link. The link lies under the text instead of around it, because Chrome doesn't let text
+ * inside a link be selected. A click on the text is passed on to the link, unless it only finished selecting text.
+ * Ctrl+click and Cmd+click are passed on too. A middle click opens a new tab only beside the text.
+ */
+export function useRowLink() {
+  const link = useRef<HTMLAnchorElement>(null);
+
+  function onRowClick(event: MouseEvent<HTMLElement>) {
+    if (event.target === link.current || endsTextSelection(event)) return;
+    const { ctrlKey, metaKey, shiftKey } = event;
+    link.current?.dispatchEvent(
+      new window.MouseEvent("click", { bubbles: true, cancelable: true, ctrlKey, metaKey, shiftKey }),
+    );
+  }
+
+  return { link, onRowClick };
+}
+
+function LinkRow({ href, testId, children }: { href: string; testId?: string; children: ReactNode }) {
+  const { link, onRowClick } = useRowLink();
+  const textId = useId();
+
+  return (
+    <div
+      className={`${ROW_CLASS} relative cursor-pointer hover:bg-[var(--look-hover)]`}
+      data-testid={testId}
+      onClick={onRowClick}
+    >
+      <Link ref={link} href={href} aria-labelledby={textId} className="absolute inset-0" />
+      {/* Only the text itself is above the link, so the rest of the row still has a link's right-click menu. */}
+      <div
+        id={textId}
+        className="pointer-events-none relative col-span-full grid grid-cols-subgrid gap-y-[inherit] [&_[data-row-text]]:pointer-events-auto"
+      >
+        {children}
+      </div>
+    </div>
+  );
+}

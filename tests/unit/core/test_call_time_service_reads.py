@@ -16,7 +16,7 @@ from hassette.config.config import HassetteConfig
 from hassette.core.api_write_recorder import ApiWriteRecorder
 from hassette.core.command_executor import CommandExecutor
 from hassette.core.core import Hassette
-from hassette.core.database.telemetry.repository import TelemetryRepository
+from hassette.core.database.queries.repository import DatabaseRepository
 from hassette.core.event_stream_service import ChannelState, EventStreamService
 from hassette.exceptions import RootNotCurrentError
 from hassette.scheduler.scheduler import Scheduler
@@ -111,7 +111,7 @@ class TestRepositoryReadAtCallTime:
         monkeypatch.setattr(hassette, "_database_service", second_db)
         second = owner.repository
 
-        assert isinstance(first, TelemetryRepository)
+        assert isinstance(first, DatabaseRepository)
         assert first is not second
         assert first._db_service is first_db
         assert second._db_service is second_db

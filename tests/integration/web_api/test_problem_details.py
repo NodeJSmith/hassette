@@ -17,12 +17,13 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 from fastapi import FastAPI
-from hassette_wire import MAX_SESSION_TOKEN_LENGTH
+from hassette_wire import MAX_PASSWORD_LENGTH
 from httpx2 import ASGITransport, AsyncClient, Response
 
 from hassette.exceptions import AppBlockedError, AppBootstrapNotReleasedError, JobRemovedError
 from hassette.schemas.app_outcomes import InstanceOutcome, OutcomeResult
 from hassette.web.app import create_fastapi_app
+from hassette.web.auth.service import WebAuth
 from hassette.web.body_limit import MAX_REQUEST_BODY_BYTES
 from hassette.web.dependencies import VALID_LOG_LEVEL_NAMES, get_runtime
 from hassette.web.errors import GLOBAL_CODES, PROBLEM_CODES_KEY
@@ -52,7 +53,7 @@ LOG_LEVELS = ", ".join(sorted(VALID_LOG_LEVEL_NAMES))
 TOKEN_SENTINEL = "SENTINEL-TOKEN-VALUE"
 """Planted in a rejected field to prove a validation `detail` never echoes the input."""
 
-BLOCKED = AppBlockedError("App 'my_app' is blocked by the --app filter")
+BLOCKED = AppBlockedError("App 'my_app' is left out by only_apps or --app")
 NOT_RELEASED = AppBootstrapNotReleasedError("not released")
 
 EXECUTION_UUID = "01890000-0000-7000-8000-000000000000"
@@ -64,7 +65,7 @@ class TelemetryRoute(NamedTuple):
     path: str
     """The request path. Any well-formed path parameter works: the query fails first."""
     operation: str
-    """The OpenAPI path template whose `x-problem-codes` must list `telemetry_unavailable`."""
+    """The OpenAPI path template whose `x-problem-codes` must list `database_unavailable`."""
 
 
 TELEMETRY_DATA_ROUTES = {
@@ -116,6 +117,8 @@ TELEMETRY_DATA_ROUTES = {
     "manifests": TelemetryRoute("get_all_app_manifests", APPS_PATH, APPS_PATH),
     "bus-listeners": TelemetryRoute("get_listener_summary", "/api/bus/listeners", "/api/bus/listeners"),
     "logs-recent": TelemetryRoute("get_log_records", "/api/logs/recent", "/api/logs/recent"),
+    "logs-page": TelemetryRoute("get_log_page", "/api/logs", "/api/logs"),
+    "logs-counts": TelemetryRoute("get_log_counts", "/api/logs/counts", "/api/logs/counts"),
     "scheduler-jobs": TelemetryRoute("get_job_summary", "/api/scheduler/jobs", "/api/scheduler/jobs"),
     "execution-detail": TelemetryRoute(
         "get_log_records_by_execution",
@@ -123,7 +126,7 @@ TELEMETRY_DATA_ROUTES = {
         "/api/executions/{execution_id}",
     ),
 }
-"""Every data route that can't answer without the telemetry store."""
+"""Every data route that can't answer without the database."""
 
 Arrange = Callable[[MagicMock, Path], None]
 
@@ -204,6 +207,8 @@ def wire_outcome(result: str, reason: str, *, needs_restart: bool = False) -> li
             "result": result,
             "needs_restart": needs_restart,
             "reason": reason,
+            "left_stopped": False,
+            "unchanged": False,
         }
     ]
 
@@ -236,7 +241,7 @@ def directory_source_path(app_dir: Path) -> Path:
 
 def manifest_lookup(get_app_manifest: AsyncMock) -> Arrange:
     def arrange(mock_hassette: MagicMock, _: Path) -> None:
-        mock_hassette.telemetry_query_service.get_app_manifest = get_app_manifest
+        mock_hassette.database_query_service.get_app_manifest = get_app_manifest
 
     return arrange
 
@@ -247,21 +252,21 @@ def app_health_aggregates_fail(mock_hassette: MagicMock, tmp_path: Path) -> None
 
 
 def job_lookup_fails(mock_hassette: MagicMock, _: Path) -> None:
-    mock_hassette.scheduler_service.get_live_job = AsyncMock(side_effect=ValueError("Job 7 is not registered"))
+    mock_hassette.scheduler_service.get_live_job = MagicMock(side_effect=ValueError("Job 7 is not registered"))
 
 
 def job_removed_before_submit(mock_hassette: MagicMock, _: Path) -> None:
     job = MagicMock()
     job.name = "nightly"
-    mock_hassette.scheduler_service.get_live_job = AsyncMock(return_value=job)
+    mock_hassette.scheduler_service.get_live_job = MagicMock(return_value=job)
     mock_hassette.scheduler_service.submit_job = MagicMock(side_effect=JobRemovedError("nightly", 7))
 
 
 def failing_query(service_method: str) -> Arrange:
-    """Build an arrange step that makes ``service_method`` raise ``TelemetryUnavailableError``."""
+    """Build an arrange step that makes ``service_method`` raise ``DatabaseUnavailableError``."""
 
     def arrange(mock_hassette: MagicMock, _: Path) -> None:
-        setattr(mock_hassette.telemetry_query_service, service_method, telemetry_error())
+        setattr(mock_hassette.database_query_service, service_method, telemetry_error())
 
     return arrange
 
@@ -293,12 +298,12 @@ ROUTE_CASES = {
         "App 'my_app' not found",
         operation="/api/telemetry/app/{app_key}/health",
     ),
-    "app-health-aggregates-telemetry-unavailable": ProblemCase(
+    "app-health-aggregates-database-unavailable": ProblemCase(
         "GET",
         "/api/telemetry/app/my_app/health",
         503,
-        "telemetry_unavailable",
-        "Telemetry store unavailable",
+        "database_unavailable",
+        "Database unavailable",
         operation="/api/telemetry/app/{app_key}/health",
         arrange=app_health_aggregates_fail,
     ),
@@ -316,7 +321,7 @@ ROUTE_CASES = {
         "/api/apps/my_app/reload",
         409,
         "app_blocked",
-        "App 'my_app' is blocked by the --app filter",
+        "App 'my_app' is left out by only_apps or --app",
         operation="/api/apps/{app_key}/reload",
         arrange=raising("reload_app", BLOCKED),
     ),
@@ -383,7 +388,7 @@ ROUTE_CASES = {
         "/api/apps/my_app/instances/instance_0/start",
         409,
         "app_blocked",
-        "App 'my_app' is blocked by the --app filter",
+        "App 'my_app' is left out by only_apps or --app",
         operation="/api/apps/{app_key}/instances/{instance_name}/start",
         arrange=raising("start_instance", BLOCKED),
     ),
@@ -406,12 +411,12 @@ ROUTE_CASES = {
         "Invalid app_key: '1bad'",
         operation="/api/apps/{app_key}",
     ),
-    "manifest-telemetry-unavailable": ProblemCase(
+    "manifest-database-unavailable": ProblemCase(
         "GET",
         "/api/apps/my_app",
         503,
-        "telemetry_unavailable",
-        "Telemetry store unavailable",
+        "database_unavailable",
+        "Database unavailable",
         operation="/api/apps/{app_key}",
         arrange=manifest_lookup(telemetry_error()),
     ),
@@ -506,14 +511,14 @@ ROUTE_CASES = {
         arrange=source_at(directory_source_path),
     ),
     # POST /api/auth/session
-    "session-invalid-token": ProblemCase(
+    "session-wrong-password": ProblemCase(
         "POST",
         AUTH_SESSION_PATH,
         401,
-        "invalid_token",
-        "Invalid token",
+        "invalid_credentials",
+        "Wrong username or password",
         operation=AUTH_SESSION_PATH,
-        request={"json": {"token": "wrong"}},
+        request={"json": {"username": "jess", "password": "wrong"}},
     ),
     # POST /api/scheduler/jobs/{job_id}/trigger, both raise sites
     "trigger-not-registered": ProblemCase(
@@ -587,8 +592,13 @@ ROUTE_CASES = {
         AUTH_SESSION_PATH,
         422,
         "validation_failed",
-        f"Validation failed: body.token: String should have at most {MAX_SESSION_TOKEN_LENGTH} characters",
-        request={"json": {"token": TOKEN_SENTINEL * (MAX_SESSION_TOKEN_LENGTH // len(TOKEN_SENTINEL) + 1)}},
+        f"Validation failed: body.password: String should have at most {MAX_PASSWORD_LENGTH} characters",
+        request={
+            "json": {
+                "username": "jess",
+                "password": TOKEN_SENTINEL * (MAX_PASSWORD_LENGTH // len(TOKEN_SENTINEL) + 1),
+            }
+        },
     ),
     "fastapi-malformed-json": ProblemCase(
         "PUT",
@@ -607,12 +617,12 @@ ROUTE_CASES = {
         request={"content": b'{"logger": "\xff"}', "headers": {"content-type": "application/json"}},
     ),
 } | {
-    f"{name}-telemetry-unavailable": ProblemCase(
+    f"{name}-database-unavailable": ProblemCase(
         "GET",
         route.path,
         503,
-        "telemetry_unavailable",
-        "Telemetry store unavailable",
+        "database_unavailable",
+        "Database unavailable",
         operation=route.operation,
         arrange=failing_query(route.query),
     )
@@ -622,8 +632,9 @@ ROUTE_CASES = {
 
 @pytest.mark.parametrize("case", list(ROUTE_CASES.values()), ids=list(ROUTE_CASES))
 async def test_error_is_problem_body(
-    case: ProblemCase, app: FastAPI, client: AsyncClient, mock_hassette: MagicMock, tmp_path: Path
+    case: ProblemCase, app: FastAPI, client: AsyncClient, mock_hassette: MagicMock, web_auth: WebAuth, tmp_path: Path
 ) -> None:
+    app.state.auth = web_auth  # for the auth route's cases
     if case.arrange is not None:
         case.arrange(mock_hassette, tmp_path)
 
@@ -649,13 +660,10 @@ class TestMiddlewareErrors:
         assert "x-max-body-bytes" in response.headers
 
 
-@pytest.fixture(params=[False, True], ids=["run_ui-off", "run_ui-on"])
-async def routing_client(
-    request: pytest.FixtureRequest, mock_hassette: MagicMock, stub_spa: Path
-) -> AsyncIterator[AsyncClient]:
-    """A client for an app with the SPA catch-all registered (run_ui on) or absent (run_ui off)."""
-    del stub_spa  # only needed for its side effect: a served SPA when run_ui is on
-    mock_hassette.config.web_api.run_ui = request.param
+@pytest.fixture
+async def routing_client(mock_hassette: MagicMock, stub_spa: Path) -> AsyncIterator[AsyncClient]:
+    """A client for an app with the SPA catch-all registered, whether or not this checkout has a frontend build."""
+    del stub_spa  # only needed for its side effect: SPA files for the catch-all to serve
     transport = ASGITransport(app=create_fastapi_app(mock_hassette))
     async with AsyncClient(transport=transport, base_url="http://test") as ac:
         yield ac
@@ -664,7 +672,7 @@ async def routing_client(
 class TestRoutingErrors:
     @pytest.mark.parametrize("method", ["GET", "POST"])
     async def test_unknown_api_path_is_not_found(self, routing_client: AsyncClient, method: str) -> None:
-        """The SPA catch-all never claims an /api path, so run_ui doesn't change the answer."""
+        """The SPA catch-all never claims an /api path."""
         response = await routing_client.request(method, "/api/nonexistent")
 
         assert_problem(response, status=404, code="not_found", detail="Not Found")
@@ -675,12 +683,8 @@ class TestRoutingErrors:
         assert_problem(response, status=405, code="method_not_allowed", detail="Method Not Allowed")
         assert response.headers["allow"] == "GET"
 
-    async def test_missing_static_file_is_not_found(self, mock_hassette: MagicMock, stub_spa: Path) -> None:
-        del stub_spa
-        mock_hassette.config.web_api.run_ui = True
-        transport = ASGITransport(app=create_fastapi_app(mock_hassette))
-        async with AsyncClient(transport=transport, base_url="http://test") as ac:
-            response = await ac.get("/missing.js")
+    async def test_missing_static_file_is_not_found(self, routing_client: AsyncClient) -> None:
+        response = await routing_client.get("/missing.js")
 
         assert_problem(response, status=404, code="not_found", detail="/missing.js not found")
 
@@ -713,7 +717,7 @@ class TestServerErrors:
 
     async def test_telemetry_probe_stays_a_status_body(self, client: AsyncClient, mock_hassette: MagicMock) -> None:
         """The telemetry-status probe's 503 is data, not an error: its own body and content type."""
-        mock_hassette.telemetry_query_service.check_health = telemetry_error()
+        mock_hassette.database_query_service.check_health = telemetry_error()
 
         response = await client.get("/api/telemetry/status")
 

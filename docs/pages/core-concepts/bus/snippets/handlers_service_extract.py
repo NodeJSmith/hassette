@@ -11,6 +11,6 @@ class LightAuditApp(App[AppConfig]):
 
     async def on_light_service(
         self,
-        entity_id: D.EntityId,
+        entity_ids: D.EntityIds,
     ) -> None:
-        self.logger.info("Light service called on: %s", entity_id)
+        self.logger.info("Light service called on: %s", ", ".join(entity_ids))

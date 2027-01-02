@@ -8,7 +8,7 @@ paths:
 Fixtures below are defined in family-scoped `_fixtures_*.py` modules in this directory
 (`_fixtures_app_lifecycle.py`, `_fixtures_app_registry.py`, `_fixtures_command_executor.py`,
 `_fixtures_bus_scheduler.py`, `_fixtures_blocking_io.py`,
-`_fixtures_telemetry.py`, `_fixtures_websocket.py`) and re-exported from `conftest.py`. Import from
+`_fixtures_database_repository.py`, `_fixtures_websocket.py`) and re-exported from `conftest.py`. Import from
 `.conftest`.
 
 **Exception:** `_fixtures_database_service.py` is *not* re-exported from `conftest.py`. It defines
@@ -33,18 +33,18 @@ to keep its generic `db` fixture name out of the directory-wide namespace.
 - `lifecycle_service` — `AppLifecycleService` built from the mocks above
 - `real_registry_service` — `AppLifecycleService` over a real `AppRegistry` (mocked hassette and factory), for tests of registry state such as stop ordering and needs-restart records, and of emitted app-state events (seed state with `seed_running`/`seed_failed`, or `registry.set_status`); the registry decides which writes emit
 - `serving_service` — `real_registry_service` with its passes running (`serving_passes` in `tests/support/app_pass_runner.py`), so awaiting a start, stop or reload returns; without it the request waits forever. Passes on real app files and TOML are tested in `tests/integration/test_app_pass*.py`
-- `telemetry_db`, `telemetry_repo`, `telemetry_session_id` — SQLite-backed telemetry test chain
+- `hassette_db`, `database_repo`, `db_session_id` — SQLite-backed telemetry test chain
 - `websocket_service` — `WebsocketService` on a mocked hassette stub
 
 ## Shared helpers and constants (module-level, not fixtures)
 
 - `assert_load_completed_count(event_capture, expected)` — assert how many `APP_LOAD_COMPLETED` broadcasts fired (the signal a connected dashboard refetches on)
-- `set_registry_apps(registry, apps)` — configures a `mock_registry`'s `__contains__`, `app_keys()`, `get_live_apps()`, and `get(app_key, instance_name=None)` from an `apps`-shaped dict (`dict[str, dict[str, App]]`, instances keyed by instance name); use instead of assigning `mock_registry.apps = ...` directly (that attribute no longer exists on the real `AppRegistry`)
+- `set_registry_apps(registry, apps)` — configures a `mock_registry`'s `__contains__`, `app_keys()`, `all_apps()`, `get_live_apps()`, and `get(app_key, instance_name=None)` from an `apps`-shaped dict (`dict[str, dict[str, App]]`, instances keyed by instance name); use instead of assigning `mock_registry.apps = ...` directly (that attribute no longer exists on the real `AppRegistry`)
 - `fake_set_status(...)`, `last_written_status(registry, app_key, name)`, `status_writes(registry)`, `failure_writes(registry)` — the `mock_registry`'s `set_status` side effect, its `get_status` side effect (the last status written, NOT_STARTED before any), the `(instance_name, status)` pairs written through it, and its FAILED calls; assert on these, not on deleted registry methods
 - `make_manifest_obj(app_key, **kw)` — `SimpleNamespace` AppManifest stand-in for `AppRegistry` tests; shared by the `test_app_registry*.py` files
 - `make_app_instance(app_key, instance_name=None)` — `SimpleNamespace` App stand-in for `AppRegistry` tests; shared by the same files
 - `stub_refused_attempts(websocket_service, *, failures)` — make `run_connection` raise `ConnectionRefusedError` `failures` times, then return so `serve()` ends; returns the `AsyncMock` (assert `await_count` for the attempt total)
-- `run_cleanup(websocket_service)` — run `WebsocketService.cleanup()` with the parent `Service.cleanup` stubbed out; `cleanup_disconnected(websocket_service)` does the same after detaching `_ws`, `_session`, and `_recv_task`
+- `run_cleanup(websocket_service)` — run `WebsocketService.cleanup()` with the parent `Service.cleanup` stubbed out; `cleanup_disconnected(websocket_service)` does the same after detaching `_ws` and `_recv_task`
 - `HA_CONFIG` — a valid `get_config` reply with core state RUNNING; spread it and override `state` for gate tests
 - `run_core_running_gate(websocket_service)` — run `wait_for_core_running()` against a sleep standing in for the recv task, cancelling and awaiting it afterwards
 - `last_sent_msg_id(websocket_service)` — the `id` of the last frame sent through a `send_json` stubbed with `AsyncMock`; asserts it was awaited, so callers needn't narrow `await_args`
@@ -56,13 +56,13 @@ to keep its generic `db` fixture name out of the directory-wide namespace.
 - `make_execute_job_cmd(**kw)` — `MagicMock` spec'd to `ExecuteJob` for executor tests
 - `make_bus_service(**kw)`, `make_scheduler_service(**kw)` — service instances bypassing `Resource.__init__`
 - `make_blocking_io_hassette(**kw)` — minimal mock Hassette for watchdog and monkeypatch guard tests
-- `make_marker_executor(**kw)` — mock executor with `ExecutionMarker` on `current_execution`
+- `make_marker_executor(**kw)` — mock executor, with an execution of `app_key` made current; use the `restore_current_execution` fixture alongside it
 - `assert_listener_count(db, listener_id, expected, message)` — assert the number of `listeners` rows with that id
 - `fetch_listener_field(db, listener_id, field)` — read one column from a `listeners` row
 - `assert_job_count(db, job_id, expected, message)` — assert the number of `scheduled_jobs` rows with that id
 - `fetch_job_field(db, job_id, field)` — read one column from a `scheduled_jobs` row (handles reserved-word columns like `group` by quoting the column name)
 - `insert_committed_execution(db, session_id, **kw)` — insert and commit an `executions` row (1ms, now)
-- `ONCE_LISTENER_NAME` — listener name shared by the once=True tests in `test_telemetry_repository_reconcile.py` and `test_telemetry_repository_registration.py`
+- `ONCE_LISTENER_NAME` — listener name shared by the once=True tests in `test_database_repository_reconcile.py` and `test_database_repository_registration.py`
 
 ## Key conventions
 

@@ -16,8 +16,8 @@ from typing import Any
 from unittest.mock import AsyncMock, Mock, seal
 
 from hassette.clock import Clock
-from hassette.core.pipeline_counters import PipelineCounters
 from hassette.logging_ import LogIdentity
+from hassette.pipeline_counters import PipelineCounters
 from hassette.resources.failure_report import deliver_failure
 from hassette.testing.config import TEST_WS_URL, make_test_config
 
@@ -93,7 +93,7 @@ def make_mock_hassette(
         - ``.session_manager``: :class:`~unittest.mock.Mock`, so a lifecycle row is recorded, not written; set a real
             ``SessionManager`` to write
         - ``.database_service``: :class:`~unittest.mock.Mock` (the restart path enqueues a retire step on it)
-        - ``.pipeline_counters``: a real :class:`~hassette.core.pipeline_counters.PipelineCounters`
+        - ``.pipeline_counters``: a real :class:`~hassette.pipeline_counters.PipelineCounters`
         - ``.wait_for_ready``: :class:`~unittest.mock.AsyncMock` returning ``True``
         - ``.children``: ``[]``
         - ``._sync_executor_service`` / ``.sync_executor_service``: ``None`` (not wired;
@@ -135,6 +135,7 @@ def make_mock_hassette(
     # Service failure reports — a synchronous no-op, like the harness's. Sealed, an unconfigured
     # attribute raises; unsealed, AsyncMock would return an unawaited coroutine.
     hassette.report_service_failure = Mock(return_value=None)
+    hassette.record_service_status = Mock(return_value=None)
     # The real failure channel, so sites still log their one ERROR; a Mock so tests can assert on reports.
     hassette.failure_sink = None
     hassette.report_failure = Mock(side_effect=partial(deliver_failure, hassette))

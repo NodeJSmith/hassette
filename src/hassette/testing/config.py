@@ -15,14 +15,9 @@ TEST_BASE_URL = "http://test.invalid:8123"
 TEST_WS_URL = "ws://test.invalid:8123/api/websocket"
 TEST_SOURCE_LOCATION = "test.py:1"
 
-# Bearer token used across the web-API auth test suites (integration + e2e) to build a
-# `create_fastapi_app(..., auth_token=...)` instance and mint matching session cookies.
+# The API token the web-API auth test suites (integration + e2e) put in their account database.
 # Distinct from TEST_TOKEN above, which is the HA connection token used by make_test_config.
 WEB_API_TEST_TOKEN = "test-token-value"
-
-# Matches the `session_ttl` override the web-API auth tests apply to `config.web_api` before
-# minting or verifying session cookies.
-TEST_SESSION_TTL = 3600
 
 DEFAULT_TEST_APP_KEY = "test_app"
 DEFAULT_TEST_INSTANCE_NAME = "instance_0"
@@ -32,7 +27,7 @@ TEST_ISO_TIMESTAMP = "2024-01-01T00:00:00.000000"
 """ISO-format counterpart to TEST_EPOCH_* for DB rows whose timestamp columns are TEXT
 (e.g. app_manifests.created_at/updated_at) rather than epoch floats."""
 
-LATEST_MIGRATION_VERSION = 32
+LATEST_MIGRATION_VERSION = 40
 """PRAGMA user_version after a fresh DB is migrated to head. Bump alongside adding a new
 numbered file to migrations_sql/."""
 
@@ -74,7 +69,6 @@ def make_test_config(*, data_dir: Path | str, **overrides: Any) -> HassetteConfi
         - ``token``: ``"test-token"`` (stored as ``SecretStr``; read via
           ``config.token.get_secret_value()``)
         - ``base_url``: ``"http://test.invalid:8123"`` (unreachable by design)
-        - ``web_api``: ``{"run": False}``
 
     Overrides are merged on top of these defaults before validation. Nested
     group overrides can be passed as dicts or model instances::
@@ -105,7 +99,6 @@ def make_test_config(*, data_dir: Path | str, **overrides: Any) -> HassetteConfi
         "token": TEST_TOKEN,
         "base_url": TEST_BASE_URL,
         "data_dir": data_dir,
-        "web_api": {"run": False},
     }
     merged = {**defaults, **overrides}
 

@@ -8,7 +8,7 @@ from hassette_wire import StackFrame
 from pydantic import ValidationError
 
 from hassette.config import BlockingIODetectionConfig
-from hassette.core.database.telemetry.blocking_findings import (
+from hassette.core.database.queries.blocking_findings import (
     all_apps_classifier,
     classifier_for_apps,
     decode_stacks,
@@ -96,7 +96,7 @@ class TestGrouping:
         assert finding.callee is not None
         assert finding.callee.function == "get_events"
         assert finding.callee.display_path == "gcsa/events.py"
-        assert [(h.kind, h.id) for h in finding.handlers] == [("job", 7), ("listener", 3)]
+        assert [(h.kind, h.id) for h in finding.handlers] == [("job", 7), ("handler", 3)]
         assert finding.event_count == 3
         assert finding.max_stall_ms == pytest.approx(534.0)
         assert finding.avg_stall_ms == pytest.approx((534.0 + 100.0 + 200.0) / 3)
@@ -175,7 +175,7 @@ class TestCallSiteNotCaptured:
 
         assert all(f.call_site is None for f in findings)
         assert [([(h.kind, h.id) for h in f.handlers], f.event_count) for f in findings] == [
-            ([("listener", 1)], 2),
+            ([("handler", 1)], 2),
             ([("job", 2)], 1),
             ([], 1),
         ]

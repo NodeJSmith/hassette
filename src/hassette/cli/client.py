@@ -11,19 +11,29 @@ Wraps ``httpx2.Client`` (synchronous) with:
 
 import json
 from http import HTTPStatus
-from pathlib import Path
 from typing import Any, Literal, NoReturn, TypeVar, overload
 from urllib.parse import quote
 
 import httpx2 as httpx
-from hassette_wire import LENIENT_CONTEXT, ActionResponse, AppAction, AppInstance, AppListResponse
+from hassette_wire import (
+    LENIENT_CONTEXT,
+    ActionResponse,
+    AppAction,
+    AppInstance,
+    AppListResponse,
+    ProblemCode,
+    ReloadRequest,
+    ReloadResponse,
+)
 from pydantic import BaseModel, ValidationError
+from rich.markup import escape
 
 import hassette.cli.output as cli_output
 from hassette.cli.client_errors import ErrorContext, emit_usage_error
 from hassette.cli.context import CLIContext
-from hassette.cli.target import resolve_cli_auth_token, resolve_server_target
+from hassette.cli.target import Connection, resolve_connection
 from hassette.config.config import HassetteConfig
+from hassette.config.state import describe_rejection
 from hassette.exceptions import ConfigError, FatalError
 
 ACTION_TIMEOUT_HINT = ". The action may still run: check with `hassette app` before sending it again"
@@ -73,7 +83,7 @@ def query_params(**values: Any) -> dict[str, Any]:
     return {key: value for key, value in values.items() if value is not None}
 
 
-def parse_wire(model: type[M], data: Any) -> M:
+def parse_wire[M: BaseModel](model: type[M], data: Any) -> M:
     """Validate a server response body against a wire model, tolerating a newer server's vocabulary.
 
     The CLI supports talking to a newer server, so every parse goes through
@@ -84,7 +94,7 @@ def parse_wire(model: type[M], data: Any) -> M:
     return model.model_validate(data, context=LENIENT_CONTEXT)
 
 
-def parse_wire_list(model: type[M], raw: list[Any]) -> list[M]:
+def parse_wire_list[M: BaseModel](model: type[M], raw: list[Any]) -> list[M]:
     """Validate each element of a list response with :func:`parse_wire`."""
     return [parse_wire(model, entry) for entry in raw]
 
@@ -101,11 +111,11 @@ class HassetteCLIClient:
         timeout: float = DEFAULT_TIMEOUT,
         *,
         server_url_flag: str | None = None,
-        token_file_flag: Path | None = None,
         verify_ssl_flag: bool | None = None,
+        connection: Connection | None = None,
     ) -> None:
         # Set before any resolution runs so a FatalError raised below (bad --server-url,
-        # unreadable --token-file, a non-header-safe credential) renders via error_usage()
+        # damaged saved logins, a non-header-safe credential) renders via error_usage()
         # in the right format instead of a bare traceback.
         self.json_mode = json_mode
         self.debug_mode = debug_mode
@@ -113,10 +123,12 @@ class HassetteCLIClient:
         self._success_echoed = False
 
         try:
-            target = resolve_server_target(config, server_url_flag=server_url_flag, verify_ssl_flag=verify_ssl_flag)
-            credential = resolve_cli_auth_token(config, target, token_file_flag=token_file_flag)
+            connection = connection or resolve_connection(
+                config, server_url_flag=server_url_flag, verify_ssl_flag=verify_ssl_flag
+            )
         except FatalError as exc:
             self.error_usage(str(exc))
+        target, credential = connection.target, connection.credential
 
         self.base_url = target.base_url
         self.display_url = target.display_url
@@ -126,10 +138,7 @@ class HassetteCLIClient:
             debug_mode=debug_mode,
             display_url=target.display_url,
             is_loopback=target.is_loopback,
-            # verify_ssl ended up False without an explicit --no-verify-ssl/--verify-ssl flag on
-            # this invocation, so it came from cli.verify_ssl in config — a silent, durable
-            # opt-out rather than a conscious per-invocation choice.
-            insecure_from_config=not target.verify_ssl and verify_ssl_flag is None,
+            insecure_source=connection.insecure_source,
             credential_source_label=credential.source if credential is not None else None,
         )
         headers = {"Authorization": f"Bearer {credential.token}"} if credential is not None else {}
@@ -140,6 +149,41 @@ class HassetteCLIClient:
     def close(self) -> None:
         """Close the underlying HTTP client and release its pooled connections."""
         self._client.close()
+
+    def _send(
+        self,
+        method: Literal["GET", "POST", "PUT"],
+        path: str,
+        params: dict[str, Any] | None = None,
+        body: BaseModel | None = None,
+        timeout_hint: str = "",
+        timeout: httpx.Timeout | None = None,
+    ) -> httpx.Response:
+        """Perform an HTTP request, translating transport failures into a usage-error exit.
+
+        Shared by :meth:`get`, :meth:`post`, :meth:`put` and :meth:`post_reload` — the only difference between them
+        is what happens to the response afterward (status/503 handling, deserialization
+        target), not how connection failures become a ``SystemExit``. The
+        ``try_*`` methods call ``self._client`` directly instead, because they report a failure rather than exit.
+        """
+        request_timeout = timeout or self.timeout
+        try:
+            if method == "GET":
+                response = self._client.get(path, params=params, timeout=request_timeout)
+            else:
+                send = self._client.put if method == "PUT" else self._client.post
+                content = body.model_dump_json() if body is not None else None
+                headers = {"Content-Type": "application/json"} if body is not None else None
+                response = send(path, content=content, headers=headers, timeout=request_timeout)
+        except httpx.ConnectError as exc:
+            self.errors.handle_network_error(f"Connection refused: {self.display_url} ({exc})")
+        except httpx.TimeoutException:
+            self.errors.handle_network_error(
+                f"Request timed out after {self.timeout}s connecting to {self.display_url}{timeout_hint}"
+            )
+        except httpx.RequestError as exc:
+            self.errors.handle_network_error(f"Network error: {exc}")
+        return response
 
     @overload
     def get(
@@ -155,41 +199,6 @@ class HassetteCLIClient:
     def get(
         self, path: str, model: type[T], params: dict[str, Any] | None = None, *, tolerate_503: bool = False
     ) -> T: ...
-
-    def _send(
-        self,
-        method: Literal["GET", "POST", "PUT"],
-        path: str,
-        params: dict[str, Any] | None = None,
-        body: BaseModel | None = None,
-        timeout_hint: str = "",
-    ) -> httpx.Response:
-        """Perform an HTTP request, translating transport failures into a usage-error exit.
-
-        Shared by :meth:`get`, :meth:`post` and :meth:`put` — the only difference between the verbs
-        is what happens to the response afterward (status/503 handling, deserialization
-        target), not how connection failures become a ``SystemExit``. :meth:`try_fetch_app_list`
-        is the one intentional exception: it needs failures to return ``None`` rather than exit,
-        so it calls ``self._client`` directly instead of going through this method.
-        """
-        try:
-            if method == "GET":
-                response = self._client.get(path, params=params, timeout=self.timeout)
-            elif method == "PUT":
-                content = body.model_dump_json() if body is not None else None
-                headers = {"Content-Type": "application/json"}
-                response = self._client.put(path, content=content, headers=headers, timeout=self.timeout)
-            else:
-                response = self._client.post(path, timeout=self.timeout)
-        except httpx.ConnectError as exc:
-            self.errors.handle_network_error(f"Connection refused: {self.display_url} ({exc})")
-        except httpx.TimeoutException:
-            self.errors.handle_network_error(
-                f"Request timed out after {self.timeout}s connecting to {self.display_url}{timeout_hint}"
-            )
-        except httpx.RequestError as exc:
-            self.errors.handle_network_error(f"Network error: {exc}")
-        return response
 
     def get(
         self,
@@ -208,7 +217,7 @@ class HassetteCLIClient:
             tolerate_503: When ``True``, a 503 response is deserialized and returned
                 rather than treated as an error. Use for human-inspection commands
                 whose endpoint returns 503 with a valid status body (e.g. a degraded
-                telemetry DB). The body is the source of truth, not the HTTP status.
+                DB). The body is the source of truth, not the HTTP status.
 
         Raises:
             SystemExit: On HTTP 4xx/5xx (code 1), network errors (code 2), or a
@@ -253,15 +262,15 @@ class HassetteCLIClient:
             # the parse exception propagate as a raw traceback.
             self.errors.handle_malformed_response(response, exc)
 
-    def post(self, path: str, model: type[M], *, timeout_hint: str = "") -> M:
+    def post(self, path: str, model: type[M], *, body: BaseModel | None = None, timeout_hint: str = "") -> M:
         """Perform a POST request to a mutation endpoint, deserialize, and handle errors.
 
-        Mutation routes (app start/stop/reload, job trigger) take no request body or query
-        params and respond with a single wire model on success.
+        For routes that take no query params and respond with a single wire model on success.
 
         Args:
             path: API path of the mutation endpoint, relative to the resolved server URL.
             model: The wire model the endpoint returns on success.
+            body: The request body, sent as JSON; none for most routes.
             timeout_hint: Added to the error when the request times out.
 
         Raises:
@@ -269,7 +278,7 @@ class HassetteCLIClient:
                 successful-looking response whose body is not valid JSON or doesn't match
                 ``model`` (code 1).
         """
-        return self._parse_mutation(self._send("POST", path, timeout_hint=timeout_hint), model)
+        return self._parse_mutation(self._send("POST", path, body=body, timeout_hint=timeout_hint), model)
 
     def put(self, path: str, model: type[M], body: BaseModel) -> M:
         """Perform a PUT request that sets a state, deserialize, and handle errors like :meth:`post`.
@@ -280,6 +289,20 @@ class HassetteCLIClient:
             body: The request body, sent as JSON.
         """
         return self._parse_mutation(self._send("PUT", path, body=body), model)
+
+    def try_delete(self, path: str) -> str | None:
+        """Best-effort DELETE that never exits. Returns why it failed, or ``None`` when it worked.
+
+        A 401 from hassette itself counts as working, because the credential this client sends is already gone. One
+        from a proxy in front of it is a failure.
+        """
+        try:
+            response = self._client.delete(path, timeout=self.timeout)
+        except httpx.RequestError as exc:
+            return f"request failed: {exc}"
+        if response.is_success or problem_code(response) == ProblemCode.NOT_AUTHENTICATED:
+            return None
+        return f"HTTP {response.status_code}"
 
     def _parse_mutation(self, response: httpx.Response, model: type[M]) -> M:
         """Exit on an error status or a malformed body, else return the parsed ``model``."""
@@ -320,6 +343,20 @@ class HassetteCLIClient:
             ActionResponse,
             timeout_hint=ACTION_TIMEOUT_HINT,
         )
+
+    def post_reload(self, *, changed_only: bool) -> ReloadResponse:
+        """POST the reload of every app, or of the changed ones, and wait for its answer however long the apps take.
+
+        Connecting still fails after ``self.timeout``. Reading has no limit, so the CLI never gives up on a slow
+        reload itself; interrupting it doesn't stop the reload.
+        """
+        response = self._send(
+            "POST",
+            f"{APPS_PATH}/reload",
+            body=ReloadRequest(changed_only=True) if changed_only else None,
+            timeout=httpx.Timeout(self.timeout, read=None),
+        )
+        return self._parse_mutation(response, ReloadResponse)
 
     def get_with_app_routing(
         self,
@@ -366,7 +403,7 @@ class HassetteCLIClient:
     def try_fetch_app_list(self) -> AppListResponse | None:
         """Best-effort ``GET /api/apps`` that never exits the process.
 
-        ``/api/apps`` returns a 503 ``telemetry_unavailable`` problem when the telemetry DB is
+        ``/api/apps`` returns a 503 ``database_unavailable`` problem when the DB is
         unavailable. Callers use this for lookups that must not block the command they support:
         any failure (network error, non-2xx status, unparseable body) returns ``None`` rather than
         calling ``sys.exit``.
@@ -416,7 +453,7 @@ class HassetteCLIClient:
         """Return ``instance`` if ``app_key`` has it, so a typo errors instead of reading as "no activity".
 
         The server treats an unmatched name on a read as a plain filter, so this check is what catches it. An
-        app list fetch that fails (e.g. a 503 from a degraded telemetry DB) skips the check rather than blocking a
+        app list fetch that fails (e.g. a 503 from a degraded DB) skips the check rather than blocking a
         start, stop or reload, which have no telemetry dependency of their own; the server answers for the name.
 
         Raises:
@@ -446,7 +483,7 @@ class HassetteCLIClient:
         self._success_echoed = True
         if not self.is_loopback:
             cli_output.stderr_console.print(f"[dim]Target:[/dim] {self.display_url}", highlight=False)
-        if self.errors.insecure_from_config:
+        if self.errors.insecure_source is not None:
             self.errors.print_tls_warning()
 
     def error_usage(self, message: str) -> NoReturn:
@@ -454,27 +491,56 @@ class HassetteCLIClient:
         emit_usage_error(message, json_mode=self.json_mode)
 
 
-def make_client(ctx: CLIContext) -> HassetteCLIClient:
+def problem_code(response: httpx.Response) -> str | None:
+    """The ``code`` of a hassette problem body, or ``None`` when the response isn't one."""
+    try:
+        return response.json().get("code")
+    except (ValueError, AttributeError):
+        return None
+
+
+def load_client_config(ctx: CLIContext) -> HassetteConfig:
+    """The config a CLI command finds its server with."""
+    return HassetteConfig(token=None, strict_inputs=False, **ctx.config_location_kwargs())
+
+
+def load_client_config_without_files(ctx: CLIContext, problem: ConfigError) -> HassetteConfig:
+    """The config from everything but the config files, after they failed to load with ``problem``."""
+    try:
+        config = HassetteConfig(token=None, strict_inputs=False, config_file=[], env_file=[])
+    except ConfigError:
+        emit_usage_error(f"Invalid configuration: {problem}", json_mode=ctx.json_mode)
+    cli_output.stderr_console.print(
+        f"[yellow]Warning:[/yellow] {escape(describe_rejection(problem))}. Connecting without the config files; "
+        "pass --server-url if the server isn't at the default address.",
+        highlight=False,
+    )
+    return config
+
+
+def make_client(ctx: CLIContext, *, tolerate_invalid_config: bool = False) -> HassetteCLIClient:
     """Create a CLI client from the default config (no HA token required).
 
-    The single place that unpacks a :class:`CLIContext` into the keyword arguments
-    :func:`hassette.cli.target.resolve_server_target` and
-    :func:`hassette.cli.target.resolve_cli_auth_token` accept.
+    Unpacks a :class:`CLIContext` into the keyword arguments :func:`resolve_connection` accepts.
 
     Args:
         ctx: The CLI context for this invocation, carrying output mode, config file
             override paths, and the remote-target flags (``--server-url``,
-            ``--token-file``, ``--no-verify-ssl``/``--verify-ssl``).
+            ``--no-verify-ssl``/``--verify-ssl``).
+        tolerate_invalid_config: Connect even when the local config files are invalid, warning on stderr and
+            using the environment, flags and defaults instead. Only for a command that reads: the files may
+            name a different server than the one this then reaches.
     """
     try:
-        config = HassetteConfig(token=None, strict_inputs=False, **ctx.config_location_kwargs())
+        config = load_client_config(ctx)
     except ConfigError as exc:
-        emit_usage_error(f"Invalid configuration: {exc}", json_mode=ctx.json_mode)
+        if not tolerate_invalid_config:
+            emit_usage_error(f"Invalid configuration: {exc}", json_mode=ctx.json_mode)
+        config = load_client_config_without_files(ctx, exc)
     return HassetteCLIClient(
         config,
         json_mode=ctx.json_mode,
         debug_mode=ctx.debug_mode,
         server_url_flag=ctx.server_url,
-        token_file_flag=ctx.token_file,
         verify_ssl_flag=ctx.verify_ssl,
     )

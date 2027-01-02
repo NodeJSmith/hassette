@@ -6,12 +6,14 @@ shared fixtures live in ``_fixtures_app_lifecycle.py`` via ``conftest.py``.
 
 import asyncio
 from collections.abc import Callable
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 from unittest.mock import AsyncMock, MagicMock, Mock
 
 import pytest
 
 from hassette.core.app_lifecycle.service import AppLifecycleService
+from hassette.exceptions import ReloadConfigInvalidError
+from hassette.types import Topic
 from hassette.types.enums import BlockReason
 from tests.support.helpers import HANG_GUARD_TIMEOUT_SECONDS
 
@@ -118,12 +120,19 @@ class TestRefreshConfig:
         registry = real_registry_service.registry
         registry.set_manifests({"app_a": mock_manifest})
         object.__setattr__(mock_hassette.config, "reload", Mock(side_effect=RuntimeError("disk error")))
+        real_registry_service._bootstrapped.set()
 
-        assert await real_registry_service.refresh_config() is None
+        with pytest.raises(ReloadConfigInvalidError, match="see the Hassette log") as raised:
+            await real_registry_service.refresh_config()
+
+        assert "disk error" not in str(raised.value)
 
         assert list(registry.manifests) == ["app_a"]
         (record,) = [r for r in caplog.records if "Config reload rejected" in r.message]
         assert record.exc_info
+        # A rejection changes what the dashboard shows too, so it is announced like a successful read.
+        (announced,) = mock_hassette.send_event.await_args_list
+        assert announced.args[0].topic == Topic.HASSETTE_EVENT_CONFIG_READ
 
     async def test_only_apps_filter_is_restored_before_manifests_persist(
         self, real_registry_service: AppLifecycleService, mock_hassette: MagicMock
@@ -181,32 +190,16 @@ class TestReconcileAppRegistrations:
         await lifecycle_service.reconcile_app_registrations("test_app", instances)
 
 
-async def reconcile_one_instance(
-    lifecycle_service: AppLifecycleService, mock_hassette: MagicMock, instance: AsyncMock
-) -> Any:
-    """Reconcile one app instance and return the executor's ``reconcile_registrations`` call."""
-    await lifecycle_service.reconcile_app_registrations("test_app", {"test_instance": instance})
-    return mock_hassette.command_executor.reconcile_registrations.call_args
-
-
 class TestReconcileAppRegistrationsDegradedPaths:
     @pytest.mark.parametrize(
         "break_read",
         [
             pytest.param(
-                lambda _hassette, inst: setattr(inst.bus, "get_listeners", Mock(side_effect=RuntimeError("bus"))),
+                lambda inst: setattr(inst.bus, "get_listeners", Mock(side_effect=RuntimeError("bus"))),
                 id="bus_listeners",
             ),
             pytest.param(
-                lambda hassette, _inst: setattr(
-                    hassette.bus_service.router, "get_listeners_by_owner", Mock(side_effect=RuntimeError("router"))
-                ),
-                id="router_listeners",
-            ),
-            pytest.param(
-                lambda _hassette, inst: setattr(
-                    inst.scheduler, "get_job_db_ids", Mock(side_effect=RuntimeError("scheduler"))
-                ),
+                lambda inst: setattr(inst.scheduler, "get_job_db_ids", Mock(side_effect=RuntimeError("scheduler"))),
                 id="scheduler_jobs",
             ),
         ],
@@ -216,29 +209,15 @@ class TestReconcileAppRegistrationsDegradedPaths:
         lifecycle_service: AppLifecycleService,
         mock_hassette: MagicMock,
         mock_app_instance: AsyncMock,
-        break_read: Callable[[MagicMock, AsyncMock], None],
+        break_read: Callable[[AsyncMock], None],
     ) -> None:
         """A failed live-ID read skips the reconcile instead of retiring rows from a partial set."""
         mock_app_instance.bus.get_listeners = Mock(return_value=[MagicMock(db_id=1)])
-        mock_hassette.bus_service.router.get_listeners_by_owner = Mock(return_value=[])
         mock_app_instance.scheduler.get_job_db_ids = Mock(return_value=[7])
-        break_read(mock_hassette, mock_app_instance)
+        break_read(mock_app_instance)
 
         await lifecycle_service.reconcile_app_registrations("test_app", {"test_instance": mock_app_instance})
         mock_hassette.command_executor.reconcile_registrations.assert_not_called()
-
-    async def test_router_safety_guard_unions_listener_ids(
-        self, lifecycle_service: AppLifecycleService, mock_hassette: MagicMock, mock_app_instance: AsyncMock
-    ) -> None:
-        """Router-known listener IDs are unioned in; a router listener with no db_id is excluded."""
-        mock_app_instance.bus.get_listeners = Mock(return_value=[MagicMock(db_id=1)])
-        mock_hassette.bus_service.router.get_listeners_by_owner = Mock(
-            return_value=[MagicMock(db_id=2), MagicMock(db_id=None)]
-        )
-
-        call_kwargs = await reconcile_one_instance(lifecycle_service, mock_hassette, mock_app_instance)
-        # Bus-collected (1) unioned with router-collected (2); the None-db_id router listener excluded.
-        assert set(call_kwargs.args[1]) == {1, 2}
 
     async def test_collects_live_listener_and_job_ids(
         self, lifecycle_service: AppLifecycleService, mock_hassette: MagicMock, mock_app_instance: AsyncMock
@@ -249,7 +228,8 @@ class TestReconcileAppRegistrationsDegradedPaths:
         mock_app_instance.bus.get_listeners = Mock(return_value=[listener_with_id, listener_without_id])
         mock_app_instance.scheduler.get_job_db_ids = Mock(return_value=[7, 8])
 
-        call_kwargs = await reconcile_one_instance(lifecycle_service, mock_hassette, mock_app_instance)
+        await lifecycle_service.reconcile_app_registrations("test_app", {"test_instance": mock_app_instance})
+        call_kwargs = mock_hassette.command_executor.reconcile_registrations.call_args
         assert set(call_kwargs.args[1]) == {42}
         assert call_kwargs.args[2] == [7, 8]
 

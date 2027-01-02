@@ -34,7 +34,7 @@ def test_spa_navigates_without_full_reload(page: Page, base_url: str) -> None:
 
     # Navigate to Logs page via sidebar
     page.locator("[data-testid='nav-logs']").click()
-    expect(page.locator("[data-testid='log-table']")).to_be_visible()
+    expect(page.locator("[data-testid='log-view']")).to_be_visible()
 
     # Page was NOT reloaded — marker survives
     assert page.evaluate("window.__test_marker") is True
@@ -54,7 +54,7 @@ def test_spa_handles_direct_deep_link(page: Page, base_url: str) -> None:
     handles routing client-side via wouter.
     """
     page.goto(base_url + "/apps/my_app")
-    # App detail title shows the app_key
-    expect(page.locator("[data-testid='app-title']")).to_contain_text("my_app")
-    # Overview tab renders by default
-    expect(page.locator("[data-testid='overview-tab']")).to_be_visible()
+    # App detail title shows the display name
+    expect(page.locator("[data-testid='app-title']")).to_contain_text("My App")
+    # The Activity tab renders by default
+    expect(page.locator("[data-testid='handler-lines']")).to_be_visible()

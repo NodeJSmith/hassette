@@ -26,7 +26,7 @@ Examples:
 
 import builtins
 import typing
-from typing import Any, Literal, TypeVar, overload
+from typing import Any, Literal, overload
 
 from hassette_wire import LogLevel
 from pydantic import BaseModel
@@ -79,7 +79,6 @@ HelperDomain = Literal[
 ]
 """Literal union of all helper domain strings supported by `HelperClient`."""
 
-_DispatchT = TypeVar("_DispatchT")
 
 # Maps Create*Params type -> (domain_string, Record type).
 CREATE_DISPATCH: dict[type[BaseModel], tuple[str, type[BaseModel]]] = {
@@ -113,7 +112,7 @@ DOMAIN_DISPATCH: dict[str, type[BaseModel]] = dict(UPDATE_DISPATCH.values())
 ID_KEYS: dict[str, str] = {domain: f"{domain}_id" for domain in DOMAIN_DISPATCH}
 
 
-def dispatch_on_params_type(table: dict[type, _DispatchT], params: object) -> _DispatchT:
+def dispatch_on_params_type[DispatchT](table: dict[type, DispatchT], params: object) -> DispatchT:
     """Look up ``type(params)`` in a params-type dispatch table, exact type only.
 
     Raises:
@@ -128,7 +127,7 @@ def dispatch_on_params_type(table: dict[type, _DispatchT], params: object) -> _D
         ) from None
 
 
-def dispatch_on_domain(table: dict[str, _DispatchT], domain: str) -> _DispatchT:
+def dispatch_on_domain[DispatchT](table: dict[str, DispatchT], domain: str) -> DispatchT:
     """Look up a helper domain string in a domain dispatch table.
 
     Raises:

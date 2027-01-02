@@ -1,68 +1,41 @@
 # Check Framework Health
 
-The Diagnostics page (sidebar > diagnostics) answers one question: is the framework
-itself healthy? It covers Hassette's internal services, startup issues, and telemetry
-pipeline health — the layer below your apps.
+The Diagnostics page (**Diagnostics** in the sidebar) answers one question: is Hassette itself working, and was it working when something went wrong? Apps that failed to start are on the [Apps page](manage-apps.md), not here.
 
 ![Diagnostics page](../../_static/web_ui_diagnostics.png)
 
-## Stats strip
+Under the page's name is the Hassette version and when this run started. Two tabs follow: **Overview** says what's wrong and what happened, and **Details** holds the counts behind it.
 
-The strip at the top summarizes the page:
+## Overview
 
-| Cell | Meaning |
-|------|---------|
-| services | Total internal services registered |
-| running | Services currently in the `running` state — green when all are running, amber otherwise |
-| boot issues | Problems detected during startup — red when non-zero |
-| telemetry drops | Telemetry records dropped across all causes — amber when non-zero |
-| log queue drops | Log records dropped because the log queue was full — amber when non-zero |
-| DB write drops | Log records not persisted because the database write queue was full or unavailable — amber when non-zero |
-| loop stalls | Event-loop stalls not credited to any app, in the selected time window — amber when non-zero. See [Loop stalls](#loop-stalls) |
+The headline says that Hassette is working normally, or names the problem and what it means for your apps. Red is for a part that isn't working now, such as a missing Home Assistant connection, a failed service, or a database that can't be read. Amber is for a part that isn't ready yet (apps waiting while Hassette reads Home Assistant's states, for example), for history that can't be loaded, and for history that was lost, such as runs that weren't saved in the selected time range. It's also amber when Hassette was down, or had lost Home Assistant, for five minutes or longer in that range, and says from when to when. That lasts until 24 hours after the outage ended. Activity keeps listing it.
 
-## Services
+Parts with a problem come right under the headline, broken ones first, and the first is already open. An open part shows any error and the services in it.
 
-The services panel lists every internal service (Bus, Scheduler, Api, DatabaseService,
-and the rest) as a compact grid. A healthy service shows only its name and a green dot —
-status text appears when there is something to say.
+| Part | What it does |
+|------|--------------|
+| Home Assistant | Keeps the connection to Home Assistant, and the entity states |
+| Events and handlers | Passes events to the handlers that match, and runs them |
+| Scheduler | Starts jobs when they're due |
+| App loading | Starts apps, and reloads them when a file changes |
+| History | Saves runs, calls and restarts |
+| Logs | Saves log lines |
+| Integration | Shows the entities your apps create in Home Assistant |
+| Web UI and API | Serves this site and the command line |
 
-Services that are not running sort to the top and span the full row, showing their status and
-readiness phase. A failed service with a captured exception gets a "show exception"
-toggle that expands the full traceback inline.
+**Activity** lists restarts, lost Home Assistant connections, services that failed, records that weren't saved, and freezes of a second or longer, newest first. Restarts, lost connections, freezes and services that recovered say how long they lasted, when that's known. Open one to see what your apps missed. Its **Logs around this time** link opens the [Logs page](logs.md#logs-around-a-time) at that moment.
 
-Service states update live over the WebSocket connection. When the connection drops, a
-`stale` badge appears next to the panel heading and the data reflects the last known state.
+The page reads each part's status from the running process, so it still loads when the database is what failed. Activity and the counts come from the database, and say so when they can't be read.
 
-## Boot issues
+## Details
 
-The boot issues panel appears only when startup produced warnings or errors. Errors come
-from apps with a failed instance, whether it failed to import, failed config validation, or
-raised during startup. Warnings flag an app excluded by
-`hassette run --app`, or autostart apps still waiting on Home Assistant. Issues sort errors-first,
-each with a label and detail text. A clean startup renders no panel; the stats strip's
-zero is the confirmation.
+Details lists everything Hassette lost or failed to do in the selected time range, under the same parts, including counts at zero. A count above zero is amber, and an amber dot on the **Details** tab says there is at least one. Each row says what its count means for you. Open one with a count above zero to see the reasons and each time it happened.
 
-## Telemetry health
+![The Details tab](../../_static/web_ui_diagnostics_details.png)
 
-The telemetry panel appears when the telemetry pipeline is degraded or has dropped
-records. Drop counters are broken out by cause: buffer overflow, failed writes, drops
-during shutdown, and error-handler failures. A degraded banner means writes may be
-failing or the database is unavailable — some historical data may be missing.
-
-## Loop stalls
-
-The loop stalls panel appears when [blocking-call detection](../core-concepts/blocking-io-detection.md) recorded stalls in the selected time window that it couldn't credit to an app. Hassette blames an app only when that app's code was the task holding the loop, so these stalls fall into two groups:
-
-- **displaced**: an app execution was in flight, but a different task held the loop, so Hassette withheld the blame rather than guess.
-- **framework**: no app execution was responsible, for example a library callback or Hassette's own work.
-
-The panel shows the count of each and the longest stall, then lists the most recent stalls, each with a **show stack** toggle. A measured stall shows its duration; an intercepted call shows the blocking primitive's name instead. When a stall's stack contains app code, the row names that line as a lead to investigate. The stall still isn't credited to that app, because a helper in one app's directory can be called by several apps.
-
-![The loop stalls panel with one stall's stack expanded](../../_static/web_ui_diagnostics_loop_stalls.png)
-
-Stalls that Hassette did credit to an app appear on that app's overview instead.
+A freeze is one slow piece of code holding up everything else for a moment. Events and jobs wait until it finishes, then run as normal, so a freeze is never amber. Open **Freezes** under Events and handlers to see the newest 500, the app that caused each when Hassette knows, and its stack. See [blocking-call detection](../core-concepts/blocking-io-detection.md) for how freezes are found.
 
 ## Related pages
 
-- [Web UI Overview](index.md) — layout, navigation, and alert banners
-- [Configure Health Checks](health-endpoints.md) — the REST endpoints behind this page
+- [Web UI Overview](index.md): layout, navigation, and alert banners
+- [Configure Health Checks](health-endpoints.md): the REST endpoints for monitoring Hassette

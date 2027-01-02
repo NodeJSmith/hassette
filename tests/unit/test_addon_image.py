@@ -94,11 +94,8 @@ def test_pinned_settings_outrank_hassette_toml(monkeypatch: pytest.MonkeyPatch, 
         "[hassette.web_api]\n"
         'host = "127.0.0.1"\n'
         "port = 9999\n"
-        "run = false\n"
-        "run_ui = false\n"
         "auth_enabled = false\n"
-        'trusted_proxies = ["10.0.0.1"]\n'
-        'token_file = "/config/other_token"\n',
+        'trusted_proxies = ["10.0.0.1"]\n',
         encoding="utf-8",
     )
 
@@ -118,11 +115,8 @@ def test_pinned_settings_outrank_hassette_toml(monkeypatch: pytest.MonkeyPatch, 
     assert config.database.path == Path("/data/hassette.db")
     assert config.logging.log_format == "compact"
     assert (web_api.host, web_api.port) == ("0.0.0.0", 8126)
-    assert web_api.run
-    assert web_api.run_ui
     assert web_api.auth_enabled
     assert list(web_api.trusted_proxies) == ["172.30.32.2"]
-    assert web_api.token_file == Path("/config/.web_api_token")
 
 
 def image_data_dir(dockerfile: Path) -> PurePosixPath:

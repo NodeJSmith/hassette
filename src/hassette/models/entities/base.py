@@ -1,5 +1,5 @@
 import typing
-from typing import Any, Generic, cast
+from typing import Any, Generic, Self, cast
 
 from pydantic import BaseModel, ConfigDict, PrivateAttr
 
@@ -13,20 +13,22 @@ if typing.TYPE_CHECKING:
 EntityT = typing.TypeVar("EntityT", bound="BaseEntity", covariant=True)
 """Represents a specific entity type, e.g., LightEntity, SensorEntity, etc."""
 
-# Internal (underscore -> excluded from the generated entities __all__): the facade type a
-# domain entity's .sync property creates and caches via _get_or_create_sync.
-_FacadeT = typing.TypeVar("_FacadeT", bound="BaseEntitySyncFacade[Any, Any]")
 
-
-class BaseEntity(BaseModel, Generic[StateT, StateValueT]):
+class BaseEntity(BaseModel, Generic[StateT, StateValueT]):  # noqa: UP046 - PEP 695 infers invariance (writable fields)
     """Base class for all entities."""
 
     model_config = ConfigDict(extra="allow", arbitrary_types_allowed=True)
 
     state: StateT
-    _sync: "BaseEntitySyncFacade[StateT, StateValueT] | None" = PrivateAttr(default=None, init=False)
     _api: "Api | None" = PrivateAttr(default=None, init=False)
     """The ``Api`` that fetched this entity (set by ``Api.get_entity``), so its actions are that app's writes."""
+
+    def __deepcopy__(self, memo: dict[int, Any] | None = None) -> Self:
+        """Copy the entity and its state, sharing the ``Api`` it was fetched by, which can't be copied."""
+        memo = {} if memo is None else memo
+        if self._api is not None:
+            memo[id(self._api)] = self._api
+        return super().__deepcopy__(memo)
 
     async def refresh(self) -> StateT:
         """Re-fetch this entity's state from Home Assistant and replace ``state`` with it.
@@ -38,8 +40,15 @@ class BaseEntity(BaseModel, Generic[StateT, StateValueT]):
 
         Raises:
             RuntimeError: if the entity has no bound ``Api`` and no Hassette instance is active in the current context.
+            ValidationError: if the fetched data doesn't fit the entity's ``state`` type. ``state`` is left unchanged.
         """
-        self.state = cast("StateT", await self.api.get_state(self.entity_id))
+        raw = await self.api.get_state_raw(self.entity_id)
+        # Validate ``raw`` as the declared ``state`` field only: ``model_validate({"state": raw})`` would fail for a
+        # subclass with other required fields. Pydantic sets the field before it runs a model's "after" validators, so
+        # this works on a copy, and one that raises leaves this entity's ``state`` alone.
+        updated = self.model_copy()
+        type(self).__pydantic_validator__.validate_assignment(updated, "state", raw)
+        self.state = updated.state
         return self.state
 
     @property
@@ -77,30 +86,13 @@ class BaseEntity(BaseModel, Generic[StateT, StateValueT]):
             return self._api
         return self.hassette.api
 
-    def _get_or_create_sync(self, facade_cls: type[_FacadeT]) -> _FacadeT:
-        """Return the cached sync facade, creating it from ``facade_cls`` on first access.
-
-        Single caching authority for ``.sync`` — domain entities override only the facade
-        type via their ``sync`` property, not this caching logic. A subclass that doesn't
-        override ``sync`` inherits its parent's and gets the parent's facade.
-
-        Raises:
-            TypeError: if one entity instance is asked for a ``facade_cls`` that disagrees with
-                the facade already cached on it, rather than hand back a wrongly-typed facade.
-        """
-        if self._sync is None:
-            self._sync = facade_cls(entity=self)
-        if not isinstance(self._sync, facade_cls):
-            raise TypeError(f"Cached sync facade is {type(self._sync).__name__}, expected {facade_cls.__name__}")
-        return self._sync
-
     @property
     def sync(self) -> "BaseEntitySyncFacade[StateT, StateValueT]":
         """Return the typed synchronous facade for this entity."""
-        return self._get_or_create_sync(BaseEntitySyncFacade)
+        return BaseEntitySyncFacade(entity=self)
 
 
-class BaseEntitySyncFacade(Generic[StateT, StateValueT]):
+class BaseEntitySyncFacade(Generic[StateT, StateValueT]):  # noqa: UP046 - PEP 695 infers invariance (writable fields)
     """Base for the synchronous facades returned by an entity's ``sync`` property.
 
     Holds the wrapped ``entity``. Domain facades (e.g. ``LightEntitySyncFacade``) extend it with

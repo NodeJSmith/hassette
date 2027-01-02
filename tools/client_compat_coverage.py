@@ -22,11 +22,43 @@ from hassette_wire import ProblemCode
 
 CoverageKind = Literal["route", "empty", "problem"]
 
+NO_CLIENT_METHOD = "browser-only: hassette-client has no method for it"
+
+AUTH_ROUTE_CODES = (
+    ProblemCode.INVALID_CREDENTIALS,
+    ProblemCode.INVALID_SETUP_CODE,
+    ProblemCode.SIGN_IN_PAUSED,
+    ProblemCode.ACCOUNT_EXISTS,
+    ProblemCode.NO_ACCOUNT,
+    ProblemCode.API_TOKEN_NOT_ALLOWED,
+    ProblemCode.API_TOKEN_NOT_FOUND,
+    ProblemCode.ADDON_TOKEN_NOT_REVOCABLE,
+    ProblemCode.ADDON_ANNOUNCE_FAILED,
+)
+
 EXCLUDED: dict[tuple[CoverageKind, str], str] = {
-    ("route", "POST /api/auth/session"): "browser-only: hassette-client has no method for it",
-    ("problem", ProblemCode.INVALID_TOKEN.value): (
-        "only POST /api/auth/session answers it, and that route is excluded; a wrong bearer token gets "
-        "not_authenticated"
+    ("route", "GET /api/auth/status"): NO_CLIENT_METHOD,
+    ("route", "POST /api/auth/setup"): NO_CLIENT_METHOD,
+    ("route", "POST /api/auth/session"): NO_CLIENT_METHOD,
+    ("route", "DELETE /api/auth/session"): NO_CLIENT_METHOD,
+    ("route", "GET /api/auth/account"): NO_CLIENT_METHOD,
+    ("route", "PUT /api/auth/account/password"): NO_CLIENT_METHOD,
+    ("route", "GET /api/auth/tokens"): NO_CLIENT_METHOD,
+    ("route", "POST /api/auth/tokens"): NO_CLIENT_METHOD,
+    ("route", "DELETE /api/auth/tokens/current"): NO_CLIENT_METHOD,
+    ("route", "DELETE /api/auth/tokens/{token_id}"): NO_CLIENT_METHOD,
+    ("route", "POST /api/auth/addon-token/replace"): NO_CLIENT_METHOD,
+    ("route", "GET /api/entities/names"): NO_CLIENT_METHOD,
+    ("route", "GET /api/entities/{entity_id}/history"): NO_CLIENT_METHOD,
+    ("problem", ProblemCode.HOME_ASSISTANT_UNAVAILABLE.value): (
+        "only GET /api/entities/{entity_id}/history answers it, and that route is excluded"
+    ),
+    **{
+        ("problem", code.value): "only the /api/auth routes answer it, and they are excluded"
+        for code in AUTH_ROUTE_CODES
+    },
+    ("problem", ProblemCode.AUTH_STORE_UNAVAILABLE.value): (
+        "the client maps it by its 503 status alone, which the DATABASE_UNAVAILABLE request already exercises"
     ),
     ("problem", ProblemCode.HTTP_ERROR.value): (
         "the fallback for an unmapped HTTPException: it has no fixed status and no route raises it deliberately"

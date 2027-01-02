@@ -10,12 +10,19 @@ instance fixture, and that session telemetry is finalized before the raise.
 Project rule: no log-capture tests. Assert on FatalError / return value / DB row only.
 """
 
+import asyncio
 import typing
+from collections.abc import Callable
+from pathlib import Path
 from unittest.mock import AsyncMock, Mock, patch
+
+import pytest
 
 from hassette import Hassette
 from hassette.core.database.session_manager import SESSION_STATUS_FAILURE, SESSION_STATUS_SUCCESS
+from hassette.exceptions import FatalError
 from hassette.utils.service_utils import WaveOutcome, WaveResult
+from tests.support.bare_hassette import WEBAPI_READY_TIMEOUT, running_bare_hassette
 from tests.support.run_forever import WAVE_OK, run_forever_expecting_fatal, stub_run_forever_collaborators
 
 
@@ -32,7 +39,7 @@ class TestRunForeverFatalOnCrash:
             hassette_instance.shutdown_event.set()
 
         # Startup still completes: the stubbed waves ignore the shutdown request.
-        stubs.cleanup_stale_once_listeners.side_effect = trigger_fatal_shutdown
+        stubs.create_session.side_effect = trigger_fatal_shutdown
 
         await run_forever_expecting_fatal(hassette_instance)
 
@@ -45,7 +52,7 @@ class TestRunForeverFatalOnCrash:
             hassette_instance.shutdown_event.set()
 
         # Startup still completes: the stubbed waves ignore the shutdown request.
-        stubs.cleanup_stale_once_listeners.side_effect = trigger_clean_shutdown
+        stubs.create_session.side_effect = trigger_clean_shutdown
 
         with patch("hassette.core.core.start"):
             # Must return normally, not raise
@@ -70,6 +77,19 @@ class TestRunForeverFatalOnCrash:
         await run_forever_expecting_fatal(hassette_instance)
 
         assert hassette_instance.fatal_shutdown_reason is not None
+
+    async def test_database_that_cannot_be_opened_stops_startup(
+        self, tmp_path: Path, unused_tcp_port_factory: Callable[[], int]
+    ):
+        """A real startup ends, naming the database, instead of running without it."""
+        (tmp_path / "data" / "hassette.db").mkdir(parents=True)  # SQLite can't open a directory
+
+        async with running_bare_hassette(tmp_path, unused_tcp_port_factory()) as (hassette, run_task):
+            with pytest.raises(FatalError):
+                await asyncio.wait_for(run_task, timeout=WEBAPI_READY_TIMEOUT)
+
+        assert hassette.fatal_shutdown_reason is not None
+        assert "DatabaseService (OperationalError: unable to open database file)" in hassette.fatal_shutdown_reason
 
 
 class TestSessionTelemetryOrdering:
@@ -101,7 +121,7 @@ class TestSessionTelemetryOrdering:
             hassette_instance.shutdown_event.set()
 
         # Startup still completes: the stubbed waves ignore the shutdown request.
-        stubs.cleanup_stale_once_listeners.side_effect = trigger_fatal_shutdown
+        stubs.create_session.side_effect = trigger_fatal_shutdown
 
         await run_forever_expecting_fatal(hassette_instance)
 

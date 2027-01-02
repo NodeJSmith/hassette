@@ -1,20 +1,10 @@
-"""WebSocket stub helpers for tests.
-
-`build_fake_ws()` returns a thin aiohttp ClientWebSocketResponse stub
-with no Home Assistant protocol knowledge. Tests that need protocol
-behaviour (authenticate, subscribe_events) stub those collaborators
-separately.
-"""
+"""Helpers that make the test harness's websocket service look connected to Home Assistant."""
 
 import asyncio
 import time
-from collections.abc import Coroutine
 from logging import getLogger
-from types import SimpleNamespace
-from typing import TYPE_CHECKING, Any, cast
-from unittest.mock import AsyncMock, Mock
-
-from aiohttp import ClientWebSocketResponse
+from typing import TYPE_CHECKING, Any
+from unittest.mock import Mock
 
 from hassette.core.observer_list import ObserverList
 from hassette.resources.lifecycle import mark_ready
@@ -26,35 +16,8 @@ if TYPE_CHECKING:
     from hassette.core.websocket.service import WebsocketService
 
 
-def build_fake_ws(*, is_closed: bool = False, close_code: int | None = None) -> ClientWebSocketResponse:
-    """Return a lightweight websocket stub with adjustable state.
-
-    Args:
-        is_closed: Whether the stub reports itself as closed via `.closed`.
-        close_code: The value the stub reports via `.close_code`.
-
-    Returns:
-        A `ClientWebSocketResponse` stub whose `send_json`, `receive_json`,
-        `receive`, and `close` methods are `AsyncMock` instances.
-    """
-    fake_ws = SimpleNamespace()
-    fake_ws.closed = is_closed
-    fake_ws.send_json = AsyncMock()
-    fake_ws.receive_json = AsyncMock()
-    fake_ws.receive = AsyncMock()
-    fake_ws.close = AsyncMock()
-    fake_ws.close_code = close_code
-    return cast("ClientWebSocketResponse", fake_ws)
-
-
 def _configure_websocket_external_readiness_primitives(target: Any, *, generation: int = 1) -> None:
     """Stamp the common externally-ready websocket primitives on a real service or test double."""
-    connected_event = getattr(target, "_connected_event", None)
-    if not isinstance(connected_event, asyncio.Event):
-        connected_event = asyncio.Event()
-        target._connected_event = connected_event
-    connected_event.set()
-
     send_ready_event = getattr(target, "_send_ready_event", None)
     if not isinstance(send_ready_event, asyncio.Event):
         send_ready_event = asyncio.Event()
@@ -82,8 +45,6 @@ def configure_ready_websocket_mock(websocket_service: Mock, *, generation: int =
     websocket_service.is_connected = True
     websocket_service.has_ever_connected = True
     websocket_service.get_connected_generation = Mock(return_value=generation)
-    websocket_service.wait_connected = AsyncMock(return_value=True)
-    websocket_service.wait_connected_generation = AsyncMock(return_value=generation)
     websocket_service.connected_observers = ObserverList(LOGGER, "Connected")
     websocket_service.disconnected_observers = ObserverList(LOGGER, "Disconnected")
 
@@ -106,38 +67,3 @@ def mark_websocket_service_connected(websocket_service: "WebsocketService", *, r
         websocket_service.set_connection_state(ConnectionState.CONNECTING)
     websocket_service.set_connection_state(ConnectionState.CONNECTED)
     _configure_websocket_external_readiness_primitives(websocket_service)
-
-
-async def run_connect_sequence(websocket_service: "WebsocketService", spawned_coros: list[Coroutine]) -> None:
-    """Run ``start_recv_and_subscribe()`` then ``mark_connected()``, and dispose of what they started.
-
-    This is ``run_connection()``'s path to CONNECTED without the handshake or the RUNNING gate.
-    Pair with ``make_task_bucket_spawn_stub``, whose recorded coroutine list is what
-    ``spawned_coros`` expects. Closes each recorded coroutine (the stub never ran them, so
-    leaving them open raises ResourceWarning) and cancels the recv task stand-in.
-    """
-    recv_task = await websocket_service.start_recv_and_subscribe()
-    await websocket_service.mark_connected(recv_task)
-    for coro in spawned_coros:
-        coro.close()
-    recv_task.cancel()
-
-
-def make_task_bucket_spawn_stub() -> tuple[list[Coroutine], Mock]:
-    """Build a ``task_bucket.spawn`` stub that records coroutines without running them.
-
-    Returns the list that gets populated with each spawned coroutine (callers close()
-    them after the test to suppress ResourceWarning) and the ``Mock`` to assign as
-    ``websocket_service.task_bucket.spawn``. The stub returns a plain ``Mock`` in place of
-    the real ``asyncio.Task`` -- callers only ``.cancel()``, ``.add_done_callback()`` or ``.done()``
-    it (reporting not done), never await its completion, so no real task needs to be scheduled.
-    """
-    spawned_coros: list[Coroutine] = []
-
-    def _spawn_side_effect(coro, *, name=None):  # noqa: ARG001
-        spawned_coros.append(coro)
-        task = Mock()
-        task.done.return_value = False
-        return task
-
-    return spawned_coros, Mock(side_effect=_spawn_side_effect)

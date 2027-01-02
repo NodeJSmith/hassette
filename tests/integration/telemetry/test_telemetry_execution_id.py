@@ -8,9 +8,9 @@ import time
 import pytest
 from hassette_wire import ExecutionStatus, ExecutionTrigger
 
-from hassette.core.database.telemetry.insert_params import execution_insert_params
-from hassette.core.database.telemetry.query_service import TelemetryQueryService
-from hassette.core.database.telemetry.repository import TelemetryRepository
+from hassette.core.database.queries.insert_params import execution_insert_params
+from hassette.core.database.queries.query_service import DatabaseQueryService
+from hassette.core.database.queries.repository import DatabaseRepository
 from hassette.core.execution_record import ExecutionRecord
 from tests.support.factories import make_execution_record
 from tests.support.registration_rows import registration_ids_for
@@ -24,9 +24,9 @@ from .helpers import (
 
 
 @pytest.fixture
-def repo(db: DbFixture) -> TelemetryRepository:
+def repo(db: DbFixture) -> DatabaseRepository:
     db_service, _ = db
-    return TelemetryRepository(db_service)
+    return DatabaseRepository(db_service)
 
 
 def make_inv_record(
@@ -66,7 +66,7 @@ def make_job_record(job_id: int | None, session_id: int, *, execution_id: str | 
 
 class TestHandlerInvocationExecutionId:
     async def test_persist_and_query_handler_invocation_with_execution_id(
-        self, db: DbFixture, repo: TelemetryRepository, query_service: TelemetryQueryService
+        self, db: DbFixture, repo: DatabaseRepository, query_service: DatabaseQueryService
     ) -> None:
         """Persist a handler ExecutionRecord with all three new fields and query them back."""
         db_svc, session_id = db
@@ -88,7 +88,7 @@ class TestHandlerInvocationExecutionId:
         assert inv.trigger.origin == "LOCAL"
 
     async def test_null_execution_id_persists_and_queries(
-        self, db: DbFixture, repo: TelemetryRepository, query_service: TelemetryQueryService
+        self, db: DbFixture, repo: DatabaseRepository, query_service: DatabaseQueryService
     ) -> None:
         """Persist a record with execution_id=None and confirm it comes back as None (not empty string)."""
         db_svc, session_id = db
@@ -102,7 +102,7 @@ class TestHandlerInvocationExecutionId:
         assert results[0].execution_id is None
 
     async def test_fk_fallback_drops_handler_row_on_stale_listener_fk(
-        self, db: DbFixture, repo: TelemetryRepository
+        self, db: DbFixture, repo: DatabaseRepository
     ) -> None:
         """A stale listener_id FK drops the execution row — orphan null-FK rows are impossible.
 
@@ -166,7 +166,7 @@ class TestHandlerInvocationExecutionId:
 
 class TestJobExecutionExecutionId:
     async def test_persist_and_query_job_execution_with_execution_id(
-        self, db: DbFixture, repo: TelemetryRepository, query_service: TelemetryQueryService
+        self, db: DbFixture, repo: DatabaseRepository, query_service: DatabaseQueryService
     ) -> None:
         """Persist a job ExecutionRecord with execution_id and query it back."""
         db_svc, session_id = db
@@ -212,10 +212,10 @@ class TestJobExecutionExecutionId:
 
 
 class TestGetExecutionById:
-    """Coverage for TelemetryQueryService.get_execution_by_id (execution_queries.py)."""
+    """Coverage for DatabaseQueryService.get_execution_by_id (execution_queries.py)."""
 
     async def test_returns_execution_when_found(
-        self, db: DbFixture, repo: TelemetryRepository, query_service: TelemetryQueryService
+        self, db: DbFixture, repo: DatabaseRepository, query_service: DatabaseQueryService
     ) -> None:
         db_svc, session_id = db
         listener_id = await insert_listener(db_svc)
@@ -239,7 +239,7 @@ class TestGetExecutionById:
         assert result.listener_id == listener_id
 
     async def test_event_summary_round_trips_into_nested_trigger(
-        self, db: DbFixture, repo: TelemetryRepository, query_service: TelemetryQueryService
+        self, db: DbFixture, repo: DatabaseRepository, query_service: DatabaseQueryService
     ) -> None:
         db_svc, session_id = db
         listener_id = await insert_listener(db_svc)
@@ -271,7 +271,7 @@ class TestGetExecutionById:
         )
 
     async def test_handler_row_without_summary_still_gets_trigger_object(
-        self, db: DbFixture, repo: TelemetryRepository, query_service: TelemetryQueryService
+        self, db: DbFixture, repo: DatabaseRepository, query_service: DatabaseQueryService
     ) -> None:
         """A row with only context and origin (pre-023, or a failed extraction) keeps both."""
         db_svc, session_id = db
@@ -286,12 +286,12 @@ class TestGetExecutionById:
         assert result is not None
         assert result.trigger == ExecutionTrigger(context_id="ctx-old", origin="LOCAL")
 
-    async def test_returns_none_when_not_found(self, db: DbFixture, query_service: TelemetryQueryService) -> None:
+    async def test_returns_none_when_not_found(self, db: DbFixture, query_service: DatabaseQueryService) -> None:
         result = await query_service.get_execution_by_id("nonexistent-id-xyz")
         assert result is None
 
     async def test_returns_job_execution(
-        self, db: DbFixture, repo: TelemetryRepository, query_service: TelemetryQueryService
+        self, db: DbFixture, repo: DatabaseRepository, query_service: DatabaseQueryService
     ) -> None:
         db_svc, session_id = db
         job_id = await insert_job(db_svc)

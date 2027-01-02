@@ -38,6 +38,8 @@ OPENAPI_ENV_VAR = "HASSETTE_CLIENT_OPENAPI"
 
 HEAD_OPENAPI_PATH = Path(__file__).resolve().parents[2] / "frontend" / "openapi.json"
 
+CLIENT_DOCS_PATH = Path(__file__).resolve().parents[2] / "docs" / "pages" / "web-ui" / "python-client.md"
+
 OTHER_OPENAPI = os.environ.get(OPENAPI_ENV_VAR)
 
 OPENAPI_PATH = Path(OTHER_OPENAPI) if OTHER_OPENAPI else HEAD_OPENAPI_PATH
@@ -50,16 +52,45 @@ current_api_only = pytest.mark.skipif(
     bool(OTHER_OPENAPI), reason="checks coverage of the current server's API, not an older one's"
 )
 
+MANAGES_ACCOUNT = "an API token, which is all this client sends, can't manage the account or other tokens"
+
 BROWSER_ONLY_OPERATIONS: dict[tuple[str, str], str] = {
+    ("GET", "/api/auth/status"): "tells a signed-out browser whether to show sign-in or setup",
+    ("POST", "/api/auth/setup"): "creates the account from the web UI",
     ("POST", "/api/auth/session"): (
-        "exchanges a token for a session cookie; a bearer-token client doesn't need it, and aiohttp's default "
-        "cookie jar drops the cookie from an IP-address host, so the call would succeed and store nothing"
+        "signs a browser in with a session cookie; a program sends an API token, and aiohttp's default cookie jar "
+        "drops the cookie from an IP-address host, so the call would succeed and store nothing"
+    ),
+    ("DELETE", "/api/auth/session"): "signs a browser out",
+    ("GET", "/api/auth/account"): MANAGES_ACCOUNT,
+    ("PUT", "/api/auth/account/password"): MANAGES_ACCOUNT,
+    ("GET", "/api/auth/tokens"): MANAGES_ACCOUNT,
+    ("POST", "/api/auth/tokens"): MANAGES_ACCOUNT,
+    ("DELETE", "/api/auth/tokens/{token_id}"): MANAGES_ACCOUNT,
+    ("POST", "/api/auth/addon-token/replace"): MANAGES_ACCOUNT,
+    ("DELETE", "/api/auth/tokens/current"): "revokes the token it's sent with, for `hassette logout`",
+    ("GET", "/api/logs"): "the web UI's paged log view; get_recent_logs is how code reads the log",
+    ("GET", "/api/logs/counts"): "the filter counts of the web UI's Logs page",
+    ("GET", "/api/entities/names"): (
+        "names entities the way Home Assistant's UI does, for the web UI's rows; a program reads friendly_name from "
+        "Home Assistant's states"
+    ),
+    ("GET", "/api/entities/{entity_id}/history"): (
+        "relays Home Assistant's history for one entity to the web UI; a program asks Home Assistant for it"
+    ),
+    ("GET", "/api/timeline/counts"): "the totals behind the web UI's timeline filter menus",
+    ("GET", "/api/executions/{execution_id}/repeats"): (
+        "steps through a folded failure in the web UI; get_timeline without fold_failures lists every one"
+    ),
+    ("GET", "/api/telemetry/app/{app_key}/last-runs"): "the last run column of the web UI's handler table",
+    ("GET", "/api/diagnostics/history"): (
+        "the web UI's Diagnostics page; get_timeline is how code reads history, blocking findings summarize freezes"
     ),
 }
 """Routes with no client method on purpose, each with the reason."""
 
-PATH_KEYWORDS = frozenset({"instance"})
-"""Keyword-only method parameters that go into the path rather than the query string."""
+NON_QUERY_KEYWORDS = frozenset({"instance", "timeout"})
+"""Keyword-only method parameters that aren't query parameters: one goes into the path, one stays in the client."""
 
 CALLS: dict[str, list[Callable[[HassetteClient], Awaitable[Any]]]] = {
     "get_health": [lambda c: c.get_health()],
@@ -67,6 +98,8 @@ CALLS: dict[str, list[Callable[[HassetteClient], Awaitable[Any]]]] = {
     "get_ready": [lambda c: c.get_ready()],
     "get_apps": [lambda c: c.get_apps()],
     "get_app": [lambda c: c.get_app("my_app")],
+    "reload_all": [lambda c: c.reload_all()],
+    "reload_changed": [lambda c: c.reload_changed()],
     "action": [
         lambda c: c.action("my_app", "start"),
         lambda c: c.action("my_app", "stop"),
@@ -93,12 +126,37 @@ CALLS: dict[str, list[Callable[[HassetteClient], Awaitable[Any]]]] = {
             instance_name="instance_0",
             level="INFO",
             since=1.0,
+            until=2.0,
             execution_id="exec-1",
             author="all",
         )
     ],
     "set_log_level": [lambda c: c.set_log_level("hassette", "DEBUG")],
     "get_execution_detail": [lambda c: c.get_execution_detail("exec-1", limit=1, author="all")],
+    "get_target_calls": [
+        lambda c: c.get_target_calls(
+            search="kitchen", target_kind="entity", target_id="light.kitchen", since=1.0, limit=1
+        ),
+    ],
+    "get_called_targets": [lambda c: c.get_called_targets(search="kitchen", since=1.0)],
+    "get_timeline": [
+        lambda c: c.get_timeline(
+            since=1.0,
+            until=2.0,
+            app_key="my_app",
+            instance_name="instance_0",
+            include=["run", "app"],
+            handler=["MyApp.on_event"],
+            show=["failed"],
+            search="kitchen",
+            routine=False,
+            miss_reason=["filter"],
+            fold_failures=True,
+            limit=1,
+            cursor="abc",
+        )
+    ],
+    "get_counter_history": [lambda c: c.get_counter_history(since=1.0, until=2.0, current_session=True)],
     "get_listeners": [
         lambda c: c.get_listeners(app_key="my_app", instance_name="instance_0", since=1.0, source_tier="all"),
     ],
@@ -213,7 +271,7 @@ async def test_every_keyword_filter_is_sent_under_its_own_name(client: HassetteC
             name
             for name, parameter in inspect.signature(getattr(HassetteClient, method_name)).parameters.items()
             if parameter.kind is inspect.Parameter.KEYWORD_ONLY
-        } - PATH_KEYWORDS
+        } - NON_QUERY_KEYWORDS
         sent = {key for _, _, query in requests[method_name] for key in query}
         if filters - sent:
             unsent[method_name] = sorted(filters - sent)
@@ -250,6 +308,14 @@ async def test_every_operation_has_a_client_method(client: HassetteClient, serve
     assert expected - requested - set(BROWSER_ONLY_OPERATIONS) == set(), "routes with no client method"
     assert set(BROWSER_ONLY_OPERATIONS) <= expected, "a browser-only exemption names a route that no longer exists"
     assert set(BROWSER_ONLY_OPERATIONS).isdisjoint(requested), "a browser-only route has a client method"
+
+
+@current_api_only
+def test_docs_list_every_browser_only_operation() -> None:
+    section = CLIENT_DOCS_PATH.read_text().split("### Routes without a method\n", 1)[1].split("\n## ", 1)[0]
+    documented = set(re.findall(r"^\| `([A-Z]+) (/api/[^`]+)` \|", section, re.MULTILINE))
+
+    assert documented == set(BROWSER_ONLY_OPERATIONS)
 
 
 @current_api_only

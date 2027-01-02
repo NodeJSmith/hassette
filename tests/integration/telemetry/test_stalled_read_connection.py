@@ -1,6 +1,8 @@
 """Read timeouts against a real connection whose worker thread is stuck on a slow statement."""
 
 import asyncio
+import contextlib
+import sqlite3
 import threading
 from collections.abc import AsyncIterator, Awaitable, Callable, Iterable
 from unittest.mock import MagicMock
@@ -8,8 +10,8 @@ from unittest.mock import MagicMock
 import aiosqlite
 import pytest
 
-from hassette.core.database.telemetry.query_service import TelemetryQueryService
-from hassette.exceptions import TelemetryUnavailableError
+from hassette.core.database.queries.query_service import DatabaseQueryService
+from hassette.exceptions import DatabaseUnavailableError
 from tests.support.helpers import HANG_GUARD_TIMEOUT_SECONDS
 
 from .helpers import BASE_TS, DbFixture, insert_invocation, insert_listener
@@ -18,7 +20,7 @@ READ_TIMEOUT_SECONDS = 0.1
 STALL_LIMIT_SECONDS = 5.0
 """The stalled statement ends by itself after this long, so code that waits for it fails rather than hangs."""
 
-StallWorker = Callable[[], asyncio.Task[aiosqlite.Cursor]]
+StallWorker = Callable[[], asyncio.Task[None]]
 
 
 @pytest.fixture
@@ -35,10 +37,17 @@ async def stall_worker(
     db_svc, _ = db
     monkeypatch.setattr(db_hassette.config.database, "read_timeout_seconds", READ_TIMEOUT_SECONDS)
     await db_svc.read_db.create_function("stall", 0, lambda: release_stall.wait(STALL_LIMIT_SECONDS))
-    stalls: list[asyncio.Task[aiosqlite.Cursor]] = []
+    stalls: list[asyncio.Task[None]] = []
 
-    def stall() -> asyncio.Task[aiosqlite.Cursor]:
-        stalls.append(asyncio.create_task(db_svc.read_db.execute("SELECT stall()")))
+    async def run_stall() -> None:
+        # The read that gives up behind it may interrupt it, which only shows once the stall ends. It selects no row,
+        # so it's over when the stall is: SQLite clears an interrupt only once no statement is open.
+        with contextlib.suppress(sqlite3.OperationalError):
+            async with db_svc.read_db.execute("SELECT 1 WHERE stall() IS NULL"):
+                pass
+
+    def stall() -> asyncio.Task[None]:
+        stalls.append(asyncio.create_task(run_stall()))
         return stalls[-1]
 
     yield stall
@@ -48,7 +57,7 @@ async def stall_worker(
 
 
 async def test_summary_snapshot_times_out_without_waiting_for_its_rollback(
-    query_service: TelemetryQueryService,
+    query_service: DatabaseQueryService,
     db: DbFixture,
     db_hassette: MagicMock,
     stall_worker: StallWorker,
@@ -59,7 +68,7 @@ async def test_summary_snapshot_times_out_without_waiting_for_its_rollback(
     db_svc, _ = db
     stalled = stall_worker()
 
-    with pytest.raises(TelemetryUnavailableError):
+    with pytest.raises(DatabaseUnavailableError):
         await query_service.get_all_app_summaries(since=BASE_TS, source_tier="app")
 
     assert not stalled.done()
@@ -67,21 +76,21 @@ async def test_summary_snapshot_times_out_without_waiting_for_its_rollback(
     await stalled
     # Runs behind every statement the timed-out read queued, so the rollback has been applied by now.
     monkeypatch.setattr(db_hassette.config.database, "read_timeout_seconds", HANG_GUARD_TIMEOUT_SECONDS)
-    await query_service.check_health()
+    await query_service.get_all_app_manifests()
     assert not db_svc.read_db.in_transaction
 
 
 async def test_summary_snapshot_times_out_without_waiting_for_its_cursor_close(
-    query_service: TelemetryQueryService,
+    query_service: DatabaseQueryService,
     db: DbFixture,
     db_hassette: MagicMock,
     stall_worker: StallWorker,
     release_stall: threading.Event,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """A stall that begins after a snapshot cursor opens is bounded, as a sibling read on the connection can cause."""
+    """A stall that begins after a snapshot cursor opens is bounded too, not only one before it."""
     db_svc, _ = db
-    stalls: list[asyncio.Task[aiosqlite.Cursor]] = []
+    stalls: list[asyncio.Task[None]] = []
     fetchall = aiosqlite.Cursor.fetchall
 
     async def stall_before_first_fetch(cursor: aiosqlite.Cursor) -> Iterable[aiosqlite.Row]:
@@ -92,7 +101,7 @@ async def test_summary_snapshot_times_out_without_waiting_for_its_cursor_close(
 
     monkeypatch.setattr(aiosqlite.Cursor, "fetchall", stall_before_first_fetch)
 
-    with pytest.raises(TelemetryUnavailableError):
+    with pytest.raises(DatabaseUnavailableError):
         await query_service.get_all_app_summaries(since=BASE_TS, source_tier="app")
 
     assert not stalls[0].done()
@@ -100,15 +109,15 @@ async def test_summary_snapshot_times_out_without_waiting_for_its_cursor_close(
     await stalls[0]
     # Runs behind every statement the timed-out read queued, so the rollback has been applied by now.
     monkeypatch.setattr(db_hassette.config.database, "read_timeout_seconds", HANG_GUARD_TIMEOUT_SECONDS)
-    await query_service.check_health()
+    await query_service.get_all_app_manifests()
     assert not db_svc.read_db.in_transaction
 
 
 async def test_execute_times_out_without_waiting_for_its_cursor_close(
-    query_service: TelemetryQueryService, stall_worker: StallWorker
+    query_service: DatabaseQueryService, stall_worker: StallWorker
 ) -> None:
     """A stall that begins after the cursor opens is bounded too, not only one during the statement itself."""
-    stalls: list[asyncio.Task[aiosqlite.Cursor]] = []
+    stalls: list[asyncio.Task[None]] = []
 
     async def read_with_stall_after_open() -> None:
         async with query_service.execute("SELECT 1") as cursor:
@@ -116,14 +125,14 @@ async def test_execute_times_out_without_waiting_for_its_cursor_close(
             await asyncio.sleep(0)  # the stall's first step queues it ahead of the fetch
             await cursor.fetchall()
 
-    with pytest.raises(TelemetryUnavailableError):
+    with pytest.raises(DatabaseUnavailableError):
         await read_with_stall_after_open()
 
     assert not stalls[0].done()
 
 
 async def test_grid_enrichments_read_correctly_when_run_concurrently(
-    query_service: TelemetryQueryService, db: DbFixture
+    query_service: DatabaseQueryService, db: DbFixture
 ) -> None:
     """Statements interleaved with the summary snapshot on one connection match the same reads run in sequence."""
     db_svc, session_id = db
@@ -136,6 +145,9 @@ async def test_grid_enrichments_read_correctly_when_run_concurrently(
             query_service.get_per_app_activity_buckets(BASE_TS, BASE_TS + 10, num_buckets=5, source_tier="app"),
             query_service.get_per_app_last_errors(since=BASE_TS, source_tier="app"),
             query_service.get_blocking_event_counts(since=BASE_TS),
+            query_service.get_per_app_newest_runs(),
+            query_service.get_per_app_last_actions(),
+            query_service.get_per_app_refused_calls(since=BASE_TS),
         ]
 
     sequential = [await read for read in reads()]

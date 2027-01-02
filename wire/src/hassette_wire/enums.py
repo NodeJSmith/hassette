@@ -56,6 +56,24 @@ class BackpressurePolicy(StrEnum):
 OpenBackpressurePolicy = Annotated[BackpressurePolicy | UnknownValue, LenientValue("BackpressurePolicy")]
 
 
+class HassettePart(StrEnum):
+    """One of Hassette's parts. Its services, counters and settings are grouped by them."""
+
+    HOME_ASSISTANT = "home_assistant"
+    EVENTS = "events"
+    SCHEDULER = "scheduler"
+    APPS = "apps"
+    HISTORY = "history"
+    LOGS = "logs"
+    INTEGRATION = "integration"
+    WEB = "web"
+    CLI = "cli"
+    HASSETTE = "hassette"
+
+
+OpenHassettePart = Annotated[HassettePart | UnknownValue, LenientValue("HassettePart")]
+
+
 class ResourceStatus(StrEnum):
     """Enumeration for resource status."""
 
@@ -92,7 +110,7 @@ class AppStatus(StrEnum):
     """
 
     DISABLED = "disabled"
-    """The app is disabled in configuration and will not start."""
+    """The app is disabled in configuration and nothing of it runs. One started by hand reports what it is doing."""
 
     BLOCKED = "blocked"
     """The app was intentionally prevented from starting (see ``BlockReason``)."""

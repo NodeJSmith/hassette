@@ -50,7 +50,7 @@ ALL_TIERS = {"source_tier": "all"}
 """Routes that filter by source tier default to ``app``; ``all`` puts framework rows in the fixtures too."""
 
 ALL_AUTHORS = {"author": "all"}
-"""Log routes hide framework lines below ERROR by default; ``all`` puts every seeded log row in the fixtures."""
+"""Log routes hide framework lines below WARNING by default; ``all`` puts every seeded log row in the fixtures."""
 
 SINCE_EPOCH = {"since": "0"}
 """Makes app-grid compute its windowed parts: it fills ``activity_buckets`` and ``last_error`` only when given
@@ -218,6 +218,11 @@ BOOTSTRAP_NOT_RELEASED_REQUEST = FixtureRequest(
 """Starting an app before app bootstrap is released. Sent to the ``hold_bootstrap`` stub variant
 (``STUB_VARIANTS`` in the generator)."""
 
+RELOAD_CONFIG_INVALID_REQUEST = FixtureRequest(
+    "problem-reload-config-invalid", "POST", "/api/apps/reload", problem_code=ProblemCode.RELOAD_CONFIG_INVALID
+)
+"""Reloading every app while the config on disk is invalid. Sent to the ``break_config`` stub variant."""
+
 HEALTH_READY_UNAVAILABLE_REQUEST = FixtureRequest("health-ready-unavailable", "GET", "/api/health/ready", probe=True)
 """Readiness while app bootstrap is unreleased, so the system status isn't ``ok`` and the probe answers 503.
 Sent to the ``hold_bootstrap`` stub variant."""
@@ -232,20 +237,20 @@ INTERNAL_ERROR_REQUEST = FixtureRequest(
 """The app list with its runtime overlay raising an exception no handler maps. Sent to the
 ``break_runtime_overlay`` stub variant."""
 
-TELEMETRY_UNAVAILABLE_REQUEST = FixtureRequest(
-    "problem-telemetry-unavailable",
+DATABASE_UNAVAILABLE_REQUEST = FixtureRequest(
+    "problem-database-unavailable",
     "GET",
     "/api/telemetry/executions",
-    problem_code=ProblemCode.TELEMETRY_UNAVAILABLE,
+    problem_code=ProblemCode.DATABASE_UNAVAILABLE,
 )
-"""A telemetry query with telemetry unavailable. Sent to the shared app after its database connection is
-closed, which is what makes telemetry unavailable."""
+"""A telemetry query with the database unavailable. Sent to the shared app after its database connection is
+closed, which is what makes the database unavailable."""
 
 TELEMETRY_STATUS_UNAVAILABLE_REQUEST = FixtureRequest(
     "telemetry-status-unavailable", "GET", "/api/telemetry/status", probe=True
 )
-"""The telemetry-status probe with telemetry unavailable, so it answers 503. Sent after the database
-connection is closed, like :data:`TELEMETRY_UNAVAILABLE_REQUEST`."""
+"""The telemetry-status probe with the database unavailable, so it answers 503. Sent after the database
+connection is closed, like :data:`DATABASE_UNAVAILABLE_REQUEST`."""
 
 
 def success_requests(ids: SeedIds) -> list[FixtureRequest]:
@@ -277,6 +282,8 @@ def success_requests(ids: SeedIds) -> list[FixtureRequest]:
             "/api/apps/{app_key}/instances/{instance_name}/stop",
             {**multi_app, "instance_name": make_instance_name("MultiApp", 1)},
         ),
+        FixtureRequest("app-reload-all", "POST", "/api/apps/reload"),
+        FixtureRequest("app-reload-changed", "POST", "/api/apps/reload", body={"changed_only": True}),
         FixtureRequest("app-debug", "PUT", "/api/apps/{app_key}/debug", my_app, body={"enabled": True}),
         FixtureRequest(
             "app-instance-debug",
@@ -307,8 +314,17 @@ def success_requests(ids: SeedIds) -> list[FixtureRequest]:
         FixtureRequest("app-multi-config", "GET", "/api/apps/{app_key}/config", multi_app),
         FixtureRequest("app-source", "GET", "/api/apps/{app_key}/source", my_app),
         FixtureRequest("logs-recent", "GET", "/api/logs/recent", query=ALL_AUTHORS),
+        FixtureRequest("logs-page", "GET", "/api/logs", query=ALL_AUTHORS),
+        FixtureRequest("logs-counts", "GET", "/api/logs/counts"),
         FixtureRequest("log-level", "PUT", "/api/logs/level", body={"logger": "hassette", "level": "DEBUG"}),
         FixtureRequest("execution-detail", "GET", "/api/executions/{execution_id}", logged_execution, ALL_AUTHORS),
+        FixtureRequest("calls", "GET", "/api/calls"),
+        FixtureRequest("called-targets", "GET", "/api/calls/targets"),
+        FixtureRequest("timeline", "GET", "/api/timeline"),
+        FixtureRequest("timeline-folded", "GET", "/api/timeline", query={"fold_failures": "true"}),
+        FixtureRequest("timeline-counts", "GET", "/api/timeline/counts"),
+        FixtureRequest("counters", "GET", "/api/diagnostics/counters"),
+        FixtureRequest("diagnostics-history", "GET", "/api/diagnostics/history"),
         FixtureRequest("bus-listeners", "GET", "/api/bus/listeners", query=ALL_TIERS),
         FixtureRequest("config", "GET", "/api/config"),
         FixtureRequest("telemetry-status", "GET", "/api/telemetry/status"),
@@ -328,6 +344,7 @@ def success_requests(ids: SeedIds) -> list[FixtureRequest]:
             FixtureRequest("app-listeners", "GET", "/api/telemetry/app/{app_key}/listeners", app, ALL_TIERS),
             FixtureRequest("app-activity", "GET", "/api/telemetry/app/{app_key}/activity", app, ALL_TIERS),
             FixtureRequest("app-jobs", "GET", "/api/telemetry/app/{app_key}/jobs", app, ALL_TIERS),
+            FixtureRequest("app-last-runs", "GET", "/api/telemetry/app/{app_key}/last-runs", app),
             FixtureRequest("app-blocking", "GET", "/api/telemetry/app/{app_key}/blocking", app),
         ]
     if ids.multi_app_listed:
@@ -351,4 +368,5 @@ def success_requests(ids: SeedIds) -> list[FixtureRequest]:
     if ids.failed_execution_id is not None:
         failed = {"execution_id": ids.failed_execution_id}
         requests.append(FixtureRequest("execution-failed", "GET", "/api/telemetry/execution/{execution_id}", failed))
+        requests.append(FixtureRequest("failure-repeat", "GET", "/api/executions/{execution_id}/repeats", failed))
     return requests

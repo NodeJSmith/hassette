@@ -6,7 +6,7 @@
 tree through production's startup waves, and stops it through production's shutdown (spec 179). Doubles replace only
 the services that touch the outside world: the websocket (reports a connection), `ApiResource` (offline: state
 reads answer from the root's `fake_states`, other reads answer empty, writes raise `OfflineHomeAssistantError`), the database, command executor and session manager (persist
-nothing), the web API service (no port bound), and the file and web-UI watchers. The doubles live in `src/hassette/testing/_harness_resources.py`.
+nothing), the web API service (no port bound), and the file watcher. The doubles live in `src/hassette/testing/_harness_resources.py`.
 
 ```python
 from hassette.testing import HassetteHarness
@@ -302,12 +302,12 @@ Mock external boundaries and the method-under-test's collaborators — never the
 
 ### WebsocketService connection tests — `build_fake_ws`
 
-Connection-layer tests for `WebsocketService` run the real connection method against a fake aiohttp websocket. Import `build_fake_ws` from `hassette.testing._ws_mocks` and construct the fake session inline:
+Connection-layer tests for `WebsocketService` run the real connection method against a fake aiohttp websocket. Import `build_fake_ws` from `tests.support.websocket_mocks` and construct the fake session inline:
 
 ```python
 from unittest.mock import AsyncMock, MagicMock
 
-from hassette.testing._ws_mocks import build_fake_ws
+from tests.support.websocket_mocks import build_fake_ws
 
 
 async def test_connect_ws_sets_ws_and_authenticates(websocket_service):
@@ -322,15 +322,15 @@ async def test_connect_ws_sets_ws_and_authenticates(websocket_service):
     assert websocket_service._ws is fake_ws
 ```
 
-`hassette.testing._ws_mocks` also carries `run_connect_sequence(websocket_service, spawned_coros)`,
+`tests.support.websocket_mocks` also carries `run_connect_sequence(websocket_service, spawned_coros)`,
 which runs `start_recv_and_subscribe()` then `mark_connected()` and disposes of everything they
 started -- pair it with `make_task_bucket_spawn_stub()`, whose recorded coroutine list it expects.
-`tests.support.websocket_mocks.stub_connect_sequence(websocket_service)` does that pairing's setup in one
+`stub_connect_sequence(websocket_service)` does that pairing's setup in one
 call (stubs `task_bucket.spawn` and `subscribe_events`, returns the recorded coroutines).
 Tests of `serve()`'s reconnect loop itself stub `run_connection` (one attempt, raising whatever
 ended it), or run against the scripted HA server in `tests/support/fake_ha_ws.py`.
 
-`build_fake_ws()` returns a thin `ClientWebSocketResponse` stub (a `SimpleNamespace` cast) whose `send_json` / `receive_json` / `receive` / `close` methods are `AsyncMock`s and carries no Home Assistant protocol knowledge. Mocking only `session.ws_connect` (the aiohttp boundary) keeps the real `connect_ws` running. The fake session is built inline per test — it is not exported from `hassette.testing`'s public `__all__`.
+`build_fake_ws()` returns a thin `ClientWebSocketResponse` stub (a `SimpleNamespace` cast) whose `send_json` / `receive_json` / `receive` / `close` methods are `AsyncMock`s and carries no Home Assistant protocol knowledge. Mocking only `session.ws_connect` (the aiohttp boundary) keeps the real `connect_ws` running. The fake session is built inline per test.
 
 ---
 
@@ -341,6 +341,12 @@ In the `tests` and `tests_with_coverage` nox sessions, a test that runs past `--
 Both sessions pass `--max-worker-restart 0`, which ends the run when a worker dies. Without it, xdist replaces the worker and the run stalls until the job's limit. The other workers finish the tests already queued to them, and the rest are not run.
 
 The `e2e` and `system` sessions run without xdist and get pytest-timeout's own report. `dev` has no timeout.
+
+## When the Run Fails With a Resource Leak Report
+
+Every run of the `tests/` suite tracks the closeable resources tests create (`tests/support/resource_tracker.py` lists them). If any is still open at the end, pytest prints a `RESOURCE LEAK REPORT` naming the test and stack that created it, and exits non-zero even when every test passed. Close the resource in the test or its fixture.
+
+While debugging, `HASSETTE_RESOURCE_TRACKER_REPORT_ONLY=1` prints the report without failing the run, and `HASSETTE_DISABLE_RESOURCE_TRACKER=1` turns tracking off. Don't set either in CI.
 
 ## Coverage Measurement
 
@@ -457,13 +463,13 @@ Three mocking strategies exist. Choose based on what you are testing:
 | --- | --- | --- |
 | Component rendering given known data | `vi.mock(hook)` | Unit tests for visual output — loading states, conditional rendering, formatting |
 | Data-fetching behavior (loading states, error responses, API shape validation) | MSW via `server.use(...)` | Components that call `fetch` and need realistic HTTP responses |
-| Hook internals (signal identity, reconnect lifecycle, dependency tracking) | Direct fetcher injection via `fetcher` parameter | Tests for `useApi`, `useScopedApi`, and similar hooks that accept a `fetcher` arg |
+| Hook internals (signal identity, reconnect lifecycle, dependency tracking) | Direct fetcher injection via `fetcher` parameter | Tests for `useScopedQuery` and similar hooks that accept a `fetcher` arg |
 
 **Never mix strategies within a single test file** — pick the one matching the abstraction level being tested.
 
 Explicitly excluded from MSW migration:
 - `api/client.test.ts` — tests client-level error parsing (422 detail extraction, 500 message fallback, non-JSON statusText fallback). Retains direct `globalThis.fetch = vi.fn()` because it tests the fetch-adjacent layer.
-- `hooks/use-api.test.ts` and `hooks/use-scoped-api.test.ts` — inject a `vi.fn()` fetcher directly into the hook. They never call `fetch` and MSW has nothing to intercept.
+- `hooks/use-scoped-query.test.ts` — injects a `vi.fn()` fetcher directly into the hook. It never calls `fetch` and MSW has nothing to intercept.
 
 ### MSW Usage Patterns
 
@@ -586,7 +592,7 @@ One file per user-visible subsystem:
 - `system_app_dir` — returns `Path` to `tests/system/apps/`.
 
 **Config factories:**
-- `make_system_config(ha_url, tmp_path)` — returns a `HassetteConfig` pointing at the system test HA instance with `run_web_api=False`.
+- `make_system_config(ha_url, tmp_path)` — returns a `HassetteConfig` pointing at the system test HA instance, with the web API on a free loopback port and auth on.
 - `make_web_system_config(ha_url, tmp_path, *, host="127.0.0.1", auth_token=None)` — returns `(config, base_url)` with the web API running on a dynamically assigned port. Auth is off unless `auth_token` is given; a non-loopback `host` needs one. `base_url` is always the loopback address.
 
 **Context manager:**

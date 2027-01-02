@@ -91,7 +91,7 @@ from .convenience import SchedulerConvenienceMixin
 from .job_management import SchedulerJobManagementMixin
 from .predicates import resolve_where_predicate
 from .sync import SchedulerSyncFacade
-from .triggers import EntityTime, _WaitingSentinel
+from .triggers import EntityTime, WaitingSentinel
 
 if typing.TYPE_CHECKING:
     from hassette_wire import ExecutionMode, SourceTier
@@ -520,7 +520,7 @@ class Scheduler(SchedulerConvenienceMixin, SchedulerJobManagementMixin, Resource
         #
         # isinstance (not `is WAITING`) so pyright narrows run_at to ZonedDateTime in the else
         # branch — identity comparison against a plain-object singleton does not narrow.
-        if isinstance(run_at, _WaitingSentinel):
+        if isinstance(run_at, WaitingSentinel):
             initial_next_run = None
             initial_status = ScheduleStatus.WAITING
         else:

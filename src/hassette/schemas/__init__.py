@@ -9,7 +9,7 @@ Import policy: within ``hassette``, ``schemas`` may import only from the layers 
 third-party (pydantic), and stdlib (``importlib.metadata``) imports are fine. Type-only imports under
 ``TYPE_CHECKING`` are exempt, since they create no runtime layer edge (e.g. ``app_snapshots``' ``CommittedEntity``).
 
-Telemetry DB query results are typed models rather than raw ``dict`` returns, which prevents
+Database query results are typed models rather than raw ``dict`` returns, which prevents
 the "column rename -> silent template failure" class of bugs.
 
 Modules:
@@ -20,7 +20,6 @@ Modules:
 - ``live_counts.py`` — live execution counts for bus listeners
 - ``query_constants.py`` — telemetry query row limits
 - ``listener_models.py`` — per-listener summaries and slow-handler records
-- ``execution_models.py`` — the latest-error record read per app by the execution queries
 - ``summary_models.py`` — app-health aggregates
 - ``log_models.py`` — blocking events
 - ``ws_queue.py`` — items on a ``/ws`` client queue (``WsClientSignal``, ``WsQueueItem``)

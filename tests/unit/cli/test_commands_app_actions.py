@@ -9,11 +9,13 @@ from hassette_wire import ActionResponse, AppAction, AppInstance, InstanceOutcom
 
 from hassette.cli.client import ACTION_TIMEOUT_HINT
 from hassette.cli.commands.app import (
+    action_message,
     cmd_app_reload,
     cmd_app_start,
     cmd_app_stop,
 )
 from hassette.cli.context import CLIContext
+from hassette.core.app_lifecycle.common import LEFT_STOPPED_REASON
 from tests.support.web_manifest_helpers import make_app_list_response, make_app_summary
 from tests.unit.cli.conftest import (
     APPS_ENDPOINT,
@@ -215,10 +217,10 @@ class TestCmdAppActionRouting:
         """--instance still succeeds when /api/apps 503s (telemetry outage).
 
         The app list lookup is a best-effort name check — the mutating action itself
-        has no telemetry dependency, so a degraded telemetry DB must not block it.
+        has no telemetry dependency, so a degraded DB must not block it.
         """
         client = cli_client_factory.build_with_routes(
-            _instance_action_routes(action, apps_status=503, apps_detail="Telemetry store unavailable")
+            _instance_action_routes(action, apps_status=503, apps_detail="Database unavailable")
         )
         parsed = runner.json_output(client, cmd, "my_app", instance="inst1", **extra)
         assert parsed["message"] == f"Instance 'inst1' of 'my_app' {verb}"
@@ -279,6 +281,8 @@ class TestCmdAppStart:
                 "result": "succeeded",
                 "needs_restart": False,
                 "reason": "already running",
+                "left_stopped": False,
+                "unchanged": False,
             }
         ]
 
@@ -385,7 +389,7 @@ class TestCmdAppStop:
                 "stop",
                 requested="nope",
                 apps_status=503,
-                apps_detail="Telemetry store unavailable",
+                apps_detail="Database unavailable",
                 action_status=404,
                 action_detail="Instance not found",
             )
@@ -393,6 +397,30 @@ class TestCmdAppStop:
         code, stderr = runner.usage_error(client, cmd_app_stop, "my_app", instance="nope", yes=True)
         assert code == 1
         assert "Instance not found" in stderr
+
+
+def _reloaded(name: str, reason: str | None = None) -> InstanceOutcome:
+    return InstanceOutcome(instance_name=name, result="succeeded", needs_restart=False, reason=reason)
+
+
+def _left_stopped(name: str) -> InstanceOutcome:
+    return InstanceOutcome(instance_name=name, result="succeeded", reason=LEFT_STOPPED_REASON, left_stopped=True)
+
+
+class TestReloadLeftStoppedMessage:
+    def test_says_left_stopped_when_nothing_was_started(self) -> None:
+        outcomes = [_left_stopped("a"), _left_stopped("b")]
+
+        assert (
+            action_message("reload", "my_app", None, outcomes) == f"App 'my_app' left stopped ({LEFT_STOPPED_REASON})"
+        )
+
+    def test_names_the_stopped_instance_when_others_reloaded(self) -> None:
+        outcomes = [_left_stopped("a"), _reloaded("b")]
+
+        message = action_message("reload", "my_app", None, outcomes)
+
+        assert message == f"App 'my_app' reloaded; a left stopped ({LEFT_STOPPED_REASON})"
 
 
 class TestCmdAppReload:

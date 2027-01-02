@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import type { ExecutionCompletedData } from "../api/ws-types";
 import { useAppStore } from "../state/store";
 import { createExecutionCompletedPayload } from "../test/factories";
-import { useAppExecution, useJobExecution, useListenerExecution } from "./use-scoped-execution";
+import { useAppExecution, useJobExecution } from "./use-scoped-execution";
 
 function handlerCompletion(appKey: string, listenerId: number): ExecutionCompletedData {
   return createExecutionCompletedPayload({ kind: "handler", app_key: appKey, listener_id: listenerId, job_id: null });
@@ -90,29 +90,6 @@ describe("useJobExecution", () => {
     const own = jobCompletion("test_app", 7);
 
     publish(jobCompletion("test_app", 8), own);
-
-    expect(counter.renders).toBeGreaterThan(before);
-    expect(result.current).toBe(own);
-  });
-});
-
-describe("useListenerExecution", () => {
-  it("does not re-render on another listener's completions", () => {
-    const { result, counter } = renderCounted(() => useListenerExecution(4));
-    const before = counter.renders;
-
-    publish(handlerCompletion("test_app", 5), jobCompletion("test_app", 4));
-
-    expect(counter.renders).toBe(before);
-    expect(result.current).toBeUndefined();
-  });
-
-  it("returns this listener's matching record", () => {
-    const { result, counter } = renderCounted(() => useListenerExecution(4));
-    const before = counter.renders;
-    const own = handlerCompletion("test_app", 4);
-
-    publish(handlerCompletion("test_app", 5), own);
 
     expect(counter.renders).toBeGreaterThan(before);
     expect(result.current).toBe(own);

@@ -494,7 +494,7 @@ class TaskBucket(Resource):
         return len(self._tasks)
 
 
-async def _run_when_slot_free(slots: asyncio.Semaphore, coro: CoroLikeT[T]) -> T:
+async def _run_when_slot_free[T](slots: asyncio.Semaphore, coro: CoroLikeT[T]) -> T:
     """Run ``coro`` once ``slots`` has a free slot, releasing the slot when ``coro`` finishes."""
     await slots.acquire()
     try:

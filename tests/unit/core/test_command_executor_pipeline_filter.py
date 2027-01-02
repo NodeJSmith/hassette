@@ -11,9 +11,10 @@ from unittest.mock import patch
 import pytest
 from hassette_wire import ExecutionStatus
 
-from hassette.config.models import DatabaseConfig
+from hassette.config.database_models import DatabaseConfig
 from hassette.core.execution_pipeline import enqueue_record, should_persist_framework_record
 from hassette.core.execution_record import ExecutionRecord
+from hassette.pipeline_counters import PipelineCounter
 
 from .conftest import init_executor, make_invocation
 
@@ -111,39 +112,38 @@ class TestEnqueueRecordFiltering:
         executor = _init_executor_with_filter_config(sample_rate=0.0)
         record = make_invocation(source_tier="app")
         enqueue_record(executor, record)
-        assert executor._write_queue.qsize() == 1
+        assert executor.execution_queue.qsize() == 1
 
     def test_framework_tier_routine_success_dropped(self):
         executor = _init_executor_with_filter_config(record_slow_ms=100.0, sample_rate=0.0)
         record = _make_framework_record(status=ExecutionStatus.SUCCESS, duration_ms=1.0)
         enqueue_record(executor, record)
-        assert executor._write_queue.qsize() == 0
+        assert executor.execution_queue.qsize() == 0
 
     def test_framework_tier_error_enqueued(self):
         executor = _init_executor_with_filter_config(record_slow_ms=100.0, sample_rate=0.0)
         record = _make_framework_record(status=ExecutionStatus.ERROR, duration_ms=1.0)
         enqueue_record(executor, record)
-        assert executor._write_queue.qsize() == 1
+        assert executor.execution_queue.qsize() == 1
 
     def test_framework_tier_slow_success_enqueued(self):
         executor = _init_executor_with_filter_config(record_slow_ms=100.0, sample_rate=0.0)
         record = _make_framework_record(status=ExecutionStatus.SUCCESS, duration_ms=200.0)
         enqueue_record(executor, record)
-        assert executor._write_queue.qsize() == 1
+        assert executor.execution_queue.qsize() == 1
 
     def test_filtered_records_increment_filtered_counter(self):
         executor = _init_executor_with_filter_config(record_slow_ms=None, sample_rate=0.0)
         record = _make_framework_record(status=ExecutionStatus.SUCCESS, duration_ms=1.0)
         enqueue_record(executor, record)
-        assert executor._dropped_filtered == 1
-        assert executor._dropped_overflow == 0
-        assert executor.get_filtered_count() == 1
+        assert executor.hassette.pipeline_counters.get(PipelineCounter.EXECUTION_FILTER_FRAMEWORK_SAMPLED) == 1
+        assert executor.hassette.pipeline_counters.get(PipelineCounter.EXECUTION_WRITE_QUEUE_OVERFLOW) == 0
 
     def test_overflow_counter_not_incremented_for_filtered_records(self):
         executor = _init_executor_with_filter_config(record_slow_ms=None, sample_rate=0.0)
         record = _make_framework_record(status=ExecutionStatus.SUCCESS, duration_ms=1.0)
         enqueue_record(executor, record)
-        assert executor._dropped_overflow == 0
+        assert executor.hassette.pipeline_counters.get(PipelineCounter.EXECUTION_WRITE_QUEUE_OVERFLOW) == 0
 
 
 class TestFrameworkFilterConfig:

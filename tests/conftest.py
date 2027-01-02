@@ -23,9 +23,9 @@ from hassette.config.models import (
     AppsConfig,
     LifecycleConfig,
     LoggingConfig,
-    WebApiConfig,
     WebSocketConfig,
 )
+from hassette.config.web_models import WebApiConfig
 from hassette.const import HASSETTE_LOGGER_NAME
 from hassette.core.database.migration_runner import run_migrations
 from hassette.models.states.catalog import restore_catalog, snapshot_catalog
@@ -172,10 +172,6 @@ def build_apps_config() -> AppsConfig:
     return AppsConfig(directory=TEST_APPS_PATH)
 
 
-def build_web_api_config() -> WebApiConfig:
-    return WebApiConfig(run=False)
-
-
 def scratch_data_dir() -> Path:
     """Return this test process's scratch data dir, creating it on first use."""
     global _scratch_data_dir
@@ -198,7 +194,6 @@ class TestConfig(HassetteConfig):
     lifecycle: LifecycleConfig = Field(default_factory=build_lifecycle_config)
     logging: LoggingConfig = Field(default_factory=build_logging_config)
     apps: AppsConfig = Field(default_factory=build_apps_config)
-    web_api: WebApiConfig = Field(default_factory=build_web_api_config)
 
     def model_post_init(self, *args: Any) -> None:
         # override this to avoid values being set by defaults.py

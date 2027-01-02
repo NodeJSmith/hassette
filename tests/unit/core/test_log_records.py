@@ -13,15 +13,15 @@ from hassette_wire import QueryAuthor
 from hassette.config.config import HassetteConfig
 from hassette.config.models import LoggingConfig
 from hassette.core.database.migration_runner import run_migrations
+from hassette.core.database.queries.helpers import log_record_filter_clauses
+from hassette.core.database.queries.log_queries import LOG_RECORD_SELECT
+from hassette.core.database.queries.query_service import DatabaseQueryService
 from hassette.core.database.service import DatabaseService
-from hassette.core.database.telemetry.helpers import log_record_filter_clauses
-from hassette.core.database.telemetry.query_service import TelemetryQueryService
-from hassette.core.database.telemetry.summary_queries import LOG_RECORD_SELECT
 from hassette.exceptions import ConfigError
 from hassette.testing.config import LATEST_MIGRATION_VERSION
 from hassette.utils.aiosqlite_utils import connect_daemon
 from tests.support.factories import make_query_service
-from tests.support.log_factories import make_log_record_dict
+from tests.support.log_factories import make_log_record_entry
 from tests.support.sql import count_rows
 
 from .conftest import TELEMETRY_TEST_DDL as DDL
@@ -55,8 +55,8 @@ def db_service(db: aiosqlite.Connection) -> DatabaseService:
     return svc
 
 
-def query_service_over(db: aiosqlite.Connection) -> TelemetryQueryService:
-    """A TelemetryQueryService that reads from ``db``."""
+def query_service_over(db: aiosqlite.Connection) -> DatabaseQueryService:
+    """A DatabaseQueryService that reads from ``db``."""
     hassette = MagicMock()
     hassette.database_service.read_db = db
     hassette.config.database.read_timeout_seconds = 10
@@ -64,8 +64,8 @@ def query_service_over(db: aiosqlite.Connection) -> TelemetryQueryService:
 
 
 @pytest.fixture
-def service(db: aiosqlite.Connection) -> TelemetryQueryService:
-    """Minimal TelemetryQueryService wired to the in-memory test DB."""
+def service(db: aiosqlite.Connection) -> DatabaseQueryService:
+    """Minimal DatabaseQueryService wired to the in-memory test DB."""
     return query_service_over(db)
 
 
@@ -100,9 +100,11 @@ class TestMigration001LogRecords:
             "level",
             "logger_name",
             "func_name",
+            "file_name",
             "lineno",
             "message",
             "exc_info",
+            "stack",
             "app_key",
             "instance_name",
             "execution_id",
@@ -132,10 +134,10 @@ class TestMigration001LogRecords:
         """The default log query (no author) reads idx_lr_default_view instead of filtering idx_lr_time.
 
         SQLite only picks a partial index whose WHERE the query's WHERE matches, so this fails if
-        SQL_DEFAULT_LOG_VIEW and migration 016's index predicate drift apart.
+        SQL_DEFAULT_LOG_VIEW and migration 034's index predicate drift apart.
         """
         clauses, params = log_record_filter_clauses(
-            since=None, app_key=None, level=None, execution_id=None, author=None, instance_name=None
+            since=None, app_key=None, levels=None, execution_id=None, author=None, instance_name=None
         )
         query = f"""
             EXPLAIN QUERY PLAN {LOG_RECORD_SELECT}
@@ -170,7 +172,7 @@ class TestRestartPersistence:
         run_migrations_to_head(db_path)
 
         records = [
-            make_log_record_dict(
+            make_log_record_entry(
                 seq=i,
                 timestamp=time.time(),
                 logger_name="hassette.test",
@@ -179,7 +181,7 @@ class TestRestartPersistence:
                 message=f"persist_{i}",
                 app_key="test_app",
                 execution_id="exec-restart-test",
-            )
+            ).to_dict()
             for i in range(5)
         ]
 
@@ -203,7 +205,7 @@ class TestRestartPersistence:
 
 def _make_rollback_test_record(now: float) -> dict:
     """Single log-record dict shared by the executemany-failure rollback tests below."""
-    return make_log_record_dict(
+    return make_log_record_entry(
         seq=1,
         timestamp=now,
         logger_name="my.logger",
@@ -213,7 +215,7 @@ def _make_rollback_test_record(now: float) -> dict:
         app_key="my_app",
         instance_name="my_app_0",
         execution_id="exec-001",
-    )
+    ).to_dict()
 
 
 class TestInsertLogRecords:
@@ -221,7 +223,7 @@ class TestInsertLogRecords:
         """insert_log_records() inserts records that are queryable."""
         now = time.time()
         records = [
-            make_log_record_dict(
+            make_log_record_entry(
                 seq=1,
                 timestamp=now,
                 logger_name="my.logger",
@@ -231,8 +233,8 @@ class TestInsertLogRecords:
                 app_key="my_app",
                 instance_name="my_app_0",
                 execution_id="exec-001",
-            ),
-            make_log_record_dict(
+            ).to_dict(),
+            make_log_record_entry(
                 seq=2,
                 timestamp=now + 0.001,
                 level="WARNING",
@@ -243,7 +245,7 @@ class TestInsertLogRecords:
                 app_key="my_app",
                 instance_name="my_app_0",
                 execution_id="exec-001",
-            ),
+            ).to_dict(),
         ]
         await db_service.insert_log_records(records)
 
@@ -260,7 +262,7 @@ class TestInsertLogRecords:
         now = time.time()
         exc_text = "Traceback: something went wrong"
         records = [
-            make_log_record_dict(
+            make_log_record_entry(
                 seq=5,
                 timestamp=now,
                 level="ERROR",
@@ -272,7 +274,7 @@ class TestInsertLogRecords:
                 app_key="test_app",
                 instance_name="test_app_0",
                 execution_id="exec-xyz",
-            )
+            ).to_dict()
         ]
         await db_service.insert_log_records(records)
 
@@ -297,14 +299,14 @@ class TestInsertLogRecords:
         """Framework records with no app_key (None) are inserted correctly."""
         now = time.time()
         records = [
-            make_log_record_dict(
+            make_log_record_entry(
                 timestamp=now,
                 logger_name="hassette.core",
                 func_name="startup",
                 lineno=5,
                 message="framework log",
                 author="framework",
-            )
+            ).to_dict()
         ]
         await db_service.insert_log_records(records)
 
@@ -361,7 +363,7 @@ async def seed_log_records(db_service: DatabaseService) -> None:
     """Insert a set of log records for filter tests."""
     now = time.time()
     records = [
-        make_log_record_dict(
+        make_log_record_entry(
             seq=1,
             timestamp=now - 100,
             level="DEBUG",
@@ -372,8 +374,8 @@ async def seed_log_records(db_service: DatabaseService) -> None:
             app_key="app_a",
             instance_name="app_a_0",
             execution_id="exec-1",
-        ),
-        make_log_record_dict(
+        ).to_dict(),
+        make_log_record_entry(
             seq=2,
             timestamp=now - 50,
             logger_name="a",
@@ -383,8 +385,8 @@ async def seed_log_records(db_service: DatabaseService) -> None:
             app_key="app_a",
             instance_name="app_a_0",
             execution_id="exec-1",
-        ),
-        make_log_record_dict(
+        ).to_dict(),
+        make_log_record_entry(
             seq=3,
             timestamp=now - 25,
             level="ERROR",
@@ -395,8 +397,8 @@ async def seed_log_records(db_service: DatabaseService) -> None:
             app_key="app_b",
             instance_name="app_b_0",
             execution_id="exec-2",
-        ),
-        make_log_record_dict(
+        ).to_dict(),
+        make_log_record_entry(
             seq=4,
             timestamp=now - 10,
             level="WARNING",
@@ -405,14 +407,14 @@ async def seed_log_records(db_service: DatabaseService) -> None:
             lineno=4,
             message="framework warn",
             author="framework",
-        ),
+        ).to_dict(),
     ]
     await db_service.insert_log_records(records)
 
 
 class TestGetLogRecords:
     async def test_returns_all_records_no_filters(
-        self, db_service: DatabaseService, service: TelemetryQueryService
+        self, db_service: DatabaseService, service: DatabaseQueryService
     ) -> None:
         """get_log_records() with no filters returns all records."""
         await seed_log_records(db_service)
@@ -420,13 +422,13 @@ class TestGetLogRecords:
         assert len(results) == 4
 
     async def test_ordered_by_timestamp_desc_then_seq_desc(
-        self, db_service: DatabaseService, service: TelemetryQueryService
+        self, db_service: DatabaseService, service: DatabaseQueryService
     ) -> None:
         """get_log_records() returns newest records first, using seq as a stable tie-breaker."""
         now = time.time()
 
         def log(seq: int, timestamp: float, message: str) -> dict[str, object]:
-            return make_log_record_dict(
+            return make_log_record_entry(
                 seq=seq,
                 timestamp=timestamp,
                 func_name="f",
@@ -435,7 +437,7 @@ class TestGetLogRecords:
                 app_key="app_a",
                 instance_name="app_a_0",
                 execution_id="exec-1",
-            )
+            ).to_dict()
 
         records = [
             log(1, now - 10, "oldest"),
@@ -454,28 +456,28 @@ class TestGetLogRecords:
             "oldest",
         ]
 
-    async def test_filter_by_app_key(self, db_service: DatabaseService, service: TelemetryQueryService) -> None:
+    async def test_filter_by_app_key(self, db_service: DatabaseService, service: DatabaseQueryService) -> None:
         """get_log_records() filters by app_key."""
         await seed_log_records(db_service)
         results = await service.get_log_records(limit=100, app_key="app_a")
         assert all(r["app_key"] == "app_a" for r in results)
         assert len(results) == 2
 
-    async def test_filter_by_level(self, db_service: DatabaseService, service: TelemetryQueryService) -> None:
+    async def test_filter_by_level(self, db_service: DatabaseService, service: DatabaseQueryService) -> None:
         """get_log_records() filters by level."""
         await seed_log_records(db_service)
         results = await service.get_log_records(limit=100, level="ERROR")
         assert all(r["level"] == "ERROR" for r in results)
         assert len(results) == 1
 
-    async def test_filter_by_execution_id(self, db_service: DatabaseService, service: TelemetryQueryService) -> None:
+    async def test_filter_by_execution_id(self, db_service: DatabaseService, service: DatabaseQueryService) -> None:
         """get_log_records() filters by execution_id."""
         await seed_log_records(db_service)
         results = await service.get_log_records(limit=100, execution_id="exec-1")
         assert all(r["execution_id"] == "exec-1" for r in results)
         assert len(results) == 2
 
-    async def test_filter_by_since(self, db_service: DatabaseService, service: TelemetryQueryService) -> None:
+    async def test_filter_by_since(self, db_service: DatabaseService, service: DatabaseQueryService) -> None:
         """get_log_records() filters by since (timestamp >= since)."""
         await seed_log_records(db_service)
         now = time.time()
@@ -483,20 +485,20 @@ class TestGetLogRecords:
         results = await service.get_log_records(limit=100, since=now - 30, author="all")
         assert len(results) == 2
 
-    async def test_filter_by_author(self, db_service: DatabaseService, service: TelemetryQueryService) -> None:
+    async def test_filter_by_author(self, db_service: DatabaseService, service: DatabaseQueryService) -> None:
         """get_log_records() filters by author."""
         await seed_log_records(db_service)
         results = await service.get_log_records(limit=100, author="framework")
         assert all(r["author"] == "framework" for r in results)
         assert len(results) == 1
 
-    async def test_limit_applied(self, db_service: DatabaseService, service: TelemetryQueryService) -> None:
+    async def test_limit_applied(self, db_service: DatabaseService, service: DatabaseQueryService) -> None:
         """get_log_records() respects the limit parameter."""
         await seed_log_records(db_service)
         results = await service.get_log_records(limit=2)
         assert len(results) == 2
 
-    async def test_empty_result(self, service: TelemetryQueryService) -> None:
+    async def test_empty_result(self, service: DatabaseQueryService) -> None:
         """get_log_records() returns empty list when no records match."""
         results = await service.get_log_records(limit=100, app_key="nonexistent")
         assert results == []
@@ -506,7 +508,7 @@ class TestGetLogRecordsByExecution:
     async def seed_for_execution(self, db_service: DatabaseService) -> None:
         now = time.time()
         records = [
-            make_log_record_dict(
+            make_log_record_entry(
                 seq=i,
                 timestamp=now + i * 0.001,
                 logger_name="x",
@@ -516,12 +518,12 @@ class TestGetLogRecordsByExecution:
                 app_key="app_x",
                 instance_name="x_0",
                 execution_id="exec-exec",
-            )
+            ).to_dict()
             for i in range(1, 6)  # 5 records
         ]
         # Also add a record for a different execution
         records.append(
-            make_log_record_dict(
+            make_log_record_entry(
                 seq=99,
                 timestamp=now + 10,
                 level="ERROR",
@@ -532,12 +534,12 @@ class TestGetLogRecordsByExecution:
                 app_key="app_y",
                 instance_name="y_0",
                 execution_id="exec-other",
-            )
+            ).to_dict()
         )
         await db_service.insert_log_records(records)
 
     async def test_returns_records_for_execution(
-        self, db_service: DatabaseService, service: TelemetryQueryService
+        self, db_service: DatabaseService, service: DatabaseQueryService
     ) -> None:
         """get_log_records_by_execution() returns records only for the given execution."""
         await self.seed_for_execution(db_service)
@@ -545,14 +547,14 @@ class TestGetLogRecordsByExecution:
         assert len(records) == 5
         assert not truncated
 
-    async def test_ordered_by_seq_asc(self, db_service: DatabaseService, service: TelemetryQueryService) -> None:
+    async def test_ordered_by_seq_asc(self, db_service: DatabaseService, service: DatabaseQueryService) -> None:
         """get_log_records_by_execution() returns records ordered by seq ASC."""
         await self.seed_for_execution(db_service)
         records, _ = await service.get_log_records_by_execution("exec-exec", limit=100)
         seqs = [r["seq"] for r in records]
         assert seqs == sorted(seqs)
 
-    async def test_truncated_when_over_limit(self, db_service: DatabaseService, service: TelemetryQueryService) -> None:
+    async def test_truncated_when_over_limit(self, db_service: DatabaseService, service: DatabaseQueryService) -> None:
         """get_log_records_by_execution() returns truncated=True when count > limit."""
         await self.seed_for_execution(db_service)
         records, truncated = await service.get_log_records_by_execution("exec-exec", limit=3)
@@ -560,7 +562,7 @@ class TestGetLogRecordsByExecution:
         assert truncated
 
     async def test_not_truncated_when_at_limit(
-        self, db_service: DatabaseService, service: TelemetryQueryService
+        self, db_service: DatabaseService, service: DatabaseQueryService
     ) -> None:
         """get_log_records_by_execution() returns truncated=False when count == limit."""
         await self.seed_for_execution(db_service)
@@ -569,7 +571,7 @@ class TestGetLogRecordsByExecution:
         assert not truncated
 
     async def test_empty_for_unknown_execution(
-        self, db_service: DatabaseService, service: TelemetryQueryService
+        self, db_service: DatabaseService, service: DatabaseQueryService
     ) -> None:
         """get_log_records_by_execution() returns empty list for unknown execution_id."""
         await self.seed_for_execution(db_service)
@@ -578,7 +580,7 @@ class TestGetLogRecordsByExecution:
         assert not truncated
 
     async def test_does_not_include_other_executions(
-        self, db_service: DatabaseService, service: TelemetryQueryService
+        self, db_service: DatabaseService, service: DatabaseQueryService
     ) -> None:
         """get_log_records_by_execution() excludes records from other executions."""
         await self.seed_for_execution(db_service)
@@ -587,20 +589,22 @@ class TestGetLogRecordsByExecution:
 
     async def seed_mixed_authors(self, db_service: DatabaseService) -> None:
         records = [
-            make_log_record_dict(seq=1, level="DEBUG", execution_id="exec-mixed", author="app", message="app debug"),
-            make_log_record_dict(
+            make_log_record_entry(
+                seq=1, level="DEBUG", execution_id="exec-mixed", author="app", message="app debug"
+            ).to_dict(),
+            make_log_record_entry(
                 seq=2, level="INFO", execution_id="exec-mixed", author="framework", message="framework info"
-            ),
-            make_log_record_dict(
+            ).to_dict(),
+            make_log_record_entry(
                 seq=3, level="ERROR", execution_id="exec-mixed", author="framework", message="framework error"
-            ),
+            ).to_dict(),
         ]
         await db_service.insert_log_records(records)
 
-    async def test_default_hides_framework_lines_below_error(
-        self, db_service: DatabaseService, service: TelemetryQueryService
+    async def test_default_hides_framework_lines_below_warning(
+        self, db_service: DatabaseService, service: DatabaseQueryService
     ) -> None:
-        """No author: the execution's app lines plus its framework lines at ERROR and above."""
+        """No author: the execution's app lines plus its framework lines at WARNING and above."""
         await self.seed_mixed_authors(db_service)
         records, _ = await service.get_log_records_by_execution("exec-mixed", limit=100)
         assert [r["message"] for r in records] == ["app debug", "framework error"]
@@ -616,7 +620,7 @@ class TestGetLogRecordsByExecution:
     async def test_author_filter(
         self,
         db_service: DatabaseService,
-        service: TelemetryQueryService,
+        service: DatabaseQueryService,
         author: QueryAuthor,
         expected: list[str],
     ) -> None:
@@ -625,7 +629,7 @@ class TestGetLogRecordsByExecution:
         assert [r["message"] for r in records] == expected
 
     async def test_truncation_counts_only_shown_lines(
-        self, db_service: DatabaseService, service: TelemetryQueryService
+        self, db_service: DatabaseService, service: DatabaseQueryService
     ) -> None:
         """Hidden framework lines don't make a default view report truncation."""
         await self.seed_mixed_authors(db_service)

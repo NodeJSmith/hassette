@@ -1,4 +1,4 @@
-"""Structlog event-dict processors for Hassette's log pipeline, the console renderer, and record readers.
+"""Structlog event-dict processors for Hassette's log pipeline, the console renderer, and record readers and writers.
 
 ``enable_basic_logging`` in ``hassette.logging_setup`` chains these. The ``console`` and ``compact`` formats print
 one identity column before the message and no key=value tail; JSON output and the DB keep every field.
@@ -8,6 +8,7 @@ import logging
 import sys
 from collections.abc import Callable, Mapping
 from datetime import datetime
+from pathlib import PurePath
 from typing import Any
 
 import structlog.dev
@@ -28,9 +29,10 @@ _RECORD_FIELDS = (
     "job_id",
 )
 
-# Record attributes _showwarning sets on captured warnings for LogIdentityFilter to read.
+# Record attributes _showwarning sets on captured warnings: where the warning came from.
 WARNING_CATEGORY_ATTR = "warning_category"
 WARNING_FILENAME_ATTR = "warning_filename"
+WARNING_LINENO_ATTR = "warning_lineno"
 # Record attribute CorrelationFilter stamps for the log_records table's ordering.
 SEQ_ATTR = "seq"
 # Record attributes that are not caller-supplied ``extra=`` fields: the stdlib's own (including the ``message``
@@ -46,6 +48,7 @@ _NON_EXTRA_RECORD_ATTRS = frozenset(
         *_RECORD_FIELDS,
         WARNING_CATEGORY_ATTR,
         WARNING_FILENAME_ATTR,
+        WARNING_LINENO_ATTR,
         SEQ_ATTR,
     }
 )
@@ -63,8 +66,7 @@ IDENTITY_KEY = "identity"
 # Prefix on the identity column of a framework-authored line about an app.
 FRAMEWORK_MARKER = f"{HASSETTE_LOGGER_NAME}:"
 # Execution ids are UUIDv7, whose leading characters are a timestamp shared by executions close in
-# time, so the short id is the random tail. The web UI's truncateId (frontend/src/utils/format.ts)
-# shows the same tail, so a console id greps against the Log tab.
+# time, so the short id is the random tail.
 SHORT_EXECUTION_ID_LENGTH = 8
 # Event-dict keys a console line keeps besides IDENTITY_KEY. ConsoleRenderer renders each one
 # itself; the identity column takes the place of its ``logger`` column (see console_renderer).
@@ -256,6 +258,26 @@ def resolve_exc_info(
     return out
 
 
+def log_with_stack(
+    logger: logging.Logger,
+    level: int,
+    msg: str,
+    *args: object,
+    stack: str | None,
+    extra: Mapping[str, object] | None = None,
+) -> None:
+    """Log through a stdlib logger with a stack captured elsewhere as the record's ``stack_info``.
+
+    The logging methods only take ``stack_info=True``, which captures the calling thread's stack now. The record
+    names the caller of this function, as if it had logged directly.
+    """
+    if not logger.isEnabledFor(level):
+        return
+    file_name, lineno, func_name, _ = logger.findCaller(stacklevel=2)
+    record = logger.makeRecord(logger.name, level, file_name, lineno, msg, args, None, func_name, extra, stack)
+    logger.handle(record)
+
+
 def persisted_level(record: logging.LogRecord) -> LogLevel:
     """Return the highest standard level at or below the record's number, or DEBUG if it is below DEBUG.
 
@@ -267,19 +289,43 @@ def persisted_level(record: logging.LogRecord) -> LogLevel:
     return "DEBUG"
 
 
-def persisted_message(record: logging.LogRecord) -> str:
-    """The message ``log_records`` stores for a record: its message with its stack appended.
+def persisted_call_site(record: logging.LogRecord) -> dict[str, Any]:
+    """The ``func_name``, ``file_name`` and ``lineno`` ``log_records`` stores for a record.
 
-    The table has no stack column. A structlog-native record's message is its event dict's ``event``
-    and its stack is ``stack``, where ``StackInfoRenderer`` put it. A stdlib record's stack is
-    ``stack_info``.
+    A captured warning's record is created inside Hassette's ``_showwarning``, so it takes the warning's own
+    file and line, and no function. ``file_name`` never includes a directory.
+    """
+    warning_filename = getattr(record, WARNING_FILENAME_ATTR, None)
+    if warning_filename is not None:
+        return {
+            "func_name": "",
+            "file_name": PurePath(warning_filename).name,
+            "lineno": getattr(record, WARNING_LINENO_ATTR),
+        }
+    return {"func_name": record.funcName or "", "file_name": record.filename, "lineno": record.lineno}
+
+
+def persisted_message(record: logging.LogRecord) -> str:
+    """The message ``log_records`` stores for a record, without its stack or traceback.
+
+    A structlog-native record's message is its event dict's ``event``.
     """
     event_dict = structlog_event_dict(record)
     if event_dict is not None:
-        message, stack = str(event_dict.get("event", "")), event_dict.get("stack")
-    else:
-        message, stack = record.getMessage(), record.stack_info
-    return f"{message}\n{stack}" if stack else message
+        return str(event_dict.get("event", ""))
+    return record.getMessage()
+
+
+def persisted_stack(record: logging.LogRecord) -> str | None:
+    """The call stack ``log_records`` stores for a record, or ``None`` when it has none.
+
+    A structlog-native record's stack is its event dict's ``stack``, where ``StackInfoRenderer`` put it; a
+    caller's own ``stack=`` field lands there too and can be any type, so it is stored as text. A stdlib
+    record's stack is ``stack_info``.
+    """
+    event_dict = structlog_event_dict(record)
+    stack = event_dict.get("stack") if event_dict is not None else record.stack_info
+    return str(stack) if stack else None
 
 
 def persisted_exc_text(record: logging.LogRecord) -> str | None:

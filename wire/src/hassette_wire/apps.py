@@ -2,6 +2,7 @@ from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from hassette_wire.config import SettingSource
 from hassette_wire.enums import OpenAppStatus, OpenResourceStatus
 from hassette_wire.literals import OpenAcceptedStatus, OpenAppAction, OpenInstanceResult, OpenIntegrationPlatformName
 
@@ -73,8 +74,8 @@ class AppInstance(BaseModel):
     """One configured instance of an app and its lifecycle status.
 
     Nested in ``AppSummary.instances``: configured instances in config order, then orphans by name.
-    ``error_message`` and ``error_traceback`` describe why the instance failed, and are ``None`` unless ``status`` is
-    ``failed``.
+    ``error_message``, ``error_type`` and ``error_traceback`` describe why the instance failed, and are ``None`` unless
+    ``status`` is ``failed``.
     """
 
     model_config = ConfigDict(use_attribute_docstrings=True)
@@ -84,6 +85,8 @@ class AppInstance(BaseModel):
     class_name: str
     status: OpenResourceStatus
     error_message: str | None = None
+    error_type: str | None = None
+    """The type name of the exception that failed the instance, such as ``ValueError``."""
     error_traceback: str | None = None
     owner_id: str | None = None
     in_current_config: bool = True
@@ -151,6 +154,19 @@ class AppSummary(BaseModel):
     """Number of ``instances`` flagged ``needs_restart``. Nonzero means hassette must restart to recover them."""
 
 
+class EntityNamesResponse(BaseModel):
+    """Response for ``GET /api/entities/names``: what Home Assistant calls each entity.
+
+    Exists only for the web UI and may change with it.
+    """
+
+    model_config = ConfigDict(use_attribute_docstrings=True)
+
+    names: dict[str, str]
+    """Friendly name by entity id, from the states Hassette holds. An entity with no friendly name is left out, so a
+    client shows its id. Empty until Hassette has read the states from Home Assistant."""
+
+
 class AppListResponse(BaseModel):
     """Response for ``GET /api/apps``: every app with status counts.
 
@@ -177,11 +193,11 @@ class AppListResponse(BaseModel):
 class InstanceOutcome(BaseModel):
     """What one start, stop or reload did to one instance it targeted.
 
-    Listed in ``ActionResponse.outcomes``, and in ``ProblemDetail.outcomes`` when the action answers with an
-    error. Valid pairs: ``succeeded`` with ``needs_restart`` false; ``failed`` with ``needs_restart`` true (this
-    action left the instance needing a hassette restart) or false; ``refused`` with ``needs_restart`` true (the
-    instance was already flagged, so nothing was done to it). A client that meets an unknown ``result`` must not
-    assume success.
+    Listed in ``ActionResponse.outcomes``, in ``AppReloadResult.outcomes`` for a reload of all or changed
+    apps, and in ``ProblemDetail.outcomes`` when an action answers with an error. Valid pairs: ``succeeded`` with
+    ``needs_restart`` false; ``failed`` with ``needs_restart`` true (this action left the instance needing a
+    hassette restart) or false; ``refused`` with ``needs_restart`` true (the instance was already flagged, so
+    nothing was done to it). A client that meets an unknown ``result`` must not assume success.
     """
 
     model_config = ConfigDict(use_attribute_docstrings=True)
@@ -192,7 +208,16 @@ class InstanceOutcome(BaseModel):
     """Whether the instance is flagged as needing a hassette restart after this action."""
     reason: str | None = None
     """The failure message or refusal, or a note on a success that wasn't plain (``already running``,
-    ``already stopped``, or the failed stop a reload recovered from); ``None`` for a plain success."""
+    ``already stopped``, why a reload left it stopped, or the failed stop a reload recovered from); ``None`` for
+    a plain success."""
+    left_stopped: bool = False
+    """Whether a reload left the instance stopped, because it was stopped on purpose or never started, or
+    because its app is disabled in the config, which also stops one that was running. Its ``result`` is
+    ``succeeded``, and nothing was started."""
+    unchanged: bool = False
+    """Whether the instance was already where the action would put it, so nothing was done: a start of one already
+    running, or a stop of one already stopped. Its ``result`` is
+    ``succeeded``. A reload that starts nothing sets ``left_stopped`` instead."""
 
 
 class ActionResponse(BaseModel):
@@ -216,21 +241,95 @@ class ActionResponse(BaseModel):
     """
 
 
+class ReloadRequest(BaseModel):
+    """Optional request body for ``POST /api/apps/reload``. Without one, every app is reloaded."""
+
+    # A misspelled field would otherwise be ignored and reload every app.
+    model_config = ConfigDict(use_attribute_docstrings=True, extra="forbid")
+
+    changed_only: bool = False
+    """Restart only the apps affected by an edit: to their file, to a file they import, or to their config."""
+
+
+class AppReloadResult(BaseModel):
+    """One app's part of a reload of all or changed apps."""
+
+    model_config = ConfigDict(use_attribute_docstrings=True)
+
+    app_key: str
+    action: OpenAppAction
+    """What was done to the app: ``start`` (it wasn't running and now should be, such as an app the config added),
+    ``stop`` (it was stopped because it should no longer run, such as an app the config removed), or ``reload`` for
+    anything else, including an app that was only refused."""
+    result: OpenInstanceResult
+    """The app's worst instance result: ``failed`` if any instance failed, else ``refused`` if any was refused, else
+    ``succeeded``. ``ReloadResponse.counts`` tallies apps by this."""
+    outcomes: list[InstanceOutcome]
+    """One entry per instance that was acted on, as in ``ActionResponse.outcomes``."""
+
+
+class ReloadCounts(BaseModel):
+    """How many apps a reload of all or changed apps left in each result."""
+
+    succeeded: int
+    failed: int
+    refused: int
+
+
+class ReloadResponse(BaseModel):
+    """Response for a reload of all or changed apps that ran: sent with 200 even when some apps failed.
+
+    Every app came back only if each entry in ``apps`` has the result ``succeeded``. A reload that didn't run (the
+    config is invalid, or apps can't start yet) answers with a problem instead.
+    """
+
+    model_config = ConfigDict(use_attribute_docstrings=True)
+
+    apps: list[AppReloadResult]
+    """One entry per app that was restarted, started, stopped or refused, sorted by app key. An app that was left
+    alone, such as one stopped by hand or one no change affected, isn't listed."""
+    counts: ReloadCounts
+    settings_needing_restart: list[str] = Field(default_factory=list)
+    """Settings with a new value that only a Hassette restart puts in use, by dotted name, so that a reload that
+    restarts no app can say why. Includes ones an earlier reload read."""
+
+
+class AppInstanceSettings(BaseModel):
+    """One app instance's settings and where each came from."""
+
+    model_config = ConfigDict(use_attribute_docstrings=True)
+
+    instance_name: str
+    complete: bool
+    """Whether every setting is listed. ``False`` for an instance that isn't running (or whose sources couldn't be
+    worked out): only what its config entry sets is known, and its defaults and environment variables are not."""
+    values: dict[str, Any]
+    """Each setting's value by field name. A secret that is set is masked."""
+    sources: dict[str, SettingSource]
+    """Where each value in ``values`` came from, under the same names."""
+
+
 class AppConfigResponse(BaseModel):
     """An app's configuration, served by ``GET /api/apps/{app_key}/config``.
 
-    Bundles the current config values, their TOML rendering, and the app config's JSON schema.
+    Bundles each instance's settings and the app config's JSON schema.
     """
+
+    model_config = ConfigDict(use_attribute_docstrings=True)
 
     app_key: str
     filename: str
     class_name: str
     enabled: bool
     autostart: bool
-    app_config: dict[str, Any] | list[dict[str, Any]]
-    config_toml: str
     config_schema: dict[str, Any] | None = None
     framework_fields: list[str]
+    """The settings Hassette gives every app, in the order to list them. A setting not named here is the app's own."""
+    instances: list[AppInstanceSettings] = Field(default_factory=list)
+    """Each configured instance's settings, in config order."""
+    hassette_defaults: dict[str, str | None] = Field(default_factory=dict)
+    """What each setting that follows Hassette's own comes to while the app leaves it unset, by field name. ``None``
+    when that differs between parts of Hassette."""
 
 
 class AppSource(BaseModel):

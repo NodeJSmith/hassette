@@ -1,1 +1,0 @@
-python -c "import pathlib, sqlite3; p = pathlib.Path('hassette-state.db').resolve(); c = sqlite3.connect(p.as_uri() + '?mode=rw', uri=True); print(c.execute('DELETE FROM entities WHERE app_key = ? AND instance_name = ?', ('my_app', 'kitchen')).rowcount); c.commit()"

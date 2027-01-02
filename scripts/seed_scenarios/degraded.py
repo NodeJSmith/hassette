@@ -2,6 +2,7 @@
 
 from hassette_wire import ExecutionStatus
 
+from hassette.pipeline_counters import PipelineCounter
 from seed_scenarios.base import (
     APP_TIME_SPACING_SECONDS,
     HEARTBEAT_OFFSET_SECONDS,
@@ -186,3 +187,17 @@ def scenario_degraded(ctx: SeedContext) -> None:
         detected_ts=ts(hallway_base + 500.0),
         stall_duration_ms=1800.0,
     )
+
+    # A short burst where the database fell behind: runs and log lines from the running session weren't saved.
+    for counter, count, offset in (
+        (PipelineCounter.EXECUTION_WRITE_QUEUE_OVERFLOW, 12, 200.0),
+        (PipelineCounter.LOG_DB_WRITE_QUEUE_OVERFLOW, 31, 205.0),
+        (PipelineCounter.LOG_DB_WRITE_QUEUE_OVERFLOW, 9, 510.0),
+    ):
+        ctx.add_counter_slice(
+            session_id=running_session_id,
+            counter=counter,
+            count=count,
+            first_ts=ts(base + offset),
+            last_ts=ts(base + offset + 40.0),
+        )

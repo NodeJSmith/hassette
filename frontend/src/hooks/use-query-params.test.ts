@@ -58,6 +58,13 @@ describe("useQueryParams.get", () => {
     const { result } = renderHook(() => useQueryParams());
     expect(result.current.get("search")).toBe("hello world");
   });
+
+  it("reads a + as a space, as links built with URLSearchParams write it, and %2B as a plus", () => {
+    mockSearch = "part=Events+and+handlers&search=1%2B1";
+    const { result } = renderHook(() => useQueryParams());
+    expect(result.current.get("part")).toBe("Events and handlers");
+    expect(result.current.get("search")).toBe("1+1");
+  });
 });
 
 describe("useQueryParams.set", () => {

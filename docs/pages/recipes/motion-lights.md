@@ -23,7 +23,7 @@ The section name (`motion_lights`) is the app key the `hassette` CLI commands be
 
 ## How It Works
 
-`self.bus.on_state_change` subscribes to every state transition on the motion sensor. The `name=` parameter is required on every `on_*` subscription method. It is the listener's stable identity in the telemetry database across restarts.
+`self.bus.on_state_change` subscribes to every state transition on the motion sensor. The `name=` parameter is required on every `on_*` subscription method. It is the listener's stable identity in Hassette's database across restarts.
 
 [`D.StateNew[states.BinarySensorState]`](../core-concepts/bus/dependency-injection.md) is a [dependency injection](../core-concepts/bus/dependency-injection.md) annotation — Hassette inspects the handler's parameter types at registration and passes the extracted value in automatically. `D.StateNew` delivers the new state, already converted to a [`BinarySensorState`](../core-concepts/states/index.md) object. `BinarySensorState.value` is `bool | None`: `True` when the sensor is on (motion detected), `False` when off (motion cleared), `None` when the state is unknown or unavailable — not the raw HA strings `"on"` and `"off"`. The handler covers both transitions in one place rather than two separate subscriptions.
 
@@ -60,7 +60,7 @@ The `on_motion` row (target `binary_sensor.hallway_motion`) shows a `Total` coun
 
 To verify the off timer, shorten the delay while testing. Change the app's `config` line in `hassette.toml` to `config = { instance_name = "motion_lights", off_delay_seconds = 30 }`.
 
-Restart Hassette so the new delay takes effect. With [`dev_mode`](../core-concepts/configuration/index.md#development-and-debugging) on, Hassette reloads the app when you save `hassette.toml` instead. [App Configuration](../core-concepts/apps/configuration.md) explains when live config reload runs.
+Run `hassette app reload --changed` so the new delay takes effect. With [`dev_mode`](../core-concepts/configuration/index.md#development-and-debugging) on, Hassette reloads the app when you save `hassette.toml` instead. [App Configuration](../core-concepts/apps/configuration.md) explains when live config reload runs.
 
 After motion clears, list the app's scheduled jobs:
 

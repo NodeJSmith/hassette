@@ -17,7 +17,6 @@ from fastapi import FastAPI
 from playwright.sync_api import Page, Request, Response, WebSocket, expect
 
 from hassette.core.runtime_query_service import RuntimeQueryService
-from hassette.testing.config import TEST_SESSION_TTL, WEB_API_TEST_TOKEN
 from hassette.web.app import create_fastapi_app
 from tests.e2e.conftest import build_mock_hassette, serve_ws
 from tests.support.ingress_proxy import INGRESS_PATH, ingress_proxy
@@ -30,16 +29,14 @@ STRAY_PREFIX = "/evil"
 """A client-sent ``X-Forwarded-Prefix``; HA core forwards it, so the app must ignore it under ingress."""
 FONT_LOADED_JS = (
     "document.fonts.ready.then(() => "
-    "[...document.fonts].some(f => f.family.includes('Geist') && f.status === 'loaded'))"
+    "[...document.fonts].some(f => f.family.includes('Schibsted') && f.status === 'loaded'))"
 )
-"""Whether a self-hosted Geist face actually loaded (a 404'd font would be ``error``, not ``loaded``)."""
+"""Whether a self-hosted body face actually loaded (a 404'd font would be ``error``, not ``loaded``)."""
 
 
 @pytest.fixture
 def mock_hassette_ingress(ensure_spa_built: None) -> MagicMock:  # noqa: ARG001
-    hassette = build_mock_hassette(is_ready=True, auth_enabled=True)
-    hassette.config.web_api.session_ttl = TEST_SESSION_TTL
-    return hassette
+    return build_mock_hassette(is_ready=True, auth_enabled=True)
 
 
 @pytest.fixture
@@ -52,9 +49,7 @@ def fastapi_app_ingress(
     mock_hassette_ingress: MagicMock,
     runtime_query_service_ingress: RuntimeQueryService,  # noqa: ARG001
 ) -> FastAPI:
-    return create_fastapi_app(
-        mock_hassette_ingress, auth_token=WEB_API_TEST_TOKEN, trusted_proxies=trusted_proxy_set(LOOPBACK)
-    )
+    return create_fastapi_app(mock_hassette_ingress, trusted_proxies=trusted_proxy_set(LOOPBACK))
 
 
 @pytest.fixture
@@ -104,7 +99,7 @@ def test_ui_works_under_ingress_prefix(page: Page, ingress_url: str) -> None:
 
     # Styles and self-hosted fonts load from under the prefix.
     assert page.evaluate(FONT_LOADED_JS)
-    assert "Geist" in page.evaluate("getComputedStyle(document.body).fontFamily")
+    assert "Schibsted Grotesk" in page.evaluate("getComputedStyle(document.body).fontFamily")
 
     # Client-side navigation stays under the prefix.
     page.locator("[data-testid='nav-logs']").first.click()

@@ -8,7 +8,7 @@ import asyncio
 import json
 import logging
 from collections.abc import Awaitable, Callable, Collection, Mapping
-from typing import Any, Literal, NoReturn, TypeVar, get_args, get_origin
+from typing import Any, Literal, NoReturn, get_args, get_origin
 
 import aiohttp
 from hassette_wire import ConnectedWsMessage
@@ -34,10 +34,8 @@ HEARTBEAT_SECONDS = 30.0
 CONNECTED_TYPE = "connected"
 """The ``type`` of the message the server sends first on every connection."""
 
-MessageT = TypeVar("MessageT", bound=BaseModel)
 
-
-async def listen(
+async def listen[MessageT: BaseModel](
     transport: Transport,
     on_message: Callable[[MessageT], Awaitable[None]],
     types: Collection[type[MessageT]],
@@ -53,7 +51,7 @@ async def listen(
     except aiohttp.WSServerHandshakeError as exc:
         raise log_raising(handshake_error(exc), cause=exc) from exc
     except (TimeoutError, aiohttp.ClientError) as exc:
-        raise log_raising(transport.failure(exc, ENDPOINT), cause=exc) from exc
+        raise log_raising(transport.failure(exc, ENDPOINT, transport.request_timeout), cause=exc) from exc
 
     # Not `async with ws`: ClientWebSocketResponse isn't an async context manager on aiohttp 3.10, the floor.
     try:
@@ -78,7 +76,7 @@ async def listen(
         await ws.close()
 
 
-def message_classes(types: Collection[type[MessageT]]) -> Mapping[str, type[MessageT]]:
+def message_classes[MessageT: BaseModel](types: Collection[type[MessageT]]) -> Mapping[str, type[MessageT]]:
     """Map each requested message class's ``type`` tag to the class.
 
     Raises:
@@ -108,7 +106,7 @@ async def wait_for_connected(transport: Transport, ws: aiohttp.ClientWebSocketRe
         async with asyncio.timeout(transport.request_timeout):
             message = await receive(transport, ws)
     except TimeoutError as exc:
-        raise log_raising(transport.failure(exc, ENDPOINT), cause=exc) from exc
+        raise log_raising(transport.failure(exc, ENDPOINT, transport.request_timeout), cause=exc) from exc
     if message.type is aiohttp.WSMsgType.BINARY:
         opened_with = "a binary frame"
     elif message.type is aiohttp.WSMsgType.TEXT:

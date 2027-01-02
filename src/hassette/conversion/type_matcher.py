@@ -1,9 +1,9 @@
 from collections.abc import Callable
 from contextlib import suppress
-from typing import Any, Literal, TypeAlias, get_args, get_origin
+from types import NoneType
+from typing import Any, Literal, get_args, get_origin
 
 from hassette.utils.type_utils import (
-    NoneType,
     is_optional,
     is_union,
     normalize_annotation,
@@ -11,7 +11,7 @@ from hassette.utils.type_utils import (
     safe_isinstance,
 )
 
-MatchFn: TypeAlias = Callable[["TypeMatcher", Any, Any], bool]
+type MatchFn = Callable[["TypeMatcher", Any, Any], bool]
 """Deeply matches a runtime value against a parameterized ``origin[T, ...]`` annotation."""
 
 TYPE_MATCHERS: dict[Any, MatchFn] = {}

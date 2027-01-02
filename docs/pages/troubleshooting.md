@@ -10,7 +10,7 @@
 
 **Running in Docker.** Hassette must reach Home Assistant's network. If Home Assistant runs in a separate container or on a different host, `base_url` must point to its actual address, not `127.0.0.1`. See [Docker Troubleshooting](getting-started/docker/troubleshooting.md#cant-access-the-web-ui).
 
-**Invalid token.** Look for a CRITICAL "rejected the access token" line in the log. Hassette retries 3 times, 60 seconds apart, then stays up but stops connecting. The [Diagnostics page](web-ui/diagnostics.md) in the web UI shows the WebSocket service (Hassette's connection to HA) as running, with the reason "Home Assistant rejected the access token". Generate a new long-lived token, update `HASSETTE__TOKEN`, and restart Hassette. See [Rejected access token](operating/index.md#rejected-access-token).
+**Invalid token.** Look for a CRITICAL "rejected the access token" line in the log. Hassette retries 3 times, 60 seconds apart, then stays up but stops connecting. The [Diagnostics page](web-ui/diagnostics.md) in the web UI shows Home Assistant as not connected, with the reason "Home Assistant rejected the access token". Generate a new long-lived token, update `HASSETTE__TOKEN`, and restart Hassette. See [Rejected access token](operating/index.md#rejected-access-token).
 
 **During reconnection**, your app code keeps running. The bus, scheduler, and state manager stay active, and bus handlers resume receiving events after the reconnect with no re-registration.
 
@@ -24,7 +24,7 @@ To react to connection loss, subscribe to [`on_websocket_disconnected` / `on_web
 
 Before the WebSocket connection opens, Hassette imports each enabled app module, resolves the class, and checks the class's base-class order. It logs each failure. An app that can't load shows as `FAILED` once Hassette tries to start it, and the other apps start as usual. A class without a config type parameter uses a bare `AppConfig`, which is not an error. Config *values* are not checked here: they are validated later, when each app instance is created.
 
-After fixing the app's code, run `hassette app start <key>`. It reads an import that failed from disk again. A wrong class name or base-class order means the file did import, so that fix needs a Hassette restart, or a save with [automatic reloads](web-ui/manage-apps.md#when-code-edits-take-effect) on. So does a fix in a helper that had already loaded, such as adding the name an `ImportError` says is missing from it.
+After fixing the app's code, run `hassette app start <key>`. It reads an import that failed from disk again. A wrong class name or base-class order means the file did import, so that fix needs [`hassette app reload --changed`](cli/commands.md#hassette-app-reload-changed), or a save with [automatic reloads](web-ui/manage-apps.md#when-code-edits-take-effect) on. So does a fix in a helper that had already loaded, such as adding the name an `ImportError` says is missing from it.
 
 **Syntax error or bad import.** Look for this pattern in the log:
 
@@ -153,9 +153,9 @@ Work through this checklist in order.
 
 See also: [Job Management](core-concepts/scheduler/management.md#handle-errors).
 
-## Database Degraded / Telemetry Missing
+## Database Degraded / History Missing {#database-degraded-telemetry-missing}
 
-**Stats show a placeholder (`—`), or the Apps page fails to load.** The telemetry database is unavailable. Check disk space and file permissions. When writes keep failing, or the database can't be opened at startup, Hassette exits instead.
+**Stats show a placeholder (`—`), the Apps page says it couldn't check every app, or it fails to load.** Hassette's database is unavailable. Check disk space and file permissions. When writes keep failing, or the database can't be opened at startup, Hassette exits instead. A damaged or newer file is [set aside](core-concepts/database.md#set-aside).
 
 In Docker, check the data volume:
 
@@ -165,11 +165,11 @@ docker compose run --rm --entrypoint df hassette -h /data
 
 The database file is at `/data/hassette.db` by default.
 
-**Safe to delete.** Deleting `hassette.db` removes only telemetry history. Stop Hassette first, then follow the [recovery steps](core-concepts/database-telemetry.md#recovery). Hassette recreates the database at the next start.
+**Safe to delete.** Deleting `hassette.db` removes only history: past runs, logs and restarts. `hassette-state.db` and the `store.db` files are different: they hold app data that exists nowhere else ([which file holds what](core-concepts/database.md#files)). Stop Hassette first, then follow the [recovery steps](core-concepts/database.md#recovery). Hassette recreates the database at the next start.
 
-**Schema version mismatch.** If the database was created by a newer version of Hassette, startup raises [`SchemaVersionError`][hassette.exceptions.SchemaVersionError] and halts. Hassette will not try to update the old database automatically. Either upgrade Hassette to match the database or delete the database to start fresh.
+**The run history is empty after a start.** Hassette found `hassette.db` damaged, or in a newer version's format after a rollback. It moved the file to `hassette.db.set-aside`, logged a WARNING with both paths, and started a new one. A damaged file needs no action. After a rollback, see [A Database That Can't Be Used](core-concepts/database.md#set-aside) to get the history back once you've upgraded again.
 
-See also: [Database and Telemetry](core-concepts/database-telemetry.md#degraded-mode).
+See also: [Database](core-concepts/database.md#degraded-mode).
 
 ## Stored Data Not Persisting
 
@@ -211,6 +211,22 @@ Each restored file prints a line with its old and new path.
 **In the Home Assistant add-on**, `data_dir` is the `data` folder in the add-on's config folder, which Samba and the editors reach under `app_configs/` (see [Data Folder](getting-started/addon/configuration.md#data-folder)). Stop the add-on from its page first. The add-on also keeps a `store.snapshot.db` beside each store file for its backups, and restores it at start whenever `store.db` is missing. The snapshot holds the store as of the last backup. Deleting only the other three rolls the store back to it at the next start. If that backup ran after the file went bad, or while a newer Hassette ran, the restored copy is refused too. To start the store empty, delete `store.snapshot.db` too. Restoring a Home Assistant backup of the add-on also restores its store files.
 
 **A store call raises `sqlite3.DatabaseError: database disk image is malformed`.** The startup check reads the file header, the schema and the first row of the table, so damage deeper in the file shows up on the first `get` or `set` that reaches it. The call raises again each time. The fix is the same as for `corrupt` above.
+
+## Account File Refused {#account-file-refused}
+
+**Nobody can log in, and every API token gets HTTP `503` with `auth_store_unavailable`.** Hassette can't use `{data_dir}/hassette-auth.db`, which holds the account and the API tokens. Your apps keep running. One ERROR at startup names the file and says why:
+
+- **`the file is corrupt or not a SQLite database`**: restore the file from a backup, or start over as below.
+- **`written by a newer Hassette`**: upgrade Hassette to that version.
+- **`Couldn't open the account database`**: usually permissions. Hassette's user must own the file and be able to write to its folder.
+
+To start over, stop Hassette and delete `hassette-auth.db`, `hassette-auth.db-wal` and `hassette-auth.db-shm` together. This removes the account and every API token. The next start prints a setup code. In Docker, run:
+
+```bash
+--8<-- "pages/snippets/troubleshooting/auth_delete_docker.sh"
+```
+
+In the Home Assistant add-on, the next start restores `hassette-auth.snapshot.db`, the last backup's copy. Delete that too to start over.
 
 ## Entity State File Refused {#entity-state-file-refused}
 
@@ -257,19 +273,7 @@ To fix it by hand, stop Hassette first. Deleting the file while Hassette runs ch
     docker compose start hassette
     ```
 
-    In the Home Assistant add-on, edit a copy of the file on a computer that has Python 3:
-
-    1. Stop the add-on from its page.
-    2. Over Samba, copy `hassette-state.db` from the add-on's `data` folder into an empty folder on your computer. Copy `hassette-state.db-wal` and `hassette-state.db-shm` too, if they exist.
-    3. Open a terminal in that folder and run this, with your own `app_key` and `instance_name`. It prints the number of rows it deleted, as above:
-
-        ```bash
-        --8<-- "pages/snippets/troubleshooting/entity_state_reset_instance_copy.sh"
-        ```
-
-    4. In the add-on's `data` folder, delete `hassette-state.db`, `hassette-state.db-wal` and `hassette-state.db-shm`. Keep `hassette-state.snapshot.db`.
-    5. Copy `hassette-state.db` back from your computer. The command normally merges the `-wal` and `-shm` files into it and removes them. If they are still there, copy them back too.
-    6. Start the add-on.
+    In the Home Assistant add-on, use one of the other three fixes instead.
 
 A refused instance that is no longer in your configuration logs its ERROR at every start until you remove its stored entities this way.
 
@@ -281,7 +285,7 @@ In the Home Assistant add-on, `data_dir` is the `data` folder in the add-on's co
 
 **Missing `domain` annotation.** Every custom state class needs a `domain: Literal["your_domain"]` field. Without it, the class raises `NoDomainAnnotationError` internally and is not registered.
 
-**`super().__init_subclass__()` not called.** If you override `__init_subclass__`, call `super().__init_subclass__()` to preserve registration. Omitting it silently prevents the class from being added to the registry.
+**`super().__pydantic_init_subclass__()` not called.** If you override `__pydantic_init_subclass__`, make it a `@classmethod` and call `super().__pydantic_init_subclass__(**kwargs)` to preserve registration. Without that call, subclasses of your class are silently left out of the registry.
 
 See also: [Custom States](core-concepts/states/custom-states.md#troubleshooting).
 
@@ -291,15 +295,7 @@ See also: [Custom States](core-concepts/states/custom-states.md#troubleshooting)
 
 **Running in Docker.** Ensure `docker-compose.yml` includes `ports: ["8126:8126"]`.
 
-**Disabled in config.** Check `hassette.toml`:
-
-```toml
-[hassette.web_api]
-run = true
-run_ui = true
-```
-
-Both must be `true`. `run = false` disables the entire web API, including the health check. `run_ui = false` disables the dashboard while keeping the API and health check active.
+**Changed address.** Check `port` and `host` under `[hassette.web_api]` in `hassette.toml`. With another `port`, use that number in the URL. With `host = "127.0.0.1"`, the UI opens only on the machine Hassette runs on, and a port published from Docker doesn't reach it.
 
 See also: [Web UI](web-ui/index.md).
 
@@ -362,8 +358,6 @@ Api calls raise one of three classes, named for whether the command reached Home
 **[`AppActionFromHookError`][hassette.exceptions.AppActionFromHookError]** An app's lifecycle hook asked Hassette to start, stop or reload an app. Hassette waits for the hook before it acts on any app, so the request could never finish. Make the call from an event handler or a scheduled job ([Starting and Stopping Apps from a Hook](core-concepts/apps/lifecycle.md#app-actions-from-a-hook)).
 
 ### Configuration
-
-**`SchemaVersionError`** The database was created by a newer version of Hassette than the one currently running. Either upgrade Hassette or delete `hassette.db` to start fresh.
 
 **`StoreRefusedError`** An app's store file, or `hassette-state.db`, is damaged or was written by a newer Hassette, so the app fails to start. See [Store File Refused](#store-file-refused) or [Entity State File Refused](#entity-state-file-refused).
 

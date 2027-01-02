@@ -70,7 +70,7 @@ class DomainRequiredError(StateRegistryError):
     could return before any caller validates the result. Contrast with
     :class:`NoDomainAnnotationError`, which fires during *automatic* registration when a
     class's own ``Literal`` annotation is absent; that path is expected for base classes and
-    is suppressed by ``BaseState.__init_subclass__``. This error covers the *explicit*
+    is suppressed by ``BaseState.__pydantic_init_subclass__``. This error covers the *explicit*
     registration path, where a missing domain is always a caller mistake.
     """
 

@@ -3,7 +3,7 @@ from hassette import App, Topic
 
 class CustomEventApp(App):
     async def on_initialize(self):
-        # Subscribe to a custom internal event
+        # Subscribe to a topic another app sends with self.bus.emit()
         self.bus.on(topic="my_custom_event", handler=self.on_custom_event, name="custom_event")
 
         # Subscribe to specific raw HA event

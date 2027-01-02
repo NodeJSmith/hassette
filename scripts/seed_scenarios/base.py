@@ -17,16 +17,18 @@ from typing import Any, Literal
 from hassette_wire import ExecutionStatus, LogAuthor, LogLevel, SourceTier
 from whenever import Instant
 
-from hassette.core.database.service import LOG_RECORD_COLUMNS
-from hassette.core.database.telemetry.helpers import LISTENER_MISS_NO_FILTER
-from hassette.core.database.telemetry.insert_params import build_insert_sql as build_framework_insert_sql
-from hassette.core.database.telemetry.insert_params import (
+from hassette.core.database.queries.helpers import LISTENER_MISS_NO_FILTER
+from hassette.core.database.queries.insert_params import (
+    TRIGGER_COLUMNS,
     execution_insert_params,
     job_insert_params,
     listener_insert_params,
 )
+from hassette.core.database.queries.insert_params import build_insert_sql as build_framework_insert_sql
+from hassette.core.database.service import LOG_RECORD_COLUMNS
 from hassette.core.execution_record import ExecutionRecord
 from hassette.core.registration import ListenerRegistration, ScheduledJobRegistration
+from hassette.pipeline_counters import SLICE_SECONDS, PipelineCounter
 from hassette.types.types import is_framework_key
 from tests.support.factories import make_execution_record, make_job_registration, make_listener_registration
 
@@ -111,7 +113,6 @@ _API_WRITE_COLUMNS = (
     "resolved_ts",
 )
 
-
 # listener_misses table columns (see migrations_sql/025.sql), excluding the autoincrement id.
 _LISTENER_MISS_COLUMNS = (
     "listener_id",
@@ -121,14 +122,10 @@ _LISTENER_MISS_COLUMNS = (
     "count",
     "first_ts",
     "last_ts",
-    "trigger_topic",
-    "trigger_entity_id",
-    "trigger_old_value",
-    "trigger_new_value",
-    "trigger_context_id",
-    "trigger_parent_id",
-    "trigger_origin",
+    *TRIGGER_COLUMNS,
 )
+
+_COUNTER_SLICE_COLUMNS = ("session_id", "counter", "slice_start", "count", "first_ts", "last_ts")
 
 
 class SeedIntegrityError(Exception):
@@ -167,6 +164,7 @@ _LOG_INSERT_SQL = build_insert_sql("log_records", LOG_RECORD_COLUMNS)
 _BLOCKING_EVENT_INSERT_SQL = build_insert_sql("blocking_events", _BLOCKING_EVENT_COLUMNS)
 _API_WRITE_INSERT_SQL = build_insert_sql("api_writes", _API_WRITE_COLUMNS)
 _LISTENER_MISS_INSERT_SQL = build_insert_sql("listener_misses", _LISTENER_MISS_COLUMNS)
+_COUNTER_SLICE_INSERT_SQL = build_insert_sql("counter_slices", _COUNTER_SLICE_COLUMNS)
 
 
 def insert_row(cursor: sqlite3.Cursor, sql: str, params: dict[str, Any]) -> int:
@@ -341,8 +339,10 @@ class SeedContext:
         logger_name: str,
         message: str,
         func_name: str | None = None,
+        file_name: str | None = None,
         lineno: int | None = None,
         exc_info: str | None = None,
+        stack: str | None = None,
         app_key: str | None = None,
         instance_name: str | None = None,
         execution_id: str | None = None,
@@ -355,9 +355,11 @@ class SeedContext:
             "level": level,
             "logger_name": logger_name,
             "func_name": func_name,
+            "file_name": file_name,
             "lineno": lineno,
             "message": message,
             "exc_info": exc_info,
+            "stack": stack,
             "app_key": app_key,
             "instance_name": instance_name,
             "execution_id": execution_id,
@@ -408,6 +410,23 @@ class SeedContext:
     def add_listener_miss(self, params: dict[str, Any]) -> None:
         """Insert a listener_misses row; ``params`` carries every column in ``_LISTENER_MISS_COLUMNS``."""
         insert_row(self.cursor, _LISTENER_MISS_INSERT_SQL, params)
+
+    def add_counter_slice(
+        self, *, session_id: int, counter: PipelineCounter, count: int, first_ts: float, last_ts: float
+    ) -> None:
+        """Insert a counter_slices row for ``count`` increments of ``counter`` between ``first_ts`` and ``last_ts``."""
+        insert_row(
+            self.cursor,
+            _COUNTER_SLICE_INSERT_SQL,
+            {
+                "session_id": session_id,
+                "counter": counter.id,
+                "slice_start": first_ts - first_ts % SLICE_SECONDS,
+                "count": count,
+                "first_ts": first_ts,
+                "last_ts": last_ts,
+            },
+        )
 
     def session_bounds(self, session_id: int) -> tuple[float, float | None]:
         """The ``(started_at, stopped_at)`` of a seeded session; ``stopped_at`` is ``None`` while it runs.
@@ -541,6 +560,8 @@ def seed_log_records(
             level=level,
             logger_name=logger_name,
             message=f"{message_prefix} #{i + 1}",
+            file_name=f"{app_key}.py",
+            lineno=40 + i,
             app_key=app_key,
             instance_name=instance_name,
             author="app",

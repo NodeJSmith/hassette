@@ -1,3 +1,4 @@
+# Checks the built site's internal links. The checks a PR must pass are tests.yml's docs jobs.
 name: Docs
 
 on:
@@ -6,7 +7,6 @@ on:
             - "docs/**"
             - "mkdocs.yml"
             - "pyproject.toml"
-            - "tools/docs/check_snippet_orphans.py"
             - "tools/docs/inventories.py"
             - "tools/docs/inventories/**"
             - ".github/workflows/docs.yml"
@@ -16,7 +16,6 @@ on:
             - "docs/**"
             - "mkdocs.yml"
             - "pyproject.toml"
-            - "tools/docs/check_snippet_orphans.py"
             - "tools/docs/inventories.py"
             - "tools/docs/inventories/**"
             - ".github/workflows/docs.yml"
@@ -50,11 +49,8 @@ jobs:
             - name: Install dependencies
               run: uv sync
 
-            - name: Build docs (strict)
+            - name: Build docs
               run: uv run mkdocs build --strict
-
-            - name: Check snippet orphans
-              run: uv run python tools/docs/check_snippet_orphans.py
 
             - name: Upload site artifact
               uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
@@ -87,7 +83,7 @@ jobs:
             # Installs only muffet at the version pinned in mise.toml; env: false keeps mise.toml's
             # [env] (the .venv activation) out of the job environment.
             - name: Install muffet
-              uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
+              uses: jdx/mise-action@52c224d3fd1306f28093070a2459b5ad26d3fcf7 # v5.8.0
               with:
                   install_args: github:raviqqe/muffet
                   env: false
@@ -105,28 +101,3 @@ jobs:
                     --timeout 30 \
                     --max-connections 10 \
                     --buffer-size 8192
-
-    docs-check:
-        # Catches API reference drift when src/ changes without docs/ changes.
-        runs-on: ubuntu-latest
-        timeout-minutes: 10
-
-        steps:
-            - name: Checkout code
-              uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-              with:
-                  persist-credentials: false
-
-            - name: Install uv and set the Python version
-              uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
-              with:
-                  python-version: "3.13"
-
-            - name: Install dependencies
-              run: uv sync
-
-            - name: Type-check snippets
-              run: uv run pyright --project docs
-
-            - name: Build docs (strict)
-              run: uv run mkdocs build --strict

@@ -3,7 +3,7 @@
 The single place that says what's being worked on, what's next, and what order actually
 matters. Update it when an initiative changes column — not per issue.
 
-Last reviewed: 2026-12-26
+Last reviewed: 2027-01-01
 
 ## How the pieces fit
 
@@ -47,9 +47,11 @@ milestone that turned out not to be needed out of it, then close the milestone.
 
 ## Now
 
-| Initiative | Milestone | Note |
-|---|---|---|
-| **App reload without restart** | *App Reload Without Restart* (briefs: `design/research/2026-11-27-helper-module-reload/`; reload-all prior art linked from #4527) | A downstream app restarts its container on every deploy (a ~16 s listener gap; one restart dropped a button press). The app-lifecycle reconcile rework (#4527) comes first and starts with a sketch, because PR #4525 kept hitting that foundation when it built reload-all (#4498) without it. Then #4498 is rebuilt on top. The precise dependency reload (#4141) follows it, and no release ships between the first of the three merging and the last. Promoted 2026-12-26 when Runtime Correctness closed, ahead of DB retention, because it keeps causing friction |
+**UI problem messages** (milestone *UI Problem Messages*). Warnings and errors in the web UI get one
+shared component and one set of rules for where they show. The script-load bug (#5423) can go any time.
+The component (#5424) comes before the rest, and how failed actions show (#5427) needs an approved
+mock-up first. Dismissing the site-wide banner waits for the issues registry (#2806), in *DB as Source of
+Truth*.
 
 ## Next
 
@@ -66,8 +68,7 @@ Ordered. Only the first row is committed to start next; the rest can swap.
 | **HACS webhooks & templates** | pool: #594, #46 (`epic:hacs`) | Webhooks (#594), `@template` (#46), HACS default store. Unblocked: app-declared entities (#3993) shipped 2026-11-24 |
 | **DB as source of truth** | *DB as Source of Truth* | Design: `design/specs/132-db-source-of-truth/design.md`. #2695 lands first; the tail (WS invalidations, snapshot mode) is frontend-heavy. Makes the seed scripts servable to the UI |
 | **v1.0 release** | pool: `release:v1.0.0` | Tag after every remaining planned breaking change |
-| **Frontend visual system alignment** | pool: tracker #1427 (lists all 15 child issues) | Lower priority by choice: frontend is the least familiar area. Needs a very concrete spec before starting. Recreate the milestone from #1427's list when promoted |
-| **Frontend quality & facelift** | pool: `area:ui` | Same. Rescope from scratch into a milestone with a Done-when if promoted. Individual UI *bugs* can still come in as interrupts. Pick up #4084 (`hassette timeline`, the lifecycle-history read path) with it: the timeline's read model is designed alongside the view that displays it |
+| **Leftover frontend issues** | pool: `area:ui`, tracker #1427 | Many were written for the look the redesign replaced. Close the ones it settled. Rescope what's left into a milestone if it's worth promoting. Individual UI *bugs* can still come in as interrupts |
 | **Feature ideas** | unlabeled `type:enhancement` | The icebox. Promote an idea by making it an initiative, not by starting it |
 
 ## Dependency chains
@@ -77,11 +78,12 @@ These are the only forced orderings. Anything not on a chain can go in any order
 ```
 all breaking changes ──> v1.0 tag
 #2695 required DB ──> #2992 WebContext ──> #2994 status from DB
-#2695, #2990 write path, #2938 service_status scope ──> #1446 projector ──> #2806 issues registry ──> #2994 status from DB ──> #2995 WS invalidations ──> #2996 snapshot mode
+#2695, #2990 write path ──> #1446 projector ──> #2806 issues registry ──> #2994 status from DB ──> #2995 WS invalidations ──> #2996 snapshot mode
 #2992, #1446, #2991 job timing, #2555 apps cleanup ──> #2993 apps from DB ──> #2996 snapshot mode
 #1446 projector ──> #2890 mixed-instance scenario ──> #2996 snapshot mode
 #2989 seed anchor ──> #2996 snapshot mode
-#1697 import semantics ──> #4527 reconcile rework ──> #4498 reload-all ──> #4141 dependency reload
+#5267 counters by time range ──> #2994 status from DB
+#5424 shared alert ──> #5425 one banner, #5426 load errors, #5427 failed actions, #1118 accessibility checks
 ```
 
 Remove a chain once every step on it has closed.

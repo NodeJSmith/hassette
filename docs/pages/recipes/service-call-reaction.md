@@ -31,9 +31,9 @@ The bus (`self.bus`) delivers Home Assistant events — including service calls 
 
 `on_call_service(domain="light", service="turn_on")` subscribes to one specific service. Only `light.turn_on` calls reach the handler; all other services are filtered before the event leaves the bus.
 
-`P` is an alias for [`hassette.event_handling.predicates`](../core-concepts/bus/filtering.md), a module of event-filtering functions. `P.ServiceDataWhere({"entity_id": self.app_config.primary_light})` narrows the subscription further — the predicate compares the `entity_id` field in the incoming call's service data against the configured primary light. Calls targeting any other entity are dropped without invoking the handler.
+`P` is an alias for [`hassette.event_handling.predicates`](../core-concepts/bus/filtering.md), a module of event-filtering functions. `P.ServiceDataWhere({"entity_id": self.app_config.primary_light})` narrows the subscription further — the predicate checks the `entity_id` field in the incoming call's service data for the configured primary light, alone or among other entities. Other calls are dropped without invoking the handler.
 
-`name=` on the subscription is required — it labels the listener in logs and in `hassette listener` output. Omitting it raises `TypeError` at registration time.
+`name=` on the subscription is required. It identifies the listener in logs and across restarts, while [`hassette listener`](../cli/commands.md#hassette-listener) lists it by its handler's method name. Omitting `name=` raises `TypeError` at registration time.
 
 The handler receives a [`CallServiceEvent`][hassette.events.hass.hass.CallServiceEvent], the Python object Hassette builds from the raw service call. `event.payload.data.service_data` holds the dict the caller passed to `light.turn_on` — for example, if someone set brightness to 200, `service_data` is `{"brightness": 200, "entity_id": "light.living_room_main"}`. The handler forwards only `brightness` and `color_temp`, and only when the caller included them. Every other key, such as `transition` or `rgb_color`, is ignored. Mirroring another attribute takes one more `.get()` and `if` pair in the handler. Keys absent from the forwarded call leave the accent light's existing values unchanged.
 

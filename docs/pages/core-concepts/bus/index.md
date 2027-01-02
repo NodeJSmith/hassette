@@ -16,7 +16,7 @@ Subscription methods are plain calls and take no `await`. Each returns the `Subs
 
 [`D`](dependency-injection.md) is `hassette.event_handling.dependencies`, a module of type annotations that tell Hassette what to extract from each event. [`states`][hassette.models.states] is `hassette.models.states`, typed state classes for each Home Assistant domain. `D.StateNew[states.BinarySensorState]` extracts the new state and passes it as a typed [`BinarySensorState`][hassette.models.states.binary_sensor.BinarySensorState]. The handler receives clean, typed data instead of a raw event dictionary. [Dependency Injection](dependency-injection.md) covers the full annotation reference.
 
-`name=` is required on every subscription — it identifies the listener in logs and the monitoring UI. Omitting it raises `TypeError`; passing an empty string raises `ListenerNameRequiredError` at call time.
+`name=` is required on every subscription. Omitting it raises `TypeError`; passing an empty string raises `ListenerNameRequiredError` at call time. The name, app instance, and topic identify the listener in logs and across restarts. The monitoring UI and `hassette listener` show the handler's method name instead.
 
 [Subscription Methods](methods.md) covers each method, its parameters, and compatible DI annotations.
 
@@ -38,7 +38,7 @@ Subscription methods are plain calls and take no `await`. Each returns the `Subs
 
 ## Verify It's Working
 
-Run `hassette listener --app <key>` to see registered listeners and invocation counts, where `<key>` is the app identifier from `hassette.toml` (e.g., `motion_lights`). Run `hassette log --app <key> --since 5m` to see handler log output. The [monitoring UI's](../../web-ui/index.md) Handlers tab shows invocation history and last-seen timestamps.
+Run `hassette listener --app <key>` to see registered listeners and invocation counts, where `<key>` is the app identifier from `hassette.toml` (e.g., `motion_lights`). Run `hassette log --app <key> --since 5m` to see handler log output. The [monitoring UI's](../../web-ui/index.md) app page shows each handler's runs and when it last ran.
 
 ## Next Steps
 

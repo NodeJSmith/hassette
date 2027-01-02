@@ -12,6 +12,7 @@ from starlette.middleware.cors import CORSMiddleware
 from starlette.requests import Request
 from starlette.responses import FileResponse, Response
 
+from hassette.web.auth.service import WebAuth
 from hassette.web.auth.trusted_proxies import (
     EMPTY_TRUSTED_PROXY_SET,
     TrustedProxySet,
@@ -23,12 +24,17 @@ from hassette.web.middleware import API_PREFIX, DefaultDenyMiddleware, FailedAut
 from hassette.web.routes.apps import router as apps_router
 from hassette.web.routes.auth import router as auth_router
 from hassette.web.routes.bus import router as bus_router
+from hassette.web.routes.calls import router as calls_router
 from hassette.web.routes.config import router as config_router
+from hassette.web.routes.counters import router as counters_router
+from hassette.web.routes.diagnostics import router as diagnostics_router
+from hassette.web.routes.entities import router as entities_router
 from hassette.web.routes.executions import router as executions_router
 from hassette.web.routes.health import router as health_router
 from hassette.web.routes.logs import router as logs_router
 from hassette.web.routes.scheduler import router as scheduler_router
 from hassette.web.routes.telemetry import router as telemetry_router
+from hassette.web.routes.timeline import router as timeline_router
 from hassette.web.routes.ws import router as ws_router
 from hassette.web.spa import SPA_ASSETS_DIR, SPA_INDEX_FILE, load_spa_shell, resolve_base
 from hassette.web.utils import peer_address
@@ -88,14 +94,14 @@ register_url_convertor(SPA_PATH_CONVERTOR, SpaPathConvertor())
 
 def create_fastapi_app(
     hassette: "Hassette",
-    auth_token: str | None = None,
+    auth: WebAuth | None = None,
     trusted_proxies: TrustedProxySet | None = None,
 ) -> FastAPI:
-    """Build the FastAPI app serving the web API and WebSocket, plus the SPA when the UI is enabled.
+    """Build the FastAPI app serving the web API and WebSocket, plus the SPA when its build is servable.
 
     Args:
         hassette: The running instance, stored on ``app.state`` for route dependencies.
-        auth_token: Credential required on API requests, or ``None`` when auth is not configured.
+        auth: The account, sessions and API tokens. ``None`` accepts no login or token.
         trusted_proxies: Proxies whose forwarded headers are honored; defaults to none.
 
     Returns:
@@ -109,7 +115,7 @@ def create_fastapi_app(
     install_problem_handlers(app)
     install_problem_openapi(app)
     app.state.hassette = hassette
-    app.state.auth_token = auth_token
+    app.state.auth = auth
     app.state.trusted_proxies = trusted_proxies or EMPTY_TRUSTED_PROXY_SET
     app.state.failed_auth = FailedAuthTracker()
 
@@ -137,21 +143,26 @@ def create_fastapi_app(
     app.include_router(apps_router, prefix=API_PREFIX)
     app.include_router(auth_router, prefix=API_PREFIX)
     app.include_router(logs_router, prefix=API_PREFIX)
+    app.include_router(calls_router, prefix=API_PREFIX)
+    app.include_router(timeline_router, prefix=API_PREFIX)
+    app.include_router(diagnostics_router, prefix=API_PREFIX)
     app.include_router(executions_router, prefix=API_PREFIX)
     app.include_router(bus_router, prefix=API_PREFIX)
     app.include_router(config_router, prefix=API_PREFIX)
+    app.include_router(counters_router, prefix=API_PREFIX)
+    app.include_router(entities_router, prefix=API_PREFIX)
     app.include_router(ws_router, prefix=API_PREFIX)
     app.include_router(telemetry_router, prefix=API_PREFIX)
     app.include_router(scheduler_router, prefix=API_PREFIX)
 
-    # SPA serving (Preact). A bad build (no index.html or assets/, unreadable, or marker-less) logs ERROR inside
-    # load_spa_shell and mounts no SPA routes, so a stale build costs the UI but never the API.
-    shell = load_spa_shell(_SPA_DIR) if hassette.config.web_api.run_ui and _SPA_DIR.exists() else None
+    # SPA serving (Preact). A missing or bad build (no index.html or assets/, unreadable, or marker-less) logs ERROR
+    # inside load_spa_shell and mounts no SPA routes, so it costs the UI but never the API.
+    shell = load_spa_shell(_SPA_DIR)
     if shell is not None:
         app.mount("/assets", StaticFiles(directory=str(_SPA_DIR / SPA_ASSETS_DIR)), name="spa-assets")
         index_file = (_SPA_DIR / SPA_INDEX_FILE).resolve()
 
-        # Out of the schema: an HTML route, and the OpenAPI document must not depend on run_ui.
+        # Out of the schema: an HTML route, and the OpenAPI document must not depend on the SPA build.
         @app.get(f"/{{path:{SPA_PATH_CONVERTOR}}}", include_in_schema=False)
         async def spa_catch_all(path: str, request: Request) -> Response:  # pyright: ignore[reportUnusedFunction]
             """Serve the SPA shell, with this request's ``<base href>``, for client-side routing.

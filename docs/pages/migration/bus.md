@@ -5,65 +5,9 @@ This page covers migrating AppDaemon event listeners and state change listeners 
 !!! note "Coming from synchronous AppDaemon?"
     All registration methods (`on_state_change`, `on_attribute_change`, `on_call_service`, `on`) are plain calls: don't `await` them, just as you don't in AppDaemon. [`wait_for`](../core-concepts/bus/methods.md#wait_fortopic), `emit`, and I/O such as `self.api.*` calls are still awaited — see [Async Basics](async-basics.md) if that shift is new to you.
 
-## Breaking Change: Once-listener name collision now raises
-
-Previously, two `once=True` listeners registered with the same `name` and topic coexisted silently — no error was raised and both listeners remained active. `once=True` listeners now participate in name+topic collision tracking like durable listeners. A second registration under the same name and topic raises `DuplicateListenerError`.
-
-This change affects any app that registers duplicate once-listeners intentionally or accidentally under matching names and topics.
-
-**What to do:**
-
-- **Distinct names** — give each once-listener a unique `name=`. This is the simplest fix and works when each registration is logically distinct.
-- **`if_exists="skip"`** — pass `if_exists="skip"` when the intent is idempotent registration (register once, ignore duplicates with matching config).
-- **`if_exists="replace"`** — pass `if_exists="replace"` when the new registration should supersede the previous one.
-
-```python
-# Before: silently registered two listeners — unpredictable behavior
-self.bus.on_state_change(
-    "binary_sensor.motion",
-    handler=self.on_motion,
-    name="motion_once",
-    once=True,
-)
-self.bus.on_state_change(
-    "binary_sensor.motion",
-    handler=self.on_motion,
-    name="motion_once",
-    once=True,
-)
-
-# After option 1: distinct names
-self.bus.on_state_change(
-    "binary_sensor.motion",
-    handler=self.on_motion,
-    name="motion_once_a",
-    once=True,
-)
-self.bus.on_state_change(
-    "binary_sensor.motion",
-    handler=self.on_motion,
-    name="motion_once_b",
-    once=True,
-)
-
-# After option 2: idempotent skip
-self.bus.on_state_change(
-    "binary_sensor.motion",
-    handler=self.on_motion,
-    name="motion_once",
-    once=True,
-    if_exists="skip",
-)
-```
-
-After a once-listener fires, its name+topic key is released. A subsequent registration under the same name and topic is a fresh registration and does not raise.
-
-!!! note "Telemetry: the schema bump migrates the telemetry database in place"
-    This release adds a `removed_at` column to the `listeners` table, which bumps the telemetry schema version. On first run after upgrade, Hassette applies the migration in place and existing telemetry rows are preserved. (The column shipped briefly under the name `cancelled_at` before a follow-up release renamed it — a terminology correction, not a behavioral change.) Querying the telemetry DB directly today: `removed_at` marks listeners torn down mid-session (an explicit `Subscription.cancel()`, an `if_exists="replace"`, or a once-listener firing), while `retired_at` marks listeners that were not re-registered after a restart — set by the startup reconciliation pass, not at removal time.
-
 ## The `name=` Requirement
 
-Every `self.bus.on_*()` call requires a `name=` argument. Omitting it entirely raises `TypeError` (no default value); passing an empty string raises [`ListenerNameRequiredError`][hassette.exceptions.ListenerNameRequiredError] at call time. Hassette uses this name in log output and the monitoring UI, and to avoid registering the same listener twice after a reload.
+Every `self.bus.on_*()` call requires a `name=` argument. Omitting it entirely raises `TypeError` (no default value); passing an empty string raises [`ListenerNameRequiredError`][hassette.exceptions.ListenerNameRequiredError] at call time. Hassette uses this name in log output and to avoid registering the same listener twice after a reload.
 
 === "Missing name (breaks)"
 
@@ -150,7 +94,8 @@ AppDaemon uses `self.listen_event("call_service", ...)` with a callback that rec
 These are the values Hassette can inject into service-call handler parameters — declare the ones the handler needs. `A` is `hassette.event_handling.accessors`, field extractors; `Annotated[str, A.get_service]` means "a `str`, extracted by `A.get_service`":
 
 - `D.Domain`, the service domain (e.g., `"light"`)
-- `D.EntityId` / `D.MaybeEntityId`, entity ID from the service data (`Maybe` allows calls where it's absent)
+- `D.EntityIds`, the entity IDs from the service data as a list
+- `D.EntityId` / `D.MaybeEntityId`, the entity ID of a call that targets one entity (`Maybe` allows calls where it's absent)
 - `D.EventContext`, the HA event context object
 - `Annotated[str, A.get_service]`, the service name
 - `Annotated[Any, A.get_service_data]`, the full service data dict
@@ -207,7 +152,7 @@ All registration methods (`on_state_change`, `on_attribute_change`, `on_call_ser
 
 ## Verify the Migration
 
-With Hassette running, run [`hassette listener --app <key>`](../cli/commands.md#hassette-listener) to confirm each subscription registered under its `name=`. `<key>` is the app's name from its `[hassette.apps.<key>]` table in `hassette.toml`. Then trigger the entity and watch `hassette log --app <key>` for the handler's log line.
+With Hassette running, run [`hassette listener --app <key>`](../cli/commands.md#hassette-listener) to confirm each subscription registered. `<key>` is the app's name from its `[hassette.apps.<key>]` table in `hassette.toml`. The Handler column shows each handler's method name, not its `name=`. Then trigger the entity and watch `hassette log --app <key>` for the handler's log line.
 
 ## See Also
 

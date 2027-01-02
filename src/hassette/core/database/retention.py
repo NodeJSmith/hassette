@@ -2,23 +2,28 @@
 
 import time
 import typing
+from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any
 
 import aiosqlite
 
 from hassette.const.misc import SECONDS_PER_DAY
+from hassette.core.database.queries.reconcile_sql import (
+    build_prune_removed_app_manifests_query,
+    build_retire_unconfigured_instances_query,
+)
 from hassette.core.database.retention_targets import (
-    _RETENTION_TABLES,
+    RETENTION_TABLES,
     RetentionTarget,
     build_age_where,
     session_unreferenced_sql,
 )
-from hassette.core.database.sql import CLEANUP_PROGRESS_LOG_INTERVAL, SQL_BEGIN, reclaim_free_pages, safe_rollback
-from hassette.core.database.telemetry.helpers import STORAGE_ERRORS
-from hassette.core.database.telemetry.reconcile_sql import (
-    build_prune_removed_app_manifests_query,
-    build_retire_unconfigured_instances_query,
+from hassette.core.database.sql import (
+    CLEANUP_PROGRESS_LOG_INTERVAL,
+    STORAGE_ERRORS,
+    reclaim_free_pages,
+    write_transaction,
 )
 from hassette.schemas.app_config_shape import configured_instance_names
 
@@ -39,14 +44,14 @@ SESSIONS_LABEL = "sessions"
 PARENT_GUARD_SKIP_ESCALATION_CYCLES = 3
 """Consecutive retention cycles with parent-guard deletes skipped before the skip is logged as
 an ERROR instead of a WARNING — separates a transient one-off target failure from a target that
-is chronically blocking retired listener/scheduled_job cleanup."""
+is chronically blocking listener/scheduled_job cleanup."""
 
 
 @dataclass(frozen=True, slots=True)
 class TargetDeleteResult:
     """Outcome of ``_delete_target_batched()`` for one retention target.
 
-    ``exhausted`` and ``error`` never both hold: a failure returns before the exhaustion check.
+    ``capped`` and ``error`` never both hold: a failure returns before the cap check.
     """
 
     deleted: int
@@ -60,7 +65,7 @@ class TargetDeleteResult:
     correlating with other operational symptoms.
     """
 
-    exhausted: bool = False
+    capped: bool = False
     """The per-cycle batch cap ran out with rows matching the cutoff still present."""
 
     error: Exception | None = None
@@ -85,7 +90,7 @@ async def _execute_target_delete(
         f"DELETE FROM {target.table} WHERE id IN (SELECT id FROM {target.table} WHERE {where} LIMIT ?)",
         [*params, batch_limit],
     )
-    return cursor.rowcount or 0
+    return cursor.rowcount
 
 
 def _target_failure_reasons(failed_labels: set[str], incomplete_labels: set[str]) -> list[str]:
@@ -107,10 +112,10 @@ def _target_failure_reasons(failed_labels: set[str], incomplete_labels: set[str]
 class ParentGuardResult:
     """Outcome of ``_run_parent_guard_deletes()``: rows retired and deleted, and manifests pruned."""
 
-    listeners_retired: int = 0
-    jobs_retired: int = 0
-    retired_instances: tuple[str, ...] = ()
-    """``app_key/instance_name`` labels of the instances whose rows were retired, for the log line."""
+    retired_listeners: tuple[str, ...] = ()
+    """The ``app_key/instance_name`` label of each retired listener row."""
+    retired_jobs: tuple[str, ...] = ()
+    """The ``app_key/instance_name`` label of each retired scheduled job row."""
     listeners_deleted: int = 0
     jobs_deleted: int = 0
     pruned_manifest_keys: tuple[str, ...] = ()
@@ -128,7 +133,7 @@ class DatabaseRetentionMixin:
     db: aiosqlite.Connection
     enqueue_if_ready: "Callable[[Callable[[], Coroutine[Any, Any, Any]]], bool]"
 
-    async def run_retention_cleanup(self) -> bool:
+    async def enqueue_retention_cleanup(self) -> bool:
         """Enqueue a retention cleanup; False if dropped (no database, or write queue full)."""
         return self.enqueue_if_ready(self._do_run_retention_cleanup)
 
@@ -144,25 +149,29 @@ class DatabaseRetentionMixin:
     async def _do_retire_unconfigured_instances(self) -> None:
         """Retire the rows of instances neither configured nor running, in their own transaction."""
         try:
-            await self.db.execute(SQL_BEGIN)
-            listeners, jobs = await self._retire_unconfigured_instances(self.live_instances(), time.time())
-            await self.db.commit()
+            async with write_transaction(self.db, self, "retiring unconfigured instances"):
+                listeners, jobs = await self._retire_unconfigured_instances(self.live_instances(), time.time())
         except STORAGE_ERRORS:
-            await safe_rollback(self.db, self, "retiring unconfigured instances")
             self.logger.exception("Failed to retire removed instances' rows; the next retention cycle retries")
             return
-        except Exception:
-            # Same as a failed batch: roll back so the bug doesn't leave the transaction open.
-            await safe_rollback(self.db, self, "retiring unconfigured instances")
-            raise
         self.write_queue.record_progress()
-        if listeners or jobs:
-            self.logger.info(
-                "Retired %d listeners, %d scheduled_jobs of removed or renamed instances: %s",
-                len(listeners),
-                len(jobs),
-                ", ".join(sorted({*listeners, *jobs})),
-            )
+        self._log_retired_instances(listeners, jobs)
+
+    def _log_retired_instances(self, listeners: Sequence[str], jobs: Sequence[str]) -> None:
+        """Log how many listener and job rows were retired, and for which instances; nothing if none were.
+
+        Args:
+            listeners: The ``app_key/instance_name`` label of each retired listener row.
+            jobs: The same for each retired scheduled job row.
+        """
+        if not listeners and not jobs:
+            return
+        self.logger.info(
+            "Retention cleanup: retired %d listeners, %d scheduled_jobs of removed or renamed instances: %s",
+            len(listeners),
+            len(jobs),
+            ", ".join(sorted({*listeners, *jobs})),
+        )
 
     async def _retire_unconfigured_instances(
         self, live_instances: list[tuple[str, str]], now: float
@@ -175,7 +184,7 @@ class DatabaseRetentionMixin:
         BEGIN/commit/rollback.
 
         Returns:
-            The ``app_key/instance_name`` label of each retired row group: for listeners, then for scheduled jobs.
+            The ``app_key/instance_name`` label of each retired row: for listeners, then for scheduled jobs.
         """
         listener_cursor = await self.db.execute(
             *build_retire_unconfigured_instances_query("listeners", live_instances, now)
@@ -192,12 +201,12 @@ class DatabaseRetentionMixin:
         """Batched age-based delete for one retention target.
 
         A DB error from a batch or the stale-row probe is returned in ``error`` rather than
-        raised, alongside the rows earlier batches already committed. The caller owns rolling
-        back the failed batch's transaction and logging the error.
+        raised, alongside the rows earlier batches already committed. The failed batch is already
+        rolled back; the caller logs the error.
 
-        ``exhausted`` is set when the per-cycle batch cap ran out with rows matching the cutoff
+        ``capped`` is set when the per-cycle batch cap ran out with rows matching the cutoff
         still present. The caller must treat it the same as a failure for parent-guard gating
-        purposes: an exhausted target's cutoff window still has known-stale rows, the exact
+        purposes: a capped target's cutoff window still has known-stale rows, the exact
         condition the parent-guard's own NOT EXISTS check assumes can't happen for any target it
         isn't told about. The remainder is picked up on the next retention cycle either way.
         """
@@ -207,19 +216,13 @@ class DatabaseRetentionMixin:
         max_batches = config.database.retention_max_batches_per_target
 
         total_deleted = 0
-        exhausted = False
+        capped = False
         for batch_number in range(1, max_batches + 1):
             try:
-                await self.db.execute(SQL_BEGIN)
-                batch_count = await _execute_target_delete(self.db, target, cutoff=cutoff, batch_limit=batch_size)
-                await self.db.commit()
+                async with write_transaction(self.db, self, target.label):
+                    batch_count = await _execute_target_delete(self.db, target, cutoff=cutoff, batch_limit=batch_size)
             except STORAGE_ERRORS as exc:
                 return TargetDeleteResult(total_deleted, error=exc)
-            except Exception:
-                # A bug propagates, but not out of an open transaction: the write-queue worker
-                # only forwards the exception, so the next queued write would inherit the batch.
-                await safe_rollback(self.db, self, target.failsafe_label)
-                raise
             self.write_queue.record_progress()
             total_deleted += batch_count
             if batch_count < batch_size:
@@ -227,7 +230,7 @@ class DatabaseRetentionMixin:
             if batch_number % CLEANUP_PROGRESS_LOG_INTERVAL == 0:
                 self.logger.info(
                     "Retention cleanup in progress: %s — %d deleted across %d batches so far",
-                    target.failsafe_label,
+                    target.label,
                     total_deleted,
                     batch_number,
                 )
@@ -243,12 +246,12 @@ class DatabaseRetentionMixin:
             except STORAGE_ERRORS as exc:
                 return TargetDeleteResult(total_deleted, error=exc)
             if stale_row is not None:
-                exhausted = True
+                capped = True
                 self.logger.warning(
                     "Retention cleanup: %s hit the %d-batch cap for this cycle with records still past "
                     "cutoff — treating as incomplete and skipping parent-guard deletes this cycle; "
                     "remainder continues next cycle",
-                    target.failsafe_label,
+                    target.label,
                     max_batches,
                 )
 
@@ -257,10 +260,10 @@ class DatabaseRetentionMixin:
             self.logger.info(
                 "Retention cleanup: deleted %d %s in %.1fs",
                 total_deleted,
-                target.failsafe_label,
+                target.label,
                 elapsed,
             )
-        return TargetDeleteResult(total_deleted, exhausted=exhausted)
+        return TargetDeleteResult(total_deleted, capped=capped)
 
     def live_app_keys(self) -> list[str]:
         """Return every app key retention must treat as present: in the current config, running, or flagged.
@@ -316,9 +319,11 @@ class DatabaseRetentionMixin:
 
         1. Retire unretired app-tier listener/scheduled_job rows of instances not in
            ``live_instances`` (``_retire_unconfigured_instances``).
-        2. Delete retired listeners/scheduled_jobs only once ALL their child executions (and, for
-           listeners, near-miss rows) have also aged out. This prevents orphaning recent executions whose
-           parent row would be deleted because retired_at (set at restart time) diverges from last execution time.
+        2. Delete retired listeners/scheduled_jobs, and listeners removed at runtime, only once ALL their
+           child executions (and, for listeners, near-miss rows) have also aged out. This prevents orphaning
+           recent executions whose parent row would be deleted because retired_at (set at restart time)
+           diverges from last execution time. ``removed_at`` counts for listeners because each finished
+           ``bus.wait_for`` leaves a row, and nothing retires it while its app keeps running.
            Rows retired in step 1 this cycle are not past the cutoff yet.
         3. Delete ``app_manifests`` rows of apps not in ``live_app_keys`` that nothing references
            anymore (``build_prune_removed_app_manifests_query``).
@@ -342,62 +347,59 @@ class DatabaseRetentionMixin:
         Raises:
             Exception: Propagates any DB error from the statements.
         """
-        await self.db.execute(SQL_BEGIN)
-        retired_listener_instances, retired_job_instances = await self._retire_unconfigured_instances(
-            live_instances, now
-        )
-        deleted_listener_cursor = await self.db.execute(
-            """
-            DELETE FROM listeners
-            WHERE retired_at IS NOT NULL AND retired_at < ?
-              AND NOT EXISTS (
-                  SELECT 1 FROM executions
-                  WHERE listener_id = listeners.id
-                    AND execution_start_ts >= ?
-              )
-              -- Misses are history too: a listener that never ran keeps its row while its misses are
-              -- inside the window. Once they age past the cutoff it may be deleted (its misses cascade).
-              AND NOT EXISTS (
-                  SELECT 1 FROM listener_misses
-                  WHERE listener_id = listeners.id
-                    AND last_ts >= ?
-              )
-            """,
-            (cutoff, cutoff, cutoff),
-        )
-        # Same guard for scheduled_jobs.
-        deleted_job_cursor = await self.db.execute(
-            """
-            DELETE FROM scheduled_jobs
-            WHERE retired_at IS NOT NULL AND retired_at < ?
-              AND NOT EXISTS (
-                  SELECT 1 FROM executions
-                  WHERE job_id = scheduled_jobs.id
-                    AND execution_start_ts >= ?
-              )
-            """,
-            (cutoff, cutoff),
-        )
-        pruned_manifest_cursor = await self.db.execute(*build_prune_removed_app_manifests_query(live_app_keys))
-        pruned_manifest_keys = tuple(sorted(row[0] for row in await pruned_manifest_cursor.fetchall()))
-        deleted_session_cursor = await self.db.execute(
-            f"""
-            DELETE FROM sessions
-            WHERE stopped_at IS NOT NULL AND stopped_at < ?
-              AND id IS NOT ?
-              AND {session_unreferenced_sql()}
-            """,
-            (cutoff, current_session_id),
-        )
-        await self.db.commit()
+        async with write_transaction(self.db, self, "parent-guard deletes"):
+            retired_listeners, retired_jobs = await self._retire_unconfigured_instances(live_instances, now)
+            deleted_listener_cursor = await self.db.execute(
+                """
+                DELETE FROM listeners
+                WHERE (retired_at < ? OR removed_at < ?)
+                  AND NOT EXISTS (
+                      SELECT 1 FROM executions
+                      WHERE listener_id = listeners.id
+                        AND execution_start_ts >= ?
+                  )
+                  -- Misses are history too: a listener that never ran keeps its row while its misses are
+                  -- inside the window. Once they age past the cutoff it may be deleted (its misses cascade).
+                  AND NOT EXISTS (
+                      SELECT 1 FROM listener_misses
+                      WHERE listener_id = listeners.id
+                        AND last_ts >= ?
+                  )
+                """,
+                (cutoff, cutoff, cutoff, cutoff),
+            )
+            # Same executions guard. removed_at doesn't count here: a job needs a name, and scheduling that name again
+            # reuses its row, so removed jobs don't add up as waits do.
+            deleted_job_cursor = await self.db.execute(
+                """
+                DELETE FROM scheduled_jobs
+                WHERE retired_at IS NOT NULL AND retired_at < ?
+                  AND NOT EXISTS (
+                      SELECT 1 FROM executions
+                      WHERE job_id = scheduled_jobs.id
+                        AND execution_start_ts >= ?
+                  )
+                """,
+                (cutoff, cutoff),
+            )
+            pruned_manifest_cursor = await self.db.execute(*build_prune_removed_app_manifests_query(live_app_keys))
+            pruned_manifest_keys = tuple(sorted(row[0] for row in await pruned_manifest_cursor.fetchall()))
+            deleted_session_cursor = await self.db.execute(
+                f"""
+                DELETE FROM sessions
+                WHERE stopped_at IS NOT NULL AND stopped_at < ?
+                  AND id IS NOT ?
+                  AND {session_unreferenced_sql()}
+                """,
+                (cutoff, current_session_id),
+            )
         return ParentGuardResult(
-            listeners_retired=len(retired_listener_instances),
-            jobs_retired=len(retired_job_instances),
-            retired_instances=tuple(sorted(set(retired_listener_instances) | set(retired_job_instances))),
-            listeners_deleted=deleted_listener_cursor.rowcount or 0,
-            jobs_deleted=deleted_job_cursor.rowcount or 0,
+            retired_listeners=tuple(retired_listeners),
+            retired_jobs=tuple(retired_jobs),
+            listeners_deleted=deleted_listener_cursor.rowcount,
+            jobs_deleted=deleted_job_cursor.rowcount,
             pruned_manifest_keys=pruned_manifest_keys,
-            sessions_deleted=deleted_session_cursor.rowcount or 0,
+            sessions_deleted=deleted_session_cursor.rowcount,
         )
 
     def _record_parent_guard_skip(self, failed_labels: set[str], incomplete_labels: set[str]) -> None:
@@ -406,7 +408,7 @@ class DatabaseRetentionMixin:
         The skip is a WARNING naming the streak length until it reaches
         ``PARENT_GUARD_SKIP_ESCALATION_CYCLES``, then an ERROR, so a chronically failing target is
         distinguishable from a one-off. Unlike the size-failsafe counters, which only ever warn,
-        this streak escalates: while it lasts, retired listener/scheduled_job rows are never pruned.
+        this streak escalates: while it lasts, listener/scheduled_job rows are never pruned.
         """
         self._consecutive_parent_guard_skips += 1
         streak = self._consecutive_parent_guard_skips
@@ -428,12 +430,12 @@ class DatabaseRetentionMixin:
     async def _do_run_retention_cleanup(self) -> None:
         """Execute the retention DELETE queries; called by the write-queue worker or the startup catch-up.
 
-        Iterates _RETENTION_TABLES in ``priority`` order for tier-aware, batched age-based deletes — each target
+        Iterates RETENTION_TABLES in ``priority`` order for tier-aware, batched age-based deletes — each target
         gets its own per-batch transaction, bounding per-batch lock duration, and a failure
         on one target does not roll back deletes already committed for another.
         Parent-guard deletes for listeners/scheduled_jobs only run once every target has both
         succeeded AND fully cleared its cutoff window this cycle; a target that failed or hit
-        the per-cycle batch cap (see ``_delete_target_batched``'s ``exhausted`` return) skips
+        the per-cycle batch cap (see ``_delete_target_batched``'s ``capped`` return) skips
         the guard for this cycle so it can never run against a state where an upstream delete
         is known to be incomplete. The same gate covers pruning ``app_manifests`` rows for apps
         removed from config and deleting old unreferenced ``sessions`` rows, both of which run
@@ -453,18 +455,17 @@ class DatabaseRetentionMixin:
         failed_labels: set[str] = set()
         incomplete_labels: set[str] = set()
 
-        for target in sorted(_RETENTION_TABLES, key=lambda t: t.priority):
+        for target in sorted(RETENTION_TABLES, key=lambda t: t.priority):
             result = await self._delete_target_batched(target, now, config)
             # Recorded on success and failure alike: a failed target's earlier committed batches are
             # real, durable progress, so report them rather than a false zero.
-            deleted_by_label[target.failsafe_label] = result.deleted
+            deleted_by_label[target.label] = result.deleted
             if result.error is not None:
-                await safe_rollback(self.db, self, target.failsafe_label)
-                self.logger.error("Retention cleanup failed for %s", target.failsafe_label, exc_info=result.error)
-                failed_labels.add(target.failsafe_label)
+                self.logger.error("Retention cleanup failed for %s", target.label, exc_info=result.error)
+                failed_labels.add(target.label)
                 continue
-            if result.exhausted:
-                incomplete_labels.add(target.failsafe_label)
+            if result.capped:
+                incomplete_labels.add(target.label)
 
         guard = ParentGuardResult()
         parent_guard_failed = False
@@ -477,17 +478,10 @@ class DatabaseRetentionMixin:
                 guard = await self._run_parent_guard_deletes(
                     cutoff, now, self.live_app_keys(), self.live_instances(), self.hassette.try_session_id()
                 )
-            # Storage errors are logged; anything else is a bug and propagates. Cancellation needs no
-            # rollback here: every cancellation path either rolls back itself (the startup
-            # catch-up timeout) or closes the connection (shutdown), which rolls back.
+            # Storage errors are logged; anything else is a bug and propagates.
             except STORAGE_ERRORS:
-                await safe_rollback(self.db, self, "parent-guard deletes")
                 self.logger.exception("Retention cleanup failed for parent-guard deletes")
                 parent_guard_failed = True
-            except Exception:
-                # Same as a failed batch: roll back so the bug doesn't leave the transaction open.
-                await safe_rollback(self.db, self, "parent-guard deletes")
-                raise
         else:
             self._record_parent_guard_skip(failed_labels, incomplete_labels)
 
@@ -504,16 +498,10 @@ class DatabaseRetentionMixin:
                 parts or "nothing",
                 f" ({'; '.join(tags)})" if tags else "",
             )
-        if guard.retired_instances:
-            self.logger.info(
-                "Retention cleanup: retired %d listeners, %d scheduled_jobs of removed or renamed instances: %s",
-                guard.listeners_retired,
-                guard.jobs_retired,
-                ", ".join(guard.retired_instances),
-            )
+        self._log_retired_instances(guard.retired_listeners, guard.retired_jobs)
         if guard.listeners_deleted or guard.jobs_deleted:
             self.logger.info(
-                "Retention cleanup: deleted %d retired listeners, %d retired scheduled_jobs",
+                "Retention cleanup: deleted %d retired or removed listeners, %d retired scheduled_jobs",
                 guard.listeners_deleted,
                 guard.jobs_deleted,
             )

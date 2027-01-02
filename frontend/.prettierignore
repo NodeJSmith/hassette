@@ -1,3 +1,4 @@
 dist/
 node_modules/
 src/api/generated-types.ts
+src/utils/hassette-parts.generated.ts

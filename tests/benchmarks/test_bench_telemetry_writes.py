@@ -4,7 +4,7 @@ Each round enqueues ``RECORDS_PER_ROUND`` app-tier execution records through
 ``execution_pipeline.enqueue_record`` (the path every handler and job completion takes), then
 drains the executor's write queue with ``drain_and_persist`` -- the same call ``serve()`` makes
 -- until it is empty. Every batch goes through ``DatabaseService.submit()``, its single-writer
-worker, and ``TelemetryRepository.persist_execution_batch`` into a migrated temp database.
+worker, and ``DatabaseRepository.persist_execution_batch`` into a migrated temp database.
 
 ``serve()`` itself is not driven: its flush-interval timer only fires when the queue sits idle,
 which never happens while a round is draining, so calling ``drain_and_persist`` directly times
@@ -18,11 +18,12 @@ from pathlib import Path
 import pytest
 from pytest_benchmark.fixture import BenchmarkFixture
 
-from hassette.config.models import DatabaseConfig
+from hassette.config.database_models import DatabaseConfig
 from hassette.core import execution_pipeline
 from hassette.core.command_executor import CommandExecutor
 from hassette.core.database.service import DatabaseService
 from hassette.core.execution_record import ExecutionRecord
+from hassette.pipeline_counters import ExecutionDropTotals, execution_drop_totals
 from tests.integration.telemetry.helpers import open_db_with_session
 from tests.support.factories import make_execution_record, make_listener_registration
 from tests.support.mock_hassette import make_mock_hassette
@@ -33,7 +34,7 @@ from .conftest import RunAsync, record_throughput
 PRODUCTION_DATABASE_CONFIG = DatabaseConfig()
 """Production batch settings: every ``DatabaseConfig`` field at its shipped default.
 
-The settings that shape a write here are ``telemetry_write_queue_max`` (CommandExecutor queue
+The settings that shape a write here are ``execution_queue_max`` (CommandExecutor queue
 bound), ``write_queue_max`` (DatabaseService queue bound) and ``write_submit_timeout_seconds``;
 the batch size itself is ``execution_pipeline._BATCH_DRAIN_CAP``, which has no config knob.
 """
@@ -44,7 +45,7 @@ PRODUCTION_BATCH_SIZE = execution_pipeline._BATCH_DRAIN_CAP
 RECORDS_PER_ROUND = 5 * PRODUCTION_BATCH_SIZE
 """Records written per timed round: five full batches.
 
-Kept below ``telemetry_write_queue_max`` times ``command_executor_capacity_warn_threshold``
+Kept below ``execution_queue_max`` times ``command_executor_capacity_warn_threshold``
 (750 at the defaults), so enqueueing a round never drops records or logs capacity warnings.
 """
 
@@ -100,7 +101,7 @@ def telemetry_writer(run_async: RunAsync, tmp_path: Path) -> Iterator[TelemetryW
         return db_service, executor, listener_id
 
     db_service, executor, listener_id = run_async(build())
-    assert executor._write_queue.maxsize == PRODUCTION_DATABASE_CONFIG.telemetry_write_queue_max
+    assert executor.execution_queue.maxsize == PRODUCTION_DATABASE_CONFIG.execution_queue_max
     try:
         yield TelemetryWriter(executor=executor, session_id=executor.hassette.try_session_id(), listener_id=listener_id)
     finally:
@@ -126,12 +127,12 @@ def test_telemetry_write_throughput(
     async def write_round(records: list[ExecutionRecord]) -> None:
         for record in records:
             execution_pipeline.enqueue_record(executor, record)
-        while not executor._write_queue.empty():
+        while not executor.execution_queue.empty():
             await execution_pipeline.drain_and_persist(executor)
 
     benchmark.pedantic(lambda records: run_async(write_round(records)), setup=setup, rounds=ROUNDS, iterations=1)
 
-    assert executor.get_drop_counters() == (0, 0, 0)
+    assert execution_drop_totals(executor.hassette.pipeline_counters) == ExecutionDropTotals(0, 0, 0)
     # --benchmark-disable runs the round once instead of ROUNDS times.
     total = run_async(_count_executions(executor))
     assert total == RECORDS_PER_ROUND * rounds_run

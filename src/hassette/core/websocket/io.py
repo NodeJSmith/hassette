@@ -1,7 +1,9 @@
 """Message send, receive, and inbound dispatch for :class:`~hassette.core.websocket.service.WebsocketService`.
 
 The mixin owns no connection state: it reads the socket, send gate, and pending-responses
-table its host provides, and never transitions ``ConnectionState``.
+table its host provides, and never transitions ``ConnectionState``. ``dispatch_hass_event`` hands a
+``homeassistant_started`` caught before CONNECTED to the host by storing it in ``_held_started_event``
+and setting ``_core_started_event``.
 """
 
 import asyncio
@@ -19,7 +21,7 @@ from tenacity import before_sleep_log, retry, retry_if_exception, stop_after_att
 
 from hassette.core.ha_core_config import CORE_CONFIG_UPDATED_EVENT_TYPE
 from hassette.core.retry_policy import MAX_RETRY_ATTEMPTS, SINGLE_ATTEMPT
-from hassette.core.websocket.inbound import log_dispatch_failure, parse_text_frame
+from hassette.core.websocket.inbound import hass_event_type, log_dispatch_failure, parse_text_frame
 from hassette.core.websocket.reconnect import CLOSE_MSG_TYPE_MESSAGES, HA_STARTED_EVENT_TYPE
 from hassette.core.websocket.responses import PendingResponses, ResolveCallback, command_label
 from hassette.events import RawStateChangeEvent, create_event_from_hass
@@ -165,8 +167,8 @@ class WebsocketMessageIOMixin:
             self._pending.resolve_unsent(msg_id)
             raise
 
-    async def subscribe_events(self, event_type: str | None = None) -> int:
-        """Subscribe to HA events; returns the subscription ID HA confirmed.
+    async def subscribe_events(self) -> int:
+        """Subscribe to every HA event; returns the subscription ID HA confirmed.
 
         Handles its own retry loop (rather than delegating to send_and_wait) because
         subscribe_events has side effects: each send creates a real subscription on HA.
@@ -174,10 +176,6 @@ class WebsocketMessageIOMixin:
         in case HA processed it despite the timeout. If all retries exhaust, the final
         attempt's subscription is not cleaned up here — reconnect handles that case.
         """
-        payload: dict[str, Any] = {"type": "subscribe_events"}
-        if event_type is not None:
-            payload["event_type"] = event_type
-
         last_abandoned_id: int | None = None
 
         @ws_retry(self.logger, MAX_RETRY_ATTEMPTS)
@@ -192,7 +190,7 @@ class WebsocketMessageIOMixin:
                     )
 
             msg_id = self.get_next_message_id()
-            attempt = {**payload, "id": msg_id}
+            attempt = {"type": "subscribe_events", "id": msg_id}
             try:
                 await self.send_and_await_response(attempt, msg_id)
                 return msg_id
@@ -377,7 +375,7 @@ class WebsocketMessageIOMixin:
         ``wait_for_core_running``'s wait and is held for ``mark_connected`` to dispatch.
         ``core_config_updated`` also starts a re-read of ``get_config`` in a framework task.
         """
-        event_type = (data.get("event") or {}).get("event_type")
+        event_type = hass_event_type(data)
         if self._connection_state != ConnectionState.CONNECTED:
             if event_type == HA_STARTED_EVENT_TYPE:
                 self._held_started_event = data

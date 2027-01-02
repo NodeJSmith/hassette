@@ -35,7 +35,7 @@ class TestServiceAccessors:
             ("command_executor", "CommandExecutor"),
             ("logging_service", "LoggingService"),
             ("runtime_query_service", "RuntimeQueryService"),
-            ("telemetry_query_service", "TelemetryQueryService"),
+            ("database_query_service", "DatabaseQueryService"),
             ("app_handler", "AppHandler"),
             ("websocket_service", "WebsocketService"),
             ("api_service", "ApiResource"),

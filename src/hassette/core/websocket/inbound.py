@@ -2,13 +2,14 @@
 
 Inbound frames are HA data and can carry sensitive values (helper `initial`, entity attributes), and
 exception messages raised while handling them can quote those values (e.g. a pydantic `input_value`).
-Every log line here therefore names only lengths, types, message ids, and traceback frames -- never
-frame contents or `str(exc)`.
+Every log line here therefore names only lengths, types (including the Home Assistant event type),
+message ids, missing field names, and traceback frames -- never frame contents or `str(exc)`.
 """
 
 import json
 import logging
 import traceback
+from collections.abc import Mapping
 from typing import Any
 
 from hassette.core.websocket.responses import command_label
@@ -54,7 +55,7 @@ def log_dispatch_failure(logger: logging.Logger, data: dict[str, Any], exc: Exce
     )
 
 
-def hass_event_type(data: dict[str, Any]) -> str | None:
+def hass_event_type(data: Mapping[str, Any]) -> str | None:
     """The HA event type of an ``event`` frame, or None when the frame isn't one or is malformed."""
     if data.get("type") != "event":
         return None

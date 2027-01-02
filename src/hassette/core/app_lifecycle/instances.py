@@ -22,7 +22,7 @@ from hassette.core.app_lifecycle.common import (
     ActionOutcomes,
     failure_reason,
 )
-from hassette.core.database.telemetry.lifecycle_rows import record_app_change
+from hassette.core.database.queries.lifecycle_rows import record_app_change
 from hassette.core.hook_runs import running_hooks
 from hassette.events.hassette import HassetteAppStateEvent
 from hassette.resources.lifecycle import create_lifecycle_task, mark_ready, skip_own_shutdown_hooks
@@ -35,8 +35,6 @@ if typing.TYPE_CHECKING:
     from hassette.app.app import App
     from hassette.config.classes import AppManifest
     from hassette.core.app_lifecycle.registry import AppRegistry
-
-T = typing.TypeVar("T")
 
 
 class AppInstanceLifecycleMixin:
@@ -76,7 +74,7 @@ class AppInstanceLifecycleMixin:
             manifest: The app manifest
             instance_name: When provided, scopes post-ready reconciliation to this instance
                 only, so restarting one instance does not retire sibling instances' rows.
-                When None (default), reconciliation is app_key-scoped only — unchanged behavior.
+                When None (default), reconciliation is app_key-scoped only.
             only_names: When provided, only instances with these names are initialized. Others are
                 skipped but still included in reconciliation. Unrelated to ``instance_name``, which
                 scopes the stored rows reconciliation may touch.
@@ -121,7 +119,10 @@ class AppInstanceLifecycleMixin:
         if not self.admits_init(inst, class_name, STARTING, outcomes=outcomes):
             return
         try:
-            with running_hooks(inst.instance_name), anyio.fail_after(self.startup_timeout) as startup_scope:
+            with (
+                running_hooks(inst.app_key, inst.instance_name),
+                anyio.fail_after(self.startup_timeout) as startup_scope,
+            ):
                 await run_startup(inst)
         except Exception as exc:
             # This site absorbs the failure, so it hands it to the channel. A failure initialize() raised is a
@@ -298,7 +299,7 @@ class AppInstanceLifecycleMixin:
                 entry_deadline = deadline_in(self.entry_deadline_seconds)
                 stop_deadline = entry_deadline if deadline is None else min(entry_deadline, deadline)
                 tighten_shutdown_deadline(inst, stop_deadline)
-                with running_hooks(inst.instance_name):
+                with running_hooks(inst.app_key, inst.instance_name):
                     task = create_lifecycle_task(inst.shutdown(), name=f"app:shutdown:{inst.unique_name}")
                     timeout = max(0.0, stop_deadline - asyncio.get_running_loop().time())
                     done, _pending = await asyncio.wait([task], timeout=timeout)
@@ -590,9 +591,7 @@ class AppInstanceLifecycleMixin:
         declarations, so it is safe to keep.
         """
         self.logger.debug("Shutting down all apps")
-        instances = [
-            inst for app_key in self.registry.app_keys() for inst in self.registry.get_live_apps(app_key).values()
-        ]
+        instances = self.registry.all_apps()
         # Process exit has no response to carry outcomes; each stop gets its own, which nothing reads.
         results = await gather_all(
             (
@@ -641,7 +640,7 @@ def describe_left_running(outcome: ShutdownOutcome) -> str:
     return running
 
 
-async def gather_all(coros: Iterable[Coroutine[typing.Any, typing.Any, T]], *, name: str) -> list[T]:
+async def gather_all[T](coros: Iterable[Coroutine[typing.Any, typing.Any, T]], *, name: str) -> list[T]:
     """Run every coroutine to the end, then re-raise the first exception any of them raised.
 
     Unlike a plain ``asyncio.gather``, no coroutine is left running detached after another one raised.

@@ -7,20 +7,10 @@ from hassette_wire import ExecutionKind, ExecutionStatus, ResourceStatus
 from hassette.events.base import Event, HassettePayload
 from hassette.schemas.app_snapshots import NeedsRestartInfo
 from hassette.types import ResourceRole, Topic
-from hassette.utils.exception_utils import exception_message, get_traceback_string, unwrap_failure
+from hassette.utils.exception_utils import extract_exception_fields
 
 if TYPE_CHECKING:
     from hassette.core.app_lifecycle.registry import StatusChange
-
-
-def extract_exception_fields(
-    exception: BaseException | None,
-) -> tuple[str | None, str | None, str | None]:
-    """Extract (message, type_name, traceback) from an exception's root (``unwrap_failure()``), or three Nones."""
-    if exception is None:
-        return None, None, None
-    exception = unwrap_failure(exception)
-    return exception_message(exception), type(exception).__name__, get_traceback_string(exception)
 
 
 @dataclass(slots=True, frozen=True)
@@ -46,6 +36,11 @@ class ServiceStatusPayload:
     """Whether the service has signalled readiness at the time of this status event."""
     ready_phase: str | None = None
     """Human-readable description of the current readiness phase, or None if not available."""
+    top_level: bool = False
+    """Whether the resource is one of Hassette's own services, rather than an app or a part of an app or service.
+
+    ``resource_name`` is a class name, so only top-level names are unique: every app has a ``Bus`` too.
+    """
 
 
 class HassetteServiceEvent(Event[HassettePayload[ServiceStatusPayload]]):
@@ -61,6 +56,7 @@ class HassetteServiceEvent(Event[HassettePayload[ServiceStatusPayload]]):
         exception: BaseException | None = None,
         ready: bool = False,
         ready_phase: str | None = None,
+        top_level: bool = False,
     ) -> "HassetteServiceEvent":
         """Build a service status event on the service-status topic.
 
@@ -72,6 +68,7 @@ class HassetteServiceEvent(Event[HassettePayload[ServiceStatusPayload]]):
             exception: The exception behind a failure, flattened into string, type, and traceback fields.
             ready: Whether the resource has signalled readiness.
             ready_phase: Description of the current readiness phase, if any.
+            top_level: Whether the resource is one of Hassette's own services.
 
         Returns:
             The event, ready to send on the bus.
@@ -87,6 +84,7 @@ class HassetteServiceEvent(Event[HassettePayload[ServiceStatusPayload]]):
             exception_traceback=exc_tb,
             ready=ready,
             ready_phase=ready_phase,
+            top_level=top_level,
         )
         return cls(
             topic=Topic.HASSETTE_EVENT_SERVICE_STATUS,

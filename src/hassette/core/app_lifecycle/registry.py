@@ -3,13 +3,13 @@
 import time
 from collections import defaultdict
 from collections.abc import Iterable
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from logging import getLogger
 from typing import TYPE_CHECKING, Any
 
 from hassette_wire import AppStatus, ResourceStatus
 
-from hassette.core.app_lifecycle.desired_state import HandIntents, InstanceInputs
+from hassette.core.app_lifecycle.desired_state import EnvValues, HandIntents, InstanceInputs
 from hassette.schemas.app_config_shape import configured_instance_names
 from hassette.schemas.app_snapshots import (
     AppFullSnapshot,
@@ -20,7 +20,7 @@ from hassette.schemas.app_snapshots import (
     is_failed_info,
 )
 from hassette.types.enums import BlockReason
-from hassette.utils.exception_utils import exception_message, get_traceback_string, unwrap_failure
+from hassette.utils.exception_utils import exception_message, failure_type_name, get_traceback_string, unwrap_failure
 
 if TYPE_CHECKING:
     from hassette import AppConfig
@@ -60,11 +60,15 @@ class InstanceEntry:
     status: ResourceStatus
     error: Exception | None = None
     error_message: str | None = None
+    error_type: str | None = None
     error_traceback: str | None = None
     needs_restart: NeedsRestartInfo | None = None
     inputs: InstanceInputs | None = None
     """What it was built from, or what the failed attempt used. On an instance flagged needs-restart, the inputs its
     refusal was last logged for. ``None`` when no pass created it, as for the app under test in ``AppTestHarness``."""
+    env_values: EnvValues | None = field(default=None, repr=False)
+    """What the environment and ``.env`` files gave its settings, noted with ``inputs``. ``None`` when its class
+    couldn't be loaded or the values couldn't be read. Kept out of repr: they can be secrets."""
 
     @property
     def holds_app(self) -> bool:
@@ -97,9 +101,9 @@ class AppRegistry:
 
     Single source of truth for app state with snapshot generation for web UI.
 
-    Per-instance state is one ``InstanceEntry`` per instance name, and ``set_status`` is its only writer
-    (``clear_all`` aside). Every per-instance reader goes through ``resolve_instance_info`` or
-    ``resolve_instance_infos``.
+    Per-instance state is one ``InstanceEntry`` per instance name. Only ``set_status`` and ``set_inputs`` write it
+    (``clear_all`` aside). Every ``AppInstanceInfo`` for a tracked instance is built through
+    ``resolve_instance_info`` or ``resolve_instance_infos``.
 
     Position carries no identity here. Display order is derived on each read by ``display_names``.
 
@@ -107,8 +111,8 @@ class AppRegistry:
     microseconds, so a restarted process starts above the previous one's last value, and rises by one on each
     change ``set_status`` returns and on every other write that can change what a snapshot reports as status: a
     registration onto a missing entry, a ``block_app`` or ``unblock_apps`` that changed a block, and every
-    ``set_manifests``. It never resets
-    within a process (``clear_all`` runs only at exit), so two reads at one revision report identical status.
+    ``set_manifests``. It never resets within a process (``clear_all`` runs only at exit and on test reset), so two
+    reads at one revision report identical status.
     """
 
     def __init__(self) -> None:
@@ -182,6 +186,7 @@ class AppRegistry:
         is_change = previous is not to or new_failure
         live_app = app if to is ResourceStatus.NOT_STARTED else previous_app
         inputs = current.inputs if current is not None else None
+        env_values = current.env_values if current is not None else None
 
         # The write happens even when it isn't a change: a re-registration replaces the App, and a repeat
         # FAILED write can add the needs-restart flag.
@@ -195,12 +200,16 @@ class AppRegistry:
                 status=ResourceStatus.FAILED,
                 error=error,
                 error_message=exception_message(error),
+                error_type=failure_type_name(error),
                 error_traceback=get_traceback_string(root) if root.__traceback__ else None,
                 needs_restart=flag,
                 inputs=inputs,
+                env_values=env_values,
             )
         else:
-            self._instances[app_key][instance_name] = InstanceEntry(app=live_app, status=to, inputs=inputs)
+            self._instances[app_key][instance_name] = InstanceEntry(
+                app=live_app, status=to, inputs=inputs, env_values=env_values
+            )
 
         if not is_change:
             if current is None:
@@ -228,11 +237,13 @@ class AppRegistry:
             needs_restart=flag if to is ResourceStatus.FAILED else None,
         )
 
-    def set_inputs(self, app_key: str, instance_name: str, inputs: InstanceInputs) -> None:
+    def set_inputs(
+        self, app_key: str, instance_name: str, inputs: InstanceInputs, env_values: EnvValues | None
+    ) -> None:
         """Record what a tracked instance was built from; every later status write keeps it. A no-op when untracked."""
         entry = self._instances.get(app_key, {}).get(instance_name)
         if entry is not None:
-            self._instances[app_key][instance_name] = replace(entry, inputs=inputs)
+            self._instances[app_key][instance_name] = replace(entry, inputs=inputs, env_values=env_values)
 
     @property
     def status_revision(self) -> int:
@@ -242,10 +253,11 @@ class AppRegistry:
     def app_status(self, app_key: str, manifest: "AppManifest | None" = None) -> AppStatus:
         """The app-level rollup of ``app_key``'s status, the one rule every snapshot and ``StatusChange`` uses.
 
-        The first match wins: DISABLED, BLOCKED, DEGRADED (a failed instance and any live one), FAILED (failed, none
-        live), STARTING (any NOT_STARTED or STARTING), STOPPING (any STOPPING), RUNNING, then STOPPED (nothing
-        tracked). A flagged instance is stored as FAILED, so it counts as failed. Without a manifest (an app removed
-        from config) only the DISABLED and BLOCKED checks are skipped, so a removed app still stopping reads STOPPING.
+        The first match wins: DISABLED (off in the config, nothing tracked), BLOCKED, DEGRADED (a failed instance and
+        any live one), FAILED (failed, none live), STARTING (any NOT_STARTED or STARTING), STOPPING (any STOPPING),
+        RUNNING, then STOPPED (nothing tracked). A flagged instance is stored as FAILED, so it counts as failed.
+        Without a manifest (an app removed from config) only the DISABLED and BLOCKED checks are skipped, so a removed
+        app still stopping reads STOPPING.
 
         ``manifest`` defaults to the loaded manifest for ``app_key``.
         """
@@ -253,7 +265,7 @@ class AppRegistry:
         if manifest is None:
             manifest = self._manifests.get(app_key)
         if manifest is not None:
-            if not manifest.enabled:
+            if not manifest.enabled and not entries:
                 return AppStatus.DISABLED
             if app_key in self._blocked_apps:
                 return AppStatus.BLOCKED
@@ -399,7 +411,7 @@ class AppRegistry:
     def is_blocked(self, app_key: str) -> bool:
         """Whether ``app_key`` is currently blocked (e.g. excluded by the ``--app`` filter).
 
-        The filter beats every hand-made start. A disabled app outside it counts too, although its status stays
+        The filter beats every hand-made start. A disabled app outside it counts too, although its status is
         DISABLED, so starting one by hand can't get around the filter.
         """
         return app_key in self._blocked_apps or bool(self._only_apps and app_key not in self._only_apps)
@@ -521,6 +533,7 @@ class AppRegistry:
             status=ResourceStatus.FAILED,
             error=entry.error,
             error_message=entry.error_message,
+            error_type=entry.error_type,
             error_traceback=entry.error_traceback,
             in_current_config=in_current_config,
             debug_capture=debug_capture,
@@ -651,8 +664,7 @@ def overlay_runtime_state(db_rows: list[dict[str, Any]], registry: AppRegistry) 
     """Merge DB-persisted manifest rows with in-memory runtime state.
 
     The single overlay function all web routes call to combine the DB app spine with live
-    status — see the design doc's "Web route refactoring" section. For each DB row, checks
-    whether the app is present in ``registry``'s in-memory manifests:
+    status. For each DB row, checks whether the app is present in ``registry``'s in-memory manifests:
 
     - If present: status/instances are derived from the registry's live state via
       ``build_manifest_info()`` (the rollup is ``AppRegistry.app_status``), and ``in_current_config`` is ``True``.

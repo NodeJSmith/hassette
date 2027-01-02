@@ -26,7 +26,7 @@ Works with: any event type.
 | `P.AllOf` | `AllOf(predicates: tuple[Predicate, ...])` | Returns `True` when all contained predicates return `True`. |
 | `P.AnyOf` | `AnyOf(predicates: tuple[Predicate, ...])` | Returns `True` when at least one contained predicate returns `True`. |
 | `P.Not` | `Not(predicate: Predicate)` | Negates the result of the wrapped predicate. |
-| `P.Guard` | `Guard(fn: Predicate[EventT])` | Wraps any callable as a typed predicate for use in combinators. |
+| `P.Guard` | `Guard(fn: Predicate[EventT])` | Gives a plain callable the operator shorthand described below, and tells type checkers which event type it takes. `AllOf`, `AnyOf`, and `Not` accept a callable without it. |
 
 `AllOf` and `AnyOf` each have a classmethod `ensure_iterable(where)` that wraps a single predicate or sequence into the combinator.
 
@@ -52,7 +52,7 @@ Works with: `HassEvent`, [`CallServiceEvent`][hassette.events.hass.hass.CallServ
 | Predicate | Signature | Description |
 |---|---|---|
 | `P.DomainMatches` | `DomainMatches(domain: str)` | Returns `True` when the event domain matches `domain`. Glob patterns are auto-detected. |
-| `P.EntityMatches` | `EntityMatches(entity_id: str)` | Returns `True` when the event `entity_id` matches. Glob patterns are auto-detected. |
+| `P.EntityMatches` | `EntityMatches(entity_id: str)` | Returns `True` when the event `entity_id` matches. A service call that targets several entities matches when any of them does. Glob patterns are auto-detected. |
 | `P.ServiceMatches` | `ServiceMatches(service: str)` | Returns `True` when the called service matches. Glob patterns are auto-detected. |
 | `P.ServiceDataWhere` | `ServiceDataWhere(spec: Mapping[str, ChangeType], auto_glob: bool = True)` | Returns `True` when each key in `spec` satisfies its condition against the event's `service_data`. |
 
@@ -216,7 +216,8 @@ Works with: `HassEvent` (any event).
 | Accessor | Signature | Returns | Description |
 |---|---|---|---|
 | `A.get_domain` | `get_domain` | `str \| MISSING_VALUE` | The domain portion of the event (e.g., `"light"` from `"light.kitchen"`). |
-| `A.get_entity_id` | `get_entity_id` | `str \| MISSING_VALUE` | The `entity_id` from the event payload, or from `service_data` for `CallServiceEvent`. |
+| `A.get_entity_id` | `get_entity_id` | `str \| list[str] \| MISSING_VALUE` | The `entity_id` from the event payload, or from `service_data` for `CallServiceEvent`. A list only when a service call targets several entities. |
+| `A.get_entity_ids` | `get_entity_ids` | `list[str] \| MISSING_VALUE` | The same entity IDs, always as a list. |
 | `A.get_context` | `get_context` | `HassContext` | The `HassContext` object (`id`, `parent_id`, `user_id`) from the event payload. |
 
 ### Service

@@ -164,11 +164,10 @@ Each job with a non-`parallel` mode tracks two live counters:
 - **Dropped** — ticks discarded by `queued` when the queue was at its
   cap.
 
-These counts appear in the job's detail view, inside the app's
-[Handlers tab](../../web-ui/debug-handler.md#drilling-into-handler-history),
-when non-zero, alongside the job's mode. They are live-only diagnostics
-— held in memory, reset to zero when the process restarts, never
-persisted to the database.
+The monitoring UI shows them as one count of skipped triggers for the
+[picked job](../../web-ui/debug-handler.md#reading-an-apps-page) on its app's
+page. They are live-only diagnostics, held in memory, reset to zero when the
+process restarts, and never persisted to the database.
 
 A non-zero suppressed count on a `single` job indicates ticks arrive
 faster than the job completes. If that represents lost work, consider
@@ -178,17 +177,16 @@ faster than the job completes. If that represents lost work, consider
 
 `restart` cancels the running invocation on every re-fire, so a busy
 `restart` job accumulates cancelled executions. Cancelled is a persisted
-execution status, not a live counter. The telemetry database records each
+execution status, not a live counter. Hassette's database records each
 one, and the monitoring UI surfaces a cancelled count separate from
 failures.
 
-A `restart` job working as designed shows a high cancelled count and a 100%
-success rate. Cancellation is the intended outcome, so it never counts
-against the success rate. The cancelled column appears on the
-[Handlers page](../../web-ui/debug-handler.md#using-the-handlers-page)
-(sidebar > Handlers) for both jobs and event handlers.
-
-![Cancelled column in the monitoring UI handlers and jobs table](../../../_static/web_ui_handlers_cancelled.png)
+A `restart` job working as designed shows many cancelled runs and no
+failures. Cancellation is the intended outcome, so it never counts as a
+failure. On the
+[app's page](../../web-ui/debug-handler.md#activity), the **Cancelled or
+skipped** filter under **Show** lists cancelled runs of both jobs and event
+handlers.
 
 ### Stall detection
 
@@ -206,12 +204,7 @@ such as `240s (80% of its 300s timeout)`.
 The per-job `timeout` still applies and ultimately releases the guard
 when it fires. The stall WARNING is an early signal and doesn't stop the job.
 
-### Mode in the monitoring UI
-
-The mode is persisted for each job. The monitoring UI shows it in the job's
-detail view, inside the app's
-[Handlers tab](../../web-ui/debug-handler.md#drilling-into-handler-history).
-It sits alongside the job's next run time and its suppressed and dropped counts.
+### Seeing a job's mode
 
 Run `hassette job` on a running instance to see each job's mode from
 the command line. The live suppressed and dropped counts are not in the

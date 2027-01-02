@@ -12,11 +12,11 @@ from unittest.mock import MagicMock
 
 import pytest
 from hassette_wire import QueryAuthor
-from playwright.sync_api import Locator, Page, ViewportSize, expect
+from playwright.sync_api import Page, ViewportSize
 from spa_build import FRONTEND_DIR, SPA_INDEX, build_spa_if_stale, spa_build_steps
 
 from hassette.schemas.query_constants import RECENT_LOGS_DEFAULT_LIMIT
-from hassette.types.types import ERROR_AND_ABOVE_LEVEL_NAMES
+from hassette.types.types import FRAMEWORK_APP_KEY, WARNING_AND_ABOVE_LEVEL_NAMES, is_framework_key
 from hassette.web.app import create_fastapi_app
 from tests.e2e.mock_fixtures import (
     MANUAL_JOB_ID,
@@ -27,6 +27,7 @@ from tests.e2e.mock_fixtures import (
     build_manifests,
     build_old_snapshot,
     build_scheduler_jobs,
+    build_timeline_runs,
     wire_app_health_summaries,
     wire_app_manifest_lookups,
     wire_config,
@@ -35,6 +36,7 @@ from tests.e2e.mock_fixtures import (
     wire_listener_telemetry,
     wire_owner_resolution,
     wire_scheduler_trigger,
+    wire_timeline,
 )
 from tests.support.log_factories import LogRecordEntry, RecordingLogCaptureHandler, make_recording_log_capture_handler
 from tests.support.uvicorn import start_uvicorn_server, stop_uvicorn_server
@@ -128,6 +130,7 @@ def build_mock_hassette(*, is_ready: bool = True, auth_enabled: bool = False) ->
     wire_scheduler_trigger(hassette, {MANUAL_JOB_ID: "send_notification"})
     wire_invocation_telemetry(hassette, build_executions())
     wire_app_health_summaries(hassette, build_app_health_summaries())
+    wire_timeline(hassette, build_timeline_runs(build_listener_telemetry(), build_job_telemetry()))
 
     # Owner resolution wiring.
     wire_owner_resolution(hassette)
@@ -138,7 +141,7 @@ def build_mock_hassette(*, is_ready: bool = True, auth_enabled: bool = False) ->
     # Wire realistic config stub so GET /config returns valid data.
     wire_config(hassette, auth_enabled=auth_enabled)
 
-    hassette.telemetry_query_service = hassette._telemetry_query_service
+    hassette.database_query_service = hassette._database_query_service
 
     return hassette
 
@@ -231,20 +234,21 @@ def ensure_spa_built():
 def make_log_records_from_buffer(handler: RecordingLogCaptureHandler):
     """Return an async function that serves log records from the capture handler buffer.
 
-    Replaces ``TelemetryQueryService.get_log_records`` in E2E tests so the seeded
+    Replaces ``DatabaseQueryService.get_log_records`` in E2E tests so the seeded
     LogCaptureHandler data is returned by the REST API (which queries the DB
     in production, but we don't run a real DB in E2E).
 
-    Filter semantics must match the SQL in ``TelemetryQueryService.get_log_records()``
+    Filter semantics must match the SQL in ``DatabaseQueryService.get_log_records()``
     (exact equality per column, not range-based).
     """
 
-    # Stands in for TelemetryQueryService.get_log_records, so its filter params must match the real
+    # Stands in for DatabaseQueryService.get_log_records, so its filter params must match the real
     # method's.
     async def _get_log_records(
         *,
         limit: int = RECENT_LOGS_DEFAULT_LIMIT,
         since: float | None = None,
+        until: float | None = None,
         app_key: str | None = None,
         level: str | None = None,
         execution_id: str | None = None,
@@ -258,14 +262,18 @@ def make_log_records_from_buffer(handler: RecordingLogCaptureHandler):
         result = [{**e.to_dict(), "id": e.seq} for e in entries]
         if since is not None:
             result = [r for r in result if r["timestamp"] >= since]
-        if app_key is not None:
+        if until is not None:
+            result = [r for r in result if r["timestamp"] <= until]
+        if app_key == FRAMEWORK_APP_KEY:
+            result = [r for r in result if r.get("app_key") is None or is_framework_key(r["app_key"])]
+        elif app_key is not None:
             result = [r for r in result if r.get("app_key") == app_key]
         if level is not None:
             result = [r for r in result if r.get("level") == level]
         if execution_id is not None:
             result = [r for r in result if r.get("execution_id") == execution_id]
         if author is None:  # the default view, as log_author_clause builds it in SQL
-            result = [r for r in result if r["author"] == "app" or r["level"] in ERROR_AND_ABOVE_LEVEL_NAMES]
+            result = [r for r in result if r["author"] == "app" or r["level"] in WARNING_AND_ABOVE_LEVEL_NAMES]
         elif author != "all":
             result = [r for r in result if r["author"] == author]
         if instance_name is not None:
@@ -276,10 +284,85 @@ def make_log_records_from_buffer(handler: RecordingLogCaptureHandler):
     return _get_log_records
 
 
+def make_log_page_from_buffer(handler: RecordingLogCaptureHandler):
+    """Return stand-ins for ``get_log_page`` and ``get_log_counts``, which the Logs list reads.
+
+    They cover the filters the e2e tests use: level, app, author and search, in one page.
+    """
+
+    def matching(app_key: str | None, search: str | None) -> list[dict]:
+        # The buffer's records all carry seq 0, so their position stands in for the database id.
+        rows = [{**e.to_dict(), "id": index, "handler": None} for index, e in enumerate(handler.captured, 1)]
+        if app_key is not None:
+            rows = [r for r in rows if r.get("app_key") == app_key]
+        if search:
+            rows = [r for r in rows if search.lower() in r["message"].lower()]
+        return rows
+
+    def newest_id() -> int:
+        return len(handler.captured)
+
+    async def _get_log_page(
+        *,
+        sort: str = "newest",
+        app_key: str | None = None,
+        levels: list[str] | None = None,
+        search: str | None = None,
+        author: QueryAuthor | None = None,
+        **_unused: object,
+    ) -> tuple[list[dict], str | None, int]:
+        rows = matching(app_key, search)
+        if levels:
+            rows = [r for r in rows if r["level"] in levels]
+        if author is None:
+            rows = [r for r in rows if r["author"] == "app" or r["level"] in WARNING_AND_ABOVE_LEVEL_NAMES]
+        elif author != "all":
+            rows = [r for r in rows if r["author"] == author]
+        rows.sort(key=lambda r: r["timestamp"], reverse=sort != "oldest")
+        return rows, None, newest_id()
+
+    async def _get_log_counts(
+        *,
+        app_key: str | None = None,
+        search: str | None = None,
+        after_id: int | None = None,
+        **_unused: object,
+    ) -> tuple[list[dict], int]:
+        groups: dict[tuple, dict] = {}
+        for row in matching(app_key, search):
+            if after_id is not None and row["id"] <= after_id:
+                continue
+            key = (row.get("app_key"), row["level"], row["author"])
+            group = groups.setdefault(
+                key,
+                {
+                    "app_key": key[0],
+                    "handler_method": None,
+                    "handler_kind": None,
+                    "level": key[1],
+                    "author": key[2],
+                    "count": 0,
+                    "latest_timestamp": row["timestamp"],
+                },
+            )
+            group["count"] += 1
+            group["latest_timestamp"] = max(group["latest_timestamp"], row["timestamp"])
+        return list(groups.values()), newest_id()
+
+    return _get_log_page, _get_log_counts
+
+
+def wire_log_queries(hassette, handler: RecordingLogCaptureHandler) -> None:
+    """Serve every log endpoint from the seeded capture buffer."""
+    telemetry = hassette.database_query_service
+    telemetry.get_log_records = make_log_records_from_buffer(handler)
+    telemetry.get_log_page, telemetry.get_log_counts = make_log_page_from_buffer(handler)
+
+
 @pytest.fixture(scope="session")
 def fastapi_app(mock_hassette, runtime_query_service, log_handler, ensure_spa_built):  # noqa: ARG001
     """Create the FastAPI app instance."""
-    mock_hassette.telemetry_query_service.get_log_records = make_log_records_from_buffer(log_handler)
+    wire_log_queries(mock_hassette, log_handler)
 
     # Wire log_handler as the capture_handler on the mock logging_service so
     # RuntimeQueryService.on_initialize() can reach it via hassette.logging_service.capture_handler.
@@ -291,7 +374,7 @@ def fastapi_app(mock_hassette, runtime_query_service, log_handler, ensure_spa_bu
 @pytest.fixture(scope="session")
 def fastapi_app_starting(mock_hassette_starting, runtime_query_service_starting, log_handler, ensure_spa_built):  # noqa: ARG001
     """Create the FastAPI app instance backed by the 'starting'-status mock Hassette."""
-    mock_hassette_starting.telemetry_query_service.get_log_records = make_log_records_from_buffer(log_handler)
+    wire_log_queries(mock_hassette_starting, log_handler)
     mock_hassette_starting.logging_service.capture_handler = log_handler
 
     return create_fastapi_app(mock_hassette_starting)
@@ -327,13 +410,13 @@ def base_url(live_server: str) -> str:
 def seed_time_preset_1h(page, origin_url: str) -> None:
     """Seed timePreset='1h' in localStorage for origin_url's origin.
 
-    The new UI uses useScopedApi which gates fetches on uptimeSeconds received
+    The UI uses useScopedQuery, which gates fetches on restartEpochSeconds, set
     from the WebSocket connected message. When ws='none' (the default test
-    server), the WS never connects and uptimeSeconds stays null, so the default
+    server), the WS never connects and restartEpochSeconds stays null, so the default
     preset "since-restart" permanently blocks all scoped API calls and app detail
     pages never finish loading.
 
-    Switching to the "1h" preset unblocks useScopedApi: resolveSince("1h", null)
+    Switching to the "1h" preset unblocks useScopedQuery: resolveSince("1h", null)
     returns Date.now()/1000 - 3600, which is a valid timestamp regardless of WS.
 
     localStorage is origin-scoped, so this must run once per distinct server
@@ -349,54 +432,9 @@ def seed_time_preset_1h(page, origin_url: str) -> None:
     page.evaluate("localStorage.setItem('hassette:timePreset', JSON.stringify('1h'));")
 
 
-def open_apps_page_with_running_group(page: Page, base_url: str) -> None:
-    """Load /apps at desktop width and open the sidebar's RUNNING status group.
-
-    The sidebar collapses the RUNNING group by default whenever other status groups
-    have apps (the seed data always has a FAILING app), so any test that interacts
-    with a running app in the sidebar must open the group first.
-    """
-    page.set_viewport_size(DESKTOP_VIEWPORT)
-    page.goto(base_url + "/apps")
-    page.wait_for_load_state("networkidle")
-    running_header = page.locator("[data-testid='group-header']", has_text="RUNNING")
-    expect(running_header).to_be_visible()
-    running_header.click()
-    page.wait_for_timeout(ANIMATION_SETTLE_MS)
-
-
-def click_mobile_drawer_backdrop(page: Page) -> None:
-    """Click the mobile drawer's backdrop at a point the open drawer doesn't cover.
-
-    At ``MOBILE_VIEWPORT`` the open drawer (``--sz-sidebar`` wide) covers the backdrop's
-    center, so Playwright's default center click is intercepted by the drawer whenever it
-    lands after the slide-in transition finishes.
-    """
-    page.locator("[data-testid='mobile-drawer-backdrop']").click(
-        position={"x": MOBILE_VIEWPORT["width"] - 10, "y": MOBILE_VIEWPORT["height"] // 2}
-    )
-
-
-def expand_app_instances(page: Page, app_key: str) -> Locator:
-    """Expand a multi-instance app in the sidebar and return its visible instance list.
-
-    The app's status group must already be open (see ``open_apps_page_with_running_group``).
-
-    Args:
-        page: The Playwright page, already on /apps with the app's status group open.
-        app_key: The app's key, used to scope the expand button and instance list locators.
-
-    Returns:
-        The app's ``instance-list`` locator, scoped to this app's sidebar entry and
-        asserted visible.
-    """
-    expand_btn = page.locator(f"[data-testid='app-expand-{app_key}']")
-    expect(expand_btn).to_be_visible()
-    expand_btn.click()
-    page.wait_for_timeout(ANIMATION_SETTLE_MS)
-    instance_list = page.locator(f"[data-testid='app-entry-{app_key}'] [data-testid='instance-list']")
-    expect(instance_list).to_be_visible()
-    return instance_list
+def click_outside_menu(page: Page) -> None:
+    """Click below the phone's open menu, which covers only the top of the page."""
+    page.mouse.click(MOBILE_VIEWPORT["width"] - 10, MOBILE_VIEWPORT["height"] - 10)
 
 
 @pytest.fixture(autouse=True)
@@ -404,7 +442,7 @@ def set_time_preset_to_1h(request: pytest.FixtureRequest, page, base_url: str) -
     """Force timePreset='1h' in localStorage before every test page load.
 
     Tests that use live_server_ws explicitly exercise the WS path and must NOT
-    have the preset forced — they receive uptimeSeconds from the real WS
+    have the preset forced — they get restartEpochSeconds from the real WS
     connected message and test the "since-restart" gate.
 
     Tests marked ``own_server`` serve their own app on another origin, so seeding the shared
@@ -423,13 +461,13 @@ def set_time_preset_to_1h(request: pytest.FixtureRequest, page, base_url: str) -
 #  live_server (session-scoped, ws='none') — used by almost all E2E tests.
 #    WebSocket is disabled to avoid the websockets.legacy DeprecationWarning
 #    that becomes a hard error under pytest's filterwarnings=["error"].
-#    The _default_scope_all autouse fixture forces sessionScope='all' so
-#    telemetry loads without a WS-provided sessionId.
+#    The set_time_preset_to_1h autouse fixture picks a fixed window so
+#    telemetry loads without a WS-provided restart time.
 #
 #  live_server_ws (function-scoped, ws='websockets-sansio') — used only by
-#    tests that need to exercise the WebSocket session path (scope='current'
-#    + session ID). websockets-sansio avoids the legacy DeprecationWarning.
-#    Tests using this fixture receive the session_id from the real WS
+#    tests that need to exercise the WebSocket path, including the
+#    since-restart window. websockets-sansio avoids the legacy DeprecationWarning.
+#    Tests using this fixture get the server's uptime from the real WS
 #    connected message — nothing is mocked.
 
 

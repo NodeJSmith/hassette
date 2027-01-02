@@ -24,7 +24,7 @@ class TestPublicPrivateAliases:
         assert h.scheduler_service is h._scheduler_service
         assert h.runtime_query_service is h._runtime_query_service
         assert h.database_service is h._database_service
-        assert h.telemetry_query_service is h._telemetry_query_service
+        assert h.database_query_service is h._database_query_service
 
 
 class TestRootFields:
@@ -34,17 +34,13 @@ class TestRootFields:
         assert h.fatal_shutdown_reason is None
         assert isinstance(h.loop_thread_id, int)
         assert h.children == []
-        assert h.get_drop_counters() == (0, 0, 0)
-        assert h.get_log_queue_drops() == 0
-        assert h.get_db_write_queue_drops() == 0
+        assert not any(h.pipeline_counters.snapshot().values())
         assert h.is_log_persistence_active() is True
 
 
 class TestConfig:
     def test_config_attributes_follow_arguments(self):
         h = create_hassette_stub(
-            run_web_api=False,
-            run_web_ui=False,
             cors_origins=("http://a",),
             auth_enabled=True,
             log_level="DEBUG",
@@ -54,8 +50,6 @@ class TestConfig:
         cfg = h.config
         assert cfg.dev_mode is False
         assert cfg.allow_reload_in_prod is True
-        assert cfg.web_api.run is False
-        assert cfg.web_api.run_ui is False
         assert cfg.web_api.port == DEFAULT_WEB_API_PORT
         assert cfg.web_api.cors_origins == ("http://a",)
         assert cfg.web_api.auth_enabled is True
@@ -109,9 +103,6 @@ class TestWebsocketAndBootstrap:
         assert ws.is_connected is False
         assert ws.has_ever_connected is False
         assert ws.get_connected_generation() is None
-        assert await ws.wait_connected() is False
-        assert await ws.wait_connected_generation() is None
-        assert not ws._connected_event.is_set()
         assert not ws._send_ready_event.is_set()
 
     async def test_bootstrap_defaults_to_state_capability(self):
@@ -152,10 +143,10 @@ class TestBusSchedulerDatabase:
 
     async def test_scheduler_jobs_override(self):
         jobs = [object()]
-        assert await create_hassette_stub(scheduler_jobs=jobs).scheduler_service.get_all_jobs() == jobs
+        assert create_hassette_stub(scheduler_jobs=jobs).scheduler_service.get_all_jobs() == jobs
 
     async def test_database_submit_returns_empty(self):
         assert await create_hassette_stub().database_service.submit() == []
 
     async def test_scheduler_jobs_default_empty(self):
-        assert await create_hassette_stub().scheduler_service.get_all_jobs() == []
+        assert create_hassette_stub().scheduler_service.get_all_jobs() == []

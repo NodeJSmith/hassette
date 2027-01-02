@@ -42,12 +42,12 @@ STATES_PATH = Path(states.__file__).parent
 def _iter_included_models(all_models: dict[str, type[states.BaseState]]) -> Iterator[type[states.BaseState]]:
     """Yield the models under test, already cast and filtered.
 
-    ``EXCLUDE_CLASSES`` doesn't work so well with importlib — the classes reimported via
-    ``inspect.getmembers`` don't always compare equal by identity to the ones in the list, so the
-    string check on ``"base.BaseState"`` catches what identity comparison misses.
+    Pydantic adds every parametrized base a module subclasses, like ``BaseState[bool | None]``, to a module's
+    globals, so ``inspect.getmembers`` finds those too. Which module it is depends on the pydantic version, so
+    the check uses the class name.
     """
     for model_cls in all_models.values():
-        if model_cls in EXCLUDE_CLASSES or "base.BaseState" in str(model_cls):
+        if model_cls in EXCLUDE_CLASSES or model_cls.__name__.startswith("BaseState["):
             continue
         yield model_cls
 

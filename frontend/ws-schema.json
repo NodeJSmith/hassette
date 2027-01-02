@@ -180,12 +180,55 @@
       "title": "AppsChangedWsMessage",
       "type": "object"
     },
+    "ConfigReadData": {
+      "description": "Payload for a config re-read, sent whether it was applied or rejected.\n\nCarries no fields: it is a signal to refetch what is shown about the config, including\n``SystemStatusResponse.config_reload_error``.",
+      "properties": {},
+      "title": "ConfigReadData",
+      "type": "object"
+    },
+    "ConfigReadWsMessage": {
+      "description": "Envelope for ``ConfigReadData``.",
+      "properties": {
+        "type": {
+          "const": "config_read",
+          "title": "Type",
+          "type": "string"
+        },
+        "data": {
+          "$ref": "#/$defs/ConfigReadData"
+        },
+        "timestamp": {
+          "title": "Timestamp",
+          "type": "number"
+        }
+      },
+      "required": [
+        "type",
+        "data",
+        "timestamp"
+      ],
+      "title": "ConfigReadWsMessage",
+      "type": "object"
+    },
     "ConnectedData": {
       "description": "Server state sent once, as the first message after a WebSocket connection opens.\n\n``version`` is the server's hassette version; a client can compare it with its own to detect an upgrade.",
       "properties": {
         "uptime_seconds": {
           "title": "Uptime Seconds",
           "type": "number"
+        },
+        "started_at": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "When Hassette last started (Unix epoch seconds), equal to the restart's time in the recorded history.\n\n``None`` before that's recorded, and from a server released before this field existed.",
+          "title": "Started At"
         },
         "entity_count": {
           "title": "Entity Count",
@@ -783,6 +826,7 @@
     "mapping": {
       "app_status_changed": "#/$defs/AppStatusChangedWsMessage",
       "apps_changed": "#/$defs/AppsChangedWsMessage",
+      "config_read": "#/$defs/ConfigReadWsMessage",
       "connected": "#/$defs/ConnectedWsMessage",
       "connectivity": "#/$defs/ConnectivityWsMessage",
       "entity_state_changed": "#/$defs/EntityStateChangedWsMessage",
@@ -816,6 +860,9 @@
     },
     {
       "$ref": "#/$defs/EntityStateChangedWsMessage"
+    },
+    {
+      "$ref": "#/$defs/ConfigReadWsMessage"
     }
   ]
 }

@@ -3,11 +3,11 @@
 import pytest
 from fake_server import HEALTH_BODY, FakeServer
 from hassette_client import (
+    DatabaseUnavailableError,
     HassetteClient,
     ResponseValidationError,
     ServerError,
     ServiceUnavailableError,
-    TelemetryUnavailableError,
     UnexpectedResponseError,
     parse_response,
 )
@@ -121,9 +121,9 @@ async def test_probe_503_without_content_type_parses_as_the_status_model(
 
 
 async def test_probe_503_problem_raises_by_its_code(client: HassetteClient, server: FakeServer) -> None:
-    server.respond_problem(503, "telemetry_unavailable")
+    server.respond_problem(503, "database_unavailable")
 
-    with pytest.raises(TelemetryUnavailableError):
+    with pytest.raises(DatabaseUnavailableError):
         await client.get_telemetry_status()
 
 
@@ -135,9 +135,9 @@ async def test_probe_non_503_error_still_raises(client: HassetteClient, server: 
 
 
 async def test_data_route_503_raises_even_with_a_parseable_body(client: HassetteClient, server: FakeServer) -> None:
-    server.respond_problem(503, "telemetry_unavailable", detail="database is locked")
+    server.respond_problem(503, "database_unavailable", detail="database is locked")
 
-    with pytest.raises(TelemetryUnavailableError) as exc_info:
+    with pytest.raises(DatabaseUnavailableError) as exc_info:
         await client.get_app_grid()
 
     assert exc_info.value.detail == "database is locked"

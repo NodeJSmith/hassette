@@ -11,12 +11,14 @@ several kinds can only get ids in time order once all of them are known.
 
 from dataclasses import dataclass
 
-from hassette.core.database.telemetry.lifecycle_rows import (
+from hassette_wire import TimelineBlockStatus
+
+from hassette.core.database.queries.lifecycle_rows import (
     AppDetails,
     BlockDetails,
-    BlockStatus,
     ConnectionDetails,
     LifecycleDetails,
+    ServiceDetails,
     serialize_details,
 )
 from hassette.types.enums import BlockReason, ConnectionState, ResourceStatus
@@ -159,7 +161,27 @@ def app_lifecycle_steps(
     ]
 
 
-def block_change_step(*, app_key: str, to_status: BlockStatus, at_offset: float) -> LifecycleStep:
+def service_failure_steps(*, service: str, at_offset: float, down_seconds: float) -> list[LifecycleStep]:
+    """Build one framework service failing and running again ``down_seconds`` later."""
+    return [
+        LifecycleStep(
+            at=ts(at_offset),
+            kind="service",
+            from_status=ResourceStatus.RUNNING,
+            to_status=ResourceStatus.FAILED,
+            details=ServiceDetails(service=service, exception_type="OSError", error="disk I/O error"),
+        ),
+        LifecycleStep(
+            at=ts(at_offset + down_seconds),
+            kind="service",
+            from_status=ResourceStatus.STARTING,
+            to_status=ResourceStatus.RUNNING,
+            details=ServiceDetails(service=service),
+        ),
+    ]
+
+
+def block_change_step(*, app_key: str, to_status: TimelineBlockStatus, at_offset: float) -> LifecycleStep:
     """Build one block step for an app excluded by ``run --app``."""
     return LifecycleStep(
         at=ts(at_offset),

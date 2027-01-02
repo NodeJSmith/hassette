@@ -85,19 +85,16 @@ def _spawn_hassette(tmp_path: Path, ha_url: str) -> tuple[subprocess.Popen[str],
     return proc, f"http://127.0.0.1:{port}"
 
 
-def _drain_stdout(
-    proc: subprocess.Popen[str], marker: str, marker_seen: threading.Event, lines: list[str] | None = None
-) -> None:
+def _drain_stdout(proc: subprocess.Popen[str], marker: str, marker_seen: threading.Event, lines: list[str]) -> None:
     """Continuously read the subprocess's stdout so it never blocks on a full pipe buffer.
 
     Sets ``marker_seen`` the first time a line containing ``marker`` appears, and appends every line to
-    ``lines`` when given. Runs until the subprocess closes stdout (i.e. exits) so later output (shutdown
+    ``lines``. Runs until the subprocess closes stdout (i.e. exits) so later output (shutdown
     logs, the force-exit warning) never backs up behind an unread pipe.
     """
     assert proc.stdout is not None
     for line in proc.stdout:
-        if lines is not None:
-            lines.append(line)
+        lines.append(line)
         if marker in line:
             marker_seen.set()
 
@@ -189,7 +186,8 @@ def test_second_sigint_forces_exit_during_stalled_shutdown(ha_container: str, tm
 
     proc, base_url = _spawn_hassette(tmp_path, ha_container)
     marker_seen = threading.Event()
-    reader = threading.Thread(target=_drain_stdout, args=(proc, STALL_MARKER, marker_seen), daemon=True)
+    lines: list[str] = []
+    reader = threading.Thread(target=_drain_stdout, args=(proc, STALL_MARKER, marker_seen, lines), daemon=True)
     reader.start()
     try:
         _wait_ready(base_url, timeout=READY_TIMEOUT)
@@ -198,7 +196,10 @@ def test_second_sigint_forces_exit_during_stalled_shutdown(ha_container: str, tm
         # on_shutdown and blocks there.
         proc.send_signal(signal.SIGINT)
         if not marker_seen.wait(timeout=READY_TIMEOUT):
-            pytest.fail(f"StallingShutdownApp.on_shutdown never started stalling within {READY_TIMEOUT}s")
+            pytest.fail(
+                f"StallingShutdownApp.on_shutdown never started stalling within {READY_TIMEOUT}s "
+                f"(exit code: {proc.poll()}). Hassette's output:\n{''.join(lines)}"
+            )
 
         # Second SIGINT: shutdown_event is already set and the loop thread is confirmed stuck
         # inside the blocking sleep — this is exactly the case loop.add_signal_handler() could

@@ -1,14 +1,13 @@
-"""Integration tests for TelemetryQueryService's 3 UNION methods.
+"""Integration tests for DatabaseQueryService's cross-kind activity queries.
 
-Covers ``get_app_recent_activity``, ``get_per_app_activity_buckets``, and
-``get_per_app_last_errors`` — all three build their SQL via the shared
-``handler_job_union_arms`` helper (see ``core/database/telemetry/helpers.py``).
+Covers ``get_app_recent_activity`` and ``get_per_app_activity_buckets``, which build their SQL via the shared
+``handler_job_union_arms`` helper (see ``core/database/queries/helpers.py``), and ``get_per_app_last_errors``.
 """
 
 import pytest
-from hassette_wire import ActivityFeedEntry
+from hassette_wire import ActivityFeedEntry, LastError, LastErrorResult
 
-from hassette.core.database.telemetry.query_service import TelemetryQueryService
+from hassette.core.database.queries.query_service import DatabaseQueryService
 
 from .helpers import (
     BASE_TS,
@@ -25,8 +24,15 @@ from .helpers import (
 )
 
 
+def error_of(results: dict[str, LastErrorResult], app_key: str) -> LastError:
+    """The last error reported for ``app_key``, asserting there is one."""
+    error = results[app_key].error
+    assert error is not None
+    return error
+
+
 class TestGetAppRecentActivity:
-    async def test_merged_sorted_by_timestamp_desc(self, query_service: TelemetryQueryService, db: DbFixture) -> None:
+    async def test_merged_sorted_by_timestamp_desc(self, query_service: DatabaseQueryService, db: DbFixture) -> None:
         """Handler invocations and job executions are merged and sorted by timestamp DESC."""
         db_svc, session_id = db
 
@@ -49,7 +55,7 @@ class TestGetAppRecentActivity:
         assert results[1].timestamp == pytest.approx(base_ts + 20.0)
         assert results[2].timestamp == pytest.approx(base_ts + 10.0)
 
-    async def test_kind_field_correct(self, query_service: TelemetryQueryService, db: DbFixture) -> None:
+    async def test_kind_field_correct(self, query_service: DatabaseQueryService, db: DbFixture) -> None:
         """Handler invocations have kind='handler', job executions have kind='job'."""
         db_svc, session_id = db
 
@@ -67,7 +73,7 @@ class TestGetAppRecentActivity:
         assert results[1].kind == "job"
         assert results[1].handler_id == job_id
 
-    async def test_limit_is_respected(self, query_service: TelemetryQueryService, db: DbFixture) -> None:
+    async def test_limit_is_respected(self, query_service: DatabaseQueryService, db: DbFixture) -> None:
         """Limit parameter caps the number of returned entries."""
         db_svc, session_id = db
 
@@ -87,7 +93,7 @@ class TestGetAppRecentActivity:
         assert results[1].timestamp == pytest.approx(base_ts + 8.0)
         assert results[2].timestamp == pytest.approx(base_ts + 7.0)
 
-    async def test_since_filters_old_entries(self, query_service: TelemetryQueryService, db: DbFixture) -> None:
+    async def test_since_filters_old_entries(self, query_service: DatabaseQueryService, db: DbFixture) -> None:
         """Since parameter excludes entries older than the threshold."""
         db_svc, session_id = db
 
@@ -109,7 +115,7 @@ class TestGetAppRecentActivity:
         assert len(results) == 2
         assert all(r.timestamp >= since_ts for r in results)
 
-    async def test_source_tier_filtering(self, query_service: TelemetryQueryService, db: DbFixture) -> None:
+    async def test_source_tier_filtering(self, query_service: DatabaseQueryService, db: DbFixture) -> None:
         """source_tier='framework' returns only framework-tier entries, not app-tier."""
         db_svc, session_id = db
 
@@ -133,7 +139,7 @@ class TestGetAppRecentActivity:
         assert len(results) == 1
         assert results[0].handler_name == "on_fw"
 
-    async def test_instance_name_scoping(self, query_service: TelemetryQueryService, db: DbFixture) -> None:
+    async def test_instance_name_scoping(self, query_service: DatabaseQueryService, db: DbFixture) -> None:
         """instance_name filters to entries for that instance only."""
         db_svc, session_id = db
 
@@ -153,7 +159,7 @@ class TestGetAppRecentActivity:
         assert len(results) == 1
         assert results[0].timestamp == pytest.approx(base_ts + 10.0)
 
-    async def test_empty_app_returns_empty_list(self, query_service: TelemetryQueryService, db: DbFixture) -> None:
+    async def test_empty_app_returns_empty_list(self, query_service: DatabaseQueryService, db: DbFixture) -> None:
         """App with no invocations or executions returns an empty list."""
         db_svc, _session_id = db
         await insert_listener(db_svc, app_key="test_app", handler_method="on_event")
@@ -162,7 +168,7 @@ class TestGetAppRecentActivity:
 
         assert results == []
 
-    async def test_isolates_to_app_key(self, query_service: TelemetryQueryService, db: DbFixture) -> None:
+    async def test_isolates_to_app_key(self, query_service: DatabaseQueryService, db: DbFixture) -> None:
         """Results are scoped to the requested app_key only."""
         db_svc, session_id = db
 
@@ -177,7 +183,7 @@ class TestGetAppRecentActivity:
         assert len(results) == 1
         assert results[0].app_key == "app_a"
 
-    async def test_row_id_uniqueness_and_prefixes(self, query_service: TelemetryQueryService, db: DbFixture) -> None:
+    async def test_row_id_uniqueness_and_prefixes(self, query_service: DatabaseQueryService, db: DbFixture) -> None:
         """row_id values are unique across all rows and use the correct kind prefix."""
         db_svc, session_id = db
 
@@ -216,7 +222,7 @@ class TestGetAppRecentActivity:
 
 
 class TestGetPerAppActivityBuckets:
-    async def test_basic_bucketed_ok_err_counts(self, query_service: TelemetryQueryService, db: DbFixture) -> None:
+    async def test_basic_bucketed_ok_err_counts(self, query_service: DatabaseQueryService, db: DbFixture) -> None:
         """Executions across 2 apps are bucketed into (ok, err) counts per app_key."""
         db_svc, session_id = db
 
@@ -257,7 +263,7 @@ class TestGetPerAppActivityBuckets:
                 assert result["app_b"][idx] == (0, 0)
 
     async def test_empty_time_range_returns_empty_dict(
-        self, query_service: TelemetryQueryService, db: DbFixture
+        self, query_service: DatabaseQueryService, db: DbFixture
     ) -> None:
         """Now <= since short-circuits to an empty dict without querying."""
         db_svc, session_id = db
@@ -270,7 +276,7 @@ class TestGetPerAppActivityBuckets:
         result = await query_service.get_per_app_activity_buckets(since=BASE_TS + 50.0, now=BASE_TS)
         assert result == {}
 
-    async def test_single_bucket_covers_entire_range(self, query_service: TelemetryQueryService, db: DbFixture) -> None:
+    async def test_single_bucket_covers_entire_range(self, query_service: DatabaseQueryService, db: DbFixture) -> None:
         """num_buckets=1 aggregates the whole [since, now) window into one (ok, err) tuple."""
         db_svc, session_id = db
 
@@ -287,7 +293,7 @@ class TestGetPerAppActivityBuckets:
 
         assert result["app_a"] == [(2, 1)]
 
-    async def test_cross_app_isolation(self, query_service: TelemetryQueryService, db: DbFixture) -> None:
+    async def test_cross_app_isolation(self, query_service: DatabaseQueryService, db: DbFixture) -> None:
         """One app's errors do not leak into another app's buckets."""
         db_svc, session_id = db
 
@@ -305,9 +311,7 @@ class TestGetPerAppActivityBuckets:
         assert result["app_a"] == [(0, 1)]
         assert result["app_b"] == [(1, 0)]
 
-    async def test_source_tier_app_excludes_framework(
-        self, query_service: TelemetryQueryService, db: DbFixture
-    ) -> None:
+    async def test_source_tier_app_excludes_framework(self, query_service: DatabaseQueryService, db: DbFixture) -> None:
         """source_tier='app' (the default) excludes framework-tier executions."""
         db_svc, session_id = db
 
@@ -334,7 +338,7 @@ class TestGetPerAppActivityBuckets:
 
 
 class TestGetPerAppLastErrors:
-    async def test_returns_most_recent_error_per_app(self, query_service: TelemetryQueryService, db: DbFixture) -> None:
+    async def test_returns_most_recent_error_per_app(self, query_service: DatabaseQueryService, db: DbFixture) -> None:
         """Multiple errors per app resolve to the one with the latest timestamp."""
         db_svc, session_id = db
 
@@ -347,15 +351,15 @@ class TestGetPerAppLastErrors:
 
         result = await query_service.get_per_app_last_errors()
 
-        assert result["app_a"].error_message == "second"
-        assert result["app_a"].error_type == "RuntimeError"
-        assert result["app_a"].timestamp == pytest.approx(base_ts + 20.0)
+        assert error_of(result, "app_a").error_message == "second"
+        assert error_of(result, "app_a").error_type == "RuntimeError"
+        assert error_of(result, "app_a").ts == pytest.approx(base_ts + 20.0)
 
-        assert result["app_b"].error_message == "b_error"
-        assert result["app_b"].timestamp == pytest.approx(base_ts + 15.0)
+        assert error_of(result, "app_b").error_message == "b_error"
+        assert error_of(result, "app_b").ts == pytest.approx(base_ts + 15.0)
 
     async def test_since_window_filtering_excludes_apps_with_no_recent_errors(
-        self, query_service: TelemetryQueryService, db: DbFixture
+        self, query_service: DatabaseQueryService, db: DbFixture
     ) -> None:
         """An app whose only error predates the since threshold is excluded entirely."""
         db_svc, session_id = db
@@ -369,10 +373,10 @@ class TestGetPerAppLastErrors:
         result = await query_service.get_per_app_last_errors(since=base_ts + 15.0)
 
         assert "app_a" not in result
-        assert result["app_b"].error_message == "in_window"
+        assert error_of(result, "app_b").error_message == "in_window"
 
     async def test_source_tier_app_excludes_framework_errors(
-        self, query_service: TelemetryQueryService, db: DbFixture
+        self, query_service: DatabaseQueryService, db: DbFixture
     ) -> None:
         """source_tier='app' (the default) ignores later framework-tier errors."""
         db_svc, session_id = db
@@ -388,10 +392,10 @@ class TestGetPerAppLastErrors:
 
         result = await query_service.get_per_app_last_errors(source_tier="app")
 
-        assert result["test_app"].error_message == "app_err"
+        assert error_of(result, "test_app").error_message == "app_err"
 
     async def test_apps_with_only_successful_executions_are_excluded(
-        self, query_service: TelemetryQueryService, db: DbFixture
+        self, query_service: DatabaseQueryService, db: DbFixture
     ) -> None:
         """An app with no errors at all does not appear in the result."""
         db_svc, session_id = db

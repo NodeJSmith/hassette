@@ -14,18 +14,17 @@ import pytest
 from pydantic import BaseModel, ValidationError
 from pydantic_settings import BaseSettings
 
+from hassette.config.database_models import DatabaseConfig
 from hassette.config.models import (
     DEFAULT_WEB_API_PORT,
     AppsConfig,
-    CliConfig,
-    DatabaseConfig,
     FileWatcherConfig,
     LifecycleConfig,
     LoggingConfig,
     SchedulerConfig,
-    WebApiConfig,
     WebSocketConfig,
 )
+from hassette.config.web_models import CliConfig, WebApiConfig
 
 
 @pytest.mark.parametrize(
@@ -69,7 +68,7 @@ class TestDatabaseConfig:
         assert cfg.max_size_mb == 500
         assert cfg.migration_timeout_seconds == 120
         assert cfg.write_queue_max == 2000
-        assert cfg.telemetry_write_queue_max == 1000
+        assert cfg.execution_queue_max == 1000
         assert cfg.heartbeat_interval_seconds == 30
         assert cfg.retention_interval_seconds == 3600
         assert cfg.size_failsafe_interval_seconds == 3600
@@ -182,9 +181,6 @@ class TestWebApiConfig:
     def test_defaults(self):
         """WebApiConfig constructs with all defaults."""
         cfg = WebApiConfig()
-        assert cfg.run is True
-        assert cfg.run_ui is True
-        assert cfg.ui_hot_reload is False
         assert cfg.host == "0.0.0.0"
         assert cfg.port == DEFAULT_WEB_API_PORT
         assert cfg.cors_origins == ("http://localhost:3000", "http://localhost:5173")
@@ -301,5 +297,4 @@ class TestCliConfig:
         cfg = CliConfig()
         assert cfg.server_url is None
         assert cfg.verify_ssl is True
-        assert cfg.token_file is None
         assert cfg.auth_token is None

@@ -14,9 +14,7 @@ from hassette_wire import AppStatus, ResourceStatus
 from whenever import ZonedDateTime
 
 from hassette.core.app_lifecycle.registry import StatusChange
-from hassette.core.database.service import DatabaseService
-from hassette.core.database.session_manager import SessionManager
-from hassette.core.database.telemetry.lifecycle_rows import (
+from hassette.core.database.queries.lifecycle_rows import (
     AppDetails,
     ConnectionDetails,
     LifecycleChange,
@@ -25,8 +23,10 @@ from hassette.core.database.telemetry.lifecycle_rows import (
     record_block_change,
     record_connection_change,
 )
-from hassette.core.pipeline_counters import PipelineCounter
+from hassette.core.database.service import DatabaseService
+from hassette.core.database.session_manager import SessionManager
 from hassette.exceptions import ResourceFailedError
+from hassette.pipeline_counters import PipelineCounter
 from hassette.schemas.app_snapshots import NeedsRestartInfo
 from hassette.types.enums import BlockReason, ConnectionState
 from tests.support.registration_rows import drain_db_writes

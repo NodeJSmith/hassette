@@ -71,11 +71,11 @@ The add-on has 60 seconds to stop, which covers Hassette's 45-second shutdown. R
 
 ## Backups
 
-Hassette keeps what it must not lose in small databases: `hassette-state.db`, and one store file for each app instance's `self.store`. A plain file copy of a database can catch a write halfway, so the add-on makes a safe copy of each, a snapshot, first.
+Hassette keeps what it must not lose in small databases: `hassette-state.db`, `hassette-auth.db`, and one store file for each app instance's `self.store`. A plain file copy of a database can catch a write halfway, so the add-on makes a safe copy of each, a snapshot, first.
 
-Backups run while Hassette keeps running. Before each backup, the add-on writes a consistent snapshot beside each of these files (`hassette-state.snapshot.db`, and `store.snapshot.db` in each app's store folder). The add-on log shows `Wrote the backup snapshots:` followed by one line per file. The backup stores the snapshots in place of the live files. Restoring the backup brings this state back to the moment of the snapshots.
+Backups run while Hassette keeps running. Before each backup, the add-on writes a consistent snapshot beside each of these files (`hassette-state.snapshot.db`, `hassette-auth.snapshot.db`, and `store.snapshot.db` in each app's store folder). The add-on log shows `Wrote the backup snapshots:` followed by one line per file. The backup stores the snapshots in place of the live files. Restoring the backup brings this state back to the moment of the snapshots, including the password and API tokens from then.
 
-Telemetry history (`hassette.db`, the run history the web UI shows) is left out of backups. It rebuilds as Hassette runs, so a restored add-on starts with empty history.
+History is left out of backups: `hassette.db`, which holds the runs and logs the web UI shows, and `hassette.db.set-aside`, an [earlier copy Hassette couldn't use](../../core-concepts/database.md#set-aside). The history rebuilds as Hassette runs, so a restored add-on starts with an empty one.
 
 After a restore, the live files are missing and their snapshots are present. At start, the add-on copies each snapshot into place and logs one line per file:
 
@@ -87,7 +87,7 @@ On every other start each line ends in `live file kept`, or in `no snapshot` whe
 
 Take backups while the add-on is running. Supervisor runs no pre-backup step for a stopped add-on, so its backup holds the snapshots from the last backup taken while it ran. An add-on that has never been backed up while running has no snapshots, and its backup holds none of this state.
 
-The backup includes the config folder: your apps, `hassette.toml`, the web API token and the snapshots in `data/`. It leaves out the package cache, which refills on the next start.
+The backup includes the config folder: your apps, `hassette.toml` and the snapshots in `data/`. It leaves out the package cache, which refills on the next start.
 
 ### When the snapshot fails
 
@@ -135,24 +135,20 @@ If the log has no banner, look for the line `project install: skipped`. A `pypro
 The card needs three things: the Hassette integration installed, Hassette serving, and a successful announce. Check the log for one of these lines:
 
 ```text
-Announced hassette to Home Assistant; the hassette integration can now be set up from its Discovered card
+[web.auth.addon] Announced hassette to Home Assistant; the hassette integration can now be set up from its Discovered card
 ```
 
 ```text
-WARNING: couldn't announce hassette to Home Assistant through Supervisor discovery: <reason>
+[web.auth.addon] Couldn't announce hassette to Home Assistant through Supervisor: <reason>
 ```
 
-```text
-WARNING: couldn't announce hassette to Home Assistant (reading /config/.web_api_token failed): <reason>
-```
-
-- **No announce line at all.** The add-on announces only after Hassette serves. If Hassette is still installing dependencies or stuck, the announce waits. Fix the start first.
-- **A WARNING line.** The reason follows the colon. The add-on keeps running. Restart it to announce again, since every start announces.
+- **No announce line at all.** The add-on announces only after Hassette serves. If Hassette is still installing dependencies or stuck, the announce waits. Fix the start first. If the log has an ERROR about `hassette-auth.db`, see [Account File Refused](../../troubleshooting.md#account-file-refused).
+- **A line saying it couldn't announce.** The reason follows the colon. The add-on keeps running. Restart it to announce again, since every start announces.
 - **The announce line is there, but no card.** Install the integration, as in [Step 1 of Control Apps from Home Assistant](../home-assistant-integration.md#step-1-install-the-integration). If you installed it through HACS, restart Home Assistant. Then check **Settings → Devices & services**.
 
-### The integration stops working after rotating the token
+### The integration asks for a new token {#the-integration-stops-working-after-rotating-the-token}
 
-An integration paired through the Discovered card fixes itself. The next time a request fails, it reads the new token from the add-on. An integration you added by hand doesn't. Open it in **Settings → Devices & services**, choose **Reconfigure**, and paste the new token. See [Web API Token](configuration.md#web-api-token) for where to find it.
+Hassette no longer accepts the token the integration has, because it was revoked. An integration paired through the Discovered card picks up a replaced token by itself. An integration you added by hand doesn't. [Create a new token](../../web-ui/sign-in.md#api-tokens), then open the integration in **Settings → Devices & services**, choose **Reconfigure**, and paste it.
 
 ### The add-on stays stopped
 

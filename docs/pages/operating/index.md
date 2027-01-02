@@ -34,7 +34,7 @@ The slower pace stays under fail2ban's default ban threshold. Once the cause is 
 
 When Home Assistant rejects the token, Hassette retries 3 times, 60 seconds apart, then stops connecting and stays up. The retries cover an HA host whose clock is still behind after a reboot, which makes HA reject a valid token briefly. Hassette restarting alongside HA gets the same retries.
 
-While stopped, the Diagnostics page shows the WebSocket service with the reason "Home Assistant rejected the access token", and the log has one CRITICAL line. The service itself stays running and ready. Only its reason changes. Each rejection adds a "Login attempt failed" notification in Home Assistant, up to 4 in total. Create a new long-lived token, update `HASSETTE__TOKEN` (see [Authentication](../core-concepts/configuration/index.md#authentication)), and restart the Hassette process or container.
+While stopped, the Diagnostics page shows Home Assistant as not connected, with the reason "Home Assistant rejected the access token", and the log has one CRITICAL line. The service itself stays running and ready. Only its reason changes. Each rejection adds a "Login attempt failed" notification in Home Assistant, up to 4 in total. Create a new long-lived token, update `HASSETTE__TOKEN` (see [Authentication](../core-concepts/configuration/index.md#authentication)), and restart the Hassette process or container.
 
 ### Waiting for Home Assistant to finish starting
 
@@ -44,7 +44,7 @@ A freshly restarted HA accepts connections before its integrations finish loadin
 - Api calls that go over the WebSocket raise [`CommandNotSentError`][hassette.exceptions.CommandNotSentError], the same as during an outage.
 - When Hassette itself is starting up, apps don't initialize yet. They start against a fully loaded HA.
 
-HA reaches `RUNNING` within seconds of accepting connections. The Diagnostics page shows the wait as the WebSocket service's reason, "Home Assistant core state is STARTING, waiting for RUNNING". The service itself stays ready.
+HA reaches `RUNNING` within seconds of accepting connections. The Diagnostics page shows the wait under Home Assistant, as "Home Assistant core state is STARTING, waiting for RUNNING". The service itself stays ready.
 
 The `homeassistant_started` event marks an actual HA restart. Hassette delivers it only when it observes HA starting, either while waiting for `RUNNING` or while already connected. A connection that finds HA already `RUNNING` sees no such event, which is always the case under the add-on. `hassette.event.websocket_connected` fires on every reconnect, including ones where HA never restarted.
 
@@ -98,7 +98,7 @@ The bus delivers `hassette.event.websocket_disconnected` when the connection dro
 
 The disconnect handler sets a flag that the app's other handlers check before acting. The connect handler clears it and reconciles. It reads the current `binary_sensor.front_door` state and turns off `light.porch` if the door is closed. Events missed during the outage are not replayed, so the handler acts on current state instead of waiting for the next change.
 
-Running apps keep reading the last-known states (marked stale) through an outage. Each Api call that fails while HA is down records an error in the telemetry database, so a long outage leaves a trail of failed invocations in the Handlers tab.
+Running apps keep reading the last-known states (marked stale) through an outage. Each Api call that fails while HA is down records an error in Hassette's database, so a long outage leaves a trail of failed invocations on each app's page.
 
 !!! warning "`on_initialize` no longer reruns after an HA restart"
     `on_initialize` runs once per Hassette process, and Hassette stays up through an HA restart. Work that HA forgets on restart belongs in a `hassette.event.websocket_connected` handler like the one above. One example is an entity an app creates with `set_state`. That handler runs on every reconnect. Earlier releases exited on an HA restart, so the process restart reran `on_initialize`. Apps that relied on that need the handler. `on_homeassistant_start` can tell an app that HA itself restarted, but Hassette doesn't see every restart, so don't rely on it for recovery. Events missed during the gap are not replayed. A handler that depends on seeing a transition must re-read state on reconnect.
@@ -115,7 +115,7 @@ Running apps keep reading the last-known states (marked stale) through an outage
 
 When a bus handler or scheduled-job handler raises an unhandled exception, Hassette catches it, logs it at ERROR level, and moves on. The exception does not crash the process, does not affect other handlers running concurrently, and does not prevent future invocations of the same handler.
 
-The telemetry database records the invocation with `status='error'`, including the exception type, message, and traceback. The Handlers tab in the monitoring UI surfaces these records.
+Hassette's database records the invocation with `status='error'`, including the exception type, message, and traceback. The app's page in the monitoring UI surfaces these records.
 
 The failure logs as one ERROR with its traceback. A note at the end of the traceback names the handler:
 
@@ -220,15 +220,6 @@ A clean exit never waits on this check: finished tasks and idle worker threads e
 !!! warning "Give your supervisor more time than Hassette needs"
     Set your supervisor's stop grace period above `total_shutdown_timeout_seconds`, with some headroom. For Docker, that setting is `stop_grace_period`, and the [compose example](../getting-started/docker/index.md#step-2-create-docker-composeyml) sets it to 60 seconds. A shorter grace period kills Hassette mid-shutdown, which can skip the session record.
 
-!!! warning "Upgrading from the old shutdown settings"
-    `app_shutdown_timeout_seconds`, `resource_shutdown_timeout_seconds` and `sync_executor_shutdown_timeout_seconds` no longer exist. A config that still sets one fails to load, and Hassette won't start until you remove it. Use `shutdown_timeout_seconds` for the per-hook bound.
-
-    `failed_instance_cleanup_timeout_seconds` no longer exists either, and fails to load the same way. An app whose `on_initialize` fails or times out is now shut down under the stop limit above, with its own shutdown hooks skipped, so the setting has nothing left to bound.
-
-    `database.shutdown_snapshot_path` no longer exists. A config that still sets it loads, but Hassette ignores it and no longer writes a copy of the database at shutdown. If a Docker or pip install relied on that copy, stop Hassette and back up the stopped `hassette.db` yourself.
-
-    `total_shutdown_timeout_seconds` now includes the foundation stage's fixed 25 seconds, so an explicit value leaves 25 seconds less for stopping apps than it used to, and must be greater than 25. A config that set it to 30 gets a 5-second stop stage. A supervisor grace period of 45 seconds, which older versions of the compose example used, can kill Hassette before it finishes stopping; use 60.
-
 ### Instances that need a restart
 
 Python cancellation is cooperative. Hassette can cancel a hook or a task, but it can't stop one that catches the cancellation and keeps going. When an app instance's teardown ends and work from it may still be running, Hassette flags the instance as needing a restart. That happens when:
@@ -246,13 +237,13 @@ A flagged instance:
 
 - logs one ERROR naming the instance and what may still be running, such as the pending task names
 - reports `failed` with that reason until Hassette restarts, even after the app is stopped or removed from the config
-- appears in `hassette status`, is counted in the `Restart` column of `hassette app`, and gets a "needs restart" badge in the web UI
+- appears in `hassette status`, is counted in the `Restart` column of `hassette app`, and is listed on the web UI's Apps page as needing a look
 - carries `needs_restart` (the reason, pending task names and when it was flagged) on its instance in `GET /api/apps` and on `app_status_changed` WebSocket events, and its app carries `needs_restart_count`
 - isn't replaced until Hassette restarts, as described below
 
 Hassette doesn't create a new instance at a flagged instance's place, because the old one's work may still be running. Hassette refuses a start, a reload, or a config or file change that would create one. A stop of a flagged instance is refused too: no live instance is left to stop, and nothing Hassette does can end work that ignored cancellation. The app's other instances still start, stop and reload as usual.
 
-A refused action from the web UI, the CLI, or the REST API answers `409` `needs_restart`, naming the instance and why it was flagged. Nothing is logged, since the response already carries the refusal. A refused start or reload with no one to answer, at startup or after a config or file change, logs one ERROR instead: it names the instance and why it was flagged, and says to restart Hassette. [API Error Responses](../web-ui/api-errors.md#app-action-outcomes) describes the per-instance outcomes an action reports.
+A refused action from the web UI, the CLI, or the REST API answers `409` `needs_restart`, naming the instance and why it was flagged. [Reload changed](../web-ui/manage-apps.md#reload-changed) and [Reload all](../web-ui/manage-apps.md#reload-all) list the refused instance in their result instead. Nothing is logged, since the response already carries the refusal. A refused start or reload with no one to answer, at startup or after a config or file change, logs one ERROR instead: it names the instance and why it was flagged, and says to restart Hassette. [API Error Responses](../web-ui/api-errors.md#app-action-outcomes) describes the per-instance outcomes an action reports.
 
 Removing a flagged app or instance from the config and adding it back doesn't clear the flag either, so its start is still refused until Hassette restarts.
 
@@ -269,16 +260,16 @@ A job that fires more than `scheduler.behind_schedule_threshold_seconds` (defaul
 
 ## Database Degraded Mode
 
-When telemetry database reads fail, the web UI loses its telemetry data. Handler and job counts on the Apps page show a placeholder (`—`), or the page fails to load. Failed reads alone don't stop automations.
+When database reads fail, the web UI can't show history. The Apps page says it couldn't check every app, or fails to load. Failed reads alone don't stop automations.
 
-Sustained write failures do stop them. The database service fails after `max_consecutive_heartbeat_failures` health checks in a row (default 3) with no write progress. It is a required service, so Hassette exits non-zero. Automations stop until a restart policy or a manual start brings it back. A database that can't be opened at startup is fatal as well.
+Sustained write failures do stop them. The database service fails after `max_consecutive_heartbeat_failures` health checks in a row (default 3) with no write progress. It is a required service, so Hassette exits non-zero. Automations stop until a restart policy or a manual start brings it back. A database that can't be opened at startup, for example because of its permissions, is fatal as well. One that is damaged or from a newer version is [set aside](../core-concepts/database.md#set-aside) instead, and Hassette starts with an empty history.
 
 Three signals show that the database is failing:
 
 - **Logs.** A failed database health check with no write progress since the previous attempt logs an ERROR such as `Failed to update heartbeat with no write progress since the previous attempt (failure 1/3)`. A failure while other writes still complete logs a WARNING and doesn't count toward the limit.
-- **Telemetry status.** When the read connection can't answer a trivial query, `/api/telemetry/status` returns HTTP 503 with `{"degraded": true}`, and `hassette telemetry` reports the same. The `status` field of `/api/health` ignores the database, so database monitoring polls this endpoint and watches the logs.
-- **Web UI.** On that same 503, a degraded indicator appears in the sidebar footer, or in the status bar when the sidebar is hidden. A "Telemetry is degraded" banner appears with it, and the Diagnostics page shows its [telemetry panel](../web-ui/diagnostics.md#telemetry-health). Records lost to failed writes add to a dropped count in the same places.
+- **Telemetry status.** When Hassette can't read a row of history from the database file, `/api/telemetry/status` returns HTTP 503 with `{"degraded": true}`, and `hassette telemetry` reports the same. The `status` field of `/api/health` ignores the database, so database monitoring polls this endpoint and watches the logs.
+- **Web UI.** On that same 503, "Can't read history" appears in the sidebar, or in the header menu on a phone. A banner says some of the page may be missing or old, and the [Diagnostics page](../web-ui/diagnostics.md) says the history can't be read. Records lost to failed writes are counted on the Diagnostics page.
 
-[Degraded Mode](../core-concepts/database-telemetry.md#degraded-mode) covers each kind of failure and the recovery steps.
+[Degraded Mode](../core-concepts/database.md#degraded-mode) covers each kind of failure and the recovery steps.
 
-For details on retention, migrations, and the telemetry schema, see [Database & Telemetry](../core-concepts/database-telemetry.md).
+For what is recorded, how long it's kept, and the settings, see [Database](../core-concepts/database.md).

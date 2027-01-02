@@ -31,7 +31,8 @@ from httpx2 import ASGITransport, AsyncClient, Response
 
 from hassette import Hassette
 from hassette import context as hassette_context
-from hassette.config.models import AppsConfig, WebApiConfig
+from hassette.config.models import AppsConfig
+from hassette.config.web_models import WebApiConfig
 from hassette.core.database.session_manager import SESSION_STATUS_FAILURE
 from hassette.exceptions import FatalError
 from hassette.testing import make_light_state_dict, wait_for
@@ -200,7 +201,7 @@ class TestInitialStateSyncBeforeApps:
 
         config = TestConfig(
             data_dir=tmp_path / "data",
-            web_api=WebApiConfig(run=True, port=unused_tcp_port_factory()),
+            web_api=WebApiConfig(port=unused_tcp_port_factory()),
             apps=AppsConfig.model_validate(
                 {
                     "directory": app_dir,
@@ -228,7 +229,6 @@ class TestInitialStateSyncBeforeApps:
                 hassette.websocket_service._connected_generation = 1  # pyright: ignore[reportPrivateUsage]  # test-only readiness simulation
                 hassette.websocket_service.set_connection_state(ConnectionState.CONNECTED)
                 await hassette.websocket_service.send_connection_established_event()
-                hassette.websocket_service._connected_event.set()  # pyright: ignore[reportPrivateUsage]  # coordinator-internal
                 # Mirrors mark_connected(): notifying connected observers starts StateProxy's initial sync.
                 await hassette.websocket_service.connected_observers.notify(1)
                 await keep_ws_alive.wait()

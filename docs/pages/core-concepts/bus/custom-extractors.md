@@ -6,13 +6,13 @@ The built-in [`D.*`](dependency-injection.md) annotations cover state values, en
 
 [`A`][hassette.event_handling.accessors] (`from hassette import A`) provides accessor functions that target non-standard event fields. Accessors are the simplest form of custom extraction. They work directly as `Annotated` type metadata, with no additional wrapping.
 
-`A.get_attr_new("brightness")` returns a callable that extracts `brightness` from the new state's attributes. `A.get_service_data_key("entity_id")` extracts a key from `service_data` (the dict of parameters passed to a service call). `A.get_path("payload.data.new_state.attributes.geolocation.locality")` traverses a dotted path. It returns [`MISSING_VALUE`](dependency-injection.md#identity-extractors) — a falsy sentinel — if any segment is absent.
+`A.get_attr_new("brightness")` returns a callable that extracts `brightness` from the new state's attributes. `A.get_service_data_key("brightness_pct")` extracts a key from `service_data` (the dict of parameters passed to a service call). `A.get_path("payload.data.new_state.attributes.geolocation.locality")` traverses a dotted path. It returns [`MISSING_VALUE`](dependency-injection.md#identity-extractors) — a falsy sentinel — if any segment is absent.
 
 ```python
 --8<-- "pages/core-concepts/bus/snippets/filtering/custom_accessors.py"
 ```
 
-Accessors also compose with predicates. `P.ValueIs(source=A.get_service_data_key("entity_id"), condition="light.living_room")` filters a service call subscription to a specific target entity without any handler logic. The full predicate reference is in [Filtering](filtering.md).
+Accessors also compose with predicates. `P.ValueIs(source=A.get_service_data_key("brightness_pct"), condition=100)` filters a service call subscription to calls that ask for full brightness, without any handler logic. To filter by entity, use `P.EntityMatches`, which also handles calls that target several entities. The full predicate reference is in [Filtering](filtering.md).
 
 ## Writing an Extractor
 

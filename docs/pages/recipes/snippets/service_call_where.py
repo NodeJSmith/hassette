@@ -24,7 +24,6 @@ class LightGroupApp(App[LightGroupConfig]):
 
     async def on_turn_on(self, event: CallServiceEvent) -> None:
         # --8<-- [start:guard]
-        service_data = event.payload.data.service_data
-        if service_data.get("entity_id") == self.app_config.accent_light:
+        if P.EntityMatches(self.app_config.accent_light)(event):
             return
         # --8<-- [end:guard]

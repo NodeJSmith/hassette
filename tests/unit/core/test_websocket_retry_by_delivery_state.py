@@ -105,6 +105,6 @@ async def test_subscribe_events_retries_only_timeouts(
     send_json = stub_failure(failure)
 
     with pytest.raises(subscribe_raised):
-        await websocket_service.subscribe_events("state_changed")
+        await websocket_service.subscribe_events()
 
     assert sends_of(send_json, "subscribe_events") == sends

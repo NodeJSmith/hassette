@@ -33,7 +33,7 @@ exclude = [
 # function) that are not real code. CI already excludes them via the ruff-check
 # hook's `exclude: ^docs/.*\.(py|rst)$` in prek.toml; this keeps a
 # direct `ruff check .` in agreement with CI. Snippets keep Pyright coverage
-# separately via `pyright --project docs` (docs.yml).
+# separately via `pyright --project docs` (the docs job in tests.yml).
 #
 # Markdown is excluded too: ruff formats Python code blocks in .md files, and reads the
 # pymdownx snippet include `--8<-- "path"` as an expression, rewriting it to
@@ -102,9 +102,6 @@ ignore = [
     "ANN003", # missing-type-kwargs
     "ANN002", # missing-type-args (ANN002)
     "ARG002", # unused-method-argument (ARG002)
-    "UP040",  # non-pep695-type-alias (UP040): `type X = ...` changes runtime alias semantics (public aliases in hassette.types)
-    "UP046",  # non-pep695-generic-class (UP046)
-    "UP047",  # non-pep695-generic-function (UP047)
     "N801",   # invalid-class-name
     "SIM103", # needless-bool
     "N812",   # lowercase-imported-as-non-lowercase
@@ -142,6 +139,10 @@ dummy-variable-rgx = "^(_+|(_+[a-zA-Z0-9_]*[a-zA-Z0-9]+?))$"
     "D205",   # blank-line-after-summary
     "D417",   # undocumented-param
 ]
+# UP040: user code can import every alias in these two modules, and it or the DI resolver may inspect one at runtime,
+# expecting the Annotated, Literal or union itself. `type X = ...` would give them a TypeAliasType wrapper instead.
+"src/hassette/types/types.py" = ["UP040"]
+"src/hassette/event_handling/dependencies.py" = ["UP040"]
 "wire/tests/**/*.py" = ["S101", "S603", "D102", "D103", "D205", "D417"]
 "client/tests/**/*.py" = ["S101", "D102", "D103", "D205", "D417"]
 "tools/**/*.py" = ["D102", "D103", "D205", "D417"]
@@ -159,12 +160,12 @@ dummy-variable-rgx = "^(_+|(_+[a-zA-Z0-9_]*[a-zA-Z0-9]+?))$"
 "src/hassette/core/database/retention.py" = ["S608"]
 "src/hassette/core/database/failsafe.py" = ["S608"]
 "src/hassette/core/database/retention_targets.py" = ["S608"]
-"src/hassette/core/database/telemetry/*.py" = ["S608"]
+"src/hassette/core/database/queries/*.py" = ["S608"]
 "src/hassette/core/database/session_manager.py" = ["S608"]
 "src/hassette/testing/*.py" = ["S101", "S104", "S105", "S311"]
 "tests/support/*.py" = ["S311"]
 "src/hassette/utils/net_utils.py" = ["S104"]
-"src/hassette/config/models.py" = ["S104"]
+"src/hassette/config/web_models.py" = ["S104"]
 "src/hassette/core/websocket/reconnect.py" = ["S311"]
 "src/hassette/scheduler/classes.py" = ["S311"]
 # D102: hassette-codegen generates most of these files, and the methods it leaves undocumented are mechanical

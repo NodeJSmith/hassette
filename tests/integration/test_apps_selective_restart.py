@@ -6,7 +6,7 @@ from unittest.mock import patch
 import pytest
 
 from hassette.config.classes import AppManifest
-from hassette.core.app_lifecycle.change_reconciler import PassWork
+from hassette.core.app_lifecycle.pass_queue import PassWork
 from hassette.core.app_lifecycle.registry import AppRegistry
 from hassette.core.app_lifecycle.service import AppLifecycleService
 from hassette.core.command_executor import CommandExecutor

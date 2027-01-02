@@ -19,10 +19,9 @@ from hassette.core.websocket.reconnect import CONNECTED_REASON, WS_MAX_MSG_SIZE
 from hassette.core.websocket.service import WebsocketService
 from hassette.exceptions import CommandRejectedError, InvalidAuthError, WebsocketClosedError
 from hassette.testing import EventCapture
-from hassette.testing._ws_mocks import build_fake_ws, run_connect_sequence
 from hassette.types import Topic
 from hassette.types.enums import ConnectionState
-from tests.support.websocket_mocks import stub_connect_sequence
+from tests.support.websocket_mocks import build_fake_ws, run_connect_sequence, stub_connect_sequence
 
 
 def ws_receiving(
@@ -163,7 +162,7 @@ async def test_start_recv_and_subscribe_subscribes_without_advertising_connected
     for coro in spawned_coros:
         coro.close()
     assert result is websocket_service._recv_task
-    assert websocket_service._subscription_ids == {42}
+    cast("AsyncMock", websocket_service.subscribe_events).assert_awaited_once()
     assert websocket_service._send_ready_event.is_set()
     assert websocket_service.connection_state == ConnectionState.CONNECTING
     assert websocket_service.get_connected_generation() is None
@@ -190,7 +189,6 @@ async def test_mark_connected_reports_connected_and_publishes_connected(websocke
     assert websocket_service._connected_at is not None
     assert websocket_service.is_connected is True
     assert websocket_service.has_ever_connected is True
-    assert websocket_service._connected_event.is_set() is True
     assert websocket_service.get_connected_generation() == 1
     assert capture.by_topic(Topic.HASSETTE_EVENT_WEBSOCKET_CONNECTED)
 
@@ -281,7 +279,6 @@ async def test_subscription_failure_before_external_readiness_leaves_history_fal
 
     assert websocket_service.has_ever_connected is False
     assert websocket_service.is_connected is False
-    assert websocket_service._connected_event.is_set() is False
     assert websocket_service.get_connected_generation() is None
     assert capture.by_topic(Topic.HASSETTE_EVENT_WEBSOCKET_CONNECTED) == []
     assert capture.by_topic(Topic.HASSETTE_EVENT_WEBSOCKET_DISCONNECTED) == []

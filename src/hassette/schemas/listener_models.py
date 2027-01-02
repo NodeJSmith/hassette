@@ -1,7 +1,9 @@
-"""Pydantic models for listener (handler) telemetry DB query results."""
+"""Pydantic models for listener (handler) DB query results."""
+
+import json
 
 from hassette_wire import BackpressurePolicy, ExecutionMode, SourceTier
-from pydantic import BaseModel
+from pydantic import BaseModel, Field, field_validator
 
 from hassette.types.enums import DEFAULT_BACKPRESSURE_POLICY, DEFAULT_OVERLAP_MODE
 
@@ -25,6 +27,8 @@ class ListenerSummaryRow(BaseModel):
     once: int
     predicate_description: str | None
     human_description: str | None
+    filters: list[str] = Field(default_factory=list)
+    """One summary per caller filter, stored as a JSON array in ``listeners.filters``."""
     source_location: str
     registration_source: str | None
     source_tier: SourceTier = "app"
@@ -56,6 +60,13 @@ class ListenerSummaryRow(BaseModel):
     last_error_traceback: str | None = None
     last_error_execution_id: str | None = None
     """``execution_id`` of the most recent error or timeout within the query window, or None."""
+    refused_call_count: int = 0
+
+    @field_validator("filters", mode="before")
+    @classmethod
+    def decode_filters(cls, value: object) -> object:
+        """Parse the stored JSON array."""
+        return json.loads(value) if isinstance(value, str) else value
 
 
 class SlowHandlerRecord(BaseModel):

@@ -28,8 +28,10 @@ from pydantic import SecretStr
 
 from hassette.cli.client import HassetteCLIClient
 from hassette.config.config import HassetteConfig
-from hassette.config.models import AppsConfig, CliConfig, LifecycleConfig, WebApiConfig
-from hassette.web.auth.tokens import TOKEN_FILENAME
+from hassette.config.models import AppsConfig, LifecycleConfig
+from hassette.config.web_models import CliConfig, WebApiConfig
+from hassette.testing.config import WEB_API_TEST_TOKEN
+from tests.support.web_auth import seed_api_token
 
 from .conftest import (
     HA_TOKEN,
@@ -64,15 +66,15 @@ def _web_config_with_bus_app(ha_url: str, tmp_path: Path) -> tuple[SystemTestCon
     """
     port = free_port()
     data_dir = tmp_path / "data"
+    seed_api_token(data_dir, WEB_API_TEST_TOKEN)
 
     config = SystemTestConfig(
         base_url=ha_url,
         token=SecretStr(HA_TOKEN),
         data_dir=data_dir,
         apps=AppsConfig.model_validate({"directory": SYSTEM_APPS_DIR, **app_entries(SYSTEM_APPS_DIR)}),
-        web_api=WebApiConfig(run=True, port=port),
-        # The server generates this token on start; the CLI reads it only through a cli.* source.
-        cli=CliConfig(token_file=data_dir / TOKEN_FILENAME),
+        web_api=WebApiConfig(port=port),
+        cli=CliConfig(auth_token=SecretStr(WEB_API_TEST_TOKEN)),
         lifecycle=LifecycleConfig(startup_timeout_seconds=HASSETTE_STARTUP_TIMEOUT_SECONDS),
     )
     return config, f"http://127.0.0.1:{port}"
@@ -233,7 +235,7 @@ def test_wrong_port_exits_with_code_2(tmp_path: Path) -> None:
         token=SecretStr("dummy"),
         data_dir=tmp_path / "data",
         apps=AppsConfig(directory=tmp_path / "apps"),
-        web_api=WebApiConfig(run=False, port=19999),
+        web_api=WebApiConfig(port=19999),
         lifecycle=LifecycleConfig(startup_timeout_seconds=HASSETTE_STARTUP_TIMEOUT_SECONDS),
     )
     with _cli_client(config) as client, pytest.raises(SystemExit) as exc_info:

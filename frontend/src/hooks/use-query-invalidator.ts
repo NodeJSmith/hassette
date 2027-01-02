@@ -1,6 +1,8 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef } from "react";
 
+import { refreshAfterCurrent } from "@/lib/refresh-after-current";
+
 /**
  * Debounce delay for WebSocket-triggered cache invalidations.
  * Trailing edge: invalidation fires 500ms after the last matching WS event.
@@ -16,13 +18,15 @@ export const WS_DEBOUNCE_DELAY_MS = 500;
 export const WS_DEBOUNCE_MAX_WAIT_MS = 1500;
 
 /**
- * Watches a value (typically a Zustand-selected field), applies a filter function, and calls
- * `queryClient.invalidateQueries({ queryKey })` after a debounce.
+ * Watches a value (typically a Zustand-selected field), applies a filter function, and refreshes the queries
+ * under `queryKey` after a debounce.
  *
  * Debounce algorithm:
  * - Trailing timer: resets on each matching event; fires `delayMs` after the last event.
  * - Max-wait timer: starts on the first matching event; fires after `maxWaitMs` regardless
  *   of subsequent events. Does NOT reset on subsequent matching events.
+ *
+ * A request already in flight finishes first, and is then sent once more; see `refreshAfterCurrent`.
  */
 export function useQueryInvalidator<T>(
   value: T,
@@ -62,7 +66,7 @@ export function useQueryInvalidator<T>(
       clearTimeout(maxTimerRef.current);
       maxTimerRef.current = null;
     }
-    void queryClientRef.current.invalidateQueries({ queryKey: queryKeyRef.current });
+    refreshAfterCurrent(queryClientRef.current, queryKeyRef.current);
   };
 
   useEffect(() => {

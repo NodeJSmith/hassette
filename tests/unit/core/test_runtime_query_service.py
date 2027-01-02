@@ -12,12 +12,12 @@ from pydantic import TypeAdapter, ValidationError
 from hassette.clock import Clock
 from hassette.core.app_lifecycle.handler import AppHandler
 from hassette.core.app_lifecycle.registry import AppRegistry, StatusChange
-from hassette.core.pipeline_counters import PipelineCounter, PipelineCounters
 from hassette.core.runtime_query_service import WS_CLIENT_QUEUE_MAX, RuntimeQueryService
 from hassette.events.hassette import (
     HassetteExecutionCompletedEvent,
     HassetteServiceEvent,
 )
+from hassette.pipeline_counters import PipelineCounter, PipelineCounters
 from hassette.schemas import NeedsRestartInfo
 from hassette.schemas.app_snapshots import AppFullSnapshot, AppStatusSnapshot
 from hassette.schemas.ws_queue import WsClientSignal
@@ -51,7 +51,6 @@ def mock_hassette():
     """Create a mock Hassette instance with required attributes."""
     hassette = make_mock_hassette(
         sealed=False,
-        web_api={"run": True},
         lifecycle={"startup_timeout_seconds": 5},
     )
 
@@ -64,9 +63,7 @@ def mock_hassette():
     hassette.runtime_query_service = hassette._runtime_query_service
     hassette.pipeline_counters = PipelineCounters()
 
-    # The log health helpers are synchronous; replace AsyncMock with Mock
-    hassette.get_log_queue_drops = Mock(return_value=0)
-    hassette.get_db_write_queue_drops = Mock(return_value=0)
+    # The log health helper is synchronous; replace AsyncMock with Mock
     hassette.is_log_persistence_active = Mock(return_value=True)
     hassette._bus_service.pending_wait_for_count = 0
 
@@ -99,7 +96,7 @@ def mock_hassette():
     hassette._app_handler.registry.get_full_snapshot = Mock(return_value=AppFullSnapshot())
 
     # Mock scheduler service
-    hassette._scheduler_service.get_all_jobs = AsyncMock(return_value=[])
+    hassette._scheduler_service.get_all_jobs = Mock(return_value=[])
 
     return hassette
 
@@ -558,6 +555,8 @@ class TestSystemStatus:
         mock_child.class_name = "WebsocketService"
         mock_child.status = ResourceStatus.RUNNING
         mock_child._ready_reason = "connected to HA"
+        mock_child.status_error = None
+        mock_child.status_changed_at = 100.0
         runtime.hassette.children = [mock_child]
 
         status = runtime.get_system_status()
@@ -567,10 +566,24 @@ class TestSystemStatus:
         assert len(status.services) == 1
         for service in status.services:
             assert isinstance(service.status, ResourceStatus)
+            assert (service.error, service.exception_type, service.changed_at) == (None, None, 100.0)
+
+    def test_system_status_carries_a_failed_services_error(self, runtime: RuntimeQueryService) -> None:
+        failed = MagicMock()
+        failed.class_name = "BusService"
+        failed.status = ResourceStatus.FAILED
+        failed._ready_reason = None
+        failed.status_error = ValueError("boom")
+        failed.status_changed_at = 100.0
+        runtime.hassette.children = [failed]
+
+        [service] = runtime.get_system_status().services
+
+        assert (service.error, service.exception_type, service.changed_at) == ("boom", "ValueError", 100.0)
 
     def test_get_system_status_reports_log_drop_counters_independently(self, runtime: RuntimeQueryService) -> None:
-        cast("AsyncMock", runtime.hassette).get_log_queue_drops.return_value = 3
-        cast("AsyncMock", runtime.hassette).get_db_write_queue_drops.return_value = 7
+        runtime.hassette.pipeline_counters.increment(PipelineCounter.LOG_QUEUE_OVERFLOW, 3)
+        runtime.hassette.pipeline_counters.increment(PipelineCounter.LOG_DB_WRITE_QUEUE_OVERFLOW, 7)
 
         status = runtime.get_system_status()
 

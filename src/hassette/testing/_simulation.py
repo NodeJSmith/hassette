@@ -440,6 +440,7 @@ class SimulationMixin:
             exception=exception,
             ready=ready,
             ready_phase=ready_phase,
+            top_level=role is not ResourceRole.APP,
         )
         return await self.simulate_event(event, timeout=timeout)
 
@@ -530,10 +531,6 @@ class SimulationMixin:
     ) -> HassetteSimpleEvent:
         # house-lint: ignore-next[HSL104] - user-facing docstrings repeat the drain contract in full
         """Create a websocket connected event and send it through the bus.
-
-        For a lighter-weight alternative that marks the service ready and records a
-        prior successful connection without dispatching a bus event, see
-        ``mark_websocket_service_connected()`` in ``hassette.testing._ws_mocks``.
 
         Args:
             timeout: Maximum seconds to wait for handlers to complete.

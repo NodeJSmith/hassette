@@ -8,7 +8,7 @@ import aiosqlite
 import pytest
 
 from hassette.const.misc import SECONDS_PER_DAY
-from hassette.core.database.retention_targets import _RETENTION_TABLES  # pyright: ignore[reportPrivateUsage]
+from hassette.core.database.retention_targets import RETENTION_TABLES
 from hassette.core.database.service import DatabaseService
 
 from ._fixtures_retention import (
@@ -26,7 +26,7 @@ from ._fixtures_retention import (
 
 __all__ = ["db", "mock_hassette_for_db", "retention_service"]  # re-exposed as fixtures
 
-FRAMEWORK_TARGET = next(t for t in _RETENTION_TABLES if t.failsafe_label == "framework executions")
+FRAMEWORK_TARGET = next(t for t in RETENTION_TABLES if t.label == "framework executions")
 
 
 async def seed_and_fail_third_executions_delete(
@@ -78,7 +78,7 @@ async def test_mid_batch_failure_returns_committed_progress_and_original_error(
 
     assert result.deleted == 4
     assert result.error is failure
-    assert result.exhausted is False
+    assert result.capped is False
     assert retention_service.write_queue.progress_count == progress_before + 2  # pyright: ignore[reportPrivateUsage]
 
 

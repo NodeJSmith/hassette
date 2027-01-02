@@ -8,12 +8,10 @@ without executing the command.
 """
 
 import re
-from io import StringIO
 from pathlib import Path
 from unittest.mock import patch
 
 import pytest
-from rich.console import Console
 from whenever import Instant
 
 from hassette.cli import app
@@ -142,6 +140,12 @@ class TestFlagCombinations:
         assert bound.arguments["instance"] == "1"
         assert bound.arguments["yes"] is True
 
+    def test_app_reload_all(self) -> None:
+        cmd, bound, _ = app.parse_args(["app", "reload", "--all", "--yes"])
+
+        assert cmd.__name__ == "cmd_app_reload"
+        assert bound.arguments == {"all_apps": True, "yes": True}
+
     def test_app_debug_state_and_instance(self) -> None:
         cmd, bound, _ = app.parse_args(["app", "debug", "test-app", "on", "--instance", "1"])
 
@@ -267,11 +271,6 @@ class TestGlobalFlagWiring:
 
         assert bound.arguments["server_url"] == "https://example.com/hassette"
 
-    def test_token_file_flag(self) -> None:
-        _cmd, bound, _ = app.meta.parse_args(["--token-file", "/tmp/token", "status"])
-
-        assert bound.arguments["token_file"] == Path("/tmp/token")
-
     def test_no_verify_ssl_flag_sets_false(self) -> None:
         _cmd, bound, _ = app.meta.parse_args(["--no-verify-ssl", "status"])
 
@@ -283,18 +282,34 @@ class TestGlobalFlagWiring:
         assert bound.arguments.get("verify_ssl") is None
 
 
-class TestHiddenFlags:
-    def test_log_instance_hidden_from_help(self) -> None:
-        """Log --help doesn't advertise --instance, since the flag only exists to reject itself."""
-        buf = StringIO()
-        app.help_print(["log"], console=Console(file=buf, width=200))
+@pytest.mark.parametrize("command", ["timeline", "log"])
+def test_converts_around_and_window(command: str) -> None:
+    _cmd, bound, _ = app.parse_args([command, "--around", "2026-05-22T14:00:00Z", "--window", "2h", "--app", "porch"])
 
-        help_text = buf.getvalue()
-        assert "--author" in help_text
-        assert "--instance" not in help_text
+    assert (bound.arguments["around"], bound.arguments["window"], bound.arguments["app"]) == (
+        1779458400.0,
+        7200,
+        "porch",
+    )
 
-    def test_log_instance_still_parses(self) -> None:
-        """Hidden --instance still binds, so cmd_log can reject it with a targeted usage error."""
-        _cmd, bound, _ = app.parse_args(["log", "--instance", "0"])
 
-        assert bound.arguments["instance"] == "0"
+@pytest.mark.parametrize(
+    ("argv", "command", "arguments"),
+    [
+        (["login"], "cmd_login", {}),
+        (
+            ["login", "http://nas:8126", "--username", "jess"],
+            "cmd_login",
+            {"url": "http://nas:8126", "username": "jess"},
+        ),
+        (["login", "--with-token"], "cmd_login", {"with_token": True}),
+        (["logout", "http://nas:8126"], "cmd_logout", {"url": "http://nas:8126"}),
+        (["account", "create", "--username", "jess"], "cmd_account_create", {"username": "jess"}),
+        (["account", "set-password"], "cmd_account_set_password", {}),
+    ],
+)
+def test_login_and_account_commands(argv: list[str], command: str, arguments: dict[str, object]) -> None:
+    cmd, bound, _ = app.parse_args(argv)
+
+    assert cmd.__name__ == command
+    assert dict(bound.arguments) == arguments

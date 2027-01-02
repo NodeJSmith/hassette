@@ -11,14 +11,15 @@ paths:
 - `runtime_query_service` — `create_mock_runtime_query_service(mock_hassette)`
 - `app` — FastAPI app via `create_fastapi_app(mock_hassette)`
 - `client` — httpx2 `AsyncClient` wrapping `app` via `ASGITransport`
-- `auth_hassette`, `auth_app`, `auth_client` — the same chain with `auth_enabled=True`, a real `session_ttl`, and a known auth token, for bearer/cookie/session tests
-- `stub_spa` — writes a stub SPA build to `tmp_path` and points `hassette.web.app._SPA_DIR` at it, so an app built with `run_ui = True` registers the SPA routes. Its `index.html` (`STUB_SPA_SHELL`) carries `BASE_MARKER`; a custom stub without the marker gets no SPA routes at all (`load_spa_shell` in `hassette/web/spa.py`)
+- `web_auth` — an open account database holding the test account and `WEB_API_TEST_TOKEN` (helpers in `tests/support/web_auth.py`: `start_session`, `sign_in_body`, `patch_now`)
+- `auth_hassette`, `auth_app`, `auth_client` — the same chain with `auth_enabled=True`, checking credentials against `web_auth`
+- `stub_spa` — writes a stub SPA build to `tmp_path` and points `hassette.web.app._SPA_DIR` at it, so an app built after it registers the SPA routes. Its `index.html` (`STUB_SPA_SHELL`) carries `BASE_MARKER`; a custom stub without the marker gets no SPA routes at all (`load_spa_shell` in `hassette/web/spa.py`)
 - `problem_code_violations` (autouse) — fails any test in which a route raises an operation-specific `ProblemCode` its `problem_responses(...)` doesn't declare (check in `tests/support/problem_codes.py`)
 
 ## Shared helpers (this directory's conftest.py)
 
 - `get_json(client, url, *, expect_status=200)` — GET, assert the status, return the decoded body. Replaces the `response = await client.get(...)` / `assert response.status_code == ...` / `data = response.json()` triple. Tests needing the `Response` itself (headers, `.text`, cookies) still call `client.get` directly.
-- `telemetry_error(message=DB_LOCKED_MSG)` — an `AsyncMock` raising `TelemetryUnavailableError`; assign it onto the query-service method under test so the method name stays greppable at the call site.
+- `telemetry_error(message=DB_LOCKED_MSG)` — an `AsyncMock` raising `DatabaseUnavailableError`; assign it onto the query-service method under test so the method name stays greppable at the call site.
 - `DB_LOCKED_MSG` — the stand-in storage failure message DB-degradation tests raise.
 - `seed_grid_apps(mock_hassette, *app_keys)` — make the app grid's DB spine return one manifest row per app key.
 - `HEALTH_PATH`, `APP_HEALTH_PATH`, `APP_GRID_PATH`, `APP_PATH`, `APPS_PATH`, `TELEMETRY_STATUS_PATH`, `CONFIG_PATH`, `AUTH_SESSION_PATH` — route paths hit by tests in more than one file; import these rather than redefining the literal locally.
@@ -30,7 +31,7 @@ paths:
 Each of these collapses one file's repeated arrange/act shape; they stay file-local because no
 second file needs them.
 
-- `test_api_app_config.py` — `get_app_config(...)`, `get_global_config(...)`, `manifest_entry(...)`, `config_toml_section(...)`
+- `test_api_app_config.py` — `get_app_config(...)`, `get_global_config(...)`, `manifest_entry(...)`, `entry_values(...)`
 - `test_api_app_source.py` — `get_app_source(client, mock_hassette, *, app_dir, full_path)`
 - `test_execution_endpoint.py` — `get_execution_detail(...)`
 - `test_logs_endpoint.py` — `LOGS_RECENT_PATH`, `LOGS_LEVEL_PATH`

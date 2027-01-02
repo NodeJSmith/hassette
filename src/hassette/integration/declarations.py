@@ -43,7 +43,7 @@ MIN_NUMERIC_INT = -(10 ** (HA_MAX_STATE_LENGTH - 1) - 1)
 AWARE_TYPES = (Instant, ZonedDateTime, OffsetDateTime)
 """The ``whenever`` types a timestamp sensor accepts; each is normalized to an ``Instant``."""
 
-EntityValue: TypeAlias = bool | int | float | str | Instant | Date | None
+EntityValue: TypeAlias = bool | int | float | str | Instant | Date | None  # noqa: UP040 - public: a plain union at runtime
 """A switch's, sensor's or binary sensor's value as a handle exposes it. ``None`` is unknown, or unavailable when the
 state's ``is_unavailable`` is set."""
 

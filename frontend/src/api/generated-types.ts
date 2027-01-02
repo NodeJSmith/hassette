@@ -75,7 +75,7 @@ export interface paths {
          * Get Apps
          * @description Return every app in the current config, plus a removed one while an instance is flagged needs-restart.
          *
-         *     The app spine is queried from the ``app_manifests`` DB table (``telemetry_unavailable`` on
+         *     The app spine is queried from the ``app_manifests`` DB table (``database_unavailable`` on
          *     failure) and overlaid with live runtime state via
          *     ``RuntimeQueryService.overlay_listed_manifest_rows()``, which leaves out the other removed apps
          *     (see ``listed_apps``). ``GET /apps/{app_key}`` still answers for any of them.
@@ -102,12 +102,37 @@ export interface paths {
          *
          *     Queries the ``app_manifests`` DB table directly instead of the in-memory registry, so an
          *     app with historical telemetry but no loaded manifest returns 200 instead of 404. A DB
-         *     failure answers ``telemetry_unavailable``; a genuinely unknown ``app_key`` answers
+         *     failure answers ``database_unavailable``; a genuinely unknown ``app_key`` answers
          *     ``app_not_found``.
          */
         get: operations["get_app_api_apps__app_key__get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/apps/reload": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reload Apps
+         * @description Load edited app code and config, and restart every running or failed app, or only the affected ones.
+         *
+         *     Without a body, or with ``changed_only`` false, all app code is imported again and the apps restart even when
+         *     nothing changed. With ``changed_only`` true, only the edited files and the files that import them are, and only the
+         *     apps an edit affects restart. An app stopped by hand stays stopped. Answers 200 once every restart has finished or
+         *     failed: see ``counts``. When the config is invalid, answers 409 and reloads nothing.
+         */
+        post: operations["reload_apps_api_apps_reload_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -166,6 +191,9 @@ export interface paths {
         /**
          * Reload App
          * @description Restart the app's instances on the code already loaded, and report the result for each.
+         *
+         *     A stopped or never-started instance is left stopped, and its outcome has ``left_stopped`` set. The same goes for one
+         *     the reload stops because a config edit read in the same pass disabled the app.
          */
         post: operations["reload_app_api_apps__app_key__reload_post"];
         delete?: never;
@@ -226,6 +254,9 @@ export interface paths {
         /**
          * Reload Instance
          * @description Restart one instance on the code already loaded, and report what the reload did to it.
+         *
+         *     A stopped or never-started one is left stopped, and its outcome has ``left_stopped`` set. The same goes for one
+         *     the reload stops because a config edit read in the same pass disabled the app.
          */
         post: operations["reload_instance_api_apps__app_key__instances__instance_name__reload_post"];
         delete?: never;
@@ -289,17 +320,19 @@ export interface paths {
         };
         /**
          * Get App Config
-         * @description Return the app configuration with schema-driven masking for the given app key.
+         * @description Return each configured instance's settings and the app config's schema, secrets masked.
          *
-         *     Secret fields are masked by type: any field declared ``SecretStr`` is replaced
-         *     by a masked placeholder; plain ``str`` fields are never masked by name.
-         *     The ``config_schema`` is fully inlined (no ``$ref`` nodes remain).
+         *     A value is replaced by a masked placeholder where the config class's type for it can reach
+         *     ``SecretStr``, ``SecretBytes`` or ``Secret[...]``. Other values are shown, keys the class
+         *     doesn't declare included, except under a key spelled like a declared secret field.
+         *     Plain ``str`` fields are never masked for having a secret-sounding name of their own.
+         *     The ``config_schema`` is fully inlined (no ``$ref`` nodes remain) and keyed by field name,
+         *     like ``instances[].values``.
          *
-         *     Masking needs the app's config schema. It comes from the running instance when the
-         *     app is active, otherwise from the app class if it has already been loaded. When no
-         *     schema can be obtained (a disabled app whose class was never loaded, or a class whose
-         *     schema generation fails), every string value is masked as a safe floor so no secret
-         *     leaks — the masked path is the only path.
+         *     The config class comes from the running instance when the app is active, otherwise from
+         *     the app class if it has already been loaded. When it can't be had (a disabled app whose
+         *     class was never loaded), every value is masked and there is no schema. A class whose schema
+         *     can't be generated has no schema either, though its values are masked by type as usual.
          */
         get: operations["get_app_config_api_apps__app_key__config_get"];
         put?: never;
@@ -390,6 +423,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/auth/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Status
+         * @description Say whether the server has its account, so a signed-out browser knows which page to show. Needs no credential.
+         */
+        get: operations["get_status_api_auth_status_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/auth/setup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Set Up
+         * @description Create the server's account and sign this browser in. Needs no credential, but does need the setup code.
+         */
+        post: operations["set_up_api_auth_setup_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/auth/session": {
         parameters: {
             query?: never;
@@ -401,15 +474,137 @@ export interface paths {
         put?: never;
         /**
          * Create Session
-         * @description Exchange a bearer token for an `HttpOnly`/`SameSite=Strict` session cookie.
-         *
-         *     Exempt from ``DefaultDenyMiddleware``'s default-deny by path (see
-         *     ``web/middleware.py``'s ``EXEMPT_ROUTES``) -- this handler performs its own
-         *     body-based token validation instead, since it's the one endpoint that must be
-         *     reachable with zero prior credential (see design.md's Functional Requirements and
-         *     the Edge Case "POST /api/auth/session with a correct token but no existing cookie").
+         * @description Sign in with a username and password, in exchange for an `HttpOnly`/`SameSite=Strict` session cookie.
          */
         post: operations["create_session_api_auth_session_post"];
+        /**
+         * Delete Session
+         * @description Sign out: end the session whose cookie this request carries. Does nothing without one.
+         */
+        delete: operations["delete_session_api_auth_session_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/auth/account": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Account
+         * @description Return the account's username, and what this caller can do with it.
+         */
+        get: operations["get_account_api_auth_account_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/auth/account/password": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Change Password
+         * @description Change the password. Every other signed-in browser is signed out, and API tokens keep working.
+         */
+        put: operations["change_password_api_auth_account_password_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/auth/tokens": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Tokens
+         * @description List the API tokens, oldest first, without their values.
+         */
+        get: operations["list_tokens_api_auth_tokens_get"];
+        put?: never;
+        /**
+         * Create Token
+         * @description Create an API token with full access and no expiry. This response is the only time its value is shown.
+         */
+        post: operations["create_token_api_auth_tokens_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/auth/tokens/current": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Revoke Current Token
+         * @description Revoke the API token this request was sent with, as `hassette logout` does.
+         */
+        delete: operations["revoke_current_token_api_auth_tokens_current_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/auth/tokens/{token_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Revoke Token
+         * @description Revoke an API token at once, closing any live connection it opened.
+         */
+        delete: operations["revoke_token_api_auth_tokens__token_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/auth/addon-token/replace": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Replace Addon Token
+         * @description Give Home Assistant a new token for the add-on, and revoke the old one once it has it.
+         */
+        post: operations["replace_addon_token_api_auth_addon_token_replace_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -428,6 +623,46 @@ export interface paths {
          * @description Return recent log records from the database with optional filtering.
          */
         get: operations["get_logs_api_logs_recent_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/logs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Log Page
+         * @description Return one page of the log records that match the filters, however many match in all.
+         */
+        get: operations["get_log_page_api_logs_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/logs/counts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Log Counts
+         * @description Count every matching log record by app, handler, level and author.
+         */
+        get: operations["get_log_counts_api_logs_counts_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -458,6 +693,110 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/calls": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Target Calls
+         * @description Return the newest recorded calls to matching targets, how many there are, and the targets.
+         *
+         *     With no ``search``, ``target_kind`` or ``target_id``, every call that targeted something matches.
+         */
+        get: operations["get_target_calls_api_calls_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/calls/targets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Called Targets
+         * @description Return each matching target that had a call, with its call count, most recently called first.
+         */
+        get: operations["get_called_targets_api_calls_targets_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/timeline": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Timeline
+         * @description Return recorded runs, near misses, writes, restarts, service failures and other changes, newest first.
+         *
+         *     It reports what was recorded and draws no conclusions. Near misses are stored about 30 seconds after the drop.
+         */
+        get: operations["get_timeline_api_timeline_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/timeline/counts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Timeline Counts
+         * @description Return each handler's and job's totals by result, and the restarts, for the timeline's filter menus.
+         */
+        get: operations["get_timeline_counts_api_timeline_counts_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/diagnostics/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Diagnostics History
+         * @description Return the range's restarts, lost Home Assistant connections, service failures and freezes.
+         */
+        get: operations["get_diagnostics_history_api_diagnostics_history_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/executions/{execution_id}": {
         parameters: {
             query?: never;
@@ -478,6 +817,26 @@ export interface paths {
          *     Returns 422 if the execution_id is not a valid UUID.
          */
         get: operations["get_execution_detail_api_executions__execution_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/executions/{execution_id}/repeats": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Failure Repeat
+         * @description Return one of the runs that failed the same way as this one, for stepping through a folded timeline row.
+         */
+        get: operations["get_failure_repeat_api_executions__execution_id__repeats_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -521,11 +880,75 @@ export interface paths {
          *     ``HassetteConfig`` class (all ``$ref``/``$defs`` resolved server-side).
          *     ``config_values`` is the current configuration serialized to JSON with
          *     any ``SecretStr`` field replaced by a masked placeholder — the plaintext
-         *     value is never sent over the wire. Every field and nested group is present;
-         *     nothing is omitted. ``config_defaults`` mirrors the shape of ``config_values``
-         *     and holds each field's schema default, omitting fields that have none.
+         *     value is never sent over the wire. Every setting and nested group is present;
+         *     only ``apps.apps``, the app tables as written, is left out. ``config_defaults``
+         *     mirrors the shape of ``config_values`` and holds each field's default for the
+         *     running mode, omitting fields that have none.
          */
         get: operations["get_config_api_config_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/diagnostics/counters": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Counter History
+         * @description Return every loss and failure counter with its count and time slices for the range.
+         */
+        get: operations["get_counter_history_api_diagnostics_counters_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/entities/names": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Entity Names
+         * @description Return the friendly name of every entity that has one, from the states Hassette holds.
+         */
+        get: operations["entity_names_api_entities_names_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/entities/{entity_id}/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Entity History
+         * @description Return the states an entity held around a moment, read from Home Assistant.
+         *
+         *     Answers ``home_assistant_unavailable`` when the history can't be read: Home Assistant is unreachable, errors,
+         *     or doesn't serve history. An answer with no states means it has nothing for that time.
+         */
+        get: operations["entity_history_api_entities__entity_id__history_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -543,9 +966,9 @@ export interface paths {
         };
         /**
          * Telemetry Status
-         * @description Health check for the telemetry database.
+         * @description Health check for the database.
          *
-         *     Runs a representative query against the unified ``executions`` table.
+         *     Reads a row of history from the database file, without waiting for reads in progress.
          *     Returns 503 with ``degraded: true`` when the database is
          *     unavailable; 200 with ``degraded: false`` when healthy.
          *
@@ -638,9 +1061,29 @@ export interface paths {
          *
          *     ``schedule_status``/``schedule_status_reason``, ``jitter``, and, for ``SCHEDULED`` jobs, live timing
          *     (``next_run``, ``fire_at``) are joined from the live scheduler registry by
-         *     ``db_id``. If the telemetry DB can't be read, the route answers ``telemetry_unavailable``.
+         *     ``db_id``. If the DB can't be read, the route answers ``database_unavailable``.
          */
         get: operations["app_jobs_api_telemetry_app__app_key__jobs_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/telemetry/app/{app_key}/last-runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * App Last Runs
+         * @description The newest run of each of an app's handler and job methods on each instance, with its calls, newest first.
+         */
+        get: operations["app_last_runs_api_telemetry_app__app_key__last_runs_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -701,7 +1144,7 @@ export interface paths {
         };
         /**
          * Unattributed Blocking
-         * @description Loop stalls credited to no app (displaced or framework), for the diagnostics page.
+         * @description Loop stalls credited to no app (displaced or framework).
          */
         get: operations["unattributed_blocking_api_telemetry_blocking_unattributed_get"];
         put?: never;
@@ -824,16 +1267,16 @@ export interface paths {
         };
         /**
          * App Grid
-         * @description Every app ``GET /apps`` lists, joined with its activity over ``since``, for the Apps grid.
+         * @description Every app ``GET /apps`` lists, joined with its activity, for the Apps grid.
          *
-         *     The app spine is queried from the ``app_manifests`` DB table (``telemetry_unavailable`` on
+         *     The app spine is queried from the ``app_manifests`` DB table (``database_unavailable`` on
          *     failure) and overlaid with live runtime state via
          *     ``RuntimeQueryService.overlay_listed_manifest_rows()``, which leaves out removed apps (see ``listed_apps``).
-         *     Each telemetry enrichment below is one all-apps query that fills one ``AppActivity`` part. A query that raises
-         *     ``TelemetryUnavailableError`` leaves its part ``None`` in every row and the response continues at
+         *     Each telemetry enrichment below is one all-apps lookup that fills one ``AppActivity`` part. A query that raises
+         *     ``DatabaseUnavailableError`` leaves its part ``None`` in every row and the response continues at
          *     200, with one summary warning naming the failed parts; any other error is a bug and returns 500
          *     — see ``.claude/rules/web-api.md``. ``activity_buckets`` and ``last_error`` only run for a
-         *     window, so they are ``None`` when ``since`` is ``None``.
+         *     window, so they are ``None`` when ``since`` is ``None``. ``newest_run`` and ``last_action`` ignore it.
          *
          *     Always uses ``source_tier='app'`` — framework actors are shown via FrameworkHealth,
          *     not the manifest-driven app grid.
@@ -860,7 +1303,7 @@ export interface paths {
          *
          *     ``schedule_status``/``schedule_status_reason`` and, for ``SCHEDULED`` jobs, live timing
          *     (``next_run``, ``fire_at``, ``jitter``) are joined from the live scheduler registry by
-         *     ``db_id``. If the telemetry DB can't be read, the route answers ``telemetry_unavailable``.
+         *     ``db_id``. If the DB can't be read, the route answers ``database_unavailable``.
          *
          *     The registry snapshot is taken once — not per app — to avoid fan-out overhead.
          */
@@ -912,6 +1355,30 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /**
+         * AccountResponse
+         * @description Response for ``GET /api/auth/account``: the account, and how this caller reaches it.
+         *
+         *     Exists only for the web UI and may change with it.
+         */
+        AccountResponse: {
+            /**
+             * Username
+             * @description The account's username, or null when the server has no account yet.
+             */
+            username: string | null;
+            /**
+             * Signed In
+             * @description Whether this caller is signed in with a session, so there is something to sign out of.
+             */
+            signed_in: boolean;
+            /**
+             * Current Password Required
+             * @description Whether changing the password asks for the current one. False through a trusted proxy, and while
+             *     sign-in is turned off.
+             */
+            current_password_required: boolean;
+        };
         /**
          * ActionResponse
          * @description Response for a start, stop or reload that succeeded on every instance it targeted.
@@ -997,6 +1464,33 @@ export interface components {
             kind: "handler" | "job";
         };
         /**
+         * ApiTokenInfo
+         * @description One API token as the token list shows it. The token itself is shown only when it's created.
+         *
+         *     Exists only for the web UI and `hassette login`, and may change with them.
+         */
+        ApiTokenInfo: {
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+            /**
+             * Created At
+             * @description When it was created, in Unix seconds.
+             */
+            created_at: number;
+            /**
+             * Last Used At
+             * @description When it was last used, to within an hour, in Unix seconds. Null when it never was.
+             */
+            last_used_at: number | null;
+            /**
+             * Replaceable
+             * @description Whether this is the token the add-on pairs with Home Assistant with. It can be replaced but not revoked.
+             */
+            replaceable: boolean;
+        };
+        /**
          * ApiWrite
          * @description One write an app's ``Api`` sent to Home Assistant, and how it ended.
          */
@@ -1077,12 +1571,17 @@ export interface components {
         };
         /**
          * AppActivity
-         * @description How an app is doing over the grid's time window (``AppGridResponse.since``).
+         * @description What an app did: its activity over the grid's time window (``AppGridResponse.since``), and two of its runs.
          *
-         *     Each part comes from its own all-apps enrichment query and is ``None`` exactly when that query
+         *     ``newest_run`` and ``last_action`` ignore the window. Every other part covers it.
+         *
+         *     Each part comes from its own all-apps enrichment lookup and is ``None`` when that lookup
          *     failed or did not run: ``activity_buckets`` and ``last_error`` only run for a window, so they are
          *     ``None`` when ``since`` is ``None``. A computed part is never ``None``. The parts are read
          *     separately, so they need not agree with each other (e.g. error totals against ``last_error``).
+         *
+         *     A part with a default is also ``None`` when an older server didn't send it; ``model_fields_set`` tells
+         *     that apart from a failed query.
          */
         AppActivity: {
             /** @description Counts, run totals and health. ``None`` when the summary query failed. */
@@ -1101,6 +1600,26 @@ export interface components {
              *     failed.
              */
             blocking_event_count: number | null;
+            /**
+             * @description The app's run that started last, whatever caused it and however it ended. Skipped runs don't count, since they
+             *     never ran. Neither does Hassette's own listener behind a ``bus.wait_for``, unless the wait's ``where=`` raised.
+             *     Ignores the grid's window, and leaves out a run that's still going, because a run is recorded when it ends.
+             *     ``None`` when the query failed or an older server didn't send it.
+             */
+            newest_run?: components["schemas"]["AppRunResult"] | null;
+            /**
+             * @description The app's run that started last among those that made a call or failed. Includes a failed run that made no call,
+             *     and a run whose calls were refused, never sent, or only fetched data. A call made through the ``Api`` of another
+             *     app or instance doesn't count. Ignores the grid's window, and leaves out a run that's still going, because a run is
+             *     recorded when it ends. A run whose call records were deleted or never stored counts as one that made no call.
+             *     ``None`` when the query failed or an older server didn't send it.
+             */
+            last_action?: components["schemas"]["AppRunResult"] | null;
+            /**
+             * @description Refused calls in the window, or in all kept history when the request had no ``since``. ``None`` when the
+             *     query failed or an older server didn't send it.
+             */
+            refused_calls?: components["schemas"]["RefusedCalls"] | null;
         };
         /**
          * AppActivityStats
@@ -1129,7 +1648,7 @@ export interface components {
          * AppConfigResponse
          * @description An app's configuration, served by ``GET /api/apps/{app_key}/config``.
          *
-         *     Bundles the current config values, their TOML rendering, and the app config's JSON schema.
+         *     Bundles each instance's settings and the app config's JSON schema.
          */
         AppConfigResponse: {
             /** App Key */
@@ -1142,42 +1661,54 @@ export interface components {
             enabled: boolean;
             /** Autostart */
             autostart: boolean;
-            /** App Config */
-            app_config: {
-                [key: string]: unknown;
-            } | {
-                [key: string]: unknown;
-            }[];
-            /** Config Toml */
-            config_toml: string;
             /** Config Schema */
             config_schema?: {
                 [key: string]: unknown;
             } | null;
-            /** Framework Fields */
+            /**
+             * Framework Fields
+             * @description The settings Hassette gives every app, in the order to list them. A setting not named here is the app's own.
+             */
             framework_fields: string[];
+            /**
+             * Instances
+             * @description Each configured instance's settings, in config order.
+             */
+            instances?: components["schemas"]["AppInstanceSettings"][];
+            /**
+             * Hassette Defaults
+             * @description What each setting that follows Hassette's own comes to while the app leaves it unset, by field name. ``None``
+             *     when that differs between parts of Hassette.
+             */
+            hassette_defaults?: {
+                [key: string]: string | null;
+            };
         };
         /**
          * AppGridEntry
-         * @description One Apps grid row: an app joined with its activity, in a single server-side query.
+         * @description One Apps grid row: an app joined with its activity, all in one response.
          */
         AppGridEntry: {
             /** @description What the app is: identity, lifecycle status and instances. */
             app: components["schemas"]["AppSummary"];
-            /** @description What the app did over the grid's window; each part is ``None`` when it wasn't computed. */
+            /**
+             * @description What the app did over the grid's window, plus its newest run and last action whatever the window. Each part is
+             *     ``None`` when it wasn't computed.
+             */
             activity: components["schemas"]["AppActivity"];
         };
         /**
          * AppGridResponse
-         * @description The Apps grid: every app with its activity over ``since``.
+         * @description The Apps grid: every app with its activity.
          */
         AppGridResponse: {
             /** Apps */
             apps: components["schemas"]["AppGridEntry"][];
             /**
              * Since
-             * @description The window start the activity covers, echoed from the request. ``None`` means all-time totals,
-             *     with ``activity_buckets`` and ``last_error`` not computed (``None`` in every row).
+             * @description The window start the activity covers, echoed from the request; ``newest_run`` and ``last_action`` ignore it.
+             *     ``None`` means all-time totals, with ``activity_buckets`` and ``last_error`` not computed (``None`` in every
+             *     row).
              */
             since?: number | null;
         };
@@ -1224,8 +1755,8 @@ export interface components {
          * @description One configured instance of an app and its lifecycle status.
          *
          *     Nested in ``AppSummary.instances``: configured instances in config order, then orphans by name.
-         *     ``error_message`` and ``error_traceback`` describe why the instance failed, and are ``None`` unless ``status`` is
-         *     ``failed``.
+         *     ``error_message``, ``error_type`` and ``error_traceback`` describe why the instance failed, and are ``None`` unless
+         *     ``status`` is ``failed``.
          */
         AppInstance: {
             /** App Key */
@@ -1237,6 +1768,11 @@ export interface components {
             status: components["schemas"]["ResourceStatus"];
             /** Error Message */
             error_message?: string | null;
+            /**
+             * Error Type
+             * @description The type name of the exception that failed the instance, such as ``ValueError``.
+             */
+            error_type?: string | null;
             /** Error Traceback */
             error_traceback?: string | null;
             /** Owner Id */
@@ -1273,6 +1809,34 @@ export interface components {
             entities?: components["schemas"]["DeclaredEntity"][] | null;
         };
         /**
+         * AppInstanceSettings
+         * @description One app instance's settings and where each came from.
+         */
+        AppInstanceSettings: {
+            /** Instance Name */
+            instance_name: string;
+            /**
+             * Complete
+             * @description Whether every setting is listed. ``False`` for an instance that isn't running (or whose sources couldn't be
+             *     worked out): only what its config entry sets is known, and its defaults and environment variables are not.
+             */
+            complete: boolean;
+            /**
+             * Values
+             * @description Each setting's value by field name. A secret that is set is masked.
+             */
+            values: {
+                [key: string]: unknown;
+            };
+            /**
+             * Sources
+             * @description Where each value in ``values`` came from, under the same names.
+             */
+            sources: {
+                [key: string]: components["schemas"]["SettingSource"];
+            };
+        };
+        /**
          * AppListResponse
          * @description Response for ``GET /api/apps``: every app with status counts.
          *
@@ -1304,6 +1868,87 @@ export interface components {
              *     order availability: that is ``AppSummary.status_revision``.
              */
             entity_revision: number;
+        };
+        /**
+         * AppReloadResult
+         * @description One app's part of a reload of all or changed apps.
+         */
+        AppReloadResult: {
+            /** App Key */
+            app_key: string;
+            /**
+             * Action
+             * @description What was done to the app: ``start`` (it wasn't running and now should be, such as an app the config added),
+             *     ``stop`` (it was stopped because it should no longer run, such as an app the config removed), or ``reload`` for
+             *     anything else, including an app that was only refused.
+             * @enum {string}
+             */
+            action: "start" | "stop" | "reload";
+            /**
+             * Result
+             * @description The app's worst instance result: ``failed`` if any instance failed, else ``refused`` if any was refused, else
+             *     ``succeeded``. ``ReloadResponse.counts`` tallies apps by this.
+             * @enum {string}
+             */
+            result: "succeeded" | "failed" | "refused";
+            /**
+             * Outcomes
+             * @description One entry per instance that was acted on, as in ``ActionResponse.outcomes``.
+             */
+            outcomes: components["schemas"]["InstanceOutcome"][];
+        };
+        /**
+         * AppRun
+         * @description One run of an app's handler or job, with the handler's name and the calls the run made.
+         */
+        AppRun: {
+            execution: components["schemas"]["Execution"];
+            /** @description The handler or job that ran, as recorded with the run: it may since have been removed or renamed. */
+            handler: components["schemas"]["HandlerRef"];
+            /**
+             * Trigger Type
+             * @description What kind of schedule started a job (``JobSummary.trigger_type``). ``None`` for a handler, whose event is on
+             *     ``execution.trigger``.
+             */
+            trigger_type?: string | null;
+            /**
+             * Trigger Label
+             * @description The job's schedule in words (``JobSummary.trigger_label``). ``None`` for a handler.
+             */
+            trigger_label?: string | null;
+            /**
+             * Trigger Detail
+             * @description What the job's schedule was set to (``JobSummary.trigger_detail``), such as ``"300s"`` or ``"07:00"``.
+             *     ``None`` for a handler, and when an older server didn't send it.
+             */
+            trigger_detail?: string | null;
+            /**
+             * Calls
+             * @description The calls the run made, oldest first. The server caps the list, so compare its length with ``call_count``; a
+             *     capped list keeps the refused calls.
+             *     Empty when the run made none, and when their records were deleted or never stored. Includes calls made through
+             *     another app's ``Api``, which don't count toward making it a ``last_action``.
+             */
+            calls: components["schemas"]["ApiWrite"][];
+            /**
+             * Call Count
+             * @description How many calls are recorded for the run, including any the cap left out of ``calls``.
+             */
+            call_count: number;
+        };
+        /**
+         * AppRunResult
+         * @description The outcome of looking up one of an app's runs.
+         */
+        AppRunResult: {
+            /** @description The run. ``None`` means the lookup ran and the app has no such run on record. */
+            run: components["schemas"]["AppRun"] | null;
+            /**
+             * Other Instances
+             * @description The same lookup's run for each other instance that has one, newest first.
+             * @default []
+             */
+            other_instances: components["schemas"]["AppRun"][];
         };
         /**
          * AppSource
@@ -1404,6 +2049,39 @@ export interface components {
             needs_restart_count: number;
         };
         /**
+         * AuthActionResponse
+         * @description Response for an auth request that has nothing to return beyond having worked.
+         *
+         *     Exists only for the web UI and `hassette login`, and may change with them.
+         */
+        AuthActionResponse: {
+            /**
+             * Status
+             * @default ok
+             * @constant
+             */
+            status: "ok";
+        };
+        /**
+         * AuthStatusResponse
+         * @description Response for ``GET /api/auth/status``, which needs no credential: which page a signed-out browser shows.
+         *
+         *     Exists only for the web UI and `hassette login`, and may change with them.
+         */
+        AuthStatusResponse: {
+            /**
+             * Account Exists
+             * @description Whether the server has its account, so the page is sign-in rather than setup.
+             */
+            account_exists: boolean;
+            /**
+             * Setup Code Required
+             * @description Whether creating the account needs the code from the startup log. False once the account exists, through a
+             *     trusted proxy, and while sign-in is turned off.
+             */
+            setup_code_required: boolean;
+        };
+        /**
          * BackpressurePolicy
          * @description What a listener does when the bus is saturated: every dispatch slot is in use.
          *
@@ -1453,7 +2131,7 @@ export interface components {
              * Handlers
              * @description Every handler or job whose execution reached this call site, most recently seen first.
              */
-            handlers: components["schemas"]["BlockingHandlerRef"][];
+            handlers: components["schemas"]["HandlerRef"][];
             /**
              * Instances
              * @description The app instances these events came from, sorted by name. A request for every instance merges
@@ -1521,34 +2199,6 @@ export interface components {
             display_path: string;
         };
         /**
-         * BlockingHandlerRef
-         * @description A handler or job whose execution reached a blocking call site.
-         */
-        BlockingHandlerRef: {
-            /**
-             * Kind
-             * @enum {string}
-             */
-            kind: "listener" | "job";
-            /**
-             * Id
-             * @description Listener or scheduled-job row id.
-             */
-            id: number;
-            /**
-             * Name
-             * @description Listener name or job name.
-             */
-            name: string;
-            /** Handler Method */
-            handler_method: string;
-            /**
-             * Instance Name
-             * @description The instance whose event reached this handler; ``None`` on a row stored before instance names.
-             */
-            instance_name?: string | null;
-        };
-        /**
          * BlockingInstanceRef
          * @description An app instance whose events are part of a finding.
          */
@@ -1570,6 +2220,39 @@ export interface components {
             label: string;
             /** Detail */
             detail: string;
+        };
+        /**
+         * CalledTarget
+         * @description A target that apps' calls named, and how many named it.
+         *
+         *     A call is any recorded write that has a target: a service call, ``set_state`` or ``delete_entity``.
+         */
+        CalledTarget: {
+            /**
+             * Kind
+             * @description What ``id`` identifies. A call that targets an area, device, floor or label is listed under that id, not under
+             *     the entities it reached, which aren't recorded. Likewise a call to ``"all"`` is listed as an entity ``"all"``.
+             * @enum {string}
+             */
+            kind: "entity" | "device" | "area" | "floor" | "label";
+            /** Id */
+            id: string;
+            /**
+             * Name
+             * @description The entity's friendly name in Home Assistant's current states. None when it has none, the entity is gone,
+             *     ``kind`` isn't ``"entity"``, or Hassette hasn't read Home Assistant's states yet.
+             */
+            name?: string | null;
+            /**
+             * Call Count
+             * @description How many calls in the time range named it.
+             */
+            call_count: number;
+            /**
+             * Last Called Ts
+             * @description When the latest of those calls was sent.
+             */
+            last_called_ts: number;
         };
         /**
          * CausingWrite
@@ -1608,6 +2291,33 @@ export interface components {
             operation?: string | null;
         };
         /**
+         * ConfigReloadError
+         * @description The last config reload was rejected, so Hassette is running the config it had before.
+         */
+        ConfigReloadError: {
+            /**
+             * Message
+             * @description What is wrong. A secret is never repeated; another rejected value, such as a time zone, can be quoted.
+             */
+            message: string;
+            /**
+             * Rejected At
+             * @description When the reload was rejected, in epoch seconds.
+             */
+            rejected_at: number;
+            /**
+             * File
+             * @description The path of the file the mistake is most likely in: the one the error names, else the last one saved since
+             *     Hassette read its config. ``None`` when no file changed.
+             */
+            file?: string | null;
+            /**
+             * File Saved At
+             * @description When ``file`` was saved, in epoch seconds.
+             */
+            file_saved_at?: number | null;
+        };
+        /**
          * ConfigSchemaResponse
          * @description Complete Hassette configuration as a JSON schema plus current values.
          *
@@ -1631,6 +2341,161 @@ export interface components {
             config_defaults?: {
                 [key: string]: unknown;
             };
+            /**
+             * Pending Restart
+             * @description Settings that changed on disk since Hassette started and need a restart. ``config_values`` still holds the
+             *     running values.
+             */
+            pending_restart?: components["schemas"]["PendingRestartSetting"][];
+            /** @description Set while the last reload was rejected. */
+            reload_error?: components["schemas"]["ConfigReloadError"] | null;
+            /**
+             * Config Sources
+             * @description Where each setting's value in ``config_values`` came from, keyed by dotted name (``logging.log_level``).
+             *     A setting nothing sets has the kind ``default``. App entries under ``apps`` are not listed.
+             */
+            config_sources?: {
+                [key: string]: components["schemas"]["SettingSource"];
+            };
+            /**
+             * Last Read At
+             * @description When Hassette last read its config successfully, in epoch seconds. ``SystemStatusResponse.unread_files`` lists
+             *     what was saved since.
+             */
+            last_read_at?: number | null;
+        };
+        /**
+         * ConnectionOutage
+         * @description One lost Home Assistant connection, from the drop until it came back.
+         */
+        ConnectionOutage: {
+            /** Started Ts */
+            started_ts: number;
+            /**
+             * Ended Ts
+             * @description When it reconnected, or when Hassette stopped. ``None`` while still down.
+             */
+            ended_ts?: number | null;
+            /**
+             * Duration Seconds
+             * @description Until ``ended_ts``, or until now while still down. ``None`` when ``rows_missing``.
+             */
+            duration_seconds?: number | null;
+            /**
+             * Ending
+             * @enum {string}
+             */
+            ending: "reconnected" | "hassette_stopped" | "still_down";
+            /**
+             * Cause
+             * @description Why it dropped or couldn't come back, in words. For display, not parsing.
+             */
+            cause?: string | null;
+            /**
+             * Rows Missing
+             * @description A connection change in this outage was never stored, so its length isn't known.
+             * @default false
+             */
+            rows_missing: boolean;
+        };
+        /**
+         * CounterHistoryResponse
+         * @description What Hassette counted about itself, served by ``GET /api/diagnostics/counters``.
+         */
+        CounterHistoryResponse: {
+            /**
+             * Counters
+             * @description Every loss and failure counter, those at zero included.
+             */
+            counters: components["schemas"]["CounterTotal"][];
+            /**
+             * Slices
+             * @description The slices behind the counts, most recent first.
+             */
+            slices: components["schemas"]["CounterSlice"][];
+        };
+        /**
+         * CounterSlice
+         * @description What one counter went up by in one 5-minute slice of one session.
+         */
+        CounterSlice: {
+            /** Counter */
+            counter: string;
+            /** Session Id */
+            session_id: number;
+            /** Slice Start */
+            slice_start: number;
+            /** Count */
+            count: number;
+            /**
+             * First Ts
+             * @description When the counter first went up in this slice.
+             */
+            first_ts: number;
+            /**
+             * Last Ts
+             * @description When the counter last went up in this slice.
+             */
+            last_ts: number;
+        };
+        /**
+         * CounterTotal
+         * @description One counter, what it means, and how far it went up in the requested range.
+         */
+        CounterTotal: {
+            /**
+             * Counter
+             * @description Stable id of the counter, matching ``CounterSlice.counter``.
+             */
+            counter: string;
+            /** @description The part of Hassette it belongs to, as shown to users. */
+            part: components["schemas"]["HassettePart"];
+            /**
+             * Name
+             * @description What is lost, as shown to users. Counters that lose the same thing for different reasons share it.
+             */
+            name: string;
+            /**
+             * Meaning
+             * @description What the loss means for the reader.
+             */
+            meaning: string;
+            /**
+             * Reason
+             * @description Why this counter goes up.
+             */
+            reason: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "loss" | "failure";
+            /** Count */
+            count: number;
+        };
+        /**
+         * CreateTokenRequest
+         * @description Request body for ``POST /api/auth/tokens``.
+         *
+         *     Exists only for the web UI and `hassette login`, and may change with them.
+         */
+        CreateTokenRequest: {
+            /** Name */
+            name: string;
+        };
+        /**
+         * CreatedTokenResponse
+         * @description Response for ``POST /api/auth/tokens``.
+         *
+         *     Exists only for the web UI and `hassette login`, and may change with them.
+         */
+        CreatedTokenResponse: {
+            /**
+             * Token
+             * @description The token. The server keeps only its hash, so this is the one time it's shown.
+             */
+            token: string;
+            info: components["schemas"]["ApiTokenInfo"];
         };
         /**
          * DebugCaptureRequest
@@ -1748,6 +2613,39 @@ export interface components {
             available: boolean;
         };
         /**
+         * DiagnosticsHistoryResponse
+         * @description What happened to Hassette in the requested range. Every list is newest first.
+         *
+         *     Served by ``GET /api/diagnostics/history``. Exists only for the web UI and may change with it.
+         */
+        DiagnosticsHistoryResponse: {
+            /**
+             * Restarts
+             * @description Each start that followed an earlier run, the newest 500.
+             */
+            restarts: components["schemas"]["TimelineSessionStart"][];
+            /**
+             * Outages
+             * @description Lost connections that overlap the range.
+             */
+            outages: components["schemas"]["ConnectionOutage"][];
+            /**
+             * Service Failures
+             * @description Service failures that overlap the range.
+             */
+            service_failures: components["schemas"]["ServiceFailure"][];
+            /**
+             * Freezes
+             * @description The newest freezes in the range, capped.
+             */
+            freezes: components["schemas"]["Freeze"][];
+            /**
+             * Freeze Count
+             * @description Every freeze in the range, including any the cap left out of ``freezes``.
+             */
+            freeze_count: number;
+        };
+        /**
          * EntityCommandResponse
          * @description Response (202) for a button press or switch turn-on/off sent to an app instance's declared entity.
          *
@@ -1772,6 +2670,56 @@ export interface components {
              * @enum {string}
              */
             platform: "button" | "switch" | "sensor" | "binary_sensor";
+        };
+        /**
+         * EntityHistoryResponse
+         * @description An entity's states around a moment, read from Home Assistant when asked.
+         *
+         *     Served by ``GET /api/entities/{entity_id}/history``. Exists only for the web UI and may change with it.
+         */
+        EntityHistoryResponse: {
+            /** Entity Id */
+            entity_id: string;
+            /** Start Ts */
+            start_ts: number;
+            /** End Ts */
+            end_ts: number;
+            /**
+             * States
+             * @description Oldest first, attribute-only changes mostly left out. Empty when Home Assistant has nothing for the time: its
+             *     recorder purged it or never kept it, or no entity has this id.
+             */
+            states: components["schemas"]["EntityHistoryState"][];
+        };
+        /**
+         * EntityHistoryState
+         * @description One state an entity held.
+         */
+        EntityHistoryState: {
+            /** State */
+            state: string;
+            /**
+             * Changed Ts
+             * @description When the entity changed to this state (Unix seconds). On the first entry Home Assistant may give
+             *     ``start_ts`` instead: the state it already held then.
+             */
+            changed_ts: number;
+        };
+        /**
+         * EntityNamesResponse
+         * @description Response for ``GET /api/entities/names``: what Home Assistant calls each entity.
+         *
+         *     Exists only for the web UI and may change with it.
+         */
+        EntityNamesResponse: {
+            /**
+             * Names
+             * @description Friendly name by entity id, from the states Hassette holds. An entity with no friendly name is left out, so a
+             *     client shows its id. Empty until Hassette has read the states from Home Assistant.
+             */
+            names: {
+                [key: string]: string;
+            };
         };
         /**
          * Execution
@@ -1866,6 +2814,20 @@ export interface components {
              * @default false
              */
             thread_leaked: boolean;
+            /**
+             * Call Count
+             * @description How many writes are recorded for the run (see ``ApiWrite``). 0 when the run made none, when their records
+             *     were deleted or never stored, and when an older server didn't send it.
+             * @default 0
+             */
+            call_count: number;
+            /**
+             * Refused Call Count
+             * @description How many of those were refused: ``rejected``, ``connection_lost``, ``unresolved`` or ``not_sent``. A run can
+             *     succeed and still have refused calls. 0 when an older server didn't send it.
+             * @default 0
+             */
+            refused_call_count: number;
         };
         /**
          * ExecutionDetailResponse
@@ -1979,6 +2941,93 @@ export interface components {
             caused_by?: components["schemas"]["CausingWrite"] | null;
         };
         /**
+         * FailureRepeatResponse
+         * @description One of the identical failures a run belongs to.
+         *
+         *     Served by ``GET /api/executions/{execution_id}/repeats``. Exists only for the web UI and may change with it.
+         */
+        FailureRepeatResponse: {
+            entry: components["schemas"]["TimelineRun"];
+            /**
+             * Nth
+             * @description Its place among them, counted from the oldest, which is 1, so it keeps its number as new ones arrive.
+             */
+            nth: number;
+            /** Count */
+            count: number;
+        };
+        /**
+         * Freeze
+         * @description One stretch in which a piece of code held the event loop, so nothing else ran.
+         */
+        Freeze: {
+            /**
+             * Ts
+             * @description When the freeze was detected.
+             */
+            ts: number;
+            /** Duration Seconds */
+            duration_seconds?: number | null;
+            /**
+             * App Key
+             * @description The app that caused it, when that's known.
+             */
+            app_key?: string | null;
+            /** Instance Name */
+            instance_name?: string | null;
+            /** @description The handler or job that was running, when ``app_key`` is set and its run was recorded. */
+            handler?: components["schemas"]["HandlerRef"] | null;
+            /**
+             * Reason
+             * @description Why no app is named: ``displaced``, code belonging to no app held the loop while a handler or job was running,
+             *     or ``framework``, no app's handler, job or hook was found to be the cause. ``None`` when ``app_key`` is set.
+             */
+            reason?: ("displaced" | "framework") | null;
+            /** @description Innermost app-code frame in the stack, if any. */
+            app_frame?: components["schemas"]["BlockingFrameRef"] | null;
+            /**
+             * Stack
+             * @description The captured stack, innermost first. Empty when none was stored.
+             */
+            stack: components["schemas"]["StackFrame"][];
+        };
+        /**
+         * HandlerRef
+         * @description Names one handler or job of an app.
+         */
+        HandlerRef: {
+            /**
+             * Kind
+             * @description ``"handler"`` for a bus listener, ``"job"`` for a scheduled job.
+             * @enum {string}
+             */
+            kind: "handler" | "job";
+            /**
+             * Id
+             * @description Listener or scheduled-job row id.
+             */
+            id: number;
+            /**
+             * Name
+             * @description Listener name or job name.
+             */
+            name: string;
+            /** Handler Method */
+            handler_method: string;
+            /**
+             * Instance Name
+             * @description The app instance that owns the handler or job; ``None`` when the record it was read from
+             *     predates instance names.
+             */
+            instance_name?: string | null;
+        };
+        /**
+         * HassettePart
+         * @description One of Hassette's parts. Its services, counters and settings are grouped by them.
+         * @enum {string}
+         */
+        HassettePart: "home_assistant" | "events" | "scheduler" | "apps" | "history" | "logs" | "integration" | "web" | "cli" | "hassette";
+        /**
          * InstanceDebugCapture
          * @description One instance's debug capture state after a ``PUT .../debug``.
          */
@@ -1992,11 +3041,11 @@ export interface components {
          * InstanceOutcome
          * @description What one start, stop or reload did to one instance it targeted.
          *
-         *     Listed in ``ActionResponse.outcomes``, and in ``ProblemDetail.outcomes`` when the action answers with an
-         *     error. Valid pairs: ``succeeded`` with ``needs_restart`` false; ``failed`` with ``needs_restart`` true (this
-         *     action left the instance needing a hassette restart) or false; ``refused`` with ``needs_restart`` true (the
-         *     instance was already flagged, so nothing was done to it). A client that meets an unknown ``result`` must not
-         *     assume success.
+         *     Listed in ``ActionResponse.outcomes``, in ``AppReloadResult.outcomes`` for a reload of all or changed
+         *     apps, and in ``ProblemDetail.outcomes`` when an action answers with an error. Valid pairs: ``succeeded`` with
+         *     ``needs_restart`` false; ``failed`` with ``needs_restart`` true (this action left the instance needing a
+         *     hassette restart) or false; ``refused`` with ``needs_restart`` true (the instance was already flagged, so
+         *     nothing was done to it). A client that meets an unknown ``result`` must not assume success.
          */
         InstanceOutcome: {
             /** Instance Name */
@@ -2015,9 +3064,26 @@ export interface components {
             /**
              * Reason
              * @description The failure message or refusal, or a note on a success that wasn't plain (``already running``,
-             *     ``already stopped``, or the failed stop a reload recovered from); ``None`` for a plain success.
+             *     ``already stopped``, why a reload left it stopped, or the failed stop a reload recovered from); ``None`` for
+             *     a plain success.
              */
             reason?: string | null;
+            /**
+             * Left Stopped
+             * @description Whether a reload left the instance stopped, because it was stopped on purpose or never started, or
+             *     because its app is disabled in the config, which also stops one that was running. Its ``result`` is
+             *     ``succeeded``, and nothing was started.
+             * @default false
+             */
+            left_stopped: boolean;
+            /**
+             * Unchanged
+             * @description Whether the instance was already where the action would put it, so nothing was done: a start of one already
+             *     running, or a stop of one already stopped. Its ``result`` is
+             *     ``succeeded``. A reload that starts nothing sets ``left_stopped`` instead.
+             * @default false
+             */
+            unchanged: boolean;
         };
         /**
          * JobSummary
@@ -2098,6 +3164,12 @@ export interface components {
              * @default 0
              */
             skipped: number;
+            /**
+             * Refused Call Count
+             * @description Refused calls (see ``Execution.refused_call_count``) made by the executions counted here.
+             * @default 0
+             */
+            refused_call_count: number;
             /**
              * Thread Leaked
              * @description Number of executions whose sync worker thread outlived its timeout (see ``Execution.thread_leaked``).
@@ -2244,6 +3316,16 @@ export interface components {
              * @description When the failing execution started (Unix seconds).
              */
             ts: number;
+            /**
+             * @description The handler or job that failed, as recorded with the run: it may since have been removed or renamed.
+             *     ``None`` only when an older server didn't send it.
+             */
+            handler?: components["schemas"]["HandlerRef"] | null;
+            /**
+             * Failure Count
+             * @description How many of the instance's runs failed in the window. ``None`` only when an older server didn't send it.
+             */
+            failure_count?: number | null;
         };
         /**
          * LastErrorResult
@@ -2252,6 +3334,19 @@ export interface components {
         LastErrorResult: {
             /** @description The most recent error in the window. ``None`` means the lookup ran and found no error. */
             error: components["schemas"]["LastError"] | null;
+            /**
+             * Failed Instances
+             * @description Names of the instances with any failure in the window, sorted; empty when there were none. A name is the one
+             *     recorded with the run, so that instance may since have been removed or renamed. ``None`` only when an older
+             *     server didn't send it.
+             */
+            failed_instances?: string[] | null;
+            /**
+             * Other Instances
+             * @description The most recent error of each other instance that had one, newest first.
+             * @default []
+             */
+            other_instances: components["schemas"]["LastError"][];
         };
         /**
          * ListenerMiss
@@ -2275,7 +3370,8 @@ export interface components {
             reason: "filter" | "throttled" | "debounce_superseded" | "once_spent" | "busy" | "queue_full" | "backpressure" | "hold_cancelled" | "hold_recheck_failed" | "hold_entity_missing";
             /**
              * Filter
-             * @description Summary of the filter that rejected the events, for ``reason='filter'``. None for every other reason.
+             * @description Summary of the filter that rejected the events, for ``reason='filter'``. None for every other reason. It is
+             *     one of the listener's ``ListenerSummary.filters``, unless the listener's filters have changed since.
              */
             filter?: string | null;
             /**
@@ -2352,6 +3448,14 @@ export interface components {
             predicate_description?: string | null;
             /** Human Description */
             human_description?: string | null;
+            /**
+             * Filters
+             * @description The caller's own filters (``where=``, ``changed_from=``, ``changed_to=``, a passed ``changed=``), one
+             *     summary each; all must pass. Leaves out what selects the events: the entity or service and the default change
+             *     filter. ``ListenerMiss.filter`` names the one that rejected an event. Empty when there are none, and when an
+             *     older server didn't send it.
+             */
+            filters?: string[];
             /** Debounce */
             debounce?: number | null;
             /** Throttle */
@@ -2384,6 +3488,12 @@ export interface components {
              * @default 0
              */
             timed_out: number;
+            /**
+             * Refused Call Count
+             * @description Refused calls (see ``Execution.refused_call_count``) made by the invocations counted here.
+             * @default 0
+             */
+            refused_call_count: number;
             /**
              * Thread Leaked
              * @default 0
@@ -2451,13 +3561,66 @@ export interface components {
             status: "live";
         };
         /**
+         * LogCountGroup
+         * @description How many records share an app, handler, level and author.
+         */
+        LogCountGroup: {
+            /**
+             * App Key
+             * @description ``None`` for lines no app owns.
+             */
+            app_key: string | null;
+            /**
+             * Handler Method
+             * @description ``None`` for lines written outside a handler or job.
+             */
+            handler_method: string | null;
+            /** Handler Kind */
+            handler_kind: ("handler" | "job") | null;
+            /**
+             * Level
+             * @enum {string}
+             */
+            level: "DEBUG" | "INFO" | "WARNING" | "ERROR" | "CRITICAL";
+            /**
+             * Author
+             * @enum {string}
+             */
+            author: "app" | "framework";
+            /** Count */
+            count: number;
+            /**
+             * Latest Timestamp
+             * @description When the newest record in the group was emitted.
+             */
+            latest_timestamp: number;
+        };
+        /**
+         * LogCounts
+         * @description Log record counts by every dimension a log view filters on, served by ``GET /api/logs/counts``.
+         *
+         *     Exists only for the web UI and may change with it.
+         */
+        LogCounts: {
+            /**
+             * Groups
+             * @description Sum the groups that match a filter to get its count.
+             */
+            groups: components["schemas"]["LogCountGroup"][];
+            /**
+             * Snapshot Id
+             * @description The newest record id these counts include: ``up_to_id`` when the request gave one.
+             */
+            snapshot_id: number;
+        };
+        /**
          * LogEntry
          * @description One captured log record.
          *
          *     ``id`` identifies the stored record; ``seq`` orders records emitted by one server run. ``app_key``
          *     and ``instance_*`` are set for records an app emitted and ``None`` for framework records.
-         *     ``execution_*``, ``listener_id`` and ``job_id`` are set only for records emitted while a handler or
-         *     job was running. ``author`` says who wrote the line: ``"app"`` for an app's own code, ``"framework"`` for
+         *     ``execution_*``, ``listener_id``, ``job_id`` and ``handler`` are set only for records emitted while a handler
+         *     or job was running. ``author`` says who wrote the line: ``"app"`` for an app's own code, ``"framework"`` for
          *     Hassette's, including its lines about an app.
          */
         LogEntry: {
@@ -2476,10 +3639,22 @@ export interface components {
             logger_name: string;
             /** Func Name */
             func_name?: string | null;
+            /**
+             * File Name
+             * @description The name of the source file the line was logged from, without its directory. ``None`` for a record stored
+             *     before file names were saved.
+             */
+            file_name?: string | null;
             /** Lineno */
             lineno?: number | null;
             /** Message */
             message: string;
+            /**
+             * Stack
+             * @description The call stack the line was logged with, such as by ``stack_info=True``. ``None`` without one, and for a
+             *     record stored before stacks were saved apart, which has it at the end of ``message``.
+             */
+            stack?: string | null;
             /** Exc Info */
             exc_info?: string | null;
             /** App Key */
@@ -2496,6 +3671,11 @@ export interface components {
             listener_id?: number | null;
             /** Job Id */
             job_id?: number | null;
+            /**
+             * @description The handler or job that was running, including one removed since. ``None`` outside a run, and while the
+             *     run's record isn't written yet.
+             */
+            handler?: components["schemas"]["HandlerRef"] | null;
         };
         /**
          * LogLevelRequest
@@ -2524,6 +3704,27 @@ export interface components {
             effective_level: "DEBUG" | "INFO" | "WARNING" | "ERROR" | "CRITICAL";
         };
         /**
+         * LogPage
+         * @description One page of log records, served by ``GET /api/logs``.
+         *
+         *     Exists only for the web UI and may change with it; ``GET /api/logs/recent`` is the route for other programs.
+         */
+        LogPage: {
+            /** Entries */
+            entries: components["schemas"]["LogEntry"][];
+            /**
+             * Next Cursor
+             * @description Send as ``cursor``, with the same filters and sort, for the next page. ``None`` on the last page.
+             */
+            next_cursor: string | null;
+            /**
+             * Snapshot Id
+             * @description The newest record id stored when the first page was read; no page of this listing holds a later one. Send it
+             *     to ``GET /api/logs/counts`` as ``after_id`` to count what has been logged since.
+             */
+            snapshot_id: number;
+        };
+        /**
          * NeedsRestart
          * @description Why an app instance needs a hassette restart: a teardown left work that may still be running.
          *
@@ -2550,6 +3751,56 @@ export interface components {
             flagged_at: number;
         };
         /**
+         * PasswordChangeRequest
+         * @description Request body for ``PUT /api/auth/account/password``.
+         *
+         *     Exists only for the web UI and may change with it.
+         */
+        PasswordChangeRequest: {
+            /** New Password */
+            new_password: string;
+            /**
+             * Current Password
+             * @description Needed from a signed-in browser, and ignored from a trusted proxy.
+             */
+            current_password?: string | null;
+        };
+        /**
+         * PendingRestartSetting
+         * @description A setting that changed on disk and takes effect only when Hassette restarts.
+         */
+        PendingRestartSetting: {
+            /**
+             * Key
+             * @description The setting's dotted name, such as ``logging.log_level``.
+             */
+            key: string;
+            /**
+             * Old Value
+             * @description The value Hassette is running with. ``None`` for a secret.
+             */
+            old_value?: unknown;
+            /**
+             * New Value
+             * @description The value a restart would use. ``None`` for a secret.
+             */
+            new_value?: unknown;
+            /**
+             * Secret
+             * @description Whether the setting is a secret, whose values are never served.
+             * @default false
+             */
+            secret: boolean;
+            /**
+             * Changed At
+             * @description When the change was saved, in epoch seconds. When no saved file carries it, such as a removed override,
+             *     when Hassette read it.
+             */
+            changed_at: number;
+            /** @description Where the new value comes from; ``default`` when the setting was removed. */
+            source: components["schemas"]["SettingSource"];
+        };
+        /**
          * ProblemCode
          * @description Machine-readable reason carried in the ``code`` member of every web API error body.
          *
@@ -2558,7 +3809,7 @@ export interface components {
          *     status, is a breaking change and is flagged as one; adding a code is not.
          * @enum {string}
          */
-        ProblemCode: "invalid_app_key" | "app_not_found" | "instance_not_found" | "bootstrap_not_released" | "app_blocked" | "needs_restart" | "action_failed" | "telemetry_unavailable" | "source_not_found" | "path_traversal" | "source_unavailable" | "invalid_token" | "not_authenticated" | "job_not_registered" | "instance_not_running" | "entity_not_declared" | "validation_failed" | "body_too_large" | "not_found" | "method_not_allowed" | "http_error" | "internal_error";
+        ProblemCode: "invalid_app_key" | "app_not_found" | "instance_not_found" | "bootstrap_not_released" | "app_blocked" | "reload_config_invalid" | "needs_restart" | "action_failed" | "database_unavailable" | "home_assistant_unavailable" | "source_not_found" | "path_traversal" | "source_unavailable" | "invalid_credentials" | "invalid_setup_code" | "sign_in_paused" | "account_exists" | "no_account" | "api_token_not_allowed" | "api_token_not_found" | "addon_token_not_revocable" | "addon_announce_failed" | "auth_store_unavailable" | "not_authenticated" | "job_not_registered" | "instance_not_running" | "entity_not_declared" | "validation_failed" | "body_too_large" | "not_found" | "method_not_allowed" | "http_error" | "internal_error";
         /**
          * ProblemDetail
          * @description RFC 9457 problem details body returned, as ``application/problem+json``, for every web API error.
@@ -2608,6 +3859,111 @@ export interface components {
             ready: boolean;
         };
         /**
+         * RefusedCall
+         * @description A call that Home Assistant rejected, or that got no answer or was never sent.
+         */
+        RefusedCall: {
+            call: components["schemas"]["ApiWrite"];
+            /**
+             * @description The handler or job that made the call, as recorded with the run: it may since have been removed or renamed.
+             *     ``None`` when none of this app's runs is on record for the call. Then ``call.execution_id`` is ``None`` for a
+             *     call made outside any run (e.g. in ``on_initialize``), and set when the run is still going, its record was
+             *     lost, or it's another app's run that called through this app's ``Api``.
+             */
+            handler: components["schemas"]["HandlerRef"] | null;
+            /**
+             * Count
+             * @description How many refused calls the instance made in the window. ``None`` only when an older server didn't send it.
+             */
+            count?: number | null;
+        };
+        /**
+         * RefusedCalls
+         * @description An app's refused calls over the grid's window, or over all kept history without one.
+         *
+         *     A call is refused when its outcome is ``rejected``, ``connection_lost``, ``unresolved`` or ``not_sent``.
+         */
+        RefusedCalls: {
+            /** Count */
+            count: number;
+            /** @description The one sent last. ``None`` when ``count`` is 0. */
+            latest: components["schemas"]["RefusedCall"] | null;
+            /**
+             * Instances
+             * @description Names of the instances that made the refused calls, sorted. A name is the one recorded with the call, so that
+             *     instance may since have been removed or renamed.
+             */
+            instances: string[];
+            /**
+             * Other Instances
+             * @description The latest refused call of each other instance that made one, newest first.
+             * @default []
+             */
+            other_instances: components["schemas"]["RefusedCall"][];
+        };
+        /**
+         * ReloadCounts
+         * @description How many apps a reload of all or changed apps left in each result.
+         */
+        ReloadCounts: {
+            /** Succeeded */
+            succeeded: number;
+            /** Failed */
+            failed: number;
+            /** Refused */
+            refused: number;
+        };
+        /**
+         * ReloadRequest
+         * @description Optional request body for ``POST /api/apps/reload``. Without one, every app is reloaded.
+         */
+        ReloadRequest: {
+            /**
+             * Changed Only
+             * @description Restart only the apps affected by an edit: to their file, to a file they import, or to their config.
+             * @default false
+             */
+            changed_only: boolean;
+        };
+        /**
+         * ReloadResponse
+         * @description Response for a reload of all or changed apps that ran: sent with 200 even when some apps failed.
+         *
+         *     Every app came back only if each entry in ``apps`` has the result ``succeeded``. A reload that didn't run (the
+         *     config is invalid, or apps can't start yet) answers with a problem instead.
+         */
+        ReloadResponse: {
+            /**
+             * Apps
+             * @description One entry per app that was restarted, started, stopped or refused, sorted by app key. An app that was left
+             *     alone, such as one stopped by hand or one no change affected, isn't listed.
+             */
+            apps: components["schemas"]["AppReloadResult"][];
+            counts: components["schemas"]["ReloadCounts"];
+            /**
+             * Settings Needing Restart
+             * @description Settings with a new value that only a Hassette restart puts in use, by dotted name, so that a reload that
+             *     restarts no app can say why. Includes ones an earlier reload read.
+             */
+            settings_needing_restart?: string[];
+        };
+        /**
+         * RepeatedFailure
+         * @description How often a listed failure happened: the same handler or job failing with the same error.
+         */
+        RepeatedFailure: {
+            /**
+             * Count
+             * @description How many runs in the requested range failed this way, the listed one included.
+             */
+            count: number;
+            /**
+             * First Ts
+             * @description When the first of them started.
+             */
+            first_ts: number;
+        };
+        /**
          * ResourceStatus
          * @description Enumeration for resource status.
          * @enum {string}
@@ -2628,6 +3984,40 @@ export interface components {
          */
         ScheduleStatusReason: "legacy_unknown" | "trigger_error";
         /**
+         * ServiceFailure
+         * @description One of Hassette's own services failing, until it ran again.
+         */
+        ServiceFailure: {
+            /**
+             * Service
+             * @description The service's class name, as ``GET /api/health`` lists it.
+             */
+            service: string;
+            /** Started Ts */
+            started_ts: number;
+            /**
+             * Ended Ts
+             * @description When it ran again, or when Hassette stopped. ``None`` while still down.
+             */
+            ended_ts?: number | null;
+            /**
+             * Duration Seconds
+             * @description Until ``ended_ts``, or until now while still down.
+             */
+            duration_seconds: number;
+            /**
+             * Ending
+             * @enum {string}
+             */
+            ending: "recovered" | "hassette_stopped" | "still_down";
+            /** @description The worst status it reached: ``crashed`` or ``failed``. */
+            status: components["schemas"]["ResourceStatus"];
+            /** Error */
+            error?: string | null;
+            /** Exception Type */
+            exception_type?: string | null;
+        };
+        /**
          * ServiceInfo
          * @description One framework service and its lifecycle status, listed in ``SystemStatusResponse.services``.
          */
@@ -2640,34 +4030,69 @@ export interface components {
              * @description Human-readable description of the current readiness phase, or None if not available.
              */
             ready_phase?: string | null;
+            /**
+             * Error
+             * @description The message of the error behind a failed or crashed status; ``None`` in every other status.
+             */
+            error?: string | null;
+            /**
+             * Exception Type
+             * @description That error's exception class name.
+             */
+            exception_type?: string | null;
+            /**
+             * Changed At
+             * @description When ``status`` last changed (Unix epoch seconds); ``None`` before the first change.
+             */
+            changed_at?: number | null;
+            /** @description The part of Hassette the service belongs to; ``None`` from a server released before parts existed. */
+            part?: components["schemas"]["HassettePart"] | null;
         };
         /**
          * SessionRequest
-         * @description Request body for ``POST /api/auth/session``: exchanges a bearer token for a session cookie.
+         * @description Request body for ``POST /api/auth/session``: signs a browser in.
+         *
+         *     Exists only for the web UI and `hassette login`, and may change with them.
          */
         SessionRequest: {
-            /**
-             * Token
-             * @description Bearer token to exchange for a session cookie.
-             *
-             *     The server rejects a value longer than the field's maximum length with a 422.
-             */
-            token: string;
+            /** Username */
+            username: string;
+            /** Password */
+            password: string;
         };
         /**
-         * SessionResponse
-         * @description Response for ``POST /api/auth/session`` when the token is accepted.
-         *
-         *     The session cookie arrives in the ``Set-Cookie`` response header; this body only confirms
-         *     success.
+         * SettingSource
+         * @description Where one setting's value comes from.
          */
-        SessionResponse: {
+        SettingSource: {
             /**
-             * Status
-             * @default ok
-             * @constant
+             * Kind
+             * @enum {string}
              */
-            status: "ok";
+            kind: "default" | "config_file" | "env_file" | "env_var" | "cli_flag" | "argument" | "other";
+            /**
+             * Name
+             * @description The file's path (``config_file``, ``env_file``), the variable's name (``env_var``) or the flag (``cli_flag``).
+             *     ``None`` for the other kinds.
+             */
+            name?: string | null;
+        };
+        /**
+         * SetupRequest
+         * @description Request body for ``POST /api/auth/setup``: creates the server's one account.
+         *
+         *     Exists only for the web UI and may change with it.
+         */
+        SetupRequest: {
+            /** Username */
+            username: string;
+            /** Password */
+            password: string;
+            /**
+             * Setup Code
+             * @description The code printed in the startup log. Needed only when ``GET /api/auth/status`` says so.
+             */
+            setup_code?: string | null;
         };
         /**
          * StackFrame
@@ -2749,6 +4174,22 @@ export interface components {
              * @default false
              */
             log_persistence_active: boolean;
+            /** @description Set while the last config reload was rejected. */
+            config_reload_error?: components["schemas"]["ConfigReloadError"] | null;
+            /**
+             * Unread Files
+             * @description Config files and app files with edits that aren't in use, whether or not automatic reloads are on. A reload of
+             *     all or changed apps loads them, unless ``config_reload_error`` still stands; starting or reloading one app
+             *     doesn't. ``None`` when they couldn't be looked up,
+             *     and from a server released before this existed.
+             */
+            unread_files?: components["schemas"]["UnreadFile"][] | null;
+            /**
+             * Settings Needing Restart
+             * @description Settings Hassette has read a new value for but uses only after a restart, by dotted name. ``GET /api/config``
+             *     gives their old and new values in ``pending_restart``.
+             */
+            settings_needing_restart?: string[];
             /**
              * Pending Wait For Count
              * @description ``Bus.wait_for`` calls currently awaiting an event, across all apps. A count that keeps growing usually
@@ -2758,8 +4199,64 @@ export interface components {
             pending_wait_for_count: number;
         };
         /**
+         * TargetCall
+         * @description One call that named a target, with the run that made it.
+         */
+        TargetCall: {
+            call: components["schemas"]["ApiWrite"];
+            /**
+             * @description The run that made the call. What started it: ``trigger`` for a handler, ``trigger_label`` below for a job,
+             *     and ``trigger_mode`` when someone started it by hand.
+             *
+             *     None for a call made outside any run, when the run's record isn't saved yet or was lost, and when the run is
+             *     another app's, calling through this app's ``Api``.
+             */
+            execution: components["schemas"]["Execution"] | null;
+            /**
+             * @description The handler or job that ran, as recorded with the run: it may since have been removed or renamed. None exactly
+             *     when ``execution`` is.
+             */
+            handler: components["schemas"]["HandlerRef"] | null;
+            /**
+             * Trigger Type
+             * @description What kind of schedule started a job (``JobSummary.trigger_type``). None for a handler.
+             */
+            trigger_type?: string | null;
+            /**
+             * Trigger Label
+             * @description The job's schedule in words (``JobSummary.trigger_label``). None for a handler.
+             */
+            trigger_label?: string | null;
+            /**
+             * Trigger Detail
+             * @description What the job's schedule was set to (``JobSummary.trigger_detail``). None for a handler.
+             */
+            trigger_detail?: string | null;
+        };
+        /**
+         * TargetCallsResponse
+         * @description Recorded calls to the targets that match a request.
+         */
+        TargetCallsResponse: {
+            /**
+             * Targets
+             * @description Every matching target with a call in the time range, most recently called first.
+             */
+            targets: components["schemas"]["CalledTarget"][];
+            /**
+             * Calls
+             * @description The matching calls, newest first, up to the request's ``limit``.
+             */
+            calls: components["schemas"]["TargetCall"][];
+            /**
+             * Total
+             * @description How many calls match, counting a call that named several of the targets once.
+             */
+            total: number;
+        };
+        /**
          * TelemetryStatusResponse
-         * @description Health check response for the telemetry database.
+         * @description Health check response for the database.
          */
         TelemetryStatusResponse: {
             /** Degraded */
@@ -2789,6 +4286,365 @@ export interface components {
              * @default 0
              */
             error_handler_failures: number;
+        };
+        /**
+         * TimelineAppStatus
+         * @description An app instance changed status.
+         */
+        TimelineAppStatus: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "app";
+            /** Ts */
+            ts: number;
+            /** App Key */
+            app_key: string;
+            /** Instance Name */
+            instance_name: string;
+            from_status?: components["schemas"]["ResourceStatus"] | null;
+            to_status: components["schemas"]["ResourceStatus"];
+            /**
+             * Exception Type
+             * @description The failure's exception class name, on a failed instance.
+             */
+            exception_type?: string | null;
+            /**
+             * Needs Restart Reason
+             * @description Why the instance needs a Hassette restart, when the change says it does.
+             */
+            needs_restart_reason?: string | null;
+            /**
+             * Pending Tasks
+             * @description Tasks still pending when the flagged teardown ended.
+             */
+            pending_tasks?: string[] | null;
+        };
+        /**
+         * TimelineBlock
+         * @description An app was blocked from starting, or unblocked.
+         */
+        TimelineBlock: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "block";
+            /** Ts */
+            ts: number;
+            /** App Key */
+            app_key: string;
+            /**
+             * To Status
+             * @description ``removed`` closes a block whose app left the enabled config.
+             * @enum {string}
+             */
+            to_status: "blocked" | "unblocked" | "removed";
+            /** Reason */
+            reason?: string | null;
+        };
+        /**
+         * TimelineConnection
+         * @description The Home Assistant WebSocket connection changed state.
+         */
+        TimelineConnection: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "connection";
+            /** Ts */
+            ts: number;
+            /** From Status */
+            from_status?: ("disconnected" | "connecting" | "waiting_for_core" | "connected" | "auth_failed") | null;
+            /**
+             * To Status
+             * @enum {string}
+             */
+            to_status: "disconnected" | "connecting" | "waiting_for_core" | "connected" | "auth_failed";
+            /**
+             * Cause
+             * @description Why the connection failed, in words. For display, not parsing.
+             */
+            cause?: string | null;
+            /**
+             * Core State
+             * @description Home Assistant's core state, while waiting for it.
+             */
+            core_state?: string | null;
+            /**
+             * Close Code
+             * @description The socket's close code, when the connection dropped.
+             */
+            close_code?: number | null;
+        };
+        /**
+         * TimelineCountsResponse
+         * @description Per-handler totals for the timeline's filters, served by ``GET /api/timeline/counts``.
+         *
+         *     Exists only for the web UI and may change with it.
+         */
+        TimelineCountsResponse: {
+            /** Handlers */
+            handlers: components["schemas"]["TimelineHandlerCounts"][];
+            /**
+             * Restarts
+             * @description ``session_start`` rows with an earlier process on record.
+             */
+            restarts: number;
+        };
+        /**
+         * TimelineHandlerCounts
+         * @description What one handler or job method has on the timeline in the requested range, by result.
+         */
+        TimelineHandlerCounts: {
+            /** App Key */
+            app_key: string;
+            /** Handler Method */
+            handler_method: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "handler" | "job";
+            /**
+             * Runs
+             * @description Every run, routine ones included.
+             */
+            runs: number;
+            /**
+             * Routine
+             * @description Runs of an interval job that succeeded with no call refused.
+             */
+            routine: number;
+            /** Failed */
+            failed: number;
+            /** Timed Out */
+            timed_out: number;
+            /** Refused */
+            refused: number;
+            /** Called */
+            called: number;
+            /**
+             * No Calls
+             * @description Successful runs that made no call.
+             */
+            no_calls: number;
+            /**
+             * Cancelled
+             * @description Cancelled and skipped runs.
+             */
+            cancelled: number;
+            /**
+             * Near Misses
+             * @description Events recorded as near misses, for any reason: the sum of their rows' ``count``.
+             */
+            near_misses: number;
+        };
+        /**
+         * TimelineLoss
+         * @description Records of one sort that Hassette lost, so the timeline may be missing them.
+         */
+        TimelineLoss: {
+            /**
+             * Name
+             * @description What was lost, as shown to users, such as ``Runs not saved``.
+             */
+            name: string;
+            /** Count */
+            count: number;
+        };
+        /**
+         * TimelineNearMiss
+         * @description One hour of one reason a listener dropped events (see ``ListenerMiss``).
+         */
+        TimelineNearMiss: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "near_miss";
+            /**
+             * Ts
+             * @description ``miss.last_ts``, the last drop. The row is listed when its drops overlap the requested range, so this can
+             *     be past ``until``, and ``miss.count`` covers drops outside the range too.
+             */
+            ts: number;
+            /** App Key */
+            app_key: string;
+            /** Instance Name */
+            instance_name: string;
+            handler: components["schemas"]["HandlerRef"];
+            miss: components["schemas"]["ListenerMiss"];
+        };
+        /**
+         * TimelineResponse
+         * @description One page of the framework timeline.
+         */
+        TimelineResponse: {
+            /**
+             * Entries
+             * @description Newest first. A lenient parse leaves out rows of a ``type`` this version doesn't know.
+             */
+            entries: (components["schemas"]["TimelineRun"] | components["schemas"]["TimelineNearMiss"] | components["schemas"]["TimelineWrite"] | components["schemas"]["TimelineAppStatus"] | components["schemas"]["TimelineConnection"] | components["schemas"]["TimelineBlock"] | components["schemas"]["TimelineService"] | components["schemas"]["TimelineSessionStart"] | components["schemas"]["TimelineSessionEnd"])[];
+            /**
+             * Next Cursor
+             * @description Pass as ``cursor``, with the same filters, for the next older page. ``None`` on the last page.
+             */
+            next_cursor?: string | null;
+            /**
+             * Losses
+             * @description Records Hassette lost in the requested range that the timeline would have listed. Losses aren't counted per
+             *     app, so with an ``app_key`` they may be another app's. ``None`` when they couldn't be read.
+             */
+            losses: components["schemas"]["TimelineLoss"][] | null;
+            /**
+             * Removed Before
+             * @description Hassette removed app runs and their calls up to this time, for every app, to stay under
+             *     ``database.max_size_mb``. It removes near misses and its own runs too, which this doesn't say. ``None`` when no app
+             *     runs or calls were removed from the requested range. Not known when ``losses`` is ``None``.
+             */
+            removed_before?: number | null;
+            /**
+             * Heartbeat Interval Seconds
+             * @description The configured ``database.heartbeat_interval_seconds``. An earlier process may have run with another.
+             */
+            heartbeat_interval_seconds: number;
+        };
+        /**
+         * TimelineRun
+         * @description One run of a handler or job.
+         */
+        TimelineRun: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "run";
+            /**
+             * Ts
+             * @description When the run started.
+             */
+            ts: number;
+            /** App Key */
+            app_key: string;
+            /** Instance Name */
+            instance_name: string;
+            run: components["schemas"]["AppRun"];
+            /** @description With ``fold_failures``, on the newest of several identical failures: the ones it stands for. */
+            repeats?: components["schemas"]["RepeatedFailure"] | null;
+        };
+        /**
+         * TimelineService
+         * @description One of Hassette's own services failed, or ran again after failing.
+         */
+        TimelineService: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "service";
+            /** Ts */
+            ts: number;
+            /**
+             * Service
+             * @description The service's class name, as ``GET /api/health`` lists it.
+             */
+            service: string;
+            from_status?: components["schemas"]["ResourceStatus"] | null;
+            to_status: components["schemas"]["ResourceStatus"];
+            /** Exception Type */
+            exception_type?: string | null;
+            /**
+             * Error
+             * @description The failure's message, on a failed or crashed service.
+             */
+            error?: string | null;
+        };
+        /**
+         * TimelineSessionEnd
+         * @description A Hassette process ended.
+         */
+        TimelineSessionEnd: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "session_end";
+            /**
+             * Ts
+             * @description When the process stopped. For an ``unclean`` end it is the last heartbeat: the crash itself came up to one
+             *     heartbeat interval later (``TimelineResponse.heartbeat_interval_seconds``).
+             */
+            ts: number;
+            /** Session Id */
+            session_id: number;
+            /**
+             * End
+             * @enum {string}
+             */
+            end: "clean" | "fatal" | "unclean";
+            /**
+             * Error Message
+             * @description The fatal error, for a ``fatal`` end.
+             */
+            error_message?: string | null;
+        };
+        /**
+         * TimelineSessionStart
+         * @description A Hassette process started, which is a restart when an earlier one is on record.
+         */
+        TimelineSessionStart: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "session_start";
+            /** Ts */
+            ts: number;
+            /** Session Id */
+            session_id: number;
+            /**
+             * Previous Stopped At
+             * @description When the previous process stopped; for an unclean end, its last heartbeat. ``None`` when no previous
+             *     process is on record.
+             */
+            previous_stopped_at?: number | null;
+            /**
+             * Previous End
+             * @description How the previous process ended.
+             */
+            previous_end?: ("clean" | "fatal" | "unclean") | null;
+            /**
+             * Down Seconds
+             * @description From ``previous_stopped_at`` to this start. After an unclean end it overstates the gap by up to one
+             *     heartbeat interval.
+             */
+            down_seconds?: number | null;
+        };
+        /**
+         * TimelineWrite
+         * @description One write an app made to Home Assistant.
+         *
+         *     A write made by a listed run is also among that run's calls, though ``AppRun.calls`` is capped.
+         */
+        TimelineWrite: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "write";
+            /**
+             * Ts
+             * @description When the write was sent.
+             */
+            ts: number;
+            /** App Key */
+            app_key: string;
+            /** Instance Name */
+            instance_name: string;
+            write: components["schemas"]["ApiWrite"];
         };
         /**
          * UnattributedBlockingResponse
@@ -2846,6 +4702,22 @@ export interface components {
              * @description The captured stack, innermost first. Empty when none was stored.
              */
             stack: components["schemas"]["StackFrame"][];
+        };
+        /**
+         * UnreadFile
+         * @description A config or app file saved, added or deleted since Hassette loaded it.
+         */
+        UnreadFile: {
+            /**
+             * File
+             * @description The file's path.
+             */
+            file: string;
+            /**
+             * Saved At
+             * @description When it was saved, in epoch seconds. ``None`` when it was deleted.
+             */
+            saved_at?: number | null;
         };
     };
     responses: never;
@@ -2943,7 +4815,7 @@ export interface operations {
                     "application/json": components["schemas"]["AppListResponse"];
                 };
             };
-            /** @description `telemetry_unavailable`: the telemetry store could not be read */
+            /** @description `database_unavailable`: the database could not be read */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -3001,8 +4873,50 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetail"];
                 };
             };
-            /** @description `telemetry_unavailable`: the telemetry store could not be read */
+            /** @description `database_unavailable`: the database could not be read */
             503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    reload_apps_api_apps_reload_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["ReloadRequest"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReloadResponse"];
+                };
+            };
+            /** @description `bootstrap_not_released`: app bootstrap prerequisites are not ready yet (retry later); `reload_config_invalid`: the configuration on disk is invalid, so no app was reloaded */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -3050,7 +4964,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetail"];
                 };
             };
-            /** @description `needs_restart`: a targeted instance needs a hassette restart; nothing was done to it (not retryable); `bootstrap_not_released`: app bootstrap prerequisites are not ready yet (retry later); `app_blocked`: the app is blocked by the --app filter (not retryable) */
+            /** @description `needs_restart`: a targeted instance needs a hassette restart; nothing was done to it (not retryable); `bootstrap_not_released`: app bootstrap prerequisites are not ready yet (retry later); `app_blocked`: the app is left out by only_apps or --app (not retryable) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -3184,7 +5098,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetail"];
                 };
             };
-            /** @description `needs_restart`: a targeted instance needs a hassette restart; nothing was done to it (not retryable); `bootstrap_not_released`: app bootstrap prerequisites are not ready yet (retry later); `app_blocked`: the app is blocked by the --app filter (not retryable) */
+            /** @description `needs_restart`: a targeted instance needs a hassette restart; nothing was done to it (not retryable); `bootstrap_not_released`: app bootstrap prerequisites are not ready yet (retry later); `app_blocked`: the app is left out by only_apps or --app (not retryable) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -3252,7 +5166,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetail"];
                 };
             };
-            /** @description `needs_restart`: a targeted instance needs a hassette restart; nothing was done to it (not retryable); `bootstrap_not_released`: app bootstrap prerequisites are not ready yet (retry later); `app_blocked`: the app is blocked by the --app filter (not retryable) */
+            /** @description `needs_restart`: a targeted instance needs a hassette restart; nothing was done to it (not retryable); `bootstrap_not_released`: app bootstrap prerequisites are not ready yet (retry later); `app_blocked`: the app is left out by only_apps or --app (not retryable) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -3388,7 +5302,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetail"];
                 };
             };
-            /** @description `needs_restart`: a targeted instance needs a hassette restart; nothing was done to it (not retryable); `bootstrap_not_released`: app bootstrap prerequisites are not ready yet (retry later); `app_blocked`: the app is blocked by the --app filter (not retryable) */
+            /** @description `needs_restart`: a targeted instance needs a hassette restart; nothing was done to it (not retryable); `bootstrap_not_released`: app bootstrap prerequisites are not ready yet (retry later); `app_blocked`: the app is left out by only_apps or --app (not retryable) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -3820,6 +5734,77 @@ export interface operations {
             };
         };
     };
+    get_status_api_auth_status_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuthStatusResponse"];
+                };
+            };
+        };
+    };
+    set_up_api_auth_setup_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetupRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuthActionResponse"];
+                };
+            };
+            /** @description `invalid_setup_code`: the setup code isn't the one in the startup log */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description `account_exists`: the server already has its account */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
     create_session_api_auth_session_post: {
         parameters: {
             query?: never;
@@ -3839,11 +5824,209 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["SessionResponse"];
+                    "application/json": components["schemas"]["AuthActionResponse"];
                 };
             };
-            /** @description `invalid_token`: the token is wrong */
+            /** @description `invalid_credentials`: the username or password is wrong */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description `sign_in_paused`: too many wrong passwords; `Retry-After` says how long to wait */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    delete_session_api_auth_session_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuthActionResponse"];
+                };
+            };
+        };
+    };
+    get_account_api_auth_account_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountResponse"];
+                };
+            };
+            /** @description `api_token_not_allowed`: an API token can't manage the account or other tokens */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    change_password_api_auth_account_password_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PasswordChangeRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuthActionResponse"];
+                };
+            };
+            /** @description `invalid_credentials`: the username or password is wrong */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description `api_token_not_allowed`: an API token can't manage the account or other tokens */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description `no_account`: the server has no account yet */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description `sign_in_paused`: too many wrong passwords; `Retry-After` says how long to wait */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    list_tokens_api_auth_tokens_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiTokenInfo"][];
+                };
+            };
+            /** @description `api_token_not_allowed`: an API token can't manage the account or other tokens */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    create_token_api_auth_tokens_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateTokenRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CreatedTokenResponse"];
+                };
+            };
+            /** @description `api_token_not_allowed`: an API token can't manage the account or other tokens */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -3862,18 +6045,164 @@ export interface operations {
             };
         };
     };
+    revoke_current_token_api_auth_tokens_current_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuthActionResponse"];
+                };
+            };
+            /** @description `api_token_not_found`: there is no such API token */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description `addon_token_not_revocable`: the add-on's own token can be replaced, but not revoked */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    revoke_token_api_auth_tokens__token_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuthActionResponse"];
+                };
+            };
+            /** @description `api_token_not_allowed`: an API token can't manage the account or other tokens */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description `api_token_not_found`: there is no such API token */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description `addon_token_not_revocable`: the add-on's own token can be replaced, but not revoked */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    replace_addon_token_api_auth_addon_token_replace_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuthActionResponse"];
+                };
+            };
+            /** @description `api_token_not_allowed`: an API token can't manage the account or other tokens */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description `api_token_not_found`: there is no such API token */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description `addon_announce_failed`: Supervisor didn't confirm the new add-on token, so the old one still works */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
     get_logs_api_logs_recent_get: {
         parameters: {
             query?: {
                 limit?: number;
+                /** @description Only this app's records. `__hassette__` selects the records no app owns. */
                 app_key?: string | null;
-                /** @description Only records at this level. Without 'author', framework lines below ERROR stay excluded whatever level this asks for; pass author=all to see them. */
+                /** @description Only records at this level. Without 'author', framework lines below WARNING stay excluded whatever level this asks for; pass author=all to see them. */
                 level?: string | null;
                 since?: number | null;
+                /** @description Only records at or before this time. */
+                until?: number | null;
                 execution_id?: string | null;
-                /** @description Filter log lines by who wrote them. Omit for the default view: app-authored lines plus framework lines at ERROR and above. 'all' returns every line; 'app' or 'framework' returns only that author's lines. */
+                /** @description Filter log lines by who wrote them. Omit for the default view: app-authored lines plus framework lines at WARNING and above. 'all' returns every line; 'app' or 'framework' returns only that author's lines. */
                 author?: ("app" | "framework" | "all") | null;
-                /** @description App instance name. Omit for every instance of the app. */
+                /** @description App instance name. Omit for every instance of the app. Needs an app_key. */
                 instance_name?: string | null;
             };
             header?: never;
@@ -3900,7 +6229,117 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetail"];
                 };
             };
-            /** @description `telemetry_unavailable`: the telemetry store could not be read */
+            /** @description `database_unavailable`: the database could not be read */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    get_log_page_api_logs_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+                sort?: "newest" | "oldest" | "level" | "app" | "handler";
+                /** @description The previous page's next_cursor. Send the same filters and sort with it. A run is recorded when it ends, so with sort=handler, a handler filter or a search on a handler name, paging can miss the lines of a run that ended between two pages. */
+                cursor?: string | null;
+                since?: number | null;
+                /** @description Only records at or before this time. */
+                until?: number | null;
+                /** @description Only this app's records. `__hassette__` selects the records no app owns. */
+                app_key?: string | null;
+                /** @description App instance name. Omit for every instance of the app. Needs an app_key. */
+                instance_name?: string | null;
+                /** @description Only records at one of these levels. Repeatable. */
+                level?: string[] | null;
+                /** @description Only records written while a handler or job with one of these handler_method values ran. */
+                handler?: string[] | null;
+                /** @description Only records whose message, call stack, traceback, function, logger, file name, app key or running handler or job contains this text, ignoring the case of ASCII letters. */
+                search?: string | null;
+                /** @description Filter log lines by who wrote them. Omit for the default view: app-authored lines plus framework lines at WARNING and above. 'all' returns every line; 'app' or 'framework' returns only that author's lines. */
+                author?: ("app" | "framework" | "all") | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LogPage"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description `database_unavailable`: the database could not be read */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    get_log_counts_api_logs_counts_get: {
+        parameters: {
+            query?: {
+                since?: number | null;
+                /** @description Only records at or before this time. */
+                until?: number | null;
+                /** @description Only this app's records. `__hassette__` selects the records no app owns. */
+                app_key?: string | null;
+                /** @description App instance name. Omit for every instance of the app. Needs an app_key. */
+                instance_name?: string | null;
+                /** @description Only records whose message, call stack, traceback, function, logger, file name, app key or running handler or job contains this text, ignoring the case of ASCII letters. */
+                search?: string | null;
+                /** @description Only records stored after this id. */
+                after_id?: number | null;
+                /** @description Only records stored up to this id. */
+                up_to_id?: number | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LogCounts"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description `database_unavailable`: the database could not be read */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -3944,11 +6383,253 @@ export interface operations {
             };
         };
     };
+    get_target_calls_api_calls_get: {
+        parameters: {
+            query?: {
+                /** @description Only targets whose friendly name or id contains this, ignoring case. An underscore in an id also matches a space. Friendly names aren't searched until Home Assistant's states have been read. */
+                search?: string | null;
+                /** @description Only targets of this kind. */
+                target_kind?: ("entity" | "device" | "area" | "floor" | "label") | null;
+                /** @description Only the target with this id. Requires target_kind. */
+                target_id?: string | null;
+                since?: number | null;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TargetCallsResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description `database_unavailable`: the database could not be read */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    get_called_targets_api_calls_targets_get: {
+        parameters: {
+            query?: {
+                /** @description Only targets whose friendly name or id contains this, ignoring case. An underscore in an id also matches a space. Friendly names aren't searched until Home Assistant's states have been read. */
+                search?: string | null;
+                since?: number | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CalledTarget"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description `database_unavailable`: the database could not be read */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    get_timeline_api_timeline_get: {
+        parameters: {
+            query?: {
+                since?: number | null;
+                /** @description Upper time bound (epoch seconds). A near-miss hour that began before it is listed even when its last drop, the row's ts, came after. */
+                until?: number | null;
+                /** @description Only this app. Restarts, service failures and connection changes are still listed, since they affect every app. */
+                app_key?: string | null;
+                /** @description App instance name. Omit for every instance of the app. Needs an app_key. */
+                instance_name?: string | null;
+                /** @description Entry types to list. Omit for runs and framework rows, plus near misses and writes when app_key is given. handler, miss_reason and show=near_miss also list near misses. */
+                include?: ("run" | "near_miss" | "write" | "app" | "connection" | "block" | "service" | "session_start" | "session_end")[] | null;
+                /** @description Only these handler or job methods' runs and near misses, and no writes. Framework rows are still listed. */
+                handler?: string[] | null;
+                /** @description Only rows matching one of these; see TimelineShow. */
+                show?: ("failed" | "timed_out" | "refused" | "called" | "no_calls" | "near_miss" | "cancelled" | "restart")[] | null;
+                /** @description Only runs, near misses and writes whose handler, error, trigger, calls or log lines contain this, ignoring case. */
+                search?: string | null;
+                /** @description false leaves out an interval job's successful runs with no refused call. Ignored with show or search. */
+                routine?: boolean;
+                /** @description Only near misses dropped for one of these reasons. */
+                miss_reason?: ("filter" | "throttled" | "debounce_superseded" | "once_spent" | "busy" | "queue_full" | "backpressure" | "hold_cancelled" | "hold_recheck_failed" | "hold_entity_missing")[] | null;
+                /** @description Of the runs of one handler or job that failed with the same error, list only the newest, with how many there are in its repeats. Ignored with search. */
+                fold_failures?: boolean;
+                limit?: number;
+                /** @description The previous page's next_cursor. */
+                cursor?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TimelineResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description `database_unavailable`: the database could not be read */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    get_timeline_counts_api_timeline_counts_get: {
+        parameters: {
+            query?: {
+                since?: number | null;
+                /** @description Upper time bound (epoch seconds). A near-miss hour that began before it is listed even when its last drop, the row's ts, came after. */
+                until?: number | null;
+                /** @description Only this app. Restarts, service failures and connection changes are still listed, since they affect every app. */
+                app_key?: string | null;
+                /** @description App instance name. Omit for every instance of the app. Needs an app_key. */
+                instance_name?: string | null;
+                /** @description Only near misses dropped for one of these reasons. */
+                miss_reason?: ("filter" | "throttled" | "debounce_superseded" | "once_spent" | "busy" | "queue_full" | "backpressure" | "hold_cancelled" | "hold_recheck_failed" | "hold_entity_missing")[] | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TimelineCountsResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description `database_unavailable`: the database could not be read */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    get_diagnostics_history_api_diagnostics_history_get: {
+        parameters: {
+            query?: {
+                since?: number | null;
+                /** @description Only records at or before this time. */
+                until?: number | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DiagnosticsHistoryResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description `database_unavailable`: the database could not be read */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
     get_execution_detail_api_executions__execution_id__get: {
         parameters: {
             query?: {
                 limit?: number;
-                /** @description Filter log lines by who wrote them. Omit for the default view: app-authored lines plus framework lines at ERROR and above. 'all' returns every line; 'app' or 'framework' returns only that author's lines. */
+                /** @description Filter log lines by who wrote them. Omit for the default view: app-authored lines plus framework lines at WARNING and above. 'all' returns every line; 'app' or 'framework' returns only that author's lines. */
                 author?: ("app" | "framework" | "all") | null;
             };
             header?: never;
@@ -3977,7 +6658,51 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetail"];
                 };
             };
-            /** @description `telemetry_unavailable`: the telemetry store could not be read */
+            /** @description `database_unavailable`: the database could not be read */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    get_failure_repeat_api_executions__execution_id__repeats_get: {
+        parameters: {
+            query?: {
+                since?: number | null;
+                /** @description Which one, counted from the oldest as 1. Omit for the newest. */
+                nth?: number | null;
+            };
+            header?: never;
+            path: {
+                execution_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FailureRepeatResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description `database_unavailable`: the database could not be read */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -3992,7 +6717,7 @@ export interface operations {
         parameters: {
             query?: {
                 app_key?: string | null;
-                /** @description App instance name. Omit for every instance of the app. */
+                /** @description App instance name. Omit for every instance of the app. Needs an app_key. */
                 instance_name?: string | null;
                 since?: number | null;
                 /** @description Filter by source tier. 'app' excludes framework internals. 'framework' returns only internal actors. 'all' returns everything. */
@@ -4022,7 +6747,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetail"];
                 };
             };
-            /** @description `telemetry_unavailable`: the telemetry store could not be read */
+            /** @description `database_unavailable`: the database could not be read */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -4049,6 +6774,115 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ConfigSchemaResponse"];
+                };
+            };
+        };
+    };
+    get_counter_history_api_diagnostics_counters_get: {
+        parameters: {
+            query?: {
+                since?: number | null;
+                /** @description Only records at or before this time. */
+                until?: number | null;
+                /** @description Only what was counted since Hassette last started. */
+                current_session?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CounterHistoryResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description `database_unavailable`: the database could not be read */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    entity_names_api_entities_names_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EntityNamesResponse"];
+                };
+            };
+        };
+    };
+    entity_history_api_entities__entity_id__history_get: {
+        parameters: {
+            query: {
+                /** @description The moment, in Unix seconds. */
+                around: number;
+                /** @description Seconds to include on each side. */
+                window?: number;
+            };
+            header?: never;
+            path: {
+                entity_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EntityHistoryResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description `home_assistant_unavailable`: Home Assistant could not be read */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
                 };
             };
         };
@@ -4085,7 +6919,7 @@ export interface operations {
     app_health_api_telemetry_app__app_key__health_get: {
         parameters: {
             query?: {
-                /** @description App instance name. Omit for every instance of the app. */
+                /** @description App instance name. Omit for every instance of the app. Needs an app_key. */
                 instance_name?: string | null;
                 since?: number | null;
                 /** @description Filter by source tier. 'app' excludes framework internals. 'framework' returns only internal actors. 'all' returns everything. */
@@ -4127,7 +6961,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetail"];
                 };
             };
-            /** @description `telemetry_unavailable`: the telemetry store could not be read */
+            /** @description `database_unavailable`: the database could not be read */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -4141,7 +6975,7 @@ export interface operations {
     app_listeners_api_telemetry_app__app_key__listeners_get: {
         parameters: {
             query?: {
-                /** @description App instance name. Omit for every instance of the app. */
+                /** @description App instance name. Omit for every instance of the app. Needs an app_key. */
                 instance_name?: string | null;
                 since?: number | null;
                 /** @description Filter by source tier. 'app' excludes framework internals. 'framework' returns only internal actors. 'all' returns everything. */
@@ -4174,7 +7008,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetail"];
                 };
             };
-            /** @description `telemetry_unavailable`: the telemetry store could not be read */
+            /** @description `database_unavailable`: the database could not be read */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -4188,7 +7022,7 @@ export interface operations {
     app_activity_api_telemetry_app__app_key__activity_get: {
         parameters: {
             query?: {
-                /** @description App instance name. Omit for every instance of the app. */
+                /** @description App instance name. Omit for every instance of the app. Needs an app_key. */
                 instance_name?: string | null;
                 limit?: number;
                 since?: number | null;
@@ -4222,7 +7056,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetail"];
                 };
             };
-            /** @description `telemetry_unavailable`: the telemetry store could not be read */
+            /** @description `database_unavailable`: the database could not be read */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -4236,7 +7070,7 @@ export interface operations {
     app_jobs_api_telemetry_app__app_key__jobs_get: {
         parameters: {
             query?: {
-                /** @description App instance name. Omit for every instance of the app. */
+                /** @description App instance name. Omit for every instance of the app. Needs an app_key. */
                 instance_name?: string | null;
                 since?: number | null;
                 /** @description Filter by source tier. 'app' excludes framework internals. 'framework' returns only internal actors. 'all' returns everything. */
@@ -4269,7 +7103,52 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetail"];
                 };
             };
-            /** @description `telemetry_unavailable`: the telemetry store could not be read */
+            /** @description `database_unavailable`: the database could not be read */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    app_last_runs_api_telemetry_app__app_key__last_runs_get: {
+        parameters: {
+            query?: {
+                /** @description App instance name. Omit for every instance of the app. Needs an app_key. */
+                instance_name?: string | null;
+                since?: number | null;
+            };
+            header?: never;
+            path: {
+                /** @description Use `__hassette__` to query framework-internal actor telemetry. */
+                app_key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AppRun"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description `database_unavailable`: the database could not be read */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -4283,7 +7162,7 @@ export interface operations {
     app_blocking_findings_api_telemetry_app__app_key__blocking_get: {
         parameters: {
             query?: {
-                /** @description App instance name. Omit for every instance of the app. */
+                /** @description App instance name. Omit for every instance of the app. Needs an app_key. */
                 instance_name?: string | null;
                 since?: number | null;
             };
@@ -4314,7 +7193,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetail"];
                 };
             };
-            /** @description `telemetry_unavailable`: the telemetry store could not be read */
+            /** @description `database_unavailable`: the database could not be read */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -4354,7 +7233,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetail"];
                 };
             };
-            /** @description `telemetry_unavailable`: the telemetry store could not be read */
+            /** @description `database_unavailable`: the database could not be read */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -4394,7 +7273,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetail"];
                 };
             };
-            /** @description `telemetry_unavailable`: the telemetry store could not be read */
+            /** @description `database_unavailable`: the database could not be read */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -4437,7 +7316,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetail"];
                 };
             };
-            /** @description `telemetry_unavailable`: the telemetry store could not be read */
+            /** @description `database_unavailable`: the database could not be read */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -4480,7 +7359,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetail"];
                 };
             };
-            /** @description `telemetry_unavailable`: the telemetry store could not be read */
+            /** @description `database_unavailable`: the database could not be read */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -4523,7 +7402,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetail"];
                 };
             };
-            /** @description `telemetry_unavailable`: the telemetry store could not be read */
+            /** @description `database_unavailable`: the database could not be read */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -4566,7 +7445,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetail"];
                 };
             };
-            /** @description `telemetry_unavailable`: the telemetry store could not be read */
+            /** @description `database_unavailable`: the database could not be read */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -4606,7 +7485,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetail"];
                 };
             };
-            /** @description `telemetry_unavailable`: the telemetry store could not be read */
+            /** @description `database_unavailable`: the database could not be read */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -4646,7 +7525,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetail"];
                 };
             };
-            /** @description `telemetry_unavailable`: the telemetry store could not be read */
+            /** @description `database_unavailable`: the database could not be read */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -4688,7 +7567,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetail"];
                 };
             };
-            /** @description `telemetry_unavailable`: the telemetry store could not be read */
+            /** @description `database_unavailable`: the database could not be read */
             503: {
                 headers: {
                     [name: string]: unknown;

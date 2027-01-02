@@ -49,15 +49,23 @@ On first start, the log includes these lines. Your timestamps differ, and you ca
 ```text
 The config folder is empty; adding a starter hassette.toml and an example app
 Port mappings: none (ingress only)
-08:19:58 [info] [web.auth.tokens] Generated new web API auth_token, written to /config/.web_api_token. Open Hassette from the Home Assistant sidebar or the add-on's "Open Web UI" button; the token is only needed for the hassette CLI or a published port.
+
+Hassette has no account yet.
+Open Hassette from the Home Assistant sidebar; you don't need to sign in there.
+To create an account through a published port instead, use this setup code:
+
+    q3VvJ0c1mZ8yK2xTn5RwLA
+
+The code changes on each start.
+
 08:19:58 [info] [hassette] Hassette is running.
 08:19:58 [info] [example_app] Hello from Hassette! Edit example_app.py in the apps folder of the add-on's config folder.
-Announced hassette to Home Assistant; the hassette integration can now be set up from its Discovered card
+08:19:59 [info] [web.auth.addon] Announced hassette to Home Assistant; the hassette integration can now be set up from its Discovered card
 ```
 
 The first line means the add-on filled your empty config folder with starter files. It added a `hassette.toml` and an `apps/` folder holding one example app. If the folder already holds files, the add-on writes nothing. The announce line can land before or after the app's greeting.
 
-Home Assistant's own login covers the web UI, so Hassette has no separate login. The sidebar entry shows for admin users only, so sign in as an admin if you don't see it. See [Web UI and Direct Port](configuration.md#web-ui-and-direct-port) for access details.
+Home Assistant's own login covers the sidebar, so you need no Hassette account and can ignore the setup code. The sidebar entry shows for admin users only, so sign in as an admin if you don't see it. See [Web UI and Direct Port](configuration.md#web-ui-and-direct-port) for access details.
 
 If the log shows an error banner instead, see [Troubleshooting](operating.md#troubleshooting).
 
@@ -100,7 +108,7 @@ The Hassette integration now lists a device for each app, including one for the 
 The card appears only after Hassette is serving. If you don't see it, check the **Log** tab for the `Announced hassette to Home Assistant` line, then see [The Discovered card never appears](operating.md#the-discovered-card-never-appears).
 
 !!! warning "Confirm only a card you expect"
-    Pairing gives the integration the add-on's web API token, and the integration stores it. Confirm a Hassette card only when you run the Hassette add-on.
+    Pairing gives the integration a token with full access to Hassette, and the integration stores it. Confirm a Hassette card only when you run the Hassette add-on.
 
 ## Next Steps
 

@@ -36,13 +36,13 @@ async def get_execution_detail(
     Each stub returns the shape its real query does: `(logs, truncated)` and `(writes, truncated)`
     tuples, and the execution or None, so the arrange step mirrors the service contract.
     """
-    mock_hassette.telemetry_query_service.get_log_records_by_execution = AsyncMock(
+    mock_hassette.database_query_service.get_log_records_by_execution = AsyncMock(
         return_value=(records or [], truncated)
     )
-    mock_hassette.telemetry_query_service.get_api_writes_by_execution = AsyncMock(
+    mock_hassette.database_query_service.get_api_writes_by_execution = AsyncMock(
         return_value=(writes or [], writes_truncated)
     )
-    mock_hassette.telemetry_query_service.get_execution_by_id = AsyncMock(return_value=execution)
+    mock_hassette.database_query_service.get_execution_by_id = AsyncMock(return_value=execution)
     mock_hassette.config.logging.log_retention_days = 3  # read whenever there are no log records
     return await get_json(client, EXECUTION_PATH.format(execution_id=execution_id) + query)
 
@@ -90,14 +90,14 @@ class TestGetExecutionDetail:
     ) -> None:
         """UUIDv7 with timestamp older than retention window → retention_expired=True (no DB lookup)."""
         old_ts = time.time() - (4 * 86400)  # 4 days ago — beyond 3-day retention
-        mock_hassette.telemetry_query_service.check_execution_predates_retention_cutoff = AsyncMock(return_value=False)
+        mock_hassette.database_query_service.check_execution_predates_retention_cutoff = AsyncMock(return_value=False)
 
         data = await get_execution_detail(client, mock_hassette, make_uuidv7_str(old_ts))
 
         assert data["retention_expired"] is True
         assert data["logs"] == []
         # UUIDv7 path must NOT call the DB retention check
-        mock_hassette.telemetry_query_service.check_execution_predates_retention_cutoff.assert_not_called()
+        mock_hassette.database_query_service.check_execution_predates_retention_cutoff.assert_not_called()
 
     async def test_uuidv7_recent_timestamp_retention_not_expired(
         self, client: "AsyncClient", mock_hassette: MagicMock
@@ -112,16 +112,16 @@ class TestGetExecutionDetail:
         self, client: "AsyncClient", mock_hassette: MagicMock
     ) -> None:
         """Historical UUIDv4 IDs fall back to the DB retention check."""
-        mock_hassette.telemetry_query_service.check_execution_predates_retention_cutoff = AsyncMock(return_value=True)
+        mock_hassette.database_query_service.check_execution_predates_retention_cutoff = AsyncMock(return_value=True)
 
         data = await get_execution_detail(client, mock_hassette, str(uuid.uuid4()))
 
         assert data["retention_expired"] is True
-        mock_hassette.telemetry_query_service.check_execution_predates_retention_cutoff.assert_called_once()
+        mock_hassette.database_query_service.check_execution_predates_retention_cutoff.assert_called_once()
 
     async def test_uuidv4_fallback_not_expired(self, client: "AsyncClient", mock_hassette: MagicMock) -> None:
         """UUIDv4 ID with DB returning False → retention_expired=False."""
-        mock_hassette.telemetry_query_service.check_execution_predates_retention_cutoff = AsyncMock(return_value=False)
+        mock_hassette.database_query_service.check_execution_predates_retention_cutoff = AsyncMock(return_value=False)
 
         data = await get_execution_detail(client, mock_hassette, str(uuid.uuid4()))
 
@@ -136,9 +136,9 @@ class TestGetExecutionDetail:
         """The limit query parameter is forwarded to the service call."""
         await get_execution_detail(client, mock_hassette, str(uuid_utils.uuid7()), query="?limit=100")
 
-        _, kwargs = mock_hassette.telemetry_query_service.get_log_records_by_execution.call_args
+        _, kwargs = mock_hassette.database_query_service.get_log_records_by_execution.call_args
         assert kwargs["limit"] == 100
-        _, write_kwargs = mock_hassette.telemetry_query_service.get_api_writes_by_execution.call_args
+        _, write_kwargs = mock_hassette.database_query_service.get_api_writes_by_execution.call_args
         assert write_kwargs["limit"] == 100
 
     async def test_api_writes_are_returned(self, client: "AsyncClient", mock_hassette: MagicMock) -> None:
@@ -181,7 +181,7 @@ class TestGetExecutionDetail:
         )
 
         assert data["execution"]["execution_id"] == execution_id
-        mock_hassette.telemetry_query_service.get_execution_by_id.assert_awaited_once_with(execution_id)
+        mock_hassette.database_query_service.get_execution_by_id.assert_awaited_once_with(execution_id)
 
     @pytest.mark.parametrize(("query", "expected"), [("", None), ("?author=all", "all"), ("?author=app", "app")])
     async def test_author_parameter_is_forwarded(
@@ -190,7 +190,7 @@ class TestGetExecutionDetail:
         """``author`` is forwarded as given; omitting it forwards ``None``, which applies the default view."""
         await get_execution_detail(client, mock_hassette, str(uuid_utils.uuid7()), query=query)
 
-        _, kwargs = mock_hassette.telemetry_query_service.get_log_records_by_execution.call_args
+        _, kwargs = mock_hassette.database_query_service.get_log_records_by_execution.call_args
         assert kwargs["author"] == expected
 
 
@@ -219,3 +219,15 @@ class TestOldExecutionPathRemoved:
         assert "/api/logs/by-execution/{execution_id}" not in paths, (
             "old by-execution path must not appear in OpenAPI spec after removal"
         )
+
+
+async def test_repeats_of_a_run_with_no_failure_on_record_is_a_404(
+    client: "AsyncClient", mock_hassette: MagicMock
+) -> None:
+    lookup = AsyncMock(return_value=None)
+    mock_hassette.database_query_service.get_failure_repeat = lookup
+
+    data = await get_json(client, "/api/executions/run-1/repeats?nth=3&since=5", expect_status=404)
+
+    assert data["code"] == "not_found"
+    lookup.assert_awaited_once_with("run-1", nth=3, since=5.0)

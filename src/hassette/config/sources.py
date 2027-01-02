@@ -35,6 +35,7 @@ from hassette.config.classes import (
 from hassette.config.helpers import is_json_object
 from hassette.config.locations import anchored, local_overlay_paths
 from hassette.config.models import AppsConfig, is_app_entry
+from hassette.config.provenance import SettingLayer
 from hassette.exceptions import ConfigError
 from hassette.utils.alias_utils import alias_groups, canonicalize_aliases
 
@@ -58,7 +59,9 @@ class SnapshotEnvSettingsSource(EnvSettingsSource):
 
     def __call__(self) -> dict[str, Any]:
         """Return the env values, with relative ``Path`` values anchored at the build's working directory."""
-        return anchor_paths(self.settings_cls, super().__call__(), self.build.locations.cwd)
+        values = anchor_paths(self.settings_cls, super().__call__(), self.build.locations.cwd)
+        self.build.layers.append(SettingLayer("env_var", canonicalize_table(self.settings_cls, values)))
+        return values
 
 
 class FileDotEnvSettingsSource(DotEnvSettingsSource):
@@ -84,7 +87,10 @@ class FileDotEnvSettingsSource(DotEnvSettingsSource):
 
     def __call__(self) -> dict[str, Any]:
         """Return the file's values, with relative ``Path`` values anchored at the ``.env`` file's directory."""
-        return anchor_paths(self.settings_cls, super().__call__(), self.path.parent)
+        values = anchor_paths(self.settings_cls, super().__call__(), self.path.parent)
+        layer = SettingLayer("env_file", canonicalize_table(self.settings_cls, values), name=str(self.path))
+        self.build.layers.append(layer)
+        return values
 
 
 class HassetteTomlConfigSettingsSource(TomlConfigSettingsSource):
@@ -113,13 +119,18 @@ class HassetteTomlConfigSettingsSource(TomlConfigSettingsSource):
         for overlay in local_overlay_paths(base_files):
             if overlay.is_file():
                 LOGGER.debug("Applying local TOML overlay %s", overlay)
-                self.toml_data = dict(merge({}, self.toml_data, self.read_table(settings_cls, overlay, build)))
+                table = self.read_table(settings_cls, overlay, build, overlay=True)
+                self.toml_data = dict(merge({}, self.toml_data, table))
+
+        build.toml_data = self.toml_data
 
         # need to call InitSettingSource directly, as super() expects a file path
         # as the second argument
         InitSettingsSource.__init__(self, settings_cls, self.toml_data)
 
-    def read_table(self, settings_cls: type[BaseSettings], path: Path, build: ConfigBuild) -> dict[str, Any]:
+    def read_table(
+        self, settings_cls: type[BaseSettings], path: Path, build: ConfigBuild, *, overlay: bool = False
+    ) -> dict[str, Any]:
         """Read and normalize one TOML file, record its table on `build`, and anchor its relative paths.
 
         Returns:
@@ -133,7 +144,7 @@ class HassetteTomlConfigSettingsSource(TomlConfigSettingsSource):
         except (OSError, UnicodeDecodeError, tomllib.TOMLDecodeError) as exc:
             raise config_file_error(path, exc) from exc
         table = normalize_toml_file(settings_cls, raw)
-        build.toml_tables.append(TomlTable(path, table))
+        build.toml_tables.append(TomlTable(path, table, overlay))
         return anchor_paths(settings_cls, table, path.parent)
 
 
@@ -171,7 +182,9 @@ def anchor_paths(model: type[BaseModel], data: dict[str, Any], base: Path) -> di
 
 def config_file_error(path: Path, exc: Exception) -> ConfigError:
     """Return the `ConfigError` to raise (``from exc``) for a config file that can't be read or parsed."""
-    return ConfigError(f"Can't load config file {path}: {exc}")
+    error = ConfigError(f"Can't load config file {path}: {exc}")
+    error.path = path
+    return error
 
 
 def record_keys(

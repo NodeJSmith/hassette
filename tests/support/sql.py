@@ -3,7 +3,7 @@
 Replaces the ``conn = sqlite3.connect(db_path); try: ...; finally: conn.close()``
 boilerplate repeated across migration/schema test files, and the hand-typed
 ``INSERT INTO executions (...)`` column list repeated across migration, schema,
-and telemetry repository tests.
+and database repository tests.
 """
 
 import sqlite3
@@ -88,12 +88,12 @@ def insert_execution_row(
     ``source_tier`` is intentionally left out of the column list: the real schema
     defaults it to ``'app'`` (see ``001.sql``), and every pre-existing call site that
     specified it explicitly always passed that same default value, so omitting it and
-    relying on the default is behaviorally identical — including for the ``telemetry_db``
+    relying on the default is behaviorally identical — including for the ``hassette_db``
     fixture (``tests/unit/core/conftest.py``), which is built from the full migrated
     schema via ``run_migrations()`` and so defaults ``source_tier`` the same way.
 
     Works with both a sync ``sqlite3.Connection`` (migration/schema tests — call
-    plainly) and an async ``aiosqlite.Connection`` (the ``telemetry_db`` fixture —
+    plainly) and an async ``aiosqlite.Connection`` (the ``hassette_db`` fixture —
     ``await`` the call). This just forwards to ``conn.execute()``, so which behavior
     you get follows whatever ``conn`` itself is.
 

@@ -69,6 +69,7 @@ class TestApps:
             task_bucket=self.app_handler.task_bucket,
             owner_id="test",
             topic=Topic.HASSETTE_EVENT_APP_LOAD_COMPLETED,
+            name="app_load_completed",
         )
         self.hassette.bus_service.add_listener(listener, self.hassette.bus_service.build_registration(listener))
 

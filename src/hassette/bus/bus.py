@@ -128,6 +128,11 @@ if typing.TYPE_CHECKING:
 WAIT_FOR_PENDING_WARNING_THRESHOLD = 20
 """Pending `wait_for` future count that triggers a leak-observability WARNING (FR#11)."""
 
+WAIT_FOR_HANDLER_METHOD = "hassette.bus.bus.Bus.wait_for.<locals>._handler"
+"""The ``handler_method`` stored for every `wait_for` listener, whatever its name. Telemetry recognizes a wait by it,
+including in rows already stored: if `wait_for`'s inner handler is renamed or moved, queries must match the old value
+as well as the new one."""
+
 
 class Bus(BusEventShortcutsMixin, BusListenerRegistryMixin, Resource):
     """Individual event bus instance for a specific owner (e.g., App or Service)."""
@@ -496,6 +501,7 @@ class Bus(BusEventShortcutsMixin, BusListenerRegistryMixin, Resource):
         # Must be `async def`, not a plain sync `def` — a sync handler is dispatched through the
         # thread-pool executor, and `asyncio.Future.set_result()` is not safe to call off the
         # event loop thread. `async def` keeps dispatch on the loop thread.
+        # Its qualified name is stored with each wait: see WAIT_FOR_HANDLER_METHOD before renaming it.
         async def _handler(event: "AnyEvent") -> None:
             if not fut.done():
                 fut.set_result(event)

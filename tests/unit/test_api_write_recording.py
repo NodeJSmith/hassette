@@ -19,7 +19,6 @@ from hassette.api.helpers import HelperClient
 from hassette.api.writes import ApiWrite, RestRequest, WsRequest
 from hassette.context import CURRENT_EXECUTION_ID
 from hassette.core.api_write_recorder import API_WRITE_DATA_MAX_CHARS, ApiWriteRecorder, ApiWriteRow
-from hassette.core.pipeline_counters import PipelineCounter, PipelineCounters
 from hassette.exceptions import (
     CommandNotSentError,
     CommandRejectedError,
@@ -32,6 +31,7 @@ from hassette.exceptions import (
 )
 from hassette.models.entities import LightEntity
 from hassette.models.helpers import CreateInputBooleanParams, UpdateInputBooleanParams
+from hassette.pipeline_counters import PipelineCounter, PipelineCounters
 from hassette.task_bucket.task_bucket import TaskBucket
 from hassette.testing import make_light_state_dict, make_state_dict
 from tests.support.factories import make_bare_app, make_sync_executor
@@ -665,7 +665,7 @@ class TestDrops:
         rec.recorder.logger = MagicMock()
 
         for _ in range(3):
-            rec.recorder.enqueue(MagicMock())
+            rec.recorder.enqueue(MagicMock(), lost=PipelineCounter.API_WRITE_RECORD_DROPPED)
 
         assert rec.api.hassette.pipeline_counters.get(PipelineCounter.API_WRITE_RECORD_DROPPED) == 3
         rec.recorder.logger.warning.assert_called_once()
@@ -673,9 +673,9 @@ class TestDrops:
     def test_queue_not_live_drops_quietly(self, rec: Recorded) -> None:
         rec.api.hassette.database_service.enqueue = MagicMock(side_effect=WriteQueueUnavailableError("not ready"))
 
-        rec.recorder.enqueue(MagicMock())
+        rec.recorder.enqueue(MagicMock(), lost=PipelineCounter.API_WRITE_RECORD_DROPPED)
 
-        assert rec.api.hassette.pipeline_counters.get(PipelineCounter.API_WRITE_RECORD_DROPPED) == 0
+        assert rec.api.hassette.pipeline_counters.get(PipelineCounter.API_WRITE_RECORD_DROPPED) == 1
 
 
 def test_app_turns_on_recording_for_its_own_api() -> None:

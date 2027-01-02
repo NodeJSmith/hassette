@@ -35,6 +35,7 @@ Identity extractors resolve entity IDs and domains from events.
 |---|---|---|
 | `D.EntityId` | `str` | Handler skipped |
 | `D.MaybeEntityId` | `str \| MISSING_VALUE` | Falsy sentinel |
+| `D.EntityIds` | `list[str]` | Handler skipped |
 | `D.Domain` | `str` | Handler skipped |
 | `D.MaybeDomain` | `str \| MISSING_VALUE` | Falsy sentinel |
 
@@ -43,6 +44,8 @@ Identity extractors resolve entity IDs and domains from events.
 ```
 
 [`MISSING_VALUE`][hassette.const.MISSING_VALUE] is a falsy sentinel from `hassette.const` indicating the event has no value for a field. It is not `None`: when an event's own `entity_id` or `domain` field is `None`, the identity extractors treat it as missing. Testing with `if entity_id:` covers both the present and absent cases. `D.MaybeEntityId` is useful in generic handlers registered via `on()` where the event may not have an `entity_id` field.
+
+A service call can target several entities at once. `D.EntityIds` always delivers a list, even for one entity. `D.EntityId` and `D.MaybeEntityId` expect at most one, so a call that targets several skips the handler and logs an error naming the entities.
 
 ### Other Extractors
 

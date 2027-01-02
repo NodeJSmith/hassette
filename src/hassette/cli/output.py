@@ -242,14 +242,15 @@ def warn_missing_activity(grid: AppGridResponse) -> None:
 
     A part is ``None`` when its enrichment failed, or when it didn't run: ``activity_buckets`` and
     ``last_error`` only run for a window, so they are named only when the response's ``since`` echo
-    says the request had one. Goes to stderr in both modes, so table and JSON output on stdout stay
+    says the request had one. A part an older server doesn't know is absent from the response, not
+    failed, so it isn't named. Goes to stderr in both modes, so table and JSON output on stdout stay
     clean. No-op for an empty grid or when every requested part is present.
     """
     windowed = grid.since is not None  # the echo of the request's since: what the server actually computed
     missing = [
         part
         for part in requested_activity_parts(windowed=windowed)
-        if any(getattr(row.activity, part) is None for row in grid.apps)
+        if any(part in row.activity.model_fields_set and getattr(row.activity, part) is None for row in grid.apps)
     ]
     if missing:
         stderr_console.print(
@@ -261,20 +262,22 @@ def warn_missing_activity(grid: AppGridResponse) -> None:
 def render_detail(
     item: BaseModel,
     json_mode: bool,
+    exclude: Collection[str] = (),
 ) -> None:
     """Render a single Pydantic model as a key-value panel or JSON object.
 
     Nested sub-models render as labeled sections with indented key-value rows.
     Lists of scalars render inline as comma-separated values. Fields annotated
     with :class:`~hassette_wire.CliFormat` are formatted via the
-    ``CLI_FORMATTERS`` registry in human mode.
+    ``CLI_FORMATTERS`` registry in human mode. Fields named in ``exclude`` are left out of
+    the panel, for a caller that reports them itself; JSON output ignores it.
     """
     if json_mode:
         _write_json(item.model_dump_json(indent=JSON_INDENT))
         return
 
     display_title = _humanize_model_name(type(item).__name__)
-    data = item.model_dump(mode="json")
+    data = item.model_dump(mode="json", exclude=set(exclude))
     field_meta = _resolve_cli_format_meta(type(item))
     _render_detail_panel(data, display_title, field_meta)
 
@@ -297,6 +300,14 @@ def render_detail_dict(data: dict[str, Any], title: str, json_mode: bool, defaul
         return
 
     _render_detail_panel(data, title, default_keys=default_keys)
+
+
+def report(message: str, data: dict[str, Any], *, json_mode: bool) -> None:
+    """Print what a command did: ``message``, or ``data`` as one JSON document."""
+    if json_mode:
+        _write_json(json.dumps(data, indent=JSON_INDENT))
+    else:
+        stdout_console.print(message, highlight=False, markup=False, soft_wrap=True)
 
 
 def _write_json(document: str) -> None:

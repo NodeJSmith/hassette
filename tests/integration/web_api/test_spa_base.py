@@ -7,7 +7,6 @@ import pytest
 from fastapi import FastAPI
 from httpx2 import ASGITransport, AsyncClient
 
-from hassette.testing.config import TEST_SESSION_TTL, WEB_API_TEST_TOKEN
 from hassette.web.app import create_fastapi_app
 from hassette.web.auth.trusted_proxies import TrustedProxySet
 from hassette.web.spa import BASE_MARKER, FORWARDED_PREFIX_HEADER, INGRESS_PATH_HEADER
@@ -26,9 +25,8 @@ LOOPBACK_TRUSTED = trusted_proxy_set(LOOPBACK)
 
 def build_app(*, auth_enabled: bool, trusted: TrustedProxySet | None = None) -> FastAPI:
     hassette = create_hassette_stub(auth_enabled=auth_enabled)
-    hassette.config.web_api.session_ttl = TEST_SESSION_TTL
     create_mock_runtime_query_service(hassette)
-    return create_fastapi_app(hassette, auth_token=WEB_API_TEST_TOKEN, trusted_proxies=trusted)
+    return create_fastapi_app(hassette, trusted_proxies=trusted)
 
 
 @pytest.fixture

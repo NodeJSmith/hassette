@@ -30,9 +30,9 @@ if typing.TYPE_CHECKING:
 
 
 # NOTE: `Resource` is imported only under TYPE_CHECKING above. `hassette.resources.base` imports
-# `run_hooks` and `ordered_children_for_shutdown` from this module at module level, so a top-level
-# `from hassette.resources.base import Resource` here would be a genuine circular import. Every
-# function below only touches `Resource` for type annotations (duck-typed at runtime).
+# from this module at module level, so a top-level `from hassette.resources.base import Resource` here
+# would be a genuine circular import. Every function below only touches `Resource` for type annotations
+# (duck-typed at runtime).
 
 
 async def start_children_and_wait(resource: "Resource", timeout: float | None = None) -> None:
@@ -67,9 +67,9 @@ async def start_children_and_wait(resource: "Resource", timeout: float | None = 
     result = await wait_for_wave(attempts, timeout=effective_timeout, shutdown_event=resource.hassette.shutdown_event)
     if result.outcome is WaveOutcome.OK:
         return
-    child_statuses = describe_children(resource)
     if result.outcome is WaveOutcome.FAILED:
         raise children_failed_error(resource, result)
+    child_statuses = describe_children(resource)
     if result.outcome is WaveOutcome.SHUTDOWN:
         reason = f"shutdown during wait after {effective_timeout}s; child statuses: {child_statuses}"
     else:
@@ -169,8 +169,7 @@ async def run_hooks(
         except Exception as exc:
             if not continue_on_error:
                 raise
-            # Reported here, not by handle_failed(): a Service runs its last shutdown hooks after its serve
-            # wrapper set STOPPED, and handle_failed() leaves a terminal status alone.
+            # handle_failed() never reports the failure, so it is reported here.
             resource.hassette.report_failure(resource, exc)
             await handle_failed(resource, exc)
             handled.append(exc)

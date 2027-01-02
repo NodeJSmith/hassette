@@ -3,7 +3,7 @@
 import typing
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
-from typing import Any, Self, TypeVar
+from typing import Any, Self
 
 from hassette.event_handling.predicate_collections import ensure_tuple
 from hassette.types import EventT
@@ -14,8 +14,6 @@ if typing.TYPE_CHECKING:
     from hassette.types import Predicate
 
 CUSTOM_CONDITION_SUMMARY = "custom condition"
-
-CombinatorT = TypeVar("CombinatorT", bound="_PredicateCombinator")
 
 
 class _PredicateOps:
@@ -64,7 +62,9 @@ class _PredicateOps:
         return Not(self)
 
 
-def _combine(combinator: type[CombinatorT], left: "Predicate", right: "Predicate") -> CombinatorT:
+def _combine[CombinatorT: "_PredicateCombinator"](
+    combinator: type[CombinatorT], left: "Predicate", right: "Predicate"
+) -> CombinatorT:
     """Build ``combinator`` from two operands, absorbing operands of the same combinator type.
 
     Absorption is what flattens chains, and it applies to explicitly constructed combinators too: ``AllOf((a, b)) & c``
@@ -81,11 +81,17 @@ def _combine(combinator: type[CombinatorT], left: "Predicate", right: "Predicate
 
 
 @dataclass(frozen=True)
-class Guard(_PredicateOps, typing.Generic[EventT]):
-    """Wraps a predicate function to be used in combinators.
+class Guard(_PredicateOps, typing.Generic[EventT]):  # noqa: UP046 - PEP 695 infers invariance (3.13+ dataclass __replace__)
+    """Gives a plain callable the ``&``, ``|``, and ``~`` operators, and tells type checkers which event type it takes.
 
-    Allows for passing any callable as a predicate. Generic over EventT to allow type checkers to understand the
-    expected event type.
+    `AllOf`, `AnyOf`, and `Not` accept any callable without it. An unwrapped callable also works with ``&`` and ``|``
+    when the other operand is a predicate object, but not with ``~`` or alongside another plain callable.
+
+    Examples:
+        ```python
+        P.Guard(is_weekend) & P.StateTo("on")
+        ~P.Guard(is_weekend)
+        ```
     """
 
     fn: "Predicate[EventT]"
@@ -128,6 +134,14 @@ def summarize_condition(condition: Any) -> str:
     callables, or ``str()`` for non-callable literals.
     """
     return _summarize(condition, str)
+
+
+def join_summaries(summaries: Sequence[str], separator: str) -> str:
+    """Join ``summaries`` with ``separator``, parenthesized when there are two or more."""
+    joined = separator.join(summaries)
+    if len(summaries) >= 2:
+        return f"({joined})"
+    return joined
 
 
 def _strip_outer_parens(s: str) -> str:
@@ -176,10 +190,7 @@ class _PredicateCombinator(_PredicateOps):
 
     def summarize_joined(self, separator: str) -> str:
         """Join the contained predicates' summaries with ``separator``, parenthesized when there are two or more."""
-        joined = separator.join(_summarize_predicate(p) for p in self.predicates)
-        if len(self.predicates) >= 2:
-            return f"({joined})"
-        return joined
+        return join_summaries([_summarize_predicate(p) for p in self.predicates], separator)
 
 
 @dataclass(frozen=True)

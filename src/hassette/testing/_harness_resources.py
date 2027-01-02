@@ -22,16 +22,15 @@ from hassette.config import HassetteConfig
 from hassette.core.api_resource import ApiResource
 from hassette.core.command_executor import CommandExecutor, job_owner_bucket
 from hassette.core.core import Hassette
+from hassette.core.database.queries.lifecycle_rows import LifecycleChange
+from hassette.core.database.queries.query_service import DatabaseQueryService
 from hassette.core.database.service import DatabaseService
 from hassette.core.database.session_manager import SessionManager
-from hassette.core.database.telemetry.lifecycle_rows import LifecycleChange
-from hassette.core.database.telemetry.query_service import TelemetryQueryService
 from hassette.core.file_watcher import FileWatcherService
 from hassette.core.integration_service import CommitCounts, IntegrationService
 from hassette.core.integration_store import InstanceKey, StoredRow
 from hassette.core.state_proxy import StateProxy
 from hassette.core.web_api_service import WebApiService
-from hassette.core.web_ui_watcher import WebUiWatcherService
 from hassette.core.websocket.service import WebsocketService
 from hassette.error_context import ErrorContext
 from hassette.exceptions import HassetteError
@@ -73,9 +72,6 @@ _REAL_METHODS = frozenset(
         "spawn_error_handler",
         "bind_execution_context",
         "unbind_execution_context",
-        "get_drop_counters",
-        "get_error_handler_failures",
-        "get_filtered_count",
         "handle_failed_result",
         "log_timeout_rate_limited",
         "record_blocking_event",
@@ -187,9 +183,6 @@ class HarnessHassette(Hassette):
             return super()._build_file_watcher()
         return self.add_child(HarnessFileWatcherService)
 
-    def _build_web_ui_watcher(self) -> WebUiWatcherService:
-        return self.add_child(HarnessWebUiWatcherService)
-
     def _build_api_resource(self) -> ApiResource:
         if self._api_mock_url is not None:
             return self.add_child(
@@ -202,8 +195,8 @@ class HarnessHassette(Hassette):
     def _build_state_proxy(self) -> StateProxy:
         return self.add_child(HarnessStateProxy)
 
-    def _build_telemetry_query_service(self) -> TelemetryQueryService:
-        return self.add_child(HarnessTelemetryQueryService)
+    def _build_database_query_service(self) -> DatabaseQueryService:
+        return self.add_child(HarnessDatabaseQueryService)
 
     def _build_web_api_service(self) -> WebApiService:
         return self.add_child(HarnessWebApiService)
@@ -369,9 +362,6 @@ class HarnessCommandExecutor(HarnessExecution):
     handle_failed_result: MagicMock
     log_timeout_rate_limited: MagicMock
     record_blocking_event: MagicMock
-    get_drop_counters: MagicMock
-    get_filtered_count: MagicMock
-    get_error_handler_failures: MagicMock
 
     def __init__(self, hassette: Hassette, *, parent: Any = None) -> None:
         super().__init__(hassette, parent=parent)
@@ -604,11 +594,11 @@ def placeholder_declaration(key: str) -> Declaration:
     return Declaration(key=key, platform=IntegrationPlatform.SENSOR, name=key)
 
 
-class HarnessTelemetryQueryService(TelemetryQueryService):
-    """Telemetry-query double: ready without touching the database, which the harness doesn't open."""
+class HarnessDatabaseQueryService(DatabaseQueryService):
+    """Database-query double: ready without touching the database, which the harness doesn't open."""
 
     async def on_initialize(self) -> None:
-        mark_ready(self, reason="Harness telemetry query double (no database)")
+        mark_ready(self, reason="Harness database query double (no database)")
 
 
 class HarnessWebApiService(ParkedServeMixin, WebApiService):
@@ -633,12 +623,3 @@ class HarnessFileWatcherService(ParkedServeMixin, FileWatcherService):
 
     async def on_initialize(self) -> None:
         mark_ready(self, reason="Harness file watcher double (not watching)")
-
-
-class HarnessWebUiWatcherService(ParkedServeMixin, WebUiWatcherService):
-    """Web UI watcher double: ready and parked, watching nothing."""
-
-    required: ClassVar[bool] = False
-
-    async def on_initialize(self) -> None:
-        mark_ready(self, reason="Harness web UI watcher double (not watching)")

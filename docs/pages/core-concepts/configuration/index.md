@@ -24,6 +24,10 @@ When the same setting appears in multiple sources, the higher-precedence source 
 
 `.env` files do double duty: they feed settings resolution and are loaded into `os.environ`, so other libraries see those variables too. `import_dot_env_files = false` limits them to settings resolution only — useful when the process environment is managed externally (a container orchestrator, systemd) and `.env` should not leak into it.
 
+An app's own settings follow the file. Each time an app starts, its `AppConfig` reads the environment Hassette was started with, then the `.env` files as they are now. When an app's value in `.env` is edited, [**Reload changed**](../../web-ui/manage-apps.md#reload-changed) restarts the apps whose settings it changes.
+
+The copy in `os.environ` is made once, at startup. Code that reads `os.environ` itself, such as another library or an app that sets its own `env_file`, sees an edited value from Hassette's `.env` only after Hassette restarts.
+
 ## File Locations
 
 --8<-- "pages/core-concepts/configuration/snippets/file_discovery.md"
@@ -115,7 +119,7 @@ Docker containers commonly default to UTC. Home Assistant uses a local zone conf
 
 ### Data Directory and Upgrades
 
-`data_dir` sets the root for all persistent data Hassette writes, including the telemetry database and app stores. The default is platform-specific. A relative `data_dir` resolves against the file or directory it was set from — see [Relative Paths](#relative-paths). Changing `data_dir` between major versions requires migrating the existing data manually. No automatic migration runs. `database.path` defaults to a file inside `data_dir` but can be overridden to an independent location.
+`data_dir` sets the root for all persistent data Hassette writes, including `hassette.db`, `hassette-state.db`, `hassette-auth.db` and the app stores ([which file holds what](../database.md#files)). The default is platform-specific. A relative `data_dir` resolves against the file or directory it was set from — see [Relative Paths](#relative-paths). Changing `data_dir` between major versions requires migrating the existing data manually. No automatic migration runs. `database.path` defaults to a file inside `data_dir` but can be overridden to an independent location.
 
 ### Apps Directory
 
@@ -149,13 +153,39 @@ A running handler holds its slot until it returns or reaches `lifecycle.event_ha
 
 `asyncio_debug_mode` enables the asyncio event loop's own debug mode, which logs slow callbacks and unawaited coroutines. It runs independently of `dev_mode`.
 
-`web_api.ui_hot_reload` pushes live reloads to the browser when web UI static files change. It serves framework contributors working on the UI itself, not app authors.
-
-`allow_reload_in_prod` enables the file watcher's automatic app reloads outside `dev_mode`. Manual app management (start/stop/reload via the API or web UI) works regardless of this setting.
+`allow_reload_in_prod` enables the file watcher's automatic app reloads outside `dev_mode`. Starting, stopping and reloading apps by hand works regardless of this setting, and [Reload changed](../../web-ui/manage-apps.md#reload-changed) loads edits without it.
 
 ### File Watcher
 
-The file watcher reloads apps when their source files or `hassette.toml` change (in `dev_mode`, or with `allow_reload_in_prod`). A change to loaded app code, shared helpers included, restarts every running or failed app. A config change restarts only the instances it affects ([When Code Edits Take Effect](../../web-ui/manage-apps.md#when-code-edits-take-effect)). The watcher groups a burst of changes into one reload. It checks for changes every 500ms and reloads when a check finds no newly changed files, or about 3 seconds into a burst that keeps touching new files. `watch_files = false` in `[hassette.file_watcher]` disables watching entirely.
+The file watcher reloads apps when their source files or `hassette.toml` change (in `dev_mode`, or with `allow_reload_in_prod`). A change to app code restarts the apps whose file changed or that import a changed file. A config change restarts only the instances it affects ([When Code Edits Take Effect](../../web-ui/manage-apps.md#when-code-edits-take-effect)). The watcher groups a burst of changes into one reload. It checks for changes every 500ms and reloads when a check finds no newly changed files, or about 3 seconds into a burst that keeps touching new files. `watch_files = false` in `[hassette.file_watcher]` disables watching entirely.
+
+### What a Reload Applies
+
+A reload, whether the file watcher or [Reload changed](../../web-ui/manage-apps.md#reload-changed) triggers it, applies two settings: `apps` (each app's entry and config, `apps.directory`, and `apps.warn_unconfigured`) and `only_apps`. Every other setting keeps the value Hassette started with until Hassette restarts, so the config always describes the running process.
+
+When one of those other settings changed on disk, Hassette logs a WARNING naming it. `GET /api/config` lists each one under `pending_restart`, with the running value, the new value, and when the change was saved. A secret, such as `token`, is listed without its values.
+
+### Where Each Setting Comes From
+
+The web API says where each value was set, so a surprising one can be traced:
+
+- `GET /api/config` lists a source for each Hassette setting in `config_sources`: a default, a TOML file, a `.env` file, an environment variable, or a `hassette run` flag. It also gives `last_read_at`, when Hassette last read its settings.
+- `GET /api/health` lists the config and app files with [edits that aren't in use](../../web-ui/manage-apps.md#edits-that-arent-in-use) in `unread_files`, and the settings that wait for a restart in `settings_needing_restart`.
+- `GET /api/apps/{key}/config` lists each instance's settings under `instances`, with their sources. A running instance lists every setting, including defaults and values read through its `env_prefix`. A stopped one has `complete: false` and lists only what its config entry sets.
+
+`SecretStr` values are masked. Their source is still reported.
+
+### When a Reload Is Rejected {#rejected-reload}
+
+A TOML syntax error, unknown key or bad value rejects the reload. Hassette keeps running the config it had. The next restart would fail on the same mistake.
+
+Until a later reload succeeds, the rejection shows in:
+
+- [`hassette status`](../../cli/commands.md#hassette-status)
+- a banner in the web UI
+- `config_reload_error` on `GET /api/health`, and `reload_error` on `GET /api/config`
+
+Each gives the problem and when the reload was rejected. It names the file most likely at fault, with its save time. The message never repeats a secret. It can quote other rejected values, such as an unknown time zone.
 
 ### State Proxy Polling
 

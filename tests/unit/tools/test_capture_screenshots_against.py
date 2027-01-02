@@ -1,6 +1,6 @@
 """Tests for scripts/capture_screenshots.py's --against mode: argument rules and entry building.
 
-The capture itself (cookie minting, shot-scraper) needs a running hassette and a browser, so it is
+The capture itself (signing in, shot-scraper) needs a running hassette and a browser, so it is
 verified by running the script, not here.
 """
 
@@ -42,11 +42,11 @@ def test_against_entries_reject_urls_with_the_same_output(tmp_path: Path) -> Non
         against_entries(["/apps/x", "/apps-x"], 1, tmp_path, 1, 1, 0)
 
 
-def test_against_requires_token_file_url_and_out(capsys: pytest.CaptureFixture[str]) -> None:
+def test_against_requires_credentials_url_and_out(capsys: pytest.CaptureFixture[str]) -> None:
     with pytest.raises(SystemExit):
         parse_args(["--against", "18799", "--url", "/apps"])
 
-    assert "--against needs --token-file, --out" in capsys.readouterr().err
+    assert "--against needs --username, --password-file, --out" in capsys.readouterr().err
 
 
 def test_against_flags_without_against_are_refused(capsys: pytest.CaptureFixture[str]) -> None:
@@ -58,7 +58,9 @@ def test_against_flags_without_against_are_refused(capsys: pytest.CaptureFixture
 
 def test_only_is_refused_with_against(capsys: pytest.CaptureFixture[str]) -> None:
     with pytest.raises(SystemExit):
-        parse_args(["--against", "1", "--token-file", "t", "--url", "/", "--out", "o", "--only", "apps"])
+        parse_args(
+            ["--against", "1", "--username", "u", "--password-file", "p", "--url", "/", "--out", "o", "--only", "apps"]
+        )
 
     assert "doesn't apply with --against" in capsys.readouterr().err
 

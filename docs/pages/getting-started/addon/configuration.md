@@ -10,25 +10,24 @@ The add-on's config folder is mounted at `/config` inside the container. From Sa
 |---|---|
 | `hassette.toml` | Hassette's settings |
 | `apps/` | Your apps |
-| `.web_api_token` | The [web API token](#web-api-token) |
 | `.env` | Optional environment overrides for Hassette settings; pinned settings still win |
 | `pyproject.toml` and `uv.lock` | An optional locked project, installed on every start (see [Dependencies](#dependencies)) |
-| `data/` | Hassette's stored state: `hassette-state.db` and each app's store (see [Data Folder](#data-folder)) |
+| `data/` | Hassette's stored state: `hassette-state.db`, `hassette-auth.db` and each app's store (see [Data Folder](#data-folder)) |
 
 At start, an empty config folder gets a commented `hassette.toml` and an `apps/` folder with one example app. A folder that holds anything, hidden files included, is left alone.
 
-The telemetry database and the package cache live in the add-on's private `/data` folder. Samba and the editors can't see it, and nothing there needs editing.
+Hassette's history (`hassette.db`) and the package cache live in the add-on's private `/data` folder. Samba and the editors can't see it, and nothing there needs editing.
 
 ### Data Folder
 
-`data/` is Hassette's `data_dir`. It holds the values of the entities apps declare (`hassette-state.db`) and one store folder per app instance (`<app_key>/<instance_name>/store/store.db`). Hassette creates it at the first start.
+`data/` is Hassette's `data_dir`. It holds the values of the entities apps declare (`hassette-state.db`), the [account and API tokens](../../web-ui/sign-in.md#where-the-account-is-kept) (`hassette-auth.db`), and one store folder per app instance (`<app_key>/<instance_name>/store/store.db`). Hassette creates it at the first start.
 
 These are live databases, so leave them alone while the add-on runs. Stop the add-on before you restore or delete one, as [Store File Refused](../../troubleshooting.md#store-file-refused) describes. If you keep the config folder in git, add `data/` to your `.gitignore`.
 
 Backups leave out the live files and carry the snapshot beside each one (see [Backups](operating.md#backups)).
 
 !!! warning "Some of your own files can be left out of backups"
-    The exclusions match by name anywhere in the config folder, so a file or folder of your own named `uv_cache`, or a database of your own named `hassette-state.db` or `hassette.db` or at `<folder>/store/store.db`, is left out of backups too, with its `-wal` and `-shm` files. The `uv_cache` match covers folders Hassette creates too: an app key, instance name or [`store_key`](../../core-concepts/store/index.md#instance-scoped-directories) named `uv_cache` leaves that instance's store, snapshot included, out of backups. To keep a file of your own in backups, rename it or copy it outside the add-on's folders. To keep a store, stop the add-on, rename the app key, instance or `store_key`, and move the store folder to the matching path under `data/`, so Hassette finds the old values instead of starting an empty store.
+    The exclusions match by name anywhere in the config folder. A file or folder of your own named `uv_cache`, `hassette.db`, `hassette-state.db` or `hassette-auth.db`, or a database at `<folder>/store/store.db`, is left out of backups too, and so is the store of an app key, instance or [`store_key`](../../core-concepts/store/index.md#instance-scoped-directories) named `uv_cache`. Use another name for anything you want backed up.
 
 ## Add-on Options
 
@@ -67,17 +66,11 @@ Nothing in this table needs setting: the add-on handles it. It sets these as env
 | `token` | Supervisor's token | The proxy authenticates with it, so there is no token to paste. |
 | `web_api.host` | `0.0.0.0` | The sidebar, health check and discovery rely on this address. |
 | `web_api.port` | `8126` | Ingress, the health check and discovery use this port. |
-| `web_api.run` | `true` | The sidebar, health check and discovery need the web server. |
-| `web_api.run_ui` | `true` | The sidebar entry serves the UI. |
-| `web_api.auth_enabled` | `true` | The direct port always requires the web API token. |
-| `web_api.trusted_proxies` | `["172.30.32.2"]` | Supervisor's ingress gateway. Sidebar requests from it skip the token check. |
-| `web_api.token_file` | `/config/.web_api_token` | Samba and the editors can see the config folder, so you can read the token. |
+| `web_api.auth_enabled` | `true` | The direct port always needs a login or a token. |
+| `web_api.trusted_proxies` | `["172.30.32.2"]` | Supervisor's ingress gateway. Sidebar requests from it need no login. |
 | `data_dir` | `/config/data` | Samba and the editors can reach the stored state, so you can fix a damaged file by hand. |
 | `database.path` | `/data/hassette.db` | Backups leave out this file. See [Backups](operating.md#backups). |
 | `logging.log_format` | `compact` | The **Log** tab shows readable lines, trimmed for phone screens. Supervisor gives the add-on no terminal, so `auto` would pick JSON. |
-
-!!! warning "Don't set `web_api.auth_token` in the add-on"
-    A configured `web_api.auth_token` wins over the token file. Discovery still sends the file's token, so a paired integration gets a token that fails. Hassette logs a warning when this happens. Remove the setting to go back to the token file.
 
 ## Dependencies
 
@@ -101,34 +94,29 @@ Unlike the Docker image, the add-on never installs `requirements.txt` files. Lis
 
 ## Web UI and Direct Port
 
-The sidebar entry serves the UI through Home Assistant ingress, behind Home Assistant's own login. Hassette has no separate login there.
+The sidebar entry serves the UI through Home Assistant ingress, behind Home Assistant's own login. Hassette asks for no login of its own there.
 
 !!! warning "The admin-only sidebar entry doesn't restrict access"
-    The sidebar entry is shown to admins only, but that only hides it. Any logged-in Home Assistant user with the ingress URL gets the full UI. That includes starting, stopping and reloading apps. Give Home Assistant accounts only to people you trust with your apps.
+    The sidebar entry is shown to admins only, but that only hides it. Any logged-in Home Assistant user with the ingress URL gets the full UI. That includes starting, stopping and reloading apps, and creating API tokens. Give Home Assistant accounts only to people you trust with your apps.
 
 ### Direct port (optional)
 
-The direct port maps the add-on's port `8126` to a host port you choose. It serves the same UI and API to the `hassette` CLI and to browsers outside Home Assistant. It is off until you enter a host port, and it always requires the [web API token](#web-api-token).
+The direct port maps the add-on's port `8126` to a host port you choose. It serves the same UI and API to the `hassette` CLI and to browsers outside Home Assistant. It is off until you enter a host port, and it always needs a Hassette [account or API token](#account-and-api-tokens).
 
 To turn it on:
 
 1. Open the add-on's **Configuration** tab and find the **Network** section.
-2. In the field labeled **Direct web UI and API (token login)**, enter a port number, such as `8126`.
+2. In the field labeled **Direct web UI and API (Hassette login)**, enter a port number, such as `8126`.
 3. Save, then restart the add-on.
 
-At each start, the log shows the mapping, such as `Port mappings: 8126/tcp -> host port 8126`, or `none (ingress only)`. Point the CLI at `http://<home-assistant-host>:<host port>` with the token; see [CLI Configuration](../../cli/configuration.md). [Web UI](../../web-ui/index.md) covers authentication and trusted proxies in full.
+At each start, the log shows the mapping, such as `Port mappings: 8126/tcp -> host port 8126`, or `none (ingress only)`. Log the CLI in with `hassette login http://<home-assistant-host>:<host port>`; see [Signing In](../../cli/configuration.md#signing-in).
 
-## Web API Token
+## Account and API Tokens {#account-and-api-tokens}
 
-The sidebar needs no token. You need the web API token only for the direct port, the `hassette` CLI, or an integration you added by hand. Hassette generates it on first start and writes it to `.web_api_token` in the config folder.
+The sidebar needs no Hassette account. You need one only to log in through the direct port. Create it from the sidebar: open **Account**, then choose **Create an account**. You can change its password there later without knowing the old one.
 
-To read it, open that file and copy the token. The file name starts with a dot, so it's hidden. Turn on hidden files in Samba or your editor to see it.
+The same page lists your API tokens, for scripts and for an integration you added by hand. [Sign-in and API Tokens](../../web-ui/sign-in.md#api-tokens) covers creating and revoking them.
 
-To rotate the token:
+One token is there from the start: **Home Assistant add-on**, which a Discovered-card integration uses. Choose **Replace** to change it, for example if it leaked. The integration gets the new one by itself. Any script you gave that token stops working.
 
-1. Delete `.web_api_token` from the config folder.
-2. Restart the add-on from its page.
-
-Hassette writes a new token on start. Browsers on the direct port must log in again. A Discovered-card integration picks up the new token after its next failed request. The CLI and a hand-added integration need the new token. For the integration, choose **Reconfigure** (see [Home Assistant Integration](../home-assistant-integration.md)).
-
-The token is included in backups, like the rest of the config folder.
+The account and tokens are part of the add-on's [backups](operating.md#backups).

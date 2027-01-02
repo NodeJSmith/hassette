@@ -9,12 +9,12 @@ vi.mock("wouter", () => createWouterMock());
 describe("NotFoundPage", () => {
   it("renders 404 heading", () => {
     const { getByRole } = render(<NotFoundPage />);
-    expect(getByRole("heading", { name: "404" })).toBeDefined();
+    expect(getByRole("heading", { name: "Page not found" })).toBeDefined();
   });
 
-  it("renders 'Page not found.' message", () => {
+  it("renders 'No page at this address' message", () => {
     const { getByText } = render(<NotFoundPage />);
-    expect(getByText("Page not found.")).toBeDefined();
+    expect(getByText("No page at this address")).toBeDefined();
   });
 
   it("renders a link back to apps", () => {

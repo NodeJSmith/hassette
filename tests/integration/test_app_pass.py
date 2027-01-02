@@ -4,19 +4,21 @@ import asyncio
 import logging
 import os
 import sys
+from collections.abc import Collection
+from pathlib import Path
 
 import pytest
 from hassette_wire import ResourceStatus
 
+from hassette.app import loader, module_setup
 from hassette.app.loader import APP_CODE
 from hassette.config.classes import AppManifest
-from hassette.core.app_lifecycle.common import ALREADY_RUNNING_REASON, NEWER_CODE_NOTE
 from hassette.events import AnyEvent
-from hassette.exceptions import AppBlockedError, AppRemovedError
+from hassette.exceptions import AppBlockedError
 from hassette.schemas.app_outcomes import OutcomeResult
 from hassette.types import Topic
 from tests.support import app_pass_probe as probe
-from tests.support.app_pass import PLAIN_APP, AppPassTestBase, edited, new_helper_name
+from tests.support.app_pass import LOGGING_APP, PLAIN_APP, AppPassTestBase, edited, new_helper_name
 from tests.support.helpers import HANG_GUARD_TIMEOUT_SECONDS, create_app_manifest, write_app
 
 STATEFUL_APP = """
@@ -32,22 +34,9 @@ class {class_name}(App):
         return {helper}.COUNTER
 """
 
-LOGGING_APP = """
-from hassette import App
-from tests.support.app_pass_probe import LOG
-
-
-class {class_name}(App):
-    async def on_initialize(self) -> None:
-        LOG.append(f"start {{self.instance_name}}")
-
-    async def on_shutdown(self) -> None:
-        LOG.append(f"stop {{self.instance_name}}")
-"""
-
 
 class TestCodeChanges(AppPassTestBase):
-    async def test_a_helper_edit_reaches_every_app(self) -> None:
+    async def test_a_helper_edit_reaches_every_app_that_imports_it(self) -> None:
         self.write_helper("VALUE = 1\n")
         first, second = await self.deploy("pfirst", "psecond")
 
@@ -57,7 +46,7 @@ class TestCodeChanges(AppPassTestBase):
         assert self.running(first).value() == 2
         assert self.running(second).value() == 2
 
-    async def test_an_edit_to_one_app_restarts_every_app(self) -> None:
+    async def test_an_edit_to_one_app_restarts_only_it(self) -> None:
         self.write_helper("VALUE = 1\n")
         touched, other = await self.deploy("ptouched", "pother")
         before = self.running(other)
@@ -66,7 +55,7 @@ class TestCodeChanges(AppPassTestBase):
         await self.refresh()
 
         assert self.running(touched).EDITED
-        assert self.running(other) is not before
+        assert self.running(other) is before
 
     async def test_apps_share_one_copy_of_a_module_after_a_swap(self) -> None:
         self.write_helper("COUNTER = 0\n")
@@ -78,15 +67,18 @@ class TestCodeChanges(AppPassTestBase):
 
         assert self.running(second).counter() == 11
 
-    async def test_a_swap_discards_module_state(self) -> None:
+    async def test_an_unchanged_helper_keeps_its_module_state(self) -> None:
+        """Only affected files are loaded again, so a restarted app shares the helper with the ones left running."""
         self.write_helper("COUNTER = 0\n")
-        (manifest,) = await self.deploy("pcounter", source=STATEFUL_APP)
-        self.running(manifest).bump()
+        edited_app, other = await self.deploy("pcounter", "pcounterb", source=STATEFUL_APP)
+        self.running(edited_app).bump()
 
-        self.write_source(manifest, STATEFUL_APP + "\n")
+        self.write_source(edited_app, STATEFUL_APP + "\n")
         await self.refresh()
 
-        assert self.running(manifest).counter() == 0
+        assert self.running(edited_app).counter() == 1
+        self.running(edited_app).bump()
+        assert self.running(other).counter() == 2
 
     async def test_a_save_that_changes_nothing_restarts_nothing(self) -> None:
         self.write_helper("VALUE = 1\n")
@@ -179,7 +171,7 @@ class TestCodeChanges(AppPassTestBase):
 
         assert self.status(manifest) is ResourceStatus.FAILED
 
-    async def test_a_removed_app_dir_is_evicted_by_the_next_swap(self) -> None:
+    async def test_an_app_dir_edited_while_out_of_the_config_comes_back_on_new_code(self) -> None:
         self.write_helper("VALUE = 1\n")
         (kept,) = await self.deploy("pkept")
         other_dir = self.app_dir.parent / f"other_apps_{os.urandom(4).hex()}"
@@ -189,51 +181,83 @@ class TestCodeChanges(AppPassTestBase):
         self.write_source(away, helper=other_helper)
         self.write_toml(kept, away)
         await self.refresh()
-        assert other_helper in sys.modules, "Precondition: the other directory's helper is loaded"
+        assert self.running(away).value() == 1
 
         self.write_toml(kept)
-        self.write_helper("VALUE = 2\n")
+        write_app(other_dir, f"{other_helper}.py", "VALUE = 2\n")
+        await self.refresh()
+        assert other_helper not in sys.modules
+        self.write_toml(kept, away)
         await self.refresh()
 
-        assert other_helper not in sys.modules
-        assert self.running(kept).value() == 2
+        assert self.running(away).value() == 2
 
     async def test_every_stop_ends_before_the_swap_and_every_start_follows_it(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        manifests = await self.deploy("porder", "porderb", source=LOGGING_APP)
+        self.write_helper("VALUE = 1\n")
+        await self.deploy("porder", "porderb", source=f"import {self.helper}\n" + LOGGING_APP)
         probe.LOG.clear()
         swap = APP_CODE.swap
 
-        def recording_swap() -> None:
+        def recording_swap(files: Collection[Path]) -> None:
             probe.LOG.append("swap")
-            swap()
+            swap(files)
 
         monkeypatch.setattr(APP_CODE, "swap", recording_swap)
-        self.write_source(manifests[0], LOGGING_APP + "\n")
+        self.write_helper("VALUE = 2\n")
         await self.refresh()
 
         assert [entry.split()[0] for entry in probe.LOG] == ["stop", "stop", "swap", "start", "start"]
 
-    async def test_a_failed_swap_still_restarts_the_apps_and_the_next_refresh_retries_it(
+    async def test_a_swap_that_breaks_partway_still_restarts_the_apps_and_the_next_refresh_retries_it(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         self.write_helper("VALUE = 1\n")
-        (manifest,) = await self.deploy("pswapfail")
+        manifests = await self.deploy("pswapfail", "pswapfailb")
+        remove_cached_bytecode = module_setup.remove_cached_bytecode
+        evicted: list[Path] = []
 
-        def failing_swap() -> None:
-            APP_CODE.number += 1  # the real one's first step, which can't fail
-            raise RuntimeError("eviction broke")
+        def fail_after_one(path: Path) -> None:
+            if evicted:
+                raise RuntimeError("eviction broke")
+            evicted.append(path)
+            remove_cached_bytecode(path)
 
         self.write_helper("VALUE = 2\n")
         with monkeypatch.context() as patched:
-            patched.setattr(APP_CODE, "swap", failing_swap)
+            patched.setattr(loader, "remove_cached_bytecode", fail_after_one)
             await self.refresh()
-        assert self.status(manifest) is ResourceStatus.RUNNING
+        assert evicted, "Precondition: one module was evicted before the swap broke"
+        assert [self.status(manifest) for manifest in manifests] == [ResourceStatus.RUNNING] * 2
 
         await self.refresh()
 
-        assert self.running(manifest).value() == 2
+        assert [self.running(manifest).value() for manifest in manifests] == [2, 2]
+
+    async def test_a_fix_another_app_saw_first_is_not_lost_when_the_swap_breaks(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """After the reload, only the record of what the last refresh acted on still shows the fix as a change."""
+        sound_helper = new_helper_name()
+        write_app(self.app_dir, f"{sound_helper}.py", "VALUE = 1\n")
+        # The first app fails, because the helper it imports doesn't exist yet. The reload sees the fix first.
+        failed, sound = await self.deploy("pkeepfix", "pkeepsound", helpers={"pkeepsound": sound_helper})
+        self.write_helper("VALUE = 4\n")
+        await self.handler.reload_app(sound.app_key)
+
+        def fail(_path: Path) -> None:
+            raise RuntimeError("eviction broke")
+
+        write_app(self.app_dir, f"{sound_helper}.py", "VALUE = 2\n")
+        with monkeypatch.context() as patched:
+            patched.setattr(loader, "remove_cached_bytecode", fail)
+            await self.refresh()
+        assert self.status(failed) is ResourceStatus.FAILED, "Precondition: the broken swap didn't load the fix"
+
+        await self.refresh()
+
+        assert self.running(failed).value() == 4
 
 
 class TestConfigChanges(AppPassTestBase):
@@ -396,9 +420,10 @@ class TestConfigChanges(AppPassTestBase):
 
         assert retired == []
 
-    async def test_a_code_change_tells_the_dashboard_to_refetch_and_a_reload_does_not(
+    async def test_every_pass_that_changes_an_app_tells_the_dashboard_to_refetch(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
+        """Whoever asked for it: a new instance can register different handlers and jobs."""
         self.write_helper("VALUE = 1\n")
         (manifest,) = await self.deploy("prefetch")
         hassette = self.harness.hassette
@@ -410,12 +435,17 @@ class TestConfigChanges(AppPassTestBase):
             await send_event(event)
 
         monkeypatch.setattr(hassette, "send_event", recording_send)
-        await self.handler.reload_app(manifest.app_key)
+        for action in (self.handler.reload_app, self.handler.stop_app, self.handler.start_app):
+            topics.clear()
+            await action(manifest.app_key)
+            assert topics.count(Topic.HASSETTE_EVENT_APP_LOAD_COMPLETED) == 1
+
+        topics.clear()
+        await self.handler.start_app(manifest.app_key)  # already running
         assert Topic.HASSETTE_EVENT_APP_LOAD_COMPLETED not in topics
 
         self.write_helper("VALUE = 2\n")
         await self.refresh()
-
         assert topics.count(Topic.HASSETTE_EVENT_APP_LOAD_COMPLETED) == 1
 
     async def test_adding_an_instance_starts_only_it(self) -> None:
@@ -530,6 +560,20 @@ class TestIntent(AppPassTestBase):
 
         assert self.handler.registry.tracked_names(manifest.app_key) == set()
 
+    async def test_a_reload_keeps_a_hand_stopped_app_off_for_an_instance_added_later(self) -> None:
+        self.write_helper("VALUE = 1\n")
+        (manifest,) = await self.deploy("pregrow", app_config=[{"x": 1}, {"x": 2}])
+        first, second = (f"{manifest.app_key}_{index}" for index in (0, 1))
+        await self.handler.stop_app(manifest.app_key)
+        await self.handler.start_instance(manifest.app_key, second)
+
+        await self.handler.reload_app(manifest.app_key)
+        self.write_toml(create_app_manifest("pregrow", self.app_dir, app_config=[{"x": 1}, {"x": 2}, {"x": 3}]))
+        await self.refresh()
+
+        assert self.handler.registry.tracked_names(manifest.app_key) == {second}
+        assert self.status(manifest, first) is None
+
     async def test_a_disabled_app_started_by_hand_survives_a_refresh(self) -> None:
         self.write_helper("VALUE = 1\n")
         disabled, other = await self.deploy("phand", "phandother")
@@ -542,6 +586,32 @@ class TestIntent(AppPassTestBase):
         await self.refresh()
 
         assert self.running(disabled).value() == 2
+
+    async def test_a_disabled_app_started_by_hand_stops_when_it_leaves_the_config(self) -> None:
+        self.write_helper("VALUE = 1\n")
+        disabled, other = await self.deploy("phandgone", "phandkept")
+        self.write_toml(edited(disabled, enabled=False), other)
+        await self.refresh()
+        await self.handler.start_app(disabled.app_key)
+
+        self.write_toml(other)
+        await self.refresh()
+
+        assert self.status(disabled) is None
+
+    async def test_enabling_an_app_started_by_hand_applies_a_config_edit_made_with_it(self) -> None:
+        self.write_helper("VALUE = 1\n")
+        (manifest,) = await self.deploy("phandon")
+        self.write_toml(edited(manifest, enabled=False))
+        await self.refresh()
+        await self.handler.start_app(manifest.app_key)
+        before = self.running(manifest)
+
+        self.write_toml(edited(manifest, app_config={"x": 1, "instance_name": manifest.app_key}))
+        await self.refresh()
+
+        assert self.running(manifest) is not before
+        assert self.running(manifest).app_config.model_dump()["x"] == 1
 
     async def test_changing_enabled_replaces_what_was_asked_by_hand(self) -> None:
         self.write_helper("VALUE = 1\n")
@@ -602,73 +672,4 @@ class TestIntent(AppPassTestBase):
         assert self.status(manifest) is ResourceStatus.FAILED
 
         await self.handler.stop_app(manifest.app_key)
-        assert self.status(manifest) is None
-
-
-class TestSingleAppReload(AppPassTestBase):
-    async def test_it_reuses_the_loaded_code_and_says_newer_code_is_on_disk(self) -> None:
-        self.write_helper("VALUE = 1\n")
-        reloaded, other = await self.deploy("preload", "preother")
-        before = (self.running(reloaded), self.running(other))
-        (clean,) = await self.handler.reload_app(reloaded.app_key)
-        assert clean.reason is None
-
-        self.write_helper("VALUE = 2\n")
-        (outcome,) = await self.handler.reload_app(reloaded.app_key)
-        (started,) = await self.handler.start_app(other.app_key)
-
-        assert self.running(reloaded) is not before[0]
-        assert self.running(reloaded).value() == 1
-        assert self.running(other) is before[1]
-        assert outcome.reason == NEWER_CODE_NOTE
-        assert started.reason == f"{ALREADY_RUNNING_REASON}; {NEWER_CODE_NOTE}"
-
-    @pytest.mark.parametrize("action", ["start_app", "reload_app"])
-    async def test_it_retries_an_import_that_failed(self, action: str) -> None:
-        self.write_helper("VALUE = oops\n")
-        (manifest,) = await self.deploy(f"pretry{action[:3]}")
-        assert self.status(manifest) is ResourceStatus.FAILED
-
-        self.write_helper("VALUE = 5555\n")  # as long as the broken source, so only the content tells them apart
-        (outcome,) = await getattr(self.handler, action)(manifest.app_key)
-
-        assert outcome.result is OutcomeResult.SUCCEEDED
-        assert self.running(manifest).value() == 5555
-
-    async def test_a_failed_start_says_newer_code_is_on_disk(self) -> None:
-        """A start that imports an unloaded file against older helpers can fail, and the note is what explains it."""
-        self.write_helper("VALUE = 1\n")
-        loaded, failed = await self.deploy("pmixok", "pmixfail", helpers={"pmixfail": "no_such_helper"})
-        self.write_helper("VALUE = 2\nADDED = 3\n")
-        self.write_source(failed, f"from {self.helper} import ADDED\n" + PLAIN_APP)
-
-        (outcome,) = await self.handler.start_app(failed.app_key)
-
-        assert self.running(loaded).value() == 1
-        assert outcome.result is OutcomeResult.FAILED
-        assert outcome.reason is not None
-        assert outcome.reason.endswith(NEWER_CODE_NOTE)
-
-    async def test_a_loaded_app_that_failed_to_start_needs_a_refresh(self) -> None:
-        source = PLAIN_APP + "\n    async def on_initialize(self) -> None:\n        raise RuntimeError('nope')\n"
-        self.write_helper("VALUE = 1\n")
-        (manifest,) = await self.deploy("pinitfail", source=source)
-
-        self.write_source(manifest)
-        (outcome,) = await self.handler.reload_app(manifest.app_key)
-        assert outcome.result is OutcomeResult.FAILED
-
-        await self.refresh()
-        assert self.status(manifest) is ResourceStatus.RUNNING
-
-    async def test_an_app_that_left_the_config_reports_it(self) -> None:
-        self.write_helper("VALUE = 1\n")
-        (manifest,) = await self.deploy("pgone")
-
-        self.write_toml()
-        refresh = asyncio.create_task(self.refresh())
-        with pytest.raises(AppRemovedError):
-            await self.handler.reload_app(manifest.app_key)
-        await refresh
-
         assert self.status(manifest) is None

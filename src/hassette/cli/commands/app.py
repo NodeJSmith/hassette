@@ -1,6 +1,8 @@
 """App CLI commands: the ``hassette app`` listing, instances, health, activity, config, source, actions, debug."""
 
 import sys
+from collections import Counter
+from collections.abc import Mapping, Sequence
 from typing import Any, Literal
 
 from hassette_wire import (
@@ -13,25 +15,37 @@ from hassette_wire import (
     AppSummary,
     DebugCaptureRequest,
     DebugCaptureResponse,
+    InstanceOutcome,
+    ReloadResponse,
 )
 
 import hassette.cli.formatters as cli_formatters
 import hassette.cli.output as cli_output
 from hassette.cli.client import (
     APP_GRID_PATH,
+    HassetteCLIClient,
     app_route_path,
     make_client,
     parse_wire_list,
     query_params,
     telemetry_app_path,
 )
-from hassette.cli.context import DEFAULT_CLI_CONTEXT, CLIContextParam
-from hassette.cli.types import InstanceActionArg, InstanceArg, LimitArg, SinceArg, SourceTierArg, YesArg
+from hassette.cli.context import DEFAULT_CLI_CONTEXT, CLIContext, CLIContextParam
+from hassette.cli.types import (
+    AllAppsArg,
+    ChangedAppsArg,
+    InstanceActionArg,
+    InstanceArg,
+    LimitArg,
+    SinceArg,
+    SourceTierArg,
+    YesArg,
+)
 from hassette.const.misc import SECONDS_PER_HOUR
 
 #: Past-tense verb used in success messages, keyed by action. Lowercase for CLI message
 #: construction; ``hassette.web.routes.apps`` keeps a capitalized copy for its log lines.
-ACTION_PAST_TENSE: dict[AppAction, str] = {"start": "started", "stop": "stopped", "reload": "reloaded"}
+ACTION_PAST_TENSE: Mapping[str, str] = {"start": "started", "stop": "stopped", "reload": "reloaded"}
 
 #: Actions that require interactive confirmation before executing. Kept in sync by hand with the
 #: frontend's per-action `ACTIONS` map (``frontend/src/components/shared/action-buttons.tsx``,
@@ -155,15 +169,20 @@ def cmd_app_config(
 ) -> None:
     """Show app configuration (GET /api/apps/{key}/config).
 
-    Renders the app's metadata and masked config values. The fully-inlined
-    ``config_schema`` is part of the response but is intentionally not shown — it is a
-    large machine-oriented blob, not something a CLI reader needs.
+    Renders the app's metadata and each instance's masked settings; ``--json`` adds where each
+    setting came from. The fully-inlined ``config_schema`` is part of the response but is
+    intentionally not shown: it is a large machine-oriented blob, not something a CLI reader needs.
     """
     client = make_client(ctx)
     result = client.get(f"{app_route_path(key)}/config", AppConfigResponse)
-    # Render every field except config_schema, the large machine-oriented blob. Dumping the
-    # model (rather than naming fields) keeps new AppConfigResponse fields visible automatically.
-    detail = {field: value for field, value in result.model_dump(mode="json").items() if field != "config_schema"}
+    # Dumping the model (rather than naming fields) keeps new AppConfigResponse fields visible automatically.
+    detail = result.model_dump(mode="json", exclude={"config_schema"})
+    if not ctx.json_mode:
+        # One section per instance: a list of dicts would only say how many there are.
+        for instance in detail.pop("instances"):
+            # A stopped instance only has what its config entry sets, which must not read as all its settings.
+            kind = "settings" if instance["complete"] else "config_entry_only"
+            detail[f"{instance['instance_name']}_{kind}"] = instance["values"] or {"settings": "none set"}
     cli_output.render_detail_dict(detail, "App Config", json_mode=ctx.json_mode)
 
 
@@ -185,12 +204,38 @@ def confirmation_prompt(action: AppAction, key: str, instance: str | None) -> st
     return f"{action.capitalize()} app {key!r}?"
 
 
-def action_message(action: AppAction, key: str, instance: str | None) -> str:
-    """Return the success message for a completed ``action``, naming the instance when one was targeted."""
-    verb = ACTION_PAST_TENSE[action]
-    if instance is not None:
-        return f"Instance {instance!r} of {key!r} {verb}"
-    return f"App {key!r} {verb}"
+def action_message(action: AppAction, key: str, instance: str | None, outcomes: Sequence[InstanceOutcome] = ()) -> str:
+    """Return the success message for a completed ``action``, naming the instance when one was targeted.
+
+    Instances a reload left stopped are named when others reloaded. Any notes from ``outcomes`` follow in parentheses.
+    """
+    subject = f"Instance {instance!r} of {key!r}" if instance is not None else f"App {key!r}"
+    left = [outcome.instance_name for outcome in outcomes if outcome.left_stopped]
+    if not left:
+        message = f"{subject} {ACTION_PAST_TENSE[action]}"
+    elif len(left) == len(outcomes):
+        message = f"{subject} left stopped"
+    else:
+        message = f"{subject} {ACTION_PAST_TENSE[action]}; {', '.join(left)} left stopped"
+    if reasons := list(dict.fromkeys(outcome.reason for outcome in outcomes if outcome.reason)):
+        message = f"{message} ({'; '.join(reasons)})"
+    return message
+
+
+def confirm_or_exit(client: HassetteCLIClient, action: AppAction, question: str, ctx: CLIContext) -> None:
+    """Ask ``question`` and exit 0 unless the answer is yes. In ``--json`` mode, exit with a usage error instead."""
+    if ctx.json_mode:
+        # input() always writes its prompt to stdout, which would corrupt the
+        # single-JSON-document stdout contract in --json mode. Require --yes instead of
+        # ever prompting when JSON output is requested.
+        client.error_usage(f"--yes is required to {action} in --json mode")
+    try:
+        answer = input(f"{question} [y/N] ")
+    except EOFError:
+        answer = ""
+    if answer.strip().lower() != "y":
+        cli_output.stderr_console.print("Aborted.")
+        sys.exit(0)
 
 
 def run_app_action(key: str, action: AppAction, instance: str | None, yes: bool, ctx: CLIContextParam) -> None:
@@ -200,25 +245,12 @@ def run_app_action(key: str, action: AppAction, instance: str | None, yes: bool,
         client.require_known_instance(key, instance)
 
     if action in ACTIONS_REQUIRING_CONFIRMATION and not yes:
-        if ctx.json_mode:
-            # input() always writes its prompt to stdout, which would corrupt the
-            # single-JSON-document stdout contract in --json mode. Require --yes instead of
-            # ever prompting when JSON output is requested.
-            client.error_usage(f"--yes is required to {action} in --json mode")
-        try:
-            answer = input(f"{confirmation_prompt(action, key, instance)} [y/N] ")
-        except EOFError:
-            answer = ""
-        if answer.strip().lower() != "y":
-            cli_output.stderr_console.print("Aborted.")
-            sys.exit(0)
+        confirm_or_exit(client, action, confirmation_prompt(action, key, instance), ctx)
 
     result = client.post_with_instance_routing(key, action, instance)
     warn_on_instance_mismatch(key, instance, result.instance_name)
 
-    message = action_message(action, key, instance)
-    if reasons := list(dict.fromkeys(outcome.reason for outcome in result.outcomes if outcome.reason)):
-        message = f"{message} ({'; '.join(reasons)})"
+    message = action_message(action, key, instance, result.outcomes)
     detail = {
         "app_key": result.app_key,
         "action": result.action,
@@ -263,14 +295,85 @@ def cmd_app_stop(
 
 
 def cmd_app_reload(
-    key: str,
+    key: str | None = None,
     instance: InstanceActionArg = None,
+    all_apps: AllAppsArg = False,
+    changed: ChangedAppsArg = False,
     yes: YesArg = False,
     *,
     ctx: CLIContextParam = DEFAULT_CLI_CONTEXT,
 ) -> None:
-    """Reload an app or app instance (POST /api/apps/{key}/reload)."""
+    """Reload an app or app instance (POST /api/apps/{key}/reload), or several apps (POST /api/apps/reload).
+
+    Naming an app restarts it on the code already loaded. No reload starts an app or instance that is
+    stopped or was left idle; ``start`` does. ``--changed`` loads edited code and config from disk, and
+    restarts only the apps an edit affects, without asking first. It and ``--all`` also start an app or instance
+    just added to the config, unless its ``autostart`` is off. ``--all`` reads the config and all app code again,
+    then restarts every running or failed app. Both exit 1 when an app they acted on failed, or was refused because it
+    needs a hassette restart. ``--changed`` leaves an app that had already failed alone, unless an edit
+    affects it.
+    """
+    if all_apps and changed:
+        make_client(ctx).error_usage("Pass --changed or --all, not both")
+    if all_apps or changed:
+        if key is not None or instance is not None:
+            flag = "--all" if all_apps else "--changed"
+            make_client(ctx).error_usage(f"{flag} picks the apps itself, so it takes no app key or --instance")
+        run_reload(changed_only=changed, yes=yes or changed, ctx=ctx)
+        return
+    if key is None:
+        make_client(ctx).error_usage(
+            "Name an app to reload, or pass --changed to reload the apps an edit affects, or --all to reload every app"
+        )
     run_app_action(key, "reload", instance, yes=yes, ctx=ctx)
+
+
+def run_reload(*, changed_only: bool, yes: bool, ctx: CLIContext) -> None:
+    """Reload every app or the changed ones, confirming unless ``yes``, and render the result.
+
+    Exits 1 unless every app in the result succeeded.
+    """
+    client = make_client(ctx)
+    if not yes:
+        confirm_or_exit(client, "reload", "Reload every app?", ctx)
+    result = client.post_reload(changed_only=changed_only)
+    nothing = "No app needed to restart" if changed_only else "No apps to reload"
+    detail = result.model_dump(mode="json") if ctx.json_mode else {"message": reload_message(result, nothing)}
+    title = "Reload Changed" if changed_only else "Reload All"
+    cli_output.render_detail_dict(detail, title, json_mode=ctx.json_mode)
+    # A newer server's unknown result counts as a problem too, though it raises neither failure count.
+    if any(app.result != "succeeded" for app in result.apps):
+        sys.exit(1)
+
+
+def reload_message(result: ReloadResponse, nothing: str) -> str:
+    """What the reload did to how many apps, then a line for each app that didn't succeed and for waiting settings.
+
+    ``nothing`` is what to say when it acted on no app, unless a waiting setting explains that.
+    """
+    # An action or result this CLI doesn't know prints as sent.
+    tally = Counter(
+        ACTION_PAST_TENSE.get(app.action, app.action) if app.result == "succeeded" else app.result
+        for app in result.apps
+    )
+    parts = [f"{count} {word}" for word, count in tally.items()]
+    waiting = result.settings_needing_restart
+    lines: list[str] = []
+    if parts:
+        lines.append(f"Apps: {', '.join(parts)}")
+    elif not waiting:
+        lines.append(nothing)
+    for app in result.apps:
+        if app.result != "succeeded":
+            reasons = "; ".join(
+                f"{outcome.instance_name}: {outcome.reason}"
+                for outcome in app.outcomes
+                if outcome.result != "succeeded"
+            )
+            lines.append(f"{app.app_key} {app.result}{f': {reasons}' if reasons else ''}")
+    if waiting:
+        lines.append(f"Needs a Hassette restart: {', '.join(waiting)}")
+    return "\n".join(lines)
 
 
 def cmd_app_debug(

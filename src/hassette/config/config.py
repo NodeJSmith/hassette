@@ -1,14 +1,14 @@
 import os
 from collections.abc import Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from logging import getLogger
 from pathlib import Path
 from typing import Any
 from zoneinfo import ZoneInfo
 
+from hassette_wire import HassettePart
 from pydantic import (
     AliasChoices,
-    BaseModel,
     Field,
     PrivateAttr,
     SecretStr,
@@ -23,17 +23,19 @@ from pydantic_settings import (
     SettingsConfigDict,
     SettingsError,
 )
+from whenever import Instant
 
 from hassette import context as ctx
 from hassette.config.app_entries import clean_app
-from hassette.config.build import ACTIVE_BUILD, ConfigBuild, default_build_data_dir, open_build
-from hassette.config.checks import check_config_dir_not_in_files, check_explicit_locations, check_unknown_keys
-from hassette.config.classes import (
-    AppManifest,
-    ExcludeExtrasMixin,
-    default_store_key,
-    unsafe_store_path_reason,
+from hassette.config.build import ACTIVE_BUILD, ConfigBuild, TomlTable, default_build_data_dir, open_build
+from hassette.config.checks import (
+    check_config_dir_not_in_files,
+    check_env_overrides_of_instance_blocks,
+    check_explicit_locations,
+    check_unknown_keys,
 )
+from hassette.config.classes import AppManifest, ExcludeExtrasMixin, default_store_key, unsafe_store_path_reason
+from hassette.config.database_models import DatabaseConfig
 from hassette.config.defaults import get_defaults_dict
 from hassette.config.helpers import filter_paths_to_unique_existing, get_dev_mode
 from hassette.config.locations import (
@@ -48,24 +50,27 @@ from hassette.config.locations import (
 from hassette.config.models import (
     AppsConfig,
     BlockingIODetectionConfig,
-    CliConfig,
-    DatabaseConfig,
     FileWatcherConfig,
     LifecycleConfig,
     LoggingConfig,
     SchedulerConfig,
-    WebApiConfig,
     WebSocketConfig,
 )
+from hassette.config.provenance import Provenance, SettingLayer
+from hassette.config.setting_ui import setting_ui
 from hassette.config.sources import (
     FileDotEnvSettingsSource,
     HassetteTomlConfigSettingsSource,
     SnapshotEnvSettingsSource,
     anchor_paths,
+    canonicalize_table,
 )
-from hassette.exceptions import ConfigError
+from hassette.config.state import RELOADABLE_SETTINGS, ConfigState, read_file_times, setting_items
+from hassette.config.web_models import CliConfig, WebApiConfig
+from hassette.exceptions import ConfigError, InvalidAppConfigError
 from hassette.schemas.app_config_shape import INSTANCE_NAME_KEY, configured_instance_names, normalize_app_config
 from hassette.types.types import FRAMEWORK_APP_KEY_PREFIX, AppDict, is_framework_key
+from hassette.utils.alias_utils import str_aliases
 
 LOGGER = getLogger(__name__)
 
@@ -73,9 +78,6 @@ TOKEN_SHORT_THRESHOLD = 8
 TOKEN_MEDIUM_THRESHOLD = 12
 TOKEN_SHORT_PREFIX_LENGTH = 3
 TOKEN_LONG_PREFIX_LENGTH = 6
-
-PYDANTIC_INSTANCE_STATE = BaseModel.__slots__
-"""Pydantic's own instance-state slots, which `HassetteConfig.reload` swaps wholesale."""
 
 
 @dataclass(frozen=True)
@@ -90,6 +92,7 @@ class LoadInputs:
     strict_inputs: bool
     init_kwargs: dict[str, Any]
     """Setting values passed to `__init__`, with raw secrets swapped for their validated `SecretStr`."""
+    cli_flags: Mapping[str, str]
 
 
 class HassetteConfig(ExcludeExtrasMixin, BaseSettings):
@@ -131,11 +134,14 @@ class HassetteConfig(ExcludeExtrasMixin, BaseSettings):
             raise RuntimeError("HassetteConfig settings sources resolved outside HassetteConfig.__init__")
 
         locations = build.locations
+        # read here rather than when pydantic-settings calls it: it isn't a source of ours that records itself
+        if secrets := file_secret_settings():
+            build.secret_layers.append(SettingLayer("other", canonicalize_table(settings_cls, secrets)))
         init_kwargs = init_settings.init_kwargs if isinstance(init_settings, InitSettingsSource) else {}
         return (
             # the resolver owns config_dir: it decided which files are read
             InitSettingsSource(settings_cls, {"config_dir": locations.config_dir}),
-            InitSettingsSource(settings_cls, anchor_paths(settings_cls, init_kwargs, locations.cwd)),
+            InitSettingsSource(settings_cls, record_init_layer(settings_cls, init_kwargs, build)),
             SnapshotEnvSettingsSource(settings_cls, build),
             # a later .env file wins, and an earlier source has priority
             *(FileDotEnvSettingsSource(settings_cls, path, build) for path in reversed(locations.env_files)),
@@ -173,95 +179,134 @@ class HassetteConfig(ExcludeExtrasMixin, BaseSettings):
     cli: CliConfig = Field(default_factory=CliConfig)
     """CLI client connect target, TLS, and credential settings."""
 
-    timezone: str | None = Field(default=None)
-    """IANA timezone name (e.g. ``"America/Chicago"``) used for all wall-clock
-    operations: scheduler trigger resolution, event timestamp conversion, and
-    state model datetime fields.
+    timezone: str | None = Field(
+        default=None, json_schema_extra=setting_ui(HassettePart.HASSETTE, "Timezone", unset="The computer's own")
+    )
+    """The timezone for schedules and for the times your apps see.
 
-    When ``None`` (default), the system process timezone is used. Set this when
-    the hassette process runs in a different timezone than Home Assistant (e.g.
-    Docker containers running UTC while HA is configured for a local zone)."""
+    When ``None`` (default), the system process timezone is used. Set this when the hassette process runs in a
+    different timezone than Home Assistant (e.g. a container on UTC while HA uses a local zone).
+    """
 
-    dev_mode: bool = Field(default_factory=get_dev_mode)
-    """Enable developer mode, which may include additional logging and features."""
+    dev_mode: bool = Field(
+        default_factory=get_dev_mode, json_schema_extra=setting_ui(HassettePart.HASSETTE, "Dev mode")
+    )
+    """Whether Hassette runs with its development helpers, such as reloading apps when files change."""
 
-    # Home Assistant connection — cross-cutting
-    base_url: str = Field(default="http://127.0.0.1:8123", json_schema_extra={"ui": {"label": "Base URL"}})
-    """Base URL of the Home Assistant instance. A path is kept as a prefix: ``http://supervisor/core`` connects to
-    ``http://supervisor/core/api/`` and ``ws://supervisor/core/api/websocket``. A trailing slash is ignored, as are
-    a query string and fragment."""
+    base_url: str = Field(
+        default="http://127.0.0.1:8123", json_schema_extra=setting_ui(HassettePart.HOME_ASSISTANT, "Address")
+    )
+    """Where Hassette finds Home Assistant.
 
-    verify_ssl: bool = Field(default=True, json_schema_extra={"ui": {"label": "Verify SSL"}})
-    """Whether to verify SSL certificates when connecting to Home Assistant. Useful to disable for self-signed
-    certificates."""
+    A path is kept as a prefix: ``http://supervisor/core`` connects to ``http://supervisor/core/api/`` and
+    ``ws://supervisor/core/api/websocket``. A trailing slash is ignored, as are a query string and fragment.
+    """
 
-    rest_request_timeout_seconds: float = Field(default=30.0, gt=0, allow_inf_nan=False)
-    """Default total timeout in seconds for outbound REST requests to Home Assistant, applied per retry attempt.
+    verify_ssl: bool = Field(
+        default=True, json_schema_extra=setting_ui(HassettePart.HOME_ASSISTANT, "Check Home Assistant's certificate")
+    )
+    """Whether Hassette checks Home Assistant's SSL certificate, which you turn off for a self-signed one."""
+
+    rest_request_timeout_seconds: float = Field(
+        default=30.0,
+        gt=0,
+        allow_inf_nan=False,
+        json_schema_extra=setting_ui(HassettePart.HOME_ASSISTANT, "Request time limit", unit="seconds"),
+    )
+    """How long each try of a request to Home Assistant can take.
+
     Passed to aiohttp as a :class:`aiohttp.ClientTimeout`. Override per call by passing a ``timeout=`` kwarg to
     :meth:`~hassette.core.api_resource.ApiResource.rest_request`. A request that runs out of time raises
-    ``ResponseTimeoutError``, including one whose connect, DNS lookup or wait for a pooled connection never
-    finished."""
+    ``ResponseTimeoutError``, including one still waiting to connect or for a pooled connection.
+    """
 
     token: SecretStr | None = Field(
         default=None,
         validation_alias=AliasChoices("token", "hassette__token", "ha_token", "home_assistant_token"),
+        json_schema_extra=setting_ui(HassettePart.HOME_ASSISTANT, "Home Assistant token", unset="Not set"),
     )
-    """Access token for Home Assistant instance.
+    """What Hassette signs in to Home Assistant with.
 
-    Stored as a :class:`~pydantic.SecretStr` so the value is masked in logs
-    and string representations.  Unwrap with ``token.get_secret_value()`` when
-    the plaintext is required (e.g. HTTP auth headers, WebSocket auth payload).
+    A :class:`~pydantic.SecretStr`, so it is masked in logs and reprs. Unwrap with
+    ``token.get_secret_value()`` when the plaintext is required (e.g. HTTP or WebSocket authentication).
     """
 
     # only used when constructed outside __init__: a build always supplies config_dir as an init source
-    config_dir: Path = Field(default_factory=default_config_dir)
-    """Directory ``hassette.toml`` and ``.env`` are read from, and the default home of ``apps.directory``.
+    config_dir: Path = Field(
+        default_factory=default_config_dir, json_schema_extra=setting_ui(HassettePart.HASSETTE, "Config folder")
+    )
+    """The first folder searched for hassette.toml and .env, and the only one when you set it.
 
-    Set it with the ``HASSETTE__CONFIG_DIR`` environment variable or ``--config-dir``. It can't be set
-    in ``hassette.toml`` or ``.env``, since those files are found through it, and an explicit one must
-    exist. When unset, Hassette searches ``/config`` (if it exists) or the platform config directory,
-    then the working directory, then ``./config``; an existing ``/config`` is then also the home of
-    ``apps.directory``."""
-
-    # reads the active ConfigBuild's environment (see hassette.config.build); the live env outside one
-    data_dir: Path = Field(default_factory=default_build_data_dir)
-    """Directory to store Hassette data: absolute, or relative to the config file that sets it."""
-
-    import_dot_env_files: bool = Field(default=True)
-    """Whether to import .env files specified in env_files. With this disabled, the .env file provided will only
-    be used for loading settings. With this enabled, the .env files will also be loaded into os.environ."""
-
-    hassette_event_buffer_size: int = Field(default=1000)
-    """Buffer capacity of the internal anyio memory channel used to route events to the bus."""
-
-    default_store_ttl: int | None = Field(default=None)
-    """Default TTL for app store entries in seconds. None means entries persist indefinitely."""
-
-    asyncio_debug_mode: bool = Field(default=False)
-    """Whether to enable asyncio debug mode."""
-
-    state_proxy_poll_interval_seconds: int = Field(default=30)
-    """Interval in seconds to poll the state proxy for updates."""
-
-    bus_excluded_domains: tuple[str, ...] = Field(default_factory=tuple)
-    """Domains whose events should be skipped by the bus; supports glob patterns (e.g. 'sensor', 'media_*')."""
-
-    bus_excluded_entities: tuple[str, ...] = Field(default_factory=tuple)
-    """Entity IDs whose events should be skipped by the bus; supports glob patterns."""
-
-    allow_reload_in_prod: bool = Field(default=False)
-    """Whether to enable the file watcher for automatic app reloads in production mode.
-
-    When True, file changes trigger automatic app reloads (same as dev_mode).
-    Manual app management (start/stop/reload via API) is always available
-    regardless of this setting. Defaults to False.
+    Set it with ``HASSETTE__CONFIG_DIR`` or ``--config-dir``. It can't be set in ``hassette.toml`` or ``.env``,
+    which are found through it, and an explicit one must exist. Unset, Hassette searches ``/config`` (if it exists)
+    or the platform config directory, the working directory, then ``./config``.
     """
 
-    only_apps: tuple[str, ...] = Field(default_factory=tuple)
-    """App keys to run exclusively — every other configured app is excluded.
+    # reads the active ConfigBuild's environment (see hassette.config.build); the live env outside one
+    data_dir: Path = Field(
+        default_factory=default_build_data_dir, json_schema_extra=setting_ui(HassettePart.HASSETTE, "Data folder")
+    )
+    """The folder Hassette keeps its own data in.
 
-    Set by ``hassette run --app <key>`` (repeat the flag or pass a comma-separated list).
-    Honored in both dev and production mode."""
+    Absolute, or relative to the config file that sets it."""
+
+    import_dot_env_files: bool = Field(
+        default=True, json_schema_extra=setting_ui(HassettePart.HASSETTE, "Share .env values with apps")
+    )
+    """Whether the values in your .env files are also set as environment variables your apps can read."""
+
+    hassette_event_buffer_size: int = Field(
+        default=1000, json_schema_extra=setting_ui(HassettePart.EVENTS, "Event queue size")
+    )
+    """How many events can wait to be delivered before whatever sends them has to wait."""
+
+    default_store_ttl: int | None = Field(
+        default=None,
+        json_schema_extra=setting_ui(
+            HassettePart.HASSETTE, "App data expires after", unit="seconds", unset="Never expires"
+        ),
+    )
+    """How long values in an app's store are kept, unless the app says otherwise."""
+
+    asyncio_debug_mode: bool = Field(
+        default=False, json_schema_extra=setting_ui(HassettePart.HASSETTE, "Python asyncio debugging")
+    )
+    """Whether Python's extra checks for asyncio code are on."""
+
+    state_proxy_poll_interval_seconds: int = Field(
+        default=30, json_schema_extra=setting_ui(HassettePart.HOME_ASSISTANT, "State refresh interval", unit="seconds")
+    )
+    """How often Hassette reads every entity's state from Home Assistant again."""
+
+    bus_excluded_domains: tuple[str, ...] = Field(
+        default_factory=tuple, json_schema_extra=setting_ui(HassettePart.EVENTS, "Ignored domains", unset="None")
+    )
+    """Entity domains whose events no handler receives.
+
+    Supports glob patterns, such as ``sensor`` or ``media_*``."""
+
+    bus_excluded_entities: tuple[str, ...] = Field(
+        default_factory=tuple, json_schema_extra=setting_ui(HassettePart.EVENTS, "Ignored entities", unset="None")
+    )
+    """Entities whose events no handler receives.
+
+    Takes entity IDs and glob patterns."""
+
+    allow_reload_in_prod: bool = Field(
+        default=False, json_schema_extra=setting_ui(HassettePart.APPS, "Reload apps in production")
+    )
+    """Whether apps reload when their files change while dev mode is off.
+
+    Starting, stopping and reloading apps through the API works whatever this is set to.
+    """
+
+    only_apps: tuple[str, ...] = Field(
+        default_factory=tuple, json_schema_extra=setting_ui(HassettePart.APPS, "Only run these apps", unset="All apps")
+    )
+    """The only apps Hassette runs, with every other one left out.
+
+    Set by ``hassette run --app <key>`` (repeatable, or comma-separated). Honored in dev and production.
+    """
 
     @property
     def locations(self) -> ConfigLocations:
@@ -276,8 +321,7 @@ class HassetteConfig(ExcludeExtrasMixin, BaseSettings):
     @property
     def toml_files(self) -> set[Path]:
         """Return the existing TOML files that are loaded, including ``*.local.toml`` overlays."""
-        base_files = list(self._locations.toml_files)
-        return filter_paths_to_unique_existing([*base_files, *local_overlay_paths(base_files)])
+        return filter_paths_to_unique_existing(toml_paths(self._locations))
 
     def get_watchable_files(self) -> set[Path]:
         """Return a set of files to watch for changes."""
@@ -374,6 +418,17 @@ class HassetteConfig(ExcludeExtrasMixin, BaseSettings):
 
     _load_inputs: LoadInputs = PrivateAttr()
     _locations: ConfigLocations = PrivateAttr()
+    _state: ConfigState = PrivateAttr()
+
+    @property
+    def boot_environ(self) -> Mapping[str, str]:
+        """The process environment this config was built from, before ``.env`` files were loaded into it."""
+        return self._load_inputs.environ
+
+    @property
+    def state(self) -> ConfigState:
+        """Where each setting came from, and which changes need a restart."""
+        return self._state
 
     def __init__(
         self,
@@ -383,6 +438,7 @@ class HassetteConfig(ExcludeExtrasMixin, BaseSettings):
         env_file: FileList | None = None,
         strict_inputs: bool = True,
         cwd: Path | None = None,
+        cli_flags: Mapping[str, str] | None = None,
         **kwargs: Any,
     ) -> None:
         """Load the configuration from init kwargs, the environment, ``.env`` files and ``hassette.toml``.
@@ -395,11 +451,13 @@ class HassetteConfig(ExcludeExtrasMixin, BaseSettings):
                 pin its own with ``model_config["toml_file"]``; an empty list reads none.
             env_file: ``.env`` file(s) to read instead of searching (``--env-file``), pinned the same
                 way with ``model_config["env_file"]``.
-            strict_inputs: Reject explicit locations that don't exist, keys that match no setting, and
-                ``config_dir`` set in a file. CLI client commands pass False so a typo doesn't stop
-                ``hassette status``.
+            strict_inputs: Reject explicit locations that don't exist, keys that match no setting,
+                ``config_dir`` set in a file, and env vars that would replace an app's instance blocks. CLI
+                client commands pass False so a typo doesn't stop ``hassette status``.
             cwd: Directory every relative input (location arguments, env and init-kwarg paths)
                 resolves against. Defaults to the current directory now; `reload` reuses it.
+            cli_flags: The command-line flag behind each of ``kwargs`` that came from one, so `state` can
+                report where the value was set.
             **kwargs: Setting values, the highest-priority source. A ``config_dir`` here is explicit.
 
                 Note: relative ``str``/``Path`` values of path settings resolve against `cwd`, but a
@@ -430,6 +488,9 @@ class HassetteConfig(ExcludeExtrasMixin, BaseSettings):
         if strict_inputs:
             check_explicit_locations(locations)
         build = ConfigBuild(environ, locations)
+        # before reading, so a save that lands during the read counts as unread
+        read_at = Instant.now()
+        file_times = read_file_times(config_file_paths(locations))
         try:
             with open_build(build):
                 super().__init__(**kwargs)
@@ -441,6 +502,7 @@ class HassetteConfig(ExcludeExtrasMixin, BaseSettings):
         if strict_inputs:
             check_config_dir_not_in_files(build)
             check_unknown_keys(type(self), build)
+            check_env_overrides_of_instance_blocks(type(self), build)
 
         # Swap raw secrets for their validated SecretStr so the plaintext isn't kept alive in a
         # second, unmasked place for the life of the config. SecretStr round-trips as an init kwarg.
@@ -455,35 +517,53 @@ class HassetteConfig(ExcludeExtrasMixin, BaseSettings):
             env_file=env_file,
             strict_inputs=strict_inputs,
             init_kwargs=init_kwargs,
+            cli_flags=dict(cli_flags or {}),
         )
         self._locations = locations
+        layers = (*build.layers, *build.secret_layers, *toml_layers(type(self), build.toml_tables))
+        env_names = {name: str_aliases(info) for name, info in type(self).model_fields.items() if str_aliases(info)}
+        provenance = Provenance(layers, environ, env_names, self._load_inputs.cli_flags)
+        self._state = ConfigState.from_load(
+            dict(setting_items(self)), provenance, config_file_paths(locations), file_times, read_at=read_at
+        )
 
     def reload(self) -> None:
-        """Reload the configuration from all sources, replacing this config only if the new one is valid.
+        """Re-read every source and adopt the app-facing settings, only if the whole config is valid.
+
+        Only `RELOADABLE_SETTINGS` (``apps`` and ``only_apps``) change. Every other setting keeps its running
+        value, and `state` records the ones that changed on disk as needing a restart.
 
         A candidate is built and its app manifests validated first; if either step raises, this
-        config is untouched. Init kwargs are replayed because they are the highest-priority source:
-        they carry the `hassette run` flags, and a file-watcher reload that dropped them would
-        silently undo `--app` on the first save.
+        config is untouched and `state` records the rejection until a reload succeeds. Init kwargs are replayed
+        because they are the highest-priority source: they carry the `hassette run` flags, and a
+        file-watcher reload that dropped them would silently undo `--app` on the first save.
 
         Raises:
             ConfigError: The configuration on disk is invalid; the running config is unchanged.
         """
         inputs = self._load_inputs
-        candidate = type(self)(
-            environ=inputs.environ,
-            cwd=inputs.cwd,
-            config_file=inputs.config_file,
-            env_file=inputs.env_file,
-            strict_inputs=inputs.strict_inputs,
-            **inputs.init_kwargs,
+        try:
+            candidate = type(self)(
+                environ=inputs.environ,
+                cwd=inputs.cwd,
+                config_file=inputs.config_file,
+                env_file=inputs.env_file,
+                strict_inputs=inputs.strict_inputs,
+                cli_flags=inputs.cli_flags,
+                **inputs.init_kwargs,
+            )
+            candidate.set_validated_app_manifests()
+        except Exception as exc:
+            self._state.reject(exc)
+            raise
+        # object.__setattr__ bypasses validate_assignment, which would rebuild the already validated groups.
+        # Code still holding the previous `config.apps` object sees the old values.
+        for name in RELOADABLE_SETTINGS:
+            object.__setattr__(self, name, getattr(candidate, name))
+        loaded = candidate.state
+        self._state.accept(
+            dict(setting_items(candidate)), loaded.boot_provenance, loaded.file_times, read_at=loaded.loaded_at
         )
-        candidate.set_validated_app_manifests()
-        # Become the candidate in place, so every holder of this config sees the reload. The private
-        # state (_load_inputs, _locations) moves with it. object.__setattr__ bypasses validate_assignment.
-        # Sub-model objects read from the old config (e.g. a saved `config.websocket`) keep the old values.
-        for attr in PYDANTIC_INSTANCE_STATE:
-            object.__setattr__(self, attr, getattr(candidate, attr))
 
     def model_post_init(self, *args: Any) -> None:
         """Set default values for any unset fields after initialization."""
@@ -553,6 +633,44 @@ class HassetteConfig(ExcludeExtrasMixin, BaseSettings):
         warn_on_store_key_collisions(app_manifest_dict)
 
 
+def record_init_layer(
+    settings_cls: type[BaseSettings], init_kwargs: dict[str, Any], build: ConfigBuild
+) -> dict[str, Any]:
+    """Return the init kwargs with paths anchored at the build's cwd, recorded as the highest-priority layer."""
+    values = anchor_paths(settings_cls, init_kwargs, build.locations.cwd)
+    build.layers.append(SettingLayer("argument", canonicalize_table(settings_cls, values)))
+    return values
+
+
+def config_file_paths(locations: ConfigLocations) -> list[Path]:
+    """Every file a load reads if it exists: the TOML files, their local overlays and the ``.env`` files."""
+    return [*toml_paths(locations), *locations.env_files]
+
+
+def toml_paths(locations: ConfigLocations) -> list[Path]:
+    """The TOML files a load reads if they exist: the base files, then their local overlays."""
+    toml_files = list(locations.toml_files)
+    return [*toml_files, *local_overlay_paths(toml_files)]
+
+
+def toml_layers(settings_cls: type[BaseSettings], tables: list[TomlTable]) -> list[SettingLayer]:
+    """One layer per TOML file, highest priority first, following `HassetteTomlConfigSettingsSource`'s merge.
+
+    A later base file replaces whole top-level keys of an earlier one, so an earlier file's layer drops the keys
+    a later base file holds. An overlay merges, so it hides only what it actually holds.
+    """
+    # anchored as the TOML source anchors them, which drops an empty path: that leaves the setting unset
+    tables = [replace(t, data=anchor_paths(settings_cls, t.data, t.path.parent)) for t in tables]
+    layers: list[SettingLayer] = []
+    replaced: set[str] = set()
+    for table in reversed([t for t in tables if not t.overlay]):
+        data = {key: value for key, value in table.data.items() if key not in replaced}
+        layers.append(SettingLayer("config_file", data, name=str(table.path)))
+        replaced.update(table.data)
+    overlays = [SettingLayer("config_file", t.data, name=str(t.path)) for t in tables if t.overlay]
+    return [*reversed(overlays), *layers]
+
+
 def clean_explicit_apps(apps: AppsConfig) -> dict[str, AppDict]:
     """Return the app entries written in the config, cleaned; entries missing required keys are skipped."""
     cleaned: dict[str, AppDict] = {}
@@ -591,7 +709,7 @@ def validate_app_manifests(cleaned_apps: dict[str, AppDict]) -> dict[str, AppMan
         try:
             manifests[k] = AppManifest.model_validate(v)
         except ValidationError as exc:
-            raise ConfigError(f"Invalid app {k!r}: {exc}") from exc
+            raise InvalidAppConfigError(k, exc) from exc
     check_unique_instance_names(manifests)
     return manifests
 

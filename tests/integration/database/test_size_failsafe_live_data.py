@@ -1,5 +1,6 @@
 """Live-data size failsafe and free-page reclaim, against a real SQLite database."""
 
+import sqlite3
 import time
 from pathlib import Path
 
@@ -10,7 +11,7 @@ from hassette.const.misc import SECONDS_PER_DAY
 from hassette.core.database import failsafe as database_failsafe
 from hassette.core.database.failsafe import WalCheckpointBlockedError, truncate_wal
 from hassette.core.database.service import DatabaseService
-from hassette.core.database.sql import get_freelist_count, get_live_data_mb, run_incremental_vacuum
+from hassette.core.database.sql import get_freelist_count, get_live_data_mb, read_int_pragma, run_incremental_vacuum
 from tests.integration.database.conftest import seed_app_executions
 from tests.support.helpers import SIZE_FAILSAFE_TRIGGER_MB, seed_listener_for_fk
 from tests.support.sql import count_rows, sqlite_disk_bytes
@@ -70,6 +71,13 @@ async def switch_to_auto_vacuum_none(db: aiosqlite.Connection) -> None:
     assert row[0] == 0
 
 
+async def test_read_int_pragma_raises_without_a_row(initialized_service: DatabaseService) -> None:
+    """A missing value is a storage error, not a 0 the size failsafe would read as an empty database."""
+    # SQLite ignores an unknown pragma, returning no row.
+    with pytest.raises(sqlite3.OperationalError, match="returned no row"):
+        await read_int_pragma(initialized_service.db, "no_such_pragma")
+
+
 async def test_run_incremental_vacuum_frees_requested_pages(initialized_service: DatabaseService) -> None:
     """incremental_vacuum(N) frees N pages, not just the one freed before its first result row."""
     db = initialized_service.db
@@ -93,7 +101,7 @@ async def test_size_failsafe_deletes_nothing_when_oversized_only_by_free_pages(
     assert file_size_mb(initialized_service) > max_size_mb
     initialized_service.hassette.config.database.max_size_mb = max_size_mb
 
-    await initialized_service._check_size_failsafe()  # pyright: ignore[reportPrivateUsage]
+    await initialized_service._do_run_size_failsafe()  # pyright: ignore[reportPrivateUsage]
 
     assert await count_rows(db, "executions") == 10
 
@@ -112,7 +120,7 @@ async def test_size_failsafe_deletes_nothing_in_auto_vacuum_none_with_large_free
     assert file_size_mb(initialized_service) > max_size_mb
     initialized_service.hassette.config.database.max_size_mb = max_size_mb
 
-    await initialized_service._check_size_failsafe()  # pyright: ignore[reportPrivateUsage]
+    await initialized_service._do_run_size_failsafe()  # pyright: ignore[reportPrivateUsage]
 
     assert await count_rows(db, "executions") == 10
     assert await get_freelist_count(db) == free_pages
@@ -131,7 +139,7 @@ async def test_size_failsafe_deletes_until_live_data_fits_then_shrinks_file(
     file_before = file_size_mb(initialized_service)
     config.max_size_mb = live_before / 2
 
-    await initialized_service._check_size_failsafe()  # pyright: ignore[reportPrivateUsage]
+    await initialized_service._do_run_size_failsafe()  # pyright: ignore[reportPrivateUsage]
 
     remaining = await count_rows(db, "executions")
     assert 0 < remaining < LARGE_ROWS
@@ -149,7 +157,7 @@ async def test_size_failsafe_still_deletes_when_reclaim_fails(
     await seed_large_executions(initialized_service)
     config.max_size_mb = await get_live_data_mb(initialized_service.db) / 2
 
-    await initialized_service._check_size_failsafe()  # pyright: ignore[reportPrivateUsage]
+    await initialized_service._do_run_size_failsafe()  # pyright: ignore[reportPrivateUsage]
 
     assert await count_rows(initialized_service.db, "executions") < LARGE_ROWS
 
@@ -168,7 +176,7 @@ async def test_size_failsafe_deletes_when_wal_is_blocked_and_live_data_exceeds_l
     cursor = await reader.execute("SELECT COUNT(*) FROM executions")
     await cursor.fetchall()
     try:
-        await initialized_service._check_size_failsafe()  # pyright: ignore[reportPrivateUsage]
+        await initialized_service._do_run_size_failsafe()  # pyright: ignore[reportPrivateUsage]
         # A completed TRUNCATE checkpoint leaves a zero-byte WAL, so a non-empty one proves the block.
         wal_path = Path(f"{initialized_service._db_path}-wal")  # pyright: ignore[reportPrivateUsage]
         assert wal_path.stat().st_size > 0  # noqa: ASYNC240
@@ -222,6 +230,6 @@ async def test_size_failsafe_deletes_advance_write_progress(initialized_service:
     config.max_size_mb = await get_live_data_mb(initialized_service.db) / 2
     before = initialized_service.write_queue.progress_count  # pyright: ignore[reportPrivateUsage]
 
-    await initialized_service._check_size_failsafe()  # pyright: ignore[reportPrivateUsage]
+    await initialized_service._do_run_size_failsafe()  # pyright: ignore[reportPrivateUsage]
 
     assert initialized_service.write_queue.progress_count > before  # pyright: ignore[reportPrivateUsage]

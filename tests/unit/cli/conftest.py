@@ -16,6 +16,7 @@ from rich.console import Console
 import hassette.cli.output as output_module
 from hassette.cli.client import HassetteCLIClient
 from hassette.cli.context import CLIContext
+from hassette.cli.logins import LOGINS_FILENAME
 from hassette.config.config import HassetteConfig
 from hassette.const.misc import SECONDS_PER_HOUR
 from hassette.testing import make_test_config
@@ -53,39 +54,36 @@ def make_cli_config(
     data_dir: Path,
     cli_server_url: str | None = None,
     cli_verify_ssl: bool = True,
-    cli_token_file: Path | None = None,
     cli_auth_token: str | None = None,
-    web_api_auth_token: str | None = None,
-    web_api_token_file: Path | None = None,
 ) -> HassetteConfig:
     """Build a HassetteConfig with explicit cli/web_api settings for CLI target/client tests.
 
     Thin wrapper around the shared ``make_test_config`` factory (see
     ``.claude/rules/test-conventions.md``) that maps this module's cli/web_api-focused keyword
     shape onto ``make_test_config``'s nested-dict overrides, rather than constructing
-    ``HassetteConfig`` from scratch. Only the ``web_api`` and ``cli`` groups are overridden
-    here. ``web_api.run=False`` is passed explicitly below
-    because supplying a ``web_api=`` override replaces (not merges with) ``make_test_config``'s
-    own ``web_api={"run": False}`` default.
+    ``HassetteConfig`` from scratch. Only the ``web_api`` and ``cli`` groups are overridden here.
 
     Shared by ``test_target.py`` (resolver/credential precedence tests) and ``test_client.py``
     (HTTP client credential-attachment tests) — both need the same cli/web_api override shape.
     """
-    web_api_kwargs: dict[str, Any] = {"host": host, "port": port, "run": False}
-    if web_api_auth_token is not None:
-        web_api_kwargs["auth_token"] = web_api_auth_token
-    if web_api_token_file is not None:
-        web_api_kwargs["token_file"] = web_api_token_file
+    web_api_kwargs: dict[str, Any] = {"host": host, "port": port}
 
     cli_kwargs: dict[str, Any] = {"verify_ssl": cli_verify_ssl}
     if cli_server_url is not None:
         cli_kwargs["server_url"] = cli_server_url
-    if cli_token_file is not None:
-        cli_kwargs["token_file"] = cli_token_file
     if cli_auth_token is not None:
         cli_kwargs["auth_token"] = cli_auth_token
 
     return make_test_config(data_dir=data_dir, web_api=web_api_kwargs, cli=cli_kwargs)
+
+
+@pytest.fixture(autouse=True)
+def logins_file(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """Keep saved logins in a file of the test's own, never this machine's."""
+    path = tmp_path / "user-config" / LOGINS_FILENAME
+    monkeypatch.setattr("hassette.cli.logins.logins_path", lambda: path)
+    monkeypatch.setattr("hassette.cli.target.logins_path", lambda: path)
+    return path
 
 
 def fixed_now() -> float:
@@ -381,7 +379,6 @@ class ClientFlags(TypedDict, total=False):
 
     debug_mode: bool
     server_url_flag: str | None
-    token_file_flag: Path | None
     verify_ssl_flag: bool | None
 
 

@@ -1,8 +1,8 @@
 """Declarative registry of the tables managed by retention cleanup and the size failsafe.
 
 Two lists live here, and they differ only by :attr:`RetentionTarget.failsafe_exempt`:
-:data:`_RETENTION_TABLES` is the full set that age-based retention walks, and
-:data:`_FAILSAFE_TABLES` is the subset the size failsafe is allowed to delete from.
+:data:`RETENTION_TABLES` is the full set that age-based retention walks, and
+:data:`FAILSAFE_TABLES` is the subset the size failsafe is allowed to delete from.
 
 Targets may overlap: ``debug log records`` selects the DEBUG rows of ``log_records``, which the
 exempt ``log records`` target also covers. Both share ``log_retention_days``, so the overlap changes
@@ -32,6 +32,14 @@ if typing.TYPE_CHECKING:
     from hassette.config.config import HassetteConfig
 
 
+RUNS_AND_CALLS_PRIORITY = 4
+"""The tier holding app runs and their calls to Home Assistant.
+
+The size failsafe deletes a run and its calls together (``delete_runs_and_calls`` in ``failsafe.py``), since a run kept
+without them would read as having made none. The age pass deletes each table in a step of its own, in list order, so
+``executions`` is listed first: once that step finishes, no run is left without its calls."""
+
+
 class TableClass(StrEnum):
     """What a ``hassette.db`` table holds, which decides how its rows may be deleted.
 
@@ -58,8 +66,10 @@ TABLE_CLASSES: dict[str, TableClass] = {
     "log_records": TableClass.TELEMETRY,
     "blocking_events": TableClass.TELEMETRY,
     "api_writes": TableClass.TELEMETRY,
+    "api_write_targets": TableClass.TELEMETRY,
     "listener_misses": TableClass.TELEMETRY,
     "lifecycle_events": TableClass.TELEMETRY,
+    "counter_slices": TableClass.TELEMETRY,
     "listeners": TableClass.REGISTRATION,
     "scheduled_jobs": TableClass.REGISTRATION,
     "app_manifests": TableClass.REGISTRATION,
@@ -90,6 +100,7 @@ TELEMETRY_REFERENCES: tuple[TelemetryReference, ...] = (
     TelemetryReference("blocking_events", references_session=True, app_key_column="app_key"),
     TelemetryReference("api_writes", references_session=True, app_key_column="app_key"),
     TelemetryReference("lifecycle_events", references_session=True, app_key_column="app_key"),
+    TelemetryReference("counter_slices", references_session=True),
 )
 """Every table that references ``sessions.id`` or ``app_manifests.app_key``, registration tables included.
 
@@ -107,7 +118,7 @@ class RetentionTarget:
     """Processing order, lower number first: the size failsafe's deletion chain and the age pass
     both walk targets by it. ``failsafe_exempt`` targets only use it for the age pass."""
     retention_days_getter: Callable[["HassetteConfig"], int]
-    failsafe_label: str
+    label: str
     source_tier: SourceTier | None = None
     """Restrict this target to rows of one source tier. ``None`` means no tier filter (the
     target's table has no ``source_tier`` column, or every row in it should be managed together)."""
@@ -124,13 +135,13 @@ class RetentionTarget:
     target."""
 
 
-_RETENTION_TABLES: list[RetentionTarget] = [
+RETENTION_TABLES: list[RetentionTarget] = [
     RetentionTarget(
         table="log_records",
         timestamp_col="timestamp",
         priority=0,
         retention_days_getter=lambda cfg: cfg.logging.log_retention_days,
-        failsafe_label="debug log records",
+        label="debug log records",
         level="DEBUG",
     ),
     RetentionTarget(
@@ -138,14 +149,14 @@ _RETENTION_TABLES: list[RetentionTarget] = [
         timestamp_col="last_ts",
         priority=1,
         retention_days_getter=lambda cfg: cfg.database.retention_days,
-        failsafe_label="listener misses",
+        label="listener misses",
     ),
     RetentionTarget(
         table="executions",
         timestamp_col="execution_start_ts",
         priority=2,
         retention_days_getter=lambda cfg: cfg.database.framework_retention_days,
-        failsafe_label="framework executions",
+        label="framework executions",
         source_tier="framework",
     ),
     RetentionTarget(
@@ -153,43 +164,51 @@ _RETENTION_TABLES: list[RetentionTarget] = [
         timestamp_col="detected_ts",
         priority=3,
         retention_days_getter=lambda cfg: cfg.database.retention_days,
-        failsafe_label="blocking events",
-    ),
-    RetentionTarget(
-        table="api_writes",
-        timestamp_col="sent_ts",
-        priority=4,
-        retention_days_getter=lambda cfg: cfg.database.retention_days,
-        failsafe_label="api writes",
+        label="blocking events",
     ),
     RetentionTarget(
         table="executions",
         timestamp_col="execution_start_ts",
-        priority=5,
+        priority=RUNS_AND_CALLS_PRIORITY,
         retention_days_getter=lambda cfg: cfg.database.retention_days,
-        failsafe_label="app executions",
+        label="app executions",
         source_tier="app",
+    ),
+    RetentionTarget(
+        table="api_writes",
+        timestamp_col="sent_ts",
+        priority=RUNS_AND_CALLS_PRIORITY,
+        retention_days_getter=lambda cfg: cfg.database.retention_days,
+        label="api writes",
     ),
     RetentionTarget(
         table="log_records",
         timestamp_col="timestamp",
-        priority=6,
+        priority=5,
         retention_days_getter=lambda cfg: cfg.logging.log_retention_days,
-        failsafe_label="log records",
+        label="log records",
         failsafe_exempt=True,
     ),
     RetentionTarget(
         table="lifecycle_events",
         timestamp_col="ts",
+        priority=6,
+        retention_days_getter=lambda cfg: cfg.database.retention_days,
+        label="lifecycle events",
+        failsafe_exempt=True,
+    ),
+    RetentionTarget(
+        table="counter_slices",
+        timestamp_col="last_ts",
         priority=7,
         retention_days_getter=lambda cfg: cfg.database.retention_days,
-        failsafe_label="lifecycle events",
+        label="counter slices",
         failsafe_exempt=True,
     ),
 ]
 
-_FAILSAFE_TABLES: list[RetentionTarget] = [t for t in _RETENTION_TABLES if not t.failsafe_exempt]
-"""Subset of :data:`_RETENTION_TABLES` the size failsafe may delete from, in the same order.
+FAILSAFE_TABLES: list[RetentionTarget] = [t for t in RETENTION_TABLES if not t.failsafe_exempt]
+"""Subset of :data:`RETENTION_TABLES` the size failsafe may delete from, in the same order.
 
 ``sessions`` is in neither list: age-based retention deletes it in the parent-guard phase
 (``DatabaseRetentionMixin._run_parent_guard_deletes``), and the size failsafe never reclaims it,

@@ -19,7 +19,7 @@ from collections.abc import Awaitable, Mapping
 from dataclasses import dataclass, field
 from enum import StrEnum, auto
 from http import HTTPStatus
-from typing import NoReturn, TypeVar
+from typing import NoReturn
 
 import aiohttp
 
@@ -28,6 +28,7 @@ from hassette.exceptions import (
     InvalidAuthError,
     WebsocketClosedError,
 )
+from hassette.utils.service_utils import cancel_and_drain
 
 FAST_BACKOFF_INITIAL_SECONDS = 1.0
 """D8: delay before the first retry after a failure."""
@@ -96,7 +97,6 @@ CORE_STATES_SHUTTING_DOWN = frozenset({"STOPPING", "FINAL_WRITE", "STOPPED"})
 
 HA_STARTED_EVENT_TYPE = "homeassistant_started"
 
-_T = TypeVar("_T")
 
 AUTH_REJECTED_REASON = "Home Assistant rejected the access token"
 """The parked service's ready reason, and the cause a PARK plan carries."""
@@ -237,9 +237,11 @@ class ReconnectPolicy:
 class OutageLog:
     """Keeps a long outage visible at a bounded number of log rows (D11).
 
-    An episode starts at the first failure after a stable connection (or at startup) and lasts
-    until a connection survives ``STABLE_CONNECTION_SECONDS``, so a flapping link stays one
-    episode. Callers pass ``now`` (a ``time.monotonic()`` reading) so pacing is testable.
+    An episode starts at the first failure after a stable connection (or at startup), or at a
+    core-state wait when none is open, and lasts until a connection survives
+    ``STABLE_CONNECTION_SECONDS``, so a flapping link stays one episode. A wait doesn't
+    count as a failure, so in an episode that a wait opened, the first failure still logs as the
+    episode's first. Callers pass ``now`` (a ``time.monotonic()`` reading) so pacing is testable.
     """
 
     logger: logging.Logger
@@ -251,6 +253,7 @@ class OutageLog:
     gap_after_flap: bool = False
     """The current gap began with a flap, so its recovery is logged at DEBUG (the summary counts it)."""
     attempts: int = 0
+    """Failures recorded in this episode; a core-state wait adds none."""
     flaps: int = 0
     repeated_unexpected: int = 0
     seen_tracebacks: set[tuple[str, str]] = field(default_factory=set)
@@ -266,15 +269,14 @@ class OutageLog:
     ) -> None:
         """Log one failed attempt at the level its position in the episode calls for."""
         flap = connected_for is not None and self.is_flap(connected_for)
-        if connected_for is not None:
-            if is_stable_connection(connected_for):
-                self.episode_started_at = None
-            else:
-                self.flaps += 1
+        if flap:
+            self.flaps += 1
+        if is_stable_connection(connected_for):
+            self.episode_started_at = None
 
-        first_in_episode = self.episode_started_at is None
-        if first_in_episode:
+        if self.episode_started_at is None:
             self.start_episode(now)
+        first_in_episode = self.attempts == 0
         if self.disconnected_at is None:
             self.disconnected_at = now
             self.gap_after_flap = flap
@@ -334,11 +336,11 @@ class OutageLog:
         self.disconnected_at = None
 
     def is_flap(self, connected_for: float) -> bool:
-        """True if a connection that lasted ``connected_for`` dropped inside an open episode.
+        """True if a connection that lasted ``connected_for`` dropped inside an open episode that already has a failure.
 
         Its disconnect and recovery log at DEBUG; the episode's summaries count it instead (D11).
         """
-        return self.episode_started_at is not None and not is_stable_connection(connected_for)
+        return self.episode_started_at is not None and self.attempts > 0 and not is_stable_connection(connected_for)
 
     def start_episode(self, now: float) -> None:
         """Open a new outage episode at *now*, resetting its attempt, flap and error counters."""
@@ -451,15 +453,14 @@ def format_duration(seconds: float) -> str:
     return f"{hours}h{minutes:02d}m"
 
 
-async def race_recv_task(awaitable: Awaitable[_T], recv_task: asyncio.Task) -> _T:
+async def race_recv_task[T](awaitable: Awaitable[T], recv_task: asyncio.Task) -> T:
     """Return ``awaitable``'s result, unless the recv task ends first: then raise what ended it."""
     task = asyncio.ensure_future(awaitable)
     try:
         await asyncio.wait({task, recv_task}, return_when=asyncio.FIRST_COMPLETED)
     finally:
         if not task.done():
-            task.cancel()
-            await asyncio.gather(task, return_exceptions=True)
+            await cancel_and_drain(task)
     if recv_task.done():
         if task.done() and not task.cancelled():
             task.exception()  # retrieved so a losing failure doesn't log as never retrieved

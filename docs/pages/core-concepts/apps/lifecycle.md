@@ -4,7 +4,7 @@ Hassette manages app initialization and shutdown. The app declares what to do at
 
 ## Initialization
 
-Hassette transitions the app through `STARTING` to `RUNNING` at startup. All core services (API, `Bus`, `Scheduler`, and the internal SQLite [telemetry database](../database-telemetry.md)) are ready before any hook runs.
+Hassette transitions the app through `STARTING` to `RUNNING` at startup. All core services (API, `Bus`, `Scheduler`, and the internal SQLite [database](../database.md)) are ready before any hook runs.
 
 At startup, apps wait for Home Assistant. Hassette initializes no app until the connection is up. The state cache must also hold a full snapshot, so `self.states` is populated when `on_initialize` runs. A later disconnect doesn't stop or re-initialize a running app. Its handlers stay registered. `self.states` serves the last-known values until the connection returns ([What apps see during reconnection](../../operating/index.md#what-apps-see-during-reconnection)).
 
@@ -41,7 +41,7 @@ Three hooks fire in order:
 
 Hooks run under the app's own task bucket. A task a hook starts, even with a raw `asyncio.create_task()`, belongs to the app and is cancelled when the app stops or reloads. A shutdown hook can create and await tasks.
 
-A shutdown hook that raises makes the stop `FAILED`, and the stop counts as failed in action outcomes. The app can still be restarted. Earlier versions reported such a stop as a successful one.
+A shutdown hook that raises makes the stop `FAILED`, and the stop counts as failed in action outcomes. The app can still be restarted.
 
 Each hook gets [`shutdown_timeout_seconds`](../../operating/index.md#startup-and-shutdown-timeouts) before Hassette cancels it. The field sits under `[hassette.lifecycle]` in `hassette.toml` and defaults to 10 seconds. At process exit, apps stop concurrently, so one slow app doesn't shorten another's hooks. `AppSync` hooks are the exception: they share a thread pool, and time spent waiting for a free thread counts against the hook's limit. A stop whose hook timed out is reported `FAILED` with a "timed out" reason, even when the hook ended as soon as it was cancelled. See [How shutdown is bounded](../../operating/index.md#how-shutdown-is-bounded) for the stage limits above each hook.
 
@@ -50,7 +50,7 @@ Each hook gets [`shutdown_timeout_seconds`](../../operating/index.md#startup-and
 
 ## Starting and Stopping Apps from a Hook {#app-actions-from-a-hook}
 
-`self.hassette.app_handler` starts, stops and reloads apps by key, with `start_app()`, `stop_app()` and `reload_app()`. All three are async, as in `await self.hassette.app_handler.reload_app("presence")`. Each call returns once Hassette has finished the action. Hassette acts on one set of changes at a time, and waits for the hooks of every app it is starting or stopping.
+`self.hassette.app_handler` starts, stops and reloads apps by key, with `start_app()`, `stop_app()` and `reload_app()`. All three are async, as in `await self.hassette.app_handler.reload_app("presence")`. `reload_app()` leaves a stopped instance stopped, whether it was stopped by hand or never started, and only `start_app()` runs it. It tries a failed instance again. Each call returns once Hassette has finished the action. Hassette acts on one set of changes at a time, and waits for the hooks of every app it is starting or stopping.
 
 A lifecycle hook that makes one of these calls would wait for itself, so the call raises [`AppActionFromHookError`][hassette.exceptions.AppActionFromHookError] at once. This covers every hook on this page, the `_sync` variants, and tasks a hook starts while it is still running. Event handlers and scheduled jobs can make the call.
 

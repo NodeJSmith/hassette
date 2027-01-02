@@ -6,13 +6,13 @@ reads top-to-bottom without jumping across the file.
 """
 
 from collections.abc import Callable, Mapping
-from typing import TypeVar
 from unittest.mock import AsyncMock
 
-from hassette_wire import Execution, ExecutionStatus, JobSummary, ScheduleStatus
+from hassette_wire import AppRun, Execution, ExecutionStatus, HandlerRef, JobSummary, ScheduleStatus, TimelineRun
 
 from hassette.schemas.listener_models import ListenerSummaryRow
 from hassette.schemas.summary_models import AppHealthAggregates, AppHealthSummary
+from hassette.schemas.timeline_filters import TimelineFilters
 from tests.e2e.mock_fixtures.constants import (
     APP_KEY_BROKEN_APP,
     APP_KEY_MY_APP,
@@ -25,10 +25,8 @@ from tests.e2e.mock_fixtures.constants import (
 )
 from tests.e2e.mock_fixtures.manifests import MY_APP_INSTANCE_NAME
 
-T = TypeVar("T")
 
-
-def by_app_key_or_all(items_by_app: Mapping[str, list[T]]) -> Callable[..., list[T]]:
+def by_app_key_or_all[T](items_by_app: Mapping[str, list[T]]) -> Callable[..., list[T]]:
     """Build a side effect that filters per-app telemetry rows by ``app_key``.
 
     Mirrors what the real query services do: no ``app_key`` means every app's rows, a known
@@ -168,7 +166,7 @@ def build_listener_telemetry() -> dict[str, list[ListenerSummaryRow]]:
 
 def wire_listener_telemetry(hassette, listeners_by_app: dict[str, list[ListenerSummaryRow]]) -> None:
     """Wire listener summary side effects onto the mock telemetry query service."""
-    hassette._telemetry_query_service.get_listener_summary = AsyncMock(side_effect=by_app_key_or_all(listeners_by_app))
+    hassette._database_query_service.get_listener_summary = AsyncMock(side_effect=by_app_key_or_all(listeners_by_app))
 
 
 def build_job_telemetry() -> dict[str, list[JobSummary]]:
@@ -286,7 +284,7 @@ def build_job_telemetry() -> dict[str, list[JobSummary]]:
 
 def wire_job_telemetry(hassette, jobs_by_app: dict[str, list[JobSummary]]) -> None:
     """Wire job summary side effects onto the mock telemetry query service."""
-    hassette._telemetry_query_service.get_job_summary = AsyncMock(side_effect=by_app_key_or_all(jobs_by_app))
+    hassette._database_query_service.get_job_summary = AsyncMock(side_effect=by_app_key_or_all(jobs_by_app))
 
 
 def build_executions() -> list[Execution]:
@@ -301,6 +299,7 @@ def build_executions() -> list[Execution]:
             kind="handler",
             listener_id=1,
             execution_start_ts=TS_BASE,
+            execution_id="01900000-0000-7000-8000-000000000001",
             duration_ms=2.5,
             status=ExecutionStatus.SUCCESS,
             error_type=None,
@@ -311,6 +310,7 @@ def build_executions() -> list[Execution]:
             kind="handler",
             listener_id=1,
             execution_start_ts=TS_RECENT,
+            execution_id="01900000-0000-7000-8000-000000000002",
             duration_ms=3.1,
             status=ExecutionStatus.ERROR,
             error_type="ValueError",
@@ -322,8 +322,9 @@ def build_executions() -> list[Execution]:
         ),
         Execution(
             kind="job",
-            job_id=7,
+            job_id=1,
             execution_start_ts=TS_BASE,
+            execution_id="01900000-0000-7000-8000-000000000003",
             duration_ms=3.0,
             status=ExecutionStatus.SUCCESS,
             error_type=None,
@@ -331,8 +332,9 @@ def build_executions() -> list[Execution]:
         ),
         Execution(
             kind="job",
-            job_id=7,
+            job_id=1,
             execution_start_ts=TS_RECENT,
+            execution_id="01900000-0000-7000-8000-000000000004",
             duration_ms=4.2,
             status=ExecutionStatus.ERROR,
             error_type="TimeoutError",
@@ -370,7 +372,83 @@ def wire_invocation_telemetry(hassette, executions: list[Execution]) -> None:
             rows = [e for e in rows if e.execution_start_ts >= since]
         return rows[:limit]
 
-    hassette._telemetry_query_service.get_executions = AsyncMock(side_effect=executions_side_effect)
+    hassette._database_query_service.get_executions = AsyncMock(side_effect=executions_side_effect)
+
+
+def build_timeline_runs(
+    listeners_by_app: dict[str, list[ListenerSummaryRow]], jobs_by_app: dict[str, list[JobSummary]]
+) -> list[TimelineRun]:
+    """The seeded executions as timeline rows, newest first, each with its handler's name."""
+    listeners = {row.listener_id: row for rows in listeners_by_app.values() for row in rows}
+    scheduled = {job.job_id: job for jobs in jobs_by_app.values() for job in jobs}
+    runs = []
+    for execution in build_executions():
+        row_id = execution.listener_id if execution.kind == "handler" else execution.job_id
+        if row_id is None:
+            continue
+        owner = listeners.get(row_id) if execution.kind == "handler" else scheduled.get(row_id)
+        if owner is None:
+            continue
+        runs.append(
+            TimelineRun(
+                ts=execution.execution_start_ts,
+                app_key=owner.app_key,
+                instance_name=owner.instance_name,
+                run=AppRun(
+                    execution=execution,
+                    handler=HandlerRef(
+                        kind=execution.kind,
+                        id=row_id,
+                        name=owner.handler_method,
+                        handler_method=owner.handler_method,
+                    ),
+                    calls=[],
+                    call_count=0,
+                ),
+            )
+        )
+    return sorted(runs, key=lambda entry: entry.ts, reverse=True)
+
+
+def wire_timeline(hassette, runs: list[TimelineRun]) -> None:
+    """Serve the seeded runs from the timeline, its menu counts and a run's own record.
+
+    The time range is ignored: the seeded timestamps are fixed, and the page asks for a range ending now.
+    """
+
+    async def get_timeline(
+        filters: TimelineFilters,
+        *,
+        limit: int,
+        cursor: str | None = None,  # noqa: ARG001 - the seeded rows are one page
+    ) -> tuple[list[TimelineRun], str | None]:
+        wanted = [
+            entry
+            for entry in runs
+            if "run" in filters.sources()
+            and filters.app_key in (None, entry.app_key)
+            and filters.instance_name in (None, entry.instance_name)
+            and (not filters.handlers or entry.run.handler.handler_method in filters.handlers)
+            and (not filters.show or ("failed" in filters.show and entry.run.execution.status == "error"))
+        ]
+        return wanted[:limit], None
+
+    async def get_execution(execution_id: str) -> Execution | None:
+        return next((e for e in build_executions() if e.execution_id == execution_id), None)
+
+    async def get_last_runs(app_key: str, *, instance_name: str | None, since: float | None) -> list[AppRun]:  # noqa: ARG001
+        newest: dict[tuple[str, str], AppRun] = {}
+        for entry in runs:
+            if entry.app_key == app_key and instance_name in (None, entry.instance_name):
+                newest.setdefault((entry.instance_name, entry.run.handler.handler_method), entry.run)
+        return list(newest.values())
+
+    hassette._database_query_service.get_last_runs = AsyncMock(side_effect=get_last_runs)
+    hassette._database_query_service.get_timeline = AsyncMock(side_effect=get_timeline)
+    hassette._database_query_service.get_timeline_counts = AsyncMock(return_value=([], 0))
+    hassette._database_query_service.get_timeline_losses = AsyncMock(return_value=[])
+    hassette._database_query_service.get_removed_before = AsyncMock(return_value=None)
+    hassette._database_query_service.get_execution_by_id = AsyncMock(side_effect=get_execution)
 
 
 def build_app_health_summaries() -> dict[str, AppHealthSummary]:
@@ -411,4 +489,4 @@ def build_app_health_summaries() -> dict[str, AppHealthSummary]:
 
 def wire_app_health_summaries(hassette, summaries: dict[str, AppHealthSummary]) -> None:
     """Wire per-app health summaries onto the mock telemetry query service."""
-    hassette._telemetry_query_service.get_all_app_summaries = AsyncMock(return_value=summaries)
+    hassette._database_query_service.get_all_app_summaries = AsyncMock(return_value=summaries)

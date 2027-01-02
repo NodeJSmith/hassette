@@ -36,7 +36,7 @@ class BusOverlapDemo(App[BusOverlapDemoConfig]):
     - parallel: all run concurrently
 
     The restart handler accumulates cancelled executions, surfacing as a cancelled count in the
-    global /handlers table and the listener detail panel.
+    listener's runs on its app's page.
     """
 
     async def on_initialize(self) -> None:

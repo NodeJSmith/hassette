@@ -1,10 +1,10 @@
 """Support types and the retry/backoff functions for ``StateProxy``.
 
 The retry functions take the proxy as an explicit first argument (the same pattern as
-``hassette.resources.lifecycle``) and manage its retry bookkeeping (``_retry_*``), which is
-guarded by ``proxy._sync_control_lock``; the ``*_locked`` variants assume the caller already
+``hassette.resources.lifecycle``) and manage its retry bookkeeping (``retry_*``), which is
+guarded by ``proxy.sync_control_lock``; the ``*_locked`` variants assume the caller already
 holds it. The synchronization orchestration itself stays on ``StateProxy`` — a retry calls
-back into ``proxy._request_connected_synchronization``.
+back into ``proxy.request_connected_synchronization``.
 """
 
 import asyncio
@@ -79,21 +79,21 @@ async def schedule_retry(proxy: "StateProxy", generation: int) -> None:
     the generation changed), and spawns a new delayed retry sized by
     ``compute_retry_delay``.
     """
-    async with proxy._sync_control_lock:
+    async with proxy.sync_control_lock:
         current_task = asyncio.current_task()
-        if proxy._retry_generation == generation and proxy._retry_task is not None and not proxy._retry_task.done():
-            if proxy._retry_task is not current_task:
+        if proxy.retry_generation == generation and proxy.retry_task is not None and not proxy.retry_task.done():
+            if proxy.retry_task is not current_task:
                 return
         else:
-            if proxy._retry_generation != generation:
-                proxy._retry_attempt = 0
+            if proxy.retry_generation != generation:
+                proxy.retry_attempt = 0
             cancel_retry_task_locked(proxy)
-        proxy._retry_generation = generation
-        proxy._retry_attempt += 1
-        delay = compute_retry_delay(proxy._retry_attempt)
-        proxy._retry_task = proxy.task_bucket.spawn(
+        proxy.retry_generation = generation
+        proxy.retry_attempt += 1
+        delay = compute_retry_delay(proxy.retry_attempt)
+        proxy.retry_task = proxy.task_bucket.spawn(
             run_retry_after_delay(proxy, generation=generation, delay=delay),
-            name=f"state_proxy:retry:{generation}:{proxy._retry_attempt}",
+            name=f"state_proxy:retry:{generation}:{proxy.retry_attempt}",
         )
 
 
@@ -105,35 +105,35 @@ def compute_retry_delay(attempt: int) -> float:
 async def run_retry_after_delay(proxy: "StateProxy", *, generation: int, delay: float) -> None:
     """Sleep for ``delay``, then attempt the connected synchronization for ``generation``.
 
-    Clears ``_retry_task`` before the retry attempt itself so a subsequent failure can
+    Clears ``retry_task`` before the retry attempt itself so a subsequent failure can
     schedule a fresh successor retry rather than being blocked by "a retry is already
-    scheduled" (see ``schedule_retry``). Only clears ``_retry_generation``/``_retry_attempt``
+    scheduled" (see ``schedule_retry``). Only clears ``retry_generation``/``retry_attempt``
     (resetting backoff) if this retry's generation is still the tracked one and no new retry
     task has since been scheduled for it.
     """
     current_task = asyncio.current_task()
     try:
         await asyncio.sleep(delay)
-        async with proxy._sync_control_lock:
-            if proxy._retry_task is current_task:
-                proxy._retry_task = None
-        await proxy._request_connected_synchronization(generation)
-        async with proxy._sync_control_lock:
-            if proxy._retry_generation == generation and proxy._retry_task is None:
-                proxy._retry_generation = None
-                proxy._retry_attempt = 0
+        async with proxy.sync_control_lock:
+            if proxy.retry_task is current_task:
+                proxy.retry_task = None
+        await proxy.request_connected_synchronization(generation)
+        async with proxy.sync_control_lock:
+            if proxy.retry_generation == generation and proxy.retry_task is None:
+                proxy.retry_generation = None
+                proxy.retry_attempt = 0
     finally:
-        async with proxy._sync_control_lock:
-            if proxy._retry_task is current_task:
-                proxy._retry_task = None
-                proxy._retry_generation = None
+        async with proxy.sync_control_lock:
+            if proxy.retry_task is current_task:
+                proxy.retry_task = None
+                proxy.retry_generation = None
 
 
 async def cancel_retry_task(proxy: "StateProxy") -> None:
     """Cancel the scheduled sync retry under the control lock, then wait for the cancelled task to finish."""
     task: asyncio.Task[None] | None = None
-    async with proxy._sync_control_lock:
-        task = proxy._retry_task
+    async with proxy.sync_control_lock:
+        task = proxy.retry_task
         cancel_retry_task_locked(proxy)
     if task is not None:
         await asyncio.gather(task, return_exceptions=True)
@@ -142,20 +142,20 @@ async def cancel_retry_task(proxy: "StateProxy") -> None:
 def cancel_retry_task_locked_if_superseded(proxy: "StateProxy", generation: int) -> None:
     """Cancel the pending retry and reset backoff if it targets a generation other than `generation`.
 
-    The caller must hold ``_sync_control_lock``.
+    The caller must hold ``sync_control_lock``.
     """
-    if proxy._retry_generation is None or proxy._retry_generation == generation:
+    if proxy.retry_generation is None or proxy.retry_generation == generation:
         return
     cancel_retry_task_locked(proxy)
-    proxy._retry_attempt = 0
+    proxy.retry_attempt = 0
 
 
 def cancel_retry_task_locked(proxy: "StateProxy") -> None:
     """Cancel any pending retry task without awaiting it and clear the tracked retry task and generation.
 
-    The caller must hold ``_sync_control_lock``.
+    The caller must hold ``sync_control_lock``.
     """
-    if proxy._retry_task is not None and not proxy._retry_task.done():
-        proxy._retry_task.cancel()
-    proxy._retry_task = None
-    proxy._retry_generation = None
+    if proxy.retry_task is not None and not proxy.retry_task.done():
+        proxy.retry_task.cancel()
+    proxy.retry_task = None
+    proxy.retry_generation = None

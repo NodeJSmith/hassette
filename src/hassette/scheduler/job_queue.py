@@ -2,7 +2,6 @@ import heapq
 import typing
 from collections.abc import Iterator
 from dataclasses import dataclass, field
-from typing import Generic, TypeVar
 
 from hassette_wire import LogLevel, ScheduleStatus
 from whenever import ZonedDateTime
@@ -15,9 +14,8 @@ if typing.TYPE_CHECKING:
     from hassette import Hassette
     from hassette.scheduler.classes import Job
 
-T = TypeVar("T")
 
-__all__ = ["HeapQueue", "_ScheduledJobQueue"]
+__all__ = ["HeapQueue", "ScheduledJobQueue"]
 
 CLOCK_STEP_SECONDS = 1.0
 """How far the wall clock must move against elapsed time to count as a system clock change.
@@ -26,7 +24,7 @@ The scheduler works in whole seconds, and the two readings always differ slightl
 instant, and NTP speeds the wall clock up or slows it down to correct small errors."""
 
 
-class _ScheduledJobQueue(Resource):
+class ScheduledJobQueue(Resource):
     """Encapsulates the scheduler heap.
 
     Every method is synchronous and runs on the event loop, so no two can interleave and the heap needs no lock.
@@ -40,10 +38,12 @@ class _ScheduledJobQueue(Resource):
         self._queue = HeapQueue()
 
     async def on_initialize(self) -> None:
+        """Mark the queue ready; it has nothing to set up."""
         mark_ready(self, reason="Queue ready")
 
     @property
     def config_log_level(self) -> LogLevel:
+        """Log level from ``logging.scheduler_service``."""
         return self.hassette.config.logging.scheduler_service
 
     def add(self, job: "Job") -> None:
@@ -163,7 +163,7 @@ class _ScheduledJobQueue(Resource):
 
 
 @dataclass
-class HeapQueue(Generic[T]):
+class HeapQueue[T]:
     _queue: list[T] = field(default_factory=list)
 
     def __iter__(self) -> Iterator[T]:

@@ -89,7 +89,6 @@ class LoggingService(Resource):
         self.persistence_handler = None
         self._queue_listener: HassetteQueueListener | None = None
         self._queue_handler: HassetteQueueHandler | None = None
-        self._retired_log_queue_drops = 0
 
     async def on_initialize(self) -> None:
         """Upgrade logging from sync to async pipeline."""
@@ -109,7 +108,9 @@ class LoggingService(Resource):
         # Best-effort: add persistence handler
         try:
             loop = asyncio.get_running_loop()
-            self.persistence_handler = LogPersistenceHandler(self.hassette.database_service, loop)
+            self.persistence_handler = LogPersistenceHandler(
+                self.hassette.database_service, loop, self.hassette.pipeline_counters
+            )
             handlers.append(self.persistence_handler)
             self.capture_handler.hints_enabled = True
         except Exception:
@@ -121,7 +122,7 @@ class LoggingService(Resource):
             self.capture_handler.hints_enabled = False
 
         log_queue: queue.Queue[logging.LogRecord] = queue.Queue(maxsize=self.hassette.config.logging.log_queue_max)
-        queue_handler = HassetteQueueHandler(log_queue)
+        queue_handler = HassetteQueueHandler(log_queue, self.hassette.pipeline_counters)
         queue_handler.addFilter(LogIdentityFilter())
         queue_handler.addFilter(CorrelationFilter())
 
@@ -169,33 +170,9 @@ class LoggingService(Resource):
         if self.persistence_handler is not None:
             self.persistence_handler.flush_if_pending()
 
-        if self._queue_handler is not None:
-            self._retired_log_queue_drops += self._queue_handler.log_queue_drops
-
         # Dropping the listener/handler refs is what flips persistence_active to False.
-        # persistence_handler is deliberately kept so db_write_queue_drops still reports the final tally.
         self._queue_listener = None
         self._queue_handler = None
-
-    @property
-    def log_queue_drops(self) -> int:
-        """Records dropped at the log queue, before they reach any handler.
-
-        Non-zero means ``log_queue_max`` is too small for the current log volume.
-        """
-        if self._queue_handler is None:
-            return self._retired_log_queue_drops
-        return self._retired_log_queue_drops + self._queue_handler.log_queue_drops
-
-    @property
-    def db_write_queue_drops(self) -> int:
-        """Records dropped by the persistence handler when the DB write queue was full.
-
-        Non-zero means ``database.write_queue_max`` is too small, or the database is gone.
-        """
-        if self.persistence_handler is None:
-            return 0
-        return self.persistence_handler.db_write_queue_drops
 
     @property
     def persistence_active(self) -> bool:
@@ -203,6 +180,6 @@ class LoggingService(Resource):
 
         False before ``on_initialize()``, when the persistence handler failed to be created,
         and after ``on_shutdown()``. Lets callers tell "zero drops, healthy" apart from
-        "persistence unavailable" — both of which report ``db_write_queue_drops == 0``.
+        "persistence unavailable" — both of which leave the DB-write-queue drop counter at zero.
         """
         return self._queue_listener is not None and self.persistence_handler is not None

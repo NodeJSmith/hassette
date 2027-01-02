@@ -9,10 +9,11 @@ import contextlib
 import typing
 
 import pytest
-from hassette_wire import ResourceStatus
 
 from hassette.core.runtime_query_service import RuntimeQueryService
-from hassette.events.hassette import HassetteServiceEvent, HassetteSimpleEvent
+from hassette.events.hassette import HassetteSimpleEvent
+from hassette.resources.base import Resource
+from hassette.resources.lifecycle import handle_running
 from hassette.testing import wait_for
 from hassette.types.enums import ResourceRole, Topic
 
@@ -23,6 +24,20 @@ if typing.TYPE_CHECKING:
     from hassette.testing import HassetteHarness
 
 
+class ServiceProbe(Resource):
+    """Stands in for one of the root's own services."""
+
+
+class NestedProbe(Resource):
+    """Stands in for a resource that an app or a service owns."""
+
+
+class AppProbe(Resource):
+    """Stands in for an app instance."""
+
+    role = ResourceRole.APP
+
+
 @contextlib.asynccontextmanager
 async def initialized_runtime(
     harness: "HassetteHarness",
@@ -31,8 +46,7 @@ async def initialized_runtime(
 
     Lets a test exercise the bus subscriptions on_initialize() registers (topic and ``where=``
     filter), which calling a handler directly cannot detect. Broadcasts are captured through a
-    real WS client queue, so the real ``put_to_clients()`` path runs. The harness config needs
-    ``web_api.run=True``: on_initialize() returns early without subscribing otherwise.
+    real WS client queue, so the real ``put_to_clients()`` path runs.
     """
     svc = RuntimeQueryService(harness.hassette)
     queue = await svc.register_ws_client()
@@ -53,84 +67,65 @@ async def initialized_runtime(
 
 
 class TestSubscriptionWiring:
-    async def test_on_initialize_wires_app_load_completed_to_broadcast(
+    @pytest.mark.parametrize(
+        ("topic", "listener", "message_type"),
+        [
+            (Topic.HASSETTE_EVENT_APP_LOAD_COMPLETED, "on_apps_changed", "apps_changed"),
+            (Topic.HASSETTE_EVENT_CONFIG_READ, "on_config_read", "config_read"),
+        ],
+    )
+    async def test_on_initialize_wires_refetch_signals_to_broadcast(
         self,
         hassette_harness: "Callable[[HassetteConfig], HassetteHarness]",
-        test_config_class: "type[HassetteConfig]",
-        unused_tcp_port_factory: "Callable[[], int]",
+        test_config: "HassetteConfig",
+        topic: Topic,
+        listener: str,
+        message_type: str,
     ) -> None:
-        """The bus subscription registered in on_initialize() actually routes
-        Topic.HASSETTE_EVENT_APP_LOAD_COMPLETED to on_apps_changed.
+        """The bus subscription registered in on_initialize() actually routes each topic to its broadcast.
 
         Unlike the direct-call test in test_runtime_query_service.py, this exercises the real
         registration on a real Bus -- it would catch a wrong topic constant or a dropped
         registration in on_initialize(), neither of which invoking on_apps_changed() directly
-        can detect. Builds its own config (rather than the shared session-scoped `test_config`
-        fixture) with `web_api.run=True`, since `on_initialize()` returns early without
-        registering anything when the web API is disabled -- `TestConfig`'s default -- and
-        mutating the shared fixture's config in place would leak into every other test in the
-        session.
+        can detect.
         """
-        config = test_config_class(web_api={"port": unused_tcp_port_factory(), "run": True})
-
         async with (
-            hassette_harness(config) as harness,
+            hassette_harness(test_config) as harness,
             initialized_runtime(harness) as (svc, broadcast_calls),
         ):
             listener_names = {sub.listener.identity.name for sub in svc._subscriptions}
-            assert "hassette.rqs.on_apps_changed" in listener_names
-            await harness.hassette.send_event(
-                HassetteSimpleEvent.from_topic(topic=Topic.HASSETTE_EVENT_APP_LOAD_COMPLETED)
-            )
+            assert f"hassette.rqs.{listener}" in listener_names
+            await harness.hassette.send_event(HassetteSimpleEvent.from_topic(topic=topic))
             await wait_for(
-                lambda: any(call["type"] == "apps_changed" for call in broadcast_calls),
-                desc="apps_changed broadcast",
+                lambda: any(call["type"] == message_type for call in broadcast_calls),
+                desc=f"{message_type} broadcast",
             )
 
-        manifest_calls = [call for call in broadcast_calls if call["type"] == "apps_changed"]
-        assert len(manifest_calls) == 1
-        assert manifest_calls[0]["data"] == {}
+        signals = [call for call in broadcast_calls if call["type"] == message_type]
+        assert len(signals) == 1
+        assert signals[0]["data"] == {}
 
-    @pytest.mark.parametrize(
-        ("role", "expect_broadcast"),
-        [
-            (ResourceRole.SERVICE, True),
-            (ResourceRole.RESOURCE, True),
-            (ResourceRole.APP, False),
-        ],
-    )
-    async def test_service_status_subscription_excludes_app_role(
+    async def test_service_status_covers_only_the_roots_own_services(
         self,
         hassette_harness: "Callable[[HassetteConfig], HassetteHarness]",
-        test_config_class: "type[HassetteConfig]",
-        unused_tcp_port_factory: "Callable[[], int]",
-        role: ResourceRole,
-        expect_broadcast: bool,
+        test_config: "HassetteConfig",
     ) -> None:
-        """Regression test for #1666: app lifecycle transitions stay out of the Services panel.
+        """Regression test for #1666 and #2938: only the services the Diagnostics page lists reach it.
 
-        Apps are Resources and emit service_status through the shared lifecycle machinery; the
-        Diagnostics Services panel shows framework resources only, and two instances of one app
-        class would collide on their shared class-name ``resource_name``. Dispatches through the
-        real Bus so the subscription's ``where=`` filter is exercised, not just the handler.
+        Every resource emits service_status, and the page matches them to its services by class name. An app
+        or a service has a ``Bus`` of its own, whose transitions would overwrite the framework ``Bus``.
         """
-        config = test_config_class(web_api={"port": unused_tcp_port_factory(), "run": True})
-
         async with (
-            hassette_harness(config) as harness,
-            initialized_runtime(harness) as (_svc, broadcast_calls),
+            hassette_harness(test_config) as harness,
+            initialized_runtime(harness) as (svc, broadcast_calls),
         ):
-            await harness.hassette.send_event(
-                HassetteServiceEvent.from_service_status(
-                    resource_name="SomeResource", role=role, status=ResourceStatus.RUNNING
-                )
-            )
-            await harness.hassette.bus_service.await_dispatch_idle()
+            hassette = harness.hassette
+            broadcast_calls.clear()
 
-        # The harness's own resources broadcast service_status too; match only the injected event.
-        status_calls = [
-            call
-            for call in broadcast_calls
-            if call["type"] == "service_status" and call["data"]["resource_name"] == "SomeResource"
-        ]
-        assert bool(status_calls) is expect_broadcast
+            await handle_running(NestedProbe(hassette, parent=svc))
+            await handle_running(AppProbe(hassette, parent=svc))
+            await handle_running(ServiceProbe(hassette, parent=hassette))
+            await hassette.bus_service.await_dispatch_idle()
+
+        names = {call["data"]["resource_name"] for call in broadcast_calls if call["type"] == "service_status"}
+        assert names & {"NestedProbe", "AppProbe", "ServiceProbe"} == {"ServiceProbe"}

@@ -57,9 +57,12 @@ def outcome(
     result: OutcomeResult = OutcomeResult.SUCCEEDED,
     reason: str | None = None,
     needs_restart: bool = False,
+    unchanged: bool = False,
 ) -> InstanceOutcome:
     """One instance's outcome, as a mocked ``AppHandler`` action returns it."""
-    return InstanceOutcome(instance_name=name, result=result, needs_restart=needs_restart, reason=reason)
+    return InstanceOutcome(
+        instance_name=name, result=result, needs_restart=needs_restart, reason=reason, unchanged=unchanged
+    )
 
 
 class TestHealthEndpoints:
@@ -170,7 +173,7 @@ class TestAppEndpoints:
         the registry silently no-op'd.
         """
         mock_hassette.app_handler.start_app = AsyncMock(
-            side_effect=AppBlockedError("App 'my_app' is blocked by the --app filter")
+            side_effect=AppBlockedError("App 'my_app' is left out by only_apps or --app")
         )
 
         response = await client.post(APP_START_PATH)
@@ -214,7 +217,7 @@ class TestAppEndpoints:
         stop-then-start, so the same block applies).
         """
         mock_hassette.app_handler.reload_app = AsyncMock(
-            side_effect=AppBlockedError("App 'my_app' is blocked by the --app filter")
+            side_effect=AppBlockedError("App 'my_app' is left out by only_apps or --app")
         )
 
         response = await client.post(APP_RELOAD_PATH)
@@ -281,7 +284,9 @@ class TestAppEndpoints:
     async def test_success_body_lists_outcomes_with_reasons(
         self, client: "AsyncClient", mock_hassette: MagicMock
     ) -> None:
-        mock_hassette.app_handler.start_app = AsyncMock(return_value=(outcome("kitchen", reason="already running"),))
+        mock_hassette.app_handler.start_app = AsyncMock(
+            return_value=(outcome("kitchen", reason="already running", unchanged=True), outcome("den"))
+        )
 
         response = await client.post(APP_START_PATH)
 
@@ -295,7 +300,17 @@ class TestAppEndpoints:
                 "result": "succeeded",
                 "needs_restart": False,
                 "reason": "already running",
-            }
+                "left_stopped": False,
+                "unchanged": True,
+            },
+            {
+                "instance_name": "den",
+                "result": "succeeded",
+                "needs_restart": False,
+                "reason": None,
+                "left_stopped": False,
+                "unchanged": False,
+            },
         ]
 
     async def test_blocked_reload_carries_its_stop_outcomes(
@@ -419,7 +434,7 @@ class TestAppInstanceEndpoints:
             AppBootstrapNotReleasedError("not released"),
             # A blocked app's instance start or reload (reload is stop-then-start, so the same block applies)
             # must surface as a rejected request, not a 200 for an action the registry silently no-op'd.
-            AppBlockedError("App 'my_app' is blocked by the --app filter"),
+            AppBlockedError("App 'my_app' is left out by only_apps or --app"),
         ],
         ids=["before_release", "blocked_app"],
     )
@@ -515,7 +530,7 @@ class TestAppInstanceEndpoints:
 class TestGetAppEndpoint:
     async def test_get_app_returns_single_app(self, client: "AsyncClient", mock_hassette) -> None:
         """A DB-only app (no matching in-memory manifest) returns 200, not 404."""
-        mock_hassette.telemetry_query_service.get_app_manifest = AsyncMock(
+        mock_hassette.database_query_service.get_app_manifest = AsyncMock(
             return_value=make_manifest_db_row(app_key="my_app", display_name="My App")
         )
 
@@ -530,7 +545,7 @@ class TestGetAppEndpoint:
 
     async def test_get_app_returns_404_for_unknown_app(self, client: "AsyncClient", mock_hassette) -> None:
         """A genuinely unknown app_key (no DB row at all) still 404s."""
-        mock_hassette.telemetry_query_service.get_app_manifest = AsyncMock(return_value=None)
+        mock_hassette.database_query_service.get_app_manifest = AsyncMock(return_value=None)
 
         response = await client.get("/api/apps/unknown_app")
         assert response.status_code == 404
@@ -541,7 +556,7 @@ class TestGetAppEndpoint:
 
     async def test_get_app_returns_503_when_db_unavailable(self, client: "AsyncClient", mock_hassette) -> None:
         """A DB failure on the spine query itself returns 503, not 404."""
-        mock_hassette.telemetry_query_service.get_app_manifest = telemetry_error(message="db down")
+        mock_hassette.database_query_service.get_app_manifest = telemetry_error(message="db down")
 
         response = await client.get(APP_PATH)
         assert response.status_code == 503
@@ -550,7 +565,7 @@ class TestGetAppEndpoint:
 class TestAppListEndpoint:
     async def test_get_apps_omits_apps_removed_from_config(self, client: "AsyncClient", mock_hassette) -> None:
         """A DB-only app (removed from config, nothing still tracked) is left out of the list and its counts."""
-        mock_hassette.telemetry_query_service.get_all_app_manifests = AsyncMock(
+        mock_hassette.database_query_service.get_all_app_manifests = AsyncMock(
             return_value=[make_manifest_db_row(app_key="orphan_app", display_name="Orphan App")]
         )
 
@@ -581,7 +596,7 @@ class TestAppListEndpoint:
         seed_failed(registry, manifest.app_key, "other_instance", RuntimeError("other instance blew up"))
         mock_hassette._app_handler.registry = registry
 
-        mock_hassette.telemetry_query_service.get_all_app_manifests = AsyncMock(
+        mock_hassette.database_query_service.get_all_app_manifests = AsyncMock(
             return_value=[make_manifest_db_row(app_key=manifest.app_key, display_name="Half Broken")]
         )
 
@@ -619,7 +634,7 @@ class TestBusEndpoints:
         assert response.json() == []
 
     async def test_get_bus_listeners_with_app_key_returns_empty_stub(self, client: "AsyncClient") -> None:
-        # TelemetryQueryService stubs return [] for all app_key queries
+        # DatabaseQueryService stubs return [] for all app_key queries
         response = await client.get(f"{BUS_LISTENERS_PATH}?app_key=my_app")
         assert response.status_code == 200
         assert response.json() == []
@@ -646,7 +661,7 @@ class TestBusEndpoints:
             last_error_type="ValueError",
             last_error_message="bad value",
         )
-        mock_hassette.telemetry_query_service.get_listener_summary = AsyncMock(return_value=[sample])
+        mock_hassette.database_query_service.get_listener_summary = AsyncMock(return_value=[sample])
 
         response = await client.get(f"{BUS_LISTENERS_PATH}?app_key=test_app")
         assert response.status_code == 200

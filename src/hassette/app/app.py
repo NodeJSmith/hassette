@@ -111,7 +111,7 @@ def get_app_config_class(cls: type["App"]) -> type[AppConfig]:
     return AppConfig
 
 
-class App(Generic[AppConfigT], Resource, metaclass=FinalMeta):
+class App(Generic[AppConfigT], Resource, metaclass=FinalMeta):  # noqa: UP046 - PEP 695 puts Generic after Resource
     """Base class for applications in the Hassette framework.
 
     This class provides a structure for applications, allowing them to be initialized and managed

@@ -1,8 +1,8 @@
-"""Batch drain/retry/persist pipeline for CommandExecutor's telemetry write queue.
+"""Batch drain/retry/persist pipeline for CommandExecutor's queue of run records.
 
 Every function here takes ``executor: "CommandExecutor"`` as an explicit first argument and
-operates on its state (``_write_queue``, ``_dropped_*`` counters, ``_clock``, etc.). Internal
-calls among these functions — and from ``CommandExecutor.serve()``/``_execute()`` into them —
+operates on its state (``execution_queue``, ``clock``, etc.) and counts drops on ``Hassette.pipeline_counters``.
+Internal calls among these functions — and from ``CommandExecutor.serve()``/``_execute()`` into them —
 are plain module-level calls (e.g. ``persist_batch(executor, ...)``); there is no corresponding
 ``CommandExecutor.persist_batch`` method. Tests that need to observe a substitute implementation
 patch the module attribute directly (e.g. ``monkeypatch.setattr(execution_pipeline,
@@ -22,12 +22,13 @@ from hassette_wire import ExecutionStatus
 
 from hassette.core.execution_record import ExecutionRecord
 from hassette.events.hassette import HassetteExecutionCompletedEvent
+from hassette.pipeline_counters import PipelineCounter
 
 if typing.TYPE_CHECKING:
     from hassette.core.command_executor import CommandExecutor
 
 _MAX_RETRY_COUNT = 3
-_UNOWNED_WARN_RATE_LIMIT_SECS = 30.0
+UNOWNED_WARN_RATE_LIMIT_SECONDS = 30.0
 _BATCH_DRAIN_CAP = 100
 _RETRY_BACKOFF_BASE_SECONDS = 1.0
 
@@ -84,10 +85,10 @@ def enqueue_record(executor: "CommandExecutor", record: ExecutionRecord) -> None
     lifecycle.command_executor_capacity_warn_rate_limit_seconds.
     """
     if record.source_tier == "framework" and not should_persist_framework_record(executor, record):
-        executor._dropped_filtered += 1
+        count_drop(executor, PipelineCounter.EXECUTION_FILTER_FRAMEWORK_SAMPLED)
         return
-    max_size = executor._write_queue.maxsize
-    current_size = executor._write_queue.qsize()
+    max_size = executor.execution_queue.maxsize
+    current_size = executor.execution_queue.qsize()
     lifecycle = executor.hassette.config.lifecycle
 
     # Capacity warning (rate-limited)
@@ -101,14 +102,14 @@ def enqueue_record(executor: "CommandExecutor", record: ExecutionRecord) -> None
             )
 
     try:
-        executor._write_queue.put_nowait(record)
+        executor.execution_queue.put_nowait(record)
     except asyncio.QueueFull:
-        executor._dropped_overflow += 1
+        total = count_drop(executor, PipelineCounter.EXECUTION_WRITE_QUEUE_OVERFLOW)
         executor.logger.error(
             "Write queue full (%d/%d) — dropping record (total dropped: %d)",
             current_size,
             max_size,
-            executor._dropped_overflow,
+            total,
         )
 
 
@@ -152,23 +153,37 @@ async def drain_and_persist(
 
     for _ in range(_BATCH_DRAIN_CAP - 1 if first_item is not None else _BATCH_DRAIN_CAP):
         try:
-            item = executor._write_queue.get_nowait()
+            item = executor.execution_queue.get_nowait()
         except asyncio.QueueEmpty:
             break
         _classify(item)
 
-    if fresh_records:
-        await persist_batch(executor, fresh_records)
+    # Records off the queue that no persist_batch() call has finished with, deferred retries included: what a
+    # raise here would lose.
+    unhandled = len(fresh_records) + sum(len(batch.records) for batch in retry_batches)
+    try:
+        if fresh_records:
+            await persist_batch(executor, fresh_records)
+            unhandled -= len(fresh_records)
 
-    # Process each RetryableBatch separately to preserve its retry_count.
-    # Batches whose backoff window has not yet elapsed are held back and waited out below.
-    now = time.monotonic()
-    deferred: list[RetryableBatch] = []
-    for batch in retry_batches:
-        if batch.not_before > now:
-            deferred.append(batch)
-            continue
-        await persist_batch(executor, batch.records, retry_count=batch.retry_count)
+        # Process each RetryableBatch separately to preserve its retry_count.
+        # Batches whose backoff window has not yet elapsed are held back and waited out below.
+        now = time.monotonic()
+        deferred: list[RetryableBatch] = []
+        for batch in retry_batches:
+            if batch.not_before > now:
+                deferred.append(batch)
+                continue
+            await persist_batch(executor, batch.records, retry_count=batch.retry_count)
+            unhandled -= len(batch.records)
+    except asyncio.CancelledError:
+        # The shutdown bound ran out mid-write. These records are off the queue, so on_shutdown() can't see them.
+        # An upper bound: a write the worker had started may still commit.
+        count_flush_timeout_drops(executor, unhandled)
+        raise
+    except Exception:  # count the loss, then let serve() log it and keep the writer loop alive
+        count_drop(executor, PipelineCounter.EXECUTION_WRITE_DRAIN_FAILED, unhandled)
+        raise
 
     if deferred:
         await wait_out_backoff(executor, deferred)
@@ -185,7 +200,7 @@ async def wait_out_backoff(executor: "CommandExecutor", deferred: list[Retryable
     ``flush_queue()``.
     """
     delay = max(min(b.not_before for b in deferred) - time.monotonic(), 0.0)
-    get_fut = asyncio.create_task(executor._write_queue.get())
+    get_fut = asyncio.create_task(executor.execution_queue.get())
     shutdown_fut = asyncio.create_task(executor.shutdown_event.wait())
     try:
         await asyncio.wait([get_fut, shutdown_fut], timeout=delay, return_when=asyncio.FIRST_COMPLETED)
@@ -197,15 +212,15 @@ async def wait_out_backoff(executor: "CommandExecutor", deferred: list[Retryable
         woken_by = [get_fut.result()] if not get_fut.cancelled() and get_fut.exception() is None else []
         for item in [*woken_by, *deferred]:
             try:
-                executor._write_queue.put_nowait(item)
+                executor.execution_queue.put_nowait(item)
             except asyncio.QueueFull:
                 drop_count = len(item.records) if isinstance(item, RetryableBatch) else 1
-                executor._dropped_overflow += drop_count
+                total = count_drop(executor, PipelineCounter.EXECUTION_WRITE_QUEUE_OVERFLOW, drop_count)
                 executor.logger.error(
                     "Write queue full while re-enqueueing after a retry backoff wait "
                     "— dropping %d records (total overflow: %d)",
                     drop_count,
-                    executor._dropped_overflow,
+                    total,
                 )
 
 
@@ -216,14 +231,14 @@ async def flush_queue(executor: "CommandExecutor") -> None:
     Unlike drain_and_persist, there is no size limit.
 
     Wraps persist_batch in try/except — DB may already be closed at shutdown. Passes
-    ``shutdown=True`` through to ``persist_batch()`` so a retryable failure drops into
-    ``_dropped_shutdown`` instead of being re-enqueued; see ``retry_or_drop()``.
+    ``shutdown=True`` through to ``persist_batch()`` so a retryable failure is dropped as a
+    shutdown loss instead of being re-enqueued; see ``retry_or_drop()``.
     """
     records: list[ExecutionRecord] = []
 
     while True:
         try:
-            item = executor._write_queue.get_nowait()
+            item = executor.execution_queue.get_nowait()
         except asyncio.QueueEmpty:
             break
 
@@ -248,11 +263,11 @@ async def flush_queue(executor: "CommandExecutor") -> None:
         raise
     except Exception:  # broad: best-effort shutdown flush must not abort shutdown; count the drop and return
         drop_count = len(records)
-        executor._dropped_shutdown += drop_count
+        total = count_drop(executor, PipelineCounter.EXECUTION_WRITE_SHUTDOWN, drop_count)
         executor.logger.error(
             "flush_queue: failed to persist %d records during shutdown — dropped (total shutdown: %d)",
             drop_count,
-            executor._dropped_shutdown,
+            total,
         )
 
 
@@ -291,6 +306,7 @@ async def persist_batch(
         # Session still not ready — drop records with None session_id
         no_session = [r for r in records if r.session_id is None]
         if no_session:
+            count_drop(executor, PipelineCounter.EXECUTION_WRITE_NO_SESSION, len(no_session))
             executor.logger.warning(
                 "Session not yet created at drain time — dropping %d record(s) with no session_id",
                 len(no_session),
@@ -316,6 +332,7 @@ async def persist_batch(
     except (sqlite3.DataError, sqlite3.ProgrammingError) as exc:
         # Non-retryable schema/data mismatch — this is a regression
         drop_count = len(records)
+        count_drop(executor, PipelineCounter.EXECUTION_WRITE_NON_RETRYABLE_ERROR, drop_count)
         executor.logger.error(
             "REGRESSION: Non-retryable DB error (%s) — dropping %d record(s): %s",
             type(exc).__name__,
@@ -326,6 +343,7 @@ async def persist_batch(
     except Exception as exc:  # broad: last-resort guard so an unknown DB error can't escape into the writer loop
         # Unknown error — drop and log at ERROR
         drop_count = len(records)
+        count_drop(executor, PipelineCounter.EXECUTION_WRITE_NON_RETRYABLE_ERROR, drop_count)
         executor.logger.error(
             "Unexpected error persisting %d telemetry record(s) — dropping: %s",
             drop_count,
@@ -343,12 +361,12 @@ async def retry_or_drop(
 ) -> None:
     """Re-enqueue a batch whose write did not commit as a ``RetryableBatch``, or drop it.
 
-    Drops (and counts in ``_dropped_exhausted``) when the batch has used up ``_MAX_RETRY_COUNT``
-    retries or the executor's own write queue has no room for it.
+    Drops the batch when it has used up ``_MAX_RETRY_COUNT`` retries (counted as exhausted) or the
+    executor's own write queue has no room for it (counted as overflow).
 
-    ``shutdown=True`` skips the retry entirely and drops into ``_dropped_shutdown`` instead:
+    ``shutdown=True`` skips the retry entirely and drops it as a shutdown loss instead:
     this call is on ``flush_queue()``'s one-shot shutdown drain, which runs exactly once and
-    never reads ``_write_queue`` again afterward, so a re-enqueued batch would sit there
+    never reads ``execution_queue`` again afterward, so a re-enqueued batch would sit there
     forever — silently lost, and never counted.
 
     Args:
@@ -360,22 +378,22 @@ async def retry_or_drop(
     """
     drop_count = len(records)
     if shutdown:
-        executor._dropped_shutdown += drop_count
+        total = count_drop(executor, PipelineCounter.EXECUTION_WRITE_SHUTDOWN, drop_count)
         executor.logger.error(
             "%s persisting batch during shutdown flush — dropping %d record(s) (total shutdown: %d): %s",
             type(exc).__name__,
             drop_count,
-            executor._dropped_shutdown,
+            total,
             exc,
         )
         return
     if retry_count >= _MAX_RETRY_COUNT:
-        executor._dropped_exhausted += drop_count
+        total = count_drop(executor, PipelineCounter.EXECUTION_WRITE_RETRIES_EXHAUSTED, drop_count)
         executor.logger.error(
-            "Max retries (%d) exceeded for %d record(s) — dropping (total exhausted: %d): %s",
+            "Max retries (%d) exceeded for %d record(s) — dropping (total retries exhausted: %d): %s",
             _MAX_RETRY_COUNT,
             drop_count,
-            executor._dropped_exhausted,
+            total,
             exc,
         )
         return
@@ -388,7 +406,7 @@ async def retry_or_drop(
     )
     try:
         await asyncio.sleep(0)  # yield event loop before retry to avoid starving fresh records
-        executor._write_queue.put_nowait(
+        executor.execution_queue.put_nowait(
             RetryableBatch(
                 records=list(records),
                 retry_count=retry_count + 1,
@@ -396,11 +414,11 @@ async def retry_or_drop(
             )
         )
     except asyncio.QueueFull:
-        executor._dropped_exhausted += drop_count
+        total = count_drop(executor, PipelineCounter.EXECUTION_WRITE_QUEUE_OVERFLOW, drop_count)
         executor.logger.error(
-            "Write queue full while re-enqueueing retry batch — dropping %d records (total exhausted: %d)",
+            "Write queue full while re-enqueueing retry batch — dropping %d records (total overflow: %d)",
             drop_count,
-            executor._dropped_exhausted,
+            total,
         )
 
 
@@ -415,7 +433,7 @@ async def handle_fk_violation(
 
     Uses a single database_service.submit() call (one queue slot, one
     transaction) to process all records row-by-row, dropping each record that
-    still fails (see ``TelemetryRepository.persist_execution_batch_with_fk_fallback``).
+    still fails (see ``DatabaseRepository.persist_execution_batch_with_fk_fallback``).
 
     A queue-wait ``TimeoutError`` from ``submit()`` means the fallback write never ran, so the
     batch is retried through ``retry_or_drop()`` like any other retryable failure; its retry
@@ -432,20 +450,17 @@ async def handle_fk_violation(
         dropped = await executor.hassette.database_service.submit(
             executor.repository.persist_execution_batch_with_fk_fallback(records, executor.registration_ids)
         )
-        if dropped:
-            # Each drop was already logged or counted per record by the fallback.
-            executor._dropped_exhausted += len(dropped)
         dropped_ids = {id(r) for r in dropped}
         await emit_completion_events(executor, [r for r in records if id(r) not in dropped_ids])
     except TimeoutError as exc:
         await retry_or_drop(executor, records, retry_count, exc, shutdown=shutdown)
     except Exception as exc:  # broad: the row-by-row fallback is the last resort; count the drop rather than raise
         drop_count = len(records)
-        executor._dropped_exhausted += drop_count
+        total = count_drop(executor, PipelineCounter.EXECUTION_WRITE_NON_RETRYABLE_ERROR, drop_count)
         executor.logger.error(
-            "FK violation fallback failed entirely — dropping %d record(s) (total exhausted: %d): %s",
+            "FK violation fallback failed entirely — dropping %d record(s) (total non-retryable: %d): %s",
             drop_count,
-            executor._dropped_exhausted,
+            total,
             exc,
         )
 
@@ -473,7 +488,7 @@ async def emit_completion_events(
         # log once per drain tick.
         unowned = sum(1 for r in app_records if not r.app_key)
         if unowned:
-            if executor.unowned_warn_pacer.allow(_UNOWNED_WARN_RATE_LIMIT_SECS, now=executor._clock()):
+            if executor.unowned_warn_pacer.allow(UNOWNED_WARN_RATE_LIMIT_SECONDS, now=executor.clock()):
                 executor.logger.warning(
                     "Emitting %d app-tier completion event(s) with empty app_key — telemetry will be unattributed",
                     unowned,
@@ -496,9 +511,15 @@ async def emit_completion_events(
 
 def count_flush_timeout_drops(executor: "CommandExecutor", count: int) -> None:
     """Count ``count`` records the shutdown flush ran out of time to persist as shutdown drops, and log them."""
-    executor._dropped_shutdown += count
+    total = count_drop(executor, PipelineCounter.EXECUTION_WRITE_SHUTDOWN, count)
     executor.logger.error(
         "Shutdown flush ran out of time: %d records left unpersisted (total shutdown drops: %d)",
         count,
-        executor._dropped_shutdown,
+        total,
     )
+
+
+def count_drop(executor: "CommandExecutor", counter: PipelineCounter, n: int = 1) -> int:
+    """Add ``n`` dropped or skipped records to ``counter`` and return its new total, for the log line."""
+    executor.hassette.pipeline_counters.increment(counter, n)
+    return executor.hassette.pipeline_counters.get(counter)

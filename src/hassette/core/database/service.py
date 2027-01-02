@@ -11,23 +11,34 @@ from typing import Any, ClassVar
 import aiosqlite
 from hassette_wire import LogLevel
 
-from hassette.config.models import SHUTDOWN_DRAIN_TIMEOUT_SECONDS, DatabaseConfig
+from hassette.config.database_models import DatabaseConfig
+from hassette.config.models import SHUTDOWN_DRAIN_TIMEOUT_SECONDS
 from hassette.core.database.failsafe import DatabaseSizeFailsafeMixin
-from hassette.core.database.migration_runner import collect_migrations, read_user_version, run_migrations
+from hassette.core.database.migration_runner import (
+    MigrationError,
+    collect_migrations,
+    read_user_version,
+    run_migrations,
+)
+from hassette.core.database.queries.insert_params import build_insert_sql
 from hassette.core.database.retention import DatabaseRetentionMixin
-from hassette.core.database.sql import SQL_BEGIN, safe_rollback
-from hassette.core.database.telemetry.helpers import STORAGE_ERRORS
+from hassette.core.database.sql import STORAGE_ERRORS, safe_rollback, write_transaction
 from hassette.core.database.write_queue import WriteQueue
-from hassette.exceptions import SchemaVersionError, WriteQueueUnavailableError
+from hassette.exceptions import WriteQueueUnavailableError
+from hassette.pipeline_counters import PipelineCounter
 from hassette.resources.lifecycle import mark_not_ready, mark_ready
 from hassette.resources.service import Service
 from hassette.resources.shutdown_deadline import clamp_to_shutdown_deadline
 from hassette.utils.aiosqlite_utils import (
     SQLITE_BUSY_TIMEOUT_MS,
+    SQLITE_BUSY_TIMEOUT_SECONDS,
     close_connection_pair,
     connect_daemon,
     delete_db_files,
     execute_pragma_waiting,
+    is_corruption,
+    move_db_files,
+    read_only_uri,
     stop_connection_sync,
 )
 
@@ -54,9 +65,11 @@ LOG_RECORD_COLUMNS = (
     "level",
     "logger_name",
     "func_name",
+    "file_name",
     "lineno",
     "message",
     "exc_info",
+    "stack",
     "app_key",
     "instance_name",
     "execution_id",
@@ -65,10 +78,10 @@ LOG_RECORD_COLUMNS = (
 """log_records table columns (excluding the autoincrement id). Public so `scripts/seed_db.py`
 can import the single source of truth instead of hand-keeping a duplicate tuple."""
 
-_LOG_INSERT_SQL = (
-    f"INSERT INTO log_records ({', '.join(LOG_RECORD_COLUMNS)}) "
-    f"VALUES ({', '.join(':' + c for c in LOG_RECORD_COLUMNS)})"
-)
+SET_ASIDE_SUFFIX = ".set-aside"
+"""Added to the database's file name for the one copy kept of a file that couldn't be used."""
+
+_LOG_INSERT_SQL = build_insert_sql("log_records", LOG_RECORD_COLUMNS)
 
 
 class DatabaseService(DatabaseRetentionMixin, DatabaseSizeFailsafeMixin, Service):
@@ -87,7 +100,7 @@ class DatabaseService(DatabaseRetentionMixin, DatabaseSizeFailsafeMixin, Service
     """The aiosqlite write connection, set during on_initialize."""
 
     _read_db: aiosqlite.Connection | None
-    """Dedicated read-only connection for TelemetryQueryService. Opened on a separate
+    """Dedicated read-only connection for DatabaseQueryService. Opened on a separate
     WAL snapshot so reads never block the write worker."""
 
     CONN_ATTRS = ("_read_db", "_db")
@@ -159,7 +172,9 @@ class DatabaseService(DatabaseRetentionMixin, DatabaseSizeFailsafeMixin, Service
     def read_db(self) -> aiosqlite.Connection:
         """Return the dedicated read-only database connection.
 
-        Uses a separate WAL snapshot so reads never block the write worker.
+        Uses a separate WAL snapshot so reads never block the write worker. Once pages are being served, read
+        through ``DatabaseQueryService.execute()``: a read there that gives up interrupts whatever this connection
+        is running.
 
         Raises:
             RuntimeError: If the read connection is not initialized.
@@ -167,6 +182,25 @@ class DatabaseService(DatabaseRetentionMixin, DatabaseSizeFailsafeMixin, Service
         if self._read_db is None:
             raise RuntimeError("Read database connection is not initialized")
         return self._read_db
+
+    async def check_readable(self) -> None:
+        """Read a row of history from the file, on a connection opened for the purpose.
+
+        ``read_db`` can't answer this: it may be busy with a long query, and it can answer from pages it already
+        holds after the file itself has gone bad.
+
+        Raises:
+            sqlite3.Error: The file is missing, unreadable or not a database.
+        """
+        conn = await connect_daemon(read_only_uri(self._db_path), uri=True, timeout=SQLITE_BUSY_TIMEOUT_SECONDS)
+        try:
+            async with conn.execute("SELECT 1 FROM executions LIMIT 1") as cursor:
+                await cursor.fetchone()
+        except BaseException:
+            # Unlike close(), doesn't wait for a read that may be stuck.
+            conn.stop()
+            raise
+        await conn.close()
 
     async def submit(self, coro: Coroutine[Any, Any, Any]) -> Any:
         """Run ``coro`` as one write to ``hassette.db`` and return its result; see ``WriteQueue.submit()``.
@@ -207,7 +241,7 @@ class DatabaseService(DatabaseRetentionMixin, DatabaseSizeFailsafeMixin, Service
         return self.enqueue(make_coro())
 
     async def on_initialize(self) -> None:
-        """Set up the database: check schema version, run migrations and open connection."""
+        """Open the database and start the write queue. A damaged file is set aside, and the open is tried once more."""
         self._consecutive_heartbeat_failures = 0
         self._progress_at_last_heartbeat = None
         self._consecutive_size_triggers = 0
@@ -220,6 +254,20 @@ class DatabaseService(DatabaseRetentionMixin, DatabaseSizeFailsafeMixin, Service
         self._db_path = self.resolve_db_path()
         self._db_path.parent.mkdir(parents=True, exist_ok=True)
 
+        try:
+            await self.open_database()
+        except (sqlite3.Error, MigrationError) as exc:
+            error = exc.__cause__ if isinstance(exc, MigrationError) else exc
+            if not isinstance(error, sqlite3.Error) or not is_corruption(error):
+                raise
+            await self.close_connections()
+            await self.set_database_aside(self._db_path, f"is damaged ({error})")
+            await self.open_database()
+
+        self.write_queue.start(self.hassette.config.database.write_queue_max)
+
+    async def open_database(self) -> None:
+        """Bring the file to the current schema, open both connections on it, and run the startup cleanup."""
         await self.handle_schema_version(self._db_path)
 
         self.logger.debug("Running database migrations for %s", self._db_path)
@@ -238,13 +286,19 @@ class DatabaseService(DatabaseRetentionMixin, DatabaseSizeFailsafeMixin, Service
         # This ensures read queries never block the write worker.
         self._read_db = await connect_daemon(self._db_path, isolation_level=None)
         self._read_db.row_factory = aiosqlite.Row
-        await self._read_db.execute("PRAGMA query_only = ON")
-        await self._read_db.execute(f"PRAGMA busy_timeout = {SQLITE_BUSY_TIMEOUT_MS}")
+        for pragma in ("query_only = ON", f"busy_timeout = {SQLITE_BUSY_TIMEOUT_MS}"):
+            # Closed because a statement left open keeps SQLite's interrupt in force: once one read was
+            # interrupted, every later one would fail too.
+            cursor = await self._read_db.execute(f"PRAGMA {pragma}")
+            await cursor.close()
 
         await self.set_pragmas()
+        # Reads the schema and the start of an executions index, so damage there raises now. Damage anywhere else
+        # surfaces on the read or write that reaches it; the startup cleanup below logs it and goes on.
+        probe = await self._db.execute("SELECT 1 FROM executions LIMIT 1")
+        await probe.fetchone()
+        await probe.close()
         await self.catch_up_cleanup_at_startup()
-
-        self.write_queue.start(self.hassette.config.database.write_queue_max)
 
     def _force_terminal(self) -> None:
         """Also cancel the untracked database write worker, drain its queue, and close connections.
@@ -282,7 +336,7 @@ class DatabaseService(DatabaseRetentionMixin, DatabaseSizeFailsafeMixin, Service
         mark_ready(self, reason="Database service started")
 
         # Each task remembers its last attempt, and every pass derives the deadlines from it and the current
-        # config. Every wake goes back to the top, so a config reload in either direction and a shutdown
+        # config. Every wake goes back to the top, so a changed interval in either direction and a shutdown
         # request are all handled by that one derivation. Sleeping until the earliest deadline lets a
         # maintenance interval shorter than the heartbeat interval run on its own cadence.
         start = time.monotonic()
@@ -315,11 +369,11 @@ class DatabaseService(DatabaseRetentionMixin, DatabaseSizeFailsafeMixin, Service
                     raise RuntimeError(f"Heartbeat failed {self._consecutive_heartbeat_failures} consecutive times")
 
             if time.monotonic() >= next_retention:
-                enqueued = await self.run_retention_cleanup()
+                enqueued = await self.enqueue_retention_cleanup()
                 retention_attempt = CleanupAttempt(attempted_at=time.monotonic(), enqueued=enqueued)
 
             if time.monotonic() >= next_size_failsafe:
-                enqueued = await self.run_size_failsafe()
+                enqueued = await self.enqueue_size_failsafe()
                 size_failsafe_attempt = CleanupAttempt(attempted_at=time.monotonic(), enqueued=enqueued)
 
     async def on_shutdown(self) -> None:
@@ -373,23 +427,17 @@ class DatabaseService(DatabaseRetentionMixin, DatabaseSizeFailsafeMixin, Service
         return read_user_version(db_path)
 
     async def handle_schema_version(self, db_path: Path) -> None:
-        """Check schema version and handle mismatches.
+        """Make way for migrations when the file on disk can't be migrated.
 
-        If the DB file does not exist yet, does nothing (migrations will create it).
-        If the DB version matches the expected head, does nothing.
-        If the DB version is behind head (0 < current < head), does nothing —
-        run_migrations() will apply pending migrations incrementally, preserving data.
-        If the DB version is 0 on an existing file (pre-PRAGMA-era or fresh DB with
-        no migrations applied), deletes the file so migrations recreate it cleanly.
-        If the DB version is *ahead* of head (newer DB on older binary), logs an ERROR
-        and raises SchemaVersionError — auto-delete is refused in this case.
+        A file from a newer Hassette is set aside, and one with no schema version is deleted. The migrations then
+        create a fresh one. Any other file, or none, is left for the migrations.
 
         Args:
             db_path: Path to the SQLite database file.
 
         Raises:
-            SchemaVersionError: When the DB version is ahead of the expected head version.
-            RuntimeError: When the DB file cannot be deleted due to permissions.
+            RuntimeError: When the file can't be moved, or its permissions stop it from being deleted.
+            sqlite3.Error: When the version can't be read, as with a damaged file.
         """
         if not await asyncio.to_thread(db_path.exists):
             return
@@ -401,17 +449,12 @@ class DatabaseService(DatabaseRetentionMixin, DatabaseSizeFailsafeMixin, Service
             return
 
         if current_version > expected_head:
-            self.logger.error(
-                "Database schema version %d is ahead of the code's expected head %d. "
-                "This usually means a newer binary created this database. "
-                "Refusing to auto-delete — upgrade the binary or remove the database manually.",
-                current_version,
-                expected_head,
+            await self.set_database_aside(
+                db_path,
+                f"was written by a newer Hassette (schema version {current_version}; "
+                f"this version reads up to {expected_head})",
             )
-            raise SchemaVersionError(
-                f"Database schema version {current_version} is ahead of expected head "
-                f"{expected_head}. Cannot start safely."
-            )
+            return
 
         if current_version > 0:
             self.logger.info(
@@ -433,6 +476,28 @@ class DatabaseService(DatabaseRetentionMixin, DatabaseSizeFailsafeMixin, Service
                 f"Cannot delete stale database file {db_path}: {exc}. Please remove it manually and restart."
             ) from exc
 
+    async def set_database_aside(self, db_path: Path, reason: str) -> None:
+        """Move the database file out of the way, replacing the copy an earlier move left.
+
+        Only for this file: it holds only observed history, which starts over. The stores that hold owned state refuse a
+        damaged or newer file and leave it in place.
+
+        Raises:
+            RuntimeError: When the file can't be moved.
+        """
+        target = Path(f"{db_path}{SET_ASIDE_SUFFIX}")
+        # Logged first, because cancelling this method doesn't stop a move already running in its thread.
+        self.logger.warning(
+            "Database %s %s. Moving it to %s and starting a new one, so the run history begins again from now.",
+            db_path,
+            reason,
+            target,
+        )
+        try:
+            await asyncio.to_thread(move_db_files, db_path, target)
+        except OSError as exc:
+            raise RuntimeError(f"Database {db_path} {reason}, and can't be moved to {target}: {exc}") from exc
+
     def run_migrations(self) -> None:
         """Run PRAGMA user_version migrations to the latest version (synchronous, called via to_thread).
 
@@ -452,7 +517,7 @@ class DatabaseService(DatabaseRetentionMixin, DatabaseSizeFailsafeMixin, Service
         budget = self.hassette.config.lifecycle.startup_timeout_seconds * _STARTUP_CLEANUP_BUDGET_FRACTION
         try:
             async with asyncio.timeout(budget):
-                await self._check_size_failsafe()
+                await self._do_run_size_failsafe()
                 await self._do_run_retention_cleanup()
         except TimeoutError:
             # Cancelling the await doesn't stop a statement already running on aiosqlite's worker
@@ -467,9 +532,6 @@ class DatabaseService(DatabaseRetentionMixin, DatabaseSizeFailsafeMixin, Service
                 budget,
             )
         except STORAGE_ERRORS:
-            # A failure can leave a retention batch between its BEGIN and commit; roll back so the
-            # write worker doesn't inherit an open transaction. Earlier batches stay committed.
-            await safe_rollback(self.db, self, "startup cleanup catch-up")
             self.logger.exception("Startup cleanup catch-up failed; continuing without cleanup")
 
     async def set_pragmas(self) -> None:
@@ -512,9 +574,7 @@ class DatabaseService(DatabaseRetentionMixin, DatabaseSizeFailsafeMixin, Service
             return
         if not self.write_queue.is_open:
             return
-        try:
-            _ = self.hassette.session_id
-        except RuntimeError:
+        if self.hassette.try_session_id() is None:
             return
         progress_baseline = self._progress_at_last_heartbeat
         if progress_baseline is None:
@@ -526,7 +586,7 @@ class DatabaseService(DatabaseRetentionMixin, DatabaseSizeFailsafeMixin, Service
             self.record_heartbeat_failure(
                 "Heartbeat write timed out — write queue backed up or worker wedged", exc, progress_baseline
             )
-        except (sqlite3.Error, OSError, ValueError, WriteQueueUnavailableError) as exc:
+        except (*STORAGE_ERRORS, WriteQueueUnavailableError) as exc:
             self.record_heartbeat_failure("Failed to update heartbeat", exc, progress_baseline)
         else:
             if self._consecutive_heartbeat_failures > 0:
@@ -583,13 +643,11 @@ class DatabaseService(DatabaseRetentionMixin, DatabaseSizeFailsafeMixin, Service
         """
         if not records:
             return
-        db = self.db
         try:
-            await db.execute(SQL_BEGIN)
-            await db.executemany(_LOG_INSERT_SQL, records)
-            await db.commit()
-        except Exception:  # broad on purpose: rolls back, then re-raises whatever failed
-            await safe_rollback(db, self, "log record insert")
+            async with write_transaction(self.db, self, "log record insert"):
+                await self.db.executemany(_LOG_INSERT_SQL, records)
+        except Exception:  # broad on purpose: counts, then re-raises whatever failed
+            self.hassette.pipeline_counters.increment(PipelineCounter.LOG_DB_WRITE_FAILED, len(records))
             raise
 
 

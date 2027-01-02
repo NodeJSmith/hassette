@@ -1,7 +1,7 @@
 """CI: write golden response fixtures from HEAD's web API, for ``tools/check_client_compat.py``.
 
 Each seed scenario (``scripts/seed_db.py``) is served by HEAD's real FastAPI app over a stub
-``Hassette``: telemetry comes from the seeded database through a real ``TelemetryQueryService``, and
+``Hassette``: telemetry comes from the seeded database through a real ``DatabaseQueryService``, and
 live state (apps, scheduler, config) from the e2e mock fixtures. ``tools/client_compat_live_state.py``
 adds what neither has (more app states, a logged failed execution, blocking stacks). The requests are in
 ``tools/client_compat_requests.py``; what they must cover is in ``tools/client_compat_coverage.py``, and
@@ -36,9 +36,10 @@ import sys
 import tempfile
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
+from functools import partial
 from pathlib import Path
 from typing import Any
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, create_autospec
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 SCRIPTS_DIR = REPO_ROOT / "scripts"
@@ -53,6 +54,7 @@ import httpx2  # noqa: E402
 from check_wire_compat import extract_tagged_openapi, list_release_tags  # noqa: E402
 from client_compat_coverage import EXCLUDED, Answered, coverage_report  # noqa: E402
 from client_compat_live_state import (  # noqa: E402
+    break_config,
     break_runtime_overlay,
     fail_activity_buckets,
     hold_bootstrap,
@@ -60,17 +62,19 @@ from client_compat_live_state import (  # noqa: E402
     read_seed_ids,
     seed_live_state,
     wire_app_outcomes,
+    wire_config_state,
 )
 from client_compat_release import PYPI_CLIENT_URL, choose_release, published_client_versions  # noqa: E402
 from client_compat_requests import (  # noqa: E402
     APP_GRID_DEGRADED_REQUEST,
     AUTH_TOKEN,
     BOOTSTRAP_NOT_RELEASED_REQUEST,
+    DATABASE_UNAVAILABLE_REQUEST,
     HEALTH_READY_UNAVAILABLE_REQUEST,
     INTERNAL_ERROR_REQUEST,
     PROBLEM_REQUESTS,
+    RELOAD_CONFIG_INVALID_REQUEST,
     TELEMETRY_STATUS_UNAVAILABLE_REQUEST,
-    TELEMETRY_UNAVAILABLE_REQUEST,
     FixtureRequest,
     success_requests,
 )
@@ -81,8 +85,10 @@ from packaging.version import Version  # noqa: E402
 from seed_db import generate_scenario  # noqa: E402
 from seed_scenarios import SCENARIOS  # noqa: E402
 
-from hassette.core.database.telemetry.query_service import TelemetryQueryService  # noqa: E402
+from hassette.core.database.queries.query_service import DatabaseQueryService  # noqa: E402
 from hassette.web.app import create_fastapi_app  # noqa: E402
+from hassette.web.auth.service import WebAuth  # noqa: E402
+from hassette.web.auth.store import AuthStore, Credential  # noqa: E402
 from hassette.web.errors import CODE_STATUS, PROBLEM_MEDIA_TYPE  # noqa: E402
 from hassette.web.middleware import API_PREFIX  # noqa: E402
 from tests.e2e.mock_fixtures import (  # noqa: E402
@@ -174,6 +180,7 @@ class StubVariant:
 
 
 STUB_VARIANTS = (
+    StubVariant(break_config, (RELOAD_CONFIG_INVALID_REQUEST,)),
     StubVariant(hold_bootstrap, (HEALTH_READY_UNAVAILABLE_REQUEST, BOOTSTRAP_NOT_RELEASED_REQUEST)),
     StubVariant(fail_activity_buckets, (APP_GRID_DEGRADED_REQUEST,)),
     StubVariant(break_runtime_overlay, (INTERNAL_ERROR_REQUEST,), raise_app_exceptions=False),
@@ -261,13 +268,24 @@ def build_app(read_db: aiosqlite.Connection, tweak: StubTweak | None = None) -> 
     wire_app_outcomes(hassette, manifests)
     # Replaces the stub's whole config, so auth is switched on here rather than on the stub.
     wire_config(hassette, auth_enabled=True)
+    wire_config_state(hassette)
     wire_scheduler_trigger(hassette, {MANUAL_JOB_ID: "send_notification"})
     hassette.database_service.read_db = read_db
+    # The real one opens the database file. Reading read_db instead means closing it fails the health check too.
+    hassette.database_service.check_readable = partial(read_db.execute, "SELECT 1")
     hassette.config.database.read_timeout_seconds = READ_TIMEOUT_SECONDS
-    hassette.telemetry_query_service = TelemetryQueryService(hassette)
+    hassette.database_query_service = DatabaseQueryService(hassette)
     if tweak is not None:
         tweak(hassette)
-    return create_fastapi_app(hassette, auth_token=AUTH_TOKEN)
+    return create_fastapi_app(hassette, auth=stub_auth())
+
+
+def stub_auth() -> WebAuth:
+    """A ``WebAuth`` that accepts ``AUTH_TOKEN`` with no account database behind it."""
+    store = create_autospec(AuthStore, instance=True)
+    store.find_token.side_effect = lambda token: Credential("token", 1) if token == AUTH_TOKEN else None
+    store.save_last_used.return_value = False
+    return WebAuth(store)
 
 
 def check_response(scenario: str, request: FixtureRequest, response: Response) -> None:
@@ -341,7 +359,7 @@ async def serve_scenario(
 async def serve_failure_paths(client: AsyncClient, read_db: aiosqlite.Connection) -> list[Exchange]:
     """Send the failure-path requests, in the only order that works.
 
-    The problem requests and the stub variants need ``read_db`` open; the telemetry-unavailable requests need
+    The problem requests and the stub variants need ``read_db`` open; the database-unavailable requests need
     it closed, so closing it is the last phase.
     """
     exchanges = await send_all(client, PROBLEM_REQUESTS)
@@ -362,9 +380,9 @@ async def serve_stub_variants(read_db: aiosqlite.Connection) -> list[Exchange]:
 
 
 async def serve_with_telemetry_closed(client: AsyncClient, read_db: aiosqlite.Connection) -> list[Exchange]:
-    """Close ``read_db``, which is what makes telemetry unavailable, then send the requests that need that."""
+    """Close ``read_db``, which is what makes the database unavailable, then send the requests that need that."""
     await read_db.close()
-    return await send_all(client, (TELEMETRY_UNAVAILABLE_REQUEST, TELEMETRY_STATUS_UNAVAILABLE_REQUEST))
+    return await send_all(client, (DATABASE_UNAVAILABLE_REQUEST, TELEMETRY_STATUS_UNAVAILABLE_REQUEST))
 
 
 def type_for(request: FixtureRequest, release_types: Mapping[tuple[str, str], TypeSpec]) -> TypeSpec | None:

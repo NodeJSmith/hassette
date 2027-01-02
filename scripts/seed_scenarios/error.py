@@ -1,5 +1,6 @@
 """The ``error`` scenario: 5 apps failing hard, with crashed sessions and error logs."""
 
+from hassette.pipeline_counters import PipelineCounter
 from seed_scenarios.base import (
     APP_TIME_SPACING_SECONDS,
     STATE_CHANGED_TOPIC,
@@ -125,6 +126,8 @@ def scenario_error(ctx: SeedContext) -> None:
             level="CRITICAL",
             logger_name=f"hassette.apps.{app_key}",
             message=f"{class_name} session crashed",
+            file_name=f"{app_key}.py",
+            lineno=87,
             app_key=app_key,
             instance_name=make_instance_name(class_name, 0),
             author="app",
@@ -138,4 +141,11 @@ def scenario_error(ctx: SeedContext) -> None:
             class_name=class_name,
             detected_ts=ts(base + 50.0),
             stall_duration_ms=3000.0,
+        )
+        ctx.add_counter_slice(
+            session_id=session_id,
+            counter=PipelineCounter.ERROR_HANDLER_HANDLER_RAISED,
+            count=1,
+            first_ts=ts(base + 55.0),
+            last_ts=ts(base + 55.0),
         )

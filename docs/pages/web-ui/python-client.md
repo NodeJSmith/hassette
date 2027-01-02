@@ -7,7 +7,7 @@ The response models come from `hassette-wire`, the package that defines every re
 ## Before you start
 
 - A running Hassette server. Its web API listens on port `8126` unless `web_api.port` says otherwise.
-- A web API token, unless the server trusts your machine as a proxy. [Web API token](../cli/configuration.md#web-api-token) covers where to find it.
+- An API token, unless the server trusts your machine as a proxy. [API Tokens](sign-in.md#api-tokens) shows how to create one.
 - Python 3.12 or newer. The client is async: you call its methods with `await`, inside a function that `asyncio.run()` starts.
 
 ```bash
@@ -37,12 +37,12 @@ Most examples further down are fragments: they run inside `main()` and use its `
 `HassetteClient(session, base_url, *, token=None, request_timeout=10.0)` takes:
 
 - `base_url`: the server's root URL. A path prefix is kept, so `https://example.com/hassette` works behind a reverse proxy that serves Hassette under a sub-path. Leave out any `user:password@`: `aiohttp` turns it into Basic authentication, and combined with a token every request raises `ValueError`.
-- `token`: the web API token. With `None` (the default), requests carry no `Authorization` header. A server that lists your machine in `web_api.trusted_proxies` admits those requests anyway (see [Enabling and accessing the web UI](index.md#enabling-and-accessing)). Any string is sent as given, including an empty one (such as from an unset environment variable), which the server rejects with a 401 instead of falling back to that trust.
-- `request_timeout`: seconds allowed for each request, including reading the whole response. It must be a positive, finite number.
+- `token`: an [API token](sign-in.md#api-tokens). With `None` (the default), requests carry no `Authorization` header. A server that lists your machine in `web_api.trusted_proxies` admits those requests anyway (see [Trusted Proxies](sign-in.md#trusted-proxies)). Any string is sent as given, including an empty one (such as from an unset environment variable), which the server rejects with a 401 instead of falling back to that trust.
+- `request_timeout`: seconds allowed for each request, including reading the whole response. It must be a positive, finite number. `reload_all()` and `reload_changed()` wait at least five minutes by default, though they still give up on connecting after `request_timeout`.
 
 `token` and `request_timeout` are keyword-only.
 
-`action()` waits for the action to finish, and a reload or start includes the app's `on_initialize()`. It first waits for the actions or automatic reload already running, and for earlier actions on the same app. Actions queued together, on any app, finish together. For an app that takes longer than 10 seconds to start, create a second client with a longer `request_timeout` on the same session. A client holds no state of its own, so a second one costs nothing, and your other calls keep the short timeout that notices quickly when the server is down:
+`action()` waits for the action to finish, and a reload or start includes the app's `on_initialize()`. It first waits for the actions or automatic reload already running, and for earlier actions on the same app. Actions queued together, on any app, finish together. For an app that takes longer than 10 seconds to start, pass that call a longer `timeout`. Your other calls keep the short one, which notices quickly when the server is down:
 
 ```python
 --8<-- "pages/web-ui/snippets/python_client_timeout.py:slow"
@@ -52,7 +52,7 @@ The client's HTTP requests never follow redirects. Hassette's API doesn't redire
 
 ## Methods
 
-Each API route has one method. Each returns a `hassette-wire` model, or a list of them.
+Each API route meant for programs has a method. [Routes without a method](#routes-without-a-method) lists the rest. Each method returns a `hassette-wire` model, or a list of them. `get_execution()` returns `None` when no execution has that ID.
 
 | Method | Route |
 |---|---|
@@ -61,7 +61,9 @@ Each API route has one method. Each returns a `hassette-wire` model, or a list o
 | `get_ready()` | `GET /api/health/ready` |
 | `get_apps()` | `GET /api/apps` |
 | `get_app(app_key)` | `GET /api/apps/{app_key}` |
-| `action(app_key, action, *, instance=None)` | `POST /api/apps/{app_key}/{action}` or `POST /api/apps/{app_key}/instances/{instance}/{action}` |
+| `action(app_key, action, *, instance=None, timeout=None)` | `POST /api/apps/{app_key}/{action}` or `POST /api/apps/{app_key}/instances/{instance}/{action}` |
+| `reload_changed(*, timeout=None)` | `POST /api/apps/reload` with `{"changed_only": true}` |
+| `reload_all(*, timeout=None)` | `POST /api/apps/reload` |
 | `set_debug_capture(app_key, enabled, *, instance=None)` | `PUT /api/apps/{app_key}/debug` or `PUT /api/apps/{app_key}/instances/{instance}/debug` |
 | `press_button(app_key, instance, key)` | `POST /api/apps/{app_key}/instances/{instance}/buttons/{key}/press` |
 | `set_switch(app_key, instance, key, on)` | `POST /api/apps/{app_key}/instances/{instance}/switches/{key}/turn_on` or `.../turn_off` |
@@ -73,6 +75,7 @@ Each API route has one method. Each returns a `hassette-wire` model, or a list o
 | `get_app_activity(app_key)` | `GET /api/telemetry/app/{app_key}/activity` |
 | `get_app_jobs(app_key)` | `GET /api/telemetry/app/{app_key}/jobs` |
 | `get_app_blocking_findings(app_key)` | `GET /api/telemetry/app/{app_key}/blocking` |
+| `get_timeline()` | `GET /api/timeline` |
 | `get_blocking_findings()` | `GET /api/telemetry/blocking/findings` |
 | `get_unattributed_blocking()` | `GET /api/telemetry/blocking/unattributed` |
 | `get_executions()` | `GET /api/telemetry/executions` |
@@ -81,15 +84,20 @@ Each API route has one method. Each returns a `hassette-wire` model, or a list o
 | `get_job_executions(job_id)` | `GET /api/telemetry/job/{job_id}/executions` |
 | `get_execution(execution_id)` | `GET /api/telemetry/execution/{execution_id}` |
 | `get_telemetry_status()` | `GET /api/telemetry/status` |
+| `get_counter_history()` | `GET /api/diagnostics/counters` |
 | `get_listeners()` | `GET /api/bus/listeners` |
 | `get_jobs()` | `GET /api/scheduler/jobs` |
 | `trigger_job(job_id)` | `POST /api/scheduler/jobs/{job_id}/trigger` |
 | `get_recent_logs()` | `GET /api/logs/recent` |
 | `get_execution_detail(execution_id)` | `GET /api/executions/{execution_id}` |
+| `get_target_calls()` | `GET /api/calls` |
+| `get_called_targets()` | `GET /api/calls/targets` |
 | `set_log_level(logger, level)` | `PUT /api/logs/level` |
 | `get_config()` | `GET /api/config` |
 
 `app_key` is the app's key from `hassette.toml`. `action` is `"start"`, `"stop"` or `"reload"`. An app configured with several instances acts on all of them unless you pass `instance=` with one instance's name.
+
+`reload_changed()` loads edited code and config and restarts only the apps those edits affect, as [Reload changed](manage-apps.md#reload-changed) does. `reload_all()` restarts every running or failed app, as [Reload all](manage-apps.md#reload-all) does. Both return normally even when some apps failed. Every app came back only if each entry in `apps` has the result `succeeded`. `apps` is empty when `reload_changed()` found nothing to do. Each call answers once every restart has finished, so both wait five minutes, or `request_timeout` if that's longer. Pass `timeout` to change that.
 
 `press_button()` and `set_switch()` send a command to a button or switch an app instance declares through `self.integration`, and return as soon as Hassette has published the command, not once the handler has run. Commands are accepted while the instance is running, and may be accepted briefly around its start and stop.
 
@@ -100,11 +108,37 @@ Each instance's declared entities, with their current state, are in `get_apps()`
 
 An entity's `available` is `False` only while its app has [marked it unavailable](../core-concepts/apps/integration-entities.md#unavailable-entities); its `value` is then `None` and its `attributes` empty. `True` doesn't mean the entity is usable: a stopped instance's entities keep the mark they last had, so check the instance's `status` too.
 
-`POST /api/auth/session` has no method. It trades a token for a browser session cookie, which a client sending its token on every request doesn't need.
-
-Filters such as `since`, `limit`, `instance_name` and `source_tier` are keyword-only and use the server's own parameter names. `since` is a Unix timestamp in seconds. A filter you leave as `None` isn't sent, so the server applies its own default. For `instance_name` that means every instance of the app, and a name no row carries answers empty rather than an error. For `get_recent_logs()` and `get_execution_detail()`, an unsent `author` leaves out Hassette's own lines below ERROR. On `get_recent_logs()` that holds even when `level` asks for `WARNING` or `INFO`. Pass `author="all"` to include them.
+Filters such as `since`, `limit`, `instance_name` and `source_tier` are keyword-only and use the server's own parameter names. `since` is a Unix timestamp in seconds. A filter you leave as `None` isn't sent, so the server applies its own default. For `instance_name` that means every instance of the app, and a name no row carries answers empty rather than an error. For `get_recent_logs()` and `get_execution_detail()`, an unsent `author` leaves out Hassette's own lines below WARNING. On `get_recent_logs()` that holds even when `level` asks for `INFO` or `DEBUG`. Pass `author="all"` to include them.
 
 A method returning a list fails as a whole when any one item doesn't match its model, so a schema change shows up as an error rather than as missing rows.
+
+### Routes without a method
+
+An API route with no client method exists only for the web UI, and may change whenever the web UI does. `hassette-wire` still exports the models for these routes, because it defines the whole API. A request or response model that only these routes use says so in its docstring, which also covers the models nested inside it.
+
+`GET /api/logs` and `GET /api/logs/counts` are on this list, so they aren't meant for other programs. `get_recent_logs()` is the supported way to read the log. It returns the newest matching lines, up to `limit`, and has no paging or totals. `since` and `until` narrow the range.
+
+| Route | What it's for | What a program uses instead |
+|---|---|---|
+| `GET /api/logs` | Paging through the log | `get_recent_logs()` |
+| `GET /api/logs/counts` | Filter counts on the Logs page | No total; `get_recent_logs()` returns the lines, up to `limit` |
+| `GET /api/timeline/counts` | Totals in the timeline's filter menus | No totals; `get_timeline()` returns the entries a page at a time, and `cursor` gets the next page |
+| `GET /api/executions/{execution_id}/repeats` | Stepping through a repeated failure | `get_timeline()` without `fold_failures`, which lists every failure |
+| `GET /api/telemetry/app/{app_key}/last-runs` | The last run of each handler and job | When each last ran, skipped runs included: `last_invoked_at` from `get_app_listeners()` and `last_executed_at` from `get_app_jobs()` |
+| `GET /api/diagnostics/history` | Restarts, lost connections, service failures and freezes in a time range | `get_timeline()` for everything but freezes. `get_blocking_findings()` and `get_unattributed_blocking()` summarize freezes, and may leave out one that happened once |
+| `GET /api/entities/names` | Showing entity names | `friendly_name` in Home Assistant's states |
+| `GET /api/entities/{entity_id}/history` | An entity's states around a moment | Home Assistant's own history API |
+| `GET /api/auth/status` | Whether to show the login or setup page | Nothing; an API token works either way |
+| `POST /api/auth/setup` | Creating the account | `hassette account create` on the server |
+| `POST /api/auth/session` | Logging a browser in | The client's `token`, sent on every request |
+| `DELETE /api/auth/session` | Logging a browser out | Nothing; the client has no session |
+| `GET /api/auth/account` | The Account page | Nothing; an API token can't manage the account |
+| `PUT /api/auth/account/password` | Changing the password | Nothing; an API token can't manage the account |
+| `GET /api/auth/tokens` | Listing API tokens | Nothing; an API token can't manage tokens |
+| `POST /api/auth/tokens` | Creating an API token | Nothing; an API token can't manage tokens |
+| `DELETE /api/auth/tokens/{token_id}` | Revoking an API token | Nothing; an API token can't manage tokens |
+| `DELETE /api/auth/tokens/current` | Revoking a login's token | `hassette logout`, for a token `hassette login` made |
+| `POST /api/auth/addon-token/replace` | Replacing the add-on's token | Nothing; an API token can't manage tokens |
 
 ## Handling errors
 
@@ -123,11 +157,11 @@ This table lists every failure. The last two rows are bugs in the calling code r
 |---|---|---|
 | `HassetteHTTPError` and its subclasses | An error status from Hassette or a proxy in front of it (table below) | Yes |
 | `HassetteConnectionError` | No response at all: connection refused or reset, a DNS or TLS failure, or a malformed `base_url` | Yes |
-| `HassetteTimeoutError` | No complete response within `request_timeout` | Yes |
+| `HassetteTimeoutError` | No complete response within `request_timeout`, or the call's own `timeout` | Yes |
 | `ResponseValidationError` | A response that doesn't match its model: a renamed or removed field | Yes |
 | `UnexpectedResponseError` | A success response that isn't JSON, such as a proxy's login page or the web UI's HTML. A subclass of `ResponseValidationError` | Yes |
 | `UnsupportedServerVersionError` | A server older than this client supports. Only `check_server_version()` raises it | Yes |
-| `ValueError` | A `request_timeout` that isn't a positive, finite number, raised by the constructor. A path argument that is empty, `.` or `..`, or contains `/`, raised before any request. Also a token containing a control character such as a newline, or a token combined with `user:password@` in `base_url` or a session created with `auth=`, raised by `aiohttp` on the first request | No |
+| `ValueError` | A `request_timeout` or `timeout` that isn't a positive, finite number. A path argument that is empty, `.` or `..`, or contains `/`, raised before any request. Also a token containing a control character such as a newline, or a token combined with `user:password@` in `base_url` or a session created with `auth=`, raised by `aiohttp` on the first request. A class in `listen()`'s `types` that isn't a stream message, or is `ConnectedWsMessage`, raised before connecting | No |
 | `RuntimeError` | A session that's already closed, raised by `aiohttp` itself. The client never closes the session you pass in | No |
 
 A malformed `base_url` raises `HassetteConnectionError` rather than `ValueError`, so a Home Assistant config flow can show the same "cannot connect" error for a bad URL as for an unreachable one.
@@ -141,11 +175,11 @@ Each error response from Hassette carries a [problem `code`](api-errors.md), a m
 | `AuthenticationError` | 401: a missing or wrong token |
 | `ForbiddenError` → `PathTraversalError` | 403 |
 | `NotFoundError` → `AppNotFoundError`, `InstanceNotFoundError`, `SourceNotFoundError` | 404 |
-| `ConflictError` → `BootstrapNotReleasedError`, `AppBlockedError`, `NeedsRestartError`, `JobNotRegisteredError`, `InstanceNotRunningError`, `EntityNotDeclaredError` | 409 |
+| `ConflictError` → `BootstrapNotReleasedError`, `AppBlockedError`, `ReloadConfigInvalidError`, `NeedsRestartError`, `JobNotRegisteredError`, `InstanceNotRunningError`, `EntityNotDeclaredError` | 409 |
 | `RequestValidationError` | 422: the server rejected a parameter |
 | `ServerError` → `ActionFailedError`, `SourceUnavailableError` | 5xx |
 | `GatewayError` | 502 or 504 from a proxy in front of Hassette |
-| `ServiceUnavailableError` → `TelemetryUnavailableError` | 503 |
+| `ServiceUnavailableError` → `DatabaseUnavailableError` | 503 |
 
 Most scripts only need a few of these: `HassetteConnectionError` and `HassetteTimeoutError` for an unreachable server, `AuthenticationError` for a bad token, and the `AppNotFoundError` family for a mistyped key.
 
@@ -166,9 +200,9 @@ A `base_url` that points somewhere outside the API, such as the web UI's root pa
 The client never retries. The exception class tells you whether a retry can help:
 
 - **Worth retrying with backoff:** `BootstrapNotReleasedError`, raised when apps can't start yet because Hassette hasn't connected to Home Assistant and loaded its initial state, and `ServiceUnavailableError` on a read. Any failure on a read (a `get_*` method) is also safe to retry.
-- **Outcome unknown on a write:** `HassetteTimeoutError`, `HassetteConnectionError`, `GatewayError`, `UnexpectedResponseError`, `ServiceUnavailableError` (Hassette never answers a write with 503, so it came from a proxy), and any `ServerError` other than `ActionFailedError` (an unexpected server error can happen partway through). The server may or may not have received an `action()`, `trigger_job()`, `press_button()` or `set_switch()`, or may still be working on it. An action also waits for work already running on any app, so a timed-out `action()` can still be queued and run later. A proxy can give up with a 502 or 504 while Hassette is still reloading the app. A connection error can also be permanent, such as a TLS certificate problem or a bad URL.
+- **Outcome unknown on a write:** `HassetteTimeoutError`, `HassetteConnectionError`, `GatewayError`, `UnexpectedResponseError`, `ServiceUnavailableError` (Hassette never answers a write with 503, so it came from a proxy), and any `ServerError` other than `ActionFailedError` (an unexpected server error can happen partway through). The server may or may not have received an `action()`, `reload_changed()`, `reload_all()`, `trigger_job()`, `press_button()` or `set_switch()`, or may still be working on it. An action also waits for work already running on any app, so a timed-out `action()` can still be queued and run later. A proxy can give up with a 502 or 504 while Hassette is still reloading the app. A connection error can also be permanent, such as a TLS certificate problem or a bad URL.
 
-`ActionFailedError` is different: the action ran and failed on at least one instance, and its `problem` says why. `problem.detail` names each instance that didn't succeed, and `problem.outcomes` lists what the action did to every instance. Before sending a write again after one of those, check whether it already happened. `start` and `stop` are safe to send again, since starting a running app or stopping a stopped one does nothing, unless an instance needs a restart. `reload`, `trigger_job()` and `press_button()` aren't: each one sent again reloads the app, runs the job, or presses the button a second time, so check the app's status or the handler's executions first.
+`ActionFailedError` is different: the action ran and failed on at least one instance, and its `problem` says why. `problem.detail` names each instance that didn't succeed, and `problem.outcomes` lists what the action did to every instance. Before sending a write again after one of those, check whether it already happened. `start` and `stop` are safe to send again, since starting a running app or stopping a stopped one does nothing, unless an instance needs a restart. So is `reload_changed()`, which restarts only what has changed since. `reload`, `reload_all()`, `trigger_job()` and `press_button()` aren't: each one sent again reloads the app or apps, runs the job, or presses the button a second time, so check the app's status or the handler's executions first.
 
 `NeedsRestartError` from `action()` means an instance the action targeted needs a Hassette restart, so nothing was done to it. The app's other instances were still acted on, as `problem.outcomes` shows. Retrying won't help until Hassette restarts. It subclasses `ConflictError`, so code that retries every `ConflictError` should catch `NeedsRestartError` first. See [Instances that need a restart](../operating/index.md#instances-that-need-a-restart).
 
@@ -211,17 +245,18 @@ Each `EntityStateChangedWsMessage` carries one entity's full state, in the same 
 
 - **Same boot, newer revision.** Apply a pushed entity only when its `boot_id` equals the `boot_id` of the listing last applied and its `entity_revision` is newer than the last one applied. Ignore a message from any other boot rather than treating it as a restart. If Hassette restarts while a listing fetch is in flight, the old socket can still deliver deltas from the old boot after the new boot's listing is applied, and the reconnect brings that listing anyway. Messages reach each client in revision order, but a fetched listing can already include a change whose message is still on its way.
 - **Revisions skip.** `entity_revision` counts every change across all of Hassette's instances, and adding or removing entities when an instance starts moves it too. A gap between two messages doesn't mean one was missed.
-- **Only a listing repairs a lost message.** Hassette drops messages for a client that falls too far behind, and nothing in the stream signals it. Keep fetching `get_apps()` on a timer, and refetch it in `on_connected()` on every connect, including the first: changes made before the stream opened appear only in that listing.
-- **Entities appear and disappear through the listing.** The stream reports new state only for entities that already exist. A new or removed entity shows up in the next `get_apps()`.
+- **A client that falls too far behind is disconnected.** Hassette closes its stream instead of skipping messages, so `listen()` raises `HassetteConnectionError`. Refetch `get_apps()` in `on_connected()` on every connect, including the first: changes made while the stream was closed appear only in that listing.
+- **Entities appear and disappear through the listing.** The stream reports new state only for entities that already exist. A new or removed entity shows up in the next `get_apps()`, so keep fetching it on a timer too.
 
 ### App status
 
 Each `AppStatusChangedWsMessage` reports one instance's new `status`, plus `app_status`, the app's overall status after the change, and the `status_revision` it was written at. Every `AppSummary` that `get_apps()`, `get_app()` and the app grid return carries the `status_revision` it was read at. The two numbers come from one counter, so a message and a snapshot compare directly:
 
 - **Strictly newer wins.** Apply a message to an app only when its `status_revision` is greater than the `status_revision` of the `AppSummary` you last applied for that app. On a tie, keep the summary. Write `>`, not `>=`.
-- **Refetch on `AppsChangedWsMessage`.** Disabling or blocking an app, a config change, and registering an instance change status without sending `AppStatusChangedWsMessage`. They send `AppsChangedWsMessage` once the load pass ends, so listen for it and refetch.
+- **Refetch on `AppsChangedWsMessage`.** Disabling or blocking an app, and other config changes, can change status without sending `AppStatusChangedWsMessage`. They send `AppsChangedWsMessage` once the load pass ends, so listen for it and refetch.
+- **Refetch health on `ConfigReadWsMessage`.** Hassette sends it after reading its config again, whether it applied the config or rejected it. `get_health().config_reload_error` says which.
 - **No boot check needed.** `status_revision` is seeded from the server's clock, so it keeps increasing across restarts and a summary from before a restart doesn't outrank a message from after it. `boot_id` still tells you a restart happened, if you keep other state per server process.
-- **Revisions skip.** Writes that send no message move `status_revision` too, so a gap doesn't mean a message was lost. As with entity messages, a dropped message is repaired only by the next fetch.
+- **Revisions skip.** Writes that send no message move `status_revision` too, so a gap doesn't mean a message was lost. As with entity messages, a client that falls too far behind is disconnected, and the fetch after reconnecting catches it up.
 
 !!! warning "A clock that steps backwards hides status messages"
     If the server's clock steps backwards across a restart (a device with no battery-backed clock, before it syncs time), the summaries you kept from before the restart outrank every new `AppStatusChangedWsMessage`, and those messages are ignored. The next `get_apps()` replaces the kept summaries and fixes it, which is one more reason to keep fetching on a timer.
@@ -267,7 +302,7 @@ pages/web-ui/snippets/python_client_skew.py:check
 Against a server that's too old, it prints a message like:
 
 ```text
-hassette server 0.40.0 reports no API schema, older than 7, the oldest this hassette-client supports: upgrade the hassette server, or install an older hassette-client
+hassette server 0.40.0 reports no API schema, older than 8, the oldest this hassette-client supports: upgrade the hassette server, or install an older hassette-client
 ```
 
 The message names the two fixes: upgrade Hassette, or pin `hassette-client` to the release matching the server.
@@ -284,7 +319,7 @@ Nothing calls `check_server_version()` automatically, so `get_health()` and the 
 | New value in an open field | Parsed as `UnknownValue` | Doesn't arise: the client knows every value the server sends |
 | New value in a closed field | `ResponseValidationError`; upgrade the client. Hassette releases this as a breaking change | Doesn't arise |
 | New problem code | Raises the exception for its HTTP status; `exc.problem.code` is an `UnknownValue` | Doesn't arise |
-| New method or action | No method for it | Doesn't arise: the check guarantees the server has it |
+| New route or action | No method for a new route. A new action works through `action()`, which sends any name | Doesn't arise: the check guarantees the server has it |
 | New query parameter | Not sent; the server uses its default | Doesn't arise: the check guarantees the server has it |
 | New request body field | Not sent; the server uses its default | Not checked: the server may ignore it or answer 422 |
 | Renamed, removed or retyped field | `ResponseValidationError`. Hassette releases this as a breaking change | `ResponseValidationError` |
@@ -320,4 +355,4 @@ This example parses a `get_health()` response saved as `health.json`, then print
 
 - [API Error Responses](api-errors.md) lists every problem code and the endpoints that return it.
 - [Configure Health Checks](health-endpoints.md) covers what the health endpoints report.
-- [CLI Configuration](../cli/configuration.md) covers the web API token and reverse-proxy setups.
+- [Sign-in and API Tokens](sign-in.md) covers tokens and trusted proxies.

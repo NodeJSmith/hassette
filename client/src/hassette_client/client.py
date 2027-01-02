@@ -1,7 +1,6 @@
 """The typed async client for hassette's HTTP API."""
 
-import math
-from collections.abc import Awaitable, Callable, Collection
+from collections.abc import Awaitable, Callable, Collection, Sequence
 from typing import NoReturn
 
 import aiohttp
@@ -16,7 +15,10 @@ from hassette_wire import (
     AppSource,
     AppSummary,
     BlockingFindingsResponse,
+    CalledTarget,
+    CallTargetKind,
     ConfigSchemaResponse,
+    CounterHistoryResponse,
     DebugCaptureRequest,
     DebugCaptureResponse,
     EntityCommandResponse,
@@ -26,6 +28,7 @@ from hassette_wire import (
     JobSummary,
     JobTriggerResponse,
     ListenerMiss,
+    ListenerMissReason,
     ListenerSummary,
     LivenessResponse,
     LogEntry,
@@ -35,13 +38,19 @@ from hassette_wire import (
     QueryAuthor,
     QuerySourceTier,
     ReadinessResponse,
+    ReloadRequest,
+    ReloadResponse,
     SystemStatusResponse,
+    TargetCallsResponse,
     TelemetryStatusResponse,
+    TimelineEntryType,
+    TimelineResponse,
+    TimelineShow,
     UnattributedBlockingResponse,
 )
+from pydantic import BaseModel
 
 from hassette_client import stream
-from hassette_client.stream import MessageT
 from hassette_client.transport import DEFAULT_REQUEST_TIMEOUT, Transport, path_segment
 
 
@@ -66,16 +75,17 @@ class HassetteClient:
         session: The session to send requests on.
         base_url: The server's root URL, such as ``"http://127.0.0.1:8126"``. A path prefix is kept,
             for a server behind a reverse proxy.
-        token: The web API token. With ``None``, requests carry no ``Authorization`` header, which a
-            server that trusts the caller's address as a proxy accepts. Any string, including an empty
-            one, is sent as a bearer token, so an empty token is rejected rather than falling back to that.
+        token: An API token, made on the web UI's Account page. With ``None``, requests carry no
+            ``Authorization`` header, which a server that trusts the caller's address as a proxy accepts.
+            Any string, including an empty one, is sent as a bearer token, so an empty token is rejected
+            rather than falling back to that.
         request_timeout: Seconds allowed for each request, including reading the body. Must be
-            positive and finite. For a slow app action, use a second client with a longer timeout on the same
-            session.
+            positive and finite. ``reload_all`` and ``reload_changed`` wait at least five minutes by default, and
+            they and ``action`` take their own ``timeout``.
 
     Raises:
-        ValueError: ``request_timeout`` isn't positive and finite, raised here. A path argument is empty, ``.``
-            or ``..``, or contains ``/``, raised before any request.
+        ValueError: A timeout isn't positive and finite. A path argument is empty, ``.`` or ``..``, or contains ``/``.
+            Raised before any request.
     """
 
     def __init__(
@@ -86,10 +96,6 @@ class HassetteClient:
         token: str | None = None,
         request_timeout: float = DEFAULT_REQUEST_TIMEOUT,
     ) -> None:
-        # aiohttp reads a total of 0 or less, or NaN, as "no timeout", which would leave requests unbounded,
-        # and infinity overflows on the first request instead of raising a client error.
-        if not (math.isfinite(request_timeout) and request_timeout > 0):
-            raise ValueError(f"request_timeout must be a positive finite number, got {request_timeout!r}")
         self._transport = Transport(session, base_url, token=token, request_timeout=request_timeout)
 
     async def get_health(self) -> SystemStatusResponse:
@@ -116,11 +122,11 @@ class HassetteClient:
         """List every configured app with its instances and status.
 
         Raises:
-            TelemetryUnavailableError: The telemetry store couldn't be read.
+            DatabaseUnavailableError: The database couldn't be read.
         """
         return await self._transport.request("GET", "/api/apps", AppListResponse)
 
-    async def listen(
+    async def listen[MessageT: BaseModel](
         self,
         on_message: Callable[[MessageT], Awaitable[None]],
         *,
@@ -172,16 +178,18 @@ class HassetteClient:
         Raises:
             InvalidAppKeyError: ``app_key`` isn't a valid app key.
             AppNotFoundError: No app with this key is configured.
-            TelemetryUnavailableError: The telemetry store couldn't be read.
+            DatabaseUnavailableError: The database couldn't be read.
         """
         return await self._transport.request("GET", app_path(app_key), AppSummary)
 
-    async def action(self, app_key: str, action: AppAction, *, instance: str | None = None) -> ActionResponse:
+    async def action(
+        self, app_key: str, action: AppAction, *, instance: str | None = None, timeout: float | None = None
+    ) -> ActionResponse:
         """Start, stop or reload an app, or one of its instances.
 
         The server answers only once the action has finished, including the app's
-        ``on_initialize()``, so a slow app can take longer than the client's ``request_timeout``. Use
-        a second client with a longer ``request_timeout`` on the same session for those.
+        ``on_initialize()``, so a slow app can take longer than the client's ``request_timeout``. Pass a
+        longer ``timeout`` for those.
 
         The response lists what the action did to each instance it targeted (``outcomes``). It is
         returned only when every instance succeeded; otherwise the error's ``problem.outcomes`` holds
@@ -199,6 +207,7 @@ class HassetteClient:
             action: ``"start"``, ``"stop"`` or ``"reload"``. Not checked locally: an action the server
                 doesn't know raises the server's ``NotFoundError``.
             instance: An instance name, to act on that instance alone. ``None`` acts on every instance.
+            timeout: Seconds to wait for the answer. ``None`` waits the client's ``request_timeout``.
 
         Raises:
             InvalidAppKeyError: ``app_key`` isn't a valid app key.
@@ -212,7 +221,54 @@ class HassetteClient:
             HassetteTimeoutError: No answer in time. The action may still be waiting, still be running, or have run.
         """
         path = app_target_path(app_key, instance)
-        return await self._transport.request("POST", f"{path}/{path_segment(action)}", ActionResponse)
+        return await self._transport.request("POST", f"{path}/{path_segment(action)}", ActionResponse, timeout=timeout)
+
+    async def reload_all(self, *, timeout: float | None = None) -> ReloadResponse:
+        """Load edited app code and config, and restart every running or failed app.
+
+        The server reads its config again, imports all app code again, helpers included, and restarts the apps even
+        when no file changed. An app stopped by hand stays stopped. It answers once every app has restarted, so it
+        waits ``timeout`` seconds: by default five minutes, or the client's ``request_timeout`` if that's longer.
+
+        It answers normally even when some apps failed, so check that every entry in ``apps`` has the
+        result ``succeeded``.
+
+        After a timeout or connection error the outcome is unknown, and the reload may still be waiting or running.
+        Sending it again can restart every app a second time, so check ``get_apps()`` first.
+
+        Raises:
+            BootstrapNotReleasedError: Apps can't be started yet; retry later.
+            ReloadConfigInvalidError: The server's config on disk is invalid. No app was reloaded.
+            HassetteTimeoutError: No answer in time. The reload may still be waiting, still be running, or have run.
+        """
+        seconds = self._transport.bulk_timeout(timeout)
+        return await self._transport.request("POST", "/api/apps/reload", ReloadResponse, timeout=seconds)
+
+    async def reload_changed(self, *, timeout: float | None = None) -> ReloadResponse:
+        """Load edited app code and config, and restart only the apps an edit affects.
+
+        The server reads its config and app files again. An app is affected when its file, a file it imports, or its
+        config changed. The rest keep running, and an app stopped by hand stays stopped. ``reload_all()`` restarts
+        everything instead, which also loads an edit the server can't tie to an app, such as one to a file imported by
+        a computed name.
+
+        It answers once every affected app has restarted, so it waits ``timeout`` seconds: by default five
+        minutes, or the client's ``request_timeout`` if that's longer.
+
+        It answers normally even when some apps failed, so check that every entry in ``apps`` has the
+        result ``succeeded``. ``apps`` is empty when nothing had changed.
+
+        After a timeout or connection error the outcome is unknown, and the reload may still be waiting or running.
+        Sending it again is safe: it restarts only what has changed since.
+
+        Raises:
+            BootstrapNotReleasedError: Apps can't be started yet; retry later.
+            ReloadConfigInvalidError: The server's config on disk is invalid. No app was reloaded.
+            HassetteTimeoutError: No answer in time. The reload may still be waiting, still be running, or have run.
+        """
+        body = ReloadRequest(changed_only=True)
+        seconds = self._transport.bulk_timeout(timeout)
+        return await self._transport.request("POST", "/api/apps/reload", ReloadResponse, body=body, timeout=seconds)
 
     async def set_debug_capture(
         self, app_key: str, enabled: bool, *, instance: str | None = None
@@ -314,6 +370,7 @@ class HassetteClient:
         instance_name: str | None = None,
         level: LogLevel | None = None,
         since: float | None = None,
+        until: float | None = None,
         execution_id: str | None = None,
         author: QueryAuthor | None = None,
     ) -> list[LogEntry]:
@@ -321,18 +378,17 @@ class HassetteClient:
 
         Args:
             limit: The most records to return.
-            app_key: Only records emitted by this app.
-            instance_name: Only records emitted by this app instance; requires ``app_key``. ``None`` covers every
-                instance.
-            level: Only records at this level. Without ``author``, framework lines below ERROR stay excluded
-                whatever level this asks for; pass ``author="all"`` to see them.
+            app_key: Only records emitted by this app. ``"__hassette__"`` selects the records no app owns.
+            instance_name: Only records emitted by this app instance; requires ``app_key``.
+            level: Only records at this level. Framework lines below WARNING also need ``author``.
             since: Only records at or after this Unix timestamp.
+            until: Only records at or before this Unix timestamp.
             execution_id: Only records emitted during this handler or job execution.
             author: ``"app"`` or ``"framework"`` lines only, or ``"all"``. ``None`` returns the server's default
-                view: app-authored lines plus framework lines at ERROR and above.
+                view: app-authored lines plus framework lines at WARNING and above.
 
         Raises:
-            TelemetryUnavailableError: The log store couldn't be read.
+            DatabaseUnavailableError: The log store couldn't be read.
         """
         params = {
             "limit": limit,
@@ -340,6 +396,7 @@ class HassetteClient:
             "instance_name": instance_name,
             "level": level,
             "since": since,
+            "until": until,
             "execution_id": execution_id,
             "author": author,
         }
@@ -362,14 +419,135 @@ class HassetteClient:
             execution_id: The handler or job execution.
             limit: The most API writes, and separately the most log records, to return.
             author: ``"app"`` or ``"framework"`` lines only, or ``"all"``. ``None`` returns the server's default
-                view: app-authored lines plus framework lines at ERROR and above. Doesn't filter API writes.
+                view: app-authored lines plus framework lines at WARNING and above. Doesn't filter API writes.
 
         Raises:
-            TelemetryUnavailableError: The telemetry store couldn't be read.
+            DatabaseUnavailableError: The database couldn't be read.
         """
         path = f"/api/executions/{path_segment(execution_id)}"
         params = {"limit": limit, "author": author}
         return await self._transport.request("GET", path, ExecutionDetailResponse, params=params)
+
+    async def get_target_calls(
+        self,
+        *,
+        search: str | None = None,
+        target_kind: CallTargetKind | None = None,
+        target_id: str | None = None,
+        since: float | None = None,
+        limit: int | None = None,
+    ) -> TargetCallsResponse:
+        """Get the newest recorded calls to matching targets: which app made each, and what triggered it.
+
+        Args:
+            search: Only targets whose friendly name or id contains this, ignoring case. An underscore in an id
+                also matches a space.
+            target_kind: Only targets of this kind, such as ``"entity"`` or ``"area"``.
+            target_id: Only the target with this id; requires ``target_kind``.
+            since: Only calls sent at or after this Unix timestamp.
+            limit: The most calls to return. ``total`` in the response counts them all.
+
+        Raises:
+            DatabaseUnavailableError: The database couldn't be read.
+        """
+        params = {
+            "search": search,
+            "target_kind": target_kind,
+            "target_id": target_id,
+            "since": since,
+            "limit": limit,
+        }
+        return await self._transport.request("GET", "/api/calls", TargetCallsResponse, params=params)
+
+    async def get_called_targets(self, *, search: str | None = None, since: float | None = None) -> list[CalledTarget]:
+        """Get each target that recorded calls named, with its count, most recently called first.
+
+        Args:
+            search: Only targets whose friendly name or id contains this, ignoring case. An underscore in an id
+                also matches a space.
+            since: Only calls sent at or after this Unix timestamp.
+
+        Raises:
+            DatabaseUnavailableError: The database couldn't be read.
+        """
+        params = {"search": search, "since": since}
+        return await self._transport.request("GET", "/api/calls/targets", list[CalledTarget], params=params)
+
+    # house-lint: ignore-next[HSL104] - a public method spells out its filters for callers and their editors
+    async def get_timeline(
+        self,
+        *,
+        since: float | None = None,
+        until: float | None = None,
+        app_key: str | None = None,
+        instance_name: str | None = None,
+        include: Sequence[TimelineEntryType] | None = None,
+        handler: Sequence[str] | None = None,
+        show: Sequence[TimelineShow] | None = None,
+        search: str | None = None,
+        routine: bool | None = None,
+        miss_reason: Sequence[ListenerMissReason] | None = None,
+        fold_failures: bool | None = None,
+        limit: int | None = None,
+        cursor: str | None = None,
+    ) -> TimelineResponse:
+        """Get the framework timeline: what Hassette recorded happening, newest first.
+
+        It reports recorded rows and draws no conclusions. Near misses are stored about 30 seconds after the drop.
+
+        Args:
+            since: Only rows at or after this Unix timestamp.
+            until: Only rows at or before this Unix timestamp, except a near-miss hour that began before it.
+            app_key: Only this app's rows, plus restarts, service failures and connection changes. Adds its near
+                misses and writes, which are otherwise left out, except that ``include``, ``handler``,
+                ``miss_reason`` or ``show="near_miss"`` can ask for near misses.
+            instance_name: Only this instance of the app; requires ``app_key``.
+            include: The entry types to list.
+            handler: Only these handler or job methods' runs and near misses.
+            show: Only rows matching one of these.
+            search: Only runs, near misses and writes containing this, ignoring case.
+            routine: ``False`` leaves out an interval job's successful runs with no refused call.
+            miss_reason: Only near misses dropped for one of these reasons.
+            fold_failures: ``True`` lists only the newest of a handler's or job's runs that failed with the same
+                error, with how many there are in its ``repeats``. Ignored with ``search``.
+            limit: The most entries to return.
+            cursor: The previous page's ``next_cursor``; send the same filters with it.
+
+        Raises:
+            DatabaseUnavailableError: The database couldn't be read.
+        """
+        params = {
+            "since": since,
+            "until": until,
+            "app_key": app_key,
+            "instance_name": instance_name,
+            "include": include,
+            "handler": handler,
+            "show": show,
+            "search": search,
+            "routine": None if routine is None else str(routine).lower(),
+            "miss_reason": miss_reason,
+            "fold_failures": None if fold_failures is None else str(fold_failures).lower(),
+            "limit": limit,
+            "cursor": cursor,
+        }
+        return await self._transport.request("GET", "/api/timeline", TimelineResponse, params=params)
+
+    async def get_counter_history(
+        self, *, since: float | None = None, until: float | None = None, current_session: bool = False
+    ) -> CounterHistoryResponse:
+        """Get what Hassette counted about itself: records it lost and error handlers that failed, over time.
+
+        Args:
+            since: Only slices last counted at or after this Unix timestamp.
+            until: Only slices first counted at or before this Unix timestamp.
+            current_session: Only what was counted since Hassette last started.
+
+        Raises:
+            DatabaseUnavailableError: The database couldn't be read.
+        """
+        params = {"since": since, "until": until, "current_session": "true" if current_session else None}
+        return await self._transport.request("GET", "/api/diagnostics/counters", CounterHistoryResponse, params=params)
 
     async def get_listeners(
         self,
@@ -382,7 +560,7 @@ class HassetteClient:
         """List bus listeners with their invocation statistics, across apps or for one.
 
         Raises:
-            TelemetryUnavailableError: The telemetry store couldn't be read.
+            DatabaseUnavailableError: The database couldn't be read.
         """
         params = {"app_key": app_key, **telemetry_filters(instance_name, since, source_tier)}
         return await self._transport.request("GET", "/api/bus/listeners", list[ListenerSummary], params=params)
@@ -392,7 +570,7 @@ class HassetteClient:
         return await self._transport.request("GET", "/api/config", ConfigSchemaResponse)
 
     async def get_telemetry_status(self) -> TelemetryStatusResponse:
-        """Check whether the telemetry store is healthy.
+        """Check whether the database is healthy.
 
         Returns the status model whether the server answers 200 or 503 (degraded); read its fields
         rather than catching an error.
@@ -412,7 +590,7 @@ class HassetteClient:
         """Get an app instance's handler and job health. ``app_key="__hassette__"`` reports the framework.
 
         Raises:
-            TelemetryUnavailableError: The telemetry store couldn't be read.
+            DatabaseUnavailableError: The database couldn't be read.
         """
         path = telemetry_app_path(app_key, "health")
         params = telemetry_filters(instance_name, since, source_tier)
@@ -429,7 +607,7 @@ class HassetteClient:
         """List an app instance's bus listeners with their invocation statistics.
 
         Raises:
-            TelemetryUnavailableError: The telemetry store couldn't be read.
+            DatabaseUnavailableError: The database couldn't be read.
         """
         path = telemetry_app_path(app_key, "listeners")
         params = telemetry_filters(instance_name, since, source_tier)
@@ -454,7 +632,7 @@ class HassetteClient:
             source_tier: ``"app"`` or ``"framework"`` executions only, or ``"all"``.
 
         Raises:
-            TelemetryUnavailableError: The telemetry store couldn't be read.
+            DatabaseUnavailableError: The database couldn't be read.
         """
         path = telemetry_app_path(app_key, "activity")
         params = {"limit": limit, **telemetry_filters(instance_name, since, source_tier)}
@@ -471,7 +649,7 @@ class HassetteClient:
         """List an app instance's scheduled jobs with their execution statistics.
 
         Raises:
-            TelemetryUnavailableError: The telemetry store couldn't be read.
+            DatabaseUnavailableError: The database couldn't be read.
         """
         path = telemetry_app_path(app_key, "jobs")
         params = telemetry_filters(instance_name, since, source_tier)
@@ -483,7 +661,7 @@ class HassetteClient:
         """Get the blocking findings attributed to an app's handlers and jobs.
 
         Raises:
-            TelemetryUnavailableError: The telemetry store couldn't be read.
+            DatabaseUnavailableError: The database couldn't be read.
         """
         path = telemetry_app_path(app_key, "blocking")
         params = telemetry_filters(instance_name, since)
@@ -493,7 +671,7 @@ class HassetteClient:
         """Get the blocking findings across every app.
 
         Raises:
-            TelemetryUnavailableError: The telemetry store couldn't be read.
+            DatabaseUnavailableError: The database couldn't be read.
         """
         path = "/api/telemetry/blocking/findings"
         return await self._transport.request("GET", path, BlockingFindingsResponse, params={"since": since})
@@ -502,7 +680,7 @@ class HassetteClient:
         """Get event-loop stalls that couldn't be attributed to a handler or job.
 
         Raises:
-            TelemetryUnavailableError: The telemetry store couldn't be read.
+            DatabaseUnavailableError: The database couldn't be read.
         """
         path = "/api/telemetry/blocking/unattributed"
         return await self._transport.request("GET", path, UnattributedBlockingResponse, params={"since": since})
@@ -518,7 +696,7 @@ class HassetteClient:
             since: Only executions at or after this Unix timestamp.
 
         Raises:
-            TelemetryUnavailableError: The telemetry store couldn't be read.
+            DatabaseUnavailableError: The database couldn't be read.
         """
         params = {"kind": kind, "limit": limit, "since": since}
         return await self._transport.request("GET", "/api/telemetry/executions", list[Execution], params=params)
@@ -529,7 +707,7 @@ class HassetteClient:
         """Get one bus listener's recent executions.
 
         Raises:
-            TelemetryUnavailableError: The telemetry store couldn't be read.
+            DatabaseUnavailableError: The database couldn't be read.
         """
         path = f"/api/telemetry/listener/{path_segment(listener_id)}/executions"
         return await self._transport.request("GET", path, list[Execution], params={"limit": limit, "since": since})
@@ -540,7 +718,7 @@ class HassetteClient:
         """Get one bus listener's near-misses: hourly rollups of events that reached it and didn't run it.
 
         Raises:
-            TelemetryUnavailableError: The telemetry store couldn't be read.
+            DatabaseUnavailableError: The database couldn't be read.
         """
         path = f"/api/telemetry/listener/{path_segment(listener_id)}/misses"
         return await self._transport.request("GET", path, list[ListenerMiss], params={"limit": limit, "since": since})
@@ -551,7 +729,7 @@ class HassetteClient:
         """Get one scheduled job's recent executions.
 
         Raises:
-            TelemetryUnavailableError: The telemetry store couldn't be read.
+            DatabaseUnavailableError: The database couldn't be read.
         """
         path = f"/api/telemetry/job/{path_segment(job_id)}/executions"
         return await self._transport.request("GET", path, list[Execution], params={"limit": limit, "since": since})
@@ -560,7 +738,7 @@ class HassetteClient:
         """Get one execution, or ``None`` if no execution has this ID.
 
         Raises:
-            TelemetryUnavailableError: The telemetry store couldn't be read.
+            DatabaseUnavailableError: The database couldn't be read.
         """
         path = f"/api/telemetry/execution/{path_segment(execution_id)}"
         return await self._transport.request("GET", path, Execution | None)
@@ -569,7 +747,7 @@ class HassetteClient:
         """Get every app with its status and activity summary, as the dashboard's app grid shows them.
 
         Raises:
-            TelemetryUnavailableError: The telemetry store couldn't be read.
+            DatabaseUnavailableError: The database couldn't be read.
         """
         return await self._transport.request("GET", "/api/telemetry/app-grid", AppGridResponse, params={"since": since})
 
@@ -579,7 +757,7 @@ class HassetteClient:
         """List scheduled jobs across every app with their execution statistics.
 
         Raises:
-            TelemetryUnavailableError: The telemetry store couldn't be read.
+            DatabaseUnavailableError: The database couldn't be read.
         """
         params = {"since": since, "source_tier": source_tier}
         return await self._transport.request("GET", "/api/scheduler/jobs", list[JobSummary], params=params)

@@ -1,6 +1,6 @@
 from collections.abc import Callable, Iterator, Mapping
 from logging import getLogger
-from typing import TYPE_CHECKING, Any, Generic, NamedTuple, cast
+from typing import TYPE_CHECKING, Any, NamedTuple, cast
 
 from hassette_wire import LogLevel
 
@@ -57,7 +57,7 @@ _TIMESTAMP_SENSOR_PREDICATE = _shape_predicate(SensorShape.TIMESTAMP)
 _DATE_SENSOR_PREDICATE = _shape_predicate(SensorShape.DATE)
 
 
-class CacheValue(Generic[StateT], NamedTuple):
+class CacheValue[StateT: BaseState](NamedTuple):
     source: "HassStateDict"
     """The raw state dict last converted or matched, held by reference: compared by identity first, then by value."""
     model: StateT

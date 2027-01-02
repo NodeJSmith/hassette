@@ -17,6 +17,12 @@ LogAuthor = Literal["app", "framework"]
 Not ``SourceTier``: an app's Bus or Api logs as ``'framework'`` even though its records' ``SourceTier`` is ``'app'``.
 """
 
+SettingSourceKind = Literal["default", "config_file", "env_file", "env_var", "cli_flag", "argument", "other"]
+"""Where a setting's value comes from: a built-in default, a TOML config file, a ``.env`` file, a process environment
+variable, a ``hassette run`` flag, an argument to the config class, or a custom settings source."""
+
+OpenSettingSourceKind = Annotated[SettingSourceKind | UnknownValue, LenientValue("SettingSourceKind")]
+
 CLOSED_VOCABULARIES = (SourceTier, LogLevel, LogAuthor)
 """Vocabularies that stay strict in response models: adding a value to one is a breaking wire change, not
 version skew. Every other enum or ``Literal`` a response carries uses an ``Open<TypeName>`` alias."""
@@ -26,6 +32,9 @@ QuerySourceTier = Literal["app", "framework", "all"]
 
 QueryAuthor = Literal["app", "framework", "all"]
 """Valid ``author`` values for log queries. 'all' disables the filter; omitting it applies the default view."""
+
+QueryLogSort = Literal["newest", "oldest", "level", "app", "handler"]
+"""Orders a log page can be sorted in. Under 'level', 'app' and 'handler', lines that tie are newest first."""
 
 ErrorRateClass = Literal["good", "warn", "bad"]
 """CSS classification for error rate percentage."""
@@ -39,6 +48,11 @@ Does NOT include ``"unknown"`` — zero-invocation apps return ``"excellent"``.
 """
 
 OpenHealthStatus = Annotated[HealthStatus | UnknownValue, LenientValue("HealthStatus")]
+
+ShownCounterKind = Literal["loss", "failure"]
+"""The kinds of pipeline counter users are shown: a record that was lost, or code that failed."""
+
+OpenShownCounterKind = Annotated[ShownCounterKind | UnknownValue, LenientValue("ShownCounterKind")]
 
 ListenerKind = Literal["state change", "service call", "event"]
 """Kind of listener event (3 values)."""
@@ -62,11 +76,6 @@ BootIssueSeverity = Literal["err", "warn"]
 """Severity of a boot-time issue."""
 
 OpenBootIssueSeverity = Annotated[BootIssueSeverity | UnknownValue, LenientValue("BootIssueSeverity")]
-
-HandlerKind = Literal["listener", "job"]
-"""Whether a handler reference names a bus listener or a scheduled job."""
-
-OpenHandlerKind = Annotated[HandlerKind | UnknownValue, LenientValue("HandlerKind")]
 
 AppAction = Literal["start", "stop", "reload"]
 """A lifecycle action requested on an app or one of its instances."""
@@ -109,6 +118,11 @@ wasn't recorded (evicted from tracking, or still pending at the next start); out
 reached Home Assistant."""
 
 OpenApiWriteOutcome = Annotated[ApiWriteOutcome | UnknownValue, LenientValue("ApiWriteOutcome")]
+
+CallTargetKind = Literal["entity", "device", "area", "floor", "label"]
+"""What kind of id a service call's target named: one of Home Assistant's target keys, without its ``_id``."""
+
+OpenCallTargetKind = Annotated[CallTargetKind | UnknownValue, LenientValue("CallTargetKind")]
 
 ListenerMissReason = Literal[
     "filter",

@@ -18,10 +18,19 @@ _MIGRATIONS_DIR = Path(__file__).parent.parent.parent / "migrations_sql"
 # SQLite PRAGMA auto_vacuum mode value for INCREMENTAL.
 _AUTO_VACUUM_INCREMENTAL = 2
 
+_MIGRATION_CACHE_KIB = 64 * 1024
+"""Page cache for a migration's connection. Filling a table stored in key order with rows that arrive in another order
+rewrites the same pages again and again when they don't fit in SQLite's 2 MB default, worst on slow storage.
+SQLite's ``cache_size`` takes a negative number for KiB, and a positive one for pages."""
+
 # One migration run at a time per process. A run abandoned by a startup timeout keeps going in its
 # thread; the next run waits for it here, then reads the version it left instead of applying the same
 # migrations again.
 _RUN_LOCK = threading.Lock()
+
+
+class MigrationError(RuntimeError):
+    """A migration failed. ``__cause__`` is SQLite's error."""
 
 
 def run_migrations(db_path: Path, *, target: int | None = None) -> None:
@@ -37,24 +46,19 @@ def run_migrations(db_path: Path, *, target: int | None = None) -> None:
         if not sql_files:
             return
 
-        max_target = max(sql_files)
-
-        if target is None:
-            target = max_target
-
         current = read_user_version(db_path)
 
         if current == 0:
             _set_auto_vacuum(db_path)
 
         for version, sql_path in sorted(sql_files.items()):
-            if version <= current or version > target:
+            if version <= current:
                 continue
             _apply_migration(db_path, version, sql_path)
 
 
 def collect_migrations(target: int | None) -> dict[int, Path]:
-    """Return {version: path} for all .sql files in migrations_sql/."""
+    """Return {version: path} for the .sql files in migrations_sql/ up to ``target``, or all of them when it is None."""
     result: dict[int, Path] = {}
     for path in _MIGRATIONS_DIR.glob("*.sql"):
         stem = path.stem  # e.g. "001"
@@ -109,6 +113,7 @@ def _apply_migration(db_path: Path, version: int, sql_path: Path) -> None:
     script = f"BEGIN IMMEDIATE;\n{sql}\nPRAGMA user_version = {version};\nCOMMIT;\n"
     with contextlib.closing(sqlite3.connect(db_path)) as conn:
         try:
+            conn.execute(f"PRAGMA cache_size = -{_MIGRATION_CACHE_KIB}")
             conn.executescript(script)
         except sqlite3.Error as exc:
-            raise RuntimeError(f"Migration {version} ({sql_path.name}) failed: {exc}") from exc
+            raise MigrationError(f"Migration {version} ({sql_path.name}) failed: {exc}") from exc

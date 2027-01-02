@@ -13,7 +13,7 @@ class WaterHeaterEntity(BaseEntity[WaterHeaterState, StringStateValue]):
     @property
     def sync(self) -> "WaterHeaterEntitySyncFacade":
         """Return the typed synchronous facade for this entity."""
-        return self._get_or_create_sync(WaterHeaterEntitySyncFacade)
+        return WaterHeaterEntitySyncFacade(entity=self)
 
     async def set_away_mode(
         self,

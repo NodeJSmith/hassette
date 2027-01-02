@@ -1,287 +1,419 @@
-import { keepPreviousData } from "@tanstack/react-query";
-import type { KeyboardEvent as ReactKeyboardEvent, ReactNode } from "react";
-import { useEffect } from "react";
-import { Link, useLocation } from "wouter";
+import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useState } from "react";
+import { useLocation } from "wouter";
 
-import { cn } from "@/lib/utils";
+import {
+  type ExecutionDetail,
+  getAppJobs,
+  getAppListeners,
+  getExecutionDetail,
+  getLastRuns,
+  getTimeline,
+  type JobData,
+  type ListenerData,
+} from "@/api/endpoints";
+import { CodeTab } from "@/components/app-detail/code-tab";
+import { ConfigTab } from "@/components/app-detail/config-tab";
+import { BackLink } from "@/components/layout/back-link";
+import { LazyLogView } from "@/components/logs/lazy-log-view";
+import { Headline } from "@/components/new-look/headline";
+import { NewLookPage } from "@/components/new-look/new-look-page";
+import { OutageStrip } from "@/components/new-look/outage-strip";
+import { NothingMatches } from "@/components/new-look/panel";
+import { SentenceText } from "@/components/new-look/run-text";
+import { Tabs } from "@/components/new-look/tabs";
+import { TEXT_LINK_CLASS } from "@/components/new-look/text-link";
+import { Traceback } from "@/components/new-look/traceback";
+import { UnreadEditsStrip } from "@/components/new-look/unread-edits-strip";
+import { ErrorAlert } from "@/components/shared/error-alert";
+import { Spinner } from "@/components/shared/spinner";
+import { useCorrectUrl } from "@/hooks/use-correct-url";
+import { useDocumentTitle } from "@/hooks/use-document-title";
+import { useEntityNames } from "@/hooks/use-entity-names";
+import { useManifest } from "@/hooks/use-manifest";
+import { useQueryInvalidator } from "@/hooks/use-query-invalidator";
+import { useQueryParams } from "@/hooks/use-query-params";
+import { isExecutionDefined, useAppExecution } from "@/hooks/use-scoped-execution";
+import { lastFetchFailed, useScopedQuery } from "@/hooks/use-scoped-query";
+import { useTimeScope } from "@/hooks/use-time-scope";
+import { queryKeys } from "@/lib/query-keys";
+import { useAppStore } from "@/state/store";
+import { hasLosses, instanceLiveStatus } from "@/utils/app-data";
+import { appDetailPath, type AppDetailTab, appsReturnPath, parseInstanceParam } from "@/utils/app-routes";
+import { handlerLines, lineStatus } from "@/utils/handler-lines";
+import { RANGE_TEXT } from "@/utils/time-window";
 
-import { type AppManifest, getAppJobs, getAppListeners } from "../api/endpoints";
-import { AppDetailHeader } from "../components/app-detail/app-detail-header";
-import { AppLogsPanel } from "../components/app-detail/app-logs-panel";
-import { CodeTab } from "../components/app-detail/code-tab";
-import { ConfigTab } from "../components/app-detail/config-tab";
-import { HandlersTab } from "../components/app-detail/handlers-tab";
-import { InstanceSwitcher, MultiInstanceOverview } from "../components/app-detail/multi-instance";
-import { OverviewTab } from "../components/app-detail/overview-tab";
-import { ErrorAlert } from "../components/shared/error-alert";
-import { Spinner } from "../components/shared/spinner";
-import { useCorrectUrl } from "../hooks/use-correct-url";
-import { useDocumentTitle } from "../hooks/use-document-title";
-import { useManifest } from "../hooks/use-manifest";
-import { useQueryInvalidator } from "../hooks/use-query-invalidator";
-import { useQueryParams } from "../hooks/use-query-params";
-import { isExecutionDefined, useAppExecution } from "../hooks/use-scoped-execution";
-import { useScopedQuery } from "../hooks/use-scoped-query";
-import { queryKeys } from "../lib/query-keys";
-import { useAppStore } from "../state/store";
-import { appLiveStatus, instanceLiveStatus } from "../utils/app-data";
-import { appDetailPath, type AppDetailTab, instanceQueryString, parseInstanceParam } from "../utils/app-routes";
+import { Activity, type ActivityFilters, isShow } from "./app-detail-activity";
+import type { RunEntry } from "./app-detail-activity-model";
+import { HandlerLines } from "./app-detail-handlers";
+import { AppDetailHeader } from "./app-detail-header";
+import { headlineFor, problemFrom } from "./app-detail-model";
+import { isSettled } from "./app-detail-opened-rows";
+import { appState, notWorkingOf, statusText, stoppedReason } from "./app-detail-status";
 
-const PAGE_CLASS = "flex flex-1 flex-col gap-8 p-8 max-mobile:p-3 max-small-mobile:p-2";
-
-export type TabId = AppDetailTab;
+/** How Activity and the handler lines follow finished runs: once they pause, and at least this often. */
+const REFRESH_DEBOUNCE_MS = 2000;
+const REFRESH_MAX_WAIT_MS = 10_000;
+/** How many status changes are read to find the latest start. */
+const STARTS_LIMIT = 40;
+const REFUSED_LIMIT = 50;
+const REFUSED_RESYNC_MS = 30_000;
 
 interface Props {
-  params: { key: string; tab?: TabId; handler?: string; execId?: string };
+  params: {
+    key: string;
+    tab?: AppDetailTab;
+    /** A handler or job a link named, as `listener/12` or `job/3`. */
+    handler?: string;
+    /** A run a link named, which arrives open. */
+    execId?: string;
+  };
 }
 
-// An `?instance=` value is addressable when the manifest lists that name. Orphans (tracked but no
-// longer configured) are listed too, so the page offering an orphan's Stop control stays reachable.
-function isAddressableInstance(manifest: AppManifest, instanceName: string): boolean {
-  return manifest.instances?.some((i) => i.instance_name === instanceName) ?? false;
+interface Registrations {
+  listeners: ListenerData[];
+  jobs: JobData[];
 }
 
-// A stale `?instance=` (an old numeric bookmark, a renamed or removed name) drops the param rather
-// than picking an instance by position, so the corrected URL never depends on config order.
-function instanceCorrectionUrl(appKey: string, activeTab: TabId, lineParam: string | null): string {
-  return appDetailPath(appKey, activeTab, {
-    line: activeTab === "code" ? lineParam : null,
-  });
+/** The handler or job a `listener/12` or `job/3` link names. */
+function registrationFor(ref: string, { listeners, jobs }: Registrations): ListenerData | JobData | undefined {
+  const [kind, id] = ref.split("/");
+  return kind === "job"
+    ? jobs.find((job) => job.job_id === Number(id))
+    : listeners.find((listener) => listener.listener_id === Number(id));
 }
 
-function Tab({
-  id,
-  label,
-  badge,
-  appKey,
-  instanceName,
-  activeTab,
-}: {
-  id: TabId;
-  label: string;
-  badge?: number;
-  appKey: string;
-  instanceName?: string;
-  activeTab: TabId;
-}) {
-  const isActive = activeTab === id;
-  const href = appDetailPath(appKey, id, { instance: instanceName });
-  return (
-    <Link
-      href={href}
-      role="tab"
-      id={`tab-${id}`}
-      tabIndex={isActive ? 0 : -1}
-      aria-selected={isActive}
-      aria-controls={`tabpanel-${id}`}
-      className={cn(
-        "inline-block whitespace-nowrap px-4 py-2 font-sans text-[length:var(--text-mono-md)] font-medium text-muted-foreground no-underline transition-colors hover:bg-muted hover:text-foreground focus-visible:rounded-sm max-sidebar:min-h-[var(--sz-touch)] max-sidebar:px-3 max-small-mobile:px-1.5 max-small-mobile:text-xs",
-        isActive && "bg-[linear-gradient(to_bottom,transparent,var(--primary-soft))] text-foreground",
-      )}
-    >
-      {label}
-      {badge !== undefined && <span className="ml-1 text-xs font-normal text-muted-foreground">{badge}</span>}
-    </Link>
-  );
+/** A run fetched on its own, as the timeline would have listed it. */
+function runEntry(appKey: string, detail: ExecutionDetail, registrations: Registrations): RunEntry | null {
+  const { execution } = detail;
+  if (!execution) return null;
+  const isJob = execution.kind === "job";
+  const id = (isJob ? execution.job_id : execution.listener_id) ?? 0;
+  const registration = registrationFor(`${isJob ? "job" : "listener"}/${id}`, registrations);
+  const job = registration && "job_id" in registration ? registration : null;
+  const instanceName = registration?.instance_name ?? "";
+  return {
+    type: "run",
+    ts: execution.execution_start_ts,
+    app_key: appKey,
+    instance_name: instanceName,
+    run: {
+      execution,
+      handler: {
+        kind: execution.kind,
+        id,
+        name: job?.job_name ?? "",
+        // A handler or job that has since been removed leaves only its row id.
+        handler_method: registration?.handler_method ?? `${execution.kind}_${id}`,
+        instance_name: instanceName,
+      },
+      trigger_type: job?.trigger_type ?? null,
+      trigger_label: job?.trigger_label ?? null,
+      trigger_detail: job?.trigger_detail ?? null,
+      calls: detail.api_writes,
+      // The record counts every call, including any the response was too long to list.
+      call_count: execution.call_count,
+    },
+  };
 }
 
-function TabPanel({ id, children, className }: { id: TabId; children: ReactNode; className?: string }) {
-  return (
-    <div className={className} role="tabpanel" id={`tabpanel-${id}`} aria-labelledby={`tab-${id}`}>
-      {children}
-    </div>
-  );
-}
-
-function handleTabKeyDown(e: ReactKeyboardEvent) {
-  if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
-  e.preventDefault();
-  const tabs = (e.currentTarget as HTMLElement).querySelectorAll<HTMLElement>('[role="tab"]');
-  const current = Array.from(tabs).findIndex((t) => t.getAttribute("aria-selected") === "true");
-  const next = e.key === "ArrowRight" ? (current + 1) % tabs.length : (current - 1 + tabs.length) % tabs.length;
-  tabs[next]?.focus();
-  tabs[next]?.click();
-}
-
+/** Another app starts over, so nothing opened, loaded or shown for the last one carries over. */
 export function AppDetailPage({ params }: Props) {
+  return <AppDetail key={params.key} params={params} />;
+}
+
+function AppDetail({ params }: Props) {
   const appKey = params.key;
-  const activeTab: TabId = params.tab ?? "overview";
-  const handlerExecution = useAppExecution(appKey, "handler");
-  const jobExecution = useAppExecution(appKey, "job");
-  const { data: manifest, isPending: manifestLoading, error: manifestError } = useManifest(appKey);
-  const [, navigate] = useLocation();
+  const tab: AppDetailTab = params.tab ?? "activity";
+  const [location, navigate] = useLocation();
   const queryParams = useQueryParams();
   const correctUrl = useCorrectUrl();
+  const queryClient = useQueryClient();
+  const scope = useTimeScope();
+  const name = useEntityNames();
+  // Re-renders as time passes, so "today" turns into "yesterday" on a page left open.
+  useAppStore((s) => s.tick);
 
   const instanceParam = queryParams.get("instance");
-  const lineParam = queryParams.get("line");
   const instanceName = parseInstanceParam(instanceParam);
 
-  const {
-    data: listenersData,
-    isPending: listenersLoading,
-    error: listenersError,
-  } = useScopedQuery(
+  const manifestQuery = useManifest(appKey);
+  const manifest = manifestQuery.data;
+  useDocumentTitle(manifest?.display_name ?? "App");
+
+  const listeners = useScopedQuery(
     queryKeys.appListeners.base(appKey, instanceName),
     (since, signal) => getAppListeners(appKey, instanceName, since, signal),
     { placeholderData: keepPreviousData },
   );
-  const {
-    data: jobsData,
-    isPending: jobsLoading,
-    error: jobsError,
-  } = useScopedQuery(
+  const jobs = useScopedQuery(
     queryKeys.appJobs.base(appKey, instanceName),
     (since, signal) => getAppJobs(appKey, instanceName, since, signal),
     { placeholderData: keepPreviousData },
   );
-
-  useQueryInvalidator(handlerExecution, isExecutionDefined, queryKeys.appListeners.prefix(appKey));
-  useQueryInvalidator(jobExecution, isExecutionDefined, queryKeys.appJobs.prefix(appKey));
-
-  const displayListeners = listenersData ?? [];
-  const displayJobs = jobsData ?? [];
-
-  useDocumentTitle(manifest?.display_name ?? "App");
-
-  const isMultiInstance = (manifest?.instance_count ?? 0) > 1;
-  const showParentOverview = isMultiInstance && instanceName === undefined;
-
-  // Without an `?instance=`, a single-instance app's only instance is the one to act on.
-  const currentInstance = showParentOverview
-    ? undefined
-    : instanceName !== undefined
-      ? manifest?.instances?.find((i) => i.instance_name === instanceName)
-      : manifest?.instances?.[0];
-  // Resolving the status inside the selector — instead of subscribing to the whole `appStatus`
-  // map — means this page only re-renders when its own app's status actually changes. The
-  // selector must keep returning a primitive for that to hold; a fresh object would compare
-  // unequal on every store write.
-  const liveStatus = useAppStore((s) => {
-    if (!manifest) return "unknown";
-    if (showParentOverview || !currentInstance) return appLiveStatus(s.appStatus, manifest);
-    return instanceLiveStatus(s.appStatus, manifest, currentInstance);
+  const lastRuns = useScopedQuery(
+    queryKeys.lastRuns.base(appKey, instanceName),
+    (since, signal) => getLastRuns(appKey, instanceName, since, signal),
+    { placeholderData: keepPreviousData },
+  );
+  const failed = useScopedQuery(
+    queryKeys.timeline.base(appKey, instanceName, ["failed"]),
+    (since, signal) =>
+      getTimeline({ appKey, instanceName, since, include: ["run"], show: ["failed", "timed_out"], limit: 1 }, signal),
+    { placeholderData: keepPreviousData },
+  );
+  const refused = useScopedQuery(
+    queryKeys.timeline.base(appKey, instanceName, ["refused"]),
+    (since, signal) =>
+      getTimeline(
+        { appKey, instanceName, since, include: ["run", "write"], show: ["refused"], limit: REFUSED_LIMIT },
+        signal,
+      ),
+    // A call made outside any run is announced by nothing, so this asks again on its own.
+    { placeholderData: keepPreviousData, refetchInterval: REFUSED_RESYNC_MS },
+  );
+  // Every status change on record, whatever the time range: the app may have started long before it.
+  const changes = useQuery({
+    queryKey: queryKeys.timeline.base(appKey, instanceName, ["changes"]),
+    queryFn: ({ signal }) => getTimeline({ appKey, instanceName, include: ["app"], limit: STARTS_LIMIT }, signal),
+  });
+  const { execId } = params;
+  const linked = useQuery({
+    queryKey: queryKeys.executionDetail(execId ?? ""),
+    queryFn: ({ signal }) => getExecutionDetail(execId as string, signal),
+    enabled: execId !== undefined,
   });
 
-  const hasData = !manifestLoading && listenersData !== undefined && jobsData !== undefined;
-  const initialLoading = !hasData && (listenersLoading || jobsLoading || manifestLoading);
+  const execution = useAppExecution(appKey);
+  const useRefreshOnRun = (queryKey: readonly unknown[]) =>
+    useQueryInvalidator(execution, isExecutionDefined, queryKey, REFRESH_DEBOUNCE_MS, REFRESH_MAX_WAIT_MS);
+  useRefreshOnRun(queryKeys.appListeners.prefix(appKey));
+  useRefreshOnRun(queryKeys.appJobs.prefix(appKey));
+  useRefreshOnRun(queryKeys.lastRuns.prefix(appKey));
+  useRefreshOnRun(queryKeys.timeline.prefix(appKey));
+  useRefreshOnRun(queryKeys.timelineCounts.prefix(appKey));
 
+  const appsQuery = useAppStore((s) => s.appsQuery);
+  const live = useAppStore((s) => s.appStatus);
+  const state = manifest ? appState(manifest, instanceName, live) : null;
+  // A start or stop adds a row to Activity, with no run to announce it.
+  // Each instance's status, since one can stop while the app's own status stays the same.
+  const instanceStatuses = state?.instances.map((i) => instanceLiveStatus(live, state.row, i)).join();
+  useQueryInvalidator(instanceStatuses, (key) => key !== undefined, queryKeys.timeline.prefix(appKey));
+
+  const registrations: Registrations = { listeners: listeners.data ?? [], jobs: jobs.data ?? [] };
+  const lines = handlerLines(registrations.listeners, registrations.jobs);
+  const loaded = manifest !== undefined && listeners.data !== undefined && jobs.data !== undefined;
+
+  // A `?handler=` or a link to a handler picks its line; the link's form is rewritten once its name is known.
+  const handlerParam = queryParams.get("handler");
+  const linkedHandler = params.handler && !execId ? params.handler : null;
   useEffect(() => {
-    if (initialLoading) return;
+    if (!linkedHandler || !loaded) return;
+    const method = registrationFor(linkedHandler, registrations)?.handler_method;
+    const query = new URLSearchParams();
+    if (instanceName !== undefined) query.set("instance", instanceName);
+    if (method) query.set("handler", method);
+    const suffix = query.size > 0 ? `?${query.toString()}` : "";
+    correctUrl(`${appDetailPath(appKey)}${suffix}`);
+  });
+
+  // The Overview and Handlers tabs' old addresses.
+  useEffect(() => {
+    if (/\/(overview|handlers)$/.test(location))
+      correctUrl(appDetailPath(appKey, "activity", { instance: instanceName }));
+  }, [location, appKey, instanceName, correctUrl]);
+
+  // A stale `?instance=` (a renamed or removed name) drops the param rather than picking another instance.
+  useEffect(() => {
     if (!manifest || instanceParam === null) return;
-    if (instanceName === undefined || !isAddressableInstance(manifest, instanceName)) {
-      correctUrl(instanceCorrectionUrl(appKey, activeTab, lineParam));
+    if (!manifest.instances?.some((i) => i.instance_name === instanceName)) {
+      // Only the param goes, so a link's run and filters stay.
+      queryParams.set({ instance: null });
     }
-  }, [initialLoading, manifest, instanceParam, instanceName, appKey, activeTab, lineParam, correctUrl]);
+  });
 
-  useEffect(() => {
-    if (showParentOverview && activeTab === "handlers" && instanceParam === null) {
-      correctUrl(appDetailPath(appKey, "overview"));
-    }
-  }, [showParentOverview, activeTab, appKey, correctUrl, instanceParam]);
+  const [showTraceback, setShowTraceback] = useState(false);
 
-  if (initialLoading) return <Spinner />;
+  const error = manifestQuery.error ?? listeners.error ?? jobs.error;
+  if (!manifest || !state || !loaded) return error ? <ErrorAlert>{error.message}</ErrorAlert> : <Spinner />;
 
-  if (manifestError || listenersError || jobsError) {
-    return <ErrorAlert>{(manifestError ?? listenersError ?? jobsError)!.message}</ErrorAlert>;
+  const nowMs = Date.now();
+  const allInstances = manifest.instance_count > 1 && instanceName === undefined;
+  const filters: ActivityFilters = {
+    handler: handlerParam,
+    show: (queryParams.get("show") ?? "").split(",").filter(isShow),
+    search: queryParams.get("search") ?? "",
+  };
+  const setFilters = (next: Partial<ActivityFilters>) => {
+    const merged = { ...filters, ...next };
+    queryParams.set({ handler: merged.handler, show: merged.show.join(","), search: merged.search });
+  };
+
+  const statuses = lines.map((line) => ({ name: line.name, method: line.method, ...lineStatus(line) }));
+  const latestRunner = statuses
+    .flatMap((status) => (status.lastRun === null ? [] : [{ name: status.name, ts: status.lastRun }]))
+    .sort((a, b) => b.ts - a.ts)[0];
+  const notWorking = notWorkingOf(manifest, state, live);
+  const problem = problemFrom(failed.data?.entries ?? [], refused.data?.entries ?? []);
+  const lookupError = failed.error ?? refused.error;
+  const checking = failed.data === undefined || refused.data === undefined;
+  const range = RANGE_TEXT[scope.preset];
+  const mayBeMissing = lastFetchFailed(failed) || hasLosses(failed.data?.losses);
+  let headline = headlineFor(
+    {
+      notWorking,
+      problem,
+      runs: statuses.find(({ method }) => method === problem?.entry?.run.handler.handler_method) ?? null,
+      lastRun: latestRunner ?? null,
+      stopped: stoppedReason(manifest, state),
+      range,
+      removedBefore: failed.data?.removed_before ?? null,
+      mayBeMissing,
+    },
+    name,
+    nowMs,
+  );
+  // What loaded before a lookup broke still happened. "No failures" would no longer be known, and neither would "a
+  // refused call" when it's the failures that never loaded.
+  const headlineKnown = notWorking !== null || problem?.kind === "failed" || (problem !== null && !checking);
+  if (lookupError && !headlineKnown) {
+    headline = {
+      tone: "warn",
+      title: "Couldn't check for failures.",
+      detail: [`Couldn't read the recorded runs: ${lookupError.message}`],
+    };
   }
 
-  const instanceQs = instanceQueryString(instanceName);
-  const tabProps = { appKey, instanceName, activeTab };
-  const handlerCount = (listenersData?.length ?? 0) + (jobsData?.length ?? 0);
+  // Without a known headline, the headline itself reports the lookup.
+  const refreshError = error ?? (headlineKnown ? lookupError : null);
+
+  const linkedRun = linked.data ? runEntry(appKey, linked.data, registrations) : null;
+  const pinnedEntry = execId ? linkedRun : (problem?.entry ?? null);
+  const pinned = pinnedEntry && { entry: pinnedEntry, byLink: execId !== undefined };
+  // Which run is the newest problem isn't known until both lookups answer for this range.
+  const pinnedSettled = execId !== undefined || [failed, refused].every(isSettled);
+  const linkedGone = execId !== undefined && !linked.isPending && !linked.isError && !linkedRun;
+
+  const tabs = [
+    { id: "activity", label: "Activity", href: appDetailPath(appKey, "activity", { instance: instanceName }) },
+    { id: "logs", label: "Logs", href: appDetailPath(appKey, "logs", { instance: instanceName }) },
+    { id: "code", label: "Code", href: appDetailPath(appKey, "code", { instance: instanceName }) },
+    { id: "config", label: "Config", href: appDetailPath(appKey, "config", { instance: instanceName }) },
+  ] as const;
+  const traceback = notWorking
+    ? (state.down[0]?.error_traceback ?? manifest.error_traceback)
+    : problem?.entry?.run.execution.error_traceback;
 
   return (
-    <div className={PAGE_CLASS}>
-      <div className="flex flex-col gap-3">
-        {isMultiInstance && !showParentOverview && manifest?.instances && manifest.instances.length > 0 && (
-          <InstanceSwitcher
-            appKey={appKey}
-            statusRevision={manifest.status_revision}
-            instances={manifest.instances}
-            currentInstanceName={instanceName}
-            onNavigate={(name) => {
-              navigate(appDetailPath(appKey, activeTab, { instance: name }));
-            }}
-          />
-        )}
-
-        <AppDetailHeader
-          appKey={appKey}
-          liveStatus={liveStatus}
-          manifest={manifest}
-          currentInstance={currentInstance}
-          showParentOverview={showParentOverview}
-        />
-
-        <div
-          className="flex gap-0 overflow-hidden rounded-sm border border-border bg-card max-mobile:overflow-x-auto"
-          role="tablist"
-          aria-label="App sections"
-          onKeyDown={handleTabKeyDown}
-        >
-          <Tab id="overview" label="overview" {...tabProps} />
-          {!showParentOverview && <Tab id="handlers" label="handlers" badge={handlerCount} {...tabProps} />}
-          <Tab id="code" label="code" {...tabProps} />
-          <Tab id="logs" label="logs" {...tabProps} />
-          <Tab id="config" label="config" {...tabProps} />
+    <NewLookPage testId="app-detail-page">
+      <BackLink href={appsReturnPath(appsQuery)}>Apps</BackLink>
+      {/* What's below is what loaded before the request that failed. */}
+      {refreshError && (
+        <div className="mb-3">
+          <ErrorAlert data-testid="app-refresh-error">Couldn’t refresh this page: {refreshError.message}</ErrorAlert>
         </div>
-      </div>
-
-      {activeTab === "overview" && (
-        <TabPanel id="overview">
-          {showParentOverview && manifest ? (
-            <MultiInstanceOverview
+      )}
+      <AppDetailHeader
+        manifest={manifest}
+        instanceName={instanceName}
+        onPickInstance={(next) => navigate(appDetailPath(appKey, tab, { instance: next }))}
+        state={state}
+        statusText={statusText(manifest, state, changes.data?.entries ?? [], nowMs)}
+        onDebugChanged={() => queryClient.invalidateQueries({ queryKey: queryKeys.manifest.base(appKey) })}
+      />
+      <UnreadEditsStrip />
+      <Tabs label="App sections" tabs={tabs} active={tab} />
+      <div role="tabpanel" id={`tabpanel-${tab}`} aria-labelledby={`tab-${tab}`}>
+        {tab === "activity" && (
+          <>
+            {checking && !lookupError && !notWorking ? (
+              <Spinner />
+            ) : (
+              <Headline
+                tone={headline.tone}
+                title={headline.title}
+                detail={
+                  (headline.detail.length > 0 || headline.count) && (
+                    <>
+                      <SentenceText sentence={headline.detail} />
+                      {headline.count && <span className="block">{headline.count}</span>}
+                    </>
+                  )
+                }
+                footer={
+                  traceback && (
+                    <>
+                      <button
+                        type="button"
+                        className={TEXT_LINK_CLASS}
+                        aria-expanded={showTraceback}
+                        onClick={() => setShowTraceback(!showTraceback)}
+                      >
+                        {showTraceback ? "Hide traceback" : "Show traceback"}
+                      </button>
+                      {showTraceback && <Traceback text={traceback} className="mt-2 bg-[var(--look-panel)]" />}
+                    </>
+                  )
+                }
+              />
+            )}
+            <OutageStrip nowMs={nowMs} />
+            {lines.length > 0 ? (
+              <HandlerLines
+                lines={lines}
+                lastRuns={lastRuns.data}
+                lastRunsFailed={lastRuns.isError}
+                mayBeMissing={mayBeMissing}
+                name={name}
+                nowMs={nowMs}
+                picked={filters.handler}
+                onPick={(method) => setFilters({ handler: method })}
+                allInstances={allInstances}
+                filename={manifest.filename}
+                onViewCode={(line) => navigate(appDetailPath(appKey, "code", { line, instance: instanceName }))}
+              />
+            ) : (
+              <NothingMatches>No handlers or scheduled jobs</NothingMatches>
+            )}
+            {linked.isError && (
+              <div className="mt-4">
+                <ErrorAlert>Couldn't read the run this link names: {linked.error.message}</ErrorAlert>
+              </div>
+            )}
+            {linkedGone && (
+              <p className="mt-4 mb-0 text-[var(--look-ink-dim)]" data-testid="run-gone">
+                The run this link names is no longer recorded.
+              </p>
+            )}
+            <Activity
+              // A new link starts over, so its run is the open one.
+              key={`${instanceName ?? ""} ${execId ?? ""}`}
               appKey={appKey}
-              statusRevision={manifest.status_revision}
-              displayName={manifest.display_name ?? appKey}
-              instances={manifest.instances ?? []}
-              instanceCount={manifest.instance_count}
-              onNavigate={(name) => {
-                navigate(appDetailPath(appKey, "overview", { instance: name }));
-              }}
-            />
-          ) : (
-            <OverviewTab
-              listeners={displayListeners}
-              jobs={displayJobs}
-              appKey={appKey}
-              instanceQs={instanceQs}
               instanceName={instanceName}
-              appStatus={liveStatus}
+              lines={lines}
+              name={name}
+              nowMs={nowMs}
+              filters={filters}
+              onFilter={setFilters}
+              pinned={pinned}
+              pinnedSettled={pinnedSettled}
+              allInstances={allInstances}
             />
-          )}
-        </TabPanel>
-      )}
-      {activeTab === "handlers" && (
-        <TabPanel id="handlers">
-          <HandlersTab
-            listeners={displayListeners}
-            jobs={displayJobs}
-            selectedHandler={params.handler ?? null}
-            selectedExecId={params.execId ?? null}
-            appKey={appKey}
-            instanceName={instanceName}
-            onSwitchToCode={(line) => {
-              navigate(appDetailPath(appKey, "code", { line, instance: instanceName }));
-            }}
-          />
-        </TabPanel>
-      )}
-      {activeTab === "code" && (
-        <TabPanel id="code">
-          <CodeTab appKey={appKey} listeners={displayListeners} />
-        </TabPanel>
-      )}
-      {activeTab === "logs" && (
-        <TabPanel id="logs" className="flex flex-col gap-3">
-          <AppLogsPanel appKey={appKey} />
-        </TabPanel>
-      )}
-      {activeTab === "config" && (
-        <TabPanel id="config">
-          <ConfigTab appKey={appKey} />
-        </TabPanel>
-      )}
-    </div>
+          </>
+        )}
+        {tab === "logs" && (
+          <div className="mt-4">
+            <LazyLogView appKey={appKey} instanceName={instanceName} />
+          </div>
+        )}
+        {tab === "code" && <CodeTab appKey={appKey} lines={lines} />}
+        {tab === "config" && (
+          <div className="mt-4">
+            <ConfigTab appKey={appKey} instanceName={instanceName} />
+          </div>
+        )}
+      </div>
+    </NewLookPage>
   );
 }

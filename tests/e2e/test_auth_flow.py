@@ -1,24 +1,17 @@
-"""E2E test: a cookie-authenticated session works end-to-end against a real running stack.
+"""E2E tests: signing in works end-to-end against a real running stack.
 
-Injects a valid session cookie directly via ``context.add_cookies`` rather than driving the
-login form UI — per design.md's Test Strategy ("New Test Coverage"): the login form itself is
-covered by a dedicated frontend component test, and Playwright's limited ability to simulate a
-server-initiated close mid-test means the WS-reconnect-on-rejected-handshake behavior is better
-covered at the unit/component level too. This test's job is narrower and higher-altitude: prove
-that a cookie which verifies correctly in isolation (``verify_session_cookie``, exercised in
-``tests/integration/web_api/test_auth.py``) is actually sent by the browser and accepted by the
-real serving origin for both a REST call and the WebSocket handshake — a ``SameSite``/``Secure``
-mismatch or a middleware-ordering bug would pass every lower-level test and only show up here.
+The cookie test injects a valid session cookie with ``context.add_cookies``. Its job is to prove that a cookie which
+works in isolation (``tests/integration/web_api/test_auth.py``) is actually sent by the browser and accepted by the real
+serving origin for both a REST call and the WebSocket handshake: a ``SameSite``/``Secure`` mismatch or a
+middleware-ordering bug would pass every lower-level test and only show up here. The other test drives the login page.
 
-Requires the WebSocket-capable backend (``ws='websockets-sansio'``) — the shared ``live_server``
-fixture starts uvicorn with ``ws='none'`` (see ``conftest.py``'s fixture-selection comment block)
-and never serves the WS upgrade at all, so the WS half of this test could not pass against it.
-This file builds its own auth-enabled fixtures rather than reusing ``live_server_ws`` because
-that fixture's backing app has ``auth_enabled=False`` and no known token to mint a cookie
-against.
+Requires the WebSocket-capable backend (``ws='websockets-sansio'``), because the shared ``live_server`` fixture starts
+uvicorn with ``ws='none'`` (see ``conftest.py``'s fixture-selection comment block). This file builds its own
+auth-enabled fixtures rather than reusing ``live_server_ws``, whose app has ``auth_enabled=False`` and no account.
 """
 
 from collections.abc import Iterator
+from pathlib import Path
 from unittest.mock import MagicMock
 
 import pytest
@@ -26,10 +19,11 @@ from fastapi import FastAPI
 from playwright.sync_api import Page, expect
 
 from hassette.core.runtime_query_service import RuntimeQueryService
-from hassette.testing.config import TEST_SESSION_TTL, WEB_API_TEST_TOKEN
 from hassette.web.app import create_fastapi_app
-from hassette.web.auth.session import SESSION_COOKIE_NAME, mint_session_cookie
+from hassette.web.auth.service import WebAuth
+from hassette.web.auth.session import SESSION_COOKIE_NAME
 from tests.e2e.conftest import build_mock_hassette, serve_ws
+from tests.support.web_auth import TEST_PASSWORD, TEST_USERNAME, make_session, make_web_auth
 from tests.support.web_mocks import create_mock_runtime_query_service
 
 pytestmark = pytest.mark.e2e
@@ -39,18 +33,13 @@ WS_CONNECT_TIMEOUT_MS = 10000
 
 @pytest.fixture
 def mock_hassette_auth(ensure_spa_built: None) -> MagicMock:  # noqa: ARG001
-    """A mock Hassette with auth enabled and a real ``session_ttl`` for cookie verification.
+    """A mock Hassette with auth enabled.
 
-    ``create_hassette_stub()`` builds ``hassette.config.web_api`` as a ``MagicMock``, so
-    ``session_ttl`` must be set explicitly here -- otherwise ``verify_session_cookie``'s TTL
-    arithmetic would run against an auto-generated ``MagicMock`` attribute instead of an int.
     Kept separate from the module's shared ``mock_hassette`` (``auth_enabled=False`` there) so
     this test's auth-enabled server cannot bleed into the happy-path fixtures every other e2e
     test relies on.
     """
-    hassette = build_mock_hassette(is_ready=True, auth_enabled=True)
-    hassette.config.web_api.session_ttl = TEST_SESSION_TTL
-    return hassette
+    return build_mock_hassette(is_ready=True, auth_enabled=True)
 
 
 @pytest.fixture
@@ -62,12 +51,20 @@ def runtime_query_service_auth(mock_hassette_auth: MagicMock) -> RuntimeQuerySer
 
 
 @pytest.fixture
+def web_auth(tmp_path: Path) -> Iterator[WebAuth]:
+    auth = make_web_auth(tmp_path)
+    yield auth
+    auth.store.force_close()
+
+
+@pytest.fixture
 def fastapi_app_auth(
     mock_hassette_auth: MagicMock,
+    web_auth: WebAuth,
     runtime_query_service_auth: RuntimeQueryService,  # noqa: ARG001
 ) -> FastAPI:
-    """FastAPI app built with a known bearer token, so a cookie can be minted directly against it."""
-    return create_fastapi_app(mock_hassette_auth, auth_token=WEB_API_TEST_TOKEN)
+    """FastAPI app that checks sign-ins against ``web_auth``."""
+    return create_fastapi_app(mock_hassette_auth, auth=web_auth)
 
 
 @pytest.fixture
@@ -81,11 +78,11 @@ def live_server_ws_auth(fastapi_app_auth: FastAPI, runtime_query_service_auth: R
         yield url
 
 
-def test_cookie_authenticates_rest_and_websocket(page: Page, live_server_ws_auth: str) -> None:
+def test_cookie_authenticates_rest_and_websocket(page: Page, live_server_ws_auth: str, web_auth: WebAuth) -> None:
     """A session cookie injected via ``context.add_cookies`` authenticates both the dashboard's
     initial REST load and the WebSocket handshake -- without driving the login form.
     """
-    cookie_value = mint_session_cookie(WEB_API_TEST_TOKEN)
+    cookie_value = make_session(web_auth)
     page.context.add_cookies(
         [
             {
@@ -114,3 +111,20 @@ def test_cookie_authenticates_rest_and_websocket(page: Page, live_server_ws_auth
     # server sends its 'connected' message (web/routes/ws.py).
     ws_indicator = page.locator("[data-testid='ws-indicator']")
     expect(ws_indicator.first).to_have_text("Connected", timeout=WS_CONNECT_TIMEOUT_MS)
+
+
+def test_log_in_and_out_through_the_pages(page: Page, live_server_ws_auth: str) -> None:
+    """A signed-out browser is sent to the login page, gets in with the password, and logs out again."""
+    page.goto(live_server_ws_auth + "/apps")
+    page.get_by_label("Username").fill(TEST_USERNAME)
+    page.get_by_label("Password").fill(TEST_PASSWORD)
+    page.get_by_role("button", name="Log in").click()
+    expect(page.locator("[data-testid='apps-page']")).to_be_visible(timeout=WS_CONNECT_TIMEOUT_MS)
+
+    page.get_by_test_id("nav-account").click()
+    expect(page.get_by_role("heading", level=1)).to_have_text(f"Logged in as {TEST_USERNAME}")
+    page.get_by_test_id("btn-log-out").click()
+    expect(page.get_by_test_id("login-page")).to_be_visible()
+
+    page.goto(live_server_ws_auth + "/apps")
+    expect(page.get_by_test_id("login-page")).to_be_visible(timeout=WS_CONNECT_TIMEOUT_MS)

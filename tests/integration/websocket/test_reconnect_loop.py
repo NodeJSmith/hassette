@@ -22,7 +22,7 @@ from aiohttp.client_reqrep import ConnectionKey
 
 import hassette.core.websocket.reconnect as reconnect_module
 import hassette.core.websocket.service as websocket_service_module
-from hassette.core.database.telemetry.lifecycle_rows import ConnectionDetails
+from hassette.core.database.queries.lifecycle_rows import ConnectionDetails
 from hassette.core.websocket.reconnect import (
     AUTH_REJECTED_REASON,
     CONNECTED_REASON,
@@ -109,8 +109,9 @@ async def wait_for_state(websocket_service: WebsocketService, state: ConnectionS
 
 
 async def wait_connected(websocket_service: WebsocketService) -> int:
-    generation = await websocket_service.wait_connected_generation(timeout=WAIT_SECONDS)
-    assert generation is not None, f"never reached CONNECTED (state {websocket_service.connection_state})"
+    await wait_for_state(websocket_service, ConnectionState.CONNECTED, "connected")
+    generation = websocket_service.get_connected_generation()
+    assert generation is not None
     return generation
 
 
@@ -682,3 +683,17 @@ async def test_shutdown_while_receiving_ends_the_recv_task_without_an_error(
 
     assert not recv_task.cancelled(), "the socket close must reach the recv task before any cancellation"
     assert recv_task.exception() is None, "a recv task that raises is reported by TaskBucket as a crash"
+
+
+async def test_ending_serve_closes_the_socket(websocket_service: WebsocketService, fake_ha: FakeHomeAssistant) -> None:
+    """Cancelling serve(), as shutdown does before cleanup(), leaves the socket closed on both ends."""
+    async with serving(websocket_service, fake_ha) as task:
+        await wait_connected(websocket_service)
+        ws = websocket_service._ws
+        assert ws is not None
+
+        task.cancel()
+        await asyncio.wait({task}, timeout=HANG_GUARD_TIMEOUT_SECONDS)
+
+        assert ws.closed
+        await wait_for(lambda: not fake_ha.sockets, timeout=WAIT_SECONDS, desc="server saw the connection end")

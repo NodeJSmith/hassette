@@ -3,7 +3,7 @@
 !!! note "For contributors"
     This page explains how Hassette is put together. It's for people working on Hassette itself or writing a custom `Service`. A `Service` is a component that runs a background loop for the life of the process. App authors don't need this page to build automations. It describes the shape of the system, not a stable API. Implementation details change between releases. The source under `src/hassette/core/` and `src/hassette/resources/` is the authority.
 
-Hassette is a tree of long-running services that share one event loop. A few services talk to Home Assistant, a few dispatch events and jobs, and the rest record telemetry and serve the web UI. Apps sit on top of that tree and reach it only through five handles each app gets:
+Hassette is a tree of long-running services that share one event loop. A few services talk to Home Assistant, a few dispatch events and jobs, and the rest record history and serve the web UI. Apps sit on top of that tree and reach it only through five handles each app gets:
 
 - [`Bus`](../core-concepts/bus/index.md) subscribes the app's handlers to events.
 - [`Scheduler`](../core-concepts/scheduler/index.md) runs the app's jobs at set times or intervals.
@@ -15,7 +15,7 @@ Hassette is a tree of long-running services that share one event loop. A few ser
 
 An event passes through four services before it reaches a handler.
 
-[`WebsocketService`][hassette.core.websocket.service.WebsocketService] receives raw frames from Home Assistant over one persistent connection. It hands each event to [`EventStreamService`][hassette.core.event_stream_service.EventStreamService], whose bounded in-process channel decouples receiving from processing. [`BusService`][hassette.core.bus_service.BusService] reads that channel and expands each event into topics, most specific first. A `state_changed` event for `light.office` becomes `hass.event.state_changed.light.office`, then `hass.event.state_changed.light.*`, then `hass.event.state_changed`. Every listener subscribed to a matching topic is a candidate. [`CommandExecutor`][hassette.core.command_executor.CommandExecutor] runs each matching handler and records the result in the telemetry database.
+[`WebsocketService`][hassette.core.websocket.service.WebsocketService] receives raw frames from Home Assistant over one persistent connection. It hands each event to [`EventStreamService`][hassette.core.event_stream_service.EventStreamService], whose bounded in-process channel decouples receiving from processing. [`BusService`][hassette.core.bus_service.BusService] reads that channel and expands each event into topics, most specific first. A `state_changed` event for `light.office` becomes `hass.event.state_changed.light.office`, then `hass.event.state_changed.light.*`, then `hass.event.state_changed`. Every listener subscribed to a matching topic is a candidate. [`CommandExecutor`][hassette.core.command_executor.CommandExecutor] runs each matching handler and records the result in the database.
 
 ```mermaid
 flowchart TD
@@ -93,12 +93,11 @@ Hassette never restarts a service inside the process. Each service declares `req
 | `SchedulerService` | `True` | Job execution |
 | `SyncExecutorService` | `True` | Thread pool behind synchronous handlers |
 | `WebsocketService` | `True` | Covers failures inside Hassette. A Home Assistant outage never reaches it, since `serve()` [reconnects in place](../operating/index.md#websocket-reconnection) |
-| `DatabaseService` | `True` | Telemetry and session storage |
+| `DatabaseService` | `True` | Runs, logs, sessions and registrations (`hassette.db`) |
 | `CommandExecutor` | `True` | Handler and job execution records |
 | `WebApiService` | `True` | The HTTP API, the UI, the CLI, and `/api/health/live` |
 | `AppHandler` | `True` | Runs app bootstrap |
 | `FileWatcherService` | `False` | Config hot-reload |
-| `WebUiWatcherService` | `False` | Web UI live-reload |
 
 Every concrete `Service` subclass declares `required` in its own class body, or class definition fails with a `TypeError`. Only a direct child of `Hassette` can be required, so a service an app owns declares `required = False`. The app creates it in `on_initialize` by passing the class to `self.add_child()`. Hassette initializes it after the app's initialization hooks and stops it with the app. `depends_on` applies only to direct children of `Hassette`, so an app-owned service starts with its app rather than in a wave:
 

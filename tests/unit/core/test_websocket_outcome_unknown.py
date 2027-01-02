@@ -26,9 +26,8 @@ from hassette.exceptions import (
     ResponseTimeoutError,
     WebsocketClosedError,
 )
-from hassette.testing._ws_mocks import build_fake_ws
 from tests.support.helpers import HANG_GUARD_TIMEOUT_SECONDS
-from tests.support.websocket_mocks import awaited_future
+from tests.support.websocket_mocks import awaited_future, build_fake_ws
 
 from .conftest import cleanup_disconnected, last_sent_msg_id, run_cleanup
 
@@ -165,7 +164,6 @@ class TestResponseLost:
         sent = asyncio.Event()
         websocket_service.send_json = AsyncMock(side_effect=lambda **_: sent.set())
         websocket_service._ws = build_fake_ws(is_closed=True, close_code=4001)
-        websocket_service._session = None
         websocket_service._recv_task = None
 
         task = asyncio.create_task(
@@ -179,9 +177,8 @@ class TestResponseLost:
             await task
         assert exc_info.value.close_code == 4001
 
-    @pytest.mark.parametrize("teardown", TEARDOWNS)
-    async def test_teardown_does_not_report_its_own_close_code(
-        self, websocket_service: WebsocketService, teardown
+    async def test_partial_cleanup_does_not_report_its_own_close_code(
+        self, websocket_service: WebsocketService
     ) -> None:
         """Closing a still-open socket stamps hassette's own code, which must not be reported as the drop's cause."""
         sent = asyncio.Event()
@@ -195,7 +192,6 @@ class TestResponseLost:
 
         fake_ws.close = AsyncMock(side_effect=close_with_own_code)
         websocket_service._ws = fake_ws
-        websocket_service._session = None
         websocket_service._recv_task = None
 
         task = asyncio.create_task(
@@ -203,7 +199,7 @@ class TestResponseLost:
         )
         await asyncio.wait_for(sent.wait(), timeout=HANG_GUARD_TIMEOUT_SECONDS)
 
-        await teardown(websocket_service)
+        await websocket_service.partial_cleanup()
 
         fake_ws.close.assert_awaited_once()
         with pytest.raises(ResponseLostError) as exc_info:

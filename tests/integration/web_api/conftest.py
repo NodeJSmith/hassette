@@ -12,12 +12,14 @@ import hassette.web.app as web_app  # module alias so `stub_spa` can monkeypatch
 import hassette.web.errors as web_errors  # module alias so the code check can wrap the handler
 from hassette.config.classes import AppManifest
 from hassette.core.app_lifecycle.registry import AppRegistry
-from hassette.exceptions import TelemetryUnavailableError
+from hassette.exceptions import DatabaseUnavailableError
 from hassette.schemas.app_snapshots import AppInstanceInfo, AppStatusSnapshot
-from hassette.testing.config import TEST_ISO_TIMESTAMP, TEST_SESSION_TTL, WEB_API_TEST_TOKEN
+from hassette.testing.config import TEST_ISO_TIMESTAMP
 from hassette.web.app import create_fastapi_app
+from hassette.web.auth.service import WebAuth
 from hassette.web.spa import BASE_MARKER
 from tests.support.problem_codes import checking_handler
+from tests.support.web_auth import make_web_auth
 from tests.support.web_manifest_helpers import make_app_instance_info, make_manifest_db_row
 from tests.support.web_mocks import create_hassette_stub, create_mock_runtime_query_service
 
@@ -67,7 +69,6 @@ def mock_hassette():
     """Create a mock Hassette instance for the FastAPI app."""
     instance = make_app_instance_info(app_key="my_app")
     return create_hassette_stub(
-        run_web_ui=False,
         states={
             "light.kitchen": {
                 "entity_id": "light.kitchen",
@@ -110,23 +111,25 @@ async def client(app):
 
 
 @pytest.fixture
-def auth_hassette():
-    """A `create_hassette_stub()` with `auth_enabled=True` and a real `session_ttl`.
+def web_auth(tmp_path: Path) -> Iterator[WebAuth]:
+    """An open account database with the test account and ``WEB_API_TEST_TOKEN`` (see ``tests/support/web_auth.py``)."""
+    auth = make_web_auth(tmp_path)
+    yield auth
+    auth.store.force_close()
 
-    `create_hassette_stub()` doesn't set `session_ttl` on the MagicMock stub -- this fixture sets
-    it directly so `verify_session_cookie`/`should_renew_session_cookie` (which do arithmetic
-    against it) don't operate on an auto-generated `MagicMock` attribute.
-    """
+
+@pytest.fixture
+def auth_hassette():
+    """A `create_hassette_stub()` with `auth_enabled=True`."""
     hassette = create_hassette_stub(auth_enabled=True)
-    hassette.config.web_api.session_ttl = TEST_SESSION_TTL
     create_mock_runtime_query_service(hassette)
     return hassette
 
 
 @pytest.fixture
-def auth_app(auth_hassette, problem_code_violations):  # noqa: ARG001
-    """FastAPI app built with a known token, so bearer/cookie assertions have a concrete value."""
-    return create_fastapi_app(auth_hassette, auth_token=WEB_API_TEST_TOKEN)
+def auth_app(auth_hassette, web_auth, problem_code_violations):  # noqa: ARG001
+    """FastAPI app that checks credentials against ``web_auth``."""
+    return create_fastapi_app(auth_hassette, auth=web_auth)
 
 
 @pytest.fixture
@@ -141,7 +144,7 @@ def stub_spa(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     """Create minimal stub SPA files in a private tmp directory and point `_SPA_DIR` at it.
 
     `create_fastapi_app()` only mounts `/assets` and registers the SPA catch-all when
-    `_SPA_DIR.exists()` is True at call time. A checkout may have no built frontend, and then
+    `_SPA_DIR` holds a servable build at call time. A checkout may have no built frontend, and then
     `GET /` and `GET /assets/*` would 404 (no route at all) without this fixture.
 
     Writing to the real `src/hassette/web/static/spa/` instead would replace the checkout's own SPA
@@ -161,7 +164,7 @@ def stub_spa(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 @pytest.fixture
 def known_app(mock_hassette) -> None:
     """Give `my_app` an `app_manifests` row, which routes that reject an unknown key look up."""
-    mock_hassette.telemetry_query_service.get_app_manifest.return_value = make_manifest_db_row("my_app")
+    mock_hassette.database_query_service.get_app_manifest.return_value = make_manifest_db_row("my_app")
 
 
 async def get_json(client: AsyncClient, url: str, *, expect_status: int = 200) -> Any:
@@ -179,13 +182,13 @@ async def get_json(client: AsyncClient, url: str, *, expect_status: int = 200) -
 
 
 def telemetry_error(message: str = DB_LOCKED_MSG) -> AsyncMock:
-    """A query-service stand-in that raises `TelemetryUnavailableError`.
+    """A query-service stand-in that raises `DatabaseUnavailableError`.
 
     Assign it onto the method under test, e.g.
-    `mock_hassette.telemetry_query_service.get_job_summary = telemetry_error()` — keeping the
+    `mock_hassette.database_query_service.get_job_summary = telemetry_error()` — keeping the
     method name at the call site so the arrange step stays greppable.
     """
-    return AsyncMock(side_effect=TelemetryUnavailableError(message))
+    return AsyncMock(side_effect=DatabaseUnavailableError(message))
 
 
 def seed_grid_apps(mock_hassette: MagicMock, *app_keys: str) -> None:
@@ -194,7 +197,7 @@ def seed_grid_apps(mock_hassette: MagicMock, *app_keys: str) -> None:
     The list routes leave out apps removed from config, so each key is also configured on a real
     ``AppRegistry`` (never started, so each lists as stopped). It replaces the stub's registry.
     """
-    mock_hassette.telemetry_query_service.get_all_app_manifests = AsyncMock(
+    mock_hassette.database_query_service.get_all_app_manifests = AsyncMock(
         return_value=[make_manifest_db_row(app_key=key) for key in app_keys]
     )
     registry = AppRegistry()

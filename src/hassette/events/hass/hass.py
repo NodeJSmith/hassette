@@ -1,7 +1,7 @@
 from collections.abc import Mapping
 from dataclasses import MISSING, dataclass, field, fields
 from logging import getLogger
-from typing import TYPE_CHECKING, Any, Generic, TypeAlias, TypeVar
+from typing import TYPE_CHECKING, Any, Generic, TypeAlias
 
 from hassette.const import MISSING_VALUE
 from hassette.events.base import AnyEvent, Event, HassContext, HassPayload
@@ -21,7 +21,6 @@ LOGGER = getLogger(__name__)
 HASS_EVENT_TOPIC_PREFIX = "hass.event."
 """Prefix of every Home Assistant event topic; the event type follows it."""
 
-DataclassT = TypeVar("DataclassT", bound="DataclassInstance")
 
 reported_unknown_keys: set[tuple[str, str]] = set()
 """(class name, key) pairs already logged by ``construct_ignoring_unknown_keys``.
@@ -183,7 +182,7 @@ class RawStateChangePayload:
 
 
 @dataclass(slots=True, frozen=True)
-class TypedStateChangePayload(Generic[StateT]):
+class TypedStateChangePayload(Generic[StateT]):  # noqa: UP046 - PEP 695 infers invariance (3.13+ dataclass __replace__)
     """Payload for a state_changed event in Home Assistant, with typed state data."""
 
     entity_id: str
@@ -258,7 +257,7 @@ class HassetteMessageEvent(Event[HassPayload[HassetteMessagePayload]]):
     """A message sent to hassette apps with the hass-hassette integration's ``hassette.send`` action."""
 
 
-HassEvent: TypeAlias = Event[HassPayload[Any]]
+HassEvent: TypeAlias = Event[HassPayload[Any]]  # noqa: UP040 - public: stays usable as a class at runtime
 """Alias for Home Assistant events."""
 
 
@@ -298,7 +297,9 @@ class MissingPayloadFieldsError(HassetteError):
         self.missing = missing
 
 
-def construct_ignoring_unknown_keys(cls: type[DataclassT], data: Mapping[str, Any]) -> DataclassT:
+def construct_ignoring_unknown_keys[DataclassT: "DataclassInstance"](
+    cls: type[DataclassT], data: Mapping[str, Any]
+) -> DataclassT:
     """Construct dataclass ``cls`` from ``data``, ignoring keys ``cls`` doesn't declare.
 
     Home Assistant adds keys to event data and contexts between releases. Dropping the ones a payload doesn't
@@ -325,7 +326,9 @@ def construct_ignoring_unknown_keys(cls: type[DataclassT], data: Mapping[str, An
     return construct_or_name_missing(cls, {k: v for k, v in data.items() if k in known})
 
 
-def construct_or_name_missing(cls: type[DataclassT], data: Mapping[str, Any]) -> DataclassT:
+def construct_or_name_missing[DataclassT: "DataclassInstance"](
+    cls: type[DataclassT], data: Mapping[str, Any]
+) -> DataclassT:
     """Construct ``cls`` from ``data``; when that fails for missing required fields, raise naming them."""
     try:
         return cls(**data)

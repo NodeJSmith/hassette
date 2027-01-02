@@ -34,7 +34,18 @@ services:
         GID: "${HOST_GID:-1000}"
     container_name: "hassette-demo-hassette"
     # scripts/demo_apps/hassette.toml loads the examples/ templates plus the demo fixture apps.
-    command: ["sh", "-c", "uv sync --locked && exec uv run python -m hassette --config-file scripts/demo_apps/hassette.toml run"]
+    # The account lives in .demo-data, which outlasts the containers, so it is created only once.
+    command:
+      - sh
+      - -c
+      - |
+        uv sync --locked || exit 1
+        if [ ! -e "$$HASSETTE__DATA_DIR/hassette-auth.db" ]; then
+          printf '%s' "$$DEMO_PASSWORD" \
+            | uv run python -m hassette --config-file scripts/demo_apps/hassette.toml account create --username "$$DEMO_USERNAME" \
+            || exit 1
+        fi
+        exec uv run python -m hassette --config-file scripts/demo_apps/hassette.toml run
     ports:
       - "127.0.0.1:${DEMO_HASSETTE_PORT:-18126}:8126"
     volumes:
@@ -44,12 +55,13 @@ services:
       HASSETTE__BASE_URL: "http://homeassistant:8123"
       # HA_ACCESS_TOKEN (scripts/docker/.env) must match tests/fixtures/demo-ha-config/.storage/auth
       HASSETTE__TOKEN: "${HA_ACCESS_TOKEN}"
-      # DEMO_AUTH_TOKEN (scripts/docker/.env), also read by capture_screenshots.py and demo-verify
-      HASSETTE__WEB_API__AUTH_TOKEN: "${DEMO_AUTH_TOKEN}"
+      # The web UI's account (scripts/docker/.env), also read by capture_screenshots.py and demo-verify
+      DEMO_USERNAME: "${DEMO_USERNAME}"
+      DEMO_PASSWORD: "${DEMO_PASSWORD}"
       HASSETTE__WEB_API__PORT: "8126"
       # The demo HA's pre-seeded hass-hassette config entry has no token
       # (tests/fixtures/demo-ha-config/.storage/core.config_entries); trusting the HA
-      # service's address admits it without keeping a second copy of DEMO_AUTH_TOKEN.
+      # service's address admits it without creating one.
       HASSETTE__WEB_API__TRUSTED_PROXIES: '["homeassistant"]'
       HASSETTE__DATA_DIR: "/app/.demo-data"
     depends_on:
@@ -57,9 +69,8 @@ services:
         condition: service_healthy
     restart: "no"
     healthcheck:
-      # /api/health/live is the one FR#1 exemption exempt from auth -- /api/health itself now
-      # requires a credential (design/specs/091-web-api-auth/design.md), which would otherwise
-      # fail this healthcheck unconditionally under the auth token set above.
+      # /api/health/live needs no credential; /api/health does, so it would fail this healthcheck
+      # (design/specs/091-web-api-auth/design.md).
       test: ["CMD", "curl", "-sf", "http://localhost:8126/api/health/live"]
       interval: 5s
       timeout: 5s

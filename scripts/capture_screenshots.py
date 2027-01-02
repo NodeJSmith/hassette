@@ -3,7 +3,7 @@
 
 Usage:
     uv run python scripts/capture_screenshots.py
-    uv run python scripts/capture_screenshots.py --against 18799 --token-file <data_dir>/.web_api_token \
+    uv run python scripts/capture_screenshots.py --against 18799 --username jess --password-file /tmp/pw \
         --url /apps/pet_feeder --url /apps --out /tmp/pr-shots
 
 Requirements:
@@ -20,9 +20,9 @@ Docs-mode flow:
     3. Poll until demo_stimulator has generated error data (up to 90 seconds)
     4. Resolve {port} and {ha_port} placeholders and inject animation-disabling
        CSS and the window.docShot page helpers
-    5. Mint a session cookie for the demo auth token, add a Home Assistant login
+    5. Sign in as the demo account for a session cookie, add a Home Assistant login
        for HA_ACCESS_TOKEN, and save both as Playwright storage state
-       (see _mint_auth_storage_state)
+       (see _signed_in_storage_state)
     6. Run shot-scraper twice: once with that storage state for every
        authenticated page, once with no auth for pages marked
        `unauthenticated: true` in the manifest (currently only /login)
@@ -41,8 +41,8 @@ Adding a new screenshot:
     Captures each --url from a hassette you already started (a seeded DB, a
     config naming only some of the seed's apps, ...) instead of the demo stack.
     It skips the demo stack, the manifest and the Home Assistant login, and
-    writes <out>/<url-slug>.png. The token file is the instance's
-    <data_dir>/.web_api_token. Recipe: .claude/rules/demo-and-screenshots.md.
+    writes <out>/<url-slug>.png. --username and --password-file
+    sign in to the instance's account (`hassette account create`). Recipe: .claude/rules/demo-and-screenshots.md.
 """
 
 import argparse
@@ -57,8 +57,9 @@ import tempfile
 import time
 import urllib.error
 import urllib.request
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from pathlib import Path
+from typing import Any
 
 import yaml
 from demo_stack import DemoStack
@@ -68,8 +69,6 @@ ERROR_DATA_TIMEOUT_SECONDS = 90
 ERROR_DATA_POLL_INTERVAL_SECONDS = 2
 HTTP_SOCKET_TIMEOUT_SECONDS = 5
 SCREENSHOT_CAPTURE_TIMEOUT_SECONDS = 600
-DEFAULT_SESSION_MAX_AGE_SECONDS = 3600  # WebApiConfig.session_ttl's own default, used only if a
-# Set-Cookie response is somehow missing Max-Age
 HA_LOGIN_TTL_SECONDS = 86400
 HA_FRONTEND_TOKENS_KEY = "hassTokens"
 """localStorage key where the Home Assistant frontend keeps its login."""
@@ -86,7 +85,10 @@ AGAINST_DEFAULT_WAIT_MS = 2000
 URL_SLUG_UNSAFE_RE = re.compile(r"[^A-Za-z0-9_-]+")
 
 EXPECTED_COOKIE_COUNT = 1
-"""Set-Cookie from POST /api/auth/session mints exactly one cookie (the session cookie)."""
+"""Set-Cookie from POST /api/auth/session sets exactly one cookie (the session cookie)."""
+
+Credentials = tuple[str, str]
+"""A username and password for hassette's web UI."""
 
 ANIMATION_DISABLE_JS = (
     "const s=document.createElement('style');"
@@ -129,20 +131,22 @@ def _clean_stale_demo_db(repo_root: Path) -> None:
         print(f"Cleaned stale demo DB files: {', '.join(deleted_files)}", flush=True)
 
 
-def _wait_for_error_data(hassette_port: int, auth_token: str) -> None:
+def _wait_for_error_data(hassette_port: int, storage_state: Mapping[str, Any]) -> None:
     """Poll until demo_stimulator has produced at least one failed job.
 
     Soft failure: prints a warning and returns instead of exiting, since
     error-state screenshots being empty is not fatal to the whole run.
     """
     print("Waiting for demo_stimulator error data...", flush=True)
+    [cookie] = storage_state["cookies"]
+    headers = {"Cookie": f"{cookie['name']}={cookie['value']}"}
     jobs_url = f"http://localhost:{hassette_port}/api/telemetry/app/demo_stimulator/jobs"
     deadline = time.monotonic() + ERROR_DATA_TIMEOUT_SECONDS
     error_data_ready = False
 
     while time.monotonic() < deadline:
         try:
-            req = urllib.request.Request(jobs_url, headers={"Authorization": f"Bearer {auth_token}"})
+            req = urllib.request.Request(jobs_url, headers=headers)
             with urllib.request.urlopen(req, timeout=HTTP_SOCKET_TIMEOUT_SECONDS) as resp:
                 if resp.status == 200:
                     data = json.loads(resp.read())
@@ -179,10 +183,10 @@ def _ha_login_origin(ha_port: int, ha_access_token: str) -> dict[str, object]:
     return {"origin": ha_url, "localStorage": [{"name": HA_FRONTEND_TOKENS_KEY, "value": json.dumps(tokens)}]}
 
 
-def _mint_auth_storage_state(
-    hassette_port: int, auth_token: str, origins: Sequence[dict[str, object]] = ()
-) -> dict[str, object]:
-    """Build Playwright storage state holding a hassette session cookie minted from `auth_token`, plus `origins`.
+def _signed_in_storage_state(
+    hassette_port: int, credentials: Credentials, origins: Sequence[dict[str, object]] = ()
+) -> dict[str, Any]:
+    """Build Playwright storage state holding a hassette session cookie for the account in `credentials`, and `origins`.
 
     shot-scraper's ``--auth`` flag loads its argument file's JSON directly as Playwright's
     ``storage_state`` context argument (``shot_scraper.cli._browser_context``), so building that
@@ -197,7 +201,8 @@ def _mint_auth_storage_state(
     captures HA pages passes ``_ha_login_origin`` in `origins`.
     """
     session_url = f"http://localhost:{hassette_port}/api/auth/session"
-    body = json.dumps({"token": auth_token}).encode("utf-8")
+    username, password = credentials
+    body = json.dumps({"username": username, "password": password}).encode("utf-8")
     req = urllib.request.Request(
         session_url,
         data=body,
@@ -210,7 +215,7 @@ def _mint_auth_storage_state(
     except (urllib.error.HTTPError, urllib.error.URLError, OSError, TimeoutError) as exc:
         print(
             f"ERROR: POST {session_url} failed ({exc}) -- "
-            "check that hassette is running and that the token comes from its data_dir",
+            "check that hassette is running and that the username and password are its account's",
             file=sys.stderr,
             flush=True,
         )
@@ -226,7 +231,7 @@ def _mint_auth_storage_state(
         print(f"ERROR: expected exactly one cookie in Set-Cookie, got {len(cookie)}", file=sys.stderr, flush=True)
         sys.exit(1)
     ((name, morsel),) = cookie.items()
-    max_age = int(morsel["max-age"]) if morsel["max-age"] else DEFAULT_SESSION_MAX_AGE_SECONDS
+    max_age = int(morsel["max-age"])
 
     return {
         "cookies": [
@@ -403,7 +408,7 @@ def run_capture(
 
 def capture_docs(repo_root: Path, only: str | None, timeout_ms: int) -> int:
     """Capture docs/screenshots.yml's entries against a fresh demo stack."""
-    auth_token = demo_env_value("DEMO_AUTH_TOKEN")
+    credentials = (demo_env_value("DEMO_USERNAME"), demo_env_value("DEMO_PASSWORD"))
     ha_access_token = demo_env_value("HA_ACCESS_TOKEN")
 
     manifest_path = repo_root / "docs" / "screenshots.yml"
@@ -418,7 +423,10 @@ def capture_docs(repo_root: Path, only: str | None, timeout_ms: int) -> int:
 
     print("Starting demo stack...", flush=True)
     with DemoStack() as demo:
-        _wait_for_error_data(demo.hassette_port, auth_token)
+        storage_state = _signed_in_storage_state(
+            demo.hassette_port, credentials, [_ha_login_origin(demo.ha_port, ha_access_token)]
+        )
+        _wait_for_error_data(demo.hassette_port, storage_state)
 
         resolved = _resolve_manifest(entries, str(demo.vite_port), str(demo.ha_port))
 
@@ -430,9 +438,6 @@ def capture_docs(repo_root: Path, only: str | None, timeout_ms: int) -> int:
                 sys.exit(1)
             print(f"Filtered to {len(resolved)} entries matching --only {only!r}", flush=True)
 
-        storage_state = _mint_auth_storage_state(
-            demo.hassette_port, auth_token, [_ha_login_origin(demo.ha_port, ha_access_token)]
-        )
         return run_capture(
             [e for e in resolved if not e.get("unauthenticated")],
             [e for e in resolved if e.get("unauthenticated")],
@@ -448,13 +453,13 @@ def capture_against(args: argparse.Namespace, repo_root: Path) -> int:
     out_dir = args.out.resolve()
     try:
         entries = against_entries(args.url, args.against, out_dir, args.width, args.height, args.wait)
-        auth_token = args.token_file.read_text().strip()
+        credentials = (args.username, args.password_file.read_text().rstrip("\n"))
     except (ValueError, OSError) as exc:
         print(f"ERROR: {exc}", file=sys.stderr, flush=True)
         return 2
 
     out_dir.mkdir(parents=True, exist_ok=True)
-    storage_state = _mint_auth_storage_state(args.against, auth_token)
+    storage_state = _signed_in_storage_state(args.against, credentials)
     return_code = run_capture(entries, [], storage_state, repo_root, args.timeout)
     if return_code == 0:
         for entry in entries:
@@ -481,9 +486,8 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     )
     against_group = parser.add_argument_group("--against mode", "capture ad-hoc URLs from an already-running hassette")
     against_group.add_argument("--against", type=int, metavar="PORT", help="web API port of the running hassette")
-    against_group.add_argument(
-        "--token-file", type=Path, help="the instance's web API token file: <data_dir>/.web_api_token"
-    )
+    against_group.add_argument("--username", help="username of the instance's account")
+    against_group.add_argument("--password-file", type=Path, help="file holding that account's password")
     against_group.add_argument(
         "--url", action="append", default=[], help="page path to capture, e.g. /apps/pet_feeder (repeatable)"
     )
@@ -502,7 +506,12 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     )
     args = parser.parse_args(argv)
 
-    against_only = {"--token-file": args.token_file, "--url": args.url, "--out": args.out}
+    against_only = {
+        "--username": args.username,
+        "--password-file": args.password_file,
+        "--url": args.url,
+        "--out": args.out,
+    }
     if args.against is None:
         stray = [flag for flag, value in against_only.items() if value]
         if stray:

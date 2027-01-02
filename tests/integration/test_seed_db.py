@@ -1,4 +1,4 @@
-"""Integration tests for scripts/seed_db.py -- the deterministic telemetry DB seeder.
+"""Integration tests for scripts/seed_db.py -- the deterministic DB seeder.
 
 Covers, per design/specs/017-seed-db/design.md: the healthy scenario producing a non-empty
 SQLite file, running a scenario twice producing identical query results, a dangling
@@ -53,6 +53,7 @@ _TABLES = (
     "blocking_events",
     "listener_misses",
     "lifecycle_events",
+    "counter_slices",
 )
 
 _NON_TIMESTAMP_REAL_COLUMNS = frozenset(
@@ -376,6 +377,7 @@ def test_print_summary_lines(tmp_path: Path, capsys: pytest.CaptureFixture[str])
         "api_writes": 7,
         "listener_misses": 8,
         "lifecycle_events": 9,
+        "counter_slices": 10,
         "apps": 1,
     }
 
@@ -392,6 +394,7 @@ def test_print_summary_lines(tmp_path: Path, capsys: pytest.CaptureFixture[str])
         "  api_writes:       7",
         "  listener_misses:  8",
         "  lifecycle_events: 9",
+        "  counter_slices:   10",
     ]
 
 

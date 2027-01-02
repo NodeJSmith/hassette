@@ -30,6 +30,10 @@ class ProblemCode(StrEnum):
     APP_BLOCKED = "app_blocked"
     """409: the app is excluded by the ``--app`` filter. Retrying won't help."""
 
+    RELOAD_CONFIG_INVALID = "reload_config_invalid"
+    """409: a reload of all or changed apps found the configuration on disk invalid, so no app was reloaded. Retry
+    once it is fixed."""
+
     NEEDS_RESTART = "needs_restart"
     """409: an instance the start, stop, or reload targeted needs a hassette restart, so nothing was done to it.
     Retrying won't help until hassette restarts."""
@@ -37,8 +41,11 @@ class ProblemCode(StrEnum):
     ACTION_FAILED = "action_failed"
     """500: the start, stop, or reload failed on at least one instance it targeted."""
 
-    TELEMETRY_UNAVAILABLE = "telemetry_unavailable"
-    """503: the telemetry store could not be read."""
+    DATABASE_UNAVAILABLE = "database_unavailable"
+    """503: the database could not be read."""
+
+    HOME_ASSISTANT_UNAVAILABLE = "home_assistant_unavailable"
+    """503: the answer comes from Home Assistant, and it couldn't be read."""
 
     SOURCE_NOT_FOUND = "source_not_found"
     """404: the app's source file does not exist."""
@@ -49,8 +56,36 @@ class ProblemCode(StrEnum):
     SOURCE_UNAVAILABLE = "source_unavailable"
     """500: the app's source file exists but could not be read."""
 
-    INVALID_TOKEN = "invalid_token"  # noqa: S105 - an error code, not a credential
-    """401: the token presented to the login exchange is wrong."""
+    INVALID_CREDENTIALS = "invalid_credentials"
+    """401: the username or password is wrong."""
+
+    INVALID_SETUP_CODE = "invalid_setup_code"
+    """401: the setup code isn't the one in the startup log."""
+
+    SIGN_IN_PAUSED = "sign_in_paused"
+    """429: too many wrong passwords. The ``Retry-After`` header says how many seconds until the next try."""
+
+    ACCOUNT_EXISTS = "account_exists"
+    """409: the server already has its account."""
+
+    NO_ACCOUNT = "no_account"
+    """409: the server has no account yet."""
+
+    API_TOKEN_NOT_ALLOWED = "api_token_not_allowed"  # noqa: S105 - an error code, not a credential
+    """403: an API token can't manage the account or other tokens."""
+
+    API_TOKEN_NOT_FOUND = "api_token_not_found"  # noqa: S105 - an error code, not a credential
+    """404: there is no such API token."""
+
+    ADDON_TOKEN_NOT_REVOCABLE = "addon_token_not_revocable"  # noqa: S105 - an error code, not a credential
+    """409: the token the add-on pairs with Home Assistant with can be replaced, but not revoked."""
+
+    ADDON_ANNOUNCE_FAILED = "addon_announce_failed"
+    """502: Home Assistant's Supervisor didn't confirm the new add-on token, so the old one still works."""
+
+    AUTH_STORE_UNAVAILABLE = "auth_store_unavailable"
+    """503: the account database can't be used, so no sign-in, session or API token is accepted. Hassette's log names
+    the file."""
 
     NOT_AUTHENTICATED = "not_authenticated"
     """401: the request carried no valid credential."""
@@ -60,7 +95,8 @@ class ProblemCode(StrEnum):
 
     INSTANCE_NOT_RUNNING = "instance_not_running"
     """409: the app instance exists but isn't running, so it takes no commands. Clears only once it starts: a
-    disabled app, or one the ``--app`` filter excludes, won't start without a config or flag change."""
+    disabled app waits for a start by hand or a config change, and one the ``--app`` filter excludes can't start
+    without a flag change."""
 
     ENTITY_NOT_DECLARED = "entity_not_declared"
     """409: the running instance declares no entity with this key on this platform. Lasts until its

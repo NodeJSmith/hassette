@@ -6,18 +6,33 @@ test_logging_capture_handler.py (LogCaptureHandler, queue handler pipeline).
 """
 
 import asyncio
+import inspect
 import logging
 import queue
 import time
 from collections.abc import Callable, Coroutine, Generator
 from contextlib import contextmanager
+from io import StringIO
+from logging.handlers import BufferingHandler
+from pathlib import Path
 from typing import Any
 from unittest.mock import MagicMock, patch
 
 import pytest
+import structlog
 
-from hassette.exceptions import WriteQueueUnavailableError
-from hassette.logging_ import DEQUEUE_TIMEOUT_SECONDS, HassetteQueueListener, LogPersistenceHandler
+from hassette.exceptions import HassetteBlockingIOWarning, WriteQueueUnavailableError
+from hassette.logging_ import (
+    DEQUEUE_TIMEOUT_SECONDS,
+    PY_WARNINGS_LOGGER_NAME,
+    HassetteQueueListener,
+    LogPersistenceHandler,
+)
+from hassette.logging_setup import (
+    _showwarning,  # pyright: ignore[reportPrivateUsage]
+    enable_basic_logging,
+)
+from hassette.pipeline_counters import PipelineCounter, PipelineCounters
 from tests.support.log_factories import make_log_record
 
 
@@ -61,7 +76,7 @@ def _persistence_handler(
     loop = asyncio.new_event_loop()
     if db_service is None:
         db_service = _make_dropping_db_service()
-    handler = LogPersistenceHandler(db_service, loop)
+    handler = LogPersistenceHandler(db_service, loop, PipelineCounters())
     try:
         yield handler, loop
     finally:
@@ -75,6 +90,11 @@ def _emit_records(handler: LogPersistenceHandler, count: int) -> None:
         handler.emit(make_log_record(msg=f"msg{i}"))
 
 
+def _dropped(handler: LogPersistenceHandler) -> int:
+    """Records ``handler`` counted as never reaching the DB write queue."""
+    return handler.counters.get(PipelineCounter.LOG_DB_WRITE_QUEUE_OVERFLOW)
+
+
 class TestLogPersistenceHandlerBatching:
     """LogPersistenceHandler batches records and flushes at threshold."""
 
@@ -85,7 +105,7 @@ class TestLogPersistenceHandlerBatching:
 
             # enqueue() returns False → the whole batch is dropped after flush
             loop.run_until_complete(asyncio.sleep(0))
-            assert handler.db_write_queue_drops == LogPersistenceHandler.BATCH_SIZE
+            assert _dropped(handler) == LogPersistenceHandler.BATCH_SIZE
             assert len(handler._batch) == 0
 
     def test_batch_does_not_flush_below_threshold(self) -> None:
@@ -96,7 +116,7 @@ class TestLogPersistenceHandlerBatching:
         with _persistence_handler(db_service) as (handler, _loop):
             _emit_records(handler, LogPersistenceHandler.BATCH_SIZE - 1)
 
-            assert handler.db_write_queue_drops == 0
+            assert _dropped(handler) == 0
             assert len(handler._batch) == LogPersistenceHandler.BATCH_SIZE - 1
 
     def test_flush_if_pending_drains_partial_batch(self) -> None:
@@ -106,19 +126,19 @@ class TestLogPersistenceHandlerBatching:
 
             handler.flush_if_pending()
             loop.run_until_complete(asyncio.sleep(0))
-            assert handler.db_write_queue_drops == 10
+            assert _dropped(handler) == 10
             assert len(handler._batch) == 0
 
     def test_drops_records_on_queue_full(self) -> None:
         """Records are counted as dropped when enqueue() returns False (queue full)."""
         with _persistence_handler() as (handler, loop):
-            assert handler.db_write_queue_drops == 0
+            assert _dropped(handler) == 0
 
             _emit_records(handler, 100)
 
             handler.flush_if_pending()
             loop.run_until_complete(asyncio.sleep(0))
-            assert handler.db_write_queue_drops == 100
+            assert _dropped(handler) == 100
 
     def test_batches_records_at_every_level(self) -> None:
         """The handler has no level floor of its own: a DEBUG record a logger emitted is stored (spec 148 D2)."""
@@ -135,7 +155,7 @@ class TestLogPersistenceHandlerBatching:
 
             handler.close()
             loop.run_until_complete(asyncio.sleep(0))
-            assert handler.db_write_queue_drops == 5
+            assert _dropped(handler) == 5
             assert len(handler._batch) == 0
 
     def test_flush_on_closed_loop_counts_dropped(self) -> None:
@@ -146,7 +166,7 @@ class TestLogPersistenceHandlerBatching:
             loop.close()
             handler.close()
 
-            assert handler.db_write_queue_drops == 3
+            assert _dropped(handler) == 3
             assert len(handler._batch) == 0
 
     def test_drops_a_record_without_author_alone(self) -> None:
@@ -164,6 +184,102 @@ class TestLogPersistenceHandlerBatching:
 
             handle_error.assert_called_once_with(unstamped)
             assert [row["message"] for row in handler._batch] == ["stamped"]
+
+
+class TestRecordCallSite:
+    """``record_to_dict`` stores the file name and line of the code that logged, never a directory."""
+
+    def test_stores_the_file_name_without_its_directory(self) -> None:
+        record = make_log_record(pathname="/home/someone/apps/stair_lights.py", lineno=44)
+
+        with _persistence_handler() as (handler, _loop):
+            row = handler.record_to_dict(record)
+
+        assert (row["file_name"], row["lineno"]) == ("stair_lights.py", 44)
+
+    @pytest.mark.parametrize("log_name", ["stdlib", "structlog"])
+    def test_names_the_callers_file_and_line(self, log_name: str) -> None:
+        name = f"hassette.test_call_site.{log_name}"
+        enable_basic_logging("INFO", stream=StringIO())
+        # structlog's logger goes first: only a stdlib logger it creates knows to skip structlog's own frames.
+        structlog_logger = structlog.stdlib.get_logger(name).bind() if log_name == "structlog" else None
+        stdlib_logger = logging.getLogger(name)
+        stdlib_logger.setLevel(logging.INFO)
+        collected = BufferingHandler(capacity=10)
+        stdlib_logger.addHandler(collected)
+        logger = structlog_logger or stdlib_logger
+        try:
+            line = inspect.currentframe().f_lineno + 1  # pyright: ignore[reportOptionalMemberAccess]
+            logger.info("here")
+        finally:
+            stdlib_logger.removeHandler(collected)
+        [record] = collected.buffer
+        record.author = "app"  # pyright: ignore[reportAttributeAccessIssue]
+
+        with _persistence_handler() as (handler, _loop):
+            row = handler.record_to_dict(record)
+
+        assert (row["file_name"], row["lineno"]) == (Path(__file__).name, line)
+
+    def test_captured_warning_names_where_it_was_raised(self) -> None:
+        """The record is created inside Hassette's warning hook, which is not the line to report."""
+        warnings_logger = logging.getLogger(PY_WARNINGS_LOGGER_NAME)
+        collected = BufferingHandler(capacity=10)
+        warnings_logger.addHandler(collected)
+        try:
+            _showwarning(UserWarning("careful"), UserWarning, "/home/someone/apps/stair_lights.py", 44)
+        finally:
+            warnings_logger.removeHandler(collected)
+        [record] = collected.buffer
+        record.author = "app"  # pyright: ignore[reportAttributeAccessIssue]
+
+        with _persistence_handler() as (handler, _loop):
+            row = handler.record_to_dict(record)
+
+        assert (row["file_name"], row["lineno"], row["func_name"]) == ("stair_lights.py", 44, "")
+
+
+class TestCapturedBlockingIOWarning:
+    """Hassette's own blocking-IO warning stores one line, with its stack in the ``stack`` column."""
+
+    STACK = 'Loop thread stack:\n  File "apps/door.py", line 3, in on_door (door)'
+
+    def capture(self, warning: Warning) -> tuple[dict[str, Any], str]:
+        """Send ``warning`` through Hassette's warning hook; return the stored row and the console output."""
+        stream = StringIO()
+        enable_basic_logging("INFO", log_format="console", stream=stream)
+        warnings_logger = logging.getLogger(PY_WARNINGS_LOGGER_NAME)
+        collected = BufferingHandler(capacity=10)
+        warnings_logger.addHandler(collected)
+        try:
+            _showwarning(warning, type(warning), "/srv/hassette/core/loop_watchdog.py", 480)
+        finally:
+            warnings_logger.removeHandler(collected)
+        [record] = collected.buffer
+        record.author = "framework"  # pyright: ignore[reportAttributeAccessIssue]
+        with _persistence_handler() as (handler, _loop):
+            return handler.record_to_dict(record), stream.getvalue()
+
+    def test_stores_one_line_and_the_stack_apart(self) -> None:
+        row, console = self.capture(HassetteBlockingIOWarning("Event loop stalled", stack=self.STACK))
+
+        assert row["message"] == "HassetteBlockingIOWarning: Event loop stalled"
+        assert row["stack"] == self.STACK
+        assert (row["file_name"], row["lineno"]) == ("loop_watchdog.py", 480)
+        assert "Event loop stalled" in console
+        assert self.STACK in console
+
+    def test_without_a_stack_stores_one_line(self) -> None:
+        row, _ = self.capture(HassetteBlockingIOWarning("Blocking I/O detected"))
+
+        assert row["message"] == "HassetteBlockingIOWarning: Blocking I/O detected"
+        assert row["stack"] is None
+
+    def test_other_warnings_keep_their_origin_and_source_line(self) -> None:
+        row, _ = self.capture(UserWarning("careful"))
+
+        assert row["message"].startswith("/srv/hassette/core/loop_watchdog.py:480: UserWarning: careful")
+        assert row["stack"] is None
 
 
 class TestRecordLevelNormalization:
@@ -191,22 +307,13 @@ class TestRecordLevelNormalization:
     def test_level_comes_from_the_number(self, levelno: int, levelname: str, expected: str) -> None:
         record = make_log_record(level=levelno)
         record.levelname = levelname
-        handler = LogPersistenceHandler(db_service=MagicMock(), loop=MagicMock())
+        handler = LogPersistenceHandler(db_service=MagicMock(), loop=MagicMock(), counters=PipelineCounters())
 
         assert handler.record_to_dict(record)["level"] == expected
 
 
 class TestLogPersistenceDropCountWithDB:
     """LogPersistenceHandler counts drops caused by DB queue-full backpressure."""
-
-    def test_db_write_queue_drops_increments_on_enqueue_failure(self) -> None:
-        """When enqueue() returns False (queue full), db_write_queue_drops increases."""
-        with _persistence_handler() as (handler, loop):
-            _emit_records(handler, LogPersistenceHandler.BATCH_SIZE)
-
-            loop.run_until_complete(asyncio.sleep(0))
-
-            assert handler.db_write_queue_drops == LogPersistenceHandler.BATCH_SIZE
 
     def test_db_write_queue_drops_increments_on_db_shutdown(self) -> None:
         """When enqueue() raises WriteQueueUnavailableError (DB shut down), db_write_queue_drops increases."""
@@ -216,7 +323,7 @@ class TestLogPersistenceDropCountWithDB:
 
             loop.run_until_complete(asyncio.sleep(0))
 
-            assert handler.db_write_queue_drops == LogPersistenceHandler.BATCH_SIZE
+            assert _dropped(handler) == LogPersistenceHandler.BATCH_SIZE
 
 
 class TestDequeueTimeoutFlush:
@@ -229,7 +336,7 @@ class TestDequeueTimeoutFlush:
         q: queue.Queue[logging.LogRecord] = queue.Queue()
         loop = asyncio.new_event_loop()
         db_service = _make_dropping_db_service()
-        persistence = LogPersistenceHandler(db_service, loop)
+        persistence = LogPersistenceHandler(db_service, loop, PipelineCounters())
 
         listener = HassetteQueueListener(q, persistence)
         listener.start()
@@ -241,7 +348,10 @@ class TestDequeueTimeoutFlush:
         # listener thread schedules onto ``loop``, so each iteration runs the loop briefly.
         deadline = time.monotonic() + DEQUEUE_TIMEOUT_SECONDS * 10
         try:
-            while persistence.db_write_queue_drops < 1 and time.monotonic() < deadline:
+            while (
+                persistence.counters.get(PipelineCounter.LOG_DB_WRITE_QUEUE_OVERFLOW) < 1
+                and time.monotonic() < deadline
+            ):
                 loop.run_until_complete(asyncio.sleep(0.01))
         finally:
             listener.stop()
@@ -249,7 +359,7 @@ class TestDequeueTimeoutFlush:
             loop.close()
 
         # The record was flushed by the timeout, then dropped (enqueue returns False)
-        assert persistence.db_write_queue_drops == 1, (
+        assert persistence.counters.get(PipelineCounter.LOG_DB_WRITE_QUEUE_OVERFLOW) == 1, (
             f"dequeue-timeout flush did not happen within {DEQUEUE_TIMEOUT_SECONDS * 10:.1f}s"
         )
         assert len(persistence._batch) == 0

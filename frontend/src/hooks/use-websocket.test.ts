@@ -5,7 +5,7 @@ import { ApiError } from "../api/client";
 import { getSystemStatus, type SystemStatus, WS_PATH } from "../api/endpoints";
 import { resolveWsUrl } from "../lib/base-path";
 import { useAppStore } from "../state/store";
-import { createSystemStatus } from "../test/factories";
+import { createSystemStatus, restartEpochFor } from "../test/factories";
 import { createWouterMock } from "../test/mock-wouter";
 import {
   expectLogHintVersionIncrementedBy,
@@ -106,10 +106,10 @@ describe("useWebSocket", () => {
     expect(MockWebSocket.instances[0].url).toBe(resolveWsUrl(WS_PATH));
   });
 
-  it("sets uptimeSeconds from connected message", () => {
+  it("sets restartEpochSeconds from the connected message", () => {
     renderConnectedWebSocketHook({ uptime_seconds: 300, entity_count: 5, app_count: 1 });
 
-    expect(useAppStore.getState().uptimeSeconds).toBe(300);
+    expect(useAppStore.getState().restartEpochSeconds).toBeCloseTo(restartEpochFor(300), 0);
   });
 
   it("initializes with 'connecting' state", () => {
@@ -447,40 +447,6 @@ describe("useWebSocket", () => {
     });
   });
 
-  it("wires sendLogLevel to send level updates", () => {
-    const { ws } = renderConnectedWebSocketHook();
-
-    // Clear the initial subscribe message
-    ws.sent.length = 0;
-
-    // Call the targeted callback
-    useAppStore.getState().sendLogLevel("WARNING");
-
-    const messages = ws.sent.map((s) => JSON.parse(s));
-    expect(messages).toHaveLength(1);
-    expect(messages[0]).toEqual({
-      type: "subscribe",
-      data: { logs: true, min_log_level: "WARNING" },
-    });
-  });
-
-  it("sendLogLevel is no-op after disconnect", () => {
-    vi.useFakeTimers();
-    const { ws } = renderConnectedWebSocketHook();
-
-    // Disconnect
-    act(() => {
-      ws.onclose?.();
-    });
-
-    // Clear sent from before disconnect
-    ws.sent.length = 0;
-
-    // Should not throw or send anything
-    useAppStore.getState().sendLogLevel("ERROR");
-    expect(ws.sent).toHaveLength(0);
-  });
-
   it("maps service_status ready and ready_phase into serviceStatus state", () => {
     const { ws } = renderConnectedWebSocketHook();
 
@@ -688,13 +654,29 @@ describe("useWebSocket", () => {
       ws.simulateMessage({ type: "apps_changed", data: {}, timestamp: 1000 });
     });
 
-    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ["manifests"] });
-    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ["manifest"] });
-    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ["app-grid"] });
-    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ["system-status"] });
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ["manifests"] }, { cancelRefetch: false });
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ["manifest"] }, { cancelRefetch: false });
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ["app-grid"] }, { cancelRefetch: false });
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ["system-status"] }, { cancelRefetch: false });
+    // The app page's tables: a started app registers handlers and jobs, a stopped one has none.
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ["app-listeners"] }, { cancelRefetch: false });
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ["app-jobs"] }, { cancelRefetch: false });
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ["last-runs"] }, { cancelRefetch: false });
   });
 
-  it.each([true, false])("invalidates the system-status query on connectivity (connected=%s)", (connected) => {
+  it("invalidates the system-status and config queries on config_read", () => {
+    const { ws, queryClient } = renderConnectedWebSocketHook();
+    const invalidateSpy = vi.spyOn(queryClient, "invalidateQueries");
+
+    act(() => {
+      ws.simulateMessage({ type: "config_read", data: {}, timestamp: 1000 });
+    });
+
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ["system-status"] }, { cancelRefetch: false });
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ["config"] }, { cancelRefetch: false });
+  });
+
+  it.each([true, false])("reads the status and the outages again on connectivity (connected=%s)", (connected) => {
     const { ws, queryClient } = renderConnectedWebSocketHook();
     const invalidateSpy = vi.spyOn(queryClient, "invalidateQueries");
 
@@ -702,8 +684,10 @@ describe("useWebSocket", () => {
       ws.simulateMessage({ type: "connectivity", data: { connected }, timestamp: 1000 });
     });
 
-    expect(invalidateSpy).toHaveBeenCalledOnce();
-    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ["system-status"] });
+    expect(invalidateSpy.mock.calls).toEqual([
+      [{ queryKey: ["system-status"] }, { cancelRefetch: false }],
+      [{ queryKey: ["outages"] }, { cancelRefetch: false }],
+    ]);
   });
 
   it("drops invalid messages without updating state", () => {

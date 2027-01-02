@@ -141,7 +141,7 @@ class DemoStack:
             "HOST_GID": str(os.getgid()),
         }
         # Pin the fixture credentials even if the invoking shell exports its own
-        # HA_ACCESS_TOKEN/DEMO_AUTH_TOKEN -- Docker Compose's interpolation precedence favors
+        # HA_ACCESS_TOKEN/DEMO_USERNAME/DEMO_PASSWORD -- Docker Compose's interpolation precedence favors
         # the process env over the .env file (docs.docker.com/compose/how-tos/environment-
         # variables/variable-interpolation), so an inherited value would otherwise silently
         # override the token baked into tests/fixtures/demo-ha-config/.storage/auth, while
@@ -157,7 +157,7 @@ class DemoStack:
         # conftest.py's HA_TOKEN -- this class has no import-time hook to do that caching in.
         fixture_env_path = self._repo_root / "scripts" / "docker" / ".env"
         fixture_env = dotenv_values(fixture_env_path)
-        for key in ("HA_ACCESS_TOKEN", "DEMO_AUTH_TOKEN", "HASS_HASSETTE_VERSION"):
+        for key in ("HA_ACCESS_TOKEN", "DEMO_USERNAME", "DEMO_PASSWORD", "HASS_HASSETTE_VERSION"):
             value = fixture_env.get(key)
             if not value:
                 self._teardown()

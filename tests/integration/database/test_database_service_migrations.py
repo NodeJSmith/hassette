@@ -43,6 +43,7 @@ EXPECTED_TABLES = {
         "entity_id",
         "predicate_description",
         "human_description",
+        "filters",
         "source_location",
         "registration_source",
         "retired_at",
@@ -112,9 +113,11 @@ EXPECTED_TABLES = {
         "level",
         "logger_name",
         "func_name",
+        "file_name",
         "lineno",
         "message",
         "exc_info",
+        "stack",
         "app_key",
         "instance_name",
         "execution_id",
@@ -153,6 +156,7 @@ EXPECTED_TABLES = {
         "sent_ts",
         "resolved_ts",
     },
+    "api_write_targets": {"target_kind", "target_id", "sent_ts", "write_rowid"},
     "listener_misses": {
         "id",
         "listener_id",
@@ -193,6 +197,7 @@ EXPECTED_TABLES = {
         "details",
         "ts",
     },
+    "counter_slices": {"id", "session_id", "counter", "slice_start", "count", "first_ts", "last_ts"},
 }
 
 

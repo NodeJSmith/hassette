@@ -25,6 +25,7 @@ from .conftest import GitRepo
 
 GITHUB_URL = "https://github.com/NodeJSmith/hassette.git"
 BRANCH = "feature"
+DEFAULT_BRANCH = "trunk"
 
 
 def run_git(repo: Path, *args: str) -> str:
@@ -40,12 +41,13 @@ def bare(tmp_path_factory: pytest.TempPathFactory) -> Path:
 @pytest.fixture
 def pr_repo(git_repo: GitRepo, bare: Path) -> GitRepo:
     """A repo on a pushed feature branch with an upstream, its origin a bare repo behind a GitHub URL."""
-    subprocess.run(["git", "init", "-q", "--bare", str(bare)], check=True, capture_output=True)
+    subprocess.run(["git", "init", "-q", "--bare", "-b", DEFAULT_BRANCH, str(bare)], check=True, capture_output=True)
     run_git(git_repo.root, "remote", "add", "origin", GITHUB_URL)
     run_git(git_repo.root, "config", f"url.{bare}.pushInsteadOf", GITHUB_URL)
     git_repo.write(".gitignore", "*.png\n")
     git_repo.write("app.py", "print('hi')\n")
     git_repo.commit("initial")
+    run_git(git_repo.root, "push", "-q", "origin", f"HEAD:refs/heads/{DEFAULT_BRANCH}")
     run_git(git_repo.root, "checkout", "-q", "-b", BRANCH)
     git_repo.write("app.py", "print('feature')\n")
     git_repo.commit("feature work")
@@ -138,6 +140,26 @@ def test_branch_without_upstream_is_refused(pr_repo: GitRepo, images: list[Path]
 
     with pytest.raises(AttachError, match="no upstream"):
         attach(pr_repo.root, images)
+
+
+def test_branch_tracking_the_default_branch_is_refused(pr_repo: GitRepo, images: list[Path], bare: Path) -> None:
+    run_git(pr_repo.root, "config", f"branch.{BRANCH}.merge", f"refs/heads/{DEFAULT_BRANCH}")
+    default_tip = run_git(bare, "rev-parse", f"refs/heads/{DEFAULT_BRANCH}")
+
+    with pytest.raises(AttachError, match="tracks origin's default branch"):
+        attach(pr_repo.root, images)
+
+    assert run_git(bare, "rev-parse", f"refs/heads/{DEFAULT_BRANCH}") == default_tip
+
+
+def test_unknown_default_branch_is_refused(pr_repo: GitRepo, images: list[Path], bare: Path) -> None:
+    run_git(bare, "symbolic-ref", "HEAD", "refs/heads/missing")
+    head_before = run_git(pr_repo.root, "rev-parse", "HEAD")
+
+    with pytest.raises(AttachError, match="nothing was pushed"):
+        attach(pr_repo.root, images)
+
+    assert bare_branch_tip(bare) == head_before
 
 
 def test_detached_head_is_refused(pr_repo: GitRepo, images: list[Path]) -> None:

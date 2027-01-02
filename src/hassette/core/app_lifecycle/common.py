@@ -18,7 +18,7 @@ STOPPED = ResourceStatus.STOPPED
 NOT_STARTED = ResourceStatus.NOT_STARTED
 
 # Per-manifest upsert timeout. A failed write degrades one app's dashboard row — it must
-# never block app startup or a hot-reload. See design doc "Persist trigger".
+# never block app startup or a hot-reload.
 MANIFEST_UPSERT_TIMEOUT_SECONDS = 5.0
 
 ALREADY_RUNNING_REASON = "already running"
@@ -30,14 +30,29 @@ ALREADY_STOPPED_REASON = "already stopped"
 CLEARED_FAILURE_REASON = "was not running; cleared its failure"
 """A stop's success reason for a target that held only a failure entry."""
 
+NOT_RUNNING_REASON = "it wasn't running, so start it to run it"
+"""A reload's reason for an instance that wasn't running and wasn't stopped by hand, which it leaves stopped."""
+
+LEFT_STOPPED_REASON = "it was stopped on purpose, so start it to run it again"
+"""A reload's reason for an instance stopped by hand, which it leaves stopped."""
+
+DISABLED_REASON = "it is disabled in the config, so start it to run it anyway"
+"""A reload's reason for an instance it stopped because the app is disabled and nobody started it by hand."""
+
 NO_OUTCOME_REASON = "no outcome was recorded"
 """A target's failure reason when nothing recorded an outcome for it and nothing raised."""
 
 NOT_IN_CONFIG_REASON = "the instance is no longer in the app's config"
 """A target's failure reason when its instance was removed from the app's config."""
 
-NEWER_CODE_NOTE = "newer app code is on disk but not loaded; restart Hassette to load it"
-"""Added to a start's or reload's outcome when a loaded app file has changed on disk since it was imported."""
+NEWER_CODE_NOTE = "newer app code is on disk but not loaded; use Reload changed to load it"
+"""Added to a start's or reload's outcome when the app's file, or one it imports, changed on disk since it loaded."""
+
+UNREAD_CONFIG_NOTE = "{files} changed since Hassette last read its config; use Reload changed to load the edit"
+"""Added to a start's or reload's outcome when a TOML file changed on disk since the config was read."""
+
+REJECTED_CONFIG_NOTE = "the last config edit was rejected, so this used the config from before it"
+"""Added to a start's or reload's outcome while a rejected config edit stands."""
 
 STOPPED_BEFORE_INIT_REASON = "stopped before it was initialized"
 """An instance process exit reached between its registration and its initialization."""
@@ -77,6 +92,14 @@ class ActionOutcomes:
         """Record that the instance is in the action's target state; ``reason`` notes a success that wasn't plain."""
         self._write(name, OutcomeResult.SUCCEEDED, reason, needs_restart=False)
 
+    def unchanged(self, name: str, reason: str) -> None:
+        """Record that the instance was already in the action's target state, so nothing was done to it."""
+        self._write(name, OutcomeResult.SUCCEEDED, reason, needs_restart=False, unchanged=True)
+
+    def left_stopped(self, name: str, reason: str) -> None:
+        """Record that a reload left the instance stopped, because it was stopped by hand, never ran, or is disabled."""
+        self._write(name, OutcomeResult.SUCCEEDED, reason, needs_restart=False, left_stopped=True)
+
     def failed(self, name: str, reason: str, *, needs_restart: bool = False) -> None:
         """Record a failure; ``needs_restart`` when this action left the instance flagged as needing a restart."""
         self._write(name, OutcomeResult.FAILED, reason, needs_restart=needs_restart)
@@ -113,7 +136,16 @@ class ActionOutcomes:
         self.fail_undecided(NO_OUTCOME_REASON, [name for name in self._targets if name in names])
         return self.snapshot(names)
 
-    def _write(self, name: str, result: OutcomeResult, reason: str | None, *, needs_restart: bool) -> None:
+    def _write(
+        self,
+        name: str,
+        result: OutcomeResult,
+        reason: str | None,
+        *,
+        needs_restart: bool,
+        left_stopped: bool = False,
+        unchanged: bool = False,
+    ) -> None:
         """Record ``name``'s outcome. A later write replaces an earlier one, unless the earlier one newly flagged it.
 
         A reload's create half also carries its stop half's failure into the reason it writes.
@@ -137,6 +169,8 @@ class ActionOutcomes:
             result=result,
             needs_restart=needs_restart,
             reason=reason,
+            left_stopped=left_stopped,
+            unchanged=unchanged,
         )
 
 
@@ -144,7 +178,7 @@ def log_refusals(logger: Logger, app_key: str, outcomes: Iterable[InstanceOutcom
     """Log one ERROR per refused instance, for a start or reload that has no response to carry the refusal.
 
     HTTP actions report refusals in their response and never log them. A pass logs the ones no request asked
-    for here.
+    for, unless it served a reload of all or changed apps, whose result lists them.
     """
     for outcome in outcomes:
         if outcome.result is OutcomeResult.REFUSED:

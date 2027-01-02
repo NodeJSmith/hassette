@@ -1,18 +1,19 @@
 """App management endpoints."""
 
 import asyncio
-from collections.abc import Awaitable, Callable, Sequence
+from collections.abc import Awaitable, Callable, Iterator, Sequence
+from contextlib import contextmanager
 from http import HTTPStatus
 from logging import getLogger
-from typing import Any, assert_never
+from typing import TYPE_CHECKING, Any, assert_never
 
-import tomli_w
 from fastapi import APIRouter, Depends, Request
 from fastapi.types import DecoratedCallable
 from hassette_wire import (
     ActionResponse,
     AppAction,
     AppConfigResponse,
+    AppInstanceSettings,
     AppListResponse,
     AppSource,
     AppSummary,
@@ -22,17 +23,32 @@ from hassette_wire import (
     InstanceDebugCapture,
     InstanceOutcome,
     ProblemCode,
+    ReloadRequest,
+    ReloadResponse,
 )
 
 from hassette.app.app_config import AppConfig
 from hassette.config.classes import AppManifest
-from hassette.exceptions import AppActionsClosedError, AppBlockedError, AppBootstrapNotReleasedError, AppRemovedError
+from hassette.exceptions import (
+    AppActionsClosedError,
+    AppBlockedError,
+    AppBootstrapNotReleasedError,
+    AppRemovedError,
+    ReloadConfigInvalidError,
+)
 from hassette.integration.declarations import CommandDispatchResult, IntegrationPlatform
-from hassette.schemas.app_config_shape import configured_instance_names
+from hassette.schemas.app_config_shape import INSTANCE_NAME_KEY, configured_instance_names, normalize_app_config
 from hassette.schemas.app_outcomes import InstanceOutcome as CoreInstanceOutcome
 from hassette.schemas.app_outcomes import OutcomeResult
 from hassette.schemas.app_snapshots import AppFullSnapshot
-from hassette.web.config_view import deref_schema, mask_app_config, mask_values, resolve_app_config_cls
+from hassette.types.enums import DEFAULT_BLOCKING_IO_BEHAVIOR
+from hassette.web.config_view import (
+    app_instance_settings,
+    by_field_name,
+    deref_schema,
+    mask_setting_values,
+    resolve_app_config_cls,
+)
 from hassette.web.dependencies import HassetteDep, RuntimeDep, TelemetryDep, require_valid_app_key
 from hassette.web.errors import (
     WebApiError,
@@ -41,23 +57,34 @@ from hassette.web.errors import (
     problem_responses,
     source_not_found,
 )
-from hassette.web.mappers import app_list_response_from, app_summary_from, instance_outcome_from
+from hassette.web.mappers import (
+    app_list_response_from,
+    app_summary_from,
+    instance_outcome_from,
+    reload_response_from,
+)
 from hassette.web.utils import peer_address_or_unknown
+
+if TYPE_CHECKING:
+    from hassette import Hassette
+    from hassette.config.config import HassetteConfig
 
 LOGGER = getLogger(__name__)
 
 #: Past-tense verb for each action's success log line.
 ACTION_PAST_TENSE: dict[AppAction, str] = {"start": "Started", "stop": "Stopped", "reload": "Reloaded"}
 
-#: ``AppManifest`` fields injected into the config view's schema (see ``_build_app_config_view``).
-MANIFEST_FIELDS = ("enabled", "autostart")
+#: The ``AppManifest`` field listed among an app's settings. Not ``enabled``, so an app's own field by that name
+#: stands alone.
+MANIFEST_SCHEMA_FIELDS = ("autostart",)
 MANIFEST_FIELD_SCHEMAS: dict[str, dict[str, Any]] = {
-    name: schema for name, schema in AppManifest.model_json_schema()["properties"].items() if name in MANIFEST_FIELDS
+    name: schema
+    for name, schema in AppManifest.model_json_schema()["properties"].items()
+    if name in MANIFEST_SCHEMA_FIELDS
 }
 
-# Base AppConfig fields are already in the schema via class inheritance; manifest fields
-# are injected by _build_app_config_view. Both groups land in the frontend's "Hassette Settings" section.
-FRAMEWORK_FIELDS: list[str] = sorted(set(AppConfig.model_fields.keys()) | set(MANIFEST_FIELDS))
+# In the order the Config tab lists them.
+FRAMEWORK_FIELDS: list[str] = [*AppConfig.model_fields, *MANIFEST_SCHEMA_FIELDS]
 
 
 # Operation-specific problem codes each shared validator or helper can raise. Routes compose their
@@ -105,6 +132,10 @@ ACTION_CODES = (*STOP_ACTION_CODES, ProblemCode.BOOTSTRAP_NOT_RELEASED, ProblemC
 
 Instance routes also declare ``INSTANCE_ROUTE_CODES``.
 """
+
+
+RELOAD_CODES = (ProblemCode.BOOTSTRAP_NOT_RELEASED, ProblemCode.RELOAD_CONFIG_INVALID)
+"""The operation-specific codes ``reload_apps`` raises. Each means no app was reloaded."""
 
 
 router = APIRouter(prefix="/apps", tags=["apps"])
@@ -224,6 +255,19 @@ async def _run_app_action(
     return ActionResponse(app_key=app_key, action=action, instance_name=instance_name, outcomes=wire_outcomes)
 
 
+@contextmanager
+def _actions_unavailable_as_problems() -> Iterator[None]:
+    """Map the errors that mean no app action can run right now, whichever app it is for."""
+    try:
+        yield
+    except AppBootstrapNotReleasedError as exc:
+        raise WebApiError(
+            ProblemCode.BOOTSTRAP_NOT_RELEASED, "App bootstrap prerequisites are not ready yet; retry later"
+        ) from exc
+    except AppActionsClosedError as exc:
+        raise WebApiError(ProblemCode.INTERNAL_ERROR, str(exc)) from exc
+
+
 async def _await_operation(
     app_key: str, operation: Callable[[], Awaitable[Sequence[CoreInstanceOutcome]]]
 ) -> Sequence[CoreInstanceOutcome]:
@@ -232,21 +276,16 @@ async def _await_operation(
     See ``_run_app_action`` for why each mapping exists.
     """
     try:
-        return await operation()
-    except AppBootstrapNotReleasedError as exc:
-        raise WebApiError(
-            ProblemCode.BOOTSTRAP_NOT_RELEASED, "App bootstrap prerequisites are not ready yet; retry later"
-        ) from exc
+        with _actions_unavailable_as_problems():
+            return await operation()
     except AppBlockedError as exc:
         raise WebApiError(
             ProblemCode.APP_BLOCKED,
-            f"App {app_key!r} is blocked by the --app filter",
+            f"App {app_key!r} is left out by only_apps or --app",
             outcomes=_wire_outcomes_or_none(exc.outcomes),
         ) from exc
     except AppRemovedError as exc:
         raise app_not_found(app_key, outcomes=_wire_outcomes_or_none(exc.outcomes)) from exc
-    except AppActionsClosedError as exc:
-        raise WebApiError(ProblemCode.INTERNAL_ERROR, str(exc)) from exc
 
 
 def _wire_outcomes_or_none(outcomes: Sequence[CoreInstanceOutcome]) -> list[InstanceOutcome] | None:
@@ -273,9 +312,10 @@ def action_detail(action: AppAction, app_key: str, outcomes: Sequence[CoreInstan
     not_succeeded = [outcome for outcome in outcomes if outcome.result is not OutcomeResult.SUCCEEDED]
     parts = [describe_not_succeeded(outcome) for outcome in not_succeeded]
     if len(outcomes) > 1:
-        done = len(outcomes) - len(not_succeeded)
+        left = [f"{outcome.instance_name!r} left stopped" for outcome in outcomes if outcome.left_stopped]
+        done = len(outcomes) - len(not_succeeded) - len(left)
         verb = ACTION_PAST_TENSE[action]
-        parts.insert(0, f"{verb} {done} of {len(outcomes)} instances of app {app_key!r}")
+        parts = [f"{verb} {done} of {len(outcomes)} instances of app {app_key!r}", *left, *parts]
     return "; ".join(parts)
 
 
@@ -287,27 +327,13 @@ def describe_not_succeeded(outcome: CoreInstanceOutcome) -> str:
     return f"{outcome.instance_name!r} failed: {outcome.reason}{restart}"
 
 
-def _strip_none(obj: Any) -> Any:
-    """Recursively drop None-valued keys — TOML has no null type."""
-    if isinstance(obj, dict):
-        return {k: _strip_none(v) for k, v in obj.items() if v is not None}
-    if isinstance(obj, list):
-        return [_strip_none(v) for v in obj if v is not None]
-    return obj
-
-
 def _build_config_response(
     app_key: str,
     manifest: AppManifest,
-    app_config: dict[str, Any] | list[dict[str, Any]],
     config_schema: dict[str, Any] | None,
+    instances: list[AppInstanceSettings],
+    hassette_defaults: dict[str, str | None],
 ) -> AppConfigResponse:
-    toml_wrapper: dict[str, Any] = {"hassette": {"apps": {app_key: {"config": _strip_none(app_config)}}}}
-    try:
-        config_toml = tomli_w.dumps(toml_wrapper)
-    except (TypeError, ValueError):
-        LOGGER.warning("Failed to render TOML for %s", app_key, exc_info=True)
-        config_toml = ""
     return AppConfigResponse(
         app_key=app_key,
         filename=manifest.filename,
@@ -315,38 +341,90 @@ def _build_config_response(
         enabled=manifest.enabled,
         autostart=manifest.autostart,
         framework_fields=FRAMEWORK_FIELDS,
-        app_config=app_config,
-        config_toml=config_toml,
         config_schema=config_schema,
+        instances=instances,
+        hassette_defaults=hassette_defaults,
     )
 
 
-def _build_app_config_view(
-    schema: dict[str, Any], app_config: dict[str, Any] | list[dict[str, Any]]
-) -> tuple[dict[str, Any], dict[str, Any] | list[dict[str, Any]]]:
-    """Build the deref'd schema and masked values for a single- or multi-instance app config.
+def hassette_defaults_for(config: "HassetteConfig") -> dict[str, str | None]:
+    """What the app settings that fall back to Hassette's own come to while an app leaves them unset."""
+    logs = config.logging
+    # The levels of the loggers an app instance owns: its lifecycle logger and those of its child resources.
+    levels = {logs.app_handler, logs.bus_service, logs.scheduler_service, logs.api, logs.state_proxy, logs.task_bucket}
+    return {
+        "log_level": logs.apps,
+        "framework_log_level": next(iter(levels)) if len(levels) == 1 else None,
+        "blocking_io_behavior": str(config.blocking_io.behavior or DEFAULT_BLOCKING_IO_BEHAVIOR),
+    }
 
-    The schema is dereferenced once and reused across every instance; only the per-instance
-    masking differs. Manifest-level fields (enabled, autostart) are injected into the schema
-    so the frontend can render them alongside config fields in the framework section.
+
+def _instance_settings(
+    hassette: "Hassette", app_key: str, manifest: AppManifest, app_config_cls: type[AppConfig] | None
+) -> list[AppInstanceSettings]:
+    """Each configured instance's settings: all of them for a running one, else what its config entry sets."""
+    settings: list[AppInstanceSettings] = []
+    for entry in normalize_app_config(manifest.app_config):
+        name = str(entry.get(INSTANCE_NAME_KEY, ""))
+        app = hassette.app_handler.registry.get(app_key, name)
+        config = getattr(app, "app_config", None)  # None for an instance that has no live app
+        if app is not None and isinstance(config, AppConfig) and config._setting_sources:
+            settings.append(app_instance_settings(app_config_cls, app))
+            continue
+        sources = {key: hassette.config.state.source_of(f"apps.{app_key}.config.{key}") for key in entry}
+        settings.append(
+            AppInstanceSettings(
+                instance_name=name,
+                complete=False,
+                values=by_field_name(app_config_cls, mask_setting_values(app_config_cls, entry)),
+                sources=by_field_name(app_config_cls, sources),
+            )
+        )
+    return settings
+
+
+def _build_app_config_schema(app_config_cls: type[AppConfig]) -> dict[str, Any]:
+    """Build the deref'd schema of an app config, keyed by field name, with its defaults masked like its values.
+
+    Only each field's own default is served. A default nested inside a model's schema isn't shown anywhere, and
+    masking it would need the nested model's types, so it is left out. The manifest's ``autostart`` is injected
+    so the Config tab can describe it alongside config fields.
     """
-    plain_schema = deref_schema(schema)
-    config_props = plain_schema.get("properties", {})
-    enriched_schema = {**plain_schema, "properties": {**MANIFEST_FIELD_SCHEMAS, **config_props}}
-    if isinstance(app_config, list):
-        return enriched_schema, [mask_values(config_props, inst) for inst in app_config]
-    return enriched_schema, mask_values(config_props, app_config)
+    # merge_ref_siblings keeps the default and docstring a field writes beside an enum or model $ref
+    plain_schema = deref_schema(app_config_cls.model_json_schema(by_alias=False), merge_ref_siblings=True)
+    config_props: dict[str, Any] = {}
+    for name, node in plain_schema.get("properties", {}).items():
+        served = _without_defaults(node)
+        if "default" in node:
+            served["default"] = mask_setting_values(app_config_cls, {name: node["default"]})[name]
+        config_props[name] = served
+    return {**plain_schema, "properties": {**MANIFEST_FIELD_SCHEMAS, **config_props}}
+
+
+def _without_defaults(node: Any) -> Any:
+    """Return a schema node with no ``default`` keyword at any depth. A property *named* default stays."""
+    if isinstance(node, list):
+        return [_without_defaults(item) for item in node]
+    if not isinstance(node, dict):
+        return node
+    return {
+        key: {name: _without_defaults(sub) for name, sub in value.items()}
+        if key in ("properties", "patternProperties")
+        else _without_defaults(value)
+        for key, value in node.items()
+        if key != "default"
+    }
 
 
 @router.get(
     "",
     response_model=AppListResponse,
-    responses=problem_responses(ProblemCode.TELEMETRY_UNAVAILABLE),
+    responses=problem_responses(ProblemCode.DATABASE_UNAVAILABLE),
 )
 async def get_apps(runtime: RuntimeDep, telemetry: TelemetryDep) -> AppListResponse:
     """Return every app in the current config, plus a removed one while an instance is flagged needs-restart.
 
-    The app spine is queried from the ``app_manifests`` DB table (``telemetry_unavailable`` on
+    The app spine is queried from the ``app_manifests`` DB table (``database_unavailable`` on
     failure) and overlaid with live runtime state via
     ``RuntimeQueryService.overlay_listed_manifest_rows()``, which leaves out the other removed apps
     (see ``listed_apps``). ``GET /apps/{app_key}`` still answers for any of them.
@@ -364,7 +442,7 @@ async def get_apps(runtime: RuntimeDep, telemetry: TelemetryDep) -> AppListRespo
 @router.get(
     "/{app_key}",
     response_model=AppSummary,
-    responses=problem_responses(*APP_KEY_CODES, ProblemCode.TELEMETRY_UNAVAILABLE, ProblemCode.APP_NOT_FOUND),
+    responses=problem_responses(*APP_KEY_CODES, ProblemCode.DATABASE_UNAVAILABLE, ProblemCode.APP_NOT_FOUND),
     dependencies=[Depends(require_valid_app_key)],
 )
 async def get_app(app_key: str, runtime: RuntimeDep, telemetry: TelemetryDep) -> AppSummary:
@@ -372,7 +450,7 @@ async def get_app(app_key: str, runtime: RuntimeDep, telemetry: TelemetryDep) ->
 
     Queries the ``app_manifests`` DB table directly instead of the in-memory registry, so an
     app with historical telemetry but no loaded manifest returns 200 instead of 404. A DB
-    failure answers ``telemetry_unavailable``; a genuinely unknown ``app_key`` answers
+    failure answers ``database_unavailable``; a genuinely unknown ``app_key`` answers
     ``app_not_found``.
     """
     db_row = await telemetry.get_app_manifest(app_key)
@@ -380,6 +458,34 @@ async def get_app(app_key: str, runtime: RuntimeDep, telemetry: TelemetryDep) ->
         raise app_not_found(app_key)
 
     return app_summary_from(runtime.overlay_manifest_rows([db_row])[0])
+
+
+@router.post("/reload", response_model=ReloadResponse, responses=problem_responses(*RELOAD_CODES))
+async def reload_apps(hassette: HassetteDep, request: Request, body: ReloadRequest | None = None) -> ReloadResponse:
+    """Load edited app code and config, and restart every running or failed app, or only the affected ones.
+
+    Without a body, or with ``changed_only`` false, all app code is imported again and the apps restart even when
+    nothing changed. With ``changed_only`` true, only the edited files and the files that import them are, and only the
+    apps an edit affects restart. An app stopped by hand stays stopped. Answers 200 once every restart has finished or
+    failed: see ``counts``. When the config is invalid, answers 409 and reloads nothing.
+    """
+    changed_only = body is not None and body.changed_only
+    handler = hassette.app_handler
+    try:
+        with _actions_unavailable_as_problems():
+            reloads = await (handler.reload_changed() if changed_only else handler.reload_all())
+    except ReloadConfigInvalidError as exc:
+        raise WebApiError(ProblemCode.RELOAD_CONFIG_INVALID, str(exc)) from exc
+    response = reload_response_from(reloads, hassette.config.state)
+    LOGGER.info(
+        "Reloaded %s apps: %d succeeded, %d failed, %d refused (source=%s)",
+        "changed" if changed_only else "all",
+        response.counts.succeeded,
+        response.counts.failed,
+        response.counts.refused,
+        peer_address_or_unknown(request),
+    )
+    return response
 
 
 @action_route("/{app_key}/start", *ACTION_CODES)
@@ -396,7 +502,11 @@ async def stop_app(app_key: str, hassette: HassetteDep, request: Request) -> Act
 
 @action_route("/{app_key}/reload", *ACTION_CODES)
 async def reload_app(app_key: str, hassette: HassetteDep, request: Request) -> ActionResponse:
-    """Restart the app's instances on the code already loaded, and report the result for each."""
+    """Restart the app's instances on the code already loaded, and report the result for each.
+
+    A stopped or never-started instance is left stopped, and its outcome has ``left_stopped`` set. The same goes for one
+    the reload stops because a config edit read in the same pass disabled the app.
+    """
     return await _run_app_action("reload", app_key, hassette, request, lambda: hassette.app_handler.reload_app(app_key))
 
 
@@ -428,7 +538,11 @@ async def stop_instance(app_key: str, instance_name: str, hassette: HassetteDep,
 
 @action_route("/{app_key}/instances/{instance_name}/reload", *INSTANCE_ROUTE_CODES, *ACTION_CODES)
 async def reload_instance(app_key: str, instance_name: str, hassette: HassetteDep, request: Request) -> ActionResponse:
-    """Restart one instance on the code already loaded, and report what the reload did to it."""
+    """Restart one instance on the code already loaded, and report what the reload did to it.
+
+    A stopped or never-started one is left stopped, and its outcome has ``left_stopped`` set. The same goes for one
+    the reload stops because a config edit read in the same pass disabled the app.
+    """
     return await _run_app_action(
         "reload",
         app_key,
@@ -498,30 +612,32 @@ def _set_debug_capture(
     dependencies=[Depends(require_valid_app_key)],
 )
 async def get_app_config(app_key: str, hassette: HassetteDep) -> AppConfigResponse:
-    """Return the app configuration with schema-driven masking for the given app key.
+    """Return each configured instance's settings and the app config's schema, secrets masked.
 
-    Secret fields are masked by type: any field declared ``SecretStr`` is replaced
-    by a masked placeholder; plain ``str`` fields are never masked by name.
-    The ``config_schema`` is fully inlined (no ``$ref`` nodes remain).
+    A value is replaced by a masked placeholder where the config class's type for it can reach
+    ``SecretStr``, ``SecretBytes`` or ``Secret[...]``. Other values are shown, keys the class
+    doesn't declare included, except under a key spelled like a declared secret field.
+    Plain ``str`` fields are never masked for having a secret-sounding name of their own.
+    The ``config_schema`` is fully inlined (no ``$ref`` nodes remain) and keyed by field name,
+    like ``instances[].values``.
 
-    Masking needs the app's config schema. It comes from the running instance when the
-    app is active, otherwise from the app class if it has already been loaded. When no
-    schema can be obtained (a disabled app whose class was never loaded, or a class whose
-    schema generation fails), every string value is masked as a safe floor so no secret
-    leaks — the masked path is the only path.
+    The config class comes from the running instance when the app is active, otherwise from
+    the app class if it has already been loaded. When it can't be had (a disabled app whose
+    class was never loaded), every value is masked and there is no schema. A class whose schema
+    can't be generated has no schema either, though its values are masked by type as usual.
     """
     manifest = _require_manifest(app_key, hassette)
 
     app_config_cls = resolve_app_config_cls(hassette, app_key, manifest)
+    config_schema = None
     if app_config_cls is not None:
         try:
-            raw_schema = app_config_cls.model_json_schema()
-            config_schema, masked_config = _build_app_config_view(raw_schema, manifest.app_config)
-            return _build_config_response(app_key, manifest, masked_config, config_schema)
+            config_schema = _build_app_config_schema(app_config_cls)
         except Exception:
             LOGGER.warning("Failed to generate config schema for %s", app_key, exc_info=True)
 
-    return _build_config_response(app_key, manifest, mask_app_config(None, manifest.app_config), None)
+    instances = _instance_settings(hassette, app_key, manifest, app_config_cls)
+    return _build_config_response(app_key, manifest, config_schema, instances, hassette_defaults_for(hassette.config))
 
 
 @router.get(

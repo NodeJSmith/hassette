@@ -1,155 +1,116 @@
+import { useQuery } from "@tanstack/react-query";
+import { Link } from "wouter";
+
+import { Dot, type DotTone } from "@/components/new-look/dot";
 import { cn } from "@/lib/utils";
 
-import { WS_PATH } from "../../api/endpoints";
-import { BREAKPOINT_MOBILE, useMediaQuery } from "../../hooks/use-media-query";
+import { getSystemStatus, WS_PATH } from "../../api/endpoints";
 import { redactIngressToken, resolveWsUrl } from "../../lib/base-path";
+import { queryKeys } from "../../lib/query-keys";
 import type { ConnectionStatus } from "../../state/store";
 import { useAppStore } from "../../state/store";
 import { pluralize } from "../../utils/format";
 
-const STATUS_CONFIG: Record<ConnectionStatus, { dotClass: string; label: string }> = {
-  connecting: {
-    dotClass: "inline-block size-2 shrink-0 rounded-full bg-[var(--status-muted)]",
-    label: "Connecting...",
-  },
-  connected: {
-    dotClass: "inline-block size-2 shrink-0 rounded-full bg-[var(--status-success-vivid)] motion-safe:animate-pulse",
-    label: "Connected",
-  },
-  reconnecting: {
-    dotClass: "inline-block size-2 shrink-0 rounded-full bg-[var(--destructive-vivid)]",
-    label: "Reconnecting...",
-  },
-  disconnected: {
-    dotClass: "inline-block size-2 shrink-0 rounded-full bg-[var(--destructive-vivid)]",
-    label: "Disconnected",
-  },
-  unreachable: {
-    dotClass: "inline-block size-2 shrink-0 rounded-full bg-[var(--destructive-vivid)]",
-    label: "Can't reach server",
-  },
+type LinkTone = "live" | "bad" | "idle";
+
+/** A live link also has a halo. */
+const LINK_DOTS: Record<LinkTone, { tone: DotTone; className?: string }> = {
+  live: { tone: "good", className: "bg-[var(--look-live-dot)] shadow-[0_0_0_3px_var(--look-live-halo)]" },
+  bad: { tone: "bad" },
+  idle: { tone: "idle" },
 };
 
-/**
- * `stacked` is the sidebar footer — vertical, labels always visible.
- * `compact` is the status bar fallback shown when the sidebar is hidden, and matches
- * the old top-bar behavior: the connection label appears only when something is wrong.
- */
-export type SystemHealthVariant = "stacked" | "compact";
+/** What the browser's own link to Hassette reads as while it isn't up. */
+const BROWSER_STATUS: Record<Exclude<ConnectionStatus, "connected">, { tone: LinkTone; label: string }> = {
+  connecting: { tone: "idle", label: "Connecting..." },
+  reconnecting: { tone: "bad", label: "Reconnecting to Hassette..." },
+  disconnected: { tone: "bad", label: "Not connected to Hassette" },
+  unreachable: { tone: "bad", label: "Can't reach Hassette" },
+};
 
-interface Props {
-  variant: SystemHealthVariant;
+/** `homeAssistant` is undefined until the server has said, which reads as connected. */
+function connectionLine(connection: ConnectionStatus, homeAssistant: boolean | undefined) {
+  if (connection !== "connected") return BROWSER_STATUS[connection];
+  if (homeAssistant === false) return { tone: "bad", label: "No Home Assistant" } as const;
+  return { tone: "live", label: "Connected" } as const;
 }
 
 /**
- * Connection state plus the three telemetry alert indicators.
+ * The one connection line. It tells two links apart: the browser's to Hassette, and Hassette's to Home Assistant,
+ * which can only be known while the first one is up. Only a dot while both are up. Picking it opens Diagnostics.
  *
- * Rendered in exactly one place at a time — the sidebar footer when the sidebar is on
- * screen, the status bar otherwise. Two copies would mean two `role="status"` live
- * regions announcing the same connection change, so callers must gate on
- * `useSidebarHidden()` rather than rendering both and hiding one with CSS.
+ * Render it once: it's a `role="status"` live region, and two would announce each change twice.
  */
-export function SystemHealth({ variant }: Props) {
+export function ConnectionIndicator({ className }: { className?: string }) {
   const connection = useAppStore((s) => s.connection);
-  const telemetryDegraded = useAppStore((s) => s.telemetryDegraded);
-  const droppedOverflow = useAppStore((s) => s.droppedOverflow);
-  const droppedExhausted = useAppStore((s) => s.droppedExhausted);
-  const droppedShutdown = useAppStore((s) => s.droppedShutdown);
-  const errorHandlerFailures = useAppStore((s) => s.errorHandlerFailures);
+  // Refetched on the server's connectivity events and after every reconnect (use-websocket.ts).
+  const { data } = useQuery({
+    queryKey: queryKeys.systemStatus(),
+    queryFn: ({ signal }) => getSystemStatus(signal),
+  });
 
-  const droppedTotal = droppedOverflow + droppedExhausted + droppedShutdown;
-
-  const { dotClass, label } = STATUS_CONFIG[connection];
+  const { tone, label } = connectionLine(connection, data?.websocket_connected);
 
   // The URL that keeps failing is the useful clue when it's misresolved (e.g. a wrong base path).
   // The ingress token is masked so a shared screenshot or copied URL doesn't carry it.
   const unreachableUrl = connection === "unreachable" ? redactIngressToken(resolveWsUrl(WS_PATH)) : null;
 
-  // "Disconnected" takes visual precedence over "database degraded"
-  const showDegraded = telemetryDegraded && connection === "connected";
-  const stacked = variant === "stacked";
-
-  /*
-   * On a phone the status bar already carries the hamburger, the breadcrumb trail and the
-   * time selector, and the labels below run to ~200px on their own — enough to push this
-   * cluster clean off the edge. Compact drops to bare dots there.
-   *
-   * The labels are clipped rather than dropped: `display: none` would also pull them out
-   * of the accessibility tree, and the connection span is a live region whose whole job is
-   * announcing that it changed.
-   */
-  const isMobile = useMediaQuery(BREAKPOINT_MOBILE);
-  const clipLabels = !stacked && isMobile;
-  // Compact on desktop keeps the old behavior: spell the connection out only when
-  // something is wrong, and clip it the rest of the time.
-  const clipConnectionLabel = clipLabels || (!stacked && connection === "connected");
-
-  const labelClass = clipLabels ? "sr-only" : "text-xs";
-  const connectionLabelClass = clipConnectionLabel ? "sr-only" : "text-xs";
-
   return (
-    <div className={cn("flex min-w-0", stacked ? "flex-col items-start gap-2" : "items-center gap-3")}>
-      <span
-        className={cn("flex min-w-0 items-center gap-2", stacked && "flex-wrap")}
-        role="status"
-        data-testid="ws-indicator"
-        title={unreachableUrl ? `Can't reach ${unreachableUrl}` : undefined}
+    <div
+      className={cn("min-w-0", className)}
+      role="status"
+      data-testid="ws-indicator"
+      title={unreachableUrl ? `Can't reach ${unreachableUrl}` : label}
+    >
+      <Link
+        href="/diagnostics"
+        className="flex min-h-9 items-center gap-2 rounded-md px-2 py-1.5 text-sm text-[var(--look-ink-dim)] no-underline hover:bg-[var(--look-hover)] hover:no-underline max-sidebar:min-h-[var(--size-touch)]"
       >
-        <span className={dotClass} />
-        <span className={connectionLabelClass} data-testid="health-label">
+        <Dot {...LINK_DOTS[tone]} />
+        <span className={tone === "live" ? "sr-only" : "min-w-0"} data-testid="health-label">
           {label}
         </span>
-        {unreachableUrl && (
-          // The sidebar footer is narrow, so the URL gets its own wrapping line under the label there;
-          // the status bar keeps it inline and truncated, with the full URL in the title.
-          <span
-            className={cn(
-              connectionLabelClass,
-              "text-muted-foreground",
-              stacked ? "basis-full pl-4 break-all" : "max-w-64 min-w-0 truncate",
-            )}
-            data-testid="ws-url"
-          >
-            {unreachableUrl}
-          </span>
-        )}
-      </span>
-
-      {showDegraded && (
-        <span className="flex min-w-0 items-center gap-2" aria-label="database degraded">
-          <span className="inline-block size-2 shrink-0 rounded-full bg-[var(--status-warning-vivid)]" />
-          <span className={labelClass} data-testid="health-label">
-            database degraded
-          </span>
-        </span>
-      )}
-
-      {droppedTotal > 0 && (
+      </Link>
+      {unreachableUrl && (
+        // On a phone's header there's only room for the label, and the title has the URL.
         <span
-          className="flex min-w-0 items-center gap-2"
-          aria-label={`${pluralize(droppedTotal, "telemetry event")} dropped`}
-          title={`buffer full: ${droppedOverflow}, write failed: ${droppedExhausted}, during shutdown: ${droppedShutdown}`}
-          data-testid="dropped-events-indicator"
+          className="block px-2 text-xs break-all text-[var(--look-ink-dim)] max-sidebar:sr-only"
+          data-testid="ws-url"
         >
-          <span className="inline-block size-2 shrink-0 rounded-full bg-[var(--status-warning-vivid)]" />
-          <span className={labelClass} data-testid="health-label">
-            {droppedTotal} dropped
-          </span>
+          {unreachableUrl}
         </span>
       )}
+    </div>
+  );
+}
 
+function Indicator({ label, title, testId }: { label: string; title?: string; testId: string }) {
+  return (
+    <span className="flex min-w-0 items-center gap-2 px-2 text-xs" title={title} data-testid={testId}>
+      <Dot tone="warn" className="size-2" />
+      <span data-testid="health-label">{label}</span>
+    </span>
+  );
+}
+
+/** Hassette's own trouble. Renders nothing while there's none. What was lost is counted on Diagnostics only. */
+export function TelemetryIndicators() {
+  const connection = useAppStore((s) => s.connection);
+  const telemetryDegraded = useAppStore((s) => s.telemetryDegraded);
+  const errorHandlerFailures = useAppStore((s) => s.errorHandlerFailures);
+
+  // A lost connection takes precedence: these are only as fresh as the last poll.
+  const showDegraded = telemetryDegraded && connection === "connected";
+
+  return (
+    <div className="flex flex-col gap-1.5" aria-live="polite">
+      {showDegraded && <Indicator label="Can’t read history" testId="degraded-indicator" />}
       {errorHandlerFailures > 0 && (
-        <span
-          className="flex min-w-0 items-center gap-2"
-          aria-label={pluralize(errorHandlerFailures, "handler error")}
+        <Indicator
+          label={pluralize(errorHandlerFailures, "handler error")}
           title={`${pluralize(errorHandlerFailures, "user error handler invocation")} raised or timed out`}
-          data-testid="error-handler-failures-indicator"
-        >
-          <span className="inline-block size-2 shrink-0 rounded-full bg-[var(--status-warning-vivid)]" />
-          <span className={labelClass} data-testid="health-label">
-            {pluralize(errorHandlerFailures, "handler error")}
-          </span>
-        </span>
+          testId="error-handler-failures-indicator"
+        />
       )}
     </div>
   );

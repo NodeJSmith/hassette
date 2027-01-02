@@ -13,8 +13,8 @@ import pytest
 
 from hassette.bus import Bus
 from hassette.config.models import FOUNDATION_SHUTDOWN_BUDGET_SECONDS
-from hassette.core.app_lifecycle.change_reconciler import PassWork
 from hassette.core.app_lifecycle.desired_state import Intent, IntentRecord
+from hassette.core.app_lifecycle.pass_queue import PassWork
 from hassette.core.app_lifecycle.service import AppLifecycleService
 from hassette.testing import EventCapture
 from hassette.types.enums import BlockReason

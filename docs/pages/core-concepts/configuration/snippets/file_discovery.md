@@ -13,7 +13,7 @@ Hassette finds `hassette.toml` and `.env` in one of two ways, depending on wheth
 
 Each location contributes its `hassette.toml` and its `.env`. When more than one `hassette.toml` exists, they merge and a later file replaces any top-level key or whole `[table]` it sets (tables are not merged key by key). Each file's `hassette.local.toml` overlay is then merged on top, key by key — see [Local Overrides](#local-overrides).
 
-Settings resolution reads `.env` files in the same order, so a later `.env` file overrides a value an earlier one set. When `import_dot_env_files` is enabled (the default), each existing `.env` file is also loaded into `os.environ` at startup. That load has no guaranteed order and never overwrites a variable that's already set.
+Settings resolution, for Hassette and for your apps, reads `.env` files in the same order, so a later `.env` file overrides a value an earlier one set. When `import_dot_env_files` is enabled (the default), each existing `.env` file is also loaded into `os.environ` at startup. That load has no guaranteed order and never overwrites a variable that's already set.
 
 `--config-file / -c` and `--env-file / -e` replace the search list for their file with a single path, which must exist.
 
@@ -29,7 +29,7 @@ A relative path resolves against the place that set it:
 | a `.env` file | the directory containing that `.env` file |
 | a process environment variable or CLI flag | the current working directory |
 
-This applies to every path setting: `apps.directory`, `data_dir`, `database.path`, `cli.token_file`, and each app's `app_dir`. In `./config/hassette.toml`, `directory = "../src/myapps"` points at `./src/myapps`.
+This applies to every path setting: `apps.directory`, `data_dir`, `database.path`, and each app's `app_dir`. In `./config/hassette.toml`, `directory = "../src/myapps"` points at `./src/myapps`.
 
 `apps.directory` defaults to `apps` inside the *config home*, the anchor for config-relative defaults: the explicit `config_dir`; with none set, `/config` if it exists, otherwise the current working directory. In Docker that is `/config/apps`.
 
@@ -50,7 +50,7 @@ On a configuration error it prints the problem to stderr, prints nothing to stdo
 
 `hassette run` refuses to start when a setting name matches nothing: a `HASSETTE__*` variable (in the process environment or a `.env` file) or a key in `hassette.toml`. The error lists each key with its source, suggests the closest real setting when one is near, and links back to this page.
 
-App entries are checked too. A key in a `[hassette.apps.<key>]` table, a `HASSETTE__APPS__<APP_KEY>__<FIELD>` variable, or a JSON value for `HASSETTE__APPS__<APP_KEY>` must be one of the app entry fields: `filename`, `class_name`, `app_dir`, `enabled`, `autostart`, `display_name`, `description`, `config`, `store_key` and `store_shared`. The app's own `config` table, and `HASSETTE__APPS__<APP_KEY>__CONFIG__<FIELD>` overrides, aren't checked. Hassette passes those values to the app, whose `AppConfig` validates them.
+App entries are checked too. A key in a `[hassette.apps.<key>]` table, a `HASSETTE__APPS__<APP_KEY>__<FIELD>` variable, or a JSON value for `HASSETTE__APPS__<APP_KEY>` must be one of the app entry fields: `filename`, `class_name`, `app_dir`, `enabled`, `autostart`, `display_name`, `description`, `config`, `store_key` and `store_shared`. The app's own `config` table, and `HASSETTE__APPS__<APP_KEY>__CONFIG__<FIELD>` overrides, aren't checked for unknown names. Hassette passes those values to the app, whose `AppConfig` validates them. An override on an app with `[[hassette.apps.<key>.config]]` blocks [stops startup](../apps/configuration.md#passing-configuration) instead.
 
 An app's [`AppConfig`](../apps/index.md#environment-variables) that reads the environment through its own `env_prefix` needs a prefix outside `HASSETTE__`:
 
@@ -59,8 +59,8 @@ An app's [`AppConfig`](../apps/index.md#environment-variables) that reads the en
 | `"myapp_"` | `MYAPP_API_KEY` | Read by the app |
 | `"hassette__myapp_"` | `HASSETTE__MYAPP_API_KEY` | Unknown Hassette setting: startup stops |
 
-When the [file watcher](#file-watcher) reloads a config that introduces a bad key, Hassette logs an ERROR and keeps the running config. Commands that query a running instance (`hassette status` and the like) skip the check.
+When the [file watcher](#file-watcher) reloads a config that introduces a bad key, Hassette logs an ERROR, keeps the running config, and reports the [rejected reload](#rejected-reload). Commands that query a running instance (`hassette status` and the like) skip the check.
 
 ### Exit Codes {#exit-codes}
 
-`hassette run` exits with 78 for configuration problems: invalid values, unknown keys, `config_dir` set in a file, a config location you named that doesn't exist, a missing token, and invalid app entries. Everything else exits with 1, including a port already in use. An app whose code fails to load doesn't stop Hassette. A stop that leaves work running past the exit check exits with 70 (see [How shutdown is bounded](../../operating/index.md#how-shutdown-is-bounded)). Under systemd, `RestartPreventExitStatus=78` stops a config error from restart-looping.
+`hassette run` exits with 78 for configuration problems: invalid values, unknown keys, `config_dir` set in a file, an environment override on an app with instance blocks, a config location you named that doesn't exist, a missing token, and invalid app entries. Everything else exits with 1, including a port already in use. An app whose code fails to load doesn't stop Hassette. A stop that leaves work running past the exit check exits with 70 (see [How shutdown is bounded](../../operating/index.md#how-shutdown-is-bounded)). Under systemd, `RestartPreventExitStatus=78` stops a config error from restart-looping.

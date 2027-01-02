@@ -26,7 +26,7 @@ from ._fixtures_app_lifecycle import (
     status_writes,
 )
 from ._fixtures_app_registry import make_app_instance, make_manifest_obj
-from ._fixtures_blocking_io import make_blocking_io_hassette, make_marker_executor
+from ._fixtures_blocking_io import make_blocking_io_hassette, make_marker_executor, restore_current_execution
 from ._fixtures_bus_scheduler import attach_mock_scheduler, make_bus_service, make_scheduler_service
 from ._fixtures_command_executor import (
     drain_spawned_tasks,
@@ -37,17 +37,17 @@ from ._fixtures_command_executor import (
     make_mock_cmd_listener,
     patch_command_executor_repository,
 )
-from ._fixtures_telemetry import (
+from ._fixtures_database_repository import (
     ONCE_LISTENER_NAME,
     TELEMETRY_TEST_DDL,
     assert_job_count,
     assert_listener_count,
+    database_repo,
+    db_session_id,
     fetch_job_field,
     fetch_listener_field,
+    hassette_db,
     insert_committed_execution,
-    telemetry_db,
-    telemetry_repo,
-    telemetry_session_id,
 )
 from ._fixtures_websocket import (
     HA_CONFIG,
@@ -72,11 +72,14 @@ __all__ = [
     "assert_load_completed_count",
     "attach_mock_scheduler",
     "cleanup_disconnected",
+    "database_repo",
+    "db_session_id",
     "drain_spawned_tasks",
     "failure_writes",
     "fake_set_status",
     "fetch_job_field",
     "fetch_listener_field",
+    "hassette_db",
     "init_executor",
     "insert_committed_execution",
     "last_sent_msg_id",
@@ -99,6 +102,7 @@ __all__ = [
     "mock_registry",
     "patch_command_executor_repository",
     "real_registry_service",
+    "restore_current_execution",
     "run_cleanup",
     "run_core_running_gate",
     "serve_until_parked",
@@ -106,8 +110,5 @@ __all__ = [
     "set_registry_apps",
     "status_writes",
     "stub_refused_attempts",
-    "telemetry_db",
-    "telemetry_repo",
-    "telemetry_session_id",
     "websocket_service",
 ]

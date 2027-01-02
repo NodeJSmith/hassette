@@ -1,7 +1,7 @@
 #!/usr/bin/env -S uv run
 """Pre-push hook: verify schema files match current backend models.
 
-Regenerates openapi.json, ws-schema.json, and hassette.schema.json in memory
+Regenerates openapi.json, ws-schema.json, hassette.schema.json, and hassette-parts.generated.ts in memory
 and compares against the committed files. Fails with a non-zero exit code if
 they differ, printing the command to fix it.
 
@@ -19,7 +19,13 @@ SCRIPTS_DIR = REPO_ROOT / "scripts"
 if str(SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPTS_DIR))
 
-from schema_helpers import build_config_schema, build_openapi_schema, build_ws_schema, create_stub_hassette  # noqa: E402
+from schema_helpers import (  # noqa: E402
+    build_config_schema,
+    build_openapi_schema,
+    build_parts_module,
+    build_ws_schema,
+    create_stub_hassette,
+)
 
 
 def _check_file(repo_root: Path, path: Path, generated: dict) -> str | None:
@@ -55,6 +61,11 @@ def main() -> int:
     ws_path = frontend_dir / "ws-schema.json"
     if result := _check_file(REPO_ROOT, ws_path, generated_ws):
         stale.append(result)
+
+    # Check hassette-parts.generated.ts
+    parts_path = frontend_dir / "src" / "utils" / "hassette-parts.generated.ts"
+    if not parts_path.exists() or parts_path.read_text() != build_parts_module():
+        stale.append(str(parts_path.relative_to(REPO_ROOT)))
 
     if stale:
         print(f"Stale schema files: {', '.join(stale)}")

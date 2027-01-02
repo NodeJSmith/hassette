@@ -2,7 +2,7 @@
 
 Operational scripts for building, running, and demoing hassette.
 
-- **`export_schemas.py`** — generate OpenAPI, WebSocket, and hassette.toml config JSON schemas for frontend type generation and IDE autocomplete
+- **`export_schemas.py`** — generate OpenAPI, WebSocket, and hassette.toml config JSON schemas for frontend type generation and IDE autocomplete, and the frontend's words for Hassette's parts and freezes
 - **`generate-ws-types.cjs`** — generate TypeScript types from WebSocket schema
 - **`generate_constraints.py`** — generate pip constraints file for Docker builds
 - **`demo_stack.py`** — shared `DemoStack` context manager: copies the HA fixture
@@ -21,6 +21,10 @@ Operational scripts for building, running, and demoing hassette.
 - **`hassette_demo.py`** — thin wrapper around `DemoStack` for interactive visual
   QA: starts the compose stack, prints URLs, blocks until signaled; also
   `mise run demo`. See `.claude/rules/demo-and-screenshots.md`.
+- **`addon_upgrade_check.py`** — upgrade the released Home Assistant add-on to a new image under a
+  real Supervisor and Home Assistant, in a throwaway container, and check pairing, tokens, the account,
+  backup/restore, going back, and a fresh install; also `mise run addon-upgrade-check`. Run it before a
+  release that touches the add-on. Not in CI: it needs a privileged container and several GB of images.
 - **`release_contributors.py`** — find external contributors between two git
   tags. Filters bots and repo owner, resolves GitHub usernames from noreply
   emails. Run while curating a release's changelog (see `.claude/rules/changelog-quality.md`).

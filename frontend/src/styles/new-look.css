@@ -1,0 +1,117 @@
+/* The web UI's look (design/context.md, The Look). The values come from the approved mock-up,
+   design/research/2026-12-28-ui-direction/mockup.html. The shell reads them on every page,
+   and global.css maps its own and shadcn's tokens onto them. A page renders <NewLookPage> (components/new-look). */
+:root {
+  --look-page: #edf1f7;
+  --look-panel: #fff;
+  --look-sidebar: #fff;
+  --look-line-page: #dfe4ec;
+  --look-live-dot: #4caf7a;
+  --look-live-halo: #d5f0e0;
+  --look-idle-dot: #a9aeb9;
+  --look-bad-dot: #d1402f;
+  --look-ink: #3e424c;
+  --look-ink-detail: #4d525d;
+  --look-ink-dim: #646975;
+  --look-ink-off: #9a9fab;
+  --look-line: #e8ebf0;
+  --look-edge: #d4d7df;
+  --look-hover: #f6f6f7;
+  --look-accent: #2f62c4;
+  --look-accent-bg: #edf3fd;
+  --look-button: #2f62c4;
+  --look-button-hover: #2857ae;
+  --look-button-ink: #fff;
+  --look-warn: #8a5700;
+  --look-bad: #b8372d;
+  --look-good: #1f7346;
+  --look-good-dot: #36a269;
+  --look-warn-dot: #e0a02c;
+  --look-head-ink: #3e424c;
+  --look-head-good: #e2f4ea;
+  --look-head-warn: #fff0d2;
+  --look-head-bad: #fde4e1;
+  --look-head-neutral: #dfe4ec;
+  --look-head-good-edge: transparent;
+  --look-head-warn-edge: transparent;
+  --look-head-bad-edge: transparent;
+  --look-head-neutral-edge: transparent;
+  --look-traceback-function: #0f6b6b;
+  --look-idle-bg: #eceef2;
+  --look-raise: 0 1px 2px rgb(38 56 96 / 0.1), 0 8px 24px rgb(38 56 96 / 0.09);
+  --look-raise-small: 0 1px 2px rgb(38 56 96 / 0.12);
+  --look-font: "Schibsted Grotesk", system-ui, sans-serif;
+}
+
+[data-theme="dark"] {
+  --look-page: #111a2e;
+  --look-panel: #1b2743;
+  --look-sidebar: #16203a;
+  --look-line-page: #2a3858;
+  --look-live-dot: #4fc488;
+  --look-live-halo: rgb(79 196 136 / 0.25);
+  --look-idle-dot: #7f8ba1;
+  --look-bad-dot: #f2675a;
+  --look-ink: #e6eaf2;
+  --look-ink-detail: #e3e6ec;
+  --look-ink-dim: #a9b3c5;
+  --look-ink-off: #66728a;
+  --look-line: #2a3858;
+  --look-edge: #3d4e75;
+  --look-hover: #22304f;
+  --look-accent: #a5c4ff;
+  --look-accent-bg: #2a4070;
+  --look-button: #3a6fd8;
+  --look-button-hover: #3265cb;
+  --look-warn: #f5c56b;
+  --look-bad: #ff9d93;
+  --look-good: #7ad9a8;
+  --look-good-dot: #45b87d;
+  --look-warn-dot: #f0b13c;
+  --look-head-ink: #fff;
+  --look-head-good: #17402f;
+  --look-head-warn: #4a3711;
+  --look-head-bad: #54211f;
+  --look-head-neutral: #2a3550;
+  --look-head-good-edge: #28694c;
+  --look-head-warn-edge: #7b5d20;
+  --look-head-bad-edge: #8c3a35;
+  --look-head-neutral-edge: #4a5a80;
+  --look-traceback-function: #9fe5e0;
+  --look-idle-bg: #3a4254;
+  --look-raise: 0 0 0 1px #2a3858, 0 8px 24px rgb(0 0 0 / 0.28);
+  --look-raise-small: none;
+}
+
+/* Tints the whole content area behind a page, past the page's own width. Unlayered so it beats the
+   shell's background utility. */
+main:has([data-look="new"]) {
+  background: var(--look-page);
+}
+
+/* An attribute, not a class, so the unknown-class lint has nothing to check. */
+@layer components {
+  [data-look="new"] {
+    font-family: var(--look-font);
+    font-size: 16px;
+    line-height: 1.5;
+    color: var(--look-ink);
+    overflow-wrap: anywhere;
+  }
+
+  [data-look="new"] :focus-visible {
+    outline: 2px solid var(--look-accent);
+    outline-offset: 2px;
+  }
+
+  /* A name from code, inside a sentence. */
+  [data-look="new"] code {
+    font-family: var(--font-mono);
+    font-size: 0.92em;
+    letter-spacing: -0.02em;
+    color: var(--look-ink);
+    background: color-mix(in srgb, var(--look-accent) 11%, transparent);
+    border-radius: 5px;
+    padding: 1px 5px;
+  }
+}

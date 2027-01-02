@@ -12,33 +12,34 @@ import pytest
 
 from hassette.cli.exceptions import (
     CredentialResolutionError,
+    SavedLoginsError,
     ServerUrlApiSuffixError,
+    ServerUrlError,
     ServerUrlHostRequiredError,
     ServerUrlParseError,
     ServerUrlSchemeRequiredError,
 )
+from hassette.cli.logins import SavedLogin, SavedLogins, save_logins
 from hassette.cli.target import (
     AUTHORIZATION_CONFLICT_MESSAGE,
     ResolvedCredential,
     resolve_cli_auth_token,
+    resolve_connection,
     resolve_server_target,
 )
 from hassette.config.config import HassetteConfig
-from hassette.web.auth.tokens import TOKEN_FILENAME
 from tests.unit.cli.conftest import REMOTE_SERVER_URL, REMOTE_SERVER_URL_BARE, make_cli_config
 
 USERINFO_SERVER_URL = "https://alice:secret@example.com"
 PASSWORD_ONLY_USERINFO_SERVER_URL = "https://:hunter2@example.com"
 USERNAME_ONLY_USERINFO_SERVER_URL = "https://alice@example.com"
 
-SERVER_TOKEN_TARGETS = [
-    None,
-    "http://127.0.0.1:8126",
-    "http://localhost:8126",
-    "http://127.0.0.1:18126",
-    REMOTE_SERVER_URL_BARE,
-]
-"""Derived zero-config target, the local port explicitly, another loopback port, and a remote host."""
+LOCAL_URL = "http://127.0.0.1:8126"
+
+
+def make_login(token: str, *, verify_ssl: bool = True) -> SavedLogin:
+    return SavedLogin(token=token, created_by_login=True, verify_ssl=verify_ssl)
+
 
 # Target resolution precedence
 
@@ -189,170 +190,94 @@ class TestUrlValidationFailureModes:
 
 
 class TestCredentialPrecedence:
-    def test_token_file_flag_overrides_all_other_sources(self, tmp_path: Path) -> None:
-        flag_file = tmp_path / "flag-token"
-        flag_file.write_text("flag-token", encoding="utf-8")
-        config = make_cli_config(
-            data_dir=tmp_path,
-            cli_token_file=tmp_path / "config-token-file",
-            cli_auth_token="config-auth-token",
-        )
-        (tmp_path / "config-token-file").write_text("config-file-token", encoding="utf-8")
-        target = resolve_server_target(config)
-        result = resolve_cli_auth_token(config, target, token_file_flag=flag_file)
-        assert result is not None
-        assert result.token == "flag-token"
+    def test_configured_token_beats_a_saved_login(self, tmp_path: Path) -> None:
+        save_logins(SavedLogins().with_login(LOCAL_URL, make_login("saved-token")))
+        config = make_cli_config(data_dir=tmp_path, cli_auth_token="configured-token")
+        assert resolve_attached_credential(config).token == "configured-token"
 
-    def test_cli_token_file_overrides_cli_auth_token(self, tmp_path: Path) -> None:
-        token_file = tmp_path / "config-token-file"
-        token_file.write_text("config-file-token", encoding="utf-8")
-        config = make_cli_config(data_dir=tmp_path, cli_token_file=token_file, cli_auth_token="config-auth-token")
-        result = resolve_attached_credential(config)
-        assert result.token == "config-file-token"
-
-    def test_no_source_returns_none(self, tmp_path: Path) -> None:
-        config = make_cli_config(data_dir=tmp_path)
-        target = resolve_server_target(config)
-        result = resolve_cli_auth_token(config, target)
-        assert result is None
-
-    def test_blank_cli_auth_token_is_no_credential(self, tmp_path: Path) -> None:
-        config = make_cli_config(data_dir=tmp_path, cli_auth_token="   ")
-        target = resolve_server_target(config)
-        assert resolve_cli_auth_token(config, target) is None
-
-
-# The server's own token settings are never sent (#4681)
-
-
-class TestServerCredentialsNeverSent:
-    @pytest.mark.parametrize(
-        "server_url", SERVER_TOKEN_TARGETS, ids=["derived", "ipv4-local-port", "localhost", "other-port", "remote"]
-    )
-    def test_web_api_auth_token_and_data_dir_token_file_are_not_read(
-        self, tmp_path: Path, server_url: str | None
-    ) -> None:
-        """A container publishing ``web_api.port`` on localhost has its own data dir and env."""
-        (tmp_path / TOKEN_FILENAME).write_text("file-token", encoding="utf-8")
-        config = make_cli_config(data_dir=tmp_path, port=8126, web_api_auth_token="web-api-token")
-        target = resolve_server_target(config, server_url_flag=server_url)
-        assert resolve_cli_auth_token(config, target) is None
-
-    @pytest.mark.parametrize("host", ["127.0.0.1", "0.0.0.0", "::", "localhost"])
-    def test_configured_web_api_token_file_is_not_read(self, tmp_path: Path, host: str) -> None:
-        token_path = tmp_path / "elsewhere" / "token"
-        token_path.parent.mkdir()
-        token_path.write_text("configured-file-token", encoding="utf-8")
-        config = make_cli_config(data_dir=tmp_path, host=host, web_api_token_file=token_path)
-        assert resolve_cli_auth_token(config, resolve_server_target(config)) is None
-
-    def test_cli_token_file_reads_the_servers_token_file_when_pointed_at_it(self, tmp_path: Path) -> None:
-        """The documented local setup: ``cli.token_file`` names ``<data_dir>/.web_api_token``."""
-        token_path = tmp_path / TOKEN_FILENAME
-        token_path.write_text("file-token", encoding="utf-8")
-        config = make_cli_config(data_dir=tmp_path, cli_token_file=token_path)
-        result = resolve_attached_credential(config)
-        assert result.token == "file-token"
-
-    @pytest.mark.parametrize(
-        "server_url", SERVER_TOKEN_TARGETS, ids=["derived", "ipv4-local-port", "localhost", "other-port", "remote"]
-    )
-    def test_cli_sources_apply_to_any_target(self, tmp_path: Path, server_url: str | None) -> None:
-        flag_file = tmp_path / "flag-token"
-        flag_file.write_text("flag-token", encoding="utf-8")
-        config_file = tmp_path / "config-token-file"
-        config_file.write_text("config-file-token", encoding="utf-8")
-
-        config = make_cli_config(data_dir=tmp_path)
-        target = resolve_server_target(config, server_url_flag=server_url)
-        flag_result = resolve_cli_auth_token(config, target, token_file_flag=flag_file)
-        assert flag_result is not None
-        assert flag_result.token == "flag-token"
-
-        config = make_cli_config(data_dir=tmp_path, cli_token_file=config_file)
-        file_result = resolve_cli_auth_token(config, resolve_server_target(config, server_url_flag=server_url))
-        assert file_result is not None
-        assert file_result.token == "config-file-token"
-
+    @pytest.mark.parametrize("server_url", [None, LOCAL_URL, f"{LOCAL_URL}/", REMOTE_SERVER_URL_BARE])
+    def test_configured_token_goes_to_any_target(self, tmp_path: Path, server_url: str | None) -> None:
         config = make_cli_config(data_dir=tmp_path, cli_auth_token="cli-token")
-        field_result = resolve_cli_auth_token(config, resolve_server_target(config, server_url_flag=server_url))
-        assert field_result is not None
-        assert field_result.token == "cli-token"
-
-
-# Resolved credentials name their source
-
-
-class TestResolvedCredentialSource:
-    """Each source labels the credential it produced, so a 401 can say what was sent."""
-
-    def test_token_file_flag_names_the_supplied_path(self, tmp_path: Path) -> None:
-        flag_file = tmp_path / "flag-token"
-        flag_file.write_text("flag-token", encoding="utf-8")
-        config = make_cli_config(data_dir=tmp_path)
-        target = resolve_server_target(config)
-        result = resolve_cli_auth_token(config, target, token_file_flag=flag_file)
+        result = resolve_cli_auth_token(config, resolve_server_target(config, server_url_flag=server_url))
         assert result is not None
-        assert "--token-file" in result.source
-        assert str(flag_file) in result.source
-
-    def test_cli_token_file_names_the_configured_path(self, tmp_path: Path) -> None:
-        token_file = tmp_path / "config-token-file"
-        token_file.write_text("config-file-token", encoding="utf-8")
-        config = make_cli_config(data_dir=tmp_path, cli_token_file=token_file)
-        result = resolve_attached_credential(config)
-        assert "cli.token_file" in result.source
-        assert str(token_file) in result.source
-
-    def test_cli_auth_token_names_setting_and_env_var(self, tmp_path: Path) -> None:
-        config = make_cli_config(data_dir=tmp_path, cli_auth_token="cli-token")
-        result = resolve_attached_credential(config)
-        assert "cli.auth_token" in result.source
-        assert "HASSETTE__CLI__AUTH_TOKEN" in result.source
-
-
-# --token-file vs cli.token_file failure modes — edge cases
-
-
-class TestTokenFileFailureModes:
-    def test_missing_token_file_flag_raises(self, tmp_path: Path) -> None:
-        config = make_cli_config(data_dir=tmp_path)
-        target = resolve_server_target(config)
-        missing = tmp_path / "does-not-exist"
-        with pytest.raises(CredentialResolutionError, match=r"does-not-exist"):
-            resolve_cli_auth_token(config, target, token_file_flag=missing)
-
-    def test_missing_cli_token_file_falls_through(self, tmp_path: Path) -> None:
-        missing = tmp_path / "does-not-exist"
-        config = make_cli_config(data_dir=tmp_path, cli_token_file=missing, cli_auth_token="cli-token")
-        result = resolve_attached_credential(config)
         assert result.token == "cli-token"
 
-    def test_empty_token_file_flag_treated_as_no_credential(self, tmp_path: Path) -> None:
-        empty_file = tmp_path / "empty-token"
-        empty_file.write_text("", encoding="utf-8")
+    @pytest.mark.parametrize("cli_auth_token", [None, "   "])
+    def test_no_source_returns_none(self, tmp_path: Path, cli_auth_token: str | None) -> None:
+        config = make_cli_config(data_dir=tmp_path, cli_auth_token=cli_auth_token)
+        assert resolve_cli_auth_token(config, resolve_server_target(config)) is None
+
+
+class TestSavedLogin:
+    """A saved login is sent only to its own server."""
+
+    @pytest.fixture(autouse=True)
+    def saved(self) -> None:
+        save_logins(SavedLogins().with_login("https://nas.example.com/hassette/", make_login("nas-token")))
+
+    @pytest.mark.parametrize(
+        ("server_url", "token"),
+        [
+            ("https://nas.example.com/hassette", "nas-token"),
+            ("https://NAS.example.com:443/hassette/", "nas-token"),
+            ("http://nas.example.com/hassette", None),
+            ("https://nas.example.com:8126/hassette", None),
+            ("https://nas.example.com", None),
+            (LOCAL_URL, None),
+        ],
+    )
+    def test_matched_by_server(self, tmp_path: Path, server_url: str, token: str | None) -> None:
         config = make_cli_config(data_dir=tmp_path)
-        target = resolve_server_target(config)
-        result = resolve_cli_auth_token(config, target, token_file_flag=empty_file)
-        assert result is None
+        result = resolve_cli_auth_token(config, resolve_server_target(config, server_url_flag=server_url))
+        assert (result.token if result else None) == token
+
+    def test_last_login_is_the_default_server(self, tmp_path: Path) -> None:
+        assert resolve_server_target(make_cli_config(data_dir=tmp_path)).base_url == "https://nas.example.com/hassette"
+
+    def test_cli_server_url_beats_the_default(self, tmp_path: Path) -> None:
+        config = make_cli_config(data_dir=tmp_path, cli_server_url=REMOTE_SERVER_URL)
+        assert resolve_server_target(config).base_url == REMOTE_SERVER_URL
+
+    def test_names_the_file(self, tmp_path: Path, logins_file: Path) -> None:
+        source = resolve_attached_credential(make_cli_config(data_dir=tmp_path)).source
+        assert source == f"hassette login (saved in {logins_file})"
+
+    def test_damaged_file_is_an_error_naming_it(self, tmp_path: Path, logins_file: Path) -> None:
+        logins_file.write_text("{}", encoding="utf-8")
+        with pytest.raises(SavedLoginsError, match="damaged") as exc_info:
+            resolve_server_target(make_cli_config(data_dir=tmp_path))
+        assert str(logins_file) in str(exc_info.value)
+
+
+class TestSavedLoginTlsCheck:
+    """``hassette login --no-verify-ssl`` carries over to the commands that use the login."""
+
+    @pytest.fixture(autouse=True)
+    def saved(self) -> None:
+        save_logins(SavedLogins().with_login(REMOTE_SERVER_URL, make_login("saved-token", verify_ssl=False)))
+
+    @pytest.mark.parametrize(
+        ("flag", "verify", "warns"), [(None, False, True), (True, True, False), (False, False, False)]
+    )
+    def test_flag_beats_the_login(self, tmp_path: Path, flag: bool | None, verify: bool, warns: bool) -> None:
+        connection = resolve_connection(make_cli_config(data_dir=tmp_path), verify_ssl_flag=flag)
+        assert connection.target.verify_ssl is verify
+        assert (connection.insecure_source is not None) is warns
+
+    def test_a_command_using_a_configured_token_still_checks(self, tmp_path: Path) -> None:
+        config = make_cli_config(data_dir=tmp_path, cli_auth_token="configured-token")
+        assert resolve_connection(config).target.verify_ssl is True
 
 
 # Credential content validation
 
 
 class TestCredentialHeaderSafety:
-    def test_non_ascii_token_file_content_raises_naming_path(self, tmp_path: Path) -> None:
-        token_file = tmp_path / "bad-token"
-        token_file.write_text("café-token", encoding="utf-8")
-        config = make_cli_config(data_dir=tmp_path)
+    @pytest.mark.parametrize("token", ["tok\x01en", "caf\u00e9-token"])
+    def test_unsendable_token_raises_naming_its_source(self, tmp_path: Path, token: str) -> None:
+        config = make_cli_config(data_dir=tmp_path, cli_auth_token=token)
         target = resolve_server_target(config)
-        with pytest.raises(CredentialResolutionError, match=r"bad-token"):
-            resolve_cli_auth_token(config, target, token_file_flag=token_file)
-
-    def test_control_character_in_cli_auth_token_raises(self, tmp_path: Path) -> None:
-        config = make_cli_config(data_dir=tmp_path, cli_auth_token="tok\x01en")
-        target = resolve_server_target(config)
-        with pytest.raises(CredentialResolutionError, match=r"cli\.auth_token"):
+        with pytest.raises(CredentialResolutionError, match=r"cli\.auth_token \(or HASSETTE__CLI__AUTH_TOKEN\)"):
             resolve_cli_auth_token(config, target)
 
 
@@ -360,7 +285,7 @@ class TestCredentialHeaderSafety:
 
 
 class TestUserinfoTokenConflict:
-    """Token-only behavior is pinned by ``TestServerCredentialsNeverSent.test_cli_sources_apply_to_any_target``."""
+    """Token-only behavior is pinned by ``TestCredentialPrecedence.test_configured_token_goes_to_any_target``."""
 
     @pytest.mark.parametrize(
         "server_url",
@@ -389,3 +314,20 @@ def resolve_attached_credential(config: HassetteConfig) -> ResolvedCredential:
     result = resolve_cli_auth_token(config, resolve_server_target(config))
     assert result is not None
     return result
+
+
+@pytest.mark.parametrize(
+    "server_url",
+    [
+        "https://alice:hunter2@example.com/api",
+        "https://alice:hunter2@example.com:port",
+        "ftp://alice:hunter2@example.com",
+        "alice:hunter2@example.com",
+    ],
+)
+def test_url_errors_leave_out_the_password(server_url: str, tmp_path: Path) -> None:
+    with pytest.raises(ServerUrlError) as exc_info:
+        resolve_server_target(make_cli_config(data_dir=tmp_path), server_url_flag=server_url)
+
+    assert "hunter2" not in str(exc_info.value)
+    assert "example.com" in str(exc_info.value)

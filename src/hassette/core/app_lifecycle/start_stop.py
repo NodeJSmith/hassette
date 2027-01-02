@@ -2,10 +2,9 @@
 
 import asyncio
 import typing
-from collections.abc import Awaitable, Callable, Collection
+from collections.abc import Awaitable, Callable, Collection, Mapping
 from logging import Logger
 
-from hassette.core.app_lifecycle.change_reconciler import Action, PassQueue
 from hassette.core.app_lifecycle.common import (
     CLEARED_FAILURE_REASON,
     FAILED,
@@ -14,6 +13,7 @@ from hassette.core.app_lifecycle.common import (
     ActionOutcomes,
     failure_reason,
 )
+from hassette.core.app_lifecycle.pass_queue import Action, PassQueue
 from hassette.core.hook_runs import active_hook
 from hassette.exceptions import AppActionFromHookError, AppBootstrapNotReleasedError, AppRemovedError
 from hassette.utils.exception_utils import get_short_traceback
@@ -22,11 +22,11 @@ if typing.TYPE_CHECKING:
     from hassette import AppConfig
     from hassette.app import App
     from hassette.core.app_lifecycle.bootstrap_coordinator import AppBootstrapCoordinator
-    from hassette.core.app_lifecycle.desired_state import InstanceInputs
+    from hassette.core.app_lifecycle.desired_state import EnvValues, InstanceInputs
     from hassette.core.app_lifecycle.factory import AppFactory
     from hassette.core.app_lifecycle.registry import AppRegistry
     from hassette.resources.shutdown_outcome import ShutdownOutcome
-    from hassette.schemas.app_outcomes import InstanceOutcome
+    from hassette.schemas.app_outcomes import AppReload, InstanceOutcome
 
 
 class AppStartStopMixin:
@@ -46,6 +46,7 @@ class AppStartStopMixin:
     initialize_instances: Callable[..., Awaitable[None]]
     shutdown_instances: "Callable[..., Awaitable[ShutdownOutcome]]"
     set_app_status: Callable[..., Awaitable[None]]
+    current_env_values: "Callable[[str], dict[str, EnvValues | None]]"
 
     async def start_app(self, app_key: str) -> "tuple[InstanceOutcome, ...]":
         """Start every instance of an app that isn't running, and keep it running until it is stopped by hand.
@@ -82,13 +83,17 @@ class AppStartStopMixin:
         return await self._request(Action.START, app_key, instance_name)
 
     async def reload_app(self, app_key: str) -> "tuple[InstanceOutcome, ...]":
-        """Stop an app's instances and start every configured one, on the code already loaded.
+        """Stop an app's instances and start them again, on the code already loaded.
 
-        Only an import that failed is read from disk again. When a loaded file has changed on disk since, each
-        outcome that isn't refused says so in its ``reason``.
+        A stopped instance, whether by hand or because it never started, is left stopped (``succeeded``, saying so):
+        only a start runs it. A failed one is tried again, unless the failure is of a stop by hand.
+        A config edit read in the same pass that disables the app stops its instances instead.
+
+        Only an import that failed is read from disk again. When a loaded file that the app uses has changed on disk
+        since, each outcome that isn't refused says so in its ``reason``.
 
         Args:
-            app_key: The app to reload. One that was stopped by hand starts.
+            app_key: The app to reload.
 
         Returns:
             One outcome per targeted instance, in display order: every configured name, plus any tracked
@@ -118,9 +123,10 @@ class AppStartStopMixin:
         return await self._request(Action.RELOAD, app_key, instance_name)
 
     async def stop_app(self, app_key: str) -> "tuple[InstanceOutcome, ...]":
-        """Stop an app, and keep it stopped until it is started or reloaded by hand or its ``enabled`` setting changes.
+        """Stop an app, and keep it stopped until it is started or its ``enabled`` setting changes.
 
-        Works before bootstrap release too, when it keeps the app from starting.
+        Every kind of reload leaves it stopped. Works before bootstrap release too, when it keeps the
+        app from starting.
 
         Args:
             app_key: The app to stop.
@@ -150,39 +156,84 @@ class AppStartStopMixin:
         """
         return await self._request(Action.STOP, app_key, instance_name)
 
+    async def reload_all(self) -> "tuple[AppReload, ...]":
+        """Re-read the config, import all the app code again, and restart every running or failed app.
+
+        It restarts them even when no file changed. The config decides the rest, as after a file change: an app it
+        added starts, and one it removed or disabled stops. An app stopped by hand stays stopped.
+
+        Returns:
+            One entry per app that was stopped, started, restarted or refused, sorted by app key. An app that was
+            left alone isn't listed.
+
+        Raises:
+            ReloadConfigInvalidError: The config on disk is invalid, so no app was reloaded.
+            AppBootstrapNotReleasedError: Home Assistant hasn't connected yet, so no app may start.
+            AppActionFromHookError: Called from an app's lifecycle hook.
+            AppActionsClosedError: Hassette is shutting down.
+        """
+        return await self._request_reload("every app", every_app=True)
+
+    async def reload_changed(self) -> "tuple[AppReload, ...]":
+        """Re-read the config and the app files, and restart only the apps an edit affects.
+
+        This is what a file save does while automatic reloads are on. An app is affected when its file, a file it
+        imports, or its config changed. A failed app is tried again only then. If a ``reload_all`` is waiting too, one
+        pass serves both, and this returns its result.
+
+        Returns:
+            As ``reload_all`` does. Empty when nothing had changed.
+
+        Raises what ``reload_all`` raises.
+        """
+        return await self._request_reload("the changed apps", every_app=False)
+
+    async def _request_reload(self, what: str, *, every_app: bool) -> "tuple[AppReload, ...]":
+        """Queue a reload that isn't of one named app, and wait for what it did."""
+        self._require_accepted(f"reload {what}")
+        if not self.bootstrap_coordinator.is_released():
+            raise AppBootstrapNotReleasedError("Apps cannot be reloaded before bootstrap release")
+        result = self.queue.add_reload(every_app=every_app)
+        self._log_wait(f"reload of {what}")
+        return await asyncio.shield(result)
+
+    def _require_accepted(self, what: str) -> None:
+        """Raise unless the caller may ask a pass for ``what``."""
+        if (hook_of := active_hook()) is not None:
+            # The pass that would serve this waits for the hook, which would be waiting for the pass.
+            raise AppActionFromHookError(
+                f"Can't {what} from a lifecycle hook of app instance {hook_of!r}: Hassette is waiting for that "
+                "hook to finish first. Do it from an event handler or a scheduled job instead."
+            )
+        self.queue.require_open()
+
     async def _request(
         self, action: Action, app_key: str, instance_name: str | None = None
     ) -> "tuple[InstanceOutcome, ...]":
         """Queue one action and wait for its outcome, after the checks that need no pass."""
-        if (hook_of := active_hook()) is not None:
-            # The pass that would serve this waits for the hook, which would be waiting for the pass.
-            raise AppActionFromHookError(
-                f"Can't {action} app {app_key!r} from a lifecycle hook of app instance {hook_of!r}: Hassette is "
-                "waiting for that hook to finish first. Do it from an event handler or a scheduled job instead."
-            )
-        self.queue.require_open()
+        self._require_accepted(f"{action} app {app_key!r}")
         if action is not Action.STOP:
             if self.registry.get_manifest(app_key) is None:
                 raise AppRemovedError(f"App {app_key!r} is not configured")
             if not self.bootstrap_coordinator.is_released():
                 raise AppBootstrapNotReleasedError(f"App {app_key!r} cannot start before bootstrap release")
         result = self.queue.add_action(action, app_key, instance_name)
-        if self.queue.pass_running:
-            self._log_wait(action, app_key, instance_name)
+        instance = f" (instance '{instance_name}')" if instance_name is not None else ""
+        self._log_wait(f"{action} of app '{app_key}'{instance}")
         # Shielded: the result can be shared with other callers, and the action runs whoever is left waiting.
         return await asyncio.shield(result)
 
-    def _log_wait(self, action: Action, app_key: str, instance_name: str | None) -> None:
-        """Log that an action has to wait, naming any apps starting or stopping now, to explain a caller that timed out.
+    def _log_wait(self, what: str) -> None:
+        """If a pass is running, log that ``what`` has to wait for it, to explain a caller that timed out.
 
-        No app is named while the pass is only reading files or swapping code.
+        Names any apps starting or stopping now. No app is named while the pass is only reading files or swapping code.
         """
+        if not self.queue.pass_running:
+            return
         busy = [f"'{key}'" for key in self.registry.transitioning_app_keys()]
         self.logger.info(
-            "The %s of app '%s'%s is waiting for the app changes in progress%s",
-            action,
-            app_key,
-            f" (instance '{instance_name}')" if instance_name is not None else "",
+            "The %s is waiting for the app changes in progress%s",
+            what,
             f" (starting or stopping: {', '.join(busy)})" if busy else "",
         )
 
@@ -232,14 +283,20 @@ class AppStartStopMixin:
                 continue
             outcomes.refused(name, refusal)
             # What it was refused for, so the next pass doesn't refuse the same change again.
-            self.registry.set_inputs(app_key, name, inputs[name])
+            self.registry.set_inputs(app_key, name, inputs[name], self.current_env_values(app_key).get(name))
         if not to_create:
             return
 
         try:
             self.logger.debug("Creating instances %s of app %s", to_create, app_key)
+            # Loaded first because current_env_values() finds nothing for a class that isn't. Reading the values before
+            # the configs are built means an edit saved in between shows as a change at the next refresh.
+            self.factory.load_class(app_key, app_manifest)
+            env_values = self.current_env_values(app_key)
             results = self.factory.create_instances(app_key, app_manifest, to_create, outcomes=outcomes)
-            created = await self._record_created(app_key, results, inputs=inputs, outcomes=outcomes)
+            created = await self._record_created(
+                app_key, results, inputs=inputs, env_values=env_values, outcomes=outcomes
+            )
             live = self.registry.get_live_apps(app_key)
             starts_whole_app = (inputs.keys() | live.keys()) <= set(names)
             if starts_whole_app:
@@ -263,6 +320,7 @@ class AppStartStopMixin:
         results: "dict[str, App[AppConfig] | Exception]",
         *,
         inputs: "dict[str, InstanceInputs]",
+        env_values: "Mapping[str, EnvValues | None]",
         outcomes: ActionOutcomes,
     ) -> set[str]:
         """Write each factory result's status and inputs: NOT_STARTED registers a new ``App``, FAILED an exception.
@@ -283,13 +341,13 @@ class AppStartStopMixin:
         for name, result in results.items():
             if isinstance(result, Exception):
                 await self.set_app_status(app_key, name, FAILED, error=result)
-                self.registry.set_inputs(app_key, name, inputs[name])
+                self.registry.set_inputs(app_key, name, inputs[name], env_values.get(name))
             elif (refusal := self.registry.refusal_reason(app_key, name)) is not None:
                 outcomes.refused(name, refusal)
             else:
                 if result.debug_capture != (captured := self.registry.is_debug_captured(app_key, name)):
                     result.set_debug_capture(captured)
                 await self.set_app_status(app_key, name, NOT_STARTED, app=result)
-                self.registry.set_inputs(app_key, name, inputs[name])
+                self.registry.set_inputs(app_key, name, inputs[name], env_values.get(name))
                 registered.add(name)
         return registered

@@ -138,8 +138,15 @@ def fmt_log_author(value: Any) -> str:
     return "framework" if value == "framework" else ""
 
 
+def fmt_log_location(entry: LogEntry) -> str:
+    """Where the entry was logged, as ``file.py:44``, or whichever of the two it has."""
+    if entry.lineno is None:
+        return entry.file_name or EMPTY_VALUE
+    return f"{entry.file_name}:{entry.lineno}" if entry.file_name else str(entry.lineno)
+
+
 def fmt_log_message(entry: LogEntry) -> str:
-    """The entry's message, with its exception's ``Type: message`` line (``ValueError: kaboom``) beneath it.
+    """The entry's message, then its call stack, then its exception's ``Type: message`` line (``ValueError: kaboom``).
 
     A chained traceback lists earlier exceptions first, so only the last section is read. In it, everything
     describing the stack (frames, source and caret lines, repeated-frame markers) is indented, so the exception's
@@ -149,17 +156,18 @@ def fmt_log_message(entry: LogEntry) -> str:
 
     This parses rendered text; capturing the summary when the exception is logged would replace it (#749).
     """
+    text = f"{entry.message}\n{entry.stack.rstrip()}" if entry.stack else entry.message
     lines = (entry.exc_info or "").strip().splitlines()
     start = next((i + 1 for i in range(len(lines) - 1, -1, -1) if lines[i] in CHAINED_EXCEPTION_SEPARATORS), 0)
     section = [line for line in lines[start:] if line.strip()]
     if not section:
-        return entry.message
+        return text
     if section[0].lstrip().startswith(EXCEPTION_GROUP_TRACEBACK_HEADER):
         header = next((m.group(1) for line in section if (m := EXCEPTION_GROUP_LINE_RE.match(line))), None)
         if header is not None:
-            return f"{entry.message}\n{header}"
+            return f"{text}\n{header}"
     summary = next((line for line in section if line != TRACEBACK_HEADER and not line[0].isspace()), section[-1])
-    return f"{entry.message}\n{summary.strip()}"
+    return f"{text}\n{summary.strip()}"
 
 
 def fmt_handler_short(value: Any) -> str:
@@ -228,6 +236,18 @@ def fmt_hour(hour_ts: float) -> str:
     """The start of a rollup hour in local time, e.g. ``2026-11-12 14:00`` (``14:30`` in a half-hour-offset zone)."""
     local = Instant.from_timestamp(hour_ts).to_tz(SYSTEM_TZ)
     return f"{local.year:04d}-{local.month:02d}-{local.day:02d} {local.hour:02d}:{local.minute:02d}"
+
+
+def fmt_clock(ts: float) -> str:
+    """A time of day in the terminal's zone, to the second."""
+    local = Instant.from_timestamp(ts).to_tz(SYSTEM_TZ)
+    return f"{local.hour:02d}:{local.minute:02d}:{local.second:02d}"
+
+
+def fmt_date_clock(ts: float) -> str:
+    """A month, day and time of day in the terminal's zone."""
+    local = Instant.from_timestamp(ts).to_tz(SYSTEM_TZ)
+    return f"{local.month:02d}-{local.day:02d} {fmt_clock(ts)}"
 
 
 def display_value(value: str | None) -> str:

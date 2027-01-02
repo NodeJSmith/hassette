@@ -4,8 +4,8 @@ import logging
 
 import pytest
 
-from hassette.core.pipeline_counters import PipelineCounter, PipelineCounters
 from hassette.core.registration_ids import RegistrationIds
+from hassette.pipeline_counters import PipelineCounter, PipelineCounters
 from tests.support.factories import make_job_registration, make_listener_registration
 
 LOGGER = logging.getLogger("tests.registration_ids")
@@ -32,4 +32,4 @@ def test_re_registration_re_arms_the_missing_row_error(
         ids.report_missing_row(fk_field, row_id, LOGGER)
 
     assert len([r for r in caplog.records if "registration row is missing" in r.getMessage()]) == 2
-    assert ids.counters.get(PipelineCounter.EXECUTION_WRITE_MISSING_REGISTRATION) == 1
+    assert ids.counters.get(PipelineCounter.EXECUTION_WRITE_MISSING_REGISTRATION) == 3

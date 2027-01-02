@@ -20,12 +20,10 @@ from playwright.sync_api import sync_playwright
 
 PAGES: dict[str, str] = {
     "apps": "/apps",
-    "handlers": "/handlers",
     "logs": "/logs",
     "config": "/config",
     "diagnostics": "/diagnostics",
     "app-detail": "/apps/demo_stimulator",
-    "app-handlers": "/apps/demo_stimulator/handlers",
 }
 
 VIEWPORTS: dict[str, tuple[int, int]] = {

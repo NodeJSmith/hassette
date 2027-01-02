@@ -13,12 +13,12 @@ import pytest
 import structlog
 from hassette_wire import ResourceStatus
 
-from hassette.core.app_lifecycle.change_reconciler import PassWork
 from hassette.core.app_lifecycle.common import (
     ALREADY_RUNNING_REASON,
     CLEARED_FAILURE_REASON,
     NOT_IN_CONFIG_REASON,
 )
+from hassette.core.app_lifecycle.pass_queue import PassWork
 from hassette.core.app_lifecycle.registry import AppRegistry
 from hassette.core.app_lifecycle.service import AppLifecycleService
 from hassette.exceptions import AppActionsClosedError, AppBlockedError, AppBootstrapNotReleasedError, AppRemovedError
@@ -90,7 +90,7 @@ class TestStart:
         app = make_mock_app_instance(instance_name="a")
 
         registered = await real_registry_service._record_created(
-            "test_app", {"a": app}, inputs=ANY_INPUTS, outcomes=AnyNameOutcomes()
+            "test_app", {"a": app}, inputs=ANY_INPUTS, env_values={}, outcomes=AnyNameOutcomes()
         )
 
         assert registered == {"a"}
@@ -105,7 +105,11 @@ class TestStart:
         seed_failed(real_registry_service.registry, "test_app", "a")
 
         await real_registry_service._record_created(
-            "test_app", {"a": make_mock_app_instance(instance_name="a")}, inputs=ANY_INPUTS, outcomes=AnyNameOutcomes()
+            "test_app",
+            {"a": make_mock_app_instance(instance_name="a")},
+            inputs=ANY_INPUTS,
+            env_values={},
+            outcomes=AnyNameOutcomes(),
         )
 
         assert [p.instance_name for p in app_state_payloads(event_capture, ResourceStatus.NOT_STARTED)] == ["a"]
@@ -128,7 +132,7 @@ class TestStart:
         mock_hassette.send_event = AsyncMock(side_effect=send_while_capture_turns_on_for_b)
 
         await real_registry_service._record_created(
-            "test_app", {"a": a, "b": b}, inputs=ANY_INPUTS, outcomes=AnyNameOutcomes()
+            "test_app", {"a": a, "b": b}, inputs=ANY_INPUTS, env_values={}, outcomes=AnyNameOutcomes()
         )
 
         a.set_debug_capture.assert_not_called()

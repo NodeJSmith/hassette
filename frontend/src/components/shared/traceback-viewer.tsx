@@ -1,18 +1,7 @@
 import type { JSX } from "react";
 
-import { cn } from "@/lib/utils";
-
-import { FIELD_LABEL_CLASS } from "./field-label";
-
 /** `  File "/app/x.py", line 42, in handler` — the only structured line in a traceback. */
 const FRAME_RE = /^(\s*)File "(.*)", line (\d+), in (.*)$/;
-
-function splitTraceback(traceback: string): { frames: string; errorLine: string } | null {
-  const trimmed = traceback.trimEnd();
-  const lastNewline = trimmed.lastIndexOf("\n");
-  if (lastNewline <= 0) return null;
-  return { frames: trimmed.slice(0, lastNewline), errorLine: trimmed.slice(lastNewline + 1) };
-}
 
 /**
  * Colour one traceback line by its role.
@@ -27,16 +16,16 @@ function renderLine(line: string, key: number): JSX.Element {
     return (
       <span key={key} className="block">
         {indent}
-        <span className="text-muted-foreground">File </span>
+        <span className="text-[var(--look-ink-dim)]">File </span>
         <span className="text-primary" data-traceback-token="path">
           "{path}"
         </span>
-        <span className="text-muted-foreground">, line </span>
-        <span className="text-[var(--status-warning)]" data-traceback-token="line-number">
+        <span className="text-[var(--look-ink-dim)]">, line </span>
+        <span className="text-[var(--look-warn)]" data-traceback-token="line-number">
           {lineNo}
         </span>
-        <span className="text-muted-foreground">, in </span>
-        <span className="text-[var(--handler-listener)]" data-traceback-token="function">
+        <span className="text-[var(--look-ink-dim)]">, in </span>
+        <span className="text-[var(--look-traceback-function)]" data-traceback-token="function">
           {func}
         </span>
       </span>
@@ -45,7 +34,7 @@ function renderLine(line: string, key: number): JSX.Element {
 
   if (line.startsWith("Traceback")) {
     return (
-      <span key={key} className="block text-muted-foreground">
+      <span key={key} className="block text-[var(--look-ink-dim)]">
         {line}
       </span>
     );
@@ -53,7 +42,7 @@ function renderLine(line: string, key: number): JSX.Element {
 
   // Everything else is the echoed source line under a frame.
   return (
-    <span key={key} className="block text-foreground">
+    <span key={key} className="block text-[var(--look-ink)]">
       {line}
     </span>
   );
@@ -62,38 +51,4 @@ function renderLine(line: string, key: number): JSX.Element {
 /** The coloured lines on their own, for callers that supply their own framing. */
 export function TracebackLines({ traceback }: { traceback: string }) {
   return <>{traceback.trimEnd().split("\n").map(renderLine)}</>;
-}
-
-interface Props {
-  traceback: string;
-  testIdPrefix: string;
-}
-
-export function TracebackViewer({ traceback, testIdPrefix }: Props) {
-  const split = splitTraceback(traceback);
-
-  return (
-    <div className="mt-3 border-t border-border pt-3">
-      <span className={cn("mb-2 block", FIELD_LABEL_CLASS)}>traceback</span>
-      {split ? (
-        <>
-          <div className="mb-3 rounded-sm bg-[var(--destructive-bg)] px-3 py-2">
-            <pre className="m-0 whitespace-pre-wrap break-words font-mono text-[length:var(--text-mono-sm)] font-medium text-destructive">
-              {split.errorLine}
-            </pre>
-          </div>
-          <pre
-            className="m-0 whitespace-pre-wrap break-words font-mono text-[length:var(--text-mono-sm)] text-foreground-secondary"
-            data-testid={`${testIdPrefix}-traceback`}
-          >
-            {split.frames.split("\n").map(renderLine)}
-          </pre>
-        </>
-      ) : (
-        <pre className={cn("font-mono text-destructive")} data-testid={`${testIdPrefix}-traceback`}>
-          {traceback}
-        </pre>
-      )}
-    </div>
-  );
 }

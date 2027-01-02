@@ -3,15 +3,15 @@
 import time
 from collections.abc import AsyncIterator, Awaitable, Callable, Sequence
 from contextlib import asynccontextmanager
-from typing import Any, TypeVar
+from typing import Any
 
 import aiosqlite
 import pytest
 from hassette_wire import ActivityFeedEntry, QuerySourceTier
 
 from hassette.core.command_executor import CommandExecutor
+from hassette.core.database.queries.query_service import DatabaseQueryService
 from hassette.core.database.service import DatabaseService
-from hassette.core.database.telemetry.query_service import TelemetryQueryService
 from hassette.testing.config import DEFAULT_TEST_INSTANCE_NAME
 from tests.support.factories import TEST_SOURCE_LOCATION
 
@@ -19,8 +19,6 @@ BASE_TS = 1_000_000.0
 
 DbFixture = tuple[DatabaseService, int]
 """What the ``db`` fixture yields: an initialized ``DatabaseService`` and its seeded session id."""
-
-RowT = TypeVar("RowT")
 
 
 async def commit_returning_id(db_svc: DatabaseService, cursor: aiosqlite.Cursor) -> int:
@@ -63,7 +61,7 @@ async def running_command_executor(hassette: Any) -> AsyncIterator[CommandExecut
         await exc.on_shutdown()
 
 
-async def only_row(query: Awaitable[Sequence[RowT]]) -> RowT:
+async def only_row[RowT](query: Awaitable[Sequence[RowT]]) -> RowT:
     """Await ``query`` and return its single row, asserting there is exactly one."""
     rows = await query
     assert len(rows) == 1, f"expected exactly 1 row, got {len(rows)}"
@@ -104,19 +102,21 @@ async def insert_job(
     handler_method: str = "run_job",
     source_tier: str = "app",
     schedule_status: str = "scheduled",
+    trigger_detail: str | None = None,
 ) -> int:
     instance_name = instance_name if instance_name is not None else DEFAULT_TEST_INSTANCE_NAME
     cursor = await db_svc.db.execute(
         """INSERT INTO scheduled_jobs
                (app_key, instance_name, job_name, handler_method,
-                trigger_type, repeat,
+                trigger_type, trigger_detail, repeat,
                 source_location, source_tier, schedule_status)
-           VALUES (?, ?, ?, ?, 'interval', 1, ?, ?, ?)""",
+           VALUES (?, ?, ?, ?, 'interval', ?, 1, ?, ?, ?)""",
         (
             app_key,
             instance_name,
             job_name,
             handler_method,
+            trigger_detail,
             TEST_SOURCE_LOCATION,
             source_tier,
             schedule_status,
@@ -356,6 +356,26 @@ async def insert_execution(
     return await commit_returning_id(db_svc, cursor)
 
 
+async def insert_call(
+    db_svc: DatabaseService,
+    write_id: str,
+    *,
+    execution_id: str | None,
+    at: float,
+    outcome: str = "success",
+    app_key: str = "porch",
+    instance_name: str = DEFAULT_TEST_INSTANCE_NAME,
+) -> None:
+    """Insert an ``api_writes`` row sent ``at`` seconds after ``BASE_TS``."""
+    cursor = await db_svc.db.execute(
+        """INSERT INTO api_writes (write_id, app_key, instance_name, execution_id, kind, operation, target, outcome,
+                                   sent_ts)
+           VALUES (?, ?, ?, ?, 'call_service', 'light.turn_on', '{"entity_id":["light.porch"]}', ?, ?)""",
+        (write_id, app_key, instance_name, execution_id, outcome, BASE_TS + at),
+    )
+    await commit_returning_id(db_svc, cursor)
+
+
 async def fetch_blocking_events(db_svc: DatabaseService) -> list[dict[str, Any]]:
     """Return all rows from blocking_events as plain dicts."""
     cursor = await db_svc.db.execute("SELECT * FROM blocking_events ORDER BY id")
@@ -364,7 +384,7 @@ async def fetch_blocking_events(db_svc: DatabaseService) -> list[dict[str, Any]]
 
 
 async def recent_activity(
-    query_service: TelemetryQueryService,
+    query_service: DatabaseQueryService,
     *,
     app_key: str = "test_app",
     instance_name: str | None = None,

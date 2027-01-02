@@ -17,9 +17,9 @@ export interface UseAsyncActionResult {
  * Shared loading/error wrapper for button-triggered async actions (start,
  * stop, reload, run-now, etc.). Guards against concurrent invocation,
  * extracts a display message from thrown errors, and resets state when the
- * action settles.
+ * action settles. `describeError` words a failure; without it, the error's own message is used.
  */
-export function useAsyncAction(): UseAsyncActionResult {
+export function useAsyncAction(describeError: (error: unknown) => string = errorText): UseAsyncActionResult {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -30,11 +30,15 @@ export function useAsyncAction(): UseAsyncActionResult {
     try {
       await action();
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      setError(describeError(err));
     } finally {
       setLoading(false);
     }
   };
 
   return { loading, error, run };
+}
+
+function errorText(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
 }

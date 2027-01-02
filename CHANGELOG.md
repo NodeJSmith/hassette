@@ -5,6 +5,191 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.74.0](https://github.com/NodeJSmith/hassette/compare/v0.73.0...v0.74.0) (2027-01-01)
+
+You now sign in to Hassette with a username and password, and each script gets its own API token. The old shared token stops working, so everyone outside the Home Assistant add-on has a few steps to do. Hassette also won't start until you remove the old token settings from your config. The [Upgrading page](https://hassette.readthedocs.io/en/stable/pages/operating/upgrading/#account-instead-of-the-token) has the steps in order.
+
+### Breaking Changes
+
+#### Every install
+
+- **The generated token in `.web_api_token` no longer works.** What to do depends on how you run Hassette: (#5396)
+  - **Home Assistant add-on:** nothing, unless your config has one of the settings below. The sidebar, an integration added from the Discovered card, and scripts that use the add-on's token keep working. To log in through the direct port, first create an account on the **Account** page, which you open from the sidebar.
+  - **Everywhere else:** start Hassette, open the web UI, and create the account with the setup code that Hassette prints to the terminal or container log. Then create an API token on the **Account** page for each script, and one for the Home Assistant integration when it asks to re-authenticate.
+- **Four settings are gone, and a config that still has one stops Hassette at startup.** Delete each from `hassette.toml`, along with its environment variable, such as `HASSETTE__WEB_API__AUTH_TOKEN`: (#5396)
+  - `auth_token`, `token_file` and `session_ttl` under `[hassette.web_api]`.
+  - `token_file` under `[hassette.cli]`.
+
+#### Scripts and programs that use the CLI or the web API
+
+- **The `--token-file` flag is gone.** Run `hassette login` once on a computer you use, or set `HASSETTE__CLI__AUTH_TOKEN` to an API token for a script. `hassette login` won't run while that variable or `auth_token` under `[hassette.cli]` is set. (#5396)
+- **`POST /api/auth/session` takes `username` and `password` instead of `token`.** A program that sends its token in the `Authorization` header only needs a new token. (#5396)
+- **The `invalid_token` error code is gone.** A wrong username or password is `invalid_credentials`. (#5396)
+- **`AuthTokenWriteError` is removed from `hassette.exceptions`.** Remove any import of it. (#5396)
+
+### For App Authors: You Can Now Delete
+
+- **Code that reads `threshold` and `trend` sensors with `get_states_raw()` or a `RawStateChangeEvent` handler because the typed state was missing.** `self.states`, `self.api.get_states()` and typed handlers now include them. (#5422)
+- **A comment or rule that keeps `from __future__ import annotations` out of files with custom state classes.** Those classes now register with it. (#5417)
+
+### Signing In
+
+- The new **Account** page changes your password and creates, lists and revokes API tokens. Each token shows the day it was last used, and revoking one doesn't affect the others. See [Sign-in and API Tokens](https://hassette.readthedocs.io/en/stable/pages/web-ui/sign-in/). (#5396)
+- `hassette login` saves a login for a server, so later commands need no token. `hassette logout` removes it. (#5396)
+- `hassette account create` sets up the account without a browser, and `hassette account set-password` resets a forgotten password. Run both on the server. (#5396)
+- A browser stays logged in until 30 days pass without using it. Logging out ends its access at once, including any live connection. (#5396)
+- In the add-on, **Replace** on the **Account** page changes the add-on's token and gives the new one to the Home Assistant integration. Scripts that used the old one stop working. (#5396)
+
+### Bug Fixes
+
+- `threshold` and `trend` binary sensors, and any other entity whose `entity_id` attribute is a single ID, convert to their state class. Before, they could be missing from `self.states` and `self.api.get_states()`, and handlers typed with their state class could be skipped. `attributes.entity_id` is a one-item list for them. (#5422)
+- A custom state class registers when its file uses `from __future__ import annotations` or its `domain` annotation is quoted. Before, its entities came back as plain `BaseState` with no warning. If a state class of yours overrides `__pydantic_init_subclass__`, it must call `super()`, or its subclasses don't register. (#5417)
+- An app that declares `depends_on` gets an error that says to remove it. The old error linked to a feature request that was declined. (#5435)
+- The web API answers 422 instead of 500 when a request has a number too large for the database. (#5397)
+
+### Documentation
+
+- The [Upgrading page](https://hassette.readthedocs.io/en/stable/pages/operating/upgrading/) is grouped by release and covers only changes that need steps. (#5390)
+- The [Database](https://hassette.readthedocs.io/en/stable/pages/core-concepts/database/), Manage Apps and bus [Subscription Methods](https://hassette.readthedocs.io/en/stable/pages/core-concepts/bus/methods/) pages are shorter, without internals and notes about old versions. (#5389, #5392)
+- The [event filtering page](https://hassette.readthedocs.io/en/stable/pages/core-concepts/bus/filtering/) gives the topic for custom Home Assistant events: `hass.event.<event_type>`. A handler on the bare event name never runs for them. (#5430)
+- The [task bucket page](https://hassette.readthedocs.io/en/stable/pages/core-concepts/apps/task-bucket/) covers the default timeout of `run_sync()`, and says that `cancel_all()` and `run_on_loop_thread()` must be awaited. (#5406, #5410)
+- The [Python client page](https://hassette.readthedocs.io/en/stable/pages/web-ui/python-client/#routes-without-a-method) lists the API routes that exist only for the web UI and can change with it. (#5391)
+- The entity docs say how to reset declared entities in the add-on, where deleting `hassette-state.db` alone brings back the last backup's values. (#5407)
+
+## [0.73.0](https://github.com/NodeJSmith/hassette/compare/v0.72.0...v0.73.0) (2026-12-31)
+
+Editing your apps no longer means restarting Hassette. **Reload changed** loads edited code, helpers and config, and restarts only the apps that use them. The web UI has been rebuilt to lead with what's wrong and what each app last did, and `hassette timeline` shows what happened around a moment. Several settings are gone, and Hassette won't start until you remove them from your config, so read the first group below before upgrading. The [Upgrading page](https://hassette.readthedocs.io/en/stable/pages/operating/upgrading/) has the full steps.
+
+### Breaking Changes
+
+#### Every install
+
+- **Five settings are gone, and a config that still has one stops Hassette at startup.** Delete each from `hassette.toml`, along with its environment variable:
+  - `run` and `run_ui` under `[hassette.web_api]`. The web API and web UI are always on. If you had turned the web API off, Hassette now opens port 8126 behind a sign-in; set `host = "127.0.0.1"` to keep it on the same machine. See [The Web API and Web UI Are Always On](https://hassette.readthedocs.io/en/stable/pages/operating/upgrading/#the-web-api-and-web-ui-are-always-on). (#5370)
+  - `ui_hot_reload` under `[hassette.web_api]`. It had stopped doing anything. (#5354)
+  - `allow_startup_if_app_precheck_fails`. An app that can't load now shows as `FAILED` while the others run, and Hassette no longer exits with code 78 for it. A deployment that relied on that exit code can look for `Failed to load app` in the log. (#5174)
+  - `telemetry_write_queue_max` under `[hassette.database]`. Rename this one to `execution_queue_max`, not to the `write_queue_max` that the error suggests. (#5372, #5376)
+- **The web UI and the web API now show the settings an app reads from its own environment variables and `.env` files.** They used to leave them out. Anyone who can open the web UI or API can read them, and only `SecretStr` and pydantic's other secret types are hidden. Declare each secret as `SecretStr`, including a `str` you had marked with `format: "password"` or `writeOnly`, which no longer hides it. See [Settings From the Environment Are Shown](https://hassette.readthedocs.io/en/stable/pages/operating/upgrading/#settings-from-the-environment). (#5302, #5305)
+- **An environment variable that sets part of an app's `config` stops startup when the app uses `[[hassette.apps.<key>.config]]` blocks.** `HASSETTE__APPS__PRESENCE__CONFIG__INSTANCE_NAME`, for example, used to replace every block, so the app could start as a single instance. Set the value in the app's blocks instead. (#5209)
+- **Reload no longer starts an app or instance that is stopped or never started.** This covers the web UI, the CLI, the web API, Home Assistant's reload button and `app_handler.reload_app()`. Use `hassette app start`, `POST /api/apps/{key}/start`, `start_app()` or, in Home Assistant, `switch.turn_on`. A failed app is still tried again. (#5306, #5314)
+- **With automatic reloads off, Reload on one app no longer loads its edited file.** It restarts the app on the code already loaded. Use **Reload changed** or `hassette app reload --changed` to load edits. With automatic reloads on, an app you stopped by hand now stays stopped when you edit it. (#5174, #5193)
+- **A config reload applies only `apps` and `only_apps`.** Settings that used to take effect on a reload, such as `scheduler.job_timeout_seconds`, `lifecycle.event_handler_timeout_seconds` and `database.write_submit_timeout_seconds`, now need a Hassette restart. Hassette logs a warning naming each one that's waiting. (#5279)
+
+#### Apps
+
+- **Service call listeners filtered by entity now run when any entity in the call matches.** They used to miss IDs sent as a list, which is how `self.api.turn_on` and `target` send them. See [Service Call Listeners Match Lists of Entities](https://hassette.readthedocs.io/en/stable/pages/operating/upgrading/#service-call-listeners-match-lists-of-entities). (#5210)
+  - **Check any handler that calls the service it listens for.** It can now trigger itself without end. Skip its own calls with `P.EntityMatches("light.accent")(event)`.
+  - `D.EntityId` and `D.MaybeEntityId` skip the handler and log an error when a call names several entities. Use the new `D.EntityIds` to receive them all.
+  - A comma-separated string of IDs no longer works as a filter, and entity IDs from service calls are lowercased.
+- **`InputDatetimeState.value` is a `Time` for helpers that hold only a time.** Loops over `self.states.input_datetime` now include those helpers, so check `isinstance(state.value, Time)` before using the value as a date and time. `InputDatetimeState` no longer subclasses `DateTimeBaseState`. (#5353)
+- **An `on_initialize` or `on_shutdown` that starts, stops or reloads an app gets `AppActionFromHookError`.** Make the call from a handler or a job instead. (#5174)
+- **`force_reload` is gone from `app_handler.start_app()`, `reload_app()` and `reload_instance()`.** A call that still passes it raises `TypeError`. (#5174)
+- **`hassette.event.app_load_completed` also fires after a start, stop or reload that changed an app.** A handler on that topic runs more often. (#5314)
+- **`SchemaVersionError` and `AppPrecheckFailedError` are removed, and `TelemetryUnavailableError` in `hassette.exceptions` is now `DatabaseUnavailableError`.** Nothing raises the first two any more, so remove their imports. (#5351, #5174, #5372)
+- **The `label`, `group_label` and `widget` hints under `ui` on an `AppConfig` field have no effect.** The Config tab lists settings by their names in code. `order` still works. (#5302)
+
+#### Scripts and programs that use the web API, `--json` output or `hassette-client`
+
+- **`check_server_version()` in `hassette-client` 0.73 rejects a Hassette older than 0.73.** Upgrade Hassette before the client. (#5189)
+- **An action on a busy app waits its turn instead of failing.** The `action_in_progress` error code and `ActionInProgressError` are gone. Remove any handling for them, and allow a longer timeout. (#5174)
+- **The `telemetry_unavailable` error code is now `database_unavailable`**, and the client's `TelemetryUnavailableError` is now `DatabaseUnavailableError`. The `/api/telemetry/...` addresses and `hassette telemetry` keep their names. (#5372)
+- **An app's config response no longer has `app_config` or `config_toml`.** Read `instances`, which has each instance's values and where they were set. This covers `GET /api/apps/{key}/config`, `hassette app config --json` and `AppConfigResponse`. In the same response, `framework_fields` no longer lists `enabled`. (#5302, #5313)
+- **A disabled app you started by hand reports what it's doing, not `disabled`.** Read its `enabled` field to tell whether the config turns it off. Its status sensor in Home Assistant changes the same way. (#5314)
+- **A log line's call stack is in a new `stack` field, no longer in `message`.** The `message` of a logged `HassetteBlockingIOWarning` now starts with `HassetteBlockingIOWarning:` instead of a file path. Lines stored before the upgrade are unchanged. (#5310)
+- **In blocking findings, a handler's `kind` is `"handler"` where it was `"listener"`**, and `BlockingHandlerRef` is now `HandlerRef`. (#5245)
+- **`GET /api/bus/listeners` answers 422 to an `instance_name` without an `app_key`.** It used to ignore the name and list every app's listeners. (#5313)
+- **Two loggers have new names.** Update any log filter on `hassette.TelemetryQueryService` (now `hassette.DatabaseQueryService`) or on the job queue's logger (now `hassette.SchedulerService.ScheduledJobQueue`). (#5372, #5363)
+
+#### Tests, and programs that embed Hassette
+
+- **Pass `apps` and `only_apps` to the `HassetteConfig` constructor.** Hassette reads the config again when Home Assistant first connects, which drops anything assigned to those two afterwards. Other settings keep what you assigned. (#5174, #5279)
+- **`make_test_config()` no longer turns the web API off.** `AppTestHarness` still opens no port, but a test that runs a real `Hassette` now does. Give it a free one with `web_api={"host": "127.0.0.1", "port": ...}`. (#5370)
+
+### For App Authors: You Can Now Delete
+
+- **Restarts of Hassette in a deploy script, such as `docker compose restart hassette` after a `git pull`.** Run `hassette app reload --changed`. Changes to Hassette's own settings, and to Python files outside the apps directory, still need a restart. (#5193)
+- **A second listener, or your own check for a list, written because an entity filter missed calls with several entities.** Filter with `where={"entity_id": "light.kitchen"}`, or take `D.EntityIds`. (#5210)
+- **`Time.parse_iso(...)` on the state of a time-only `input_datetime` helper.** Use `state.value`, which is already a `Time`. Leaving the parsing in now fails. (#5353)
+- **A second `HassetteClient` with a long `request_timeout` just for reloads.** Reloads wait five minutes by default, and `action()`, `reload_all()` and `reload_changed()` take a `timeout` for one call. (#5328)
+- **An `asyncio.Lock` around `self.store` reads that guards against stale values.** A read always sees writes that finished before it. Keep a lock that makes a read and a later write one step. (#5263)
+
+### Reloading Apps
+
+- **Reload changed** loads edited code, helpers and config, and restarts only the apps that use them. It's a button on the Apps page, `hassette app reload --changed`, and `reload_changed()` in `hassette-client`. See [Manage Apps](https://hassette.readthedocs.io/en/stable/pages/web-ui/manage-apps/#reload-changed). (#5193)
+- **Reload all** loads the same edits and restarts every running or failed app, while Hassette stays connected to Home Assistant. It's also `hassette app reload --all`. (#5189)
+- With automatic reloads on, saving a helper restarts the apps that import it, directly or through other files. Before, a helper edit needed a Hassette restart. (#5174, #5193)
+- When saved files aren't in use yet, the web UI and `hassette status` name them. (#5320)
+- When a config reload is rejected, `hassette status` and the web UI show the mistake until it's fixed. Before, the only sign was one line in the log. (#5283)
+- An app reads its `.env` files each time it starts, and a reload that finds a changed value restarts the apps that use it. Before, an edited value needed a Hassette restart. If two `.env` files set the same variable, the later file now wins. (#5316)
+
+### Web UI
+
+- **Apps** is one table of what each app last did, with the apps that have problems named at the top. Apps left out by `only_apps` or `--app` count as stopped, not as problems. Search also finds the calls made to an entity. Start, Stop and Reload are on each app's own page. (#5282, #5311, #5378)
+- **An app's page** opens with what failed, then lists its handlers and jobs with what triggers each, and every run. A failure that repeats is one row that you can step through. (#5297, #5311, #5325)
+- **Logs** covers every line in the time range, filters by app, handler and level, and loads more as you scroll. **Logs around this time** shows every app's lines from five minutes either side of a line or run. (#5293, #5304)
+- **Config** shows whether your latest edit is in use, then the settings you've changed and where each was set. An app's Config tab does the same for its own settings. (#5298, #5302)
+- **Diagnostics** says whether Hassette itself is working, with its restarts, lost connections, failed services, freezes and lost records. (#5299)
+- **Jump to** replaces the command palette. It finds apps, handlers, jobs and the entities your apps called, and no longer has **Stop all failing**. (#5292, #5321)
+- The Handlers page is gone. Each app's page lists its handlers, and old links open the right app. Use the CLI for run counts and error rates across all apps. (#5303)
+- An app's page no longer lists its blocking calls. `hassette blocking` does. (#5297)
+- The pages say when Home Assistant was unreachable for five minutes or more, and when some history was lost or removed, instead of showing that nothing ran or failed. (#5326, #5317, #5378)
+- An opened log line shows the file it came from, and its call stack apart from the message. (#5307, #5310)
+- One slow history read no longer holds up every page. On a 470 MB history, a lookup that every open app page repeats went from 679 ms to 4 ms. (#5319)
+
+### CLI
+
+- `hassette timeline` lists what Hassette recorded around a moment: runs, restarts, app changes and lost connections. Add `--app` to see that app's calls and the events its handlers skipped. For example: `hassette timeline --around 2026-12-31T05:00:00 --window 30m`. (#5287, #5327)
+- `hassette log` takes `--around` and `--window` to show the logs from a past moment, and `--instance` with `--app`. (#5327)
+- `hassette log` includes Hassette's own warnings by default, such as a lost connection to Home Assistant, not only its errors. (#5281)
+
+### API and `hassette-client`
+
+- New client methods: `get_timeline()`, `get_target_calls()` and `get_called_targets()` to find which app called an entity, and `get_counter_history()` for what Hassette lost and when. (#5287, #5280, #5313, #5295)
+- `GET /api/logs` and `GET /api/logs/counts` page through and count every log line in a time range. (#5281)
+
+### Database
+
+- A damaged `hassette.db`, or one from a newer version, no longer stops startup. Hassette moves it to `hassette.db.set-aside` and starts a new one. Rolling back to 0.72 or earlier still stops at startup until you delete `hassette.db`, because this release changes the format. See [A Database That Can't Be Used](https://hassette.readthedocs.io/en/stable/pages/core-concepts/database/#set-aside). (#5351)
+- When `max_size_mb` is exceeded, a run and the calls it made are deleted together. Calls used to go first, so a run still listed looked like it had made none. (#5317)
+- The first start updates `hassette.db`, which can take longer than usual with a large history. The history can take more room afterwards, so one close to `max_size_mb` can lose its oldest records. See [The First Start Upgrades the Database](https://hassette.readthedocs.io/en/stable/pages/operating/upgrading/#the-first-start-upgrades-the-database). (#5280, #5377)
+
+### Error Handling
+
+- Blocking calls and freezes are credited to the app that caused them, including calls in `on_initialize` and in tasks your code started. `hassette blocking` may show more findings for an app, and its `blocking_io_behavior` now covers all of them. (#5357)
+- The event behind `on_hassette_service_status` has a `top_level` field, so an app watching for failed services can ignore the parts of other apps. (#5367)
+
+### Security
+
+- `GET /api/config` no longer returns app secrets in plain text. It included each app's config as written in `hassette.toml`, so any signed-in client could read them. A config error no longer quotes the rejected value, which could be a secret, in the log. (#5296)
+- Hidden settings are now the ones declared as a pydantic secret, such as `SecretStr`, or that can hold one. A misspelled secret key in `hassette.toml` is shown, because nothing marks it as a secret. (#5305)
+- `hassette-client` no longer shows the password from a malformed `base_url` in errors and logs. (#5190)
+
+### Bug Fixes
+
+- `run_cron` and `run_daily` jobs stay on time around a clock change. A run could land an hour early or late, and a job like `*/15 * * * *` could go quiet for over an hour in autumn. (#5332)
+- `EntityTime` with `attribute="timestamp"` runs at the right time for a time-only `input_datetime` helper. Before, it ran at the wrong time or never. (#5353)
+- `self.store.get()` and `get_or_set()` no longer return an old or deleted value when something else in the app is reading the store. (#5263)
+- `entity.refresh()` keeps the state type your entity class declares. It now raises `ValidationError` when the new data doesn't fit, and keeps the previous state. (#5215)
+- A copied entity's `.sync` acts on the copy, not the original, and an entity fetched from Home Assistant can be deep-copied. A test that replaces a method on `entity.sync` must now replace it on the facade class. (#5330)
+- Runs of `once=True` handlers stay in the history after a restart. (#5333)
+- On WSL, or wherever `WATCHFILES_FORCE_POLLING` is set, a save made in the same second as the one before it reloads your apps. (#5331)
+- Triggers waiting behind a `mode="queued"` job or handler end at once when it's replaced or cancelled. The same goes for a trigger waiting to restart a `mode="restart"` one. (#5340, #5365)
+- A reload that arrives together with an edit that disables the app stops the app. Before, it could keep running. (#5374)
+- `remove_group()` called from a sync handler removes all the group's jobs in one step, so none can start partway through. (#5355)
+- If Home Assistant was still starting when Hassette connected, the first failure after that is logged as an error. Before, nothing appeared at the default log level for five minutes. (#5199)
+- The description of a filter on several service data keys groups them with "and", so a negated filter reads correctly. (#5291)
+- With "Since restart" selected, a tab left open keeps showing everything since the restart. (#5250)
+- The login page says where to find the token. It used to point at the startup log, which never contains it. (#5308)
+- Database warnings in the log name the real cause and limit. (#5172, #5179)
+
+### Documentation
+
+- The [Database](https://hassette.readthedocs.io/en/stable/pages/core-concepts/database/) page replaces Database & Telemetry. It says which files are safe to delete, why a record might be missing, and how to recover in the add-on. (#5375)
+- The web UI pages describe the rebuilt UI. (#5309)
+- The recovery, upgrade and Home Assistant integration pages have the missing Docker and add-on steps. (#5176, #5380)
+- Examples that failed when copied are fixed in the migration guide, Managing Helpers, and the event filter and condition reference. (#5342, #5229, #5277, #5237)
+- The docstrings of the helper update models explain what `None` means for each field. (#5329)
+
 ## [0.72.0](https://github.com/NodeJSmith/hassette/compare/v0.71.1...v0.72.0) (2026-12-26)
 
 Fixes for event handlers and timers that could stall, get cut off or run at the wrong time. One change can affect your code: an app that shuts itself down now gets an error instead of being cancelled partway.
@@ -2584,7 +2769,7 @@ The `dropped_no_session` counter is removed from the API response, the dashboard
   - Fixed some references.
 - Reorganized most of the core code into `resources` and `services`
 - Use `contextvars` instead of class variables to track global instance of `Hassette` and `HassetteConfig`
-- `SchedulerService` now delegates scheduling to `_ScheduledJobQueue`, which uses a fair async lock to coordinate concurrent writers before dispatching due jobs.
+- `SchedulerService` now delegates scheduling to `ScheduledJobQueue`, which uses a fair async lock to coordinate concurrent writers before dispatching due jobs.
 - `Hassette.run_sync`/`run_on_loop_thread` now route through the global task bucket.
 - **Breaking:** The `run_forever` method of the `Service` class has been replaced with `serve`. The new lifecycle hooks are valid for `Service` as well.
 

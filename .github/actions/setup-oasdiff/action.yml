@@ -7,7 +7,7 @@ runs:
         # Installs only oasdiff (not every tool in mise.toml) and puts it on PATH via mise's shims.
         # env: false keeps mise.toml's [env] (the .venv activation) out of the job environment.
         - name: Install oasdiff
-          uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
+          uses: jdx/mise-action@52c224d3fd1306f28093070a2459b5ad26d3fcf7 # v5.8.0
           with:
               install_args: github:oasdiff/oasdiff
               env: false

@@ -18,19 +18,22 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 
 from hassette.core.database.service import DatabaseService
-from tests.support.helpers import DB_HASSETTE_SHUTDOWN_TIMEOUT_SECONDS, DB_HASSETTE_TELEMETRY_WRITE_QUEUE_MAX
+from tests.support.helpers import DB_HASSETTE_EXECUTION_QUEUE_MAX, DB_HASSETTE_SHUTDOWN_TIMEOUT_SECONDS
 from tests.support.mock_hassette import make_mock_hassette
 
 
 @pytest.fixture
 def mock_hassette(tmp_path: Path) -> MagicMock:
-    """Create a mock Hassette with database config defaults."""
-    return make_mock_hassette(
+    """Create a mock Hassette with database config defaults and a current session."""
+    hassette = make_mock_hassette(
         data_dir=tmp_path,
         set_ready=False,
-        database={"telemetry_write_queue_max": DB_HASSETTE_TELEMETRY_WRITE_QUEUE_MAX},
+        database={"execution_queue_max": DB_HASSETTE_EXECUTION_QUEUE_MAX},
         lifecycle={"shutdown_timeout_seconds": DB_HASSETTE_SHUTDOWN_TIMEOUT_SECONDS},
     )
+    hassette.session_id = 1
+    hassette.try_session_id.return_value = 1
+    return hassette
 
 
 @pytest.fixture

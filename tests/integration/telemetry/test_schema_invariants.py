@@ -3,7 +3,7 @@
 import aiosqlite
 import pytest
 
-from hassette.core.database.telemetry.insert_params import LISTENER_UPSERT_SQL
+from hassette.core.database.queries.insert_params import LISTENER_UPSERT_SQL
 
 from .helpers import DbFixture
 

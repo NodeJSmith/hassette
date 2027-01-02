@@ -12,8 +12,8 @@ import pytest
 from hassette.commands import ExecuteJob
 from hassette.core.command_executor import CommandExecutor
 from hassette.core.execution_record import ExecutionRecord
-from hassette.core.pipeline_counters import PipelineCounters
 from hassette.core.registration_ids import RegistrationIds
+from hassette.pipeline_counters import PipelineCounters
 from hassette.utils.warn_pacer import WarnPacer
 from tests.support.factories import make_execution_record
 from tests.support.helpers import make_task_bucket
@@ -56,7 +56,8 @@ def make_executor(*, error_handler_timeout: float = 5.0) -> CommandExecutor:
     """Build a CommandExecutor with all dependencies mocked out."""
     require_repository_double()
     hassette = MagicMock()
-    hassette.config.database.telemetry_write_queue_max = 1000
+    hassette.pipeline_counters = PipelineCounters()
+    hassette.config.database.execution_queue_max = 1000
     hassette.config.logging.command_executor = "DEBUG"
     hassette.config.lifecycle.error_handler_timeout_seconds = error_handler_timeout
     hassette.config.lifecycle.command_executor_capacity_warn_threshold = COMMAND_EXECUTOR_CAPACITY_WARN_THRESHOLD
@@ -67,18 +68,13 @@ def make_executor(*, error_handler_timeout: float = 5.0) -> CommandExecutor:
     hassette.session_id = TEST_SESSION_ID
     hassette.try_session_id.return_value = TEST_SESSION_ID
     executor = CommandExecutor.__new__(CommandExecutor)
-    executor._write_queue = asyncio.Queue(maxsize=1000)
-    executor._dropped_overflow = 0
-    executor._dropped_exhausted = 0
-    executor._dropped_shutdown = 0
-    executor._dropped_filtered = 0
-    executor._error_handler_failures = 0
+    executor.execution_queue = asyncio.Queue(maxsize=1000)
     executor.capacity_warn_pacer = WarnPacer()
     executor.unowned_warn_pacer = WarnPacer()
     executor._timeout_warn_timestamps = {}
-    executor._clock = time.monotonic
-    executor.current_execution = None
-    executor.registration_ids = RegistrationIds(PipelineCounters())
+    executor.clock = time.monotonic
+    executor.bound_executions = 0
+    executor.registration_ids = RegistrationIds(hassette.pipeline_counters)
     executor.hassette = hassette
     executor.logger = MagicMock()
 
@@ -118,7 +114,7 @@ def init_executor(queue_max: int = 10) -> CommandExecutor:
     """Create and minimally init a CommandExecutor for write-pipeline tests.
 
     Unlike ``make_executor`` above (error-handler invocation tests), this variant sets up the
-    fields the write-pipeline needs directly: a bounded ``_write_queue``, capacity-warning
+    fields the write-pipeline needs directly: a bounded ``execution_queue``, capacity-warning
     config, and a real ``ready_event`` so the module-level ``mark_ready()`` (called by
     ``serve()``) can operate on this bypassed instance. Shared by
     ``test_command_executor_pipeline_queue.py``, ``test_command_executor_pipeline_persist.py``,
@@ -126,22 +122,18 @@ def init_executor(queue_max: int = 10) -> CommandExecutor:
     """
     require_repository_double()
     executor = CommandExecutor.__new__(CommandExecutor)
-    executor._write_queue = asyncio.Queue(maxsize=queue_max)
-    executor._dropped_overflow = 0
-    executor._dropped_exhausted = 0
-    executor._dropped_shutdown = 0
-    executor._dropped_filtered = 0
-    executor._error_handler_failures = 0
+    executor.execution_queue = asyncio.Queue(maxsize=queue_max)
     executor.capacity_warn_pacer = WarnPacer()
     executor.unowned_warn_pacer = WarnPacer()
     executor._timeout_warn_timestamps = {}
-    executor._clock = time.monotonic
-    executor.current_execution = None
-    executor.registration_ids = RegistrationIds(PipelineCounters())
+    executor.clock = time.monotonic
+    executor.bound_executions = 0
     executor.hassette = MagicMock()
+    executor.hassette.pipeline_counters = PipelineCounters()
+    executor.registration_ids = RegistrationIds(executor.hassette.pipeline_counters)
     executor.hassette.session_id = TEST_SESSION_ID
     executor.hassette.try_session_id.return_value = TEST_SESSION_ID
-    executor.hassette.config.database.telemetry_write_queue_max = queue_max
+    executor.hassette.config.database.execution_queue_max = queue_max
     executor.hassette.config.lifecycle.command_executor_capacity_warn_threshold = (
         COMMAND_EXECUTOR_CAPACITY_WARN_THRESHOLD
     )

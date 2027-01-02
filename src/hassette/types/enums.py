@@ -65,6 +65,10 @@ class BlockingIOBehavior(StrEnum):
       ``ERROR`` cannot retroactively interrupt a Tier 1 stall — it only records and warns."""
 
 
+DEFAULT_BLOCKING_IO_BEHAVIOR = BlockingIOBehavior.WARN
+"""What a blocking call does when neither the app nor ``blocking_io.behavior`` says."""
+
+
 class GuardOutcome(StrEnum):
     """The result of handing a trigger to an ``ExecutionModeGuard`` through ``run_through_guard``."""
 
@@ -101,14 +105,17 @@ class Topic(StrEnum):
     HASSETTE_EVENT_FILE_WATCHER = "hassette.event.file_watcher"
     """The file watcher service detected changes to watched app or config files, carrying the changed paths"""
 
+    HASSETTE_EVENT_CONFIG_READ = "hassette.event.config_read"
+    """The config was read again after startup, and either applied or rejected"""
+
     HASSETTE_EVENT_APP_LOAD_COMPLETED = "hassette.event.app_load_completed"
-    """The app lifecycle service finished bootstrapping apps or applying a config or file change to them"""
+    """Apps finished starting with Hassette, their config changed, or one was started, stopped or reloaded"""
 
     HASSETTE_EVENT_APP_STATE_CHANGED = "hassette.event.app_state_changed"
     """An app instance changed status, such as starting, running, stopping, or failing"""
 
     HASSETTE_EVENT_EXECUTION_COMPLETED = "hassette.event.execution_completed"
-    """Handler or job execution persisted to the telemetry database"""
+    """Handler or job execution persisted to the database"""
 
     HASSETTE_EVENT_INTEGRATION_COMMAND = "hassette.event.integration_command"
     """A press or toggle of an app-declared button or switch, sent to the declaring instance's handler"""
@@ -156,7 +163,7 @@ class BlockReason(StrEnum):
     """Reasons an app may be intentionally blocked from starting."""
 
     ONLY_APP = auto()
-    """Hassette is restricted to specific apps via ``run --app``, so this app is excluded."""
+    """Hassette is restricted to specific apps via ``only_apps`` or ``run --app``, so this app is excluded."""
 
 
 class ConnectionState(StrEnum):

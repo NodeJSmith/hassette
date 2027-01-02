@@ -1,4 +1,4 @@
-from typing import Annotated, Any, TypeAliasType, TypeVarTuple
+from typing import Annotated, Any, TypeAliasType
 
 import pytest
 from typing_extensions import TypeAliasType as BackportTypeAliasType  # noqa: UP035 -- a distinct class to test
@@ -15,32 +15,30 @@ from hassette.utils.type_utils import (
 )
 
 T = TypeVar("T")
-U = TypeVar("U")
 UDefault = TypeVar("UDefault", default=int)
 UDependent = TypeVar("UDependent", default=list[T])
-Ts = TypeVarTuple("Ts")
 
-# PEP 695 equivalents in the comments; type-parameter defaults need 3.13 syntax, so build them explicitly.
-Identity = TypeAliasType("Identity", T, type_params=(T,))  # type Identity[T] = T
-NestedIdentity = TypeAliasType("NestedIdentity", Identity[Identity[T]], type_params=(T,))
-Pair = TypeAliasType("Pair", dict[T, U], type_params=(T, U))  # type Pair[T, U] = dict[T, U]
+type Identity[T] = T
+type NestedIdentity[T] = Identity[Identity[T]]
+type Pair[T, U] = dict[T, U]
+# Type-parameter defaults need 3.13 syntax, so build these two explicitly.
 PairWithDefault = TypeAliasType(
     "PairWithDefault", dict[T, UDefault], type_params=(T, UDefault)
 )  # type PairWithDefault[T, U = int] = dict[T, U]
 DependentDefault = TypeAliasType(
     "DependentDefault", dict[T, UDependent], type_params=(T, UDependent)
 )  # type DependentDefault[T, U = list[T]] = dict[T, U]
-Packed = TypeAliasType("Packed", tuple[*Ts], type_params=(Ts,))  # type Packed[*Ts] = tuple[*Ts]
+type Packed[*Ts] = tuple[*Ts]
 
 # `typing_extensions.TypeAliasType` is a separate class on every supported Python; `is_type_alias` must accept both.
-Plain = TypeAliasType("Plain", int)
-Generic = TypeAliasType("Generic", list[T], type_params=(T,))
-BackportPlain = BackportTypeAliasType("BackportPlain", int)
-BackportGeneric = BackportTypeAliasType("BackportGeneric", list[T], type_params=(T,))
+type Plain = int
+type Generic[T] = list[T]
+BackportPlain = BackportTypeAliasType("BackportPlain", int)  # noqa: UP040 - tests the backport's own class
+BackportGeneric = BackportTypeAliasType("BackportGeneric", list[T], type_params=(T,))  # noqa: UP040
 
 
 class CyclicAlias:
-    """Stands in for `type X = Y; type Y = X`, which only PEP 695 syntax (3.12+) can build."""
+    """Stands in for `type X = Y; type Y = X`, which type checkers reject."""
 
     __type_params__ = ()
 

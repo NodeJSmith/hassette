@@ -1,4 +1,4 @@
-"""Checks on a config's inputs: explicit locations that don't exist, unknown keys, and ``config_dir`` set in a file.
+"""Checks on a config's inputs: missing explicit locations, unknown keys, and values set where they can't apply.
 
 The key checks read only what the settings sources recorded (see `hassette.config.sources`), so they
 see exactly the inputs the config was built from: the process-env snapshot, the ``.env`` files
@@ -7,9 +7,10 @@ actually loaded, and the TOML files actually loaded.
 
 import difflib
 import json
-from collections.abc import Callable, Iterable, Iterator
+from collections.abc import Callable, Iterable, Iterator, Sequence
 from dataclasses import dataclass
 from functools import partial
+from pathlib import Path
 from typing import Any
 
 from pydantic import BaseModel
@@ -76,6 +77,14 @@ def check_explicit_locations(locations: ConfigLocations) -> None:
         )
 
 
+def config_error_in(sources: Sequence[str], message: str) -> ConfigError:
+    """A `ConfigError` for a mistake found in ``sources``, naming the file when they are all one file."""
+    error = ConfigError(message)
+    if len(set(sources)) == 1 and sources[0] != ENVIRONMENT_SOURCE:
+        error.path = Path(sources[0])
+    return error
+
+
 def check_config_dir_not_in_files(build: ConfigBuild) -> None:
     """Raise `ConfigError` when ``config_dir`` is set in a ``.env`` or TOML file.
 
@@ -84,10 +93,11 @@ def check_config_dir_not_in_files(build: ConfigBuild) -> None:
     sources = [key.source for key in build.env_keys if key.source != ENVIRONMENT_SOURCE and is_config_dir_env(key.name)]
     sources += [str(table.path) for table in build.toml_tables if "config_dir" in table.data]
     if sources:
-        raise ConfigError(
+        raise config_error_in(
+            sources,
             f"`config_dir` can't be set in a config file (found in {', '.join(dict.fromkeys(sources))}): "
             "Hassette finds hassette.toml and .env through config_dir, so the value would be read too late "
-            "to take effect. Set the HASSETTE__CONFIG_DIR environment variable or pass --config-dir instead."
+            "to take effect. Set the HASSETTE__CONFIG_DIR environment variable or pass --config-dir instead.",
         )
 
 
@@ -95,7 +105,30 @@ def check_unknown_keys(settings_cls: type[BaseSettings], build: ConfigBuild) -> 
     """Raise `ConfigError` listing every recorded key that matches no setting."""
     unknown = find_unknown_keys(settings_cls, build)
     if unknown:
-        raise ConfigError(format_unknown_keys(unknown))
+        raise config_error_in([key.source for key in unknown], format_unknown_keys(unknown))
+
+
+def check_env_overrides_of_instance_blocks(settings_cls: type[BaseSettings], build: ConfigBuild) -> None:
+    """Raise `ConfigError` when an env var sets a ``config`` table on an app whose TOML has a list of instance blocks.
+
+    A table can't merge into a list, so the variable's table would replace every block.
+    """
+    env_names = EnvNames.for_settings(settings_cls)
+    toml_apps = build.toml_data.get("apps", {})
+    # Sources are read highest priority first, so a variable set in several counts only where it takes effect.
+    effective_keys = {key.name.upper(): key for key in reversed(build.env_keys)}
+    conflicts = [
+        f"  - {key.name} (from {key.source}) would replace every [[hassette.apps.{app_key}.config]] block"
+        for key in effective_keys.values()
+        for app_key in env_names.apps_given_config(key.name, key.value)
+        if isinstance(entry := toml_apps.get(app_key), dict) and isinstance(entry.get("config"), list)
+    ]
+    if conflicts:
+        raise ConfigError(
+            "Environment variables can't override the config of an app that is configured with instance blocks:\n"
+            + "\n".join(conflicts)
+            + "\nRemove the app's config from these variables and set the values in its blocks in hassette.toml."
+        )
 
 
 def find_unknown_keys(settings_cls: type[BaseSettings], build: ConfigBuild) -> list[UnknownKey]:
@@ -222,6 +255,29 @@ class EnvNames:
         """Report whether env var `name` (any case) names one whole app entry: ``HASSETTE__APPS__<KEY>``."""
         segments = self.app_segments(name.lower())
         return segments is not None and len(segments) == 1 and segments[0] not in self.apps_fields
+
+    def apps_given_config(self, name: str, value: str | None) -> list[str]:
+        """Return the key of each app whose ``config`` env var `name` sets, in whole or in part.
+
+        The forms are ``HASSETTE__APPS__<KEY>__CONFIG__<FIELD>``, and a JSON object for one app
+        (``HASSETTE__APPS__<KEY>``) or for all of them (``HASSETTE__APPS``). A JSON object that gives an app a list of
+        instance blocks isn't included: it states every block, so replacing the ones in TOML loses nothing unsaid.
+        """
+        lowered = name.lower()
+        segments = self.app_segments(lowered)
+        if segments is not None and len(segments) > 1:
+            return [segments[0]] if segments[1] == "config" else []
+        if not is_json_object(value):
+            return []
+        if self.is_app_entry(name):
+            entries = {lowered.removeprefix(self.apps_prefix): json.loads(value or "")}
+        elif lowered == self.apps_prefix.removesuffix(ENV_NESTED_DELIMITER):
+            entries = json.loads(value or "")
+        else:
+            return []
+        return [
+            key for key, entry in entries.items() if isinstance(entry, dict) and isinstance(entry.get("config"), dict)
+        ]
 
     def app_segments(self, lowered: str) -> list[str] | None:
         """Return the segments of lowercased env name `lowered` after ``HASSETTE__APPS__``, or None if not under it."""

@@ -15,7 +15,7 @@ Every app is a Python class that inherits from [`App`][hassette.app.app.App]. `A
 !!! info "What's `D.StateNew[states.LightState]`?"
     That annotation is [dependency injection](../bus/dependency-injection.md). The handler declares what data it needs, and Hassette extracts and types it from the event automatically. The [Writing Handlers](../bus/handlers.md) page covers how it works. For now, just notice the pattern.
 
-The example defines every method with `async def`. Bus and scheduler registration calls are plain calls with no `await`. API calls take `await`, and without it they never run (see [Call Services](#call-services) below). [Async Basics](../../migration/async-basics.md) explains why. Every subscription requires `name=`. The name labels the listener in logs and the [web UI](../../web-ui/index.md).
+The example defines every method with `async def`. Bus and scheduler registration calls are plain calls with no `await`. API calls take `await`, and without it they never run (see [Call Services](#call-services) below). [Async Basics](../../migration/async-basics.md) explains why. Every subscription requires `name=`. The name identifies the listener in logs.
 
 `self.logger` is a standard `logging.Logger` scoped to the app. Hassette creates it, so it needs no setup. Its level follows the app's `log_level` setting.
 
@@ -37,13 +37,15 @@ The example defines every method with `async def`. Bus and scheduler registratio
 --8<-- "pages/core-concepts/apps/snippets/app_config_env_prefix.py"
 ```
 
-With `env_prefix="MYAPP_"`, the field `api_key` reads from `MYAPP_API_KEY`. Fields without a matching environment variable fall back to their declared defaults. Required fields (no default) raise a validation error at startup if absent.
+With `env_prefix="MYAPP_"`, the field `api_key` reads from `MYAPP_API_KEY` when the app's config in `hassette.toml` doesn't set it. A field set in neither place falls back to its declared default. Required fields (no default) raise a validation error at startup if absent.
+
+Declare every secret as `SecretStr`, as `api_key` is here. The web UI and the web API show an app's settings, values read from the environment included, and hide only [secret types](#secret-fields).
 
 Choose a prefix that doesn't start with `HASSETTE__`. Hassette reads its own settings from variables with that prefix, using `__` to separate nested levels (`HASSETTE__LOGGING__LOG_LEVEL` is `[hassette.logging] log_level`). It [refuses to start](../configuration/index.md#unknown-keys) on a `HASSETTE__` name that matches none of its settings, so with `env_prefix="hassette__myapp_"` a variable like `HASSETTE__MYAPP_API_KEY` stops startup.
 
-Hassette's own variables can still carry app config, through the app's entry in `hassette.toml`. `HASSETTE__APPS__<APP_KEY>__CONFIG__<FIELD>` overrides one `config` value for an app registered with a single `[hassette.apps.<APP_KEY>.config]` table: `HASSETTE__APPS__MY_MONITOR__CONFIG__LOCATION_NAME=Kitchen` sets `location_name` for a `my_monitor` app registered that way. Hassette reads that variable itself and passes the value to the app, so it works whatever the app's `env_prefix` is. Use it to override a value set in `hassette.toml` for one deployment; use the app's own prefix for values the app should read straight from the environment, such as secrets. See [App Configuration](configuration.md) for the TOML side.
+Hassette's own variables can still carry app config, through the app's entry in `hassette.toml`. `HASSETTE__APPS__<APP_KEY>__CONFIG__<FIELD>` overrides one `config` value for an app registered with a single `[hassette.apps.<APP_KEY>.config]` table: `HASSETTE__APPS__MY_MONITOR__CONFIG__LOCATION_NAME=Kitchen` sets `location_name` for a `my_monitor` app registered that way. Hassette reads that variable itself and passes the value to the app, so it works whatever the app's `env_prefix` is, as long as the app key is lowercase. Use it to override a value set in `hassette.toml` for one deployment; use the app's own prefix for values the app should read straight from the environment, such as secrets. See [App Configuration](configuration.md) for the TOML side.
 
-This override breaks an app with `[[hassette.apps.<APP_KEY>.config]]` blocks, even one block like the [TOML Registration](#toml-registration) example below. The variable replaces every block with one table holding only that field. That table has no `instance_name`, so config load fails. No variable targets a single block, so per-instance values belong in `hassette.toml`.
+Hassette refuses to start when such a variable targets an app with `[[hassette.apps.<APP_KEY>.config]]` blocks, even one block like the [TOML Registration](#toml-registration) example below. The error names the variable. No variable targets a single block, so per-instance values belong in `hassette.toml`.
 
 ### Base Fields
 
@@ -61,34 +63,26 @@ The app's key from `hassette.toml` is not an `AppConfig` field. Hassette exposes
 
 ### Secret Fields
 
-A field declared [`SecretStr`][pydantic.SecretStr] is masked wherever Hassette surfaces the config — the dashboard Config tab shows a masked placeholder, never the value. Masking follows the type, not the name: a `str` named `api_key` renders in full, while a `SecretStr` named anything renders masked.
+A field declared [`SecretStr`][pydantic.SecretStr] (or `SecretBytes`, or `Secret[...]`) is masked wherever Hassette shows the config: the Config tab shows `Set, hidden`, never the value. Masking follows the type, not the name or where the value came from. A `str` named `api_key` is shown in full, even when it was read from an environment variable or marked with `format: "password"`.
+
+A field that can hold a secret inside another type, such as a list or a nested model, has the secret masked, and sometimes the whole field.
 
 ```python
 --8<-- "pages/core-concepts/apps/snippets/app_config_secret.py"
 ```
 
-App code reads the real value with `get_secret_value()`. The plaintext stays server-side and never reaches the browser.
+App code reads the real value with `get_secret_value()`. The plaintext of a masked value stays server-side and never reaches the browser.
 
-!!! warning "Name-based masking is gone"
-    Earlier versions masked fields whose name matched `token`, `password`, `secret`, and similar. That heuristic is removed — it missed names like `pat` or `connection_string` and gave false confidence. Type a field `SecretStr` to mask it.
+!!! warning "Only declared secrets are masked"
+    A secret under a mistyped key appears in plain text. With `tokn` in the config file for a field named `token`, nothing marks the value as a secret. Correcting the key to match the `SecretStr` field masks it.
 
-### Presentation Metadata
+### Setting Order and Descriptions
 
-Each field sets optional presentation hints under a `ui` namespace through `json_schema_extra`. The dashboard reads them when rendering the Config tab; every hint falls back to a schema-derived default when absent, so annotating is opt-in.
+The dashboard's Config tab lists each field by its name in code, with the field's docstring or `description` under it. Fields set to something other than their default, and required ones, are listed under **Overrides**, and the rest under **Defaults**. Within each list, fields appear in declaration order, then the settings every app has. A field with a `ui.order` hint under `json_schema_extra` comes before the app's other fields in its list, lowest first.
 
 ```python
 --8<-- "pages/core-concepts/apps/snippets/app_config_ui_metadata.py"
 ```
-
-| Key | Effect | Default when unset |
-|---|---|---|
-| `label` | field display name | humanized field name |
-| `group_label` | section title, set on a nested-group field | humanized group name |
-| `order` | sort order within a section | declaration order |
-| `widget` | force a value format, e.g. `"path"` | format derived from the field type |
-
-!!! note "`tier` is reserved"
-    The `ui` namespace reserves a `tier` key (`"common"` / `"advanced"`) for a future show-advanced view. It has no effect yet — don't repurpose the key before that lands.
 
 ### TOML Registration
 
@@ -203,6 +197,8 @@ hassette run --app kitchen_lights,porch_motion
 ```
 
 Nothing in the source changes, so there is nothing to remember to remove before deploying. The flag is honored in production mode as well — typing it is an explicit choice, made once, for one process. A key that matches no enabled app is reported as an error and matches nothing, so a typo starts no apps rather than silently starting all of them.
+
+`only_apps = ["kitchen_lights"]` under `[hassette]` in `hassette.toml` does the same, and a [config reload](../configuration/index.md#what-a-reload-applies) applies an edit to it.
 
 ## Broadcasting Between Apps
 

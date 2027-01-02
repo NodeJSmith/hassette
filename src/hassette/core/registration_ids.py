@@ -16,13 +16,13 @@ once and the rest of its dropped executions are only counted.
 import typing
 from logging import Logger
 
-from hassette.core.database.telemetry.insert_params import (
+from hassette.core.database.queries.insert_params import (
     job_insert_params,
     listener_insert_params,
     stored_instance_name,
 )
-from hassette.core.pipeline_counters import PipelineCounter, PipelineCounters
 from hassette.core.registration import ListenerRegistration, ScheduledJobRegistration
+from hassette.pipeline_counters import PipelineCounter, PipelineCounters
 
 if typing.TYPE_CHECKING:
     import aiosqlite
@@ -84,12 +84,11 @@ class RegistrationIds:
     def report_missing_row(self, fk_field: str, row_id: int, logger: Logger) -> None:
         """Record an execution dropped because its listener or job row is missing.
 
-        The first drop per id logs one ERROR; later ones only count under
-        ``PipelineCounter.EXECUTION_WRITE_MISSING_REGISTRATION``, so a busy listener whose row write failed doesn't
-        turn into a log storm.
+        Every drop counts under ``PipelineCounter.EXECUTION_WRITE_MISSING_REGISTRATION``. Only the first per id logs
+        an ERROR, so a busy listener whose row write failed doesn't turn into a log storm.
         """
+        self.counters.increment(PipelineCounter.EXECUTION_WRITE_MISSING_REGISTRATION)
         if (fk_field, row_id) in self.reported_missing:
-            self.counters.increment(PipelineCounter.EXECUTION_WRITE_MISSING_REGISTRATION)
             return
         self.reported_missing.add((fk_field, row_id))
         logger.error(

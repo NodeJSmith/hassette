@@ -14,6 +14,7 @@ import pytest
 
 from hassette.exceptions import DuplicateListenerError, ListenerNameRequiredError
 from tests.support.helpers import create_listener
+from tests.unit.core._fixtures_bus_scheduler import make_bus_service
 
 from .conftest import mock_add_listener
 
@@ -56,6 +57,17 @@ async def test_add_listener_without_name_raises(bus: "Bus") -> None:
         bus.add_listener(listener)
 
     add_mock.assert_not_called()
+    assert "handler_a" in exc_info.value.handler_method
+    assert exc_info.value.topic == "test.topic"
+
+
+@pytest.mark.parametrize("name", [None, ""])
+async def test_build_registration_without_name_raises(name: str | None) -> None:
+    """BusService.build_registration() refuses a nameless listener, since name is part of the stored natural key."""
+    listener = create_listener(handler=handler_a, topic="test.topic", name=name)
+    with pytest.raises(ListenerNameRequiredError) as exc_info:
+        make_bus_service().build_registration(listener)
+
     assert "handler_a" in exc_info.value.handler_method
     assert exc_info.value.topic == "test.topic"
 

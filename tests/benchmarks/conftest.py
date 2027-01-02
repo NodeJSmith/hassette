@@ -17,7 +17,7 @@ from whenever import TimeDelta
 
 from hassette.clock import Clock
 from hassette.scheduler.classes import Job
-from hassette.scheduler.job_queue import HeapQueue, _ScheduledJobQueue
+from hassette.scheduler.job_queue import HeapQueue, ScheduledJobQueue
 from tests.support.factories import make_scheduled_job
 
 QUEUE_SIZES = [100, 1_000, 10_000]
@@ -58,8 +58,8 @@ def make_queue_jobs(size: int) -> list[Job]:
     return [make_scheduled_job(name=f"bench_job_{i}", next_run=first.add(seconds=i)) for i in range(size)]
 
 
-def make_job_queue(jobs: list[Job]) -> _ScheduledJobQueue:
-    """Build a ``_ScheduledJobQueue`` holding ``jobs``, without a ``Hassette`` instance.
+def make_job_queue(jobs: list[Job]) -> ScheduledJobQueue:
+    """Build a ``ScheduledJobQueue`` holding ``jobs``, without a ``Hassette`` instance.
 
     Bypasses ``Resource.__init__`` (which needs a running ``Hassette``) and installs only what the
     queue operations touch: the heap, a logger whose DEBUG calls are filtered out, and a
@@ -69,7 +69,7 @@ def make_job_queue(jobs: list[Job]) -> _ScheduledJobQueue:
     heap: HeapQueue[Job] = HeapQueue()
     for job in jobs:
         heap.push(job)
-    queue = _ScheduledJobQueue.__new__(_ScheduledJobQueue)
+    queue = ScheduledJobQueue.__new__(ScheduledJobQueue)
     queue._queue = heap
     queue.logger = QUIET_LOGGER
     queue.hassette = SimpleNamespace(clock=Clock())  # pyright: ignore[reportAttributeAccessIssue]

@@ -12,7 +12,7 @@ import pytest
 
 import hassette.core.websocket.reconnect as reconnect_module
 import hassette.core.websocket.service as service_module
-from hassette.core.database.telemetry.lifecycle_rows import ConnectionDetails
+from hassette.core.database.queries.lifecycle_rows import ConnectionDetails
 from hassette.core.websocket.service import WebsocketService
 from hassette.exceptions import WebsocketClosedError
 from hassette.testing._ws_mocks import mark_websocket_service_connected
@@ -73,18 +73,6 @@ class TestIsConnectedPropertyMirrorsState:
         assert websocket_service.is_connected is True
 
 
-class TestWaitConnected:
-    async def test_returns_true_when_already_connected(self, websocket_service: WebsocketService) -> None:
-        websocket_service._connection_state = ConnectionState.CONNECTING
-        websocket_service.set_connection_state(ConnectionState.CONNECTED)
-        websocket_service._connected_event.set()
-
-        assert await websocket_service.wait_connected(timeout=0.01) is True
-
-    async def test_returns_false_when_timeout_expires(self, websocket_service: WebsocketService) -> None:
-        assert await websocket_service.wait_connected(timeout=0.01) is False
-
-
 class TestConnectedGeneration:
     async def test_returns_generation_only_for_externally_ready_connection(
         self, websocket_service: WebsocketService
@@ -96,22 +84,7 @@ class TestConnectedGeneration:
         assert websocket_service.get_connected_generation() is None
 
         websocket_service._connection_state = ConnectionState.CONNECTED
-        assert websocket_service.get_connected_generation() is None
-
-        websocket_service._connected_event.set()
         assert websocket_service.get_connected_generation() == 3
-
-    async def test_wait_connected_generation_returns_active_generation(
-        self, websocket_service: WebsocketService
-    ) -> None:
-        websocket_service._connection_state = ConnectionState.CONNECTED
-        websocket_service._connected_generation = 7
-        websocket_service._connected_event.set()
-
-        assert await websocket_service.wait_connected_generation(timeout=0.01) == 7
-
-    async def test_wait_connected_generation_times_out(self, websocket_service: WebsocketService) -> None:
-        assert await websocket_service.wait_connected_generation(timeout=0.01) is None
 
 
 class TestTransitionTable:

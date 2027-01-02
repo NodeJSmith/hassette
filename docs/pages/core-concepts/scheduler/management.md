@@ -130,22 +130,9 @@ Framework-internal jobs default to `parallel` — see
 --8<-- "pages/core-concepts/scheduler/snippets/scheduler_run_every.py"
 ```
 
-No manual lock is needed. App jobs default to `single`, so the example above
-already prevents overlap. [Execution Modes](execution-modes.md) covers all four
+No manual lock is needed. [Execution Modes](execution-modes.md) covers all four
 overlap behaviors — `single`, `restart`, `queued`, and `parallel` — including
 how to serialize every tick (`queued`) or allow concurrent runs (`parallel`).
-
-??? note "Manual lock pattern (pre-1.0)"
-    Before execution modes were introduced, the recommended approach was an
-    `asyncio.Lock` to prevent concurrent runs:
-
-    ```python
-    --8<-- "pages/core-concepts/scheduler/snippets/scheduler_overlapping_jobs.py"
-    ```
-
-    The `single` default makes this unnecessary for new code. The lock pattern
-    remains valid if you need it, but the mode parameter is simpler and surfaces
-    overlap activity in the monitoring UI.
 
 ## Handle errors
 

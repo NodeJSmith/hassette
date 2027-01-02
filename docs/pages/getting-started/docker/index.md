@@ -57,26 +57,19 @@ Check the logs:
 You see output like:
 
 ```
-INFO hassette ... ─ Generated new web API auth_token, written to /data/.web_api_token. Open http://127.0.0.1:8126 to log in.
+Hassette has no account yet.
+Open http://127.0.0.1:8126 to create the account, and enter this setup code:
+
+    q3VvJ0c1mZ8yK2xTn5RwLA
+
+The code changes on each start.
+
 INFO hassette ... ─ Hassette is running.
 ```
 
-That log line confirms a token was generated and names the file it lives in — it never prints the token itself. Read the value from that file:
+Open `http://localhost:8126`, enter the setup code, and choose a username and password. From another device, use the address of the machine running Docker. If you see an error instead of these lines, head to [Troubleshooting](troubleshooting.md).
 
-```bash
---8<-- "pages/getting-started/docker/snippets/read-web-api-token.sh"
-```
-
-Hassette is running, and the web UI is available at `http://localhost:8126`. Open it, and paste the token from the file into the login screen. If you see an error instead of these lines, head to [Troubleshooting](troubleshooting.md).
-
-!!! note "Upgrading an existing deployment"
-    Hassette requires this token starting with the version that introduced
-    authentication. On the first restart after upgrading, existing
-    deployments generate a token the same way and log it — the dashboard and
-    API return 401 until that token is retrieved and used. This is
-    intentional (auth is now on by default), not a bug. See
-    [401 after upgrading](troubleshooting.md#dashboard-or-api-returns-401-after-upgrading)
-    if you land here after an upgrade instead of a fresh install.
+[Sign-in and API Tokens](../../web-ui/sign-in.md) covers forgotten passwords and tokens for scripts.
 
 ## Write Your First App
 
@@ -98,7 +91,7 @@ Hassette runs only the apps that `hassette.toml` names. Create `config/hassette.
 
 `my_app` is a name you choose for the app. `filename` is the file's path inside `config/apps/`, and `class_name` is the class to run. If you forget this section, startup logs a warning with the section to paste.
 
-Restart the container to pick up the new app:
+Restart the container to pick up the new app. Once Hassette is running, [**Reload changed**](../../web-ui/manage-apps.md#reload-changed) in the web UI does the same without a restart:
 
 ```bash
 docker compose restart hassette
@@ -109,9 +102,6 @@ Check the logs again. You see `Hello from Docker!` from your app:
 ```
 INFO hassette.apps.my_app ... ─ Hello from Docker!
 ```
-
-!!! note "Upgrading from the `/apps` volume"
-    Earlier images mounted apps at `/apps`. Move them under `config/apps/` — [Upgrading](../../operating/upgrading.md#config-paths-and-unknown-keys) has the before and after compose files.
 
 !!! tip "Having trouble?"
     If Hassette fails to connect, check `HASSETTE__BASE_URL` and your token in `config/.env`. If your app doesn't show up in the logs, see [Troubleshooting](troubleshooting.md) for app-loading and other common issues.

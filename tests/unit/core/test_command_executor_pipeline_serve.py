@@ -25,7 +25,7 @@ import pytest
 from hassette.core import execution_pipeline
 from hassette.core.block_io_guard import MonkeypatchEvent
 from hassette.core.command_executor import CommandExecutor
-from hassette.core.execution_pipeline import _UNOWNED_WARN_RATE_LIMIT_SECS, RetryableBatch
+from hassette.core.execution_pipeline import UNOWNED_WARN_RATE_LIMIT_SECONDS, RetryableBatch
 from hassette.core.execution_record import ExecutionRecord
 from hassette.exceptions import WriteQueueUnavailableError
 from tests.support.factories import make_execution_record
@@ -112,11 +112,11 @@ async def test_serve_timer_drains_items_added_during_drain(monkeypatch: pytest.M
     # First item to seed the initial drain
     inv1 = make_invocation(listener_id=1, session_id=1)
     inv2 = make_invocation(listener_id=2, session_id=1)
-    executor._write_queue.put_nowait(inv1)
+    executor.execution_queue.put_nowait(inv1)
 
     def requeue_deferred_retry() -> None:
         # Simulate a deferred retry being re-enqueued during the first drain
-        executor._write_queue.put_nowait(inv2)
+        executor.execution_queue.put_nowait(inv2)
 
     # A long interval, so drains come from item arrival, not the timer
     drain_calls, shutdown_event = stub_serve_drain(
@@ -146,7 +146,7 @@ async def test_serve_item_flush_drains_queue_on_arrival(monkeypatch: pytest.Monk
 
     async def enqueue_then_stop():
         await asyncio.sleep(0.01)
-        executor._write_queue.put_nowait(make_invocation(listener_id=1, session_id=1))
+        executor.execution_queue.put_nowait(make_invocation(listener_id=1, session_id=1))
         # wait for drain, then shut down
         for _ in range(100):
             await asyncio.sleep(0.01)
@@ -206,7 +206,7 @@ async def test_serve_waits_out_retry_backoff_instead_of_spinning(monkeypatch: py
 
     inv = make_invocation(listener_id=1, session_id=1)
     not_before = time.monotonic() + 0.5
-    executor._write_queue.put_nowait(RetryableBatch(records=[inv], retry_count=1, not_before=not_before))
+    executor.execution_queue.put_nowait(RetryableBatch(records=[inv], retry_count=1, not_before=not_before))
 
     writes = record_db_writes(executor)
     drain_calls = count_drain_calls(monkeypatch)
@@ -237,7 +237,7 @@ async def test_serve_persists_fresh_record_during_retry_backoff(monkeypatch: pyt
 
     deferred_inv = make_invocation(listener_id=1, session_id=1)
     not_before = time.monotonic() + 30.0
-    executor._write_queue.put_nowait(RetryableBatch(records=[deferred_inv], retry_count=1, not_before=not_before))
+    executor.execution_queue.put_nowait(RetryableBatch(records=[deferred_inv], retry_count=1, not_before=not_before))
 
     writes = record_db_writes(executor)
     entered = signal_backoff_wait_entered(monkeypatch)
@@ -245,7 +245,7 @@ async def test_serve_persists_fresh_record_during_retry_backoff(monkeypatch: pyt
 
     async def enqueue_fresh_then_stop():
         await asyncio.wait_for(entered.wait(), timeout=HANG_GUARD_TIMEOUT_SECONDS)
-        executor._write_queue.put_nowait(fresh_inv)
+        executor.execution_queue.put_nowait(fresh_inv)
         for _ in range(200):
             await asyncio.sleep(0.01)
             if writes:
@@ -269,7 +269,9 @@ async def test_serve_shutdown_interrupts_retry_backoff_wait(monkeypatch: pytest.
     executor.hassette.config.database.max_flush_interval_seconds = 5.0
 
     inv = make_invocation(listener_id=1, session_id=1)
-    executor._write_queue.put_nowait(RetryableBatch(records=[inv], retry_count=1, not_before=time.monotonic() + 30.0))
+    executor.execution_queue.put_nowait(
+        RetryableBatch(records=[inv], retry_count=1, not_before=time.monotonic() + 30.0)
+    )
 
     writes = record_db_writes(executor)
     entered = signal_backoff_wait_entered(monkeypatch)
@@ -284,7 +286,7 @@ async def test_serve_shutdown_interrupts_retry_backoff_wait(monkeypatch: pytest.
     assert time.monotonic() - start < 4.0
     assert entered.is_set()
     assert [records for _, records in writes] == [[inv]]
-    assert executor._write_queue.empty()
+    assert executor.execution_queue.empty()
 
 
 def test_record_blocking_event_swallows_uninitialized_db() -> None:
@@ -348,7 +350,7 @@ async def test_emit_completion_events_warns_on_empty_app_key() -> None:
     racing the completion event) logs a WARNING.
     """
     executor = make_executor_with_send_event()
-    executor._clock = make_controlled_clock(start=1.0)
+    executor.clock = make_controlled_clock(start=1.0)
 
     unowned = make_execution_record(app_key="", source_tier="app")
     await execution_pipeline.emit_completion_events(executor, [unowned])
@@ -360,7 +362,7 @@ async def test_emit_completion_events_unowned_warning_rate_limited() -> None:
     """Repeated empty-app_key batches within the suppression window log only once."""
     executor = make_executor_with_send_event()
     clock = make_controlled_clock(start=100.0)
-    executor._clock = clock
+    executor.clock = clock
     unowned = make_execution_record(app_key="", source_tier="app")
 
     await execution_pipeline.emit_completion_events(executor, [unowned])
@@ -376,17 +378,17 @@ async def test_emit_completion_events_unowned_warning_fires_after_rate_limit_win
     """A second empty-app_key batch after the suppression window elapses logs again."""
     executor = make_executor_with_send_event()
     clock = make_controlled_clock(start=100.0)
-    executor._clock = clock
+    executor.clock = clock
     unowned = make_execution_record(app_key="", source_tier="app")
 
     await execution_pipeline.emit_completion_events(executor, [unowned])
     assert executor.unowned_warn_pacer.last_ts == 100.0
 
-    clock.advance_to(100.0 + _UNOWNED_WARN_RATE_LIMIT_SECS - 0.001)
+    clock.advance_to(100.0 + UNOWNED_WARN_RATE_LIMIT_SECONDS - 0.001)
     await execution_pipeline.emit_completion_events(executor, [unowned])
     assert executor.unowned_warn_pacer.last_ts == 100.0
 
-    clock.advance_to(100.0 + _UNOWNED_WARN_RATE_LIMIT_SECS)
+    clock.advance_to(100.0 + UNOWNED_WARN_RATE_LIMIT_SECONDS)
     await execution_pipeline.emit_completion_events(executor, [unowned])
 
     assert executor.unowned_warn_pacer.last_ts == 130.0

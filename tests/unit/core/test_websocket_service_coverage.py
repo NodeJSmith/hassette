@@ -12,7 +12,7 @@ branches, and a handful of one-line property delegations.
 import asyncio
 import logging
 from types import SimpleNamespace
-from typing import Any, cast
+from typing import Any
 from unittest.mock import AsyncMock, MagicMock, Mock, patch
 
 import pytest
@@ -23,11 +23,11 @@ import hassette.core.websocket.io as websocket_io_module
 from hassette.core.websocket.service import WebsocketService
 from hassette.exceptions import CommandNotSentError, CommandRejectedError, ResponseTimeoutError, WebsocketClosedError
 from hassette.testing import EventCapture
-from hassette.testing._ws_mocks import build_fake_ws, mark_websocket_service_connected
+from hassette.testing._ws_mocks import mark_websocket_service_connected
 from hassette.types import Topic
 from hassette.types.enums import ConnectionState
 from tests.support.helpers import HANG_GUARD_TIMEOUT_SECONDS
-from tests.support.websocket_mocks import awaited_future
+from tests.support.websocket_mocks import awaited_future, build_fake_ws
 
 from .conftest import cleanup_disconnected, last_sent_msg_id, run_cleanup
 
@@ -76,25 +76,6 @@ class TestSubscribeEvents:
 
         assert captured["type"] == "subscribe_events"
         assert "event_type" not in captured
-        assert captured["id"] == sub_id
-
-    async def test_subscribe_events_with_event_type_includes_filter(self, websocket_service: WebsocketService) -> None:
-        """subscribe_events includes the event_type filter in the payload when given."""
-        captured: dict = {}
-
-        async def fake_send_json(**data):
-            captured.update(data)
-            msg_id = data["id"]
-            fut = awaited_future(websocket_service, msg_id)
-            if not fut.done():
-                fut.set_result(None)
-
-        websocket_service._send_ready_event.set()
-        websocket_service.send_json = AsyncMock(side_effect=fake_send_json)
-
-        sub_id = await websocket_service.subscribe_events(event_type="state_changed")
-
-        assert captured["event_type"] == "state_changed"
         assert captured["id"] == sub_id
 
 
@@ -186,94 +167,15 @@ class TestCleanup:
         assert isinstance(fut.exception(), WebsocketClosedError)
         assert websocket_service._pending.entries == {}
 
-    async def test_cleanup_attempts_unsubscribe_for_each_subscription_and_clears_ids(
-        self, websocket_service: WebsocketService
-    ) -> None:
-        """cleanup() calls send_json(unsubscribe_events) once per active subscription, then clears the set."""
-        websocket_service._ws = build_fake_ws()
-        websocket_service._subscription_ids = {1, 2}
-        websocket_service._session = None
-        websocket_service._recv_task = None
-
-        send_json_mock = AsyncMock()
-        websocket_service.send_json = send_json_mock
-
-        await run_cleanup(websocket_service)
-
-        assert send_json_mock.await_count == 2
-        called_subscriptions = {call.kwargs["subscription"] for call in send_json_mock.await_args_list}
-        assert called_subscriptions == {1, 2}
-        assert websocket_service._subscription_ids == set()
-
-    async def test_cleanup_skips_unsubscribe_when_websocket_already_closed(
-        self, websocket_service: WebsocketService
-    ) -> None:
-        """cleanup() skips the unsubscribe loop (and leaves subscription_ids untouched) when ws.closed is True."""
-        websocket_service._ws = build_fake_ws(is_closed=True)
-        websocket_service._subscription_ids = {1}
-        websocket_service._session = None
-        websocket_service._recv_task = None
-
-        send_json_mock = AsyncMock()
-        websocket_service.send_json = send_json_mock
-
-        await run_cleanup(websocket_service)
-
-        send_json_mock.assert_not_awaited()
-        assert websocket_service._subscription_ids == {1}, "skipped branch must not clear subscription_ids"
-
-    async def test_cleanup_cancels_recv_task_closes_ws_and_session(self, websocket_service: WebsocketService) -> None:
-        """cleanup() cancels the recv task, closes an open websocket, and closes the session."""
-        fake_ws = build_fake_ws(is_closed=False)
-        websocket_service._ws = fake_ws
-        websocket_service._subscription_ids = set()
-
+    async def test_cleanup_cancels_recv_task(self, websocket_service: WebsocketService) -> None:
+        """cleanup() cancels a recv task that serve() left running."""
         recv_task = asyncio.create_task(asyncio.sleep(100))
         websocket_service._recv_task = recv_task
-
-        fake_session = MagicMock()
-        fake_session.close = AsyncMock()
-        websocket_service._session = fake_session
 
         await run_cleanup(websocket_service)
 
         assert websocket_service._recv_task is None
         assert recv_task.cancelled()
-        cast("MagicMock", fake_ws).close.assert_awaited_once()
-        fake_session.close.assert_awaited_once()
-
-    async def test_cleanup_unsubscribe_loop_actually_reaches_the_socket(
-        self, websocket_service: WebsocketService
-    ) -> None:
-        """cleanup()'s best-effort unsubscribe loop must run while the send-ready gate is open.
-
-        Regression test: `_send_ready_event.clear()` used to run before the unsubscribe loop, so
-        every `send_json()` call inside it raised `CommandNotSentError` immediately — silently
-        swallowed by `with suppress(Exception)` — and the "best-effort unsubscribe" loop never
-        actually sent anything to the websocket. Unlike
-        `test_cleanup_attempts_unsubscribe_for_each_subscription_and_clears_ids` above (which mocks
-        `send_json` directly and so never exercises the `_send_ready_event` gate), this test uses
-        the real `send_json` path and asserts on the underlying
-        fake websocket's `send_json`.
-        """
-        fake_ws = build_fake_ws(is_closed=False)
-        websocket_service._ws = fake_ws
-        websocket_service._subscription_ids = {1, 2}
-        websocket_service._session = None
-        websocket_service._recv_task = None
-        # Simulate a live, connected socket — the gate a real cleanup() call would see.
-        websocket_service._send_ready_event.set()
-
-        await run_cleanup(websocket_service)
-
-        assert cast("MagicMock", fake_ws).send_json.await_count == 2, (
-            "expected send_json to actually reach the websocket for each subscription, not be "
-            "swallowed by the send-ready gate closing too early"
-        )
-        sent_subscriptions = {
-            call.args[0]["subscription"] for call in cast("MagicMock", fake_ws).send_json.await_args_list
-        }
-        assert sent_subscriptions == {1, 2}
 
 
 class TestRecvTaskDeathDuringObserverNotification:
@@ -567,18 +469,26 @@ class TestRespondIfNecessaryGuards:
 
         assert fut.result() == "first result"
 
-    def test_error_without_code_field_defaults_to_none(self, websocket_service: WebsocketService) -> None:
-        """respond_if_necessary sets code=None on the exception when HA's error envelope omits 'code'."""
+    def test_error_without_code_field_defaults_to_none(
+        self, websocket_service: WebsocketService, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        """An error envelope without 'code' sets code=None and logs the envelope's field names, not their values."""
+        caplog.set_level(logging.DEBUG, logger=websocket_service.logger.name)
         fut = websocket_service.hassette.loop.create_future()
         websocket_service._pending.register(5, fut, "get_states")
 
         websocket_service._pending.respond_if_necessary(
-            {"type": "result", "id": 5, "success": False, "error": {"message": "no code field here"}}
+            {"type": "result", "id": 5, "success": False, "error": {"message": f"invalid value {SECRET_VALUE}"}}
         )
 
         exc = fut.exception()
         assert isinstance(exc, CommandRejectedError)
         assert exc.code is None
+
+        [line] = [r.getMessage() for r in caplog.records if "no 'code' field" in r.getMessage()]
+        assert "'result' (id 5)" in line
+        assert "fields: ['message']" in line
+        assert SECRET_VALUE not in caplog.text
 
 
 class TestAuthenticateUnexpectedResponse:

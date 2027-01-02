@@ -20,6 +20,8 @@ from typing import Any
 
 from hassette_wire import ApiWriteKind
 
+from hassette.utils.hass_utils import parse_entity_ids
+
 SERVICE_TARGET_KEYS = ("entity_id", "device_id", "area_id", "floor_id", "label_id")
 """Home Assistant's service-call target keys, lifted into a write's ``target`` wherever the caller passed them."""
 
@@ -93,14 +95,10 @@ def service_call_target(
 
 def target_ids(key: str, value: Any) -> list[str]:
     """One target key's value as a list of ids."""
-    is_scalar = isinstance(value, str) or not isinstance(value, list | tuple)
-    items = [value] if is_scalar else list(value)
-    if key != "entity_id":
-        return [str(item) for item in items]
-    ids: list[str] = []
-    for item in items:
-        ids.extend(part.strip().lower() for part in str(item).split(",") if part.strip())
-    return ids
+    if key == "entity_id":
+        return parse_entity_ids(value)
+    items = value if isinstance(value, list | tuple) else [value]
+    return [str(item) for item in items]
 
 
 def service_call_data(service_data: Mapping[str, Any]) -> dict[str, Any] | None:

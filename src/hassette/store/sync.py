@@ -11,7 +11,6 @@ loop, matching the safety contract of ``ApiSyncFacade``/``BusSyncFacade``/``Sche
 
 import logging
 import sqlite3
-import time
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any, overload
@@ -29,15 +28,17 @@ from hassette.store._helpers import (
     DefaultT,
     ScalarT,
     ValueT,
+    compute_expires_at,
     decode,
     delete_keys_sql,
+    is_expired,
     log_checkpoint_outcome,
     read_back_created,
     resolve_ttl,
     serialize,
     validate_key,
 )
-from hassette.utils.aiosqlite_utils import CHECKPOINT_TRUNCATE_SQL, SQLITE_BUSY_TIMEOUT_MS
+from hassette.utils.aiosqlite_utils import CHECKPOINT_TRUNCATE_SQL, SQLITE_BUSY_TIMEOUT_SECONDS
 from hassette.utils.loop_guard import guard_not_in_event_loop
 
 logger = logging.getLogger(__name__)
@@ -57,7 +58,8 @@ class SyncStore:
         self.default_ttl = default_ttl
 
     def _connect(self) -> sqlite3.Connection:
-        conn = sqlite3.connect(self.db_path, isolation_level=None, timeout=SQLITE_BUSY_TIMEOUT_MS / 1000)
+        conn = sqlite3.connect(self.db_path, isolation_level=None, timeout=SQLITE_BUSY_TIMEOUT_SECONDS)
+        conn.text_factory = bytes  # an externally written TEXT value can be invalid UTF-8, which decode() reports
         for pragma in WRITE_PRAGMAS:
             conn.execute(pragma)
         return conn
@@ -78,7 +80,7 @@ class SyncStore:
             return MISSING
 
         blob, expires_at = row
-        if expires_at is not None and expires_at < time.time():
+        if is_expired(expires_at):
             self._delete_expired(key, blob, expires_at)
             return MISSING
         return decode(blob, key, value_type)
@@ -99,7 +101,7 @@ class SyncStore:
 
         Callers resolve the TTL first and delete instead of calling this when it resolves to 0.
         """
-        expires_at = time.time() + resolved_ttl if resolved_ttl is not None else None
+        expires_at = compute_expires_at(resolved_ttl)
         conn = self._connect()
         try:
             conn.execute(UPSERT_ENTRY_SQL, (key, blob, expires_at))

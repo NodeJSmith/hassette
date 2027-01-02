@@ -1,0 +1,409 @@
+"""Unit tests for DatabaseRepository — error handling, FK fallback, rollback, and structural checks."""
+
+import sqlite3
+import time
+from collections.abc import Awaitable, Callable
+from typing import Any
+from unittest.mock import patch
+
+import aiosqlite
+import pytest
+from hassette_wire import ExecutionStatus
+
+from hassette.core.database.queries.insert_params import LISTENER_UPSERT_SQL
+from hassette.core.database.queries.repository import DatabaseRepository
+from hassette.core.execution_record import ExecutionRecord
+from hassette.pipeline_counters import PipelineCounter, PipelineCounters
+from hassette.schemas.log_models import BlockingEvent
+from tests.support.factories import (
+    DEFAULT_TEST_APP_KEY,
+    make_execution_record,
+    make_job_registration,
+    make_listener_registration,
+)
+from tests.support.registration_rows import register_job_row, register_listener_row, registration_ids_for
+
+# Row id far beyond anything the test fixtures insert, so it reliably violates the FK constraint.
+NONEXISTENT_FK_ID = 99999
+
+
+async def forward_execute(
+    original_execute: Callable[..., Awaitable[Any]], sql: str, params: tuple[Any, ...] | None
+) -> Any:
+    """Forward to the real ``execute()``, preserving positional-vs-omitted ``params`` semantics."""
+    if params is not None:
+        return await original_execute(sql, params)
+    return await original_execute(sql)
+
+
+async def test_reconcile_rollback_on_exception(
+    database_repo: DatabaseRepository,
+    hassette_db: aiosqlite.Connection,
+) -> None:
+    """reconcile_registrations() rolls back the transaction on unexpected errors."""
+    original_execute = hassette_db.execute
+    call_count = 0
+
+    async def failing_execute(sql, params=None):
+        nonlocal call_count
+        call_count += 1
+        if call_count > 1:
+            raise RuntimeError("simulated DB error")
+        return await forward_execute(original_execute, sql, params)
+
+    with (
+        patch.object(hassette_db, "execute", side_effect=failing_execute),
+        pytest.raises(RuntimeError, match="simulated DB error"),
+    ):
+        await database_repo.reconcile_registrations(DEFAULT_TEST_APP_KEY, [], [])
+
+
+async def test_failed_rollback_is_logged_and_original_error_reraised(
+    database_repo: DatabaseRepository,
+    hassette_db: aiosqlite.Connection,
+) -> None:
+    """A rollback that fails with a storage error is logged, and the write's own error still propagates."""
+
+    async def failing_executemany(_sql, _params):
+        raise RuntimeError("simulated executemany failure")
+
+    async def failing_rollback():
+        raise sqlite3.OperationalError("simulated rollback failure")
+
+    with (
+        patch.object(hassette_db, "executemany", side_effect=failing_executemany),
+        patch.object(hassette_db, "rollback", side_effect=failing_rollback),
+        pytest.raises(RuntimeError, match="simulated executemany failure"),
+    ):
+        await database_repo.persist_execution_batch([make_execution_record()])
+
+    await hassette_db.rollback()
+    database_repo._db_service.logger.exception.assert_called_once()  # pyright: ignore[reportAttributeAccessIssue]
+
+
+async def test_persist_execution_batch_with_fk_fallback_success_path(
+    database_repo: DatabaseRepository,
+    hassette_db: aiosqlite.Connection,
+    db_session_id: int,
+) -> None:
+    """persist_execution_batch_with_fk_fallback() inserts records when no FK violations occur."""
+    listener_id = await register_listener_row(database_repo, make_listener_registration())
+    job_id = await register_job_row(database_repo, make_job_registration())
+
+    now = time.time()
+    handler_rec = make_execution_record(listener_id=listener_id, session_id=db_session_id, execution_start_ts=now)
+    job_rec = ExecutionRecord(
+        kind="job",
+        job_id=job_id,
+        session_id=db_session_id,
+        execution_start_ts=now,
+        duration_ms=10.0,
+        status=ExecutionStatus.SUCCESS,
+    )
+
+    dropped = await database_repo.persist_execution_batch_with_fk_fallback(
+        [handler_rec, job_rec], await registration_ids_for(database_repo)
+    )
+
+    assert dropped == []
+
+    cursor = await hassette_db.execute("SELECT listener_id, kind FROM executions WHERE listener_id = ?", (listener_id,))
+    row = await cursor.fetchone()
+    assert row is not None
+    assert row[0] == listener_id
+    assert row[1] == "handler"
+
+    cursor = await hassette_db.execute("SELECT job_id, kind FROM executions WHERE job_id = ?", (job_id,))
+    row = await cursor.fetchone()
+    assert row is not None
+    assert row[0] == job_id
+    assert row[1] == "job"
+
+
+async def test_persist_execution_batch_with_fk_fallback_drops_on_listener_fk_violation(
+    database_repo: DatabaseRepository,
+    hassette_db: aiosqlite.Connection,
+    db_session_id: int,
+) -> None:
+    """persist_execution_batch_with_fk_fallback() drops handler record with bad listener_id.
+
+    An execution must point at exactly one listener or job row, so one whose row is missing is dropped.
+    """
+    now = time.time()
+    record = make_execution_record(
+        listener_id=NONEXISTENT_FK_ID, session_id=db_session_id, execution_start_ts=now, duration_ms=5.0
+    )
+
+    dropped = await database_repo.persist_execution_batch_with_fk_fallback(
+        [record], await registration_ids_for(database_repo)
+    )
+
+    assert dropped == [record]
+
+    cursor = await hassette_db.execute("SELECT COUNT(*) FROM executions")
+    row = await cursor.fetchone()
+    assert row is not None
+    assert row[0] == 0, "Row should be dropped — its listener/job row is missing"
+
+
+async def test_persist_execution_batch_with_fk_fallback_mixed_batch_returns_only_dropped(
+    database_repo: DatabaseRepository,
+    hassette_db: aiosqlite.Connection,
+    db_session_id: int,
+) -> None:
+    """In a batch with one valid and one FK-violating record, the valid row commits and only the bad one is returned."""
+    listener_id = await register_listener_row(database_repo, make_listener_registration())
+    now = time.time()
+    kept = make_execution_record(listener_id=listener_id, session_id=db_session_id, execution_start_ts=now)
+    bad = make_execution_record(listener_id=NONEXISTENT_FK_ID, session_id=db_session_id, execution_start_ts=now)
+
+    dropped = await database_repo.persist_execution_batch_with_fk_fallback(
+        [kept, bad], await registration_ids_for(database_repo)
+    )
+
+    assert dropped == [bad]
+
+    cursor = await hassette_db.execute("SELECT listener_id FROM executions")
+    rows = await cursor.fetchall()
+    assert [r[0] for r in rows] == [listener_id]
+
+
+async def test_persist_execution_batch_with_fk_fallback_drops_on_job_fk_violation(
+    database_repo: DatabaseRepository,
+    hassette_db: aiosqlite.Connection,
+    db_session_id: int,
+) -> None:
+    """persist_execution_batch_with_fk_fallback() drops job record with bad job_id.
+
+    An execution must point at exactly one listener or job row, so one whose row is missing is dropped.
+    """
+    now = time.time()
+    record = ExecutionRecord(
+        kind="job",
+        job_id=NONEXISTENT_FK_ID,
+        session_id=db_session_id,
+        execution_start_ts=now,
+        duration_ms=10.0,
+        status=ExecutionStatus.SUCCESS,
+    )
+
+    dropped = await database_repo.persist_execution_batch_with_fk_fallback(
+        [record], await registration_ids_for(database_repo)
+    )
+
+    assert dropped == [record]
+
+    cursor = await hassette_db.execute("SELECT COUNT(*) FROM executions")
+    row = await cursor.fetchone()
+    assert row is not None
+    assert row[0] == 0, "Row should be dropped — its listener/job row is missing"
+
+
+async def test_persist_execution_batch_with_fk_fallback_counts_repeat_drops_for_one_missing_row(
+    database_repo: DatabaseRepository,
+    db_session_id: int,
+) -> None:
+    """Several records for one missing listener row are all dropped; every drop is counted, only the first logged."""
+    now = time.time()
+    records = [
+        make_execution_record(
+            listener_id=NONEXISTENT_FK_ID, session_id=db_session_id, execution_start_ts=now, duration_ms=5.0
+        )
+        for _ in range(3)
+    ]
+    registration_ids = await registration_ids_for(database_repo)
+
+    dropped = await database_repo.persist_execution_batch_with_fk_fallback(records, registration_ids)
+
+    assert dropped == records
+    assert registration_ids.reported_missing == {("listener_id", NONEXISTENT_FK_ID)}
+    assert registration_ids.counters.get(PipelineCounter.EXECUTION_WRITE_MISSING_REGISTRATION) == 3
+
+
+async def test_persist_execution_batch_with_fk_fallback_does_not_retry_a_non_fk_integrity_error(
+    database_repo: DatabaseRepository,
+    hassette_db: aiosqlite.Connection,
+    db_session_id: int,
+) -> None:
+    """A non-FK IntegrityError drops the record without reporting a missing registration row."""
+    listener_id = await register_listener_row(database_repo, make_listener_registration())
+    record = make_execution_record(
+        listener_id=listener_id, session_id=db_session_id, execution_start_ts=time.time(), duration_ms=5.0
+    )
+    original_execute = hassette_db.execute
+    insert_calls = 0
+
+    async def patched_execute(sql, params=None):
+        nonlocal insert_calls
+        if "INSERT INTO executions" in sql:
+            insert_calls += 1
+            raise sqlite3.IntegrityError("NOT NULL constraint failed")
+        return await forward_execute(original_execute, sql, params)
+
+    registration_ids = await registration_ids_for(database_repo)
+    with patch.object(hassette_db, "execute", side_effect=patched_execute):
+        dropped = await database_repo.persist_execution_batch_with_fk_fallback([record], registration_ids)
+
+    assert dropped == [record]
+    assert insert_calls == 1, "a dropped record is not retried"
+    assert registration_ids.reported_missing == set()
+
+
+async def test_persist_execution_batch_with_fk_fallback_empty_list(
+    database_repo: DatabaseRepository,
+) -> None:
+    """persist_execution_batch_with_fk_fallback() with empty list returns no dropped records."""
+    dropped = await database_repo.persist_execution_batch_with_fk_fallback(
+        [], await registration_ids_for(database_repo)
+    )
+    assert dropped == []
+
+
+async def test_persist_execution_batch_with_fk_fallback_rollback_on_exception(
+    database_repo: DatabaseRepository,
+    hassette_db: aiosqlite.Connection,
+    db_session_id: int,
+) -> None:
+    """persist_execution_batch_with_fk_fallback() rolls back on unexpected errors."""
+    now = time.time()
+    record = make_execution_record(listener_id=None, session_id=db_session_id, execution_start_ts=now, duration_ms=5.0)
+
+    registration_ids = await registration_ids_for(database_repo)
+    original_execute = hassette_db.execute
+
+    async def patched_execute(sql, params=None):
+        if "BEGIN" in sql:
+            raise RuntimeError("simulated connection failure")
+        return await forward_execute(original_execute, sql, params)
+
+    with (
+        patch.object(hassette_db, "execute", side_effect=patched_execute),
+        pytest.raises(RuntimeError, match="simulated connection failure"),
+    ):
+        await database_repo.persist_execution_batch_with_fk_fallback([record], registration_ids)
+
+
+async def test_persist_execution_batch_rollback_on_exception(
+    database_repo: DatabaseRepository,
+    hassette_db: aiosqlite.Connection,
+    db_session_id: int,
+) -> None:
+    """persist_execution_batch() rolls back and re-raises on unexpected error."""
+    listener_id = await register_listener_row(database_repo, make_listener_registration())
+    now = time.time()
+    record = make_execution_record(listener_id=listener_id, session_id=db_session_id, execution_start_ts=now)
+
+    async def failing_executemany(_sql, _params):
+        raise RuntimeError("simulated executemany failure")
+
+    with (
+        patch.object(hassette_db, "executemany", side_effect=failing_executemany),
+        pytest.raises(RuntimeError, match="simulated executemany failure"),
+    ):
+        await database_repo.persist_execution_batch([record])
+
+    cursor = await hassette_db.execute("SELECT COUNT(*) FROM executions")
+    row = await cursor.fetchone()
+    assert row is not None
+    assert row[0] == 0, "No rows should be committed after rollback"
+
+
+def make_blocking_event() -> BlockingEvent:  # factory-local: no shared BlockingEvent factory
+    return BlockingEvent(
+        session_id=None,
+        app_key=DEFAULT_TEST_APP_KEY,
+        instance_name=None,
+        execution_id=None,
+        tier="watchdog",
+        primitive=None,
+        source_location=None,
+        stall_duration_ms=200.0,
+        detected_ts=time.time(),
+        source_tier="app",
+        reason="attributed",
+        frames=[],
+    )
+
+
+async def test_insert_blocking_event_drops_row_on_storage_error(
+    database_repo: DatabaseRepository,
+    hassette_db: aiosqlite.Connection,
+) -> None:
+    """insert_blocking_event() drops the row instead of raising when the DB write fails."""
+
+    async def failing_execute(_sql, _params=None):
+        raise sqlite3.OperationalError("database is locked")
+
+    with patch.object(hassette_db, "execute", side_effect=failing_execute):
+        await database_repo.insert_blocking_event(make_blocking_event())
+
+    cursor = await hassette_db.execute("SELECT COUNT(*) FROM blocking_events")
+    row = await cursor.fetchone()
+    assert row is not None
+    assert row[0] == 0
+
+
+async def test_insert_blocking_event_propagates_programming_errors(
+    database_repo: DatabaseRepository,
+    hassette_db: aiosqlite.Connection,
+) -> None:
+    """insert_blocking_event() lets a non-storage error propagate rather than dropping it silently."""
+
+    async def failing_execute(_sql, _params=None):
+        raise RuntimeError("programming error")
+
+    with (
+        patch.object(hassette_db, "execute", side_effect=failing_execute),
+        pytest.raises(RuntimeError, match="programming error"),
+    ):
+        await database_repo.insert_blocking_event(make_blocking_event())
+
+
+async def test_on_conflict_target_matches_index(hassette_db: aiosqlite.Connection) -> None:
+    """Structural test: idx_listeners_natural columns exactly match ON CONFLICT target.
+
+    Queries sqlite_master for idx_listeners_natural and asserts:
+    (a) its column list is exactly (app_key, instance_name, name, topic)
+    (b) the upsert's ON CONFLICT target is exactly (app_key, instance_name, name, topic)
+    """
+    # (a) Verify the index SQL from sqlite_master
+    cursor = await hassette_db.execute(
+        "SELECT sql FROM sqlite_master WHERE type='index' AND name='idx_listeners_natural'"
+    )
+    row = await cursor.fetchone()
+    assert row is not None, "idx_listeners_natural index must exist in schema"
+
+    index_sql: str = row[0]
+    # The SQL should contain exactly these four columns in this order
+    assert "app_key, instance_name, name, topic" in index_sql, (
+        f"idx_listeners_natural must index (app_key, instance_name, name, topic), got: {index_sql!r}"
+    )
+    # Must NOT have the old partial/expression form
+    assert "COALESCE" not in index_sql, "idx_listeners_natural must not use COALESCE expression"
+    assert "WHERE" not in index_sql, "idx_listeners_natural must not be a partial index"
+    assert "handler_method" not in index_sql, "idx_listeners_natural must not include handler_method"
+
+    # (b) Verify the upsert's ON CONFLICT target names the same columns as the index
+    assert 'ON CONFLICT("app_key", "instance_name", "name", "topic")' in LISTENER_UPSERT_SQL, (
+        "LISTENER_UPSERT_SQL ON CONFLICT target must be (app_key, instance_name, name, topic) "
+        "to match idx_listeners_natural"
+    )
+    # Must NOT contain the old partial/expression form
+    assert "COALESCE" not in LISTENER_UPSERT_SQL, "LISTENER_UPSERT_SQL must not use COALESCE"
+
+
+async def test_a_call_answer_the_database_refuses_is_counted_as_an_unknown_result(
+    database_repo: DatabaseRepository, hassette_db: aiosqlite.Connection
+) -> None:
+    """The run still lists the call, so it must not be counted among the calls that weren't saved."""
+    counters = PipelineCounters()
+    database_repo._db_service.hassette.pipeline_counters = counters
+
+    with patch.object(hassette_db, "execute", side_effect=sqlite3.OperationalError("disk I/O error")):
+        await database_repo.update_api_write_outcome(
+            "w1", outcome="success", context_id=None, error_code=None, error_message=None, resolved_ts=1.0
+        )
+
+    assert {counter: n for counter, n in counters.snapshot().items() if n} == {
+        PipelineCounter.API_WRITE_ANSWER_DROPPED: 1
+    }

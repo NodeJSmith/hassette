@@ -29,13 +29,23 @@ PROBLEM_MEDIA_TYPE = "application/problem+json"
 
 GENERIC_CODES: frozenset[ProblemCode] = frozenset(
     {
-        ProblemCode.INVALID_TOKEN,
+        ProblemCode.INVALID_CREDENTIALS,
+        ProblemCode.INVALID_SETUP_CODE,
+        ProblemCode.SIGN_IN_PAUSED,
+        ProblemCode.ACCOUNT_EXISTS,
+        ProblemCode.NO_ACCOUNT,
+        ProblemCode.API_TOKEN_NOT_ALLOWED,
+        ProblemCode.API_TOKEN_NOT_FOUND,
+        ProblemCode.ADDON_TOKEN_NOT_REVOCABLE,
+        ProblemCode.ADDON_ANNOUNCE_FAILED,
+        ProblemCode.AUTH_STORE_UNAVAILABLE,
         ProblemCode.NOT_AUTHENTICATED,
         ProblemCode.VALIDATION_FAILED,
         ProblemCode.BODY_TOO_LARGE,
         ProblemCode.NOT_FOUND,
         ProblemCode.METHOD_NOT_ALLOWED,
         ProblemCode.HTTP_ERROR,
+        ProblemCode.HOME_ASSISTANT_UNAVAILABLE,
         ProblemCode.INTERNAL_ERROR,
     }
 )
@@ -75,7 +85,7 @@ class HassetteConnectionError(HassetteClientError):
 
 
 class HassetteTimeoutError(HassetteClientError):
-    """The request didn't complete within the client's ``request_timeout``.
+    """The request didn't complete within the client's ``request_timeout``, or the call's own ``timeout``.
 
     The outcome is unknown: the server may have carried out the request, or may still be working on it.
     """
@@ -294,6 +304,13 @@ class AppBlockedError(ConflictError):
     """409 ``app_blocked``: the server's ``--app`` filter excludes this app."""
 
 
+class ReloadConfigInvalidError(ConflictError):
+    """409 ``reload_config_invalid``: the configuration on the server's disk is invalid, so no app was reloaded.
+
+    ``problem.detail`` names what is wrong. Retry once it is fixed.
+    """
+
+
 class NeedsRestartError(ConflictError):
     """409 ``needs_restart``: an instance the action targeted needs a hassette restart, so nothing was done to it.
 
@@ -312,8 +329,9 @@ class JobNotRegisteredError(ConflictError):
 class InstanceNotRunningError(ConflictError):
     """409 ``instance_not_running``: the app instance exists but isn't running, so it took no command.
 
-    Worth retrying once the instance is running again, such as after a reload. A disabled app, or one the server's
-    ``--app`` filter excludes, won't start without a config or flag change: check the app's ``status``.
+    Worth retrying once the instance is running again: after a start, or once a reload under way ends. A disabled app,
+    or one the server's ``--app`` filter excludes, won't start without a config or flag
+    change: check the app's ``status``.
     """
 
 
@@ -361,8 +379,8 @@ class ServiceUnavailableError(ServerError):
     """
 
 
-class TelemetryUnavailableError(ServiceUnavailableError):
-    """503 ``telemetry_unavailable``: the telemetry store couldn't be read."""
+class DatabaseUnavailableError(ServiceUnavailableError):
+    """503 ``database_unavailable``: the database couldn't be read."""
 
 
 CODE_ERRORS: Mapping[ProblemCode, type[HassetteHTTPError]] = {
@@ -370,10 +388,11 @@ CODE_ERRORS: Mapping[ProblemCode, type[HassetteHTTPError]] = {
     ProblemCode.APP_NOT_FOUND: AppNotFoundError,
     ProblemCode.INSTANCE_NOT_FOUND: InstanceNotFoundError,
     ProblemCode.BOOTSTRAP_NOT_RELEASED: BootstrapNotReleasedError,
+    ProblemCode.RELOAD_CONFIG_INVALID: ReloadConfigInvalidError,
     ProblemCode.APP_BLOCKED: AppBlockedError,
     ProblemCode.NEEDS_RESTART: NeedsRestartError,
     ProblemCode.ACTION_FAILED: ActionFailedError,
-    ProblemCode.TELEMETRY_UNAVAILABLE: TelemetryUnavailableError,
+    ProblemCode.DATABASE_UNAVAILABLE: DatabaseUnavailableError,
     ProblemCode.SOURCE_NOT_FOUND: SourceNotFoundError,
     ProblemCode.PATH_TRAVERSAL: PathTraversalError,
     ProblemCode.SOURCE_UNAVAILABLE: SourceUnavailableError,

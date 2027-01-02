@@ -12,8 +12,8 @@ from hassette_wire import (
     AppStatus,
     AppStatusChangedData,
     AppSummary,
-    BlockingHandlerRef,
     ExecutionMode,
+    HandlerRef,
     ListenerSummary,
     LogLevelRequest,
     ProblemCode,
@@ -150,7 +150,7 @@ def test_strict_errors_are_pydantics_native_ones() -> None:
     with pytest.raises(ValidationError) as enum_exc:
         ProblemDetail.model_validate(problem_body("rate_limited"))
     with pytest.raises(ValidationError) as literal_exc:
-        BlockingHandlerRef.model_validate(
+        HandlerRef.model_validate(
             {"kind": "task", "id": 1, "name": "n", "handler_method": "m", "instance_name": "instance_0"}
         )
 

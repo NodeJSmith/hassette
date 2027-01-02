@@ -65,7 +65,17 @@ SRC = REPO_ROOT / "src" / "hassette"
 #: ``__init__`` is that package's own ``__init__.py``. See the module docstring for the rules.
 LAYERS: dict[str, tuple[tuple[str, ...], ...]] = {
     "hassette": (
-        ("const", "types", "exceptions", "clock", "dispatch_slots", "error_context", "startup_clock"),
+        (
+            "const",
+            "types",
+            "exceptions",
+            "clock",
+            "dispatch_slots",
+            "error_context",
+            "parts",
+            "pipeline_counters",
+            "startup_clock",
+        ),
         ("schemas", "context", "commands", "execution_mode"),
         ("utils",),
         ("di", "events", "models", "store", "logging_processors"),
@@ -84,18 +94,17 @@ LAYERS: dict[str, tuple[tuple[str, ...], ...]] = {
     # Each file sits on the lowest layer its imports allow, except the group just below ``core``: those are
     # wired up only by ``core`` or the server, so nothing else in ``core/`` should import them.
     "hassette.core": (
+        ("execution_context",),
         (
             "block_io_guard",
             "dispatch_tracker",
             "duration_hold_adapters",
             "event_filter",
             "event_stream_service",
-            "execution_context",
             "execution_record",
             "ha_core_config",
             "hook_runs",
             "observer_list",
-            "pipeline_counters",
             "registration",
             "retry_policy",
             "service_failure",
@@ -124,7 +133,7 @@ LAYERS: dict[str, tuple[tuple[str, ...], ...]] = {
         ("state_proxy",),
         ("app_lifecycle",),
         ("runtime_query_service",),
-        ("file_watcher", "hassette_accessors", "startup_tasks", "web_api_service", "web_ui_watcher"),
+        ("file_watcher", "hassette_accessors", "startup_tasks", "web_api_service"),
         ("core",),
         ("__init__",),
     ),
@@ -153,7 +162,7 @@ its __init__.py; import from the defining module instead. One cycle is reported 
 #: Packages that own or legitimately wire Hassette internals, so reading ``hassette._foo``
 #: there is not a reach-through. ``core`` is where ``Hassette`` lives; ``testing`` is the test
 #: harness location, whose whole job is assembling real components from their private slots.
-#: Matched via ``is_exempt_subpackage()`` as a nested-prefix, so ``core/database/telemetry`` is exempt too.
+#: Matched via ``is_exempt_subpackage()`` as a nested-prefix, so ``core/database/queries`` is exempt too.
 PRIVATE_ATTR_EXEMPT_PACKAGES = frozenset({"core", "testing"})
 #: Reason shown for a private-attr reach-through violation.
 PRIVATE_ATTR_REASON = (
@@ -221,12 +230,12 @@ def forbids_package(pkg: str) -> Callable[[str], bool]:
 def applies_prefix(prefix: str) -> Callable[[str], bool]:
     """Return a ``Rule.applies`` predicate matching subpackage ``prefix`` or any nested under it.
 
-    ``subpackage_of()`` resolves a file to its full nested path (``core/database/telemetry``, not just
+    ``subpackage_of()`` resolves a file to its full nested path (``core/database/queries``, not just
     ``core``), so a rule governing the top-level package ``"bus"`` needs this to keep matching
     files nested under ``bus/`` (``bus/predicates/foo.py`` → ``"bus/predicates"``) — an
     exact-equality ``applies`` would silently stop covering nested files the moment a top-level
     package grows subdirectories. A rule that wants a narrower, nested-only scope passes a
-    nested prefix directly (``applies_prefix("core/database/telemetry")``), which does not match sibling
+    nested prefix directly (``applies_prefix("core/database/queries")``), which does not match sibling
     files directly under ``core/``.
     """
     return lambda subpackage: subpackage == prefix or subpackage.startswith(f"{prefix}/")
@@ -274,8 +283,8 @@ RULES: list[Rule] = [
 def subpackage_of(path: Path) -> str:
     """Return the nested subpackage path a source file belongs to, '/'-joined.
 
-    Resolves the full path under ``SRC`` (``core/database/telemetry`` for a file under
-    ``src/hassette/core/database/telemetry/``, not just ``core``), so a ``Rule.applies`` predicate can
+    Resolves the full path under ``SRC`` (``core/database/queries`` for a file under
+    ``src/hassette/core/database/queries/``, not just ``core``), so a ``Rule.applies`` predicate can
     target a nested module independently of its siblings. Pair with ``applies_prefix()`` to
     match a subpackage and everything nested under it. A file
     directly under ``SRC`` (no subpackage) resolves to ``"<root>"``.
@@ -539,7 +548,7 @@ def model_copy_update_calls(tree: ast.AST) -> list[int]:
 def check_source(source: str, rel_path: str) -> list[tuple[int, str]]:
     """Return sorted (1-based line number, message) for every violation in one file's source.
 
-    ``rel_path`` is the file's POSIX path under ``src/hassette`` (``core/database/telemetry/foo.py``). It
+    ``rel_path`` is the file's POSIX path under ``src/hassette`` (``core/database/queries/foo.py``). It
     decides the file's place in the layer map, how its relative imports resolve, and which path-scoped rules apply.
     """
     path = SRC / rel_path

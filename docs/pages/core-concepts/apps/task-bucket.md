@@ -60,14 +60,16 @@ The call runs on Hassette's dedicated sync-handler thread pool, not Python's def
 
     ### Running Async from Sync Code
 
-    `run_sync(fn)` submits a coroutine to the event loop and blocks the calling thread until it completes. It accepts a coroutine object, not a callable — `run_sync(self.api.get_state("sensor.x"))` works because the call expression creates the coroutine that `run_sync` then executes.
+    `run_sync(fn, timeout_seconds=...)` submits a coroutine to the event loop and blocks the calling thread until it completes or times out. It accepts a coroutine object, not a callable — `run_sync(self.api.get_state("sensor.x"))` works because the call expression creates the coroutine that `run_sync` then executes.
+
+    The timeout defaults to `lifecycle.run_sync_timeout_seconds` (6s, or 12s in dev mode). When it expires, `run_sync` cancels the coroutine and raises `TimeoutError`. A slower coroutine needs a larger `timeout_seconds`; `timeout_seconds=None` waits without a limit.
 
     ```python
     --8<-- "pages/core-concepts/apps/snippets/apps_task_bucket_advanced.py:run_sync"
     ```
 
     !!! warning
-        `run_sync()` is safe only inside `run_in_thread()` callbacks and [`AppSync`][hassette.app.app.AppSync] lifecycle methods. Calling it from a regular `async` handler (the event loop thread) raises `RuntimeError` — `await` the async method directly there instead.
+        `run_sync()` is safe only off the event loop thread: in `run_in_thread()` callbacks, sync (`def`) handlers and jobs, and [`AppSync`][hassette.app.app.AppSync] lifecycle methods. Calling it from a regular `async` handler (the event loop thread) raises `RuntimeError` — `await` the async method directly there instead.
 
     !!! note "Entity domain actions: use `entity.sync.<method>()` instead"
         Entity objects from `self.api.sync.get_entity(...)` expose their own sync facade.
@@ -80,7 +82,7 @@ The call runs on Hassette's dedicated sync-handler thread pool, not Python's def
 
     ### Running on the Loop Thread
 
-    `run_on_loop_thread(fn, *args, **kwargs)` runs a synchronous function on the main event loop thread. Loop-affine code that must not run in a worker thread belongs here.
+    `run_on_loop_thread(fn, *args, **kwargs)` runs a synchronous function on the main event loop thread. It is a coroutine: awaiting it runs the function and returns the function's result. Loop-affine code that must not run in a worker thread belongs here.
 
     ### Creating Tasks on the Loop
 
@@ -106,7 +108,7 @@ A [`ResourceFailedError`][hassette.exceptions.ResourceFailedError] is the except
 
 A custom test harness can collect failures by setting `Hassette.failure_sink` to a function that takes the owning resource and the exception. Hassette calls it synchronously, sometimes from inside garbage collection, so it must not block or await: append to a list and inspect it later. It receives each failure once, after the failure was logged and its note attached. An exception the sink raises is logged and swallowed, so a sink can't fail a test by raising. Collect the failure and raise it from your own teardown instead.
 
-This context manager installs a collecting sink, restores the previous sink on exit, and then raises the first collected failure. `Failure` pairs the owning resource with its exception. Every `Resource`, an `App` included, holds the running `Hassette` instance as `.hassette`. `run_app` passes `app.hassette` to the context manager:
+This context manager installs a collecting sink and restores the previous sink on exit. If the block didn't raise, it then raises the first collected failure. When `app.initialize()` fails, its `ResourceFailedError` propagates instead, with the original exception in `.original`. `Failure` pairs the owning resource with its exception. Every `Resource`, an `App` included, holds the running `Hassette` instance as `.hassette`. `run_app` passes `app.hassette` to the context manager:
 
 ```python
 --8<-- "pages/core-concepts/apps/snippets/apps_task_bucket_failure_sink.py:failure_sink"
@@ -123,27 +125,17 @@ Shutdown cancels the bucket's tasks repeatedly until none remain, so a task crea
 Tasks that exit within that window are gone. Tasks that don't are logged and their names are recorded as evidence that the app's teardown did not fully complete. See [Instances that need a restart](../../operating/index.md#instances-that-need-a-restart) for what that evidence means for restarting the app. Python task cancellation is cooperative, so a task that ignores it stays alive past the bounded wait.
 
 !!! warning "A task that arrives after the bucket's cancel stage is cancelled before it runs"
-    Once shutdown has finished cancelling the bucket's tasks, a task that arrives, such as one started by a bus or scheduler callback that was still running, is logged at `WARNING` and cancelled before it runs. This covers tasks the app's own code starts, since they carry the app's bucket. A task created with no bucket in context isn't tracked, cancelled or reported by Hassette. Work done at stop belongs in `on_shutdown`, awaited there. A callback that can outlive the app checks `self.task_bucket.shutdown_stage_finished` and skips the work when it is true.
+    Once shutdown has finished cancelling the bucket's tasks, a task that arrives, such as one started by a bus or scheduler callback that was still running, is logged at `WARNING` and cancelled before it runs. This covers tasks the app's own code starts, since each one carries a bucket. Lifecycle hooks and `self.task_bucket.spawn()` use the app's bucket. A plain `asyncio.create_task()` in a handler or job uses the `Bus`'s or `Scheduler`'s bucket, which finishes cancelling after the app's own does. A task created with no bucket in context isn't tracked, cancelled or reported by Hassette. Work done at stop belongs in `on_shutdown`, awaited there. A callback that can outlive the app checks `self.task_bucket.shutdown_stage_finished` and skips the work when it is true.
 
 ### Error handlers during shutdown
 
 An error handler can miss a failure that happens during shutdown. If a handler or job fails while the app is stopping, its error handler is cancelled with the app. If the owning `Bus` or `Scheduler` has already stopped, Hassette skips the error handler and records it in a `DEBUG` line. The failure itself is still logged at `ERROR` either way, and the test harness raises it [at exit](../../testing/harness.md#failures-at-exit). Shutdown-time cleanup and alerting belong in `on_shutdown`, not in an error handler.
 
-## Migrating from Earlier Versions
-
-| Earlier versions | Now |
-|---|---|
-| `TaskBucketSealedError`, `is_sealed`, `seal()`, `reopen()` | A bucket never raises for a task; one that arrives after its owner stopped is cancelled before it runs. Check `shutdown_stage_finished` to tell whether the owner has stopped. `Job.submit()` raises once the app starts stopping, with [`SchedulerStoppedError`][hassette.exceptions.SchedulerStoppedError]. |
-| `install_exception_recorder()`, `uninstall_exception_recorder()` | Set `Hassette.failure_sink` (see [Writing a sink](#writing-a-sink)). |
-| `PROTECT_TASK` | Removed; nothing replaces it. |
-| A task started with `asyncio.create_task()` in `on_initialize` kept running after the app stopped or reloaded | It belongs to the app and is cancelled when the app stops. |
-| A task failure was logged by the bucket as soon as the task ended | It is reported only if nobody retrieved the exception, when the task is garbage-collected. |
-
 ## Inspecting and Cancelling Tasks
 
 Apps rarely need these directly — shutdown calls them automatically. `pending_tasks()` returns a
 list of the bucket's tasks that are still running; `pending_task_names()` returns a synchronous, sorted
-snapshot of their names, safe to call without awaiting anything. `cancel_all()` cancels every
+snapshot of their names, safe to call without awaiting anything. `await self.task_bucket.cancel_all()` cancels every
 tracked task and returns a tuple of the names still pending after the bounded wait described above
 — an empty tuple means every task finished. `cancel_all_sync()` is the fire-and-forget variant for
 sync contexts. Custom

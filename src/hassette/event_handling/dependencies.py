@@ -60,13 +60,12 @@ Examples:
 
 """
 
-import typing
 from collections.abc import Callable
 from typing import Annotated, TypeAlias, TypeVar
 
 from hassette.const.misc import MISSING_VALUE, FalseySentinel
 from hassette.di import AnnotationDetails, identity
-from hassette.events import HassContext
+from hassette.events import HassContext, HassEvent, RawStateChangeEvent
 from hassette.events import TypedStateChangeEvent as ActualTypedStateChangeEvent
 from hassette.exceptions import DependencyResolutionError
 from hassette.types import StateT
@@ -74,17 +73,10 @@ from hassette.utils.func_utils import callable_stable_name
 
 from . import accessors as A
 
-if typing.TYPE_CHECKING:
-    from hassette.events import (
-        RawStateChangeEvent,  # noqa: F401  # used as forward ref in AnnotationDetails["RawStateChangeEvent"]
-    )
-
-EventT = TypeVar("EventT")
-ReturnT = TypeVar("ReturnT")
 EventDataT = TypeVar("EventDataT")
 
 
-def ensure_present(accessor: Callable[[EventT], ReturnT]) -> Callable[[EventT], ReturnT]:
+def ensure_present[EventT, ReturnT](accessor: Callable[[EventT], ReturnT]) -> Callable[[EventT], ReturnT]:
     """Wrap an accessor to raise if it returns None or MISSING_VALUE.
 
     Args:
@@ -100,7 +92,7 @@ def ensure_present(accessor: Callable[[EventT], ReturnT]) -> Callable[[EventT], 
 
         if result is None or result is MISSING_VALUE:
             raise DependencyResolutionError(
-                f"Required dependency {accessor_name} returned {type(result).__name__}, expected a value"
+                f"The event has no value for a required handler parameter (read with {accessor_name})"
             )
 
         return result
@@ -108,9 +100,24 @@ def ensure_present(accessor: Callable[[EventT], ReturnT]) -> Callable[[EventT], 
     return wrapper
 
 
+def get_single_entity_id(event: HassEvent) -> str | FalseySentinel:
+    """Get the event's entity ID, raising when a service call targets several.
+
+    Raises:
+        DependencyResolutionError: The event names more than one entity.
+    """
+    entity_id = A.get_entity_id(event)
+    if isinstance(entity_id, list):
+        raise DependencyResolutionError(
+            f"The service call targets {len(entity_id)} entities ({', '.join(map(str, entity_id))}), but the handler "
+            "asks for one entity ID. Annotate the parameter with D.EntityIds to receive all of them"
+        )
+    return entity_id
+
+
 TypedStateChangeEvent: TypeAlias = Annotated[
     # The AnnotationDetails subscript is static-only: it types identity's argument for pyright.
-    ActualTypedStateChangeEvent[StateT], AnnotationDetails["RawStateChangeEvent"](identity)
+    ActualTypedStateChangeEvent[StateT], AnnotationDetails[RawStateChangeEvent](identity)
 ]
 """Convert a RawStateChangeEvent into a TypedStateChangeEvent with typed state objects.
 
@@ -123,7 +130,7 @@ async def handler(event: D.TypedStateChangeEvent[states.LightState]):
 
 StateNew: TypeAlias = Annotated[
     StateT,
-    AnnotationDetails["RawStateChangeEvent"](ensure_present(A.get_state_object_new)),
+    AnnotationDetails[RawStateChangeEvent](ensure_present(A.get_state_object_new)),
 ]
 """Extract the new state object from a RawStateChangeEvent.
 
@@ -136,7 +143,7 @@ async def handler(new_state: D.StateNew[states.LightState]):
 
 MaybeStateNew: TypeAlias = Annotated[
     StateT | None,
-    AnnotationDetails["RawStateChangeEvent"](A.get_state_object_new),
+    AnnotationDetails[RawStateChangeEvent](A.get_state_object_new),
 ]
 """Extract the new state object from a RawStateChangeEvent, allowing for None.
 
@@ -150,7 +157,7 @@ async def handler(new_state: D.MaybeStateNew[states.LightState]):
 
 StateOld: TypeAlias = Annotated[
     StateT,
-    AnnotationDetails["RawStateChangeEvent"](ensure_present(A.get_state_object_old)),
+    AnnotationDetails[RawStateChangeEvent](ensure_present(A.get_state_object_old)),
 ]
 """Extract the old state object from a RawStateChangeEvent.
 
@@ -163,7 +170,7 @@ async def handler(old_state: D.StateOld[states.LightState]):
 
 MaybeStateOld: TypeAlias = Annotated[
     StateT | None,
-    AnnotationDetails["RawStateChangeEvent"](A.get_state_object_old),
+    AnnotationDetails[RawStateChangeEvent](A.get_state_object_old),
 ]
 """Extract the old state object from a RawStateChangeEvent, allowing for None.
 
@@ -175,10 +182,11 @@ async def handler(old_state: D.MaybeStateOld[states.LightState]):
 ```
 """
 
-EntityId: TypeAlias = Annotated[str, AnnotationDetails(ensure_present(A.get_entity_id))]
+EntityId: TypeAlias = Annotated[str, AnnotationDetails(ensure_present(get_single_entity_id))]
 """Extract the entity_id from a HassEvent.
 
-Returns the entity ID string (e.g., "light.bedroom").
+Returns the entity ID string (e.g., "light.bedroom"). A service call that targets several entities skips the handler;
+use `EntityIds` to handle those.
 
 Example:
 ```python
@@ -187,8 +195,25 @@ async def handler(entity_id: D.EntityId):
 ```
 """
 
-MaybeEntityId: TypeAlias = Annotated[str | FalseySentinel, AnnotationDetails(A.get_entity_id)]
-"""Extract the entity_id from a HassEvent, returning MISSING_VALUE sentinel if not present."""
+MaybeEntityId: TypeAlias = Annotated[str | FalseySentinel, AnnotationDetails(get_single_entity_id)]
+"""Extract the entity_id from a HassEvent, returning MISSING_VALUE sentinel if not present.
+
+A service call that targets several entities skips the handler, as with `EntityId`.
+"""
+
+EntityIds: TypeAlias = Annotated[list[str], AnnotationDetails(ensure_present(A.get_entity_ids))]
+"""Extract every entity ID a HassEvent names, always as a list.
+
+A service call can target several entities at once. Entities it reaches through an area, device or label target aren't
+included.
+
+Example:
+```python
+async def handler(entity_ids: D.EntityIds):
+    for entity_id in entity_ids:
+        self.logger.info("Entity: %s", entity_id)
+```
+"""
 
 Domain: TypeAlias = Annotated[str, AnnotationDetails(ensure_present(A.get_domain))]
 """Extract the domain from a HassEvent.

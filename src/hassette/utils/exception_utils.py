@@ -1,5 +1,7 @@
 import traceback
+from collections.abc import Sequence
 from textwrap import indent
+from typing import Any
 
 from hassette.exceptions import ResourceFailedError
 
@@ -47,6 +49,16 @@ def exception_message(exception: BaseException) -> str:
     return "\n".join(part for part in parts if part)
 
 
+def extract_exception_fields(
+    exception: BaseException | None,
+) -> tuple[str | None, str | None, str | None]:
+    """Extract (message, type_name, traceback) from an exception's root (``unwrap_failure()``), or three Nones."""
+    if exception is None:
+        return None, None, None
+    exception = unwrap_failure(exception)
+    return exception_message(exception), type(exception).__name__, get_traceback_string(exception)
+
+
 def get_short_traceback(limit: int = 1, indent_output: bool = True) -> str:
     """Get a short traceback string of the current exception. Must be called within an exception handler.
 
@@ -68,3 +80,15 @@ def get_short_traceback(limit: int = 1, indent_output: bool = True) -> str:
 
     value = "\n".join(lines)
     return value
+
+
+def validation_summary(errors: Sequence[Any]) -> str:
+    """Summarize pydantic validation errors from their ``loc`` and ``msg``, without pydantic's copy of the input.
+
+    A custom validator's ``msg`` can still quote the value, so a validator on a secret must not.
+    """
+    parts: list[str] = []
+    for error in errors:
+        location = ".".join(str(part) for part in error["loc"])  # empty when the whole model was rejected
+        parts.append(f"{location}: {error['msg']}" if location else error["msg"])
+    return "; ".join(parts)

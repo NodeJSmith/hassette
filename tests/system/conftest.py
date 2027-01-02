@@ -13,7 +13,7 @@ import time
 from collections.abc import AsyncIterator, Awaitable, Callable, Iterator
 from contextlib import asynccontextmanager
 from pathlib import Path
-from typing import IO, Any, NoReturn, TypeVar
+from typing import IO, Any, NoReturn
 
 import httpx2 as httpx
 import pytest
@@ -27,12 +27,14 @@ from hassette.api import Api
 from hassette.app.discovery import find_unconfigured_app_classes, suggested_app_key
 from hassette.bus import Bus
 from hassette.config.config import HassetteConfig
-from hassette.config.models import AppsConfig, LifecycleConfig, WebApiConfig
+from hassette.config.models import AppsConfig, LifecycleConfig
+from hassette.config.web_models import WebApiConfig
 from hassette.events import Event, RawStateChangeEvent
 from hassette.scheduler import Scheduler
 from hassette.server import create_core
 from hassette.testing import wait_for
 from hassette.types.types import RawAppDict
+from tests.support.web_auth import seed_api_token
 
 logger = logging.getLogger(__name__)
 
@@ -73,8 +75,6 @@ STARTUP_ATTEMPTS = 3
 _STARTUP_ATTEMPTS_KEY = pytest.StashKey[int]()
 _STARTUP_ERROR_KEY = pytest.StashKey[str]()
 SHUTDOWN_TIMEOUT = LifecycleConfig.model_fields["total_shutdown_timeout_seconds"].default
-
-EventT = TypeVar("EventT", bound=Event[Any])
 
 
 class SystemTestConfig(HassetteConfig):
@@ -165,7 +165,7 @@ def ha_container(tmp_path_factory: pytest.TempPathFactory, request: pytest.Fixtu
     # the .env file alone — does not poll, so readiness would time out after STARTUP_TIMEOUT; an
     # inherited HASS_HASSETTE_VERSION would test a different release than the one Renovate tracks.
     # Keep in sync with scripts/demo_stack.py's DemoStack.__enter__ (same pinning, plus
-    # DEMO_AUTH_TOKEN there since that compose stack also runs a hassette service).
+    # DEMO_USERNAME and DEMO_PASSWORD there since that compose stack also runs a hassette service).
     env = {
         **os.environ,
         "HA_CONFIG_PATH": str(config_tmp),
@@ -332,7 +332,7 @@ def make_system_config(ha_url: str, tmp_path: Path) -> HassetteConfig:
         token=SecretStr(HA_TOKEN),
         data_dir=tmp_path / "data",
         apps=AppsConfig(directory=app_dir),
-        web_api=WebApiConfig(run=False),
+        web_api=WebApiConfig(host="127.0.0.1", port=free_port()),
         lifecycle=LifecycleConfig(startup_timeout_seconds=30),
     )
 
@@ -405,7 +405,9 @@ def make_fired_recorder() -> tuple[list[int], Callable[[], Awaitable[None]]]:
     return fired, _callback
 
 
-def make_event_collector(event_type: type[EventT]) -> tuple[list[EventT], Callable[[EventT], Awaitable[None]]]:
+def make_event_collector[EventT: Event[Any]](
+    event_type: type[EventT],
+) -> tuple[list[EventT], Callable[[EventT], Awaitable[None]]]:
     """Return a list and an async bus handler that appends every event it receives to that list.
 
     Register the handler with any ``bus.on_*`` call; the registration kwargs stay with the caller.
@@ -444,7 +446,6 @@ def hassette_run_env(data_dir: Path, port: int, **settings: str) -> dict[str, st
     return {
         **os.environ,
         "HASSETTE__DATA_DIR": str(data_dir),
-        "HASSETTE__WEB_API__RUN": "true",
         "HASSETTE__WEB_API__PORT": str(port),
         "HASSETTE__WEB_API__HOST": "127.0.0.1",
         "HASSETTE__WEB_API__AUTH_ENABLED": "false",
@@ -473,7 +474,7 @@ def make_web_system_config(
         ha_url: Base URL of the running Home Assistant instance.
         tmp_path: Per-test temporary directory used for ``data_dir`` and ``app_dir``.
         host: Address the web API binds. A non-loopback host requires ``auth_token``.
-        auth_token: Bearer token the web API requires; ``None`` disables auth.
+        auth_token: An API token to put in the server's account database; ``None`` disables auth.
 
     Returns:
         A tuple of ``(config, base_url)``. ``base_url`` is always the loopback address
@@ -483,18 +484,19 @@ def make_web_system_config(
 
     app_dir = tmp_path / "apps"
     app_dir.mkdir(exist_ok=True)
+    data_dir = tmp_path / "data"
+    if auth_token is not None:
+        seed_api_token(data_dir, auth_token)
 
     config = SystemTestConfig(
         base_url=ha_url,
         token=SecretStr(HA_TOKEN),
-        data_dir=tmp_path / "data",
+        data_dir=data_dir,
         apps=AppsConfig(directory=app_dir),
         web_api=WebApiConfig(
-            run=True,
             port=port,
             host=host,
             auth_enabled=auth_token is not None,
-            auth_token=SecretStr(auth_token) if auth_token is not None else None,
         ),
         lifecycle=LifecycleConfig(startup_timeout_seconds=30),
     )

@@ -10,4 +10,4 @@
 # released client caught up) or no longer exists. Remove those lines once the release that handles the
 # change ships, so this file empties itself after each release.
 #
-# This file intentionally starts empty (comment lines only).
+# This file starts each release cycle with comment lines only.
