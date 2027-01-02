@@ -39,7 +39,7 @@ XDIST_WORKERS = "4"
 # Oldest Python allowed by requires-python in pyproject.toml, wire/pyproject.toml and client/pyproject.toml;
 # SUPPORTED_PYTHONS is the full range the test sessions cover.
 FLOOR_PYTHON = "3.12"
-SUPPORTED_PYTHONS = [FLOOR_PYTHON, "3.13", "3.14"]
+SUPPORTED_PYTHONS = [FLOOR_PYTHON, "3.13", "3.14", "3.15"]
 
 
 @nox.session(python=False)

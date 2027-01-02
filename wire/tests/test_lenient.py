@@ -108,7 +108,8 @@ def test_unknown_values_in_ws_payload() -> None:
         "data": [{"kind": "workflow", "app_key": "a", "status": "deferred", "duration_ms": 1.0}],
     }
 
-    parsed = TypeAdapter(WsServerMessage).validate_python(message, context=LENIENT_CONTEXT)
+    adapter = TypeAdapter(WsServerMessage)  # pyright: ignore[reportArgumentType] — not a TypeForm to pyright
+    parsed = adapter.validate_python(message, context=LENIENT_CONTEXT)
 
     assert isinstance(parsed.data, list)
     assert parsed.data[0].kind == UnknownValue("workflow")
@@ -300,7 +301,7 @@ def test_lenient_instances_pass_into_strict_models_unrevalidated() -> None:
 )
 def test_misshaped_alias_fails_at_schema_build(source: Any) -> None:
     with pytest.raises(TypeError, match="LenientValue"):
-        TypeAdapter(Annotated[source, LenientValue("Bad")])
+        TypeAdapter(Annotated[source, LenientValue("Bad")])  # pyright: ignore[reportArgumentType]
 
 
 @pytest.mark.parametrize("alias", list(OPEN_ALIASES.values()), ids=list(OPEN_ALIASES))

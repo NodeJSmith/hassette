@@ -75,10 +75,10 @@ jobs:
         strategy:
             fail-fast: false
             matrix:
-                # Releases build all supported versions, main-branch pushes only 3.13 and 3.14, and PRs only 3.13 for
+                # Releases build all supported versions, main-branch pushes all but 3.12, and PRs only 3.13 for
                 # speed (docker-tests.yml builds every version on PRs that touch the Dockerfile).
                 # The release test must come first: a release run called from a push also has event_name "push".
-                python-version: ${{ (inputs.is_release == true || github.event_name == 'workflow_dispatch') && fromJSON('["3.12", "3.13", "3.14"]') || github.event_name == 'push' && fromJSON('["3.13", "3.14"]') || fromJSON('["3.13"]') }}
+                python-version: ${{ (inputs.is_release == true || github.event_name == 'workflow_dispatch') && fromJSON('["3.12", "3.13", "3.14", "3.15"]') || github.event_name == 'push' && fromJSON('["3.13", "3.14", "3.15"]') || fromJSON('["3.13"]') }}
         outputs:
             # identical across the matrix, so whichever leg sets it last is fine
             version: ${{ steps.version.outputs.version }}
@@ -232,8 +232,8 @@ jobs:
                       type=raw,value=${{ env.VERSION }},enable=${{ env.IS_RELEASE == 'true' }}
 
             # Rebuilds the tag `build` pushed for this event: its metadata step's tag plus the -py<version> suffix.
-            # The add-on takes the newest Python `build`'s matrix has for the event: 3.14 on releases and main, 3.13
-            # on PRs. Update these when that matrix changes.
+            # PRs build only 3.13. Releases and main stay on 3.14 although the matrix has 3.15: add-on users can't pick
+            # their Python, and packages they install may not have 3.15 wheels yet.
             - name: Resolve the base image
               env:
                   EVENT_NAME: ${{ github.event_name }}

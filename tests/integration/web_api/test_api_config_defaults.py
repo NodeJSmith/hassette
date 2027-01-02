@@ -22,7 +22,8 @@ def expected_defaults(model: type[BaseModel]) -> dict[str, object]:
     expected: dict[str, object] = {}
     for name, field in model.model_fields.items():
         if field.default is not PydanticUndefined:
-            expected[name] = TypeAdapter(field.annotation).dump_python(field.default, mode="json")
+            adapter = TypeAdapter(field.annotation)  # pyright: ignore[reportArgumentType] — a model field always has one
+            expected[name] = adapter.dump_python(field.default, mode="json")
         elif isinstance(field.annotation, type) and issubclass(field.annotation, BaseModel):
             expected[name] = expected_defaults(field.annotation)
     return expected
