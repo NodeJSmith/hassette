@@ -321,7 +321,7 @@ async def test_run_forever_waits_for_migration_longer_than_startup_timeout(
     assert stubs.shutdown is not None
     db = hassette_instance.database_service
 
-    async def wait_for_wave(attempts: dict[Resource, asyncio.Task[None] | None], timeout: float) -> WaveResult:
+    async def wait_for_wave(attempts: dict[Resource, asyncio.Task[None]], timeout: float) -> WaveResult:
         if list(attempts) == [db]:
             return await real_wait_for_wave(attempts, timeout)
         return WAVE_OK
@@ -336,10 +336,11 @@ async def test_run_forever_waits_for_migration_longer_than_startup_timeout(
 
     stubs.mark_orphaned_sessions.side_effect = mark_orphaned_sessions
 
-    def fake_start(resource: Resource) -> None:
+    def fake_start(resource: Resource) -> asyncio.Task[None]:
         # Slow migration: the database only becomes ready after the startup timeout has passed.
         if resource is db:
             asyncio.get_running_loop().call_later(0.6, db.ready_event.set)
+        return asyncio.create_task(asyncio.sleep(0))
 
     with patch("hassette.core.core.start", side_effect=fake_start):
         task = asyncio.create_task(hassette_instance.run_forever())
@@ -399,6 +400,23 @@ async def test_run_forever_exits_cleanly_on_shutdown_during_wave(hassette_instan
     with patch("hassette.core.core.start"):
         await hassette_instance.run_forever()
 
+    assert hassette_instance.fatal_shutdown_reason is None
+    stubs.shutdown.assert_awaited_once()
+
+
+async def test_run_forever_starts_no_wave_once_shutdown_is_requested(hassette_instance: Hassette) -> None:
+    """A shutdown requested between waves ends startup cleanly: nothing more starts, and no fatal reason is recorded.
+
+    ``start()`` raises for a member already shutting down, which the wave would otherwise call a startup failure.
+    """
+    stubs = stub_run_forever_collaborators(hassette_instance)
+    assert stubs.shutdown is not None
+    stubs.create_session.side_effect = hassette_instance.shutdown_event.set
+
+    with patch("hassette.core.core.start") as start:
+        await hassette_instance.run_forever()
+
+    start.assert_called_once_with(hassette_instance.database_service)
     assert hassette_instance.fatal_shutdown_reason is None
     stubs.shutdown.assert_awaited_once()
 

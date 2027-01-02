@@ -54,7 +54,8 @@ async def start_children_and_wait(resource: "Resource", timeout: float | None = 
             that child's exception, and its message names any other failed
             children. Each child already reported its own failure.
         RuntimeError: If every failed child's attempt was cancelled rather than
-            raising.
+            raising, or if ``start()`` refuses a child that is already shutting
+            down. Children before it have been started by then.
         TimeoutError: If any child is not ready within the timeout or
             if shutdown is requested during the wait.
     """

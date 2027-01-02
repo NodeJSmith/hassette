@@ -67,7 +67,7 @@ async def hung():
 
 
 async def run_wave(
-    attempts: "Mapping[Resource, asyncio.Task[Any] | None]", shutdown: asyncio.Event, timeout: float = WAIT_TIMEOUT
+    attempts: "Mapping[Resource, asyncio.Task[Any]]", shutdown: asyncio.Event, timeout: float = WAIT_TIMEOUT
 ):
     return await asyncio.wait_for(
         wait_for_wave(attempts, timeout=timeout, shutdown_event=shutdown), timeout=WAIT_TIMEOUT * 2
@@ -171,15 +171,6 @@ async def test_timeout_names_unfinished_members(hung: asyncio.Task[None]):
 
     assert result.outcome is WaveOutcome.TIMEOUT
     assert result.resources == (b,)
-
-
-async def test_member_without_attempt_only_needs_readiness():
-    (a,) = make_members(1)
-    mark_ready(a)
-
-    result = await run_wave({a: None}, asyncio.Event())
-
-    assert result.outcome is WaveOutcome.OK
 
 
 class StuckChild(Resource):

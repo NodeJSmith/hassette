@@ -88,6 +88,8 @@ The same applies to `after_initialize`: if it raises, the app is marked failed a
 
 Most apps never see this exception. It applies to an app that adds its own [`Resource`][hassette.resources.base.Resource] children with `self.add_child()`, such as a custom `Service`. [Internals](../../internals/index.md#required-and-optional-services) shows one. Awaiting another resource's `initialize()` raises [`ResourceFailedError`][hassette.exceptions.ResourceFailedError] when that initialization fails. A task that waits on a child resource the app added is one example. `shutdown()` raises it only when Hassette's own shutdown step fails. Failing shutdown hooks don't raise. Hassette has already logged the failure with its traceback by then. The exception carries `resource_name`, `operation` (`"initialize"` or `"shutdown"`), and `original`. `original` is the exception that actually failed. A failure that passes through several resources chains one `ResourceFailedError` per hop. `original` still names the root cause.
 
+A resource can't be started while it is shutting down: `initialize()` raises `RuntimeError`. To restart a resource, await its `shutdown()` first, then its `initialize()`.
+
 Wherever Hassette catches a `ResourceFailedError`, it logs one WARNING naming the failed resource. It doesn't log a second traceback. App code raises the underlying exception, not a `ResourceFailedError` of its own. One raised by app code is logged only as that one-line WARNING.
 
 ## Synchronous Lifecycle

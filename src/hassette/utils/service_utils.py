@@ -274,7 +274,7 @@ class WaveResult:
 
 
 async def wait_for_wave(
-    attempts: "Mapping[Resource, asyncio.Task[None] | None]",
+    attempts: "Mapping[Resource, asyncio.Task[None]]",
     timeout: float,
     shutdown_event: asyncio.Event,
 ) -> WaveResult:
@@ -298,7 +298,7 @@ async def wait_for_wave(
 
     Args:
         attempts: Each member mapped to the task its initialization attempt runs on (from
-            ``start()``), or ``None`` when there is no attempt to join.
+            ``start()``).
         timeout: Seconds the whole wave may take, the attempts and readiness together.
         shutdown_event: Ends the wait with ``SHUTDOWN`` once set.
 
@@ -308,7 +308,6 @@ async def wait_for_wave(
     """
     loop = asyncio.get_running_loop()
     deadline = loop.time() + timeout
-    attempt_tasks = [task for task in attempts.values() if task is not None]
     # Wake-up sources only, never read: shutdown, and each not-ready member becoming ready. The
     # checks at the top of the loop read the state directly.
     shutdown_waker = asyncio.create_task(shutdown_event.wait())
@@ -317,7 +316,7 @@ async def wait_for_wave(
         while True:
             if shutdown_event.is_set():
                 return WaveResult(WaveOutcome.SHUTDOWN)
-            failed = [(member, task) for member, task in attempts.items() if task is not None and attempt_failed(task)]
+            failed = [(member, task) for member, task in attempts.items() if attempt_failed(task)]
             if failed:
                 return WaveResult(
                     WaveOutcome.FAILED,
@@ -325,9 +324,7 @@ async def wait_for_wave(
                     tuple(None if task.cancelled() else task.exception() for _, task in failed),
                 )
             unfinished = tuple(
-                member
-                for member, task in attempts.items()
-                if (task is not None and not task.done()) or not member_settled(member)
+                member for member, task in attempts.items() if not task.done() or not member_settled(member)
             )
             if not unfinished:
                 return WaveResult(WaveOutcome.OK)
@@ -341,7 +338,7 @@ async def wait_for_wave(
             serve_tasks = [task for member in attempts if (task := member._optional_serve_task()) is not None]
             watched = [
                 task
-                for task in (*attempt_tasks, *serve_tasks, shutdown_waker, *ready_wakers.values())
+                for task in (*attempts.values(), *serve_tasks, shutdown_waker, *ready_wakers.values())
                 if not task.done()
             ]
             await asyncio.wait(watched, timeout=remaining, return_when=asyncio.FIRST_COMPLETED)

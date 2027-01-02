@@ -14,6 +14,7 @@ if typing.TYPE_CHECKING:
 class _TaskBucketP(Protocol):
     def reset_for_restart(self) -> None: ...
     def tracks(self, task: asyncio.Task[Any]) -> bool: ...
+    def require_loop_thread(self, what: str, via: str) -> None: ...
 
 
 class _LifecycleConfigP(Protocol):
@@ -26,8 +27,6 @@ class _HassetteConfigP(Protocol):
 
 class _HassetteP(Protocol):
     config: _HassetteConfigP
-    loop: asyncio.AbstractEventLoop
-    loop_thread_id: int | None
 
     async def send_event(self, event: Any) -> None: ...
     def report_failure(self, owner: Any, exc: BaseException, *, note: str | None = None) -> None: ...
@@ -72,25 +71,8 @@ class LifecycleMixin(_LifecycleHostP):
     """The one resource-owned initialization attempt, including direct ``initialize()`` calls.
 
     Authoritative: every initialization path (``start()`` and a direct ``initialize()``)
-    is tracked by this single task. Concurrent initialization callers join this task rather than
-    each starting their own attempt.
-    """
-
-    _pending_start_task: asyncio.Task | None = None
-    """``start()``'s own joiner task. Stays set for the entire duration of the joiner's
-    ``initialize()`` call -- including the full run of ``_init_task`` once ``coordinate_initialize()``
-    creates it -- and is cleared only when the joiner itself finishes (via its own done-callback)
-    or when a ``shutdown()`` cancels it. The two fields are therefore both non-``None`` for
-    most of a normal initialization, not just briefly at the start.
-
-    ``start()`` does not assign ``_init_task`` synchronously -- that only happens once the
-    joiner actually runs ``coordinate_initialize()``, which can be several event-loop turns
-    later. Without this field, a ``shutdown()`` called immediately after ``start()`` (before the
-    joiner gets a turn) would see no active initializer and complete cleanly, only for the
-    still-pending joiner to resume afterward and initialize the resource anyway -- leaving it
-    running after an explicit shutdown. ``coordinate_shutdown()`` therefore cancels and clears
-    this task on every call. A joiner found here while a shutdown attempt runs was queued after the
-    latest ``shutdown()`` call, and waits for the attempt's outcome unless a later ``shutdown()`` cancels it.
+    is tracked by this single task, recorded in the same synchronous step that creates it.
+    Concurrent initialization callers join this task rather than each starting their own attempt.
     """
 
     _shutdown_task: asyncio.Task | None = None
@@ -162,7 +144,6 @@ class LifecycleMixin(_LifecycleHostP):
         self._previous_status = ResourceStatus.NOT_STARTED
         self._status = ResourceStatus.NOT_STARTED
         self._init_task = None
-        self._pending_start_task = None
         self._shutdown_task = None
         self._shutdown_body_task = None
         self._shutdown_outcome = None
@@ -173,8 +154,8 @@ class LifecycleMixin(_LifecycleHostP):
     def shutting_down(self) -> bool:
         """Read-only: whether the resource-owned shutdown task is running.
 
-        ``completed_init_is_current()`` reads it to decide whether a finished initialization can be joined,
-        and ``SchedulerDispatchMixin.owner_stopping()`` reads it to skip a stopping owner's jobs.
+        ``join_or_create_attempt()`` reads it to refuse an initialization, and
+        ``SchedulerDispatchMixin.owner_stopping()`` to skip a stopping owner's jobs.
         """
         return self._shutdown_task is not None and not self._shutdown_task.done()
 
